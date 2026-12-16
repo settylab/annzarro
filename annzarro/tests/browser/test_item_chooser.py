@@ -333,3 +333,24 @@ def test_a_bar_height_kept_by_name_reads_back_from_a_link_as_that_gene(page, ser
     assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
     _unusable(page, f"{row} button.axis-lock-btn")
     assert _bars_of(page, FAR)
+
+
+def test_the_rows_recent_picks_stay_in_memory_and_no_config_link_or_storage_carries_them(page, served):
+    """Recents let a row switch back quickly, but live in memory only: the config (what a panel set and a saved session carry),
+    the link and the browser's storage hold the row's `column` and `locked`, never a gene it only passed through."""
+    x = {"source": {"type": "layer", "key": "X", "column": FOCUS}}
+    cc._open(page, served, {CC: cc._count(mode="histogram", x=x)})
+    _focus(page, FOCUS)
+    cc._drawn(page, "histogram")
+    row = f"{S} [data-row='x']"
+    select = f"{row} select.axis-column-select"
+    until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).options.length > 0", select)
+    _pick_by_search(page, row, FAR)
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().x.source.column === '{FAR}'")
+    _pick_by_search(page, row, NEAR)
+    until(page, f"() => window.PanelManager.getPanel('{CC}').getConfig().x.source.column === '{NEAR}'")
+    until(page, "(s) => [...document.querySelector(s).options].some(o => o.dataset.kind === 'recent' && o.value === '%s')" % FAR, select)
+    held = page.evaluate("""() => JSON.stringify([window.PanelManager.getPanel('%s').getConfig(), decodeURIComponent(location.href),
+        Object.entries(localStorage), Object.entries(sessionStorage)])""" % CC)
+    assert FAR not in held, "a gene the row only passed through is carried nowhere"
+    assert cc._config(page)["x"] == {"source": {"type": "layer", "key": "X", "column": NEAR}, "locked": True}
