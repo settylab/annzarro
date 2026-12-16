@@ -11,11 +11,12 @@ import re
 import secrets
 import tempfile
 from pathlib import Path
+from annzarro.agent import wire
 from annzarro.utils import private_files
 
 FILE_NAME = "instance-id"
-HEADER = "X-AnnZarro-Instance"
-_VALID = re.compile(r"^[0-9a-f]{32}$")
+HEADER = wire.INSTANCE_HEADER
+_VALID = re.compile(wire.HEX32_PATTERN)
 
 
 def state_dir(config) -> Path:

@@ -7,12 +7,13 @@ import socket
 import time
 from typing import Optional
 
+from annzarro.agent import wire
 from annzarro.agent.bridge import local, mcp_stdio, tokens, transport
 from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE, check_reach, unknown_host_message
 from annzarro.agent.bridge.transport import StepError
 from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
-PAIR_PATH = "/api/v1/agent/pair"
+PAIR_PATH = wire.PAIR_PATH
 
 
 class ConnectError(Exception):
@@ -22,9 +23,9 @@ class ConnectError(Exception):
 def normalise_code(code: str) -> str:
     c = (code or "").strip().upper()
     plain = c.replace("-", "")
-    if len(plain) != 16 or not set(c) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"):
+    if len(plain) != wire.PAIRING_LENGTH or not set(c) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"):
         raise ValueError("That is not a pairing code. A code has 16 letters and digits in four groups.")
-    return "-".join(plain[n:n + 4] for n in range(0, 16, 4))
+    return "-".join(plain[n:n + 4] for n in range(0, wire.PAIRING_LENGTH, 4))
 
 
 CODE_NOT_SENT_ON_LOOPBACK = ("The code was not sent: this connection is to plain loopback and the server cannot prove itself "

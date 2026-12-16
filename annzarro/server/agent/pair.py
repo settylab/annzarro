@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from flask import current_app, jsonify, request
 
+from annzarro.agent import wire
 from annzarro.server.policy import agents as settings
 
 from . import activity, grants, guard, limits, pairing, store, owner, tokens
 
-BASE = "/api/v1/agent"
+BASE = wire.API
 
 
 def _answer(grant, token, **more):
@@ -83,7 +84,7 @@ def local_connect():
     """The same-user agent of ``annzarro agent connect --local``: proof of the run file instead of a code; still pending."""
     config = current_app.config
     body = guard.body(guard.PROOF_BODY)
-    if not owner.client_proof_ok(config, current_app.extensions["annzarro_agent"].instance, body.get("nonce"), body.get("proof"), "connect"):
+    if not owner.client_proof_ok(config, current_app.extensions["annzarro_agent"].instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_CONNECT):
         return guard.refuse("bad_proof", 403)
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
     name = name or "Local agent"
@@ -100,8 +101,8 @@ def local_connect():
 
 
 def add_to(bp):
-    bp.add_url_rule(f"{BASE}/pair", "pair", guard.agent_guard(pair, token=False), methods=["POST"])
+    bp.add_url_rule(wire.PAIR_PATH, "pair", guard.agent_guard(pair, token=False), methods=["POST"])
 
 
 def add_local(bp):
-    bp.add_url_rule(f"{BASE}/local/connect", "local_connect", guard.open_route(local_connect, proof=True, browser=False), methods=["POST"])
+    bp.add_url_rule(wire.LOCAL_CONNECT_PATH, "local_connect", guard.open_route(local_connect, proof=True, browser=False), methods=["POST"])

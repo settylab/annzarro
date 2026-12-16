@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from flask import Blueprint, current_app, jsonify, request
 
+from annzarro.agent import wire
 from annzarro.server import listeners
 
 from . import guard, owner
@@ -19,7 +20,7 @@ from .instance import instance_id
 logger = logging.getLogger(__name__)
 
 PROTOCOL = 1
-API = "/api/v1/agent"
+API = wire.API
 
 
 @dataclass
@@ -38,7 +39,7 @@ def root() -> str:
 
 
 def _answer_hello():
-    response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + "/mcp",
+    response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
                         "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
     return response
@@ -121,7 +122,7 @@ def register(app, config) -> None:
     if pairing.kdf()["name"] != "scrypt":
         logger.warning("Agents: this Python has no hashlib.scrypt; pairing codes are kept as %s hashes.", pairing.kdf()["name"])
     bp = Blueprint("agent", __name__)
-    bp.add_url_rule(f"{API}/hello", "hello", guard.open_route(_answer_hello), methods=["GET"])
+    bp.add_url_rule(wire.HELLO_PATH, "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
     stage.add_to(bp)
     from . import mcp, page_routes, pair, proposal_routes, prove, reach, render_routes

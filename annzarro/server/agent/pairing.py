@@ -17,12 +17,14 @@ import hashlib
 import hmac
 import secrets
 
+from annzarro.agent import wire
+
 from . import limits
 
-ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # no I and O (and no 0 and 1): 32 characters
-LENGTH = 16
+ALPHABET = wire.PAIRING_ALPHABET
+LENGTH = wire.PAIRING_LENGTH
 FINDER = 8                  # the first characters, which find the code
-TTL_S = 600
+TTL_S = wire.PAIRING_TTL_S
 
 # chosen: about 16 MiB and some tens of milliseconds a try
 SCRYPT = {"name": "scrypt", "n": 2 ** 14, "r": 8, "p": 1, "dklen": 32}

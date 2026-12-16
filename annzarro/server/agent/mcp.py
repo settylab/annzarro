@@ -10,6 +10,7 @@ import secrets
 from flask import current_app, g, jsonify, make_response, request
 
 from annzarro import __version__
+from annzarro.agent import wire
 from annzarro.server import client_gone
 
 from . import datasets, guard, limits, store, tools
@@ -157,5 +158,5 @@ def end_session():
 
 def add_to(bp):
     guarded = guard.agent_guard(handle, token="optional")
-    bp.add_url_rule("/mcp", "mcp", guarded, methods=["POST"])
-    bp.add_url_rule("/mcp", "mcp_end", guard.agent_guard(end_session, token="optional"), methods=["DELETE"])
+    bp.add_url_rule(wire.MCP_PATH, "mcp", guarded, methods=["POST"])
+    bp.add_url_rule(wire.MCP_PATH, "mcp_end", guard.agent_guard(end_session, token="optional"), methods=["DELETE"])

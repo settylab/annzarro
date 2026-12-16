@@ -11,9 +11,10 @@ import re
 import tempfile
 from pathlib import Path
 from typing import Optional
+from annzarro.agent import wire
 from annzarro.utils import private_files
 
-_INSTANCE = re.compile(r"^[0-9a-f]{32}$")
+_INSTANCE = re.compile(wire.HEX32_PATTERN)
 
 
 class TokenFileError(Exception):

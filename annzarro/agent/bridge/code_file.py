@@ -11,11 +11,12 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from annzarro.agent import wire
 from annzarro.agent.bridge import tokens
 from annzarro.utils import private_files
 
 MAX_BYTES = 64
-CODE_LIFE_S = 600  # the code's ten minutes
+CODE_LIFE_S = wire.PAIRING_TTL_S  # the code's ten minutes
 
 EXPOSED = ("The code file could be read by other users of this computer, so the code was not used. Ask the user for a new "
            "code and run this command again.")

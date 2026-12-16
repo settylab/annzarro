@@ -11,10 +11,10 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from annzarro.agent.bridge import transport
+from annzarro.agent.wire import HELLO_PATH, INSTANCE_HEADER  # noqa: F401  (HELLO_PATH: its old home)
 from annzarro.agent.bridge.transport import Connection, StepError
 from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
-HELLO_PATH = "/api/v1/agent/hello"
 MIN_INSTANCE_CHARS = 8
 _HEX = re.compile(r"^[0-9a-f]+$")
 
@@ -94,7 +94,7 @@ def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: O
         return failed
     hello = ans.json()
     actual = str(hello.get("instance") or "").lower()
-    header = ans.headers.get("x-annzarro-instance")
+    header = ans.headers.get(INSTANCE_HEADER.lower())
     if not _HEX.match(actual) or len(actual) != 32 or (header is not None and header.lower() != actual):
         conn.close()
         return Reach(False, "annzarro", f"`{shown}` answered like AnnZarro but without a valid instance id. "
