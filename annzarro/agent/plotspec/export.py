@@ -20,8 +20,8 @@ the standard library, no import of the package) that holds ``NEEDS``, a literal 
 needs, and ``ADAPTERS``, a dict from the same rule ids to ``adapter(function, value, step, inputs, ctx)``. ``function`` is the rule's
 reference function; ``ctx`` holds ``node`` (the node's dict), ``aspects`` and ``flows`` (the aspect and the flow of each input), ``row_input``
 (the index of the input that gives the node's rows, or None), ``rows`` (the rows the node works on, found through its inputs when
-none of them is a row input: an int64 array or None), ``refs`` (every top-level function of the reference module, by name) and
-``spec``. An adapter maps what the node holds to the arguments of the function and the result back; it adds no arithmetic of its own, and it
+none of them is a row input: an int64 array or None), ``refs`` (every top-level function of the reference module, by name),
+``read_source`` (a function: a node's source, as the dict of the specification, read over every cell of the dataset) and ``spec``. An adapter maps what the node holds to the arguments of the function and the result back; it adds no arithmetic of its own, and it
 returns None where the inputs do not fit (the node's value is then not computed here). A ``NEEDS`` entry that starts with ``@`` is no input
 but what a node with no source starts from: ``"@var_names"`` (the dataset's variable names) or ``"@matrix"`` (its expression matrix, dense, of
 the layer the step's ``input`` names; ``X`` by default); it applies to the first step of the node.
@@ -132,7 +132,11 @@ def _read_source(source):
         column = (adata.obs if slot == "obs" else adata.var)[name]
         cats = getattr(getattr(column, "cat", None), "categories", None)
         if cats is None:
-            return np.asarray(column)
+            values = np.asarray(column)
+            if values.dtype.kind == "O" and column.isna().any():
+                values = values.copy()
+                values[column.isna().to_numpy()] = None             # a nullable column's missing value is no JSON value
+            return values
         tagged = np.asarray(column).view(_Tagged)
         tagged.categories = cats.tolist()
         return tagged
@@ -323,7 +327,7 @@ def _compute(node_id):
             _FAILED[node_id] = "above the large-plot line"
             return None
     _CTX.clear()
-    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows,
+    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows, read_source=_read_source,
                 aspects=[str(_NODES[name].get("aspect", "")) for name in names],
                 flows=[_flow_of(node_id, name) for name in names])
     try:

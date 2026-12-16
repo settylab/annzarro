@@ -96,8 +96,10 @@ def test_a_number_split_by_its_values_is_read_by_its_codes_and_level_ids_with_na
 def test_a_raw_number_column_is_no_factor_the_product_bins_it_by_default_and_that_is_not_modelled():
     column = np.array([10.0, 9.0, 100.0, 9.0])
     for raw in (column, RAW_NUMBERS, np.array([3, 1, 2]), np.array([True, False]).astype(np.int8)):
-        assert counts_of(raw) is None and groups_of(raw) is None and factor_step(raw) is None
-        assert counts_of(raw, BINNED) is None
+        for call in (lambda: counts_of(raw), lambda: groups_of(raw), lambda: factor_step(raw), lambda: counts_of(raw, BINNED)):
+            with pytest.raises(Exception) as caught:
+                call()
+            assert type(caught.value).__name__ == "NoDefaultBinning", "a stop with its own name, not a bare no-value"
 
 
 def test_a_boolean_column_has_the_two_levels_false_and_true_even_when_one_is_empty():
@@ -242,7 +244,9 @@ def test_a_factor_node_keeps_its_factor_through_the_grouping_step():
 
 def test_a_factor_node_that_lists_levels_is_not_computed_since_the_reference_does_not_take_them():
     for key in ("unticked", "ticked", "levels"):
-        assert factor_step(RAW_TEXT, **{key: ["c:group_c"]}) is None, key
+        with pytest.raises(Exception) as caught:
+            factor_step(RAW_TEXT, **{key: ["c:group_c"]})
+        assert type(caught.value).__name__ == "NarrowedByLevels", key
     assert factor_step(RAW_TEXT, unticked=[], ticked=None) is not None
 
 
@@ -300,10 +304,14 @@ def test_a_grouping_factor_node_with_a_groups_step_decided_its_rest_and_a_bin_no
 
 def test_a_grouping_over_a_bin_step_that_excludes_what_is_outside_is_not_computed_the_product_refuses_it():
     node = {"steps": [{"rule": "bin.equal_width@1", "outside": "exclude"}, {"rule": "groups.build@1", "rest": None}]}
-    assert U.call(FAMILY, "groups.build@1", "group_cells", R, BINNED, {"rule": "groups.build@1"}, [np.arange(3)], aspects=["subset"], node=node) is None
+    with pytest.raises(Exception) as caught:
+        U.call(FAMILY, "groups.build@1", "group_cells", R, BINNED, {"rule": "groups.build@1"}, [np.arange(3)], aspects=["subset"], node=node)
+    assert type(caught.value).__name__ == "OutsideExcluded"
     nodes = {"g#factor:0": {"steps": [{"rule": "bin.log@1", "outside": "exclude"}]}}
-    assert U.call(FAMILY, "groups.build@1", "group_cells", R, None, {"rule": "groups.build@1"}, [BINNED], aspects=["factor:0"],
-                  node={"inputs": ["g#factor:0"]}, spec={"nodes": nodes}) is None
+    with pytest.raises(Exception) as caught:
+        U.call(FAMILY, "groups.build@1", "group_cells", R, None, {"rule": "groups.build@1"}, [BINNED], aspects=["factor:0"],
+               node={"inputs": ["g#factor:0"]}, spec={"nodes": nodes})
+    assert type(caught.value).__name__ == "OutsideExcluded"
 
 
 def test_visible_is_matched_by_the_stored_level_ids():
@@ -399,8 +407,14 @@ def test_every_step_of_the_family_in_every_case_is_accepted_on_synthetic_inputs(
                 else:
                     inputs, value = [np.arange(12)] * len(aspects), BINNED
                 ctx = U.make_ctx(R, node=node, aspects=aspects, flows=["x"] * len(aspects))
-                got = MODULE.ADAPTERS[rule_id](function, value, step, inputs, ctx)
                 lists_levels = rule_id == "groups.build@1" and not axes and any(step.get(k) for k in ("unticked", "ticked", "levels"))
+                if lists_levels:
+                    with pytest.raises(Exception) as caught:
+                        MODULE.ADAPTERS[rule_id](function, value, step, inputs, ctx)
+                    assert type(caught.value).__name__ == "NarrowedByLevels", (case["name"], node_id, rule_id)
+                    got = None
+                else:
+                    got = MODULE.ADAPTERS[rule_id](function, value, step, inputs, ctx)
                 assert (got is None) == lists_levels and U.encodable(got), (case["name"], node_id, rule_id)
                 seen[rule_id] = seen.get(rule_id, 0) + 1
                 nones += lists_levels
@@ -558,3 +572,63 @@ def test_a_mutated_adapter_fails_the_equality_check(name):
     except (TypeError, ValueError, KeyError, AttributeError):
         same_as_real = False
     assert not same_as_real, name
+
+
+# ------------------------------------------------------------------------------------------------ levels over the limit, number ids, nullable booleans, rest, visible
+
+
+def many(n_categories, used):
+    """A categorical column of ``n_categories`` categories, one cell in each of the first ``used`` ones."""
+    return categorical([f"k{i:03d}" for i in range(used)], [f"k{i:03d}" for i in range(n_categories)])
+
+
+def stop_name(call):
+    with pytest.raises(Exception) as caught:
+        call()
+    return type(caught.value).__name__
+
+
+def test_a_categorical_axis_over_the_level_limit_keeps_the_occupied_categories_only():
+    column = many(300, 5)
+    got = counts_of(column, mode="bar")
+    assert got["shape"] == [5] and got["counts"].tolist() == [1] * 5
+    assert counts_of(many(200, 5), mode="bar")["shape"] == [200], "within the limit every category stays, an empty one too"
+
+
+def test_a_categorical_axis_over_the_level_limit_with_more_occupied_levels_is_a_named_stop():
+    assert stop_name(lambda: counts_of(many(300, 250), mode="bar")) == "TooManyLevels"
+    assert counts_of(many(300, 200), mode="bar")["shape"] == [200]
+
+
+def test_the_split_of_a_2d_grid_takes_8_levels_and_a_1d_split_200():
+    two = {"codes": np.arange(18) % 2, "levels": ["bin:0", "bin:1"], "edges": [0, 1, 2]}
+    nine = categorical([f"k{i}" for i in range(9)] * 2, [f"k{i}" for i in range(9)])
+    eight = categorical([f"k{i}" for i in range(8)] * 2 + ["k0", "k1"], [f"k{i}" for i in range(8)])
+    assert stop_name(lambda: counts_of(two, two, nine, mode="hist2d")) == "TooManyLevels"
+    assert counts_of(two, two, eight, mode="hist2d")["shape"] == [2, 2, 8]
+    assert counts_of(two, nine, mode="histogram")["shape"] == [2, 9]
+
+
+def test_a_float_category_has_the_level_id_the_page_writes():
+    column = categorical([1e-05, 1.5e-07, 0.5, 2.0, 1e21], [1e-05, 1.5e-07, 0.5, 2.0, 1e21])
+    assert factor_step(column)["levels"] == ["c:0.00001", "c:1.5e-7", "c:0.5", "c:2", "c:1e+21"]
+
+
+def test_a_nullable_boolean_column_has_false_true_and_na():
+    column = np.array([True, False, None, True, None], dtype=object)
+    assert groups_of(column)["keys"] == [["c:false"], ["c:true"], ["@na"]]
+    assert counts_of(column)["counts"].tolist() == [1, 2, 2]
+    missing = np.array([True, False, type("NAType", (), {})(), True], dtype=object)
+    assert counts_of(missing)["counts"].tolist() == [1, 2, 1]
+
+
+def test_a_rest_the_product_refuses_is_a_named_stop():
+    assert stop_name(lambda: groups_of(RAW_TEXT, rest="drop")) == "RestRefused"
+    assert stop_name(lambda: counts_of(RAW_TEXT, rest="drop")) == "RestRefused"
+    assert groups_of(RAW_TEXT, rest="exclude") is not None and counts_of(RAW_TEXT, rest="other") is not None
+
+
+def test_a_visible_of_an_unknown_mode_is_dropped_as_the_page_does_and_every_group_is_on():
+    got = groups_of(RAW_TEXT, visible={"mode": "hide", "keys": [["c:group_a"]]})
+    assert U.same(got, groups_of(RAW_TEXT)) and all(got["shown"])
+    assert not all(groups_of(RAW_TEXT, visible={"mode": "except", "keys": [["c:group_a"]]})["shown"])

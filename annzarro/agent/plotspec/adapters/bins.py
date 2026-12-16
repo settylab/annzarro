@@ -3,7 +3,7 @@
 A ``bin.*`` node (aspect ``factor:*``) holds the raw column of its source (read as float64; a value that is not finite has no value). The step
 returns ``{"codes": int64 (-1 = no level), "levels", "edges", "missing"}``: the codes are the reference's ``bin_index`` levels (the zero bin is
 level 0) with 65535 written -1; the levels are the product's LEVEL IDS (``@zero``, ``bin:<i>`` with ``bin:0`` for a degenerate column, ``c:<value>``
-for a number split by its values: a whole number as an integer, else its shortest text, which differs from ECMAScript's only under 1e-4 in size; chosen); ``missing`` is the cells the grid counts in ``@na``. A dict or None input gives None.
+for a number split by its values: a whole number as an integer, else the text the page writes for a number). ``missing`` is the cells the grid counts in ``@na``. A dict or None input gives None. When the recipe takes its edges from every cell (``edges_from: all``, a grouping's default) and the node works on some rows only, the edges are found over the column of every cell of the dataset (ctx ``read_source``), the levels assigned to the rows; a column that cannot be read so is the stop ``EdgesNeedEveryCell``. A subset ``part`` the product refuses (not a whole number, below 0) is the stop ``PartRefused``.
 
 A ``subset.rank`` node is the view's own ``view#subset``: its value is ``numpy.arange(n_obs)`` (the rows of the dataset)
 and the step is the subset dict (``n``, ``seed``, ``where``, ``balance``, ``part``). It returns the int64 row positions.
@@ -22,16 +22,39 @@ NEEDS = {
     "subset.rank@1": (),
 }
 
+EdgesNeedEveryCell, PartRefused = (type(name, (Exception,), {}) for name in ("EdgesNeedEveryCell", "PartRefused"))
+
 #: The reference's "no level" (``NO_LEVEL`` of the reference module, which is not a function and so not in ``ctx["refs"]``).
 _NO_LEVEL = 0xFFFF
 #: Step keys that make the recipe, by the recipe's field name (the method is the rule's, its base id).
 _RECIPE_KEYS = ("bins", "thresholds", "zero_bin", "range", "outside", "edges_from", "edges_within")
 
 
+def _number_text(value, text):
+    """``Number.prototype.toString`` of the value, given its shortest round-trip digits ``text`` (the page writes a number so)."""
+    if value == 0:
+        return "0"
+    mant, _, exp = text.lstrip("-").partition("e")
+    whole, _, frac = mant.partition(".")
+    digits = whole + frac
+    n = len(whole) + (int(exp) if exp else 0)
+    n -= len(digits) - len(digits.lstrip("0"))
+    s = digits.strip("0") or "0"
+    k = len(s)
+    sign = "-" if value < 0 else ""
+    if k <= n <= 21:
+        return sign + s + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + s[:n] + "." + s[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * (-n) + s
+    e = n - 1
+    return sign + s[0] + ("." + s[1:] if k > 1 else "") + ("e+" if e >= 0 else "e-") + str(abs(e))
+
+
 def _labels(method, edges, degenerate, zero_bin, dtype):
     if method == "categories":
-        text = str if dtype == np.float32 else repr
-        return ["c:" + (str(int(v)) if v == int(v) and abs(v) < 1e21 else text(np.float32(v) if dtype == np.float32 else float(v))) for v in edges]
+        return ["c:" + _number_text(float(v), str(np.float32(v)) if dtype == np.float32 else repr(float(v))) for v in edges]
     count = 1 if degenerate else len(edges) + 1 if method == "manual" else len(edges) - 1
     return (["@zero"] if zero_bin else []) + [f"bin:{i}" for i in range(count)]
 
@@ -45,20 +68,41 @@ def _bin(function, value, step, inputs, ctx):
         if step.get(key) is not None:
             recipe[key] = step[key]
     values = np.asarray(value)
-    found = function(values, recipe)
+    found = function(_edge_values(values, recipe, ctx), recipe)
     levels, _ = ctx["refs"]["bin_index"](values, found, recipe)
     levels = np.asarray(levels).reshape(-1)
     codes = np.where(levels == _NO_LEVEL, -1, levels.astype(np.int64))
     edges = np.asarray(found["edges"], dtype=np.float64)
     names = _labels(method, edges.tolist(), bool(found["degenerate"]), bool(recipe.get("zero_bin", False)) and method != "categories", values.dtype)
-    return {"codes": codes, "levels": names, "edges": edges.tolist(), "missing": _no_value(values, method, bool(recipe.get("zero_bin", False)))}
+    return {"codes": codes, "levels": names, "edges": edges.tolist(), "missing": _no_value(values, method, bool(recipe.get("zero_bin", False)), recipe.get("outside"))}
 
 
-def _no_value(values, method, zero_bin):
-    """Which cells have no value as the product's grid counts them (its level ``@na``): NaN, and under log bins without the zero bin a value
-    at or below 0. An infinity, a value outside the edges and a category nobody listed are left out of every level instead."""
+def _edge_values(values, recipe, ctx):
+    """The values the edges are found from: the node's own, or, when the edges come from every cell (a grouping's default) and the node
+    works on some rows only, the source's values over every cell of the dataset."""
+    if recipe.get("edges_from") != "all" or ctx.get("rows") is None:
+        return values
+    source = (ctx.get("node") or {}).get("source")
+    read = ctx.get("read_source")
+    if read is None or not isinstance(source, dict) or source.get("slot") not in ("obs", "obsm", "X", "layer") or source.get("axis") == "var":
+        raise EdgesNeedEveryCell("the edges come from every cell and the column is not readable over every cell here")
+    every = np.asarray(read(source))
+    if every.ndim != 1 or every.size < values.size:
+        raise EdgesNeedEveryCell("the column over every cell has another shape")
+    return every
+
+
+def _no_value(values, method, zero_bin, outside=None):
+    """Which cells have no value as the grid counts them (its level ``@na``): NaN; under outside clamp an infinity too (it is moved to
+    the first or last bin only when finite); under log bins without the zero bin a value at or below 0. Under outside exclude an
+    infinity is left out of every level (below or above the edges), except -inf of log bins, which is ``@na``. A value outside the edges
+    and a category nobody listed are left out of every level instead."""
     v = np.asarray(values, dtype=np.float64)
     missing = np.isnan(v)
+    if outside != "exclude":
+        missing |= np.isinf(v)
+    elif method == "log":
+        missing |= v == -np.inf
     if method == "log" and not zero_bin:
         missing |= np.isfinite(v) & (v <= 0)
     return missing
@@ -89,6 +133,10 @@ def _subset(function, value, step, inputs, ctx):
         if balance is None or isinstance(balance, dict):
             return None
     part = step.get("part")
+    if part is not None:
+        if isinstance(part, bool) or not isinstance(part, (int, float)) or (isinstance(part, float) and not part.is_integer()) or not 0 <= part <= 2 ** 62:
+            raise PartRefused("the subset part must be a whole number from 0")
+        part = int(part)
     return function(n_obs, step.get("n"), step.get("seed", 0) if step.get("seed") is not None else 0, eligible,
                     part=0 if part is None else part, balance=balance)
 
