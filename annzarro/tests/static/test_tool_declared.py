@@ -1,7 +1,7 @@
 """Check 10 of ``design-0100-one-source.md`` (``tool-declared``): a tool is declared once, in its entry of ``tools.TOOLS``, and everything
 the entry says is held to what the tool does.
 
-* every tool says its budget (a name of ``limits.PER_MINUTE``, or ``None`` written);
+* every tool says its budget (a name of ``limits.COUNTS``, or ``None`` written);
 * every code an entry lists, every code a bound names and every code a tool module raises is in ``errors.ERRORS``;
 * every bound a property declares is refused by ``_shape`` before the handler runs, and every limit the handlers enforce is declared;
 * ``returns`` holds the keys a live call answers (a key no walk reaches is named, with its reason, in ``NOT_REACHED``).
@@ -134,8 +134,8 @@ def budgets_and_codes(table):
     failures = []
     for name, entry in table.items():
         for budget in (entry.budget, entry.stats_budget):
-            if budget is not None and budget not in limits.PER_MINUTE:
-                failures.append(f"{name}: budget `{budget}` is not one of limits.PER_MINUTE ({', '.join(limits.PER_MINUTE)}); write a name or None")
+            if budget is not None and budget not in limits.COUNTS:
+                failures.append(f"{name}: budget `{budget}` is not one of limits.COUNTS ({', '.join(limits.COUNTS)}); write a name or None")
         listed = set(entry.errors) | set(errors.COMMON)
         for code in entry.errors:
             if code not in errors.ERRORS:

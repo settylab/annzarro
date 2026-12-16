@@ -61,7 +61,7 @@ def test_the_listing_is_as_pinned():
     for tool in tools.listing():
         properties = {name: _bare(spec) for name, spec in tool["inputSchema"]["properties"].items()}
         listed.append({**tool, "inputSchema": {**tool["inputSchema"], "properties": properties}})
-    held(LISTING, listed)
+    held(LISTING, sorted(listed, key=lambda tool: tool["name"]))          # the order of registration is not the contract
 
 
 def test_the_refusals_are_as_pinned(tmp_path, monkeypatch):

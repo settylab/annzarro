@@ -14192,6 +14192,10 @@
   "test_the_style_sheet_is_the_export_s_font_and_nothing_else",
   "test_the_ways_out_are_refused"
  ],
+ "annzarro/tests/server/test_agent_tool_answers.py": [
+  "test_the_listing_is_as_pinned",
+  "test_the_refusals_are_as_pinned"
+ ],
  "annzarro/tests/server/test_agent_unknown_keys.py": [
   "test_a_real_start_says_it_on_its_output_and_in_its_log",
   "test_an_app_built_without_the_configuration_check_warns_too",
@@ -16632,6 +16636,18 @@
   "test_no_listed_test_is_gone",
   "test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file",
   "test_write_only_adds_and_lower_takes_out_the_named_file_alone"
+ ],
+ "annzarro/tests/static/test_tool_declared.py": [
+  "test_control_a_bound_of_a_typo_is_found",
+  "test_control_a_listed_key_nobody_answers_is_found",
+  "test_control_a_missing_return_an_unregistered_code_and_a_bad_budget_are_found",
+  "test_control_a_raised_code_that_is_not_registered_is_found",
+  "test_control_an_undeclared_bound_is_found",
+  "test_every_limit_a_handler_enforces_is_declared_and_refused_before_the_handler",
+  "test_every_tool_says_its_budget_and_every_code_is_registered",
+  "test_returns_hold_what_a_live_call_answers",
+  "test_the_budgets_are_what_the_entries_say",
+  "test_the_sentence_of_too_many_plots_names_the_limit_the_renderer_holds"
  ],
  "annzarro/tests/static/test_wait_for_function_rule.py": [
   "test_a_function_is_taken",

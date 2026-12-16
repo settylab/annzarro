@@ -52,7 +52,7 @@ def budget_text(limits, figure_reads) -> str:
         calls = ("Calls are counted for each agent in 60-second windows, by kind. `name:stats` is a call of `name` with `stats` "
                  f"true.\n\n| Budget | Calls a minute | Calls |\n|---|---|---|\n{rows}\n")
     else:
-        calls = (f"An agent may make {limits.PER_MINUTE} tool calls a minute (`describe_dataset` with `stats` counts as "
+        calls = (f"An agent may make {limits.COUNTS} tool calls a minute (`describe_dataset` with `stats` counts as "
                  f"{limits.STATS_COST}), and {figure_reads} figure reads (`resources/read`) a minute. `pair` and `whoami` are not "
                  "counted.\n")
     return (calls + f"\nAn agent holds one wait at a time, and a user's agents {limits.WAITS_PER_USER} together. A wait that finds "
@@ -108,7 +108,7 @@ def _returns(returns) -> str:
 def render() -> str:
     from annzarro.server.agent import errors, limits, mcp, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
 
-    out = [HEADER.format(limits=budget_text(limits, getattr(mcp, "READS_PER_MINUTE", None)) + drawing_text(), common=_codes(errors.COMMON))]
+    out = [HEADER.format(limits=budget_text(limits, getattr(mcp, "READS_COUNTS", None)) + drawing_text(), common=_codes(errors.COMMON))]
     for tool in tools.listing():
         entry = tools.TOOLS[tool["name"]]
         out.append(f"## `{tool['name']}`\n\n{tool['description']}\n\n{_arguments(entry, tool['inputSchema'])}\n"

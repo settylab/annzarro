@@ -27,23 +27,23 @@ Budget = collections.namedtuple("Budget", "per_minute tools")
 
 #: The calls a grant may make in 60 seconds, by kind (3i item 1): the numbers. Which tool spends which budget is written on the tool's
 #: own entry (``tools.Tool.budget``), and :func:`declare` makes :data:`BUDGETS` from them.
-PER_MINUTE = {"read": 60, "work": 12, "wait": 20, "draw": 6, "propose": 6, "figures": 40}
+COUNTS = {"read": 60, "work": 12, "wait": 20, "draw": 6, "propose": 6, "figures": 40}
 #: calls that are not tools but spend a budget
 NOT_TOOLS = {"figures": ("resources/read",)}
 #: The one source of the refusals, ``whoami.limits``, the tool descriptions and the table on the agents page. ``name:stats`` is a call
 #: of ``name`` with ``stats`` true.
-BUDGETS = {name: Budget(count, NOT_TOOLS.get(name, ())) for name, count in PER_MINUTE.items()}
+BUDGETS = {name: Budget(count, NOT_TOOLS.get(name, ())) for name, count in COUNTS.items()}
 
 
 def declare(tools):
     """Make :data:`BUDGETS` from ``{tool: (budget, stats budget)}``, in the order of the table (so a page lists them as the table does)."""
-    held = {name: [] for name in PER_MINUTE}
+    held = {name: [] for name in COUNTS}
     for tool, (budget, with_stats) in tools.items():
         if with_stats:
             held[with_stats].append(f"{tool}:stats")
         if budget:
             held[budget].append(tool)
-    for name, count in PER_MINUTE.items():
+    for name, count in COUNTS.items():
         BUDGETS[name] = Budget(count, tuple(held[name]) + NOT_TOOLS.get(name, ()))
 
 
@@ -57,7 +57,7 @@ FILE = "limits.json"
 clock = time.time       # wall-clock time: the one clock every worker shares
 
 _lock = threading.Lock()
-_counted = {name: {} for name in PER_MINUTE}      # budget -> grant -> stamps this worker put into the file
+_counted = {name: {} for name in COUNTS}      # budget -> grant -> stamps this worker put into the file
 
 
 class Unavailable(Exception):

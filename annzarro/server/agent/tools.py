@@ -343,7 +343,7 @@ SET = {"description": "A panel set document (object) or the name of a stored set
 
 class Tool(NamedTuple):
     """One tool, declared once: what ``tools/list`` publishes, what ``_shape`` enforces, the budget a call spends, what it answers and
-    the codes it refuses with. ``budget`` is a name of ``limits.PER_MINUTE`` or ``None`` written (no call of it is counted);
+    the codes it refuses with. ``budget`` is a name of ``limits.COUNTS`` or ``None`` written (no call of it is counted);
     ``stats_budget`` is the budget of a call with ``stats`` true. ``returns`` is each top-level key of an answer with one sentence, and
     ``answers`` the sentence that says what the answer is; ``errors`` the codes beyond ``errors.COMMON`` (all in ``errors.ERRORS``)."""
     function: Callable
@@ -378,7 +378,7 @@ TOOLS = {
                     "level": "How much the agent may do without asking.", "max_level": "The most the user's settings allow it.",
                     "expires": "When this grant ends.", "limits": "The calls a minute each budget allows, and the drawings an hour."},
                    (), "Who the token is, whether it is allowed and not paused, the datasets by name, what each lets it do, and when it ends. "
-                       "`limits`, where the server reports it, is the calls a minute it allows."),
+                       "`limits` is the calls a minute it allows."),
     "describe_dataset": Tool(describe_dataset, "What a dataset holds, from its metadata: size, matrices, tables, embeddings, panel sets and the "
                                                "limits a panel set must respect. stats adds per-column statistics.",
                              {"dataset": DATASET, "stats": {"type": "boolean"}}, ("dataset",), "read",
