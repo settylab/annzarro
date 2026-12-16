@@ -1005,6 +1005,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // ranks) and the three lowest, whose labels the legend names
     let groupNames = cs.groupNames || null;
     if (many && !groupNames) groupNames = await legendNames({ cs, key, n, nc, ncAll, entryOfRank, table, datasetPath, color: settings.color, signal });
+    check(signal);      // a draw the next one stopped while its labels were read goes no further: it would write its tags after the draw that replaced it
     // The same rule as the regular path (utils/categorical-colours.js): the colours stored in uns.<key>_colors when the
     // palette is 'uns' and they fit, else the palette the plot names, else the default
     // read whichever palette is chosen: the menu offers Dataset colors while the column has some
@@ -1016,6 +1017,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     } else if (!many && settings.color.type === 'obs') {
       stored = await loadStored(datasetPath, settings.color.key, signal);
+      check(signal);
       setStatusTag(plotContainer, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' ? unsPaletteTag(stored, nc) : null);
     } else {
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);

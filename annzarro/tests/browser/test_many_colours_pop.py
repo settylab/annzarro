@@ -373,3 +373,36 @@ def test_a_gene_plot_has_the_pop_over_and_the_choice_too(server):
         assert page.is_disabled(f"#plot-undo-{pid}")
 
     _run(server, check)
+
+
+def test_a_draw_that_was_replaced_leaves_the_tag_of_the_draw_that_replaced_it(server):
+    """A draw is stopped by the next one, but one waiting for the legend's labels used to go on and write its tag after it."""
+    if server[2] != "large":
+        pytest.skip("only the large path reads the legend's labels after it has the colour table")
+
+    def check(page):
+        _open(page, server, "l3", tag="Colors combined: 79 categories in 64")
+        page.evaluate("""async () => {
+          const url = performance.getEntriesByType('resource').map(e => e.name).find(n => /\/static\/js\/data-manager\.js/.test(n));
+          const { DataManager: dm } = await import(url);
+          const was = dm.loadCategoryLabels.bind(dm);
+          window.__held = 0;
+          window.__release = null;
+          dm.loadCategoryLabels = (...args) => {
+            if (window.__held++ > 0) return was(...args);        // only the first call after this is held: the draw that is replaced
+            const read = was(...args);      // the labels arrive, and the draw hears of them a task later
+            window.__arrived = read.then(() => true, () => true);
+            return new Promise((resolve, reject) => { window.__release = () => read.then(resolve, reject); });
+          };
+        }""")
+        page.evaluate("() => document.getElementById('plot-container-cell-plot-M').__azSetColoursPast('other')")         # a draw that waits for the labels
+        page.wait_for_function("() => !!window.__release")
+        page.evaluate("() => window.__arrived")
+        page.evaluate("() => document.getElementById('plot-container-cell-plot-M').__azSetColoursPast('repeat')")  # replaces it
+        settle(page, "Colors repeat: 79 categories in 64 colors")
+        page.evaluate("() => window.__release()")                              # the replaced draw gets its labels
+        page.evaluate("() => new Promise(r => setTimeout(r, 0))")
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        assert page.evaluate(STATE)["tag"] == "Colors repeat: 79 categories in 64 colors"
+
+    _run(server, check)
