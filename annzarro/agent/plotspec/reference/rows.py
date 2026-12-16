@@ -8,12 +8,13 @@ the saved configuration the way ``utils/search-builder.js`` and the vendored fil
 passes: AND needs every filled criterion and every group to pass; OR needs one filled criterion or filled group to pass, and passes
 when nothing is filled; any other logic passes. The parts, each read from the code and held to the page by vectors:
 
-* a criterion finds its column as the file's ``rebuild`` does, which the page's own run shows to be: the LAST column whose title is the
-  criterion's ``data``, else the last whose key is its ``origData`` (a title match beats a key match wherever the key's column stands);
-  a criterion with no column, or whose condition the column's type lacks, is not filled and is skipped;
-* the column's type, not the criterion's saved ``type``, picks the conditions: ``num``, ``html-num`` and ``az-num`` the number ones,
+* a criterion finds its columns as the file's ``rebuild`` and ``_populateValue`` do, which the page's own run shows to be two lookups: the
+  TYPE column is the FIRST column whose title is the criterion's ``data`` or whose key is its ``origData``; the DATA column (the cells
+  tested) is the LAST column whose title is ``data``, and the type column itself when no title matches; a criterion with no column, or
+  whose condition the type column's type lacks, is not filled and is skipped;
+* the type column's type, not the criterion's saved ``type``, picks the conditions (and the tag strip and the list of Equals): ``num``, ``html-num`` and ``az-num`` the number ones,
   ``num-fmt`` and ``html-num-fmt`` the formatted-number ones, ``date`` the date ones, every other type (``string``, ``html``, ``az-text``
-  and any unknown one) the string ones; a type with ``html`` in it has its tags stripped from the cell;
+  and any unknown one) the string ones; a cell has its tags stripped when ``html`` is in the type column's type (SearchBuilder) or in the data column's (DataTables' own filter text);
 * a criterion is filled by the vendored ``isInputValid*`` of its condition. A typed box (every condition but Equals and Not of a column
   that lists its values) is filled when each value it needs is there and not empty (none for ``null``, two for ``between``, else one).
   Equals and Not of a column with a list (every type but ``az-text`` and ``az-num``) are a list of the column's values (the page's
@@ -289,21 +290,23 @@ class _Criterion:
 
     def __init__(self, node, columns):
         self.column, self.filled, self.test, self.values, self.strip, self.fails = None, False, None, node.get("value"), False, False
-        # the column as the vendored ``rebuild`` finds it: the LAST column whose title is the criterion's ``data``, else the last whose
-        # key is its ``origData`` (a title match beats a key match wherever the key's column stands; held by vectors, page-run)
-        by_title = [at for at, column in enumerate(columns) if column["title"] == node.get("data")]
-        by_key = [at for at, column in enumerate(columns) if node.get("origData") and column["key"] == node["origData"]]
-        found = by_title or by_key
-        if not found:
+        # the column as the vendored ``rebuild`` and ``_populateValue`` find it, two lookups (the page's own run shows them apart): the TYPE
+        # (the condition family, the tag strip, the list of Equals) is the FIRST column whose title is the criterion's ``data`` or whose key is
+        # its ``origData``; the DATA (the cells tested) is the LAST column whose title is ``data``, and with no title match that same first column
+        first = next((at for at, column in enumerate(columns)
+                      if column["title"] == node.get("data") or (node.get("origData") and column["key"] == node["origData"])), None)
+        if first is None:
             return
-        self.column = found[-1]
-        column_type = columns[self.column]["type"]
+        titled = [at for at, column in enumerate(columns) if column["title"] == node.get("data")]
+        self.column = titled[-1] if titled else first
+        column_type = columns[first]["type"]
         family = condition_family(column_type)
         table = CONDITIONS[family]
         condition = node.get("condition")
         if not isinstance(condition, str) or condition not in table:
             return
-        self.test, self.strip = table[condition], "html" in column_type
+        # the tags go where SearchBuilder strips them (the type column is of markup) and where DataTables prepares the cell (the data column is)
+        self.test, self.strip = table[condition], "html" in column_type or "html" in columns[self.column]["type"]
         needed = 2 if condition in ("between", "!between") else 0 if condition in ("null", "!null") else 1
         given = self.values if isinstance(self.values, list) else []
         self.fails = family == "date" and condition in _DATE_INPUT
@@ -313,7 +316,7 @@ class _Criterion:
             # isInputValidSelect calls the criterion unfilled only when the list shows its title. Not of a string column
             # (isInputValidInput, which reads inputs only) is filled whatever the list shows.
             wanted = given[0] if given else None
-            chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[self.column]["values"]))
+            chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[first]["values"]))
             self.filled = True if (family == "string" and condition == "!=") else chosen
         else:
             self.filled = all(k < len(given) and given[k] is not None and _js_string(given[k]) != "" for k in range(needed))
