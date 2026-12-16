@@ -92,7 +92,7 @@ def test_size_after_cut(store):
 
 def test_cut_answer_does_not_claim_numbers(store, monkeypatch):
     """Mutation: `numbers.status` left `ok` after the cut emptied `nodes`."""
-    fake = types.SimpleNamespace(evaluate=lambda spec, **k: {"status": "ok"})
+    fake = types.SimpleNamespace(evaluate=lambda spec, *a, **k: {**spec, "numbers": {"status": "ok"}})
     monkeypatch.setattr(answer_module, "_evaluator", lambda: fake)
     monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", 2000)
     answer = plot_spec(store, case_module.CASES[0]["document"])

@@ -9,6 +9,10 @@ from, and fits the answer to :data:`MAX_ANSWER_BYTES`.
 the caller asked for them *and* may learn values (``values``: ``agent.values`` and the grant's Values scope). Without either, the answer
 holds the rules alone and no column is read. Where the evaluator is not part of this build, ``numbers.status`` is ``unavailable`` and the
 answer is the specification without numbers; nothing else changes when it arrives (:func:`_evaluator`).
+
+The order is: build, narrow to ``panel``, evaluate the **raw** specification (the evaluator looks configurations up by the document's own
+ids and reads columns by their own names), then clean the result, numbers included. The evaluator is given no ``panel``: the narrowed
+specification is already the panel and what it is computed from, and a second narrowing would lose the subset's edges.
 """
 from __future__ import annotations
 
@@ -69,23 +73,29 @@ def _clean_ids(nodes: Dict[str, Any]) -> Dict[str, str]:
 
 
 def _evaluator():
-    """The numbers lane's module, or None where this build has none. The one seam: ``evaluate(spec, *, dataset, budget_s, panel)`` adds
-    ``numbers`` to the nodes of ``spec`` in place and returns the answer's ``numbers`` header (``{"status": ..., "seconds": ...}``)."""
+    """The numbers lane's module, or None where this build has none. The one seam: ``evaluate(spec, document, open_reader, ...)`` returns a
+    copy of ``spec`` with ``numbers`` on its nodes and the header ``numbers`` (``{"status": ..., "seconds": ...}``) on the answer."""
     if importlib.util.find_spec(_EVALUATOR) is None:
         return None
     return importlib.import_module(_EVALUATOR)
 
 
-def _numbers(spec: Dict[str, Any], dataset: str, wanted: bool, allowed: bool, panel: Optional[str]) -> Dict[str, Any]:
-    """The ``numbers`` header of the answer. The gate comes before anything is read: no ``numbers`` asked, no Values, no evaluator."""
+def _numbers(spec: Dict[str, Any], document: Any, dataset: str, wanted: bool, allowed: bool, holder: str, room: int) -> Dict[str, Any]:
+    """``spec`` with its ``numbers`` header, and its numbers where the evaluator gave any. The gate comes before anything is read: no
+    ``numbers`` asked, no Values, no evaluator, and the evaluator checks Values again before it opens a reader.
+
+    ``room`` is what the evaluator may spend of :data:`MAX_ANSWER_BYTES`: the rest of the answer (the check's findings, ``set``) is not
+    in what it measures. It measures with :func:`_size`, the measure of this module (``test_the_two_sides_measure_one_size``)."""
     if not wanted:
-        return {"status": "off"}
+        return {**spec, "numbers": {"status": "off"}}
     if not allowed:
-        return {"status": "not_allowed"}
+        return {**spec, "numbers": {"status": "not_allowed"}}
     evaluator = _evaluator()
     if evaluator is None:
-        return {"status": "unavailable"}
-    return evaluator.evaluate(spec, dataset=dataset, budget_s=NUMBERS_BUDGET_S, panel=panel)
+        return {**spec, "numbers": {"status": "unavailable"}}
+    from annzarro.core import get_reader
+    return evaluator.evaluate(spec, document, lambda: (get_reader(dataset), dataset), values_setting=allowed, grant_tick=allowed, numbers=True,
+                              panel=None, holder=holder, budget_s=NUMBERS_BUDGET_S, max_bytes=room, site=dict(check_module.site_defaults()))
 
 
 def _narrow(spec: Dict[str, Any], panel: str) -> None:
@@ -126,7 +136,8 @@ def _summary(spec: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _size(answer: Dict[str, Any]) -> int:
-    return len(json.dumps(answer, ensure_ascii=False).encode("utf-8"))
+    """The one measure of an answer's size (compact JSON), the evaluator's too: what it fits into ``max_bytes`` is what this module bounds."""
+    return len(json.dumps(answer, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
 
 
 def _fit(answer: Dict[str, Any]) -> None:
@@ -156,7 +167,7 @@ def _fit(answer: Dict[str, Any]) -> None:
 
 
 def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = None, numbers: bool = True, values: bool = True,
-              name: Optional[str] = None) -> Dict[str, Any]:
+              name: Optional[str] = None, holder: str = "shell") -> Dict[str, Any]:
     """The specification of a panel set (design-0100-plot-spec.md, format version 1).
 
     Args:
@@ -167,6 +178,8 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
         values: Whether the caller may learn data values (``agent.values`` and the grant's Values scope). Without it no number is given
             and a focused cell is not looked up. A shell user, who owns the data, passes True (the default).
         name: How the answer calls the dataset (default the file name).
+        holder: Who may run one numbers computation at a time: the grant's id for a tool call, ``"shell"`` for the command line. A second
+            call of the same holder while one runs is answered ``busy``.
 
     Returns:
         A dict: the specification (``spec``, ``version``, ``nodes``, ``graph``, ``order``, ``rules``...), ``set`` (which set), ``numbers``
@@ -191,13 +204,15 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
                 "truncated": False}
     if panel is not None and spec["nodes"]:             # a set that could not be built has no panels to narrow to: its errors come back
         _narrow(spec, panel)
+    order = {"error": 0, "warning": 1, "note": 2}
+    given_findings = sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))
+    room = max(MAX_ANSWER_BYTES - _size({"set": given["set"], "findings": given_findings}), 0)
+    spec = _numbers(spec, document, dataset, numbers, values, holder, room)        # on the raw ids and names, then cleaned
     builder = [_clean(f, limit=check_module.MAX_CHARS) for f in spec["findings"]]
     spec["findings"] = []
     ids = _clean_ids(spec["nodes"])
     answer = {k: (v if k == "rules" else _clean(v, ids)) for k, v in spec.items()}
-    order = {"error": 0, "warning": 1, "note": 2}
     answer["set"] = given["set"]
     answer["findings"] = sorted(given["findings"] + builder, key=lambda f: order.get(f.get("level"), 3))
-    answer["numbers"] = _numbers(answer, dataset, numbers, values, panel)
     _fit(answer)
     return answer

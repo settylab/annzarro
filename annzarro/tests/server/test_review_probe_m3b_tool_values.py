@@ -22,7 +22,7 @@ def _fresh():
 @pytest.fixture
 def evaluator(monkeypatch):
     calls = []
-    fake = types.SimpleNamespace(evaluate=lambda *a, **k: calls.append(k) or {"status": "ok"})
+    fake = types.SimpleNamespace(evaluate=lambda spec, *a, **k: calls.append(k) or {**spec, "numbers": {"status": "ok"}})
     monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: fake)
     return calls
 

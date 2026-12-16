@@ -50,9 +50,9 @@ def spy(monkeypatch):
 
 @pytest.fixture
 def evaluator(monkeypatch):
-    """The numbers evaluator is not built: a stand-in that answers ``ok`` (the seam ``answer._evaluator``)."""
+    """A stand-in for the numbers evaluator that answers ``ok``: the specification it was given with that header (the seam ``answer._evaluator``)."""
     calls = []
-    fake = types.SimpleNamespace(evaluate=lambda *a, **k: calls.append(k) or {"status": "ok", "seconds": 0.1})
+    fake = types.SimpleNamespace(evaluate=lambda spec, *a, **k: calls.append(k) or {**spec, "numbers": {"status": "ok", "seconds": 0.1}})
     monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: fake, raising=False)
     return calls
 
@@ -228,8 +228,9 @@ def test_without_the_values_tick_numbers_are_not_allowed_whatever_the_agent_asks
     assert spy[-1].get("numbers") is False
 
 
-def test_with_the_tick_and_the_setting_numbers_are_unavailable_until_the_evaluator_is_built(world, spy):
+def test_with_the_tick_and_the_setting_numbers_are_unavailable_where_the_build_has_no_evaluator(world, spy, monkeypatch):
     """Mutation: `values` taken from the wrong dataset name, the setting ignored, or `numbers: false` not passed on."""
+    monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: None)
     app, page, client = world
     token, gid = allowed(page)
     tick(page, app, gid)
@@ -260,3 +261,46 @@ def test_two_views_of_one_set_by_panel(world):
     assert {n["panel"] for n in whole["nodes"].values()} == {"cell-plot-a", "cell-plot-b"}
     assert {n["panel"] for n in part["nodes"].values()} == {"cell-plot-a"} and set(part["nodes"]) < set(whole["nodes"])
     assert call(client, token, "plot_spec", ASK)[0] == whole, "the whole set is the same after a panel was asked for"
+
+
+# ------------------------------------------------------------------------------------------------ the join with the numbers (lane 10)
+
+def test_the_holder_of_a_tool_call_is_its_grant_and_a_busy_grant_does_not_busy_another(world, spy):
+    """Mutation: no `holder` passed (all grants share one, so one grant's run makes every other grant `busy`), or the holder not the grant's id."""
+    from annzarro.agent.plotspec import evaluate as evaluate_module
+    app, page, client = world
+    token, gid = allowed(page)
+    other, other_gid = allowed(page, name="Another agent")
+    tick(page, app, gid)
+    tick(page, app, other_gid)
+    evaluate_module._RUNNING[gid] = True
+    try:
+        busy, is_error = call(client, token, "plot_spec", ASK)
+        free, _ = call(client, other, "plot_spec", ASK)
+    finally:
+        evaluate_module._RUNNING.pop(gid, None)
+    assert not is_error and busy["numbers"]["status"] == "busy" and busy["numbers"]["retry_after_s"] > 0 and busy["nodes"], "the rules come back with `busy`"
+    assert free["numbers"]["status"] in ("ok", "partial"), free["numbers"]
+    assert [c.get("holder") for c in spy] == [gid, other_gid]
+    assert call(client, token, "plot_spec", ASK)[0]["numbers"]["status"] in ("ok", "partial"), "the holder is free again once the run ended"
+
+
+def test_a_busy_answer_spends_its_work_unit(tmp_path, monkeypatch):
+    """Mutation: the busy answer not counted (design 11.3: it spends its unit): the thirteenth call of the minute would pass."""
+    from annzarro.agent.plotspec import evaluate as evaluate_module
+    app = make_world(tmp_path, workers=4, threads=4, agent={"connections": True, "values": True})
+    page, client = Page(app), app.test_client()
+    token, gid = allowed(page)
+    tick(page, app, gid)
+    now = [limits.clock()]
+    monkeypatch.setattr(limits, "clock", lambda: now[0])
+    evaluate_module._RUNNING[gid] = True
+    try:
+        assert call(client, token, "plot_spec", ASK)[0]["numbers"]["status"] == "busy"
+    finally:
+        evaluate_module._RUNNING.pop(gid, None)
+    for n in range(11):
+        got = call(client, token, "check_panel_set", {"dataset": "a.zarr", "set": TWO})
+        assert isinstance(got, tuple) and got[0].get("error") != "rate_limited", f"call {n + 2} of the minute"
+    refused = call(client, token, "plot_spec", ASK)
+    assert not isinstance(refused, tuple) and refused.status_code == 429, "the busy answer was the first of the twelve"

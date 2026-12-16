@@ -328,7 +328,7 @@ def plot_spec(ctx, args):
     from annzarro.headless.errors import InputError
     try:
         answer = specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
-                         values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset))
+                         values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"])
     except NoSuchPanel:
         raise ToolError("no_such_panel") from None
     except InputError:

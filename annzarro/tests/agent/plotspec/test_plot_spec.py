@@ -44,7 +44,8 @@ def store(tmp_path_factory):
 
 @pytest.fixture
 def evaluator(monkeypatch):
-    """A stand-in for the numbers evaluator: every call is kept in ``.calls``; the header it returns is ``.header``. ``_evaluator`` is the
+    """A stand-in for the numbers evaluator: every call is kept in ``.calls``; the answer it returns is the specification it was given and
+    the header ``.header``. ``_evaluator`` is the
     one seam (raising=False: the name is part of the contract, and a build without it fails the assertions below, not here)."""
     class Spy:
         calls, asked, header = [], [], {"status": "ok", "seconds": 0.25}
@@ -53,7 +54,7 @@ def evaluator(monkeypatch):
 
     def evaluate(*args, **kwargs):
         spy.calls.append((args, kwargs))
-        return spy.header
+        return {**args[0], "numbers": spy.header}
     fake = types.SimpleNamespace(evaluate=evaluate)
 
     def seam(*args, **kwargs):
@@ -103,7 +104,7 @@ def ancestors(graph, roots):
 def test_the_answer_is_the_builders_and_the_contracts_keys(store):
     """Mutation: `numbers` or `set` left out of the answer, or the builder's keys rebuilt by hand (a node dropped)."""
     document = CASES["linked_panels"]["document"]
-    answer = plot_spec(store, document)
+    answer = plot_spec(store, document, numbers=False)
     assert set(answer) == set(CONTRACT_KEYS), sorted(set(answer) ^ set(CONTRACT_KEYS))
     expected = build(document, dataset=answer["dataset"])
     for key in ("spec", "version", "document_sha256", "view", "graph", "order", "cycles", "rules"):
@@ -135,8 +136,9 @@ def test_findings_of_the_check_come_first_and_errors_before_notes(store):
 
 @pytest.mark.parametrize("numbers,values,status", [(False, True, "off"), (False, False, "off"), (True, False, "not_allowed"),
                                                      (True, True, "unavailable")])
-def test_numbers_status_of_each_gate(store, numbers, values, status):
+def test_numbers_status_of_each_gate(store, numbers, values, status, monkeypatch):
     """Mutation: `not_allowed` and `off` swapped, or `unavailable` answered where the grant has no Values (the gate order)."""
+    monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: None)          # a build without the evaluator: the third gate
     answer = plot_spec(store, CASES["histogram_numeric"]["document"], numbers=numbers, values=values)
     assert answer["numbers"]["status"] == status
     assert not [n for n, node in answer["nodes"].items() if "numbers" in node]
@@ -199,7 +201,7 @@ def test_a_panel_narrows_the_answer_to_its_elements_and_their_ancestors(store, p
     roots = {n for n, node in whole["nodes"].items() if node["panel"] == panel}
     assert roots, panel
     keep = ancestors(whole["graph"], roots)
-    answer = plot_spec(store, document, panel=panel)
+    answer = plot_spec(store, document, panel=panel, numbers=False)
     assert set(answer["nodes"]) == keep & set(whole["nodes"]), sorted(set(answer["nodes"]) ^ (keep & set(whole["nodes"])))
     assert answer["graph"] == [e for e in whole["graph"] if e[1] in keep]
     assert answer["order"] == [n for n in whole["order"] if n in keep]
@@ -215,9 +217,9 @@ def test_a_panel_narrows_the_answer_to_its_elements_and_their_ancestors(store, p
 def test_two_views_of_one_set_are_the_whole_and_the_part(store):
     """Mutation: `panel` changes the stored document or the whole answer of a later call (state kept between calls)."""
     document = CASES["linked_panels"]["document"]
-    whole, part = plot_spec(store, document), plot_spec(store, document, panel="cell-table-a")
+    whole, part = plot_spec(store, document, numbers=False), plot_spec(store, document, panel="cell-table-a", numbers=False)
     assert len(part["nodes"]) < len(whole["nodes"]) and set(part["nodes"]) < set(whole["nodes"])
-    assert plot_spec(store, document) == whole
+    assert plot_spec(store, document, numbers=False) == whole
 
 
 def test_an_unknown_panel_is_no_such_panel_and_an_input_error(store):
@@ -241,10 +243,10 @@ def test_an_answer_over_the_limit_is_cut_to_the_graph_the_order_and_a_line_for_e
     """Mutation: `nodes` kept, `truncated` left False, the graph or order dropped, or no `answer_truncated` note."""
     assert answer_module.MAX_ANSWER_BYTES == 256 * 1024 and NUMBERS_BUDGET_S == 10.0 and TEXT_CHARS == 400, "the design's constants"
     document = CASES["linked_panels"]["document"]
-    whole = plot_spec(store, document)
+    whole = plot_spec(store, document, numbers=False)
     assert len(json.dumps(whole)) > 3000
-    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", len(json.dumps(whole, ensure_ascii=False).encode("utf-8")) - 1)   # over by a byte: the elements go, the graph and the order fit
-    cut = plot_spec(store, document)
+    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", answer_module._size(whole) - 1)   # over by a byte: the elements go, the graph and the order fit
+    cut = plot_spec(store, document, numbers=False)
     assert cut["truncated"] is True and cut["nodes"] == {} and cut["rules"] == {}
     assert cut["graph"] == whole["graph"] and cut["order"] == whole["order"]
     assert set(cut["panels"]) == set(document["view"]["layout"]["panelConfigs"])

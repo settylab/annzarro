@@ -665,6 +665,22 @@
   "test_ids_that_clean_alike_stay_two_nodes",
   "test_size_after_cut"
  ],
+ "annzarro/tests/agent/plotspec/test_plot_spec_join.py": [
+  "test_a_column_whose_name_needs_cleaning_is_still_read_and_its_numbers_are_the_columns",
+  "test_a_cut_answer_says_its_numbers_are_partial_for_size",
+  "test_a_panel_asked_for_has_the_numbers_it_has_in_the_whole",
+  "test_a_panel_over_a_subset_is_computed_on_the_subset",
+  "test_an_answer_that_fits_by_the_shared_measure_is_not_cut",
+  "test_no_reader_is_opened_and_the_evaluator_is_not_called_without_values",
+  "test_the_evaluator_is_given_the_raw_specification_and_the_answer_is_cleaned_after",
+  "test_the_evaluator_is_given_what_the_rest_of_the_answer_leaves",
+  "test_the_evaluators_own_gate_stands_when_the_answers_is_passed",
+  "test_the_full_call_is_made_once_with_every_argument",
+  "test_the_holder_of_the_command_line_is_shell",
+  "test_the_seed_of_the_site_decides_the_default_subset",
+  "test_the_site_lines_are_handed_to_the_evaluator",
+  "test_the_two_sides_measure_one_size"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
@@ -15089,6 +15105,7 @@
  ],
  "annzarro/tests/server/test_agent_plot_spec.py": [
   "test_a_bad_panel_is_bad_arguments_and_the_library_is_not_asked",
+  "test_a_busy_answer_spends_its_work_unit",
   "test_a_call_without_a_token_a_pending_a_paused_grant_and_a_dataset_out_of_scope_are_refused_as_for_check_panel_set",
   "test_a_set_that_is_an_address_or_a_path_is_refused_as_source_refused",
   "test_an_unknown_panel_is_no_such_panel",
@@ -15097,10 +15114,12 @@
   "test_it_spends_the_work_budget_with_check_panel_set",
   "test_other_bad_arguments_never_reach_the_library",
   "test_the_audit_line_says_what_was_specified_and_whether_numbers_were_given",
+  "test_the_holder_of_a_tool_call_is_its_grant_and_a_busy_grant_does_not_busy_another",
   "test_the_setting_off_means_not_allowed_even_with_the_tick",
   "test_the_tool_is_listed_after_check_panel_set_with_its_arguments_and_absent_with_agents_off",
   "test_two_views_of_one_set_by_panel",
   "test_with_the_tick_and_the_setting_numbers_are_unavailable_until_the_evaluator_is_built",
+  "test_with_the_tick_and_the_setting_numbers_are_unavailable_where_the_build_has_no_evaluator",
   "test_without_the_values_tick_numbers_are_not_allowed_whatever_the_agent_asks"
  ],
  "annzarro/tests/server/test_agent_poisoned.py": [
