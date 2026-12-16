@@ -191,3 +191,30 @@ def test_every_grouping_body_is_accepted_by_the_grouping_parser():
         except Exception as e:  # noqa: BLE001
             bad.append(f"{v['name']}: {type(e).__name__}: {e}")
     assert bad == []
+
+
+# --- the builder itself ---------------------------------------------------------------------------------------------------
+
+
+def test_the_builders_modes_are_the_panels_and_the_servers():
+    assert set(R._MODES) == set(_count_panel()["mode"]["values"])
+    assert {m["wire"] for m in R._MODES.values()} == set(cell_grid.MODES)
+
+
+def test_the_builders_set_operators_are_the_panels():
+    assert tuple(_count_panel()["sets"]["items"]["keys"]["member"]["keys"]["op"]["values"]) == R._SET_OPS
+
+
+def test_the_builders_default_bins_are_the_servers_and_its_roles_are_distinct_source_types():
+    assert set(R._DEFAULT_BINS) <= set(binning.METHODS) and set(R._DERIVED) <= set(binning.METHODS)
+    assert len({R._TABLE, R._GROUP, R._LAYER}) == 3
+    assert R._LAYER not in (R._TABLE, R._GROUP)
+
+
+def test_a_builder_changes_neither_its_configuration_nor_its_context():
+    import copy
+    for kind, build in (("grid", R.grid_request), ("grouping", R.grouping_request)):
+        for v in _ready(kind):
+            config, ctx = copy.deepcopy(v["config"]), copy.deepcopy(v["ctx"])
+            build(v["config"], v["ctx"])
+            assert (v["config"], v["ctx"]) == (config, ctx), v["name"]

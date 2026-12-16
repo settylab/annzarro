@@ -92,10 +92,11 @@ const SIGNATURE = { genes: ['CD3E', 'CD3D'], method: 'mean', input: 'X', version
 const SUBSET = { n: 5000, seed: 7 };
 
 const NUMERIC = [sid(PSEUDOTIME), sid(DEPTH), sid(AGE), sid(GENE), sid(SCORE)];
-const BASE_CTX = { numeric: NUMERIC, levels: { [sid(CELL_TYPE)]: 8, [sid(BATCH)]: 3, [sid(GROUPING_SOURCE)]: 6 } };
-const ctx = (extra = {}) => ({ ...BASE_CTX, ...extra });
 const TABLE_CELLS = { [sid(TABLE)]: { length: 20, rows: [0, 3, 4, 9, 17] }, [sid(TABLE_2)]: { length: 20, rows: [1, 2, 3, 19] } };
 const INLINE_GROUPING = normalizeGrouping({ partitionings: [{ source: CELL_TYPE }, { source: PSEUDOTIME, binning: { method: 'equal_count', bins: 3 } }] }).recipe;
+// a source of another panel carries its recipe (a grouping's is the server's: it does not know the panel)
+const BASE_CTX = { numeric: NUMERIC, levels: { [sid(CELL_TYPE)]: 8, [sid(BATCH)]: 3, [sid(GROUPING_SOURCE)]: 6 }, inline: { [sid(GROUPING_SOURCE)]: { grouping: INLINE_GROUPING } } };
+const ctx = (extra = {}) => ({ ...BASE_CTX, ...extra, inline: { ...BASE_CTX.inline, ...extra.inline } });
 
 // --- the binning matrix: every method, with each value of each choice and the zero bin --------------------------------
 
