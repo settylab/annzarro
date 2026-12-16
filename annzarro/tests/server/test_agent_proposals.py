@@ -184,8 +184,8 @@ def test_a_pending_or_paused_grant_may_not_propose(world):
 @pytest.mark.metered
 def test_the_seventh_proposal_of_a_minute_is_refused_before_anything_is_looked_at_while_reads_pass(world):
     for _ in range(6):
-        world.refused("bad_arguments", mode="x")
-    arguments = {"dataset": "not-given.zarr", "set": "x", "mode": "x", "description": "d", "reason": "r"}
+        world.refused("not_in_scope", dataset="not-given.zarr")          # refused by the tool, so it spent the propose budget (a malformed call is refused by the shape gate and costs a read)
+    arguments = {"dataset": "not-given.zarr", "set": "x", "mode": "replace", "description": "d", "reason": "r"}
     reply = rpc(world.client, "tools/call", {"name": "propose_view", "arguments": arguments}, world.token)
     assert reply.status_code == 429 and reply.get_json()["result"]["structuredContent"]["budget"] == "propose"
     assert call(world.client, world.token, "whoami")[1] is False
