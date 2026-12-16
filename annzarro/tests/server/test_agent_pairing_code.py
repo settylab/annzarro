@@ -362,7 +362,6 @@ NOT_A_COUNT.update({
     "state.PROVIDERS": "filled at import by the lanes",
     "state.STAMPS": "filled at import by the lanes",
     "tools.TOOLS": "the registry of tools, filled at import",
-    "tools._TYPES": "the types of an input schema, a table",
     "shape._TYPES": "the types of a declared shape, a table",
     "tools._SENTENCES": "what a refused bound says, a table made at import",
     "contract.COMMANDS": "the words the page prints, a table",

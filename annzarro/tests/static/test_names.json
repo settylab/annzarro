@@ -7150,15 +7150,13 @@
   "J12: the Connect text names the lifetime, the commands, the MCP path and the pair tool as the contract does",
   "J12: the unlock dialog names the command and the key lifetime as the contract does",
   "J13: the header names of the page are the contract\\'s",
-  "J13: the id patterns of the page are the contract\\'s: change the page when the server changes a pattern",
-  "the modules read the contract and do not retype its values"
+  "J13: the id patterns of the page are the contract\\'s: change the page when the server changes a pattern"
  ],
  "annzarro/tests/js/agents-contract-draw.test.mjs": [
   "J19: the largest plot side is the upload limit",
   "S18: the page id pattern and the body of PUT view are the contract\\'s",
   "S19: the heartbeat and the resend interval are the contract\\'s",
   "S20: claimKind answers members of claimKinds and every member is answered",
-  "no module retypes a value of the contract",
   "the claim header is the contract\\'s",
   "the phases the heartbeat sends are exactly drawPhases"
  ],
@@ -7173,7 +7171,6 @@
  ],
  "annzarro/tests/js/agents-contract-levels.test.mjs": [
   "${file} reads the contract",
-  "${file} reads the contract and does not retype its values",
   "J15: ENDED_WORDS names the five endings of the server, the words as before",
   "S13: RANK is the order of the server levels, CHOICES names each, ELSEWHERE and QUESTION name each level above ask",
   "S14/J17: the unasked panels, the modes, the undo window and count, and the name cut are the contract\\'s",
@@ -9383,14 +9380,12 @@
   "who makes a request: the frame, a frame navigation\\'s parent, never a main navigation"
  ],
  "annzarro/tests/js/desktop-contract.test.mjs": [
-  "agents-logic.js does not retype what the contract holds",
   "agents-logic.js reads the contract (its values are held by agents-contract-scan.test.mjs)",
   "contract.js resolves to the contract",
   "the API prefix and the document paths are the contract\\'s",
   "the handshake paths, labels and separator are the contract\\'s",
   "the id patterns are the contract\\'s",
   "the owner header is the contract\\'s",
-  "the packaging ships and copies the contract",
   "the packaging ships the contract from its one source"
  ],
  "annzarro/tests/js/desktop-dataset-open.test.mjs": [
@@ -14422,7 +14417,6 @@
  ],
  "annzarro/tests/server/test_agent_route_bodies.py": [
   "test_a_json_nested_too_deep_is_bad_request",
-  "test_a_page_id_or_hash_with_a_trailing_newline_is_accepted_by_every_pattern",
   "test_a_page_id_or_hash_with_a_trailing_newline_is_refused_by_every_pattern",
   "test_accept_a_body_that_is_not_an_object_is_bad_body",
   "test_accept_a_well_formed_hash_that_is_not_the_proposals_is_hash_mismatch",
@@ -14473,7 +14467,6 @@
   "test_level_body_is_checked_before_the_grant",
   "test_level_of_a_grant_not_yet_allowed_is_refused_after_the_body_passes",
   "test_level_page_id_is_exactly_16_lowercase_hex",
-  "test_level_page_with_a_trailing_newline_is_accepted_and_stored",
   "test_level_page_with_a_trailing_newline_is_bad_level",
   "test_level_refuses_every_malformed_body_with_one_code",
   "test_level_renew_true_and_false_are_both_bools",

@@ -173,7 +173,8 @@ def test_electron_build_is_trimmed():
     assert build["electronLanguages"] == ["en-US"]
     assert build["compression"] == "maximum"
     assert build["asar"] is True
-    assert not [p for p in build["files"] if "node_modules" in p or p.startswith("test")]
+    names = [p if isinstance(p, str) else p["from"] for p in build["files"]]          # an entry may be {from, to, filter}
+    assert not [p for p in names if "node_modules" in p or p.startswith("test")]
 
 
 def test_server_tags_responses_with_the_desktop_instance(monkeypatch, tmp_path):
