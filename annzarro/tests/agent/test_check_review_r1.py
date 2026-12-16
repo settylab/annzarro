@@ -44,29 +44,51 @@ CELL_GROUP = {"cell-plot-a": {"color": {"type": "cell-group", "key": "cell-group
 
 # ------------------------------------------------------------------------------------------------ 1: closed panels a provider reads
 
-def test_a_statistic_of_a_closed_grouping_or_table_is_not_a_closed_reference():
-    """The page reads a grouping or a table that is closed (group-stat-source.js, table-stat-source.js): nothing is "not applied"."""
-    assert closed(GROUP_STAT, "gene-plot-a") == [], "the page draws a statistic of a closed grouping: say nothing"
-    assert closed(TABLE_STAT, "gene-plot-a") == [], "the page draws a statistic of a closed table: say nothing"
+CLOSED_TABLE = "The table it points at is closed: the page builds it in the background when the set opens, and asks first or refuses when it is large."
+GENE_SCORE = {"cell-plot-a": {"color": {"type": "gene-score", "key": "gene-signature-b"}}, "gene-signature-b": {}}
+GENE_SCORE_TABLE = {"cell-plot-a": {"color": {"type": "gene-score", "key": "gene-table-b"}}, "gene-table-b": {}}
+TABLE = {"cell-plot-a": {"color": {"type": "table", "key": "cell-table-b"}}, "cell-table-b": {}}
+FILTER = {"cell-plot-a": {"tableFilter": "cell-table-b"}, "cell-table-b": {}}
 
 
-def test_a_filter_or_group_of_a_closed_panel_is_still_a_closed_reference():
-    found = closed(CELL_GROUP, "cell-plot-a")
-    assert [(f["level"], f["value"]) for f in found] == [("warning", "cell-grouping-b")]
+def test_the_page_reads_a_closed_grouping_or_signature_through_every_provider_so_nothing_is_said():
+    """The page reads a closed grouping or signature through cell-group, group-stat and gene-score (group-host.js, score sources): nothing is "not applied"."""
+    for configs in (CELL_GROUP, GROUP_STAT, GENE_SCORE):
+        assert closed(configs, "gene-plot-a" if configs is GROUP_STAT else "cell-plot-a") == []
+
+
+def test_a_closed_table_is_one_finding_through_every_way_to_read_it():
+    """A closed table keeps no rows in a set: it is built in the background, and a large one asks first or is refused (closed-table.js, table-resolver.js)."""
+    for configs, tile in ((TABLE, "cell-plot-a"), (FILTER, "cell-plot-a"), (TABLE_STAT, "gene-plot-a"), (GENE_SCORE_TABLE, "cell-plot-a")):
+        found = closed(configs, tile)
+        assert [(f["level"], f["message"]) for f in found] == [("warning", CLOSED_TABLE)], configs
+
+
+def test_an_open_table_is_no_finding():
+    configs = {**TABLE}
+    doc = one_tile(configs, "cell-plot-a")
+    doc["view"]["layout"]["hierarchy"].append({"type": "tile", "id": "cell-table-b"})
+    assert [f for f in check_document(doc, make_facts()).findings if f["code"] == "reference_closed"] == []
 
 
 def test_the_sources_that_read_closed_panels_are_the_schema_s():
     sources = sch.sources()
-    assert {t for t, s in sources.items() if s.get("readsClosed")} == {"group-stat", "table-stat"}
+    assert {t for t, s in sources.items() if s.get("readsClosed")} == {"cell-group", "table", "gene-score", "group-stat", "table-stat"}
 
 
-def test_reads_closed_of_the_schema_decides(patched):
+def test_a_source_that_does_not_read_closed_panels_keeps_the_old_sentence(patched):
+    patched(lambda s: s["sources"]["cell-group"].pop("readsClosed", None))
+    found = closed(CELL_GROUP, "cell-plot-a")
+    assert [(f["level"], f["message"]) for f in found] == [
+        ("warning", "The panel it points at is closed; the page says the filter is not applied until it is reopened.")]
+
+
+def test_the_types_that_are_tables_are_the_ones_whose_keys_hold_row_names(patched):
     def change(s):
-        s["sources"]["cell-group"]["readsClosed"] = True
-        s["sources"]["group-stat"].pop("readsClosed", None)
+        for key in s["panelTypes"]["cell-table"]["keys"].values():
+            key.pop("holds", None)
     patched(change)
-    assert closed(CELL_GROUP, "cell-plot-a") == [], "a source that reads closed panels takes no closed-reference finding"
-    assert len(closed(GROUP_STAT, "gene-plot-a")) == 1, "a source that does not says so"
+    assert closed(TABLE, "cell-plot-a") == [], "a type that keeps no rows when it closes is read as it was: change the descriptor, not check.py"
 
 
 def test_the_docs_tutorials_that_keep_a_grouping_closed_raise_no_closed_reference():
@@ -136,3 +158,24 @@ def test_a_name_of_a_names_key_is_looked_up_where_its_slot_indexes(patched):
     patched(change)
     after = [f["code"] for f in check_document(one_tile(configs, "cell-gene-a"), make_facts()).findings if f["code"] == "name_missing"]
     assert after == ["name_missing"]
+
+
+# ------------------------------------------------------------------------------------------------ the nits of the second review
+
+def test_only_a_code_registered_as_newly_read_is_softened(patched, monkeypatch):
+    def change(s):
+        s["dataRef"]["keys"]["stat"] = {"kind": "enum", "doc": "x", "values": ["mean"]}
+    patched(change)
+    monkeypatch.setattr(ck, "NEWLY_READ", {k: v for k, v in ck.NEWLY_READ.items() if k != "value_not_allowed"})
+    found = check_document(one_tile({"cell-plot-a": {"color": {"type": "obs", "key": "ct", "stat": "zz"}}}, "cell-plot-a")).findings
+    assert [(f["level"], f["code"]) for f in found] == [("error", "value_not_allowed")], "a code outside NEWLY_READ keeps its table level"
+
+
+def test_a_factor_inside_a_soft_context_leaves_it_as_it_was():
+    schema = sch.panel_schema()
+    walker = ck._Walker(schema, "cell-count", "cell-count-a", (), lambda item: None)
+    outer = lambda code, parts, value, allowed: False    # noqa: E731
+    walker._soft = outer
+    spec = schema["panelTypes"]["cell-count"]["keys"]["x"]
+    walker._kind_factor(spec, {"source": {"type": "obs", "key": "ct"}, "locked": "x"}, ("x",), {})
+    assert walker._soft is outer, "the factor loop must restore the context it found, not clear it"

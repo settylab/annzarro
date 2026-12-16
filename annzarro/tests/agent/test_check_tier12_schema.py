@@ -165,8 +165,8 @@ PINS = {
         {"cell-plot-a": {"color": {"type": "gene-score", "key": "gene-set-b"}}, "gene-set-b": {}},
         [F("error", "reference_wrong_type", "cell-plot-a", "cell-plot-a/color/key", "This reference needs a panel of another type.",
            "`allowed` lists the panel types it may name.", allowed=["gene-signature", "gene-table"], value="gene-set-b")]),
-    "reference_closed: the panel is held and has no tile": (
-        {"cell-plot-a": {"color": {"type": "cell-group", "key": "cell-grouping-b"}}}, None),   # filled below (a hierarchy of its own)
+    "reference_closed: the table is held and has no tile": (
+        {"cell-plot-a": {"color": {"type": "table", "key": "cell-table-b"}}}, None),   # filled below (a hierarchy of its own)
     "the empty values of a panel reference: none and the empty text": (
         {"cell-plot-a": {"tableFilter": "none"}, "cell-plot-b": {"tableFilter": ""}, "cell-plot-c": {"tableFilter": "zzz"}},
         [F("error", "reference_missing", "cell-plot-c", "cell-plot-c/tableFilter", "This Cell Plot points at a panel the set does not hold.", value="zzz")]),
@@ -203,11 +203,12 @@ PINS = {
 
 
 def _closed_reference():
-    configs = {"cell-plot-a": {"color": {"type": "cell-group", "key": "cell-grouping-b"}}, "cell-grouping-b": {}}
+    configs = {"cell-plot-a": {"color": {"type": "table", "key": "cell-table-b"}}, "cell-table-b": {}}
     doc = document(configs)
     doc["view"]["layout"]["hierarchy"] = [{"type": "tile", "id": "cell-plot-a"}]
     return doc, [F("warning", "reference_closed", "cell-plot-a", "cell-plot-a/color/key",
-                   "The panel it points at is closed; the page says the filter is not applied until it is reopened.", value="cell-grouping-b")]
+                   "The table it points at is closed: the page builds it in the background when the set opens, and asks first or refuses when it is large.",
+                   "Give the table a tile to have it read when the set opens.", value="cell-table-b")]
 
 
 @pytest.mark.parametrize("name", [n for n in PINS if PINS[n][1] is not None])
