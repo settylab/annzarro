@@ -269,6 +269,39 @@ export function installCriteriaSearch(Criteria) {
 }
 
 /**
+ * The date conditions of SearchBuilder with the date typed as text (2024-02-10).
+ * Its own boxes are pickers from the DataTables DateTime extension, which no
+ * release ships: asked for one, SearchBuilder throws and the table falls back
+ * to every row. The conditions' tests, which compare the dates as text, stand.
+ * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ */
+export function plainDateConditions(Criteria) {
+    const out = {};
+    for (const [key, c] of Object.entries(Criteria.dateConditions || {})) {
+        const two = key === 'between' || key === '!between';
+        const typed = key === 'null' || key === '!null' ? {} : { init: two ? Criteria.init2Input : Criteria.initInput };
+        out[key] = { ...c, ...typed };
+    }
+    return out;
+}
+
+/**
+ * Say on the table that its filter could not be built, so every row shown is
+ * not mistaken for the filter's answer.
+ * @param {HTMLElement} container  the table's box
+ * @param {Error} [error]
+ */
+export function failedFilterNotice(container, error) {
+    if (!container || container.querySelector('.az-filter-failed')) return;
+    const note = document.createElement('div');
+    note.className = 'az-filter-failed alert alert-warning py-1 px-2 mb-1';
+    note.setAttribute('role', 'alert');
+    note.textContent = 'The filter could not be applied, so the table shows every row.'
+        + (error && error.message ? ` (${error.message})` : '');
+    container.prepend(note);
+}
+
+/**
  * The string and number conditions with "Equals" and "Not" on
  * fastSelectInit, for SearchBuilder's `conditions` option.
  * @param {Object} Criteria  $.fn.dataTable.Criteria

@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A date filter in a table keeps only the matching rows.** A condition such as Before, After or Between on a column of dates used to fail while the filter was built, and the table then showed every row although the filter was listed. The date is now typed as text (for example `2024-02-10`), and a filter that cannot be built says so on the table instead of showing every row quietly.
+
 ## 0.9.5 (2026-12-16)
 
 ### Added
