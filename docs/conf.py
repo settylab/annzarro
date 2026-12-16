@@ -32,6 +32,7 @@ extensions = [
     "agent_outputs",
     "schema_page",
     "mcp_page",
+    "one_source",
     "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",

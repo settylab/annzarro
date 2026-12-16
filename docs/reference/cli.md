@@ -16,10 +16,7 @@ annzarro [-h] [--config CONFIG] [--debug] [--version] {start,stop,user,admin,ins
 
 Start the server in the foreground, served by waitress with HTTP keep-alive (a plot's many requests share a few connections). Debug mode (`server.debug`) and HTTPS use Flask's development server (Werkzeug).
 
-```text
-annzarro start [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DATA_DIR]
-               [--state-dir STATE_DIR] [--auth-disabled] [--detach] [--development] [--venv-path VENV_PATH]
-               [--no-browser] [--idle-stop MINUTES]
+```{cli-usage} start
 ```
 
 | Option | Meaning |
@@ -87,8 +84,7 @@ which keeps working.
 
 ## `annzarro stop`
 
-```text
-annzarro stop [--state-dir STATE_DIR] [--config CONFIG]
+```{cli-usage} stop
 ```
 
 Stop a server started with `--detach`. It reads `server.pid` in the state directory
@@ -101,10 +97,7 @@ is nothing to stop. Name the server's state directory with `--state-dir`, `ANNZA
 
 ## `annzarro paths`
 
-```text
-annzarro paths [--config CONFIG] [--host HOST] [--port PORT] [--data-dir DIR] [--state-dir DIR]
-               [--allow-dataset-writes] [--no-dataset-refresh] [--auth-disabled]
-               [--env production|development] [--format text|json]
+```{cli-usage} paths
 ```
 
 Print where annzarro reads and writes, and why each location is what it is: the configuration
@@ -118,10 +111,7 @@ exit status stays 0.
 
 ## `annzarro panel-sets migrate`
 
-```text
-annzarro panel-sets migrate [--dry-run] [--config CONFIG] [--host HOST] [--port PORT]
-                            [--data-dir DIR] [--state-dir DIR] [--allow-dataset-writes]
-                            [--no-dataset-refresh] [--auth-disabled] [--env production|development]
+```{cli-usage} panel-sets migrate
 ```
 
 Copy the panel sets of an older install from `<data_dir>/sessions/` to `server.panel_sets_dir`
@@ -133,13 +123,35 @@ nothing. Once the new folder holds panel sets the server uses it; the command th
 can delete the old `sessions` folder. Run it with the same `--config` and {ref}`override flags <cli-override-flags>` the server uses. See
 {ref}`panel-sets-location`.
 
+## `annzarro panel-sets schema` and `check`
+
+```{cli-usage} panel-sets schema
+```
+
+Print what a panel set may contain: every panel type, key, allowed value, default and limit, as JSON (the default) or compact
+Markdown (`--markdown`). `TYPE` limits it to one panel type. It reads the schema file that ships with AnnZarro and needs no
+dataset, server or browser. Exit status 0, or 2 for a name that is no panel type.
+
+```{cli-usage} panel-sets check
+```
+
+Check a panel set before anything is drawn: the document, each panel's configuration against the schema, and the dataset's own
+columns, matrices and names. `SET` is a file, the name of a set stored in the dataset, an `https://` address, a share link or a
+figure's recipe. `--strict` counts warnings as errors, `--write FILE` writes the set in normal form when there is no error, and
+`--render DIR` then opens it once in a headless browser and writes the images (`--window`, `--yes` and `--timeout` belong to
+`--render`). Exit status 0 for no error, 1 for errors, 2 when the input cannot be used, 3 for no browser and 4 for a deadline. The
+findings and what to do about each are in {ref}`the agents page <agents-check-findings>`.
+
 (cli-panel-sets-handoff)=
 ## `annzarro panel-sets link`, `save` and `open`
 
-```text
-annzarro panel-sets link DATASET SET [--base URL] [--config FILE] [--json]
-annzarro panel-sets save DATASET SET --name NAME [--default] [--overwrite] [--state-dir DIR] [--json]
-annzarro panel-sets open DATASET SET [--print | --start] [--config FILE] [--json]
+```{cli-usage} panel-sets link
+```
+
+```{cli-usage} panel-sets save
+```
+
+```{cli-usage} panel-sets open
 ```
 
 Three ways to hand a panel set to a person, for a program or an agent that wrote it. `SET` is anything `--panel-set`
@@ -161,19 +173,23 @@ Exit status 0, or 2 when the set or dataset cannot be used or the write is refus
 
 ## `annzarro agent` and `annzarro mcp`
 
-```text
-annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 HEX]
-annzarro agent connect URL --instance ID [--code-file | --code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 HEX]
-annzarro agent connect --local [--instance ID] [--name N] [--state-dir DIR]
-annzarro agent unlock [--instance ID] [--state-dir DIR]
-annzarro mcp --connect URL [--instance ID] [--proxy P] [--state-dir DIR]
+```{cli-usage} agent check
+```
+
+```{cli-usage} agent connect
+```
+
+```{cli-usage} agent unlock
+```
+
+```{cli-usage} mcp
 ```
 
 The agent's side of a connection, for a program that talks to AnnZarro on a person's behalf. `check` says which hop
 to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
 `~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
 this computer without a code, after the server and you have proved to each other that you share the run file.
-`unlock` prints the one-time key for the Agents panel. `mcp --connect` is a stdio MCP server that forwards to
+`--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `mcp --connect` is a stdio MCP server that forwards to
 `URL/mcp` with the saved token.
 
 - `--instance` is the instance id from the Connect text: give all 32 hexadecimal characters. 8 or more are accepted

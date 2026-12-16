@@ -34,7 +34,7 @@ def _declare(name, type_, default, label, description):
 
 _declare(KEY, Bool(), False, "Agent connections",
          "Whether AI agents may connect to this server. Off by default: the server then has no agent address at all, the page shows "
-         "no Agents button, and nothing is stored for agents. It is read when the server starts, so a change needs a restart. "
+         "no Agents button and no agent script, and nothing is stored for agents. It is read when the server starts, so a change needs a restart. "
          "Agents can only act for a signed-in user or, where login is off, from a page its owner unlocked.")
 _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True: "on", False: "off"}), "on", "Images for agents",
          "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "

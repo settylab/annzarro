@@ -15,11 +15,20 @@ Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v
   design passes 9 and 10). The propose-core, desktop and error-text lanes are merged after fresh reviews. The page lane
   is in its fourth review round. The levels lane (Q17's settings, Q18's Host test) follows it. Q23 (a) is built and pushed
   (`5546e353a`, eight review rounds); the review lows and main 0.9.4 (tag merge `58640d1ad`) are merged.
-- **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`; operator requirement of the same day): not started.
-  Two characterization tests pin today's loop checks (`21480dabe`): `check` refuses a chain through one table twice that the
-  page allows, and misses a true loop through a `group-stat` filter. Q25 to Q31 open, each with a meanwhile.
-  Implementation waits on the operator's review (LQ14).
-- **M4** not started.
+- **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`, section 11 for the numbers, Q27): **held**
+  (operator 2026-12-15) until the one-source lanes B and D are merged. Q25 to Q31 answered as recommended except Q27; Q32
+  to Q39 open. Two characterization tests pin today's loop checks (`21480dabe`).
+- **One source of truth** (operator requirement 2026-12-15, `design-0100-one-source.md`, 14.5 agent-days; first in the
+  operator's order of the same day): lane A merged (`0ae300dd4`: Cell-Gene counted as a plot by `render`, the drawing
+  lane's real types and threshold, check 11). Lanes B (descriptors), F (tools) and H (docs) running on the recommended
+  answers of Q40 to Q47; D after B, then C and E; G waits for Q45. The `.h5ad` external-link setting (Q23 follow-up,
+  `server.follow_h5ad_external_files`, off) is merged (`59bd07866`). Deferred from lane A's reviews: a Gene Plot costed
+  by cells, check 11 blind to regular expressions and longer strings, the source-type parity test compares counts,
+  the Cell-Gene tile height measured on a configured tile.
+- **M5 simplification** (operator 2026-12-15, after the one-source work): inventory done (`design-0100-m5-inventory.md`,
+  scripts in `m5-tools/`): about 2 % of the product removable, 31 slices in four waves, about 45 agent-days; waves 1
+  and 2 recommended (about 13 days). Q48 to Q61 open; no code before the operator and the laptop agree the slice plan.
+- **M4** not started; the operator decides after M5 (may move past 0.10.0).
 
 ## Working principles (HANDOVER 9a)
 
@@ -34,4 +43,4 @@ in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue
 
-QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q25 to Q31 open (plot specification). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
+QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q32 to Q61 open (plot specification numbers, one source, M5). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
