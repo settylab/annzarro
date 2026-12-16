@@ -60,15 +60,17 @@ def budget_text(limits, figure_reads) -> str:
 
 
 def _bounds(spec) -> str:
-    """The bounds a property declares, as words."""
+    """The bounds a property declares, as words (``1 character``, ``2 items``)."""
+    def count(n, noun):
+        return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
     found = []
-    for key, text in (("minLength", "at least {} characters"), ("maxLength", "at most {} characters"), ("minItems", "at least {} items"),
-                      ("maxItems", "at most {} items"), ("exclusiveMinimum", "above {}"), ("minimum", "at least {}"), ("maximum", "at most {}"),
-                      ("pattern", "matches `{}`")):
+    for key, text, noun in (("minLength", "at least {}", "character"), ("maxLength", "at most {}", "character"), ("minItems", "at least {}", "item"),
+                            ("maxItems", "at most {}", "item"), ("maxLines", "at most {}", "line")):
+        if key in spec:
+            found.append(text.format(count(spec[key], noun)))
+    for key, text in (("exclusiveMinimum", "above {}"), ("minimum", "at least {}"), ("maximum", "at most {}"), ("pattern", "matches `{}`")):
         if key in spec:
             found.append(text.format(spec[key]))
-    if "maxLines" in spec:
-        found.append(f"at most {spec['maxLines']} lines")
     if isinstance(spec.get("items"), dict) and "enum" in spec["items"]:
         found.append("each one of " + ", ".join(f"`{v}`" for v in spec["items"]["enum"]))
     return "; ".join(found)

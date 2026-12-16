@@ -45,6 +45,12 @@ def test_the_reference_has_every_tool_with_every_argument_of_its_input_schema():
             assert f"| `{key}` |" in part, (tool["name"], key)
 
 
+def test_the_bounds_column_says_one_character_and_one_item_in_the_singular():
+    text = page_module().render()
+    assert "at least 1 character;" in text or "at least 1 character " in text or "at least 1 character|" in text
+    assert "1 characters" not in text and "1 items" not in text and "1 lines" not in text
+
+
 def test_every_error_code_of_a_tool_has_a_meaning():
     from annzarro.server.agent import errors
     named = {code for entry in tools.TOOLS.values() for code in entry.errors}
