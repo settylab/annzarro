@@ -162,7 +162,19 @@ WATCH = """() => {
     loading: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).map(e => e.className),
     dialogs: [...document.querySelectorAll('dialog[open], .modal.show')].map(e => (e.id || e.className) + ': ' + e.textContent.trim().slice(0, 160)),
     canvases: [...document.querySelectorAll('canvas')].map(c => { try { const gl = c.getContext('webgl2') || c.getContext('webgl'); return gl ? (gl.isContextLost() ? 'lost' : 'live') : 'none'; } catch (e) { return 'error'; } }),
-    glLost: window.__glLost || 0, errors: window.__errors || [] };
+    glLost: window.__glLost || 0, errors: window.__errors || [], timeline: window.__timeline || [] };
+}"""
+
+# the choice the link carried when the page opened, and the one in the address now (null: none)
+LINK_CHOICE = """async () => {
+  const D = await import('/static/js/utils/deeplink.js');
+  const choice = async (hash) => {
+    const payload = new URLSearchParams((hash || '').replace(/^#/, '')).get('view');
+    if (!payload) return 'no view';
+    try { const view = await D.decodeViewPayload(payload); return Object.values((view.layout || {}).panelConfigs || {}).map(c => c.colorsPast ?? null); }
+    catch (e) { return 'unreadable: ' + e.message; }
+  };
+  return { atOpen: await choice(window.__bootHash), now: await choice(location.hash) };
 }"""
 
 WATCH_INIT = """() => {
@@ -170,6 +182,18 @@ WATCH_INIT = """() => {
   window.addEventListener('webglcontextlost', () => { window.__glLost++; }, true);
   window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
   window.addEventListener('unhandledrejection', (e) => window.__errors.push('rejection: ' + String(e.reason && e.reason.message || e.reason)));
+  // when the colour choice, the tag and the address changed, from the first script on: where a choice in the link got lost
+  window.__bootHash = location.hash; window.__timeline = [];
+  let last = '';
+  const look = () => {
+    const panel = window.PanelManager && window.PanelManager.getPanel && window.PanelManager.getPanel('cell-plot-M');
+    const config = panel && panel.getConfig ? panel.getConfig() : null;
+    const tag = document.querySelector('.tile[data-tile-id="cell-plot-M"] .plot-status .ps-tag[data-tag="colour-entries"]');
+    const now = JSON.stringify([config ? (config.colorsPast ?? null) : 'no panel', tag ? tag.textContent.trim() : null, location.hash.length]);
+    if (now !== last) { last = now; window.__timeline.push((performance.now() | 0) + ' ' + now); }
+    if (window.__timeline.length < 60) requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
 }"""
 
 
@@ -177,7 +201,7 @@ def watch(page):
     """What a page that does not settle will have to tell: its console, its failed requests, a lost WebGL context."""
     page._seen = {"console": [], "failed": []}
     page.add_init_script("(" + WATCH_INIT + ")()")
-    page.on("console", lambda m: page._seen["console"].append(f"{m.type}: {m.text[:200]}") if m.type in ("error", "warning") else None)
+    page.on("console", lambda m: page._seen["console"].append(f"{m.type}: {m.text[:200]}") if m.type in ("error", "warning", "info") else None)
     page.on("pageerror", lambda e: page._seen["console"].append(f"pageerror: {str(e)[:200]}"))
     page.on("requestfailed", lambda r: page._seen["failed"].append(f"{r.method} {r.url[:120]} {r.failure}"))
     page.on("response", lambda r: page._seen["failed"].append(f"{r.status} {r.url[:120]}") if r.status >= 400 else None)
@@ -190,10 +214,11 @@ def _why_not_settled(page, tag):
         state["groups"] = state["groups"][:4]
         state["hash"] = len(state["hash"] or "")
         seen = page.evaluate(WATCH)
+        seen["link"] = page.evaluate(LINK_CHOICE)
     except Exception as error:   # the page is gone or stuck: say so
         state, seen = None, f"not readable: {error}"
     return (f"the plot did not settle with {tag!r} in 90 s\nstate: {state}\npage: {seen}\n"
-            f"console: {getattr(page, '_seen', {}).get('console', [])[-12:]}\nrequests: {getattr(page, '_seen', {}).get('failed', [])[-12:]}")
+            f"console: {getattr(page, '_seen', {}).get('console', [])[-25:]}\nrequests: {getattr(page, '_seen', {}).get('failed', [])[-12:]}")
 
 
 def _open_pop(page):
