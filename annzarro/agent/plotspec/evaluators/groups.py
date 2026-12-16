@@ -138,7 +138,8 @@ def groups_build(ctx, node_id, node, step):
     separator = step.get("separator") if step.get("separator") is not None else SEPARATOR
     return {"groups": [separator.join(_level_name(i) for i in g["key"]) for g in grouping.groups],
             "sizes": [int(g["n"]) for g in grouping.groups], "cells_grouped": int(grouping.n_grouped),
-            "codes": _int32_codes(grouping.codes)}
+            "codes": _int32_codes(grouping.codes), "n_small": int(grouping.small["n_small"]),
+            "n_small_cells": int(grouping.small["n_cells"])}
 
 
 EVALUATORS = {"groups.build": groups_build}

@@ -308,3 +308,44 @@ def test_mutation_of_the_math_is_seen(path, data, variant):
     with np.errstate(all="ignore"):
         wrong = _reference_variant(data, "gene-signature-zs", SUBSET_ROWS, variant)
     assert not agrees(got, wrong, "score.zscore_mean"), f"the comparison does not see {variant}"
+
+
+def test_genes_missing_counts_the_down_names_too(path):
+    """A down name absent from the store is missing as an up name is; held to the reference resolver (one missing on each side)."""
+    up, down = [*UP, "no_such_up"], [*DOWN, "no_such_down"]
+    doc = cs.panel_set("down-missing", {"gene-signature-a": cs.signature("gene-signature-a", up, down, clip=3)})
+    answer = nh.run(doc, path)
+    found, missing, duplicated = ref.resolve_genes(st.GENES, up, down)
+    assert len(missing) == 2
+    assert nh.number(answer, "gene-signature-a#genes", "signature.genes", "missing") == nh.held("int", 2)
+    assert nh.number(answer, "gene-signature-a#genes", "signature.genes", "found") == nh.held("int", len(found))
+
+
+def test_mutation_missing_counted_on_up_names_only_is_seen(path, monkeypatch):
+    """The mutation of the review: ``missing`` without the down names (the plan's own ``missing_down``) fails the test above."""
+    real = family._planned
+
+    def planned(ctx, body):
+        plan = real(ctx, body)
+        return type("P", (), {"__getattr__": lambda self, k: getattr(plan, k),
+                              "missing": [n for n in plan.missing if n not in set(plan.missing_down)]})()
+    monkeypatch.setattr(family, "_planned", planned)
+    with pytest.raises(AssertionError):
+        test_genes_missing_counts_the_down_names_too(path)
+
+
+def test_a_score_that_needs_a_confirmation_is_refused_with_the_products_word(path, monkeypatch):
+    """The product answers ``confirmation_required`` for the middle tier, ``score_too_expensive`` for the top one; the evaluator says the same."""
+    spec = build(DOCUMENT, dataset=nh.DATASET)
+    ctx = ev.Context(spec, DOCUMENT, lambda: (get_reader(path), path), time.monotonic)
+    real = family.gene_score.plan
+    body = family._page_recipe(_config("gene-signature-zs"), "zscore_mean")
+    for tier, word in (("confirm", "confirmation_required"), ("refused", "score_too_expensive")):
+        def plan(reader, dataset_path, recipe, tier=tier):
+            made = real(reader, dataset_path, recipe)
+            made.tier = tier
+            return made
+        monkeypatch.setattr(family.gene_score, "plan", plan)
+        with pytest.raises(ev.Refused) as caught:
+            family._planned(ctx, body)
+        assert caught.value.reason == word, tier

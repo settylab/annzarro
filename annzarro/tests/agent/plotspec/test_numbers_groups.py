@@ -31,7 +31,7 @@ from annzarro.tests.agent.plotspec import store as st
 
 SEP = " | "
 RULE = "groups.build"
-KINDS = {"groups": "text[]", "sizes": "int[]", "cells_grouped": "int", "codes": "cells:int32"}
+KINDS = {"groups": "text[]", "sizes": "int[]", "cells_grouped": "int", "codes": "cells:int32", "n_small": "int", "n_small_cells": "int"}
 BINNED = {"method": "equal_width", "bins": 3, "zero_bin": True, "outside": "clamp", "edges_from": "all"}
 SIGNATURE_RECIPE = {"genes": st.SIGNATURE["up"], "method": "zscore_mean", "input": "X", "version": 1}
 
@@ -78,10 +78,11 @@ def level_name(level_id):
 
 
 def expected_of(result):
-    """The four outputs of the product's result as the rule declares them."""
+    """The six outputs of the product's result as the rule declares them."""
     none = np.iinfo(result.codes.dtype).max
     return {"groups": [SEP.join(level_name(i) for i in g["key"]) for g in result.groups], "sizes": [g["n"] for g in result.groups],
-            "cells_grouped": result.n_grouped, "codes": np.where(result.codes == none, -1, result.codes.astype(np.int64)).astype(np.int32)}
+            "cells_grouped": result.n_grouped, "codes": np.where(result.codes == none, -1, result.codes.astype(np.int64)).astype(np.int32),
+            "n_small": result.small["n_small"], "n_small_cells": result.small["n_cells"]}
 
 
 def same(out, expected):
@@ -339,7 +340,7 @@ def reference_difference(path, body, rows=None, module=R):
     """None where the reference gives what the product does, else the output that differs."""
     got = reference_of(path, body, rows, module)
     want = expected_of(product(path, body, rows))
-    for name in ("groups", "sizes", "cells_grouped"):
+    for name in ("groups", "sizes", "cells_grouped", "n_small", "n_small_cells"):
         if got[name] != want[name]:
             return name
     return None if np.array_equal(got["codes"], want["codes"]) else "codes"
@@ -415,3 +416,33 @@ def test_codes_left_as_the_product_narrows_them_fail(path, monkeypatch):
     monkeypatch.setattr(G, "_int32_codes", lambda codes: np.asarray(codes).astype(np.int32))
     with pytest.raises(AssertionError):
         check_case(path, "grouping_mixed", "cell-grouping-a#groups", MIXED_BODY)
+
+
+def test_the_small_groups_are_counted_in_every_mode_and_equal_the_reference(path):
+    """n_small and n_small_cells: the groups under the threshold and their cells, whatever the mode; the second party holds the same."""
+    for mode, threshold in SMALL:
+        body = {"partitionings": MIXED_BODY["partitionings"], "small": {"threshold": threshold, "mode": mode}}
+        out = call(grouping_document(body["partitionings"], body["small"]), path)
+        want = reference_of(path, body)
+        assert (out.get("n_small"), out.get("n_small_cells")) == (want["n_small"], want["n_small_cells"]), (mode, threshold)
+    assert want["n_small"] > 0 and want["n_small_cells"] > want["n_small"]                  # the case counts something
+
+
+def test_the_small_group_counts_swapped_or_left_out_fail(path, monkeypatch):
+    """check_small holds n_small and n_small_cells to the product: a function that returns the groups' count for the cells, or none, fails."""
+    check_small(path, "hide", 469)
+    real = G.groups_build
+
+    def swapped(ctx, node_id, node, step):
+        out = real(ctx, node_id, node, step)
+        out["n_small_cells"] = out["n_small"]
+        return out
+
+    def left_out(ctx, node_id, node, step):
+        out = real(ctx, node_id, node, step)
+        del out["n_small"]
+        return out
+    for wrong in (swapped, left_out):
+        monkeypatch.setitem(G.EVALUATORS, "groups.build", wrong)
+        with pytest.raises(AssertionError):
+            check_small(path, "hide", 469)

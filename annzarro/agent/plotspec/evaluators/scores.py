@@ -106,7 +106,7 @@ def _planned(ctx, body):
         raise _refused(e) from e
     if plan.tier != "auto":
         limit = gene_score.confirm_max_s() if plan.tier == "refused" else gene_score.auto_max_s()
-        raise Refused("score_too_expensive" if plan.tier == "refused" else "score_needs_confirmation",
+        raise Refused("score_too_expensive" if plan.tier == "refused" else "confirmation_required",
                       f"This score would take about {gene_score.duration(plan.seconds)}; the limit is {gene_score.duration(limit)}.", limit)
     return plan
 
