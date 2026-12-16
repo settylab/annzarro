@@ -251,6 +251,40 @@
   "test_ties_are_broken_by_position_not_by_name",
   "test_two_separate_cycles_are_two_entries_each_in_the_order_of_nodes"
  ],
+ "annzarro/tests/agent/plotspec/test_reference_stats.py": [
+  "test_a_constant_gene_has_no_spread_whatever_its_offset_and_scales_to_zero",
+  "test_a_group_of_one_cell_has_a_mean_and_no_spread_and_a_rest",
+  "test_a_group_turned_off_is_in_no_rest_and_no_pool",
+  "test_a_name_the_page_does_not_know_is_refused",
+  "test_a_pooled_reference_leaves_out_a_group_turned_off_and_is_nan_with_no_cell",
+  "test_a_row_share_holds_the_y_level_and_a_base_on_an_input_the_table_lacks_is_the_total",
+  "test_a_row_step_skips_a_gene_with_no_value_and_is_nan_where_none_has_one",
+  "test_an_empty_group_has_no_value_except_its_count",
+  "test_count_measure_equals_the_pages_vectors_for_every_statistic",
+  "test_count_share_equals_the_pages_vectors_for_every_base",
+  "test_every_rule_of_this_module_is_marked_at_version_1_on_its_function",
+  "test_group_scaling_equals_the_page_and_the_core_port_for_every_scaling",
+  "test_group_scaling_of_rows_with_a_missing_group_a_constant_row_and_a_row_of_nan",
+  "test_group_statistic_equals_the_core_port_identically",
+  "test_group_statistic_equals_the_pages_columns",
+  "test_mean_expressing_is_0_where_a_group_has_cells_and_none_is_above",
+  "test_pooled_reference_equals_the_page_and_the_core_port",
+  "test_row_step_equals_the_page_and_the_core_port",
+  "test_shares_are_the_count_over_its_base_derived_with_numpy",
+  "test_shares_of_a_table_with_no_cell_have_no_value",
+  "test_the_cell_gene_flat_rule_is_1e_12_of_the_mean_square_not_looser",
+  "test_the_cell_gene_sd_has_a_flat_rule_and_the_count_sd_has_none",
+  "test_the_count_measures_that_are_the_cell_genes_agree_where_the_page_has_one_rule",
+  "test_the_count_percent_of_total_is_times_100_and_has_no_value_for_a_pool_that_sums_to_0_or_is_missing",
+  "test_the_count_pool_has_no_flat_rule_and_a_variance_that_rounds_below_0_is_0",
+  "test_the_count_sd_is_0_for_a_constant_row_and_never_the_root_of_a_negative",
+  "test_the_count_zscore_is_0_where_the_pooled_sd_is_not_above_0_and_a_row_with_no_cell_has_no_value",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_rest_of_a_group_holds_every_other_group_and_not_the_group",
+  "test_the_statistic_ids_are_the_pages",
+  "test_the_statistics_are_those_of_the_cells_with_the_population_sd",
+  "test_the_vectors_and_the_module_name_the_same_bases_and_statistics"
+ ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
   "test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_written_value_does_not",
@@ -8688,6 +8722,11 @@
   "on the browser side the same identity closes: shown = counted + cells without a value + every cause the engine names",
   "the editor says the cells with no value that a plot leaves out, and the cells at or below 0 from the reply\\'s own count",
   "the gaps add up to the cells not counted, and what is left is no reason given, never \"levels left out\""
+ ],
+ "annzarro/tests/js/count-value-vectors.test.mjs": [
+  "every share base and every measure statistic has a vector",
+  "the Cell Count value vectors are what the page computes",
+  "the vectors reach the edges the rules are about"
  ],
  "annzarro/tests/js/count-venn-controls.test.mjs": [
   "a Venn\\'s Labels select offers count and share, count, share and none",
