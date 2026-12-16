@@ -389,6 +389,20 @@
   "test_the_density_grid_is_a_summary_without_a_hash",
   "test_the_hash_is_over_little_endian_c_order_bytes_in_the_stated_type"
  ],
+ "annzarro/tests/agent/plotspec/test_numbers_cases.py": [
+  "test_a_64_by_64_grid_is_a_summary_with_its_hash",
+  "test_a_column_of_300_levels_lists_256_with_its_total_and_truncated",
+  "test_a_number_missing_is_never_unexplained_and_every_why_is_one_the_design_names",
+  "test_a_per_cell_array_is_its_length_and_hash",
+  "test_a_set_of_24_panels_is_evaluated_within_the_budget",
+  "test_d1_is_evaluated_with_the_table_twice_and_d1_filtered_has_no_number_but_why",
+  "test_every_case_is_evaluated_to_its_end",
+  "test_every_rule_with_a_reference_has_an_evaluator_or_is_named_as_a_gap",
+  "test_every_server_output_of_a_rule_that_ran_holds_a_value_or_says_why",
+  "test_no_value_per_cell_and_no_long_list_is_ever_in_an_answer",
+  "test_the_approx_scores_have_no_hash_and_the_exact_ones_have_one",
+  "test_the_linked_panels_feed_each_other"
+ ],
  "annzarro/tests/agent/plotspec/test_numbers_cellgene.py": [
   "test_a_mutation_fails_a_check",
   "test_a_node_whose_groups_failed_gives_no_number",
