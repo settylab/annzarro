@@ -768,6 +768,7 @@ registerPanelSourceType(GROUP_TYPE);
 registerSource({
     type: GROUP_TYPE,
     valueType: 'categorical',
+    names: ['cell-grouping'],
     entity: 'cells',
     consumers: ['cell-plot', 'cell-table'],
     axes: ['x', 'y', 'z', 'color', 'hover', 'column'],

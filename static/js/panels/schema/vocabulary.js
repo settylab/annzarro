@@ -17,6 +17,18 @@
  * saying what it depends on), `nullable`, `transient` (a key a panel saves but an author never writes: viewports),
  * `owner: 'user'` (a key only the user gives: it is dropped from every set an agent brings) and
  * `since` (the first version that knows it). `default` is what the panel assumes when the key is absent.
+ *
+ * The attributes that say what a key IS (design-0100-one-source.md section 4; each retires a hand list that a reader kept by name):
+ *   label        two or three words for a card and a table heading; required on every key an author writes (not on a `transient` one)
+ *   names        'obs' | 'var' | 'layer': the string is a name in the dataset, which `check` looks up
+ *   holds        'names': the app writes dataset names here (row names), never kept from an agent
+ *   filledAtOpen true: the page chooses the value from the dataset when the configuration omits it
+ *   followsSwitch  <key>: the value is the page's own while that boolean switch is on (a point size under `autoPointSize`)
+ *   spellings    true: one meaning has several spellings (an empty filter), so the card compares the settled form
+ *   zoom         true: the saved zoom or camera of a plot (one row, "Zoom", on the card; a relayout, not a rebuild)
+ *   via          how a panel reference is named (the page's own list, utils/panel-references.js VIAS)
+ * A type carries `entity`, `defaultTitle`, `tileMinHeight`, `largeMode` and `notCaptured` (see KEY_ATTRIBUTES and TYPE_ATTRIBUTES).
+ * The rule attributes of a key (`plots`, `rule`, `why`, `aspects`) are the rules lane's (design 5.2): nothing here reads them.
  */
 
 // export-unused-ok: scripts/gen-panel-schema.mjs and panel-schema.test.mjs read it
@@ -33,7 +45,44 @@ export const object = (doc, keys, extra = {}) => spec('object', doc, { keys: Obj
 export const dataRef = (doc, slots, extra = {}) => spec('dataRef', doc, { slots: Object.freeze([...slots]), ...extra });
 /** `types`: one panel type or a list of them; the spec always carries `panelTypes`, a non-empty list (the one encoding every reader uses). */
 export const panelRef = (doc, types, extra = {}) => spec('panelRef', doc, { panelTypes: Object.freeze([].concat(types)), ...extra });
-export const factor = (doc, extra = {}) => spec('factor', doc, extra);
+/** `keys` (optional): the structure of a factor, `{ name: <spec> }`, its `source` a data reference (schema/factor.js). */
+export const factor = (doc, extra = {}) => spec('factor', doc, extra.keys ? { ...extra, keys: Object.freeze({ ...extra.keys }) } : extra);
+
+/** What the new key attributes may hold (a test holds every descriptor to this). */
+// export-unused-ok: the Node tests read it
+export const KEY_ATTRIBUTES = Object.freeze({
+    names: ['obs', 'var', 'layer'],
+    holds: ['names'],
+    filledAtOpen: [true],
+    spellings: [true],
+    zoom: [true]
+});
+
+/** The attributes a panel type's descriptor may carry besides `type`, `label`, `summary`, `look`, `keys` (see the index, schema/index.js). */
+// export-unused-ok: the Node tests read it
+export const TYPE_ATTRIBUTES = Object.freeze(['entity', 'defaultTitle', 'tileMinHeight', 'largeMode', 'notCaptured']);
+
+/**
+ * The data slots of the dataset a data reference's `type` may name, one row each (the one table; the page's source registry holds the
+ * built-in lists `CELL_BUILT_IN_TYPES` and `GENE_BUILT_IN_TYPES`, which a test holds to it).
+ *   axis       what the slot indexes: 'cells', 'genes', 'both' (a layer is cells by genes), or null
+ *   column     what a reference's `column` is: 'dimension' (obsm, varm: 0, 1, 2), 'name' (the cell or gene that follows the focus), 'none'
+ *   indexKey   `key: '_index'` is the index of the slot's rows
+ *   implicit   keys every dataset has though no listing shows them (the layer `X`)
+ *   plottable  false: a plot never draws it (the dataset's `raw`)
+ */
+// export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
+export const SLOTS = Object.freeze(Object.fromEntries(Object.entries({
+    none: { axis: null, column: 'none', indexKey: false, implicit: [], plottable: true },
+    obs: { axis: 'cells', column: 'none', indexKey: true, implicit: [], plottable: true },
+    obsm: { axis: 'cells', column: 'dimension', indexKey: false, implicit: [], plottable: true },
+    obsp: { axis: 'cells', column: 'name', indexKey: false, implicit: [], plottable: true },
+    layer: { axis: 'both', column: 'name', indexKey: false, implicit: ['X'], plottable: true },
+    var: { axis: 'genes', column: 'none', indexKey: true, implicit: [], plottable: true },
+    varm: { axis: 'genes', column: 'dimension', indexKey: false, implicit: [], plottable: true },
+    varp: { axis: 'genes', column: 'name', indexKey: false, implicit: [], plottable: true },
+    raw: { axis: 'both', column: 'none', indexKey: false, implicit: [], plottable: false }
+}).map(([k, v]) => [k, Object.freeze({ ...v, implicit: Object.freeze(v.implicit) })])));
 
 const cloneOf = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 

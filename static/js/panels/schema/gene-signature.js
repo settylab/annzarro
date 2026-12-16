@@ -16,6 +16,9 @@ export const descriptor = {
     label: 'Gene Signature',
     summary: 'A named list of genes (optionally with down genes) and a recipe for scoring them per cell; other panels color, group and filter by the score or by the gene list.',
     look: null,
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'cells',
+    defaultTitle: 'Gene Signature',
     keys: {
         id: string('The panel id (gene-signature-<n>); other panels refer to this signature by it. Kept when a panel is reopened.'),
         title: string('The signature’s name, shown wherever another panel lists it.'),

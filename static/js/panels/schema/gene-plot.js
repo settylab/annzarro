@@ -24,7 +24,7 @@ const axis = (name, extra = {}) => dataRef(
     `The ${name} axis: a numeric column of the genes (var), a coordinate of a gene embedding (varm), a gene-by-gene matrix (varp), a layer or a statistic of a group or table. `
     + 'A layer is read along the focused cell, and a varp matrix along the focused gene; `locked: true` with a `column` pins it to that one. '
     + 'The panel also stores a `history` object here (a cache); never write it.',
-    GENE_SLOTS, { role: 'axis', extraFields: ['locked'], ...extra });
+    GENE_SLOTS, { role: 'axis', extraFields: ['locked'], via: 'axis', filledAtOpen: true, ...extra });
 
 export const descriptor = {
     type: 'gene-plot',
@@ -32,6 +32,10 @@ export const descriptor = {
     summary: 'A scatter of the genes (2D or 3D) with a numeric or categorical coloring, drawn from gene annotation columns, gene embeddings, '
         + 'gene-by-gene matrices, a cell\'s expression (a layer) or group statistics.',
     look: 'gene-plot',
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'genes',
+    defaultTitle: 'Gene Plot',
+    notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],
     // the keys the panel starts with (panels/schema/settings.js); the other defaults are what an absent key means
     initial: ['color', 'pointSize', 'pointOpacity', 'autoPointSize', 'autoPointOpacity', 'colorScale', 'categoryPalette', 'colorMin', 'colorMax', 'colorReversed',
         'hoverInfo', 'subsettedGenes', 'hideNonSubset', 'lockColorRange', 'highlightFocusedGene'],
@@ -41,17 +45,17 @@ export const descriptor = {
         x: axis('x', { nullable: false }),
         y: axis('y', { nullable: false }),
         z: dataRef('The z axis. null forces a 2D plot. Absent: when the panel is made with no x and no z at all it starts 2D (z null); '
-            + 'a stored config that has x but no z keeps the old meaning, where the panel picks a third axis, which makes the plot 3D.', GENE_SLOTS, { role: 'axis', nullable: true, extraFields: ['locked'] }),
+            + 'a stored config that has x but no z keeps the old meaning, where the panel picks a third axis, which makes the plot 3D.', GENE_SLOTS, { role: 'axis', nullable: true, extraFields: ['locked'], via: 'axis', filledAtOpen: true }),
         xaxisTitle: string('A custom x axis title; empty: named after the data.'),
         yaxisTitle: string('A custom y axis title; empty: named after the data.'),
         zaxisTitle: string('A custom z axis title (3D); empty: named after the data.'),
         color: dataRef('What colors the points. type "none" (the default) draws neutral points. A numeric source uses colorScale and the color range; '
             + 'a categorical one uses categoryPalette. `log: true` colors a numeric source on a log scale, with `logFloor` (above 0) as its floor.',
-        GENE_SLOTS, { role: 'any', nullable: true, extraFields: ['locked', 'log', 'logFloor'], default: { type: 'none', key: '', column: '' } }),
+        GENE_SLOTS, { role: 'any', nullable: true, extraFields: ['locked', 'log', 'logFloor'], via: 'axis', filledAtOpen: true, default: { type: 'none', key: '', column: '' } }),
         pointSize: number('Marker size in px. Used while autoPointSize is false.',
-            { min: 0, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5, defaultNote: 'Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one.' }),
+            { followsSwitch: 'autoPointSize', min: 0, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5, defaultNote: 'Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one.' }),
         pointOpacity: number('Marker opacity, 0 to 1. Used while autoPointOpacity is false.',
-            { min: 0, max: 1, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7, defaultNote: 'Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one.' }),
+            { followsSwitch: 'autoPointOpacity', min: 0, max: 1, default: () => (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7, defaultNote: 'Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one.' }),
         autoPointSize: boolean('Size follows the number of points and the plot area, until a size is set.', { default: true }),
         autoPointOpacity: boolean('Opacity follows the number of points and the plot area, until an opacity is set.', { default: true }),
         colorScale: enumOf('The continuous color scale of a numeric color.', Config.DEFAULTS.COLOR_SCALES,
@@ -59,10 +63,10 @@ export const descriptor = {
         categoryPalette: enumOf('The palette of a categorical color. "uns" takes the dataset\'s own colors (or a grouping\'s) when it has them, '
             + 'else the default palette; "hue" spaces hues evenly. A stored "chroma:<name>" is also drawn but is not listed here.',
         PALETTE_VALUES, { default: 'uns' }),
-        colorMin: number('Lower bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { nullable: true, default: null }),
-        colorMax: number('Upper bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { nullable: true, default: null }),
+        colorMin: number('Lower bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { spellings: true, nullable: true, default: null }),
+        colorMax: number('Upper bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { spellings: true, nullable: true, default: null }),
         colorRangeUnits: enumOf('Marks colorMin and colorMax as in data units (log colors: the values themselves, not their log10). '
-            + 'Write "data" whenever you set a range on a log color; without it a range is read as drawn units, the old format.', [COLOR_RANGE_UNITS]),
+            + 'Write "data" whenever you set a range on a log color; without it a range is read as drawn units, the old format.', [COLOR_RANGE_UNITS], { spellings: true }),
         colorReversed: boolean('Reverses the color scale.', { default: false }),
         lockColorRange: boolean('Keeps the color range fixed when the focus or data change, instead of refitting.', { default: false }),
         colorLockedLimits: list('The range kept while lockColorRange is on, [min, max] in data units. The panel sets it; never write it.',
@@ -74,20 +78,20 @@ export const descriptor = {
         sortByColor: boolean('Draws points in order of their color, strongest on top (2D only). false keeps the data order.', { default: true }),
         hoverInfo: list('Columns shown when hovering a point. Entries are gene annotation columns {type:"var", key:<column>}; '
             + 'the first entry {type:"var", key:"_index"} is the gene name.',
-        dataRef('One hover column.', ['var'], { role: 'any' }), { default: [{ type: 'var', key: '_index' }] }),
+        dataRef('One hover column.', ['var'], { role: 'any', via: 'axis' }), { default: [{ type: 'var', key: '_index' }] }),
         hoverOff: boolean('true turns the hover label off. The panel may also store "auto" itself for a color of very many categories. '
             + 'Absent: on.', { default: false }),
         showHoverInfo: boolean('false turns hovering off altogether.', { default: true }),
         enableZoom: boolean('false fixes the axes, so the plot cannot be zoomed.', { default: true }),
         enablePan: boolean('false forbids panning.', { default: true }),
         tableFilter: panelRef('A Gene Table (or a Gene Signature) whose passing genes are the only ones drawn in full; "none" draws every gene.', ['gene-table', 'gene-signature'],
-            { nullable: true, default: 'none', noneValue: 'none' }),
+            { nullable: true, default: 'none', noneValue: 'none', via: 'filter' }),
         removeNonTableEntries: boolean('With a tableFilter: leaves out the genes the table filters out, instead of drawing them grey.', { default: false }),
         subsettedGenes: list('A stored list of gene names to show. Kept for old links and null by default; the panel does not draw from it.',
             string('A gene name.'), { nullable: true, default: null }),
         hideNonSubset: boolean('Hides the values not in the gene subset. Kept for old links; the panel takes the setting but nothing sets it now.', { default: false }),
         highlightFocusedGene: boolean('Marks the focused gene in the plot.', { default: true }),
-        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off.', { default: false }),
+        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off.', { filledAtOpen: true, default: false }),
         tickDensity: string('Old setting of the tick density. The panel fills "auto"; nothing reads it.', { default: 'auto', transient: true }),
         styleDefault: boolean('true: the look follows the session\'s default look for Gene Plots; any change to the look turns it false.'),
         bare: boolean('Old preset flag; the panel removes it on load. Never write it.', { transient: true }),

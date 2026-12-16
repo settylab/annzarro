@@ -26,7 +26,7 @@ const pair = (doc) => list(`${doc} [min, max]; either end may be null (automatic
 /** A statistic setting `{stat, layer, detect_above?}` (sections.js `cleanStatistic`). */
 const statistic = (doc, stats, dflt) => object(doc, {
     stat: enumOf('The statistic of the gene (or of the set\'s genes) per group of cells.', stats, { default: dflt.stat }),
-    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER }),
+    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER, names: 'layer' }),
     detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.')
 }, { open: true, default: dflt });
 
@@ -37,19 +37,24 @@ export const descriptor = {
     summary: 'Shows genes (single genes, or the genes of Gene Signature and Gene Table panels) against groups of cells: a dot plot (color is one statistic, size another), ' +
         'a heatmap, or the distribution of a gene as boxes, violins or swarms; rows and groups can be clustered, and dots and heatmap bars can be drawn in 3D.',
     look: 'cell-gene',
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'cells',
+    defaultTitle: 'Cell-Gene Plot 1',
+    tileMinHeight: 306,
+    notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],
     keys: {
         version: number('Version of this configuration format; the normalizer always writes 1.', { integer: true, min: 1, default: 1 }),
         title: string('Panel title shown in the tile header.'),
         mode: enumOf('How the matrix is drawn: dots (color and size), heatmap (color), or box, violin and swarm (the distribution of each gene, its Color statistic is the "Value").', MODES, { default: 'dots' }),
         cellAxis: dataRef('The groups of cells on the other axis: an obs column or a Cell Grouping panel (`{type: \'cell-group\', key: <panel id>}`). ' +
             'Beside type and key it holds the level choice: ticked, unticked (lists of level ids), fixed (true) and, in old links, levels. Absent: no grouping (every cell in one group).',
-            ['obs', cellGroupType()], { role: 'cellAxis', nullable: true }),
+            ['obs', cellGroupType()], { role: 'cellAxis', nullable: true, via: 'axis' }),
         sections: list('The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.',
             object('One entry: a section {source, rows, title?} or a single gene {gene}.', {
-                source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table']),
+                source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table'], { via: 'section' }),
                 rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' }),
                 title: string('Section title; absent is the source panel\'s title.'),
-                gene: string('A single gene by name, as an entry of its own (no source, rows or title).')
+                gene: string('A single gene by name, as an entry of its own (no source, rows or title).', { names: 'var' })
             }, { open: true }), { default: [] }),
         color: statistic('The statistic drawn as the color of a dot or heatmap cell (the "Value" of a box, violin or swarm).', STATISTIC_IDS, DEFAULT_COLOR),
         size: statistic('The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).', SIZE_STATS, DEFAULT_SIZE),

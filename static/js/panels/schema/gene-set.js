@@ -33,11 +33,15 @@ export const descriptor = {
     label: 'Gene Set Analysis',
     summary: 'Sends the genes passing a Gene Table’s filter (or a Gene Signature’s genes) to external services (STRING, g:Profiler, MyGene.info, Enrichr, Reactome, Human Protein Atlas) for enrichment, networks and gene cards, after the user consents per selection.',
     look: null,
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'genes',
+    defaultTitle: 'Gene Set Analysis',
+    notCaptured: [{ what: 'the snapshot of a run (the genes sent and the result)', why: 'a configuration never holds the genes or a result' }],
     keys: {
         id: string('The panel id (gene-set-<n>). Kept when a panel is reopened.'),
         title: string('The panel title.', { default: 'Gene Set Analysis' }),
         controlsVisible: boolean('Whether the panel’s controls strip is shown. Written only when the user hid or showed it.', { default: true }),
-        tableFilter: panelRef('The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or "none" for no source. Remapped with the source’s id like a plot’s.', ['gene-table', 'gene-signature'], { default: 'none' }),
+        tableFilter: panelRef('The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or "none" for no source. Remapped with the source’s id like a plot’s.', ['gene-table', 'gene-signature'], { default: 'none', via: 'filter' }),
         idColumn: string('The var column whose values are sent to the services and linked: a column name, "_index" for the var index, or "auto" to find one (gene_id, gene_ids, gene_name, symbol, ...).', { default: 'auto' }),
         idType: enumOf('How the values of the ID column are read: auto looks at the values.', ID_TYPES, { default: 'auto' }),
         autoUpdate: boolean('Refresh the sections when the source changes (after the first Run).', { default: false, owner: 'user' }),

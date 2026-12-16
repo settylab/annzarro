@@ -6,8 +6,9 @@
 import { string, number, boolean, enumOf, list, object, factor } from './vocabulary.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { BINNING_METHODS, BINS_MIN, BINS_MAX, DEFAULT_BINS, DEFAULT_METHOD, EDGES_FROM, EDGES_WITHIN, GROUPING_PROFILE } from '../../utils/binning.js';
-import { SMALL_MODES, REST_VALUES } from '../../utils/cell-grouping.js';
+import { GROUPING_PROFILE } from '../../utils/binning.js';
+import { binningOf, factorKeys } from './factor.js';
+import { SMALL_MODES } from '../../utils/cell-grouping.js';
 import { KNOWN_RULES } from '../../utils/order-schema.js';
 import { MODES as VISIBLE_MODES } from '../../utils/group-visible.js';
 import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
@@ -19,33 +20,12 @@ const groupKey = list('A group key: the level ids of the group, one per factor, 
 
 const source = factor('The column or value the factor is made from: {type, key, column?, layer?}. type obs: an obs column (key); obsm: one dimension of an embedding (key, column); obsp: a cell-cell graph row (key, column = the cell); layer: one gene (column) read from a layer (key); table: a Cell Table panel id (key) as in/out of its filter; gene-score: a Gene Signature or Gene Table panel id (key) scored with a method (column) read from a layer (layer); cell-group: another Cell Grouping panel id (key).', { slots: SOURCE_TYPES, role: 'group-by' });
 
-const binning = object('How a numeric source is cut into bins. A field at its default is left out when stored.', {
-    method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: DEFAULT_METHOD }),
-    bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).', { integer: true, min: BINS_MIN, max: BINS_MAX, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}` }),
-    thresholds: list('For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).', number('One edge.')),
-    zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false }),
-    range: list('For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.', number('A bound, or null for automatic.', { nullable: true })),
-    outside: enumOf('What happens to values beyond the range: clamp them into the end bins. A grouping does not accept exclude (it is dropped with a problem).', ['clamp'], { default: 'clamp' }),
-    edges_from: enumOf('Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.', EDGES_FROM, { default: GROUPING_PROFILE.edgesDefault }),
-    edges_within: enumOf('kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.', EDGES_WITHIN, { default: EDGES_WITHIN[0] })
-});
-
-const factorColors = object('How the factor is coloured; the colours of the groups are drawn from these.', {
-    palette: string('Name of a palette (a built-in one or one stored with the dataset).'),
-    overrides: object('Level id to CSS colour, for single levels.', {}, { open: true }),
-    start: number('The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.', { integer: true, min: 0, max: 63, default: 0 })
-});
+const binning = binningOf({ outside: ['clamp'], outsideDoc: 'What happens to values beyond the range: clamp them into the end bins. A grouping does not accept exclude (it is dropped with a problem).',
+    edgesFrom: GROUPING_PROFILE.edgesDefault });
 
 const partitioning = object('One factor of the grouping: a source cut into levels. The groups are the combinations of the levels of all factors.', {
     source,
-    unticked: list('Level ids the user turned off for this factor; every other level, a later one too, is on.', string('A level id.')),
-    ticked: list('Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.', string('A level id.')),
-    fixed: boolean('True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.', { default: false }),
-    levels: list('An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.', string('A level id.')),
-    rest: enumOf('What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).', REST_VALUES, { default: 'other' }),
-    labels: object('Level id to the display name the user gave that level.', {}, { open: true }),
-    binning,
-    colors: factorColors,
+    ...factorKeys(binning),
     order: object('The order of this factor’s levels, a rule only. Not allowed on a binned factor (its bins are ascending).', {
         by: enumOf('The rule: size (by cell count) or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES),
         reverse: boolean('Reverse the rule. Written only when true.', { default: false })
@@ -58,6 +38,9 @@ export const descriptor = {
     label: 'Cell Grouping',
     summary: 'A named set of cell groups: one or more factors (an obs column, a binned embedding dimension, a gene, a table filter, a score or another grouping), each cut into levels, whose combinations are the groups other panels color, split and compare by.',
     look: null,
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'cells',
+    defaultTitle: 'Grouping 1',
     keys: {
         id: string('The panel id (cell-grouping-<n>); other panels refer to this grouping by it. Kept when a panel is reopened.'),
         title: string('The panel title, also the grouping’s name wherever another panel lists it.'),

@@ -10,10 +10,14 @@ export const descriptor = Object.freeze({
     label: 'Cell Table',
     summary: 'A table of cells with extra columns (obs, layer values, scores, groupings) and a filter; plots can show only its rows with `tableFilter`.',
     look: null,
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'cells',
+    defaultTitle: 'Cell Table',
+    notCaptured: [{ what: 'the sort order', why: 'the page keeps it; a stored configuration does not' }],
     columnRole: 'column',
     keys: Object.freeze({
         ...tableKeys(COLUMN_SLOTS),
-        filteredCells: list('The cells passing the filter, read when saved; written by the app.', string('A cell name.'), { default: null, nullable: true, transient: true }),
+        filteredCells: list('The cells passing the filter, read when saved; written by the app.', string('A cell name.'), { default: null, nullable: true, transient: true, holds: 'names' }),
         methods: METHODS_SPEC
     })
 });

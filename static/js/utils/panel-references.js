@@ -44,7 +44,8 @@ import { isScoreColumn } from './score-column.js';
  *   axis          a plot's axis, colour or hover entry; a Cell-Gene Plot's cell axis
  *   measure       a count plot's measure
  */
-const VIAS = new Set(['filter', 'source', 'partitioning', 'set', 'section', 'axis', 'measure']);
+// export-unused-ok: the schema tests hold every `via` of a descriptor to it
+export const VIAS = new Set(['filter', 'source', 'partitioning', 'set', 'section', 'axis', 'measure']);
 
 /** panel type -> (config) => references */
 const declarations = new Map();

@@ -6,6 +6,8 @@
  * and utils/set-plot-model.js `upsetOptions`; defaults are what those assume when the key is absent.
  */
 import { string, number, boolean, enumOf, list, object, dataRef, factor } from './vocabulary.js';
+import { binningOf, factorKeys } from './factor.js';
+import { OUTSIDE } from '../../utils/binning.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { HEIGHT_CHOICE, COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS, VALUE_KINDS, SET_OPS, BIN_SPACINGS } from '../../utils/count-plot-model.js';
@@ -18,12 +20,20 @@ import '../cell-count/options.js';   // registers the panel's own Plot Options f
 /** The source types a number or a column of the dataset may come from (`key` of a panel source is a panel id). */
 const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupType()];
 
-const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, ` +
-    'levels?/ticked?/unticked?/fixed? (which levels are kept), rest? (\'other\' by default, or \'exclude\'), labels? ({levelId: text}), ' +
-    'locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), ' +
-    'binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), ' +
-    'colors? ({palette?, overrides?})}. `source` is {type: \'obs\', key: <column>}, or {type: \'cell-group\', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.',
-    { slots: DATA_SLOTS, role });
+/** What a Count input's binning holds beyond a grouping's: it may leave the values beyond the range out (and does by default). */
+const COUNT_BINNING = binningOf({ outside: OUTSIDE, outsideDefault: 'exclude', edgesFrom: 'shown',
+    outsideDoc: 'What happens to values beyond the range: clamp counts them in the end bins, exclude leaves them out.' });
+
+/** The structure of an input: a Cell Grouping's factor (schema/factor.js), its `source` a data reference, and the lock of a gene or cell. */
+const COUNT_FACTOR_KEYS = {
+    source: dataRef('The column the cells are grouped by: {type, key, column?, layer?}. type obs: an obs column (key); a table, score or cell-group source names a panel by id (key); a gene on a layer, obsm or obsp is `column` of that source.',
+        DATA_SLOTS, { role: 'factor', via: 'partitioning' }),
+    ...factorKeys(COUNT_BINNING),
+    locked: boolean('true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.')
+};
+
+const input = (role, doc) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor (see \`keys\`); a numeric column is binned.`,
+    { slots: DATA_SLOTS, role, via: 'partitioning', keys: COUNT_FACTOR_KEYS });
 
 // export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
 export const descriptor = {
@@ -32,6 +42,11 @@ export const descriptor = {
     summary: 'Counts cells over one to three columns of the dataset (or over sets of cells) and draws the counts as bars, a histogram, a 2D histogram, ' +
         'a density, a pie, a heatmap, a Venn diagram or an UpSet plot; a Color by splits the counts by another column, and a statistic of a measure can replace the counts.',
     look: 'cell-count',
+    // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
+    entity: 'cells',
+    defaultTitle: 'Cell Count Plot 1',
+    tileMinHeight: 300,
+    notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],
     keys: {
         version: number('Version of this configuration format; the normalizer writes 1 and returns a newer one untouched.', { integer: true, min: 1, default: 1 }),
         title: string('Panel title shown in the tile header.'),
@@ -45,7 +60,7 @@ export const descriptor = {
         sets: list('The sets of cells a Venn (up to 3) or an UpSet plot (up to 16) compares.',
             object('One set: a source column and which of its values are members.', {
                 source: dataRef('Where the membership is read from: a categorical or boolean obs column, a gene on a layer with a threshold, a neighbor graph, a Cell Grouping panel or a table panel.',
-                    DATA_SLOTS, { role: 'set' }),
+                    DATA_SLOTS, { role: 'set', via: 'set' }),
                 member: object('Which cells are in the set; exactly one of levels, op with value, or group.', {
                     levels: list('Level ids of the column that are members (ids as written by the panel, such as "c:HSPC").', string('A level id.')),
                     op: enumOf('Comparison of a numeric source with `value` (members are the cells that satisfy it).', SET_OPS),
@@ -64,7 +79,7 @@ export const descriptor = {
             factor: input('factor', 'For kind top_level: the column whose most frequent level colors each rectangle.')
         }, { open: true, requires: [{ when: { kind: 'top_level' }, key: 'factor' }] }),
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
-            source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure' }),
+            source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure', via: 'measure' }),
             stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
             locked: boolean('true: the gene or cell of `source` stays, not following the focus; absent follows the focus.'),
             above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')

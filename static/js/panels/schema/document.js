@@ -4,6 +4,9 @@
  * vocabulary (vocabulary.js); scripts/gen-panel-schema.mjs copies it into panel-schema.json. The panels' configs are
  * in the descriptors of the same folder.
  *
+ * Grammar attributes beyond the vocabulary's (the rules `check` tier 0 holds a layout to): `pattern`, `minItems`, `sameLengthAs` (another key of the
+ * same object), `sumsTo`, `exclusiveMin`, `topLevelOnly`.
+ *
  * Sources of each part: utils/deeplink.js `normalizeView` (the view's keys), utils/layout-tree.js (the nodes),
  * utils/subset.js (the subset and its limits), annzarro/core/dataset_panel_sets.py `clean_set` (the envelope).
  */
@@ -39,18 +42,22 @@ const SUBSET = object('The cells every panel shows. `null` means every cell, abs
 }, { nullable: true });
 
 const PANE = object('One pane of a split.', {
-    percentage: number('Share of the split, in percent; the panes of a split sum to 100.', { min: 0, max: 100 }),
+    percentage: number('Share of the split, in percent; the panes of a split sum to 100.', { min: 0, exclusiveMin: true, max: 100 }),
     controlsVisible: boolean('Whether the pane\'s controls are shown.')
 });
 
+/** A panel id: the characters the drawing store accepts in a file name, at most 128 (annzarro/agent/check.py PANEL_ID_MAX; a test holds them equal). */
+const PANEL_ID_PATTERN = '^[A-Za-z0-9_.:-]+$';
+const PANEL_ID_MAX = 128;
+
 const NODE_KEYS = {
     type: enumOf('The node kind.', ['tile', 'split', 'selector']),
-    id: string('Tile: the panel id; its prefix before the last dash is the panel type (`cell-plot-a` is a Cell Plot).'),
+    id: string('Tile: the panel id; its prefix before the last dash is the panel type (`cell-plot-a` is a Cell Plot).', { pattern: PANEL_ID_PATTERN, maxLength: PANEL_ID_MAX }),
     controlsVisible: boolean('Tile: whether the panel\'s controls are shown.'),
-    height: number('Top-level tile or split: the row\'s height in px.', { min: 1 }),
+    height: number('Top-level tile or split: the row\'s height in px.', { min: 1, topLevelOnly: true }),
     direction: enumOf('Split: `horizontal` is side by side, `vertical` stacked.', ['horizontal', 'vertical']),
-    panes: list('Split: one per child; the percentages sum to 100.', PANE),
-    children: list('Split: two or more nodes, the panes in order.', object('A tile or a split (the same keys, to any depth).', {}, { open: true }))
+    panes: list('Split: one per child; the percentages sum to 100.', PANE, { sameLengthAs: 'children', sumsTo: 100 }),
+    children: list('Split: two or more nodes, the panes in order.', object('A tile or a split (the same keys, to any depth).', {}, { open: true }), { minItems: 2 })
 };
 
 // export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
@@ -70,12 +77,12 @@ export const documentGrammar = Object.freeze({
     view: object('The view of a panel set or a share link.', {
         v: number('The schema version: 1, or 2 when a split holds three or more children.', { integer: true, min: 1, max: VIEW_SCHEMA_VERSION, default: 1 }),
         constants: object('Global focus state, all optional.', {
-            focusedGene: string('The focused gene, by var name.'),
-            focusedCell: string('The focused cell, by obs name.'),
-            taxonomyId: string('The NCBI taxonomy id the gene-level services use, e.g. "9606" human, "10090" mouse.'),
+            focusedGene: string('The focused gene, by var name.', { names: 'var', label: 'Focused gene' }),
+            focusedCell: string('The focused cell, by obs name.', { names: 'obs', label: 'Focused cell' }),
+            taxonomyId: string('The NCBI taxonomy id the gene-level services use, e.g. "9606" human, "10090" mouse.', { label: 'Species' }),
             cellRows: object('A hint: dataset rows of the focused and locked cells, by name.', {}, { open: true, transient: true })
         }),
-        subset: SUBSET,
+        subset: { ...SUBSET, label: 'Cells shown' },
         sessionStyles: object('The session\'s default plot style, per plot kind: only the options that differ from the built-in look.', {}, { open: true }),
         layout: object('The layout tree.', {
             v: number('The layout version.', { integer: true, min: 1, default: 1 }),

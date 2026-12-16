@@ -15,14 +15,14 @@ export function tableKeys(columnSlots) {
         searchBuilderConfig: object('The filter, as the DataTables SearchBuilder writes it: `{logic: "AND" | "OR", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.', {
             logic: string('How the criteria join: AND or OR.'),
             criteria: list('The conditions and groups.', object('One condition or group.', {}, { open: true }))
-        }, { default: () => ({ criteria: [] }), defaultNote: 'no filter' }),
+        }, { spellings: true, default: () => ({ criteria: [] }), defaultNote: 'no filter' }),
         searchText: string('The search box\'s text.', { default: '' }),
         searchRegex: boolean('The search box reads its text as a regular expression.', { default: false }),
         searchSmart: boolean('The search box matches words in any order.', { default: true }),
         searchCaseInsensitive: boolean('The search box ignores case.', { default: true }),
         pageLength: number('Rows per page; the panel shows 25 when absent.', { integer: true, min: 1 }),
-        currentEntries: list('The rows passing the filter, read by the panel when saved; written by the app.', string('A row name.'), { default: [], transient: true }),
-        closedSelection: object('The selection a closed table keeps; written by the app.', {}, { open: true, transient: true })
+        currentEntries: list('The rows passing the filter, read by the panel when saved; written by the app.', string('A row name.'), { default: [], transient: true, holds: 'names' }),
+        closedSelection: object('The selection a closed table keeps; written by the app.', {}, { open: true, transient: true, holds: 'names' })
     };
 }
 
