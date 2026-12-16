@@ -288,7 +288,12 @@ test("past 64 groups: each group ranked by its place in group order, so its colo
     const got = await settle(setting('cell-grouping-4'), plotHost());
     const names = namesOf(150);
     assert.deepEqual(got.categories, names);
-    assert.equal(got.colours, null, 'colour groups take the palette, not one colour per group');
+    // the grouping's own colours (repeating every 64 on the default palette) go through the colour entries (step E)
+    assert.equal(got.colours.length, 150);
+    assert.equal(got.colours[70], got.colours[6]);
+    assert.equal(got.rankInfo.used, 150);
+    assert.deepEqual(Array.from(got.rankInfo.codes.slice(0, 3)), [0, 1, 2]);
+    assert.deepEqual(got.rankInfo.labels, names);
     assert.ok(got.rankOf instanceof Map);
     assert.equal(got.rankOf.size, 150);
     for (const i of [0, 1, 63, 64, 149]) assert.equal(got.rankOf.get(names[i]), i);
@@ -305,12 +310,12 @@ test('the large form: the codes as they are; past 64 groups ranked with the name
     const big = await settle(setting('cell-grouping-4'), plotHost(), { large: true });
     assert.equal(big.missingLabel, 'Not in any group');
     assert.equal(big.ranked, true, "a group's code is its rank in group order already: nothing is copied");
-    assert.equal(big.groupNames.length, 64);
-    assert.equal(big.groupNames[0], 'g0, g64, g128');
-    assert.equal(big.groupNames[2], 'g2, g66, g130');
-    assert.equal(big.groupNames[30], 'g30, g94');
-    assert.equal(big.groupNames[63], 'g63, g127');
-    assert.deepEqual(big.categories, []);
+    // past 64 groups the colour entries name the legend (step E): the grouping's cells and own colours, not a name per colour group
+    assert.equal(big.groupNames, null);
+    assert.equal(big.rankInfo.used, 150);
+    assert.deepEqual(big.rankInfo.labels, namesOf(150));
+    assert.equal(big.rankInfo.own, null, 'default colours by position were not chosen: drawn as other, like a column with none stored');
+    assert.deepEqual(big.categories, namesOf(150), 'the hover names the exact group');
     assert.deepEqual(Array.from(big.codes), [0, 149, 64, 255, 1, 2]);
 });
 

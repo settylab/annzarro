@@ -295,7 +295,7 @@ export function setupPlotControlListeners(
       $slider.on('input', (e) => {
         settings[key] = snap(valueAt(scale, e.target.value), roundSig);
         settings[autoKey] = false; if (key === 'pointSize') followManualSize(plotContainer, settings, keepsOwnMarker);
-        showPointStyle(id, settings);
+        showPointStyle(id, settings, true);
         redrawStyling();
       });
       bindPointBoxArrows({ $input, scale, snap, current: () => settings[key], what: name.replace('-', ' ') });
@@ -304,14 +304,16 @@ export function setupPlotControlListeners(
         if (!valid(v)) { $input.val(settings[key]); return; }
         settings[key] = snap(v, (x) => x);
         settings[autoKey] = false; if (key === 'pointSize') followManualSize(plotContainer, settings, keepsOwnMarker);
-        showPointStyle(id, settings);
+        showPointStyle(id, settings, true);
         redrawStyling();
       });
+      // what the automatic values did while the box was being typed in
+      $input.on('blur', () => showPointStyle(id, settings, true));
       $controlsContainer.find(`#${name}-auto-${id}`).on('click', () => {
         settings[autoKey] = true;
         applyAutoPointStyle(settings, autoPointCount(plotContainer, settings, keepsOwnMarker), pointStyleBase(),
           plotArea(plotContainer, settings));
-        showPointStyle(id, settings);
+        showPointStyle(id, settings, true);
         redrawStyling();
       });
     };

@@ -226,3 +226,46 @@ def test_another_user_who_signs_in_sees_no_listing_of_the_first(hosted_server):
         assert keys == ["user:root"], keys
     finally:
         s.close()
+
+
+LOOKUP_ROUTE = "**/api/v1/datasets/lookup*"
+
+
+def test_a_store_found_unreadable_keeps_its_place_while_the_fresh_list_is_still_counting_it(server):
+    """The fresh list names a store whose count is not known yet (``pending``): an unreadable store of the list before stays among the
+    unreadable until its count says otherwise, whenever that count arrives (utils/dataset-browser-counts.js carryUnreadable)."""
+    base, data = server
+    s = Session(base)
+    page = s.page
+    try:
+        warm = _warm(page)
+        assert warm[-1].endswith("broken.zarr"), warm
+        page.reload()
+
+        def uncounted(route):
+            """The server's answer with the broken store as a server that has not probed it yet would send it."""
+            response = route.fetch()
+            body = response.json()
+            for entry in body["entries"]:
+                if entry["path"].endswith("broken.zarr"):
+                    entry.pop("error", None)
+                    entry.update(cells=None, genes=None, pending=True)
+            route.fulfill(response=response, json=body)
+
+        lookups = []
+        page.route(FOLDER_ROUTE, uncounted)
+        page.route(LOOKUP_ROUTE, lambda route: lookups.append(route))
+        _show(page)
+        page.wait_for_function("() => document.querySelectorAll('#dsb-table tbody tr[data-kind]').length > 0", timeout=10_000)
+        _idle(page)
+        assert lookups, "the count of the store is asked for and held"
+        assert page.locator(f"{ROW}[data-path$='broken.zarr']").inner_text().count("…") >= 1 or "Counting" in page.locator(f"{ROW}[data-path$='broken.zarr']").inner_html()
+        assert browser_rows(page) == warm, "the row has not moved while it is counted"
+        for route in lookups:
+            route.continue_()
+        page.unroute(LOOKUP_ROUTE)
+        page.unroute(FOLDER_ROUTE)
+        page.wait_for_function("() => /Not readable/.test(document.querySelector(\"#dsb-table tr[data-path$='broken.zarr']\").textContent)", timeout=20_000)
+        assert browser_rows(page) == warm
+    finally:
+        s.close()

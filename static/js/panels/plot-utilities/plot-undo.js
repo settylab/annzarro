@@ -29,7 +29,7 @@ const NAMES = Object.freeze({
     equalAspect: 'equal aspect', z: '3D', tableFilter: 'table filter', subsettedCells: 'subset',
     x: 'x axis', y: 'y axis', color: 'colour', colorScale: 'colour map', colorReversed: 'reverse colours',
     colorMin: 'colour minimum', colorMax: 'colour maximum', lockColorRange: 'lock colour range', logColor: 'log colour',
-    categoryPalette: 'palette', hideNan: 'hide NaN', pointSize: 'point size',
+    categoryPalette: 'palette', colorsPast: 'colors past 64', hideNan: 'hide NaN', pointSize: 'point size',
     autoPointSize: 'point size', pointOpacity: 'opacity', autoPointOpacity: 'opacity',
     hoverInfo: 'hover', title: 'title', drawMode: 'drawing mode'
 });

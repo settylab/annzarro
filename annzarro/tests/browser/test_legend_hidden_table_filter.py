@@ -280,11 +280,11 @@ def test_hidden_categories_follow_their_category_through_table_toggles(page, ser
     remove = not remove
     _check(page, data, f"Kupffer shown, toggle (remove={remove})", "cell_01", remove, hidden)
 
-    # another colour column, in colour groups: nothing hidden there
+    # another colour column, in colour entries (more than 64 categories: design-many-colour-categories.md, a column draws entries, not only repeated groups): nothing hidden there
     _search(page, "")
     page.select_option(f'.tile[data-tile-id="{P}"] select.axis-key-select[data-axis="color"]', "clone")
     page.wait_for_function("""(sel) => document.querySelector(sel).data
-        .some(t => (t.legendgroup || '').startsWith('az-colour-group-'))""", arg=GD, timeout=30000)
+        .some(t => /^az-colour-(group-|entry-|other)/.test(t.legendgroup || ''))""", arg=GD, timeout=30000)
     data.key = "clone"
     page.wait_for_timeout(500)
     s = page.evaluate(STATE)

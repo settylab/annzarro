@@ -1286,8 +1286,7 @@ const palette = Object.freeze({
     stored: Object.freeze({
         few: (n, categories) => `The dataset stores ${n} colors for ${categories} categories, so the default colors are used.`,
         invalid: 'Some colors stored with the dataset are not valid, so the default colors are used.',
-        tag: 'Default colors: see why',
-        tooMany: 'Dataset colors are not used for more than 64 categories.'
+        tag: 'Default colors: see why'
     }),
     notes: Object.freeze({
         /** A palette with fewer colors than levels: the rest are generated. `things` is 'Groups' or 'Levels'. */

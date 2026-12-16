@@ -299,7 +299,8 @@ export function createViewHistory(host) {
         // (A tick later: the address has taken the new link by then, and the reload loads it.)
         const reloadForLink = (url) => {
             const parts = parseDeepLinkLocation(url);
-            if (parts && parts.payload) setTimeout(() => window.location.reload(), 0);
+            if (!(parts && parts.payload)) return;
+            _urlSyncOn = false; _urlSyncTimer = clearTimeout(_urlSyncTimer); setTimeout(() => window.location.reload(), 0);   // the address is the link's now: no write of the view on screen (pending, in flight, or flushed as the page goes) may cover it
         };
         if (window.navigation && typeof window.navigation.addEventListener === 'function') {
             window.navigation.addEventListener('navigate', (event) => {
@@ -408,7 +409,7 @@ export function createViewHistory(host) {
             await before;
             // a Back or Forward came meanwhile: this view is not the one to write
             if (_revertGate) await _revertGate;
-            if (_historyBusy) return;
+            if (_historyBusy || !_urlSyncOn) return;
             if (epoch !== _historyEpoch && !(epoch + 1 === _historyEpoch && _revertEpoch === _historyEpoch)) return;
             if (key === _urlSyncView) return;
             const next = syncedLocation(window.location.href, path, payload);
