@@ -47,6 +47,14 @@ test('agents-logic.js reads the contract (its values are held by agents-contract
     assert.match(source, /require\('\.\/contract'\)/, 'agents-logic.js does not read ./contract');
 });
 
+test('agents-main.js reads the contract and agents-logic.js, and no longer types the API root, the lane document or the instance pattern', () => {
+    const source = fs.readFileSync(`${ELECTRON}/agents-main.js`, 'utf8');
+    assert.match(source, /require\('\.\/contract'\)/, 'agents-main.js does not read ./contract');
+    assert.match(source, /logic\.API\b/, 'agents-main.js does not take the API root from agents-logic.js');
+    assert.match(source, /logic\.HEX32\b/, 'agents-main.js does not take the instance pattern from agents-logic.js');
+    assert.match(source, /contract\.documents\.lane\b/, 'agents-main.js does not take the lane document from the contract');
+});
+
 test('contract.js resolves to the contract', () => {
     assert.deepEqual(require(`${ELECTRON}/contract.js`), contract, 'contract.js reads another file than static/js/agents/contract.json');
 });

@@ -7164,9 +7164,13 @@
   "claimKind answers only members of enums.claimKinds, and every member",
   "claimable takes exactly the statuses of enums.renderClaimable",
   "each module that reads an enumeration imports it from the contract",
+  "every allowance still excuses a member word, and every marker has a reason",
+  "every published enumeration is read by at least one module (enums.<name> in code)",
   "no module types a member word of an enumeration of the contract in its code",
+  "proposal-apply.js compares the status of a not_pending error with the proposalEnded enumeration (N6)",
   "the link rule and the server limit are one number (MAX_PANELS = limits.unaskedPanels)",
   "the proposal card takes MANY from open-view.js, not from the server limit",
+  "the scan walks every .js of static/js/agents (not a list) and the modules they import from outside it",
   "the status rows show exactly the phases of enums.drawPhases"
  ],
  "annzarro/tests/js/agents-contract-levels.test.mjs": [
@@ -7178,11 +7182,12 @@
  ],
  "annzarro/tests/js/agents-contract-scan.test.mjs": [
   "F8b: a dormant count over the maximum says the range it must be in",
+  "a marker on a line allows that line and no other",
   "every allowance still matches something",
   "minutes() says whole minutes: a lifetime between two minutes is floored, never 1.5",
-  "no module of the page retypes a value of the contract",
-  "the scanner reports a retyped value however it is spelled, and not a comment",
-  "value"
+  "no module of the page or the main process retypes a value of the contract",
+  "the scan walks the page and the main process",
+  "the scanner reports a retyped value however it is spelled, and not a comment"
  ],
  "annzarro/tests/js/agents-contract.test.mjs": [
   "a pattern is read as the server reads it, and a limit in seconds becomes milliseconds",
@@ -9379,8 +9384,13 @@
   "the token is renewed when a quarter of its time is left, and without an end only when refused",
   "who makes a request: the frame, a frame navigation\\'s parent, never a main navigation"
  ],
+ "annzarro/tests/js/desktop-contract-source.test.mjs": [
+  "a packaged app, with no repo path, reads the file beside contract.js",
+  "a stale contract.json beside contract.js does not shadow the repo contract in a source checkout"
+ ],
  "annzarro/tests/js/desktop-contract.test.mjs": [
   "agents-logic.js reads the contract (its values are held by agents-contract-scan.test.mjs)",
+  "agents-main.js reads the contract and agents-logic.js, and no longer types the API root, the lane document or the instance pattern",
   "contract.js resolves to the contract",
   "the API prefix and the document paths are the contract\\'s",
   "the handshake paths, labels and separator are the contract\\'s",
@@ -16876,6 +16886,7 @@
  "annzarro/tests/static/test_agent_contract.py": [
   "test_a_bool_is_no_integer_and_a_null_is_a_value",
   "test_a_closed_shape_refuses_an_unknown_key_and_names_none",
+  "test_a_declared_pattern_has_a_dollar_only_at_its_end",
   "test_a_pattern_ends_where_the_text_ends_in_a_route_and_in_a_tool_argument",
   "test_a_pattern_that_is_not_anchored_at_its_end_is_still_a_search",
   "test_a_refusal_names_the_first_key_in_order_and_a_missing_required_one",
@@ -16891,6 +16902,7 @@
   "test_shapes_use_only_the_vocabulary_of_the_tool_table",
   "test_the_bounds_hold_at_the_edge_and_one_past",
   "test_the_contract_lists_each_route_once",
+  "test_the_dollar_finder_sees_a_dollar_inside_a_group",
   "test_the_levels_are_the_registry_s_and_not_a_second_list",
   "test_the_page_runs_what_the_limits_say_about_each_other",
   "test_the_shape_and_the_tool_gate_are_one_validator",

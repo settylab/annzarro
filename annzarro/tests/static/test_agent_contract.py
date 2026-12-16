@@ -71,6 +71,47 @@ def test_shapes_use_only_the_vocabulary_of_the_tool_table(module):
                 assert part is None or set(part) <= VOCABULARY
 
 
+def _dollars(pattern):
+    """The unescaped ``$`` of a pattern: its positions (a ``$`` after an odd run of backslashes is a literal, one inside a class is too)."""
+    found, in_class, i = [], False, 0
+    while i < len(pattern):
+        char = pattern[i]
+        if char == "\\":
+            i += 2
+            continue
+        if char == "[":
+            in_class = True
+        elif char == "]":
+            in_class = False
+        elif char == "$" and not in_class:
+            found.append(i)
+        i += 1
+    return found
+
+
+def _declared_patterns():
+    for module in MODULES:
+        for route in module.ROUTES:
+            for shape in [route.body, *(route.forms or {}).values()]:
+                for key, spec in (shape.properties if shape else {}).items():
+                    for part in (spec, spec.get("items") or {}):
+                        if "pattern" in part:
+                            yield f"{route.endpoint}.{key}", part["pattern"]
+
+
+def test_a_declared_pattern_has_a_dollar_only_at_its_end():
+    """The one reading of a pattern turns a final ``$`` into the end of the text, and no other: a ``$`` elsewhere would still stop before a
+    final newline in Python and not in the page's RegExp, which no vector would show."""
+    seen = list(_declared_patterns())
+    assert seen, "no declared pattern was found"
+    for where, pattern in seen:
+        assert _dollars(pattern) in ([], [len(pattern) - 1]), f"{where}: a $ that is not the last character of {pattern}"
+
+
+def test_the_dollar_finder_sees_a_dollar_inside_a_group():
+    assert _dollars(r"^(?:[0-9a-f]{16}$)") == [len(r"^(?:[0-9a-f]{16}")] and _dollars(r"^a\$$") == [4] and _dollars(r"[$]x") == []
+
+
 @pytest.mark.parametrize("word", sorted(contract.COMMANDS.values()))
 def test_each_command_the_page_prints_parses(word):
     """The page tells the user (and an agent) to run these words: the parser that owns them must take them."""
