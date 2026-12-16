@@ -133,7 +133,7 @@ def bare_numbers(text: str) -> List[Tuple[int, str, str]]:
                 digits = form[:1].isdigit()
                 core = (r"(?<![\d,.])" + re.escape(form) + r"(?![\d,]|\.\d)") if digits else r"\b" + re.escape(form) + r"\b"
                 pattern = shape.replace("{n} ", "{n}" + gap + " ").replace("{n}", core)
-                if re.search(pattern, prose):
+                if re.search(pattern, prose, re.I):
                     found.append((number, shown, spec))
                     break
     return found
@@ -287,6 +287,20 @@ def names_text(kind: str) -> List[str]:
     raise ValueError(f"names takes panel-types or reserved-types, not {kind!r}")
 
 
+def names_parts(kind: str) -> List[Tuple[str, bool]]:
+    """``[(text, is a name)]``: the names with their separators, ", " between them and " and " before the last of the reserved ones."""
+    items, parts = names_text(kind), []
+    for i, item in enumerate(items):
+        if i:
+            parts.append((" and " if kind == "reserved-types" and i == len(items) - 1 else ", ", False))
+        parts.append((item, True))
+    return parts
+
+
+def names_phrase(kind: str) -> str:
+    return "".join(text for text, _ in names_parts(kind))
+
+
 # ------------------------------------------------------------------------------------------------ Sphinx
 
 def setup(app):
@@ -339,11 +353,8 @@ def setup(app):
 
     def names_role(name, rawtext, text, lineno, inliner, options=None, content=None):
         out: List[Any] = []
-        items = names_text(text.strip())
-        for i, item in enumerate(items):
-            if i:
-                out.append(nodes.Text(" and " if i == len(items) - 1 and text.strip() == "reserved-types" else ", "))
-            out.append(nodes.literal(item, item))
+        for item, is_name in names_parts(text.strip()):
+            out.append(nodes.literal(item, item) if is_name else nodes.Text(item))
         return out, []
 
     app.add_role("limit", limit_role)

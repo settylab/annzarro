@@ -16502,6 +16502,7 @@
  ],
  "annzarro/tests/static/test_docs_name_what_exists.py": [
   "test_a_retyped_number_is_found_in_every_form_the_reviewer_named",
+  "test_a_spelt_number_is_found_in_capital_letters_too",
   "test_every_command_the_cli_page_documents_with_a_usage_block_has_one_for_agents_and_panel_sets",
   "test_every_finding_check_raises_is_in_its_table_at_the_level_it_is_raised_and_nothing_else_is",
   "test_every_limit_role_names_a_constant_that_exists",
@@ -16513,7 +16514,8 @@
   "test_the_check_help_names_the_render_findings_from_the_table",
   "test_the_checker_catches_a_name_that_does_not_exist",
   "test_the_checker_walks_a_command_span_and_holds_a_single_word_to_the_names",
-  "test_the_names_cap_reads_whole_and_the_reserved_names_are_joined_with_and",
+  "test_the_names_cap_reads_whole",
+  "test_the_reserved_names_are_joined_with_and",
   "test_the_settings_table_has_every_agent_setting",
   "test_the_tables_of_the_page_hold_each_code_once_with_its_level",
   "test_the_timeout_default_is_one_constant_and_the_parser_is_built_not_run",

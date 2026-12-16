@@ -79,7 +79,7 @@ $ annzarro panel-sets link data.zarr story.json                 # 5. hand it ove
 
 What to take from it:
 
-- **Slots and keys.** `obs` and `var` columns with their kind (`categorical`, `numeric`, `string`), `obsm` embeddings
+- **Slots and keys.** `obs` and `var` columns with their kind (`categorical`, `integer`, `float`, `bool`, `string`, `datetime` or `other`), `obsm` embeddings
   (a plot axis is one column of one), `layers`, and what `X` and each layer hold (`matrix_kind`, with what that guess
   rests on). A name you write into a panel must be one of these, spelt exactly.
 - **Levels.** Categorical columns list their number of levels and the first few labels. Add `--stats` for cells per

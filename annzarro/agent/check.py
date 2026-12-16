@@ -62,6 +62,11 @@ _COLOR = re.compile(r"^#[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$", re.I)
 
 # ------------------------------------------------------------------------------------------------ the finding table
 
+def million_text(n: int) -> str:
+    """``3 million`` for 3_000_000, ``2.5 million`` for 2_500_000 (the table says the cap in words)."""
+    return f"{n / 1_000_000:g} million"
+
+
 class Row(NamedTuple):
     """Codes that share a meaning: what the agents page prints for them (``docs/_tools/one_source.py``)."""
 
@@ -114,7 +119,7 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "fix the id, or write the configuration"),
     Row(("bad_format",), ("error",), "a text key does not match the format it reads (the hint names the expression)", "write the text in that format"),
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
-    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({NAMES_CAP / 1_000_000:g} million), so names in "
+    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), so names in "
         "the set are not looked up", "say so when you report"),
 )
 

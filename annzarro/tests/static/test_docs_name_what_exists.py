@@ -257,12 +257,13 @@ def problems(rel):
     bad, used = [], set()
     for number, span in _spans((DOCS / rel).read_text(encoding="utf-8")):
         tokens = span.replace("\\|", "|").split()
-        if tokens and tokens[0] == "annzarro":
+        named = bool(tokens) and tokens[0] == "annzarro"          # `annzarro frobnicate`: the word after it must be a command
+        if named:
             tokens = tokens[1:]
         if not tokens:
             continue
         head = tokens[0]
-        if head in tops and (len(tokens) > 1 or span.startswith("annzarro")):
+        if (head in tops and (len(tokens) > 1 or named)) or (named and not head.startswith("-")):
             why = _command_problem(tokens)
             if why:
                 bad.append((number, span, f"is a command that does not exist as written: {why}"))
@@ -346,13 +347,22 @@ def test_the_timeout_default_is_one_constant_and_the_parser_is_built_not_run():
     from annzarro.agent import render
     assert inspect.signature(render.render_check).parameters["timeout"].default == render.DEFAULT_TIMEOUT_S
     assert f"(default {render.DEFAULT_TIMEOUT_S})" in one_source.parser_of("panel-sets check").format_help().replace("\n", " ").replace("  ", " ")
-    assert cli.build_parser().prog == "annzarro" or cli.build_parser().prog
+    assert one_source.cli_parser().prog == "annzarro"
 
 
-def test_the_names_cap_reads_whole_and_the_reserved_names_are_joined_with_and():
+def test_the_names_cap_reads_whole():
     from annzarro.agent import check
-    assert one_source.names_text("reserved-types") == ["gene-count", "group-stat"]
-    assert f"({check.NAMES_CAP / 1_000_000:g} million)" in one_source.finding_table_md("check")
+    assert check.million_text(2_500_000) == "2.5 million" and check.million_text(3_000_000) == "3 million"
+    assert f"({check.million_text(check.NAMES_CAP)})" in one_source.finding_table_md("check")
+
+
+def test_the_reserved_names_are_joined_with_and():
+    assert one_source.names_phrase("reserved-types") == "gene-count and group-stat"
+    assert one_source.names_phrase("panel-types").count(" and ") == 0 and one_source.names_phrase("panel-types").startswith("cell-plot, gene-plot")
+
+
+def test_a_spelt_number_is_found_in_capital_letters_too():
+    assert "ten" in {n for _, n, _ in one_source.bare_numbers("Ten minutes later.\n")}
 
 
 def sys_modules():
