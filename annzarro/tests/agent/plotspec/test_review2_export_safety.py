@@ -227,7 +227,7 @@ def test_every_case_unset_never_leaks_and_every_code_node_with_no_value_says_so(
         silent = [i for i in none if i not in said]
         assert all(i.endswith("#draw") and not spec["nodes"][i].get("steps") for i in silent), (case["name"], silent)
         counts[case["name"]] = (len(code), len(none), len(silent))
-    assert sum(c[0] for c in counts.values()) == 140 and sum(c[1] for c in counts.values()) == 9 and sum(c[2] for c in counts.values()) == 3, counts
+    assert sum(c[0] for c in counts.values()) == 140 and sum(c[1] for c in counts.values()) == 10 and sum(c[2] for c in counts.values()) == 3, counts
 
 
 @needs_run
