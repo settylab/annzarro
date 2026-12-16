@@ -148,3 +148,21 @@ test("a Cell Plot's Equal aspect keeps its class: omitted against false is still
   assert.equal(classOf("cell-plot", "equalAspect"), "K4");
   assert.deepEqual(rowsOf("cell-plot", axes, { ...axes, equalAspect: false }), ["Other settings: equalAspect"]);
 });
+
+// ---- the gates that read an attribute: reverting one to a type name fails here
+test("the fill of the opened form runs for every type that has a `filledAtOpen` key, not for two named types", () => {
+  const extra = { kind: "boolean", doc: "x", filledAtOpen: true };
+  const card = () => openedForm("cell-count", {}, { card: true }).equalAspect;
+  assert.equal(card(), undefined, "a type with no such key is not filled");
+  with_(DESCRIPTORS["cell-count"].keys, "equalAspect", extra, () => assert.deepEqual(card(), { chosenWhenItOpens: true }));
+});
+
+test("a plot taken from obs is `chosen when it opens` on a cells row only where its type says `largeMode`", () => {
+  const fill = () => ({ x: { type: "obs", key: "a" }, y: { type: "obs", key: "b" } });
+  const form = (type) => openedForm(type, {}, { card: true, cellsRow: true, fill });
+  const isChosen = (v) => v && v.chosenWhenItOpens === true;
+  assert.ok(isChosen(form("cell-plot").x), "a Cell Plot has a large-plot mode");
+  assert.ok(!isChosen(form("gene-plot").x), "a Gene Plot has none");
+  with_(DESCRIPTORS["gene-plot"], "largeMode", true, () => assert.ok(isChosen(form("gene-plot").x), "the attribute decides"));
+  with_(cellPlot, "largeMode", false, () => assert.ok(!isChosen(form("cell-plot").x), "the attribute decides, not the type name"));
+});

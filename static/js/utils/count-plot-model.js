@@ -89,7 +89,7 @@ const densityBins = (mode) => Math.min(DENSITY_BINS[mode], mode === 'density2d' 
 const TOP_LEVEL_MODES = Object.freeze(['hist2d', 'heatmap']);
 
 /** What each mode reads (UX 4.2); `dimension` picks the bin limits and defaults, `wire` the grid request's mode. */
-export const MODES = Object.freeze({ // export-unused-ok: the cell-count descriptor states `numeric` of each mode from it
+export const MODES = Object.freeze(Object.fromEntries(Object.entries({ // export-unused-ok: the cell-count descriptor states `numeric` of each mode from it, so every entry is frozen too
     bar: { x: true, split: true, wire: 'categorical', dimension: 'one' },
     pie: { x: true, wire: 'categorical', dimension: 'one' },
     histogram: { x: true, split: true, wire: '1d', dimension: 'one', numeric: ['x'] },
@@ -99,7 +99,7 @@ export const MODES = Object.freeze({ // export-unused-ok: the cell-count descrip
     heatmap: { x: true, y: true, wire: 'categorical', dimension: 'two' },
     venn: { sets: true, wire: 'sets', setsMax: 3 },
     upset: { sets: true, wire: 'sets', setsMax: 16 }
-});
+}).map(([m, v]) => [m, Object.freeze({ ...v, ...(v.numeric ? { numeric: Object.freeze(v.numeric) } : {}) })])));
 
 /**
  * The limits of each mode's inputs (UX 4.3): the most levels (or, for a numeric input, bins) it may have.
