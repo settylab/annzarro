@@ -415,11 +415,130 @@ def test_array_sha256_of_nothing_is_the_hash_of_nothing():
     assert R.array_sha256(np.empty(0), "float64") == hashlib.sha256(b"").hexdigest()
 
 
-def test_the_module_imports_nothing_of_the_product():
+def forbidden_imports(source):
+    """Every import of a module that the export could not carry: anything but numpy, the standard library and
+    ``from . import rule``, at any depth of the module."""
+    import ast
+    import sys
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [a.name for a in node.names if a.name.split(".")[0] not in sys.stdlib_module_names | {"numpy"}]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                if not (node.level == 1 and node.module is None and [a.name for a in node.names] == ["rule"]):
+                    found.append("." * node.level + (node.module or "") + " import " + ", ".join(a.name for a in node.names))
+            elif (node.module or "").split(".")[0] not in sys.stdlib_module_names | {"numpy"}:
+                found.append(node.module)
+    return found
+
+
+def test_the_import_walk_finds_an_import_at_any_depth_and_of_any_form():
+    assert forbidden_imports("import numpy as np\nimport hashlib\nfrom decimal import Decimal\nfrom . import rule\n") == []
+    assert forbidden_imports("def f():\n    import annzarro.core.binning\n") == ["annzarro.core.binning"]
+    assert forbidden_imports("from annzarro.core import subset\n") == ["annzarro.core"]
+    assert forbidden_imports("from .. import x\n") == [".. import x"]
+    assert forbidden_imports("from . import stats\n") == [". import stats"]
+    assert forbidden_imports("from .stats import f\n") == [".stats import f"]
+    assert forbidden_imports("try:\n    import scipy\nexcept ImportError:\n    pass\n") == ["scipy"]
+
+
+def test_the_module_imports_numpy_the_standard_library_and_the_marker_only():
     with open(R.__file__, encoding="utf-8") as fh:
-        text = fh.read()
-    for line in text.splitlines():
-        if line.startswith(("import ", "from ")):
-            assert "annzarro" not in line, line
-    assert "from . import rule" in text
-    assert "from .stats" not in text and "from .scores" not in text
+        assert forbidden_imports(fh.read()) == []
+
+
+# --------------------------------------------------------------------------------------------------------------
+# The balance column as the product groups it
+# --------------------------------------------------------------------------------------------------------------
+
+_G = np.random.default_rng(8)
+_TEXTS = np.array(["a", "b", "True", "c"], dtype=object)
+_BALANCE_COLUMNS = {
+    "float with 0.0 and -0.0": _G.choice(np.array([0.0, -0.0, 1.0, 2.5]), N_OBS, p=[.1, .1, .4, .4]),
+    "object with 1 and 1.0": np.array(_G.choice([1, 1.0, 2, 3.5], N_OBS, p=[.3, .3, .2, .2]).tolist(), dtype=object),
+    "object with bools and text": np.array([[True, False, "True", "a"][i] for i in _G.integers(0, 4, N_OBS)], dtype=object),
+    "object with np.float32 NaN and text": np.array([[np.float32("nan"), "a", "b", float("nan"), None][i]
+                                                     for i in _G.integers(0, 5, N_OBS)], dtype=object),
+    "int64": _G.choice(np.array([3, 10, 2, 100]), N_OBS, p=[.4, .3, .2, .1]),
+    "float32 with NaN": _G.choice(np.array([1.5, 2.0, np.nan, 10.0], dtype=np.float32), N_OBS),
+    "floats, ints and bools together": np.array([[1, 1.0, True, 0.5, np.int64(7), np.float64(7.0), -0.0, 0][i]
+                                                 for i in _G.integers(0, 8, N_OBS)], dtype=object),
+    "bytes and text": np.array([[b"x", "x", b"y", "z"][i] for i in _G.integers(0, 4, N_OBS)], dtype=object),
+    "large floats": _G.choice(np.array([1e20, 123456789.0, 0.1, 2.0**60]), N_OBS),
+}
+
+
+@pytest.mark.parametrize("part", [0, 2], ids=lambda v: f"part{v}")
+@pytest.mark.parametrize("name", list(_BALANCE_COLUMNS))
+def test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it(name, part):
+    column = _BALANCE_COLUMNS[name]
+    spec = S.parse_spec({"n": 200, "seed": 1, "balance": "g", "part": part})
+    expected = S.select_indices(N_OBS, spec, lambda _: column)[0].tolist()
+    assert R.subset_rows(N_OBS, 200, 1, None, part=part, balance=column).tolist() == expected
+
+
+# --------------------------------------------------------------------------------------------------------------
+# A recipe the product refuses
+# --------------------------------------------------------------------------------------------------------------
+
+_VALUES = np.array([0.0, 1.0, 2.0, 5.0, 10.0])
+_REFUSED = [
+    {"method": "equal_width", "range": [3, 3]},
+    {"method": "equal_width", "range": [5, 3]},
+    {"method": "equal_width", "range": [1]},
+    {"method": "equal_width", "range": "ab"},
+    {"method": "equal_width", "range": [0, float("inf")]},
+    {"method": "equal_width", "range": [float("nan"), 3]},
+    {"method": "equal_width", "range": ["a", 3]},
+    {"method": "log", "range": [-1, 10]},
+    {"method": "log", "range": [0, 10]},
+    {"method": "log", "range": [None, 0]},
+    {"method": "manual", "thresholds": [1, float("nan")]},
+    {"method": "manual", "thresholds": [1, "a"]},
+    {"method": "manual", "thresholds": []},
+    {"method": "manual", "thresholds": 3},
+    {"method": "manual"},
+    {"method": "manual", "thresholds": list(range(1500))},
+    {"method": "equal_width", "bins": 0},
+    {"method": "equal_width", "bins": 1},
+    {"method": "equal_width", "bins": 1001},
+    {"method": "equal_width", "bins": 5000},
+    {"method": "equal_width", "bins": True},
+    {"method": "equal_width", "bins": "5"},
+    {"method": "equal_count", "bins": 2.5},
+    {"method": "log", "bins": -3},
+    {"method": "equal_width", "outside": "wrap"},
+    {"method": "equal_width", "zero_bin": "yes"},
+    {"method": "equal_width", "zero_bin": 1},
+    {"method": "equal_width", "edges_from": "some"},
+    {"method": "equal_width", "edges_within": "parent"},
+    {"method": "equal_width", "colour": "red"},
+    {"method": "spline"},
+    "equal_width",
+]
+
+
+@pytest.mark.parametrize("raw", _REFUSED, ids=lambda r: json.dumps(r, default=str)[:60])
+def test_every_recipe_the_product_refuses_is_refused_with_its_reason(raw):
+    with pytest.raises(B.BinningError) as product:
+        B.parse(raw, numeric=True)
+    with pytest.raises(ValueError) as reference:
+        R.bin_edges(_VALUES, raw)
+    assert str(reference.value).startswith(product.value.reason + ":"), (product.value.reason, str(reference.value))
+    with pytest.raises(ValueError) as reference:
+        R.bin_index(_VALUES, np.array([0.0, 5.0, 10.0]), raw)
+    assert str(reference.value).startswith(product.value.reason + ":")
+
+
+@pytest.mark.parametrize("raw", [
+    {"method": "equal_width", "bins": 2}, {"method": "equal_width", "bins": 1000}, {"method": "equal_width", "bins": 3.0},
+    {"method": "equal_width", "range": [None, None]}, {"method": "equal_width", "range": (0, 6)},
+    {"method": "equal_count", "bins": None}, {"method": None}, {}, {"method": "log", "range": [1e-9, None]},
+    {"method": "manual", "thresholds": list(range(999))}, {"method": "equal_width", "bins": 4, "thresholds": [1, "a"]},
+    {"method": "equal_count", "range": [3, 3]}, {"method": "categories", "bins": 0, "zero_bin": True},
+    {"method": "equal_width", "zero_bin": np.bool_(True), "edges_from": "shown", "edges_within": "kept"},
+], ids=lambda r: json.dumps(r, default=str)[:60])
+def test_a_recipe_the_product_accepts_is_not_refused(raw):
+    B.parse(raw, numeric=True)
+    R.bin_edges(_VALUES, raw)
