@@ -405,6 +405,7 @@
   "test_a_set_of_24_panels_is_evaluated_within_the_budget",
   "test_d1_is_evaluated_with_the_table_twice_and_d1_filtered_has_no_number_but_why",
   "test_every_case_is_evaluated_to_its_end",
+  "test_every_output_a_rule_with_a_function_declares_is_in_the_answer_as_a_value_or_with_why",
   "test_every_rule_with_a_reference_has_an_evaluator_or_is_named_as_a_gap",
   "test_every_server_output_of_a_rule_that_ran_holds_a_value_or_says_why",
   "test_no_value_per_cell_and_no_long_list_is_ever_in_an_answer",
@@ -474,6 +475,22 @@
   "test_the_visible_field_is_read_as_the_page_normalises_it",
   "test_under_only_every_group_not_named_is_off",
   "test_with_no_group_off_every_cell_is_drawn"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_core.py": [
+  "test_a_failing_subset_function_is_replaced_by_the_default_too",
+  "test_a_function_that_returns_an_undeclared_name_is_failed_not_a_crash",
+  "test_a_number_from_the_page_is_bounded_as_a_server_number_is",
+  "test_a_refused_subset_is_replaced_by_the_default_the_page_shows_and_the_subset_says_so",
+  "test_a_refused_subset_on_a_store_below_the_threshold_falls_back_to_every_cell_and_says_so",
+  "test_a_specification_narrowed_without_the_subset_edges_and_asked_by_panel_is_over_the_subset",
+  "test_a_stored_subset_part_is_the_part_shown",
+  "test_a_subset_that_resolves_carries_no_fallback",
+  "test_an_element_read_with_no_subset_in_the_walk_fails_loudly_and_is_never_a_number_of_every_cell",
+  "test_an_int_output_that_is_not_a_number_is_failed_not_a_crash",
+  "test_an_output_a_function_does_not_return_says_not_computed",
+  "test_part_zero_is_not_written_into_the_specification",
+  "test_the_cells_shown_are_not_every_cell_until_the_subset_has_run",
+  "test_when_not_even_the_default_resolves_no_later_number_is_given_over_the_cells"
  ],
  "annzarro/tests/agent/plotspec/test_numbers_gate.py": [
   "test_a_gate_checked_after_the_computation_fails_this_test",

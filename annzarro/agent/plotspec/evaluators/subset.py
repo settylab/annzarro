@@ -41,6 +41,23 @@ def _n_obs(reader, path):
     return int(shape[0])
 
 
+def auto_rows(ctx):
+    """The rows of the default subset for this dataset (``auto``: every cell up to the site's threshold, else its size): None for every cell.
+
+    Where the page replaces a subset the dataset cannot apply (data-manager.js ``_resolveSubset``). The site's lines come from ``ctx.site``.
+    """
+    from annzarro.core import subset as cell_subset
+    config = None
+    if ctx.site:
+        config = {"ui_subset_threshold": ctx.site.get("subset_threshold"), "ui_subset_size": ctx.site.get("subset_size")}
+    try:
+        resolved = cell_subset.resolve(ctx.reader, ctx.path, "auto", config, client=None, low=False)
+    except cell_subset.SubsetError as e:
+        from annzarro.agent.plotspec.evaluate import Refused
+        raise Refused(e.reason, e.message) from e
+    return None if resolved is None else _dataset_order(resolved.indices)
+
+
 def subset_rank(ctx, node_id, node, step):
     """The rows of the subset in force: ``{"eligible", "taken", "rows"}`` (the count the filter passes, the cells shown, their dataset rows)."""
     from annzarro.agent.plotspec.evaluate import Refused

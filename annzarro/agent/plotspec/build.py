@@ -150,8 +150,11 @@ def _subset(given, named, dataset, site):
     if named and given is None:
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        return {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
-                "default": False}
+        out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
+               "default": False}
+        if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it
+            out["part"] = given["part"]
+        return out
     if site is None:
         from annzarro.agent.check import _site_defaults
         site = _site_defaults()

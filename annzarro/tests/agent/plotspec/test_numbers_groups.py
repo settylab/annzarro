@@ -176,10 +176,12 @@ def test_the_answer_holds_every_output_the_rule_declares(path):
 
 
 def test_a_factor_step_of_the_rule_holds_no_numbers(path):
-    """The step of ``groups.build`` in a factor element carries the factor's own params (``rest``, levels): the groups are the grouping's."""
+    """The step of ``groups.build`` in a factor element carries the factor's own params (``rest``, levels): the groups are the grouping's, so
+    each output there says ``not_computed`` and none is a number given by the server."""
     answer = nh.run(case_of("grouping_mixed")["document"], path)
     for node in ("cell-grouping-a#factor:0", "cell-grouping-a#factor:1"):
-        assert not [k for k in answer["nodes"][node].get("numbers", {}) if k.startswith(RULE)], node
+        held = [out for k, outs in answer["nodes"][node].get("numbers", {}).items() if k.startswith(RULE) for out in outs.values()]
+        assert all(out.get("by") != "server" and out.get("why") == "not_computed" for out in held), node
     # and the step does exist there: the test would pass on a spec without it
     assert any(s["rule"].startswith(RULE) for s in answer["nodes"]["cell-grouping-a#factor:1"]["steps"])
 

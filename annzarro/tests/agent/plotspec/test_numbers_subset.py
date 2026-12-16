@@ -228,6 +228,5 @@ def test_mutation_the_shown_rows_are_not_set(data, path, monkeypatch):
     assert ctx.rows is not None
     mutate(monkeypatch, "_show", lambda ctx, rows: None)
     spec, ctx, made = run_subset(path, {"n": 3000, "seed": 7})
-    assert ctx.rows is None                                         # the later node would read every cell: test_a_later_node_reads_only_the_shown_cells
-    with pytest.raises(AssertionError):
-        assert len(ctx.read_source(spec["nodes"]["cell-plot-a#x"]["source"]).values) == made["taken"]
+    with pytest.raises(RuntimeError, match="view#subset"):            # the later node would read every cell: the cells shown are unset, and reading them is an error
+        ctx.read_source(spec["nodes"]["cell-plot-a#x"]["source"])
