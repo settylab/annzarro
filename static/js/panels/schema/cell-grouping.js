@@ -42,32 +42,32 @@ export const descriptor = {
     entity: 'cells',
     defaultTitle: 'Grouping 1',
     keys: {
-        id: string('The panel id (cell-grouping-<n>); other panels refer to this grouping by it. Kept when a panel is reopened.'),
-        title: string('The panel title, also the grouping’s name wherever another panel lists it.'),
-        controlsVisible: boolean('Whether the panel’s controls strip is shown (read by the layout, not by the recipe).', { default: true }),
-        version: number('Version of the recipe schema; a newer one is kept as it is and reported.', { integer: true, min: 1, default: 1 }),
-        partitionings: list('The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the site limit limits.partitionings).', partitioning, { default: [] }),
-        separator: string('Text between the level names in a group’s generated name.', { default: ' | ' }),
+        id: string('The panel id (cell-grouping-<n>); other panels refer to this grouping by it. Kept when a panel is reopened.', { label: 'Panel id' }),
+        title: string('The panel title, also the grouping’s name wherever another panel lists it.', { label: 'Title' }),
+        controlsVisible: boolean('Whether the panel’s controls strip is shown (read by the layout, not by the recipe).', { default: true, label: 'Controls visible' }),
+        version: number('Version of the recipe schema; a newer one is kept as it is and reported.', { integer: true, min: 1, default: 1, label: 'Schema version' }),
+        partitionings: list('The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the site limit limits.partitionings).', partitioning, { default: [], label: 'Factors' }),
+        separator: string('Text between the level names in a group’s generated name.', { default: ' | ', label: 'Name separator' }),
         small: object('The small-groups rule.', {
             threshold: number('A group with fewer cells than this is small.', { integer: true, min: 1, default: 10 }),
             mode: enumOf('What happens to small groups: keep them, collect them into one group (@small) or hide them.', SMALL_MODES, { default: 'keep' })
-        }, { default: { threshold: 10, mode: 'keep' } }),
-        detect_above: number('The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).', { min: 0, default: 0 }),
-        clip: number('Clip of the z-score mean (an absolute value above 0), or null for no clip.', { min: 0, nullable: true, default: 10 }),
+        }, { default: { threshold: 10, mode: 'keep' }, label: 'Small groups' }),
+        detect_above: number('The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).', { min: 0, default: 0, label: 'Expressed above' }),
+        clip: number('Clip of the z-score mean (an absolute value above 0), or null for no clip.', { min: 0, nullable: true, default: 10, label: 'Z-score clip' }),
         colors: object('How the groups are coloured.', {
             by: number('Index (from 0) of the factor whose colors the groups take; absent or "own": the grouping’s own palette.', { integer: true, min: 0 }),
             palette: string('Name of the palette for the grouping’s own colors.')
-        }),
+        }, { label: 'Group colors' }),
         groupOverrides: list('What the user set for single groups: a name, color or key per group; an entry that holds none of label, color or key is dropped. One entry per key (the last wins).', object('One group’s settings.', {
             name: string('The group’s generated name (its level labels joined by the separator); required. Matches only while a group of that name exists, unless `key` is set.'),
             label: string('The name to show for the group.'),
             color: string('The group’s color as a CSS color (hex, rgb(), hsl() or a name).'),
             key: groupKey
-        }), { default: [] }),
+        }), { default: [], label: 'Group overrides' }),
         visible: object('Which groups are shown. Absent: every group.', {
             mode: enumOf('except: the groups in `keys` are off and all others on; only: the groups in `keys` are on and all others off (a new group too).', VISIBLE_MODES),
             keys: list('Group keys.', groupKey)
-        }),
+        }, { label: 'Visible groups' }),
         order: object('The order of the final groups, a display field (not in the hash).', {
             by: enumOf('The rule: size or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES),
             reverse: boolean('Reverse the rule. Written only when true.', { default: false }),
@@ -78,7 +78,7 @@ export const descriptor = {
                 last: boolean('True: the group goes last. Exclusive with `after`.'),
                 pin: boolean('Keep the group at this place when the rule would move it.', { default: false })
             }))
-        })
+        }, { label: 'Group order' })
     },
     normalizer: { name: 'normalizeGrouping', file: 'static/js/utils/cell-grouping.js' }
 };

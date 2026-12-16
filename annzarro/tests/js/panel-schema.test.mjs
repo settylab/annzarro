@@ -53,6 +53,33 @@ test('the descriptors use the nine kinds and every spec carries a sentence', () 
     for (const k of KINDS) assert.ok(used.has(k) || k === 'enum' || k === 'string', `kind ${k} is used by no descriptor`);
 });
 
+/** Check 2: every key an author writes (top level of a panel, of the view, of the set) has a label of at most four words. */
+function unlabelled() {
+    const out = [];
+    const need = (specs, where, file) => {
+        for (const [k, s] of Object.entries(specs)) {
+            if (s.transient) continue;
+            if (typeof s.label !== 'string' || !s.label.trim()) out.push(`${where}.${k} has no label (${file})`);
+            else if (s.label.trim().split(/\s+/).length > 4) out.push(`${where}.${k} has a label of more than four words: "${s.label}" (${file})`);
+        }
+    };
+    for (const d of Object.values(D)) need(d.keys, d.type, `static/js/panels/schema/${d.type}.js`);
+    need(documentGrammar.view.keys, 'view', 'static/js/panels/schema/document.js');
+    need(documentGrammar.envelope.keys, 'set', 'static/js/panels/schema/document.js');
+    return out;
+}
+
+test('every key an author writes has a label (check 2)', () => {
+    assert.deepEqual(unlabelled(), []);
+});
+
+test('check 2 names a key without a label, and says where to put it', () => {
+    const d = D['cell-count'];
+    const had = d.keys.adjust;
+    d.keys.adjust = { ...had, label: undefined };
+    try { assert.deepEqual(unlabelled(), ['cell-count.adjust has no label (static/js/panels/schema/cell-count.js)']); } finally { d.keys.adjust = had; }
+});
+
 test('a descriptor never declares a key the Plot Options registry already writes', () => {
     for (const d of Object.values(D)) {
         if (!d.look) continue;

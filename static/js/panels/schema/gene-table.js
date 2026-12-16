@@ -17,7 +17,7 @@ const SCORE_OPTIONS = object('How the table\'s gene score is computed; stored on
     methods: list('Reserved for custom methods; kept as stored, read by nothing.', object('A custom method.', {}, { open: true }), { transient: true }),
     offered: list('Retired: the methods the menu offered.', string('A method.'), { transient: true }),
     layers: list('Retired: the layers the menu offered.', string('A layer.'), { transient: true })
-}, { default: null, nullable: true, defaultNote: `defaults: clip ${DEFAULT_CLIP}, bins ${DEFAULT_BINS}, controls ${DEFAULT_CONTROLS}` });
+}, { default: null, nullable: true, defaultNote: `defaults: clip ${DEFAULT_CLIP}, bins ${DEFAULT_BINS}, controls ${DEFAULT_CONTROLS}`, label: 'Score options' });
 
 /** The Gene Table's descriptor; the defaults are those of panels/gene-table.js `_settings`. */
 export const descriptor = Object.freeze({
