@@ -78,7 +78,8 @@ def evaluated(name, path, data, **kw):
 
     def groups_rule(ctx, node_id, node, step):
         codes = joint_codes(data)
-        return {"codes": codes if ctx.rows is None else codes[ctx.rows]}
+        codes = codes if ctx.rows is None else codes[ctx.rows]
+        return {"codes": codes, "groups": [f"g{i}" for i in range(int(codes.max()) + 1)]}
 
     saved = dict(ev.EVALUATORS)
     ev.EVALUATORS.update({"subset.rank": subset_rule, "groups.build": groups_rule})
@@ -228,13 +229,17 @@ def test_the_colour_range_is_that_of_the_points_the_table_keeps(path, data):
     assert float(finite.min()) > 90.0
 
 
-def test_without_remove_the_other_points_are_drawn_grey_and_stay_out_of_the_colour_range(path, data):
+def test_without_remove_the_other_points_are_drawn_grey_and_are_in_the_colour_range(path, data):
+    """plot-make.js hands ``updateColorSliderUI`` the filtered data, which holds the grey points when the table does not remove them."""
     grey = evaluated("measure_grey", path, data)
     removed = evaluated("measure_table", path, data)
     assert nh.number(grey, "cell-plot-b#mask", "points.drop", "drawn")["value"] == st.SUBSET_N
     assert nh.number(grey, "cell-plot-b#mask", "points.drop", "no_color")["value"] == 0
-    for output in ("lo", "hi"):
-        assert nh.number(grey, "cell-plot-b#colorScale", "color.domain", output) == nh.number(removed, "cell-plot-b#colorScale", "color.domain", output)
+    c = data.obs["measure"].to_numpy(dtype=np.float32)[st.fixture_subset()].astype(np.float64)
+    table = c > 90
+    finite = c[np.isfinite(c) & ~(table & np.isnan(c))]                        # every drawn point, the grey ones too
+    assert nh.number(grey, "cell-plot-b#colorScale", "color.domain", "lo")["value"] == float(finite.min())
+    assert nh.number(grey, "cell-plot-b#colorScale", "color.domain", "hi")["value"] == float(finite.max())
     assert nh.number(grey, "cell-plot-b#draw", "draw.order", "order") == nh.number(removed, "cell-plot-b#draw", "draw.order", "order")
     assert nh.number(grey, "cell-plot-b#rows", "table.filter", "passing")["value"] == nh.number(removed, "cell-plot-b#rows", "table.filter", "passing")["value"]
 

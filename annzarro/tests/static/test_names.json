@@ -425,7 +425,30 @@
   "test_the_log_colour_of_a_gene_with_zeros_and_one_locked_bound",
   "test_the_numbers_equal_the_reference_functions_called_by_hand",
   "test_the_table_removes_the_other_points_and_the_missing_group_is_hidden",
+  "test_without_remove_the_other_points_are_drawn_grey_and_are_in_the_colour_range",
   "test_without_remove_the_other_points_are_drawn_grey_and_stay_out_of_the_colour_range"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellplot_round2.py": [
+  "test_a_colour_of_more_than_64_categories_under_hide_nan_is_refused_as_the_page_may_hold_ranks",
+  "test_a_level_named_nan_is_drawn_without_hide_nan",
+  "test_a_level_the_page_reads_as_missing_is_hidden_by_hide_nan",
+  "test_a_level_turned_off_in_a_grouping_this_one_uses_is_refused",
+  "test_a_plot_above_the_sites_large_plot_points_is_refused_and_one_at_the_line_is_not",
+  "test_groups_turned_off_by_except_are_not_drawn",
+  "test_mutation_a_category_read_as_codes_fails",
+  "test_mutation_color_nan_reported_as_zero_fails",
+  "test_mutation_color_outliers_reported_as_zero_fails",
+  "test_mutation_hide_outliers_ignored_in_the_mask_fails",
+  "test_mutation_the_grey_points_left_out_of_the_colour_range_fails",
+  "test_mutation_the_large_plot_line_not_checked_fails",
+  "test_mutation_the_off_cells_not_left_out_of_drawn_fails",
+  "test_mutation_the_table_traces_range_filter_not_modelled_fails",
+  "test_mutation_the_visible_field_not_read_fails",
+  "test_the_built_in_line_is_the_pages",
+  "test_the_draw_order_leaves_out_an_infinite_colour_the_table_trace_filters",
+  "test_the_visible_field_is_read_as_the_page_normalises_it",
+  "test_under_only_every_group_not_named_is_off",
+  "test_with_no_group_off_every_cell_is_drawn"
  ],
  "annzarro/tests/agent/plotspec/test_numbers_gate.py": [
   "test_a_gate_checked_after_the_computation_fails_this_test",
@@ -775,6 +798,14 @@
   "test_the_vectors_cover_sets_a_split_groups_off_a_subset_and_what_the_page_does_not_send",
   "test_the_vectors_cover_the_groupings",
   "test_the_vectors_hold_each_kind_of_request"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_cellplot.py": [
+  "test_finding_a_category_level_named_nan_is_hidden_by_hide_nan",
+  "test_finding_grey_points_are_in_the_colour_range",
+  "test_finding_groups_turned_off_are_not_drawn",
+  "test_finding_large_mode_colour_range_is_over_all_cells",
+  "test_grey_points_counts_and_table_rows",
+  "test_subset_where_balance_feeds_a_log_colour_with_both_hide_rules"
  ],
  "annzarro/tests/agent/plotspec/test_review_groups.py": [
   "test_a_signature_of_absent_genes_is_refused_with_the_product_reason",
