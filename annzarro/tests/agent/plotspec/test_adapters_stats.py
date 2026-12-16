@@ -409,11 +409,12 @@ def test_every_step_of_the_family_in_the_cases_runs_through_its_adapter_on_input
 
 # --- stops: what the page narrows or deletes and the specification cannot hand over (lane 12 round 2, finding 13) ---------------------------------
 
-def page_spec(visible=None, choice=None, grouping_settings=None, matrix_steps=(), group_step=None):
+def page_spec(visible=None, choice=None, grouping_settings=None, matrix_steps=(), group_step=None, matrix_settings=None):
     """A specification as far as the Cell-Gene adapters read it: a grouping (``g``), the plot's axis (``c#axis``, its ``choice``), its matrix and its set."""
     groups = {"panel": "g", "aspect": "groups", "inputs": ["g#factor:0"], "steps": [{"rule": "groups.build@1", "visible": visible, **(group_step or {})}]}
     axis = {"panel": "c", "aspect": "axis", "inputs": ["g#groups"], "steps": [], **({"choice": choice} if choice else {})}
-    matrix = {"panel": "c", "aspect": "matrix", "inputs": ["c#axis", "c#section:0", "c#section:1", "c#section:2"], "steps": [dict(s) for s in matrix_steps]}
+    matrix = {"panel": "c", "aspect": "matrix", "inputs": ["c#axis", "c#section:0", "c#section:1", "c#section:2"], "steps": [dict(s) for s in matrix_steps],
+              **({"settings": matrix_settings} if matrix_settings else {})}
     nodes = {"g#factor:0": {"panel": "g", "aspect": "factor:0", "inputs": [], "steps": []}, "g#groups": groups,
              "g#stat": {"panel": "g", "aspect": "stat", "inputs": ["g#groups"], "steps": [], **({"settings": grouping_settings} if grouping_settings else {})},
              "c#axis": axis, "c#matrix": matrix, "c#set": {"panel": "c", "aspect": "set", "inputs": ["c#matrix"], "steps": []},
@@ -570,6 +571,50 @@ def test_a_node_the_page_narrows_is_not_computed_in_the_exported_script_and_says
         assert type(caught_error.value).__name__ == ("LevelsChosenOnTheAxis" if name == "cell-gene-a" else "GroupsTurnedOff")
 
 
+# --- an old statistic id on a colour or a size: the page reads it as another statistic and drops its limits (lane 12, B3) ----------------------------
+
+@pytest.mark.parametrize("key", ["color.stat", "size.stat"])
+def test_an_old_statistic_id_on_a_colour_or_a_size_is_a_stop(key):
+    nodes = page_spec(matrix_settings={key: "pct_expressing", "color.layer": "X"})
+    assert stopped("stat.fraction_of_cells", nodes) == "OldStatisticId"
+    assert stopped("scale.z_groups", nodes, value=matrix_of("mean"), inputs=[], aspects=[]) == "OldStatisticId"
+    assert stopped("row.mean", nodes, node_id="c#set", **row_inputs()) == "OldStatisticId"
+
+
+def test_a_current_statistic_id_among_the_settings_is_no_stop():
+    nodes = page_spec(matrix_settings={"color.stat": "fraction_of_cells", "color.layer": "X"})
+    assert stopped("stat.mean", nodes) is None
+    assert stopped("row.mean", nodes, node_id="c#set", **row_inputs()) is None
+
+
+def test_a_built_cell_gene_with_an_old_statistic_id_keeps_it_in_the_settings_and_is_a_stop():
+    import copy
+    document = copy.deepcopy(next(c for c in CASES if c["name"] == "dots_signature")["document"])
+    document["view"]["layout"]["panelConfigs"]["cell-gene-a"]["color"] = {"stat": "pct_expressing", "layer": "X", "limits": [0, 3], "center": 1}
+    spec = build(document, site=SITE)
+    assert spec["nodes"]["cell-gene-a#matrix"]["settings"]["color.stat"] == "pct_expressing"
+    assert "color.stat" not in spec["nodes"]["cell-gene-b#matrix"].get("settings", {})
+    for name, expected in (("cell-gene-a", "OldStatisticId"), ("cell-gene-b", None)):
+        node = spec["nodes"][f"{name}#matrix"]
+        ctx = au.make_ctx(S, node=node, aspects=[i.split("#", 1)[1] for i in node["inputs"]], spec=spec)
+        try:
+            MODULE.ADAPTERS[node["steps"][0]["rule"]](ctx["refs"]["group_statistic"], None, node["steps"][0], [{"sizes": SIZES}, {"moments": [M_A]}, {"moments": [M_C]}], ctx)
+            got = None
+        except Exception as caught_error:
+            got = type(caught_error).__name__
+        assert got == expected, name
+
+
+def test_an_axis_levels_list_beside_an_empty_or_invalid_ticked_list_is_still_a_level_choice_the_builder_carries_and_the_adapter_stops_on():
+    import copy
+    for ticked in ([], [""], [3]):
+        document = copy.deepcopy(next(c for c in CASES if c["name"] == "dots_signature")["document"])
+        document["view"]["layout"]["panelConfigs"]["cell-gene-a"]["cellAxis"].update({"levels": ["c:group_a", "c:group_b"], "ticked": ticked})
+        spec = build(document, site=SITE)
+        assert spec["nodes"]["cell-gene-a#axis"]["choice"]["levels"] == ["c:group_a", "c:group_b"], ticked
+        assert stopped("stat.mean", spec["nodes"], node_id="cell-gene-a#matrix") == "LevelsChosenOnTheAxis", ticked
+
+
 # --- mutations of the adapter are caught ---------------------------------------------------------------------------------------
 
 def mutated(old, new):
@@ -677,6 +722,10 @@ def check_stop_rest(adapters):
     must_stop(adapters, "RestOverOffGroups", "stat.mean_vs_rest", {"n": {}}, node_id="n", inputs=[{"sizes": SIZES, "counted": [1, 0, 1, 1]}, *HOLDERS[1:]])
 
 
+def check_stop_old_statistic(adapters):
+    must_stop(adapters, "OldStatisticId", "stat.mean", page_spec(matrix_settings={"color.stat": "pct_expressing"}))
+
+
 def check_stop_inner_grouping(adapters):
     nodes = page_spec()
     nodes["g#groups"]["inputs"] = ["h#groups"]
@@ -709,6 +758,8 @@ MUTATIONS = {
     "the grouping's threshold not stopped": ('setting = _INHERITED.get(_rule(step).split(".")[1])', 'setting = None', check_stop_threshold),
     "the grouping's threshold not stopped for a row rule": ('return any(s.get(setting) is not None for s in node.get("steps")', 'return not any(s.get(setting) is not None for s in node.get("steps")', check_stop_row_threshold),
     "the pool of the rest not stopped": ('if counted is not None and any(not c for c in counted):', 'if False:', check_stop_rest),
+    "the old statistic id not stopped": ('if "pct_expressing" in (node.get("settings") or {}).values():', 'if False:', check_stop_old_statistic),
+    "the plot's own node not read for a stop": ('for node in [ctx.get("node") or {}, *_upstream(ctx)]:', 'for node in _upstream(ctx):', check_stop_old_statistic),
     "the groupings behind a grouping not followed": ('new = [n for n in node.get("inputs") or [] if n not in seen]', 'new = []', check_stop_inner_grouping),
     "the rows of every section read as one": ('sections[aspect.split(":", 1)[1]] = list(range(len(rows), len(rows) + len(held)))',
                                               'sections["0"] = list(range(len(rows), len(rows) + len(held)))', check_sections),

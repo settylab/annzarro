@@ -22,7 +22,8 @@ THE RECIPE is read as the page reads a stored signature (``normalizeOptions`` of
 ``None`` stays None (the page's "not clipped", passed to the function as None) and any other ``clip`` that is not a finite number above 0 is
 10; a ``detect_above`` that is not a finite number from 0 up is 0; a ``seed`` that is not a whole number from 0 up is the default seed (not
 passed); ``bins`` outside [2, 200] is 25 and ``controls`` outside [1, 1000] is 50 (a whole number is required); a ``down_weight`` that is not
-``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default).
+``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default). A seed above 2**53 in size is a stop
+(``SeedBeyondDouble``): the page sends the double it parsed, not the stored number.
 """
 
 NEEDS = {
@@ -45,6 +46,10 @@ def _clean(value, fallback, low, high=float("inf"), whole=False, above=False):
     if (whole and value != int(value)) or value > high or value < low or (above and value == low):
         return fallback
     return int(value) if whole else float(value)
+
+
+class SeedBeyondDouble(Exception):
+    pass
 
 
 _CLEAN = {
@@ -90,6 +95,9 @@ def _score(function, value, step, inputs, ctx):
     up = [found[n] for n in signature.get("genes") or [] if n in found]
     down = [found[n] for n in signature.get("down") or [] if n in found]
     method = str(step["rule"]).split("@")[0].split(".", 1)[1]
+    seed = step.get("seed")
+    if isinstance(seed, (int, float)) and not isinstance(seed, bool) and 2 ** 53 < seed < float("inf"):
+        raise SeedBeyondDouble("the page sends a seed as a double")
     options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
     rows_at = _input_of(ctx, inputs, _ROWS)
     rows = None if rows_at is None else inputs[rows_at]

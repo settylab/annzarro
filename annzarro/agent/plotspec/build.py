@@ -369,6 +369,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
     binds, families, pid = node["binds"], node["families"], node["panel"]
     literal = {item for item in aspect_rules if isinstance(item, str)}
     in_list = lambda b: "[]" in b["norm"] and node["label"] is None       # an entry of a list the element holds whole (its sets, its genes)
+    unnamed = {}
     steps, read, placed, picked = [], set(), {}, set()       # picked: (family prefix, scope) of each key whose value chose a rule
 
     def make(rid, scope=None):
@@ -437,6 +438,8 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
                     make(rid, fam["scope"])
                     read.add(fam["norm"])
                     picked.add((registry[rid].get("family", [None])[0], fam["scope"], rid))
+                elif fam["family"] == item["family"]:
+                    unnamed[fam["norm"]] = fam["value"]            # a value that names no rule (an old statistic id): kept, so that an adapter can stop on it
     plain = [(i, b) for i, b in enumerate(binds) if not b["selector"] and "follows" not in b]
     # 2: an enumeration that makes the step its value names
     for i, b in enumerate(binds):
@@ -494,7 +497,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             if by_value:
                 picked.add((registry[targets[0]["rid"]].get("family", [None])[0], b["scope"], targets[0]["rid"]))
     # 5: what is left
-    settings, not_applied = {}, {}
+    settings, not_applied = dict(unnamed), {}
     for i, b in enumerate(binds):
         if i in placed or not b["present"] or b["norm"] in read or "follows" in b or b["selector"]:
             continue

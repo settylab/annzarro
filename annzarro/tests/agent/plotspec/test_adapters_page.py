@@ -250,9 +250,30 @@ def mutated(old, new):
     return namespace
 
 
+def grey_mask(adapters, rows, **step):
+    return run(adapters, "points.drop@1", None, {"rule": "points.drop@1", **step}, [COLOR, X, Y, rows], ["color", "x", "y", "rows"])
+
+
+def check_grey_outliers(adapters):
+    """Lane 12, B2: a table that keeps the other points hides an outlier on its own points only; the reference drops every outlier, so an outlier
+    outside the table makes the mask not computed, with Center on zero or without."""
+    step = {"hide_outliers": True, "min": 0.5, "max": 50.0}
+    stopped = [grey_mask(adapters, np.arange(4), **step, **extra) is None for extra in ({}, {"hide_nan": True})]
+    kept = grey_mask(adapters, np.arange(7), **step) is not None and grey_mask(adapters, np.arange(8), **step) is not None
+    return all(stopped) and kept
+
+
+def test_an_outlier_outside_a_table_that_keeps_the_other_points_makes_the_mask_not_computed():
+    assert check_grey_outliers(module)
+    assert grey_mask(module, np.arange(4), hide_outliers=True, min=0.5, max=50.0) is None
+    centred = {"nodes": {**SPEC["nodes"], "scale": {"aspect": "colorScale", "steps": [{"rule": "color.domain@1", "center": True, "hide_outliers": True}]}}}
+    assert run(module, "color.domain@1", None, {"rule": "color.domain@1", "center": True, "hide_outliers": True}, [None], ["mask"], node=centred["nodes"]["scale"], spec=centred) is None
+
+
 MUTATIONS = [
     ("a floor dropped", 'floor = step.get("floor")', "floor = None", check_log10),
     ("the colour range's limits dropped", 'limits = step.get("limits")', "limits = None", check_range),
+    ("an outlier outside the table not a stop", "return bool(np.any((plain != result[\"mask\"])[grey]))", "return False", check_grey_outliers),
     ("the centre dropped", 'center = step.get("center")\n    return list', "center = None\n    return list", check_range),
     ("the outlier bounds dropped from the mask", 'given["color_min"], given["color_max"])\n    if color', "None, None)\n    if color", check_mask),
     ("the two outlier bounds swapped", 'given["hide_outliers"], given["color_min"], given["color_max"])\n    if color',

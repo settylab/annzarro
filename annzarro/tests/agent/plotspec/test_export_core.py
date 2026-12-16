@@ -207,3 +207,44 @@ def test_a_non_finite_number_names_its_key_in_the_refusal():
         adapters.full_script(spec, limit=10 ** 8)
     assert refused.value.key == "/nodes/cell-plot-a#colorScale/steps/0/lo"
     assert "/nodes/cell-plot-a#colorScale/steps/0/lo" in str(refused.value)
+
+
+# --- old forms of a stored configuration the page normalises first: the node says it is not computed and names the stop (lane 12, B1, B7, B8) ----------
+
+
+def dots_document(**grouping):
+    import copy
+    document = copy.deepcopy(next(c for c in cm.CASES if c["name"] == "dots_signature")["document"])
+    document["view"]["layout"]["panelConfigs"]["cell-grouping-g"].update(grouping)
+    return document
+
+
+def stops_of(done):
+    return {line.split('"')[1]: line.rsplit("(", 1)[1].rstrip(")") for line in done.stderr.splitlines() if line.startswith("not computed: ")}
+
+
+@needs_run
+@pytest.mark.parametrize("grouping, stop", [({"groupOverrides": [{"name": "group_a", "off": True, "key": ["c:group_a"]}]}, "OffByOverride"),
+                                            ({"visible": {"mode": "only"}}, "NoGroupShown")])
+def test_a_grouping_of_an_older_link_that_turns_groups_off_says_so_in_the_export(grouping, stop, tmp_path, store_path):
+    _, numbers, done = numbers_of(dots_document(**grouping), tmp_path, store_path)
+    assert stops_of(done)["cell-grouping-g#groups"] == stop
+    assert numbers["cell-grouping-g#groups"] is None
+
+
+@needs_run
+def test_a_grouping_with_a_label_override_and_no_switch_is_no_stop(tmp_path, store_path):
+    _, _, done = numbers_of(dots_document(groupOverrides=[{"name": "group_a", "label": "A"}]), tmp_path, store_path)
+    assert stops_of(done).get("cell-grouping-g#groups") not in ("OffByOverride", "NoGroupShown")
+
+
+@needs_run
+def test_a_seed_above_the_doubles_whole_numbers_stops_the_score_and_a_smaller_one_is_scored(tmp_path, store_path):
+    def panels(seed):
+        return {"gene-signature-a": cm.signature("gene-signature-a", cm.UP, method="control_adjusted", seed=seed, bins=4, controls=2)}
+    (tmp_path / "big").mkdir()
+    (tmp_path / "small").mkdir()
+    _, numbers, done = numbers_of(cm.panel_set("seed", panels(2 ** 60 + 1)), tmp_path / "big", store_path)
+    assert stops_of(done)["gene-signature-a#score"] == "SeedBeyondDouble" and numbers["gene-signature-a#score"] is None
+    _, numbers, done = numbers_of(cm.panel_set("seed", panels(11)), tmp_path / "small", store_path)
+    assert "gene-signature-a#score" not in stops_of(done) and numbers["gene-signature-a#score"] is not None

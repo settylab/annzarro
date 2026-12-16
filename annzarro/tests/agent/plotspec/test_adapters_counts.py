@@ -184,6 +184,18 @@ def test_the_order_of_a_raw_column_and_of_a_binned_factor_agree():
     assert same(a, b)
 
 
+def test_a_stored_order_rule_the_page_does_not_know_is_applied_not_even_reversed_with_reverse_true():
+    """Lane 12, B6: the page's ``ruleOf`` reads an unknown ``by`` as no rule and drops its ``reverse``; the adapter takes a stored dict as no listed order."""
+    adapter = load("counts")
+    unknown = {"by": "weird", "reverse": True}
+    for inputs, aspects, value in ((INPUTS, ASPECTS, HEIGHTS), ([GROUPS], ["groups"], None)):
+        plain = invoke(adapter, "order.levels@1", value, STEP_OFF, inputs, aspects)
+        assert same(invoke(adapter, "order.levels@1", value, STEP_OFF | {"group_order": unknown}, inputs, aspects), plain)
+        assert same(invoke(adapter, "order.levels@1", value, STEP_OFF | {"group_order": unknown, "sort": "height"}, inputs, aspects),
+                    invoke(adapter, "order.levels@1", value, STEP_OFF | {"sort": "height"}, inputs, aspects))
+    assert invoke(adapter, "order.levels@1", None, STEP_OFF | {"group_order": unknown}, INPUTS, ASPECTS)["order"] == [0, 1, 2]
+
+
 def check_order_groups(module):
     got = invoke(module, "order.levels@1", None, STEP_ALL | {"group_order": [1, 0, 2], "set_order": None}, [GROUPS], ["groups"])
     want = ref.level_order("groups", sizes=[5, 9, 2], collected=[False, False, True], base=[1, 0, 2], sort_groups=True, names=["a", "b", "c"])

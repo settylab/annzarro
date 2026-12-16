@@ -164,3 +164,24 @@ def test_a_table_that_keeps_the_other_points_is_a_stop_when_hide_nan_would_drop_
     outside = data.obs["population"].astype(str).to_numpy() != "group_b"
     assert np.isnan(data.obs["measure"].to_numpy()[outside]).any()
     assert numbers["cell-plot-a#mask"] is None and numbers["cell-plot-a#colorScale"] is None
+
+
+@needs_run
+def test_a_centred_range_that_hides_outliers_beside_a_table_that_keeps_the_other_points_is_a_stop(tmp_path, store_path, data):
+    """Lane 12, B2: the page masks outliers on the table's points only and centres on every drawn point; the reference drops every outlier, so a
+    colour beyond the bounds outside the table makes the mask and the range not computed (a range from the dropped points would be wrong)."""
+    def document(**more):
+        return cm.panel_set("grey_centre", {
+            "cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}], "searchBuilderEnabled": True,
+                             "searchBuilderConfig": cm.rows_where("population", "group_b")},
+            "cell-plot-a": plot({"type": "obs", "key": "signed"}, tableFilter="cell-table-a", centeringActive=True, hideOutliers=True, colorMin=-0.5, colorMax=0.5,
+                                **more)})
+    signed = data.obs["signed"].to_numpy()
+    outside = data.obs["population"].astype(str).to_numpy() != "group_b"
+    assert ((signed[outside] > 0.5) | (signed[outside] < -0.5)).any()
+    (tmp_path / "grey").mkdir()
+    _, numbers, _ = numbers_of(document(), tmp_path / "grey", store_path)
+    assert numbers["cell-plot-a#mask"] is None and numbers["cell-plot-a#colorScale"] is None
+    (tmp_path / "removed").mkdir()
+    _, numbers, _ = numbers_of(document(removeNonTableEntries=True), tmp_path / "removed", store_path)
+    assert numbers["cell-plot-a#mask"] is not None and numbers["cell-plot-a#colorScale"] is not None

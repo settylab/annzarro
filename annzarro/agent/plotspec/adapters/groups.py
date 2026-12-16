@@ -15,6 +15,10 @@ node (a source, no factor input) the value is the factor, ``{"codes", "levels"}`
 ``exclude`` in none; a factor node with its own ``groups.build`` step has decided that, any other has the default. ``unticked``, ``ticked``,
 ``levels`` or a ``bin.*`` step with ``outside: exclude`` (refused by the product) give None. A float category is written as the product writes a
 number except under 1e-4 in size (Python's ``repr``, not ECMAScript's, differs there; chosen).
+
+A stop (``OffByOverride``, ``NoGroupShown``; the node says "not computed" with the name): an entry of ``groupOverrides`` with ``off: true`` and a
+key, in the ``look`` of a node of the grouping's panel (the page moves it into ``visible``; the specification keeps the entry), and a ``visible`` of
+mode ``only`` with no key (the page turns every group off).
 """
 import numpy as np
 
@@ -143,7 +147,22 @@ def _kinds(steps):
     return any(r.startswith("groups.build") for r in rules), not any(r.startswith("bin.") and s.get("outside") == "exclude" for r, s in zip(rules, steps))
 
 
+OffByOverride, NoGroupShown = (type(name, (Exception,), {}) for name in ("OffByOverride", "NoGroupShown"))
+
+
+def _stop_on_old_forms(step, ctx):
+    visible = step.get("visible")
+    if isinstance(visible, dict) and visible.get("mode") == "only" and not visible.get("keys"):
+        raise NoGroupShown("only, and no group named")
+    panel = (ctx.get("node") or {}).get("panel")
+    for node in ((ctx.get("spec") or {}).get("nodes") or {}).values():
+        if panel is not None and node.get("panel") == panel and any(
+                isinstance(e, dict) and e.get("off") is True and e.get("key") for e in (node.get("look") or {}).get("groupOverrides") or []):
+            raise OffByOverride("a group switched off in an older link")
+
+
 def groups_build(function, value, step, inputs, ctx):
+    _stop_on_old_forms(step, ctx)
     picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor"]
     if not picked:
         if value is None or any(step.get(k) for k in ("unticked", "ticked", "levels")) or not _kinds((ctx.get("node") or {}).get("steps") or [])[1]:

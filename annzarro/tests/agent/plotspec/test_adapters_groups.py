@@ -408,6 +408,88 @@ def test_every_step_of_the_family_in_every_case_is_accepted_on_synthetic_inputs(
     assert nones >= 1
 
 
+# ------------------------------------------------------------------------------------------------ old forms the page normalises first: a stop (lane 12, B1 and B7)
+
+LOOK = {"g#look": {"panel": "g", "aspect": "look", "steps": [], "look": {"groupOverrides": [{"name": "a", "off": True, "key": ["c:group_a"]}]}}}
+
+
+def stop_of(module, step=None, nodes=None, panel="g"):
+    """The name of the exception the groups adapter raises on a text factor, or None when it computes."""
+    ctx = U.make_ctx(R, aspects=["factor:0"], node={"panel": panel}, spec={"nodes": nodes or {}})
+    try:
+        module.ADAPTERS["groups.build@1"](ctx["refs"]["group_cells"], None, {"rule": "groups.build@1", **(step or {})}, [RAW_TEXT], ctx)
+    except Exception as error:
+        return type(error).__name__
+    return None
+
+
+def override(**entry):
+    return {"g#look": {**LOOK["g#look"], "look": {"groupOverrides": [{"name": "a", **entry}]}}}
+
+
+def test_a_group_switched_off_by_an_entry_of_an_older_link_is_a_stop():
+    assert stop_of(MODULE, nodes=LOOK) == "OffByOverride"
+    assert stop_of(MODULE, nodes=override(off=True, key=["c:group_a"], label="x")) == "OffByOverride"
+
+
+@pytest.mark.parametrize("entry", [dict(off=False, key=["c:group_a"]), dict(key=["c:group_a"]), dict(off=True), dict(off=True, key=None), dict(label="x")])
+def test_an_override_entry_that_switches_nothing_off_is_no_stop(entry):
+    assert stop_of(MODULE, nodes=override(**entry)) is None
+
+
+def test_the_override_entries_of_another_panel_are_not_read():
+    assert stop_of(MODULE, nodes=LOOK, panel="h") is None
+    assert stop_of(MODULE, nodes={}) is None
+
+
+@pytest.mark.parametrize("visible", [{"mode": "only"}, {"mode": "only", "keys": []}, {"mode": "only", "keys": None}])
+def test_a_visible_list_of_mode_only_that_names_no_group_is_a_stop(visible):
+    assert stop_of(MODULE, {"visible": visible}) == "NoGroupShown"
+
+
+@pytest.mark.parametrize("visible", [None, {"mode": "only", "keys": [["c:group_a"]]}, {"mode": "except", "keys": [["c:group_a"]]}, {"mode": "except"}])
+def test_any_other_visible_list_is_no_stop(visible):
+    assert stop_of(MODULE, {"visible": visible}) is None
+
+
+def test_a_built_grouping_with_an_old_switch_or_an_empty_only_list_is_a_stop_on_its_node():
+    import copy
+    for config, name in (({"groupOverrides": [{"name": "group_a", "off": True, "key": ["c:group_a"]}]}, "OffByOverride"), ({"visible": {"mode": "only"}}, "NoGroupShown")):
+        document = copy.deepcopy(next(c for c in case_module.CASES if c["name"] == "dots_signature")["document"])
+        document["view"]["layout"]["panelConfigs"]["cell-grouping-g"].update(config)
+        spec = build(document, site=SITE)
+        assert stop_of(MODULE, spec["nodes"]["cell-grouping-g#groups"]["steps"][0], spec["nodes"], panel="cell-grouping-g") == name
+
+
+def check_old_switch(module):
+    assert stop_of(module, nodes=LOOK) == "OffByOverride"
+
+
+def check_only_none(module):
+    assert stop_of(module, {"visible": {"mode": "only"}}) == "NoGroupShown"
+
+
+STOP_MUTATIONS = {
+    "the switch of an older link not read": ('e.get("off") is True and e.get("key")', "False", check_old_switch),
+    "the look of another panel read": ('node.get("panel") == panel', 'True', lambda m: _other_panel(m)),
+    "an empty only list not a stop": ('visible.get("mode") == "only" and not visible.get("keys")', "False", check_only_none),
+    "the stop not made": ("    _stop_on_old_forms(step, ctx)\n", "", check_old_switch),
+}
+
+
+def _other_panel(module):
+    assert stop_of(module, nodes=LOOK, panel="h") is None
+
+
+@pytest.mark.parametrize("name", sorted(STOP_MUTATIONS))
+def test_a_mutation_of_the_old_form_stops_is_caught(name):
+    old, new, check = STOP_MUTATIONS[name]
+    check(MODULE)
+    mutant = mutated(old, new)
+    with pytest.raises(AssertionError):
+        check(mutant)
+
+
 # ------------------------------------------------------------------------------------------------ mutations
 
 def mutated(old, new, count=1):

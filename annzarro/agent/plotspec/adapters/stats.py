@@ -108,8 +108,9 @@ NEEDS = {
 }
 
 
-GroupsTurnedOff, LevelsChosenOnTheAxis, RestOverOffGroups, ZScaleUnderZScore, GroupingThreshold = (
-    type(name, (Exception,), {}) for name in ("GroupsTurnedOff", "LevelsChosenOnTheAxis", "RestOverOffGroups", "ZScaleUnderZScore", "GroupingThreshold"))
+GroupsTurnedOff, LevelsChosenOnTheAxis, RestOverOffGroups, ZScaleUnderZScore, GroupingThreshold, OldStatisticId = (
+    type(name, (Exception,), {}) for name in ("GroupsTurnedOff", "LevelsChosenOnTheAxis", "RestOverOffGroups", "ZScaleUnderZScore", "GroupingThreshold",
+                                              "OldStatisticId"))
 _UPSTREAM = ("axis", "matrix", "groups", "factor")
 _INHERITED = {"fraction_of_cells": "detect_above", "mean_expressing": "detect_above", "zscore_mean": "clip"}
 
@@ -136,7 +137,9 @@ def _off_by_visible(visible):
 
 
 def _stop_on_narrowing(ctx):
-    for node in _upstream(ctx):
+    for node in [ctx.get("node") or {}, *_upstream(ctx)]:
+        if "pct_expressing" in (node.get("settings") or {}).values():
+            raise OldStatisticId("the page reads pct_expressing as fraction_of_cells and drops its limits")
         if node.get("choice"):
             raise LevelsChosenOnTheAxis("the cell axis keeps only some levels")
         for step in node.get("steps") or []:

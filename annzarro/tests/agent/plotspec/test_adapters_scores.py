@@ -330,6 +330,36 @@ def test_the_page_cleaning_holds_for_the_adapter_and_fails_for_each_mutation_of_
         assert caught_it, (old, new)
 
 
+# --- a seed the page sends as the double it parsed: a stop (lane 12, B8) ----------------------------------------------------------------------------
+
+CONTROL = "score.control_adjusted@1"
+
+
+def seed_stop(module, seed):
+    try:
+        run_score(module, CONTROL, {**BASE[CONTROL], "seed": seed}, *sides_for(CONTROL))
+    except Exception as error:
+        return type(error).__name__
+    return None
+
+
+@pytest.mark.parametrize("seed", [2 ** 53 + 1, 2 ** 63 - 1, 2 ** 64, float(2 ** 60), 1e300])
+def test_a_seed_above_the_doubles_whole_numbers_is_a_stop(seed):
+    assert seed_stop(MODULE, seed) == "SeedBeyondDouble"
+
+
+@pytest.mark.parametrize("seed", [2 ** 53, 3, 0, 3.0, -2 ** 60, float("inf"), float("nan"), True, "9" * 20, None])
+def test_a_seed_the_page_keeps_or_cleans_is_no_stop(seed):
+    assert seed_stop(MODULE, seed) is None
+
+
+def test_a_mutation_of_the_seed_stop_is_caught():
+    for old, new in (('2 ** 53 < seed < float("inf")', "False"), ('2 ** 53 < seed < float("inf")', '2 ** 54 < seed < float("inf")'),
+                     ('2 ** 53 < seed < float("inf")', "2 ** 53 < seed")):
+        mutant = mutated(old, new)
+        assert not (seed_stop(mutant, 2 ** 53 + 1) == "SeedBeyondDouble" and seed_stop(mutant, float("inf")) is None and seed_stop(mutant, 2 ** 53) is None), (old, new)
+
+
 def mutated(old, new):
     """The module text with ``old`` replaced by ``new`` (it must occur), executed as a module of its own."""
     text = inspect.getsource(MODULE)
