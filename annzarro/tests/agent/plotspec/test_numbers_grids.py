@@ -636,6 +636,7 @@ def test_the_table_of_a_plot_is_the_references_over_the_grid_and_a_pie_collects_
                                                               measure={"source": {"type": "obs", "key": "measure"}, "stat": "mean"})})
     spec = build(document, dataset=DATASET)
     ctx = ev.Context(spec, document, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    ctx.rows = None                                                            # every cell: the subset was not run here
     node = spec["nodes"]["cell-count-b#counts"]
     got = grids.EVALUATORS["count.table"](ctx, "cell-count-b#counts", node, {"rule": "count.table@1"})
     product = product_grid(path, grid_body("categorical", [obs("population")], measures=[{"id": "m0", "source": {"type": "obs", "key": "measure"}}]))
