@@ -566,3 +566,14 @@ is untested, because matplotlib is in no test environment and in no extra of `py
 matplotlib, pinned, to the `test` extra and `constraints/test-toolchain.txt`, so one test draws a real figure in CI
 (recommended; a test dependency only, never imported by the package); (b) leave the figure code untested, with a
 visible skip. **Meanwhile:** (b).
+
+### Q64 (2026-12-16, integrator; from M3b lane 9, found by running the real page)
+
+**Q64. A table filter on a date column passes every row.** A Cell Table or Gene Table filter whose condition needs a
+date input (for example "before" or "between" on a date column) throws inside SearchBuilder, because its date picker
+(dtDateTime) is not loaded. The page then falls back to the unfiltered table, so the filter shows but keeps every row.
+Found by the reference lane's browser test, which runs the page's own `initializeDataTable` (11 vectors flagged
+`builder_error`). Choices: (a) fix the page: load the date picker, or offer only conditions that need no date input on
+a date column (recommended; a product fix, its own small lane with a browser test); (b) keep the behaviour and say so
+in the docs. **Meanwhile:** the reference records the page as it is (every row passes), so the plot specification
+matches the page either way.

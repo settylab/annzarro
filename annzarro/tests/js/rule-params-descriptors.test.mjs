@@ -36,11 +36,14 @@ const contains = (path, want) => path.some((_, i) => want.every((w, j) => path[i
  *    and the switch key names the rule;
  *  - groups.build.partitionings: Cell Grouping's `partitionings` is a list of factors, classed as data by its kind, and names no rule
  *    (a gap in the descriptor, listed here so it is not hidden).
+ *  - count.range.mode, .view, .kind, .stat (new with the registry rewrite of the reference lane): the colour range reads the mode, the view, the
+ *    value kind and the measure statistic as context. `view` is a look key, and `value.kind` is a selector that has no param; binding them to
+ *    the rule is a descriptor decision for the lane that owns them, listed here so it is not hidden (a follow-up).
  * The params of sets.regions name the whole list `sets`, whose nested keys each name the rule with param `sets`: matched anywhere in the path.
  */
 const WHOLE_OBJECT = new Set(['subset.rank']);
 const SWITCHED = { 'point.auto_size.size': 'autoPointSize', 'point.auto_opacity.opacity': 'autoPointOpacity' };
-const UNNAMED = new Set(['groups.build.partitionings']);
+const UNNAMED = new Set(['groups.build.partitionings', 'count.range.mode', 'count.range.view', 'count.range.kind', 'count.range.stat']);
 
 test('every key-named rule parameter is named by a descriptor key that names the rule and the parameter', () => {
     const problems = [];
