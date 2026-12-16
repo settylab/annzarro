@@ -91,3 +91,29 @@ def test_the_plot_count_of_a_request_is_of_distinct_panels(tmp_path, monkeypatch
     assert is_error and refused["error"] == "unknown_panel", refused
     refused, is_error = call(client, token, "render", {**RENDER, "panels": [f"nothing-{i}" for i in range(13)]})
     assert is_error and refused["error"] == "unknown_panel", refused
+
+
+#: Calls the shape gate refuses, sent by a grant the user has not allowed (pending) and one the user paused. The gate answers first, so
+#: the agent hears what is wrong with the call; a well-formed call (the last two) hears the grant's state.
+NOT_ALLOWED = DATA / "agent_tool_answers_not_allowed.json"
+STATE_CASES = [
+    ("render", {**RENDER, "width": 0}), ("render", {**RENDER, "purpose": "x"}), ("propose_view", {**PROPOSE, "mode": "x"}),
+    ("propose_view", {**PROPOSE, "description": "x" * 2001}), ("describe_dataset", {"dataset": ""}), ("get_proposal", {"proposal": ""}),
+    ("render", {"dataset": "b.zarr", "set": doc(), "width": 0}),
+    ("describe_dataset", {"dataset": "a.zarr"}), ("get_proposal", {"proposal": "nothing"}), ("withdraw_proposal", {"proposal": "nothing"}),
+]
+
+
+def test_a_call_of_a_grant_that_is_not_allowed_is_refused_as_pinned(tmp_path, monkeypatch):
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)
+    app = make_world(tmp_path, auth=False)
+    page, client = Page(app, "alice"), app.test_client()
+    pending, _ = page.pair(name="Pending")
+    paused, gid = allowed(page, datasets=("a.zarr",), name="Paused")
+    assert page.post(f"grants/{gid}/pause").status_code == 200
+    got = []
+    for who, token in (("pending", pending), ("paused", paused)):
+        for name, args in STATE_CASES:
+            payload, is_error = call(client, token, name, args)
+            got.append([who, name, {k: v for k, v in args.items() if k in ("width", "purpose", "mode", "dataset", "proposal")}, payload if is_error else "answered"])
+    held(NOT_ALLOWED, got)
