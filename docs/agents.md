@@ -296,7 +296,10 @@ The answer holds, in this order of importance:
 
 `panel` narrows the answer to one panel's id and every element it is computed from. A panel id that the set does not have is refused
 with `no_such_panel`. The answer is at most {limit}`plotspec.answer.MAX_ANSWER_BYTES|/1024` KiB. Over that, the elements are left out,
-`truncated` is true and `panels` has one line for each panel; ask again for one panel at a time with `panel`.
+`truncated` is true and `panels` has one line for each panel; ask again for one panel at a time with `panel`. If that is still too large (very long names), the graph, the order and the
+lines of the panels are left out in turn and `left_out` names them, so the bound always holds. Numbers that were left out with the elements
+are not given: `numbers.status` is then `partial` with `why` `size`. Text of the dataset or the set (ids and names included) is cut and
+cleaned to one line wherever it stands. A locked cell name in a source is left out without the Values permission, as the check does.
 
 **Numbers.** What the data decides (a colour range, a count of cells or genes) is in `numbers` only for a grant with the Values
 permission for that dataset: the site allows it (`agent.values`) and the user ticked it for this dataset. With `numbers` false in the
