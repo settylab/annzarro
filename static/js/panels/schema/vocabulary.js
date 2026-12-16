@@ -135,6 +135,6 @@ export const DATA_REF_KEYS = Object.freeze({
     stat: string('A group statistic\'s name.'),
     label: string('A provider\'s label.'),
     labelFull: string('A provider\'s full label.'),
-    groupWas: string('A group statistic: the group as named when saved.'),
+    groupWas: list('A group statistic: the group as named when saved, one name for each level of the grouping.', string('A level name.')),
     history: list('The entries the axis menu offers again; written by the app.', string('An entry.'), { transient: true, accepts: ['object'] })
 });
