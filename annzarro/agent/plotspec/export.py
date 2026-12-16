@@ -315,7 +315,11 @@ def _compute(node_id):
             return None
         rows = None
     if node.get("panel") in LARGE["panels"] and _aspect_base(node_id) in _LARGE_ASPECTS and LARGE["points"] is not None:
-        if (len(rows) if rows is not None else _adata().n_obs) > LARGE["points"]:
+        cells = out["view#subset"] if "view#subset" in out else None          # the page counts the view's cells, not the table's rows
+        if "view#subset" in out and cells is None:
+            _FAILED[node_id] = "rows not computed"
+            return None
+        if (len(cells) if cells is not None else _adata().n_obs) > LARGE["points"]:
             _FAILED[node_id] = "above the large-plot line"
             return None
     _CTX.clear()
