@@ -8,6 +8,8 @@ server writes (static assets, login form, redirects, the frontend's
 and still refuse other hosts and other apps on the host, and the login cookie
 must be scoped to the prefix.
 """
+import re
+
 import pytest
 
 from annzarro.server.auth import AuthManager
@@ -87,8 +89,9 @@ def test_page_and_assets_carry_the_prefix(tmp_path, passthrough):
     client = _app(tmp_path, url_prefix="/explore/", auth_enabled=False).test_client()
     html = client.get("/explore/" if passthrough else "/").get_data(as_text=True)
     assert '<meta name="annzarro-root" content="/explore">' in html
-    assert 'src="/explore/static/js/main.js"' in html
-    assert 'href="/explore/static/vendor/css/bootstrap.min.css?v=' in html
+    assert re.search(r'src="/explore/static/v-[A-Za-z0-9._-]+/js/main\.js"', html)
+    assert re.search(r'href="/explore/static/v-[A-Za-z0-9._-]+/vendor/css/bootstrap\.min\.css"', html)
+    assert re.search(r'<script type="importmap">\{"imports": \{"/explore/static/js/": "/explore/static/v-[A-Za-z0-9._-]+/js/"\}\}</script>', html)
     assert 'src="/static/' not in html and 'href="/static/' not in html
     api = "/explore/api/v1/config" if passthrough else "/api/v1/config"
     assert client.get(api).status_code == 200

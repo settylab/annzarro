@@ -12,6 +12,7 @@ Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWS
 """
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -235,7 +236,7 @@ def test_about_version_appears_when_opened_before_the_script_loads(server):
         try:
             page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
             held = []
-            page.route("**/static/js/utils/about-dialog.js", lambda route: held.append(route))
+            page.route(re.compile(r".*/static/(v-[^/]+/)?js/utils/about-dialog\.js"), lambda route: held.append(route))
             page.goto(server, wait_until="commit")
             page.wait_for_selector("#about-open")
             # hold the click until the script is requested and held back (a slow runner
@@ -357,7 +358,7 @@ def test_the_sign_post_file_is_served(brand_server):
             page = _open(browser, brand_server)
             _show(page)
             src = page.evaluate("document.querySelector('.about-brand-logo').src")
-            assert src.split("?")[0].endswith("/static/img/brand/fredhutch-annzarro-signpost.svg")
+            assert re.search(r"/static/(v-[^/]+/)?img/brand/fredhutch-annzarro-signpost\.svg$", src.split("?")[0])
             assert urllib.request.urlopen(src, timeout=5).status == 200
         finally:
             browser.close()

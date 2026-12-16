@@ -12,6 +12,7 @@ too; Arial is what the Publication preset sets and what a plot saved before Open
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
+import re
 
 import pytest
 
@@ -71,7 +72,7 @@ def test_the_page_loads_the_bundled_font(page, served):
     assert faces and faces[0][0] == "loaded", faces
     # from the app, not a CDN
     mine = [u for u in seen if "OpenSans" in u]
-    assert mine and all("/static/fonts/open-sans/" in u for u in mine), mine
+    assert mine and all(re.search(r"/static/(v-[^/]+/)?fonts/open-sans/", u) for u in mine), mine
     assert not [u for u in seen if "gstatic" in u or "googleapis" in u], seen
 
 
