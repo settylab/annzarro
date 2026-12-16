@@ -4,6 +4,7 @@
  *
  *   node scripts/gen-panel-schema.mjs            write the file
  *   node scripts/gen-panel-schema.mjs --check    exit 1 when the committed file differs (the Node drift test does the same)
+ *   node scripts/gen-panel-schema.mjs --confirm <key>   a key changed shape and its sentence is still true: record the new shape (check 9)
  *
  * Three sources, so that nothing is typed twice:
  *   - the look options of the plot kinds, from `fieldsOf(kind)` (panels/plot-utilities/options-schema.js);
@@ -16,10 +17,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
+import * as words from './panel-words.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC = join(ROOT, 'static', 'js');
 export const SCHEMA_PATH = join(STATIC, 'panels', 'panel-schema.json');
+export const WORDS_PATH = join(STATIC, 'panels', 'panel-schema.words.json');
 const here = (p) => pathToFileURL(join(STATIC, p)).href;
 
 /** The page's modules log a failed settings fetch when imported outside a browser; the build says nothing about it. */
@@ -170,11 +173,16 @@ export async function render() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const text = await render();
-    if (process.argv.includes('--check')) {
+    const confirm = process.argv.indexOf('--confirm');
+    if (confirm > 0) {
+        try { words.writeSnapshot(WORDS_PATH, words.confirmed(words.readSnapshot(WORDS_PATH), words.currentOf(JSON.parse(text)), process.argv[confirm + 1])); } catch (e) { console.error(e.message); process.exit(2); }
+        console.log(`confirmed ${process.argv[confirm + 1]} in ${WORDS_PATH}`);
+    } else if (process.argv.includes('--check')) {
         const have = readFileSync(SCHEMA_PATH, 'utf8');
         if (have !== text) { console.error('panel-schema.json is stale: run `node scripts/gen-panel-schema.mjs`'); process.exit(1); }
     } else {
         writeFileSync(SCHEMA_PATH, text);
+        words.writeSnapshot(WORDS_PATH, words.updated(words.readSnapshot(WORDS_PATH), words.currentOf(JSON.parse(text))));
         console.log(`wrote ${SCHEMA_PATH}`);
     }
     process.exit(0);

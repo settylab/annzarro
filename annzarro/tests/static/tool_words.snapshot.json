@@ -1,0 +1,118 @@
+{
+  "cancel_render.id": {
+    "shape": "4f9ff513f321",
+    "words": "12ae32cb1ec0"
+  },
+  "check_panel_set.dataset": {
+    "shape": "4f9ff513f321",
+    "words": "ccfccd3d8ba4"
+  },
+  "check_panel_set.set": {
+    "shape": "304d68562428",
+    "words": "e6b4108de72a"
+  },
+  "describe_dataset.dataset": {
+    "shape": "4f9ff513f321",
+    "words": "ccfccd3d8ba4"
+  },
+  "describe_dataset.stats": {
+    "shape": "5fc3f5c818b3",
+    "words": "12ae32cb1ec0"
+  },
+  "get_proposal.proposal": {
+    "shape": "4f9ff513f321",
+    "words": "2c1a69084802"
+  },
+  "get_render.id": {
+    "shape": "4f9ff513f321",
+    "words": "12ae32cb1ec0"
+  },
+  "list_panel_sets.dataset": {
+    "shape": "4f9ff513f321",
+    "words": "ccfccd3d8ba4"
+  },
+  "pair.code": {
+    "shape": "4f9ff513f321",
+    "words": "518cfa705560"
+  },
+  "pair.name": {
+    "shape": "4f9ff513f321",
+    "words": "784f3da0f47e"
+  },
+  "panel_schema.panel_type": {
+    "shape": "0f011a76379f",
+    "words": "12ae32cb1ec0"
+  },
+  "propose_view.dataset": {
+    "shape": "4f9ff513f321",
+    "words": "ccfccd3d8ba4"
+  },
+  "propose_view.description": {
+    "shape": "4f9ff513f321",
+    "words": "b6884a8f31fb"
+  },
+  "propose_view.mode": {
+    "shape": "5d7251058cdb",
+    "words": "12ae32cb1ec0"
+  },
+  "propose_view.reason": {
+    "shape": "4f9ff513f321",
+    "words": "9fb88fb1970e"
+  },
+  "propose_view.render": {
+    "shape": "0f011a76379f",
+    "words": "fc1de776b3f9"
+  },
+  "propose_view.set": {
+    "shape": "d58fec66e4f1",
+    "words": "e6b4108de72a"
+  },
+  "render.dataset": {
+    "shape": "4f9ff513f321",
+    "words": "ccfccd3d8ba4"
+  },
+  "render.formats": {
+    "shape": "81e55dd830d8",
+    "words": "12ae32cb1ec0"
+  },
+  "render.height": {
+    "shape": "657bce0538d9",
+    "words": "12ae32cb1ec0"
+  },
+  "render.panels": {
+    "shape": "81e55dd830d8",
+    "words": "12ae32cb1ec0"
+  },
+  "render.purpose": {
+    "shape": "c757cbae8a51",
+    "words": "12ae32cb1ec0"
+  },
+  "render.reason": {
+    "shape": "0f011a76379f",
+    "words": "2bf3d7a5205c"
+  },
+  "render.scale": {
+    "shape": "35bddd3abb80",
+    "words": "12ae32cb1ec0"
+  },
+  "render.set": {
+    "shape": "304d68562428",
+    "words": "e6b4108de72a"
+  },
+  "render.width": {
+    "shape": "657bce0538d9",
+    "words": "12ae32cb1ec0"
+  },
+  "wait_for_decision.proposal": {
+    "shape": "4f9ff513f321",
+    "words": "2c1a69084802"
+  },
+  "wait_for_render.id": {
+    "shape": "4f9ff513f321",
+    "words": "12ae32cb1ec0"
+  },
+  "withdraw_proposal.proposal": {
+    "shape": "4f9ff513f321",
+    "words": "2c1a69084802"
+  }
+}

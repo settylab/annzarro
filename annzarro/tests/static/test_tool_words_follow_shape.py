@@ -1,0 +1,118 @@
+"""Check 9 (`words-follow-shape`) for the MCP tools' arguments (design-0100-one-source.md, section 9).
+
+Source: only the published JSON Schema of ``tools/list``. Per ``<tool>.<argument>`` the committed snapshot
+(``tool_words.snapshot.json``) holds a hash of the argument's shape (its schema without ``description``, plus whether it
+is required) and a hash of its words (the ``description``). A shape that changed while its sentence did not fails, until
+the sentence is changed or the shape is confirmed: the snapshot is the memory.
+
+    python annzarro/tests/static/test_tool_words_follow_shape.py --write            # after a sentence changed
+    python annzarro/tests/static/test_tool_words_follow_shape.py --confirm <key>    # the sentence is still true
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+SNAPSHOT = Path(__file__).with_name("tool_words.snapshot.json")
+_STALE = "tool-words snapshot is stale: run `python annzarro/tests/static/test_tool_words_follow_shape.py --write`"
+_DRIFT = ("{key} changed shape and its sentence did not. Read the sentence; change it, or confirm it: "
+          "`python annzarro/tests/static/test_tool_words_follow_shape.py --confirm {key}`")
+
+
+def _hash(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
+
+
+def current_words() -> dict:
+    """``{"<tool>.<argument>": {"shape", "words"}}`` from the published ``tools/list`` schemas."""
+    from annzarro.server.agent import proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+    out = {}
+    for tool in tools.listing():
+        schema = tool["inputSchema"]
+        for name, prop in schema["properties"].items():
+            bare = {k: v for k, v in prop.items() if k != "description"}
+            out[f"{tool['name']}.{name}"] = {"shape": _hash([bare, name in schema.get("required", [])]),
+                                             "words": _hash(prop.get("description", ""))}
+    return out
+
+
+def shape_drift(snapshot: dict, current: dict) -> list:
+    """The keys whose shape differs from the snapshot (the sentence is judged by the staleness test)."""
+    return sorted(k for k in current if k in snapshot and current[k]["shape"] != snapshot[k]["shape"])
+
+
+def updated(previous: dict, current: dict) -> dict:
+    """The new snapshot: new keys recorded, removed keys dropped, a words change takes the new shape too, a shape-only
+    change keeps the OLD shape hash so the failure persists."""
+    out = {}
+    for key, now in current.items():
+        old = previous.get(key)
+        out[key] = dict(now) if old is None or old["words"] != now["words"] else {"shape": old["shape"], "words": now["words"]}
+    return dict(sorted(out.items()))
+
+
+def confirmed(snapshot: dict, current: dict, key: str) -> dict:
+    """The snapshot with the current shape of one key recorded."""
+    out = {k: dict(v) for k, v in snapshot.items()}
+    out[key] = {"shape": current[key]["shape"], "words": snapshot[key]["words"]}
+    return dict(sorted(out.items()))
+
+
+def _dump(snapshot: dict) -> str:
+    return json.dumps(snapshot, indent=2, sort_keys=True) + "\n"
+
+
+def test_snapshot_is_current():
+    snapshot, current = json.loads(SNAPSHOT.read_text()), current_words()
+    stale = (set(snapshot) ^ set(current)) | {k for k in current if k in snapshot and snapshot[k]["words"] != current[k]["words"]}
+    assert not stale, f"{_STALE} ({sorted(stale)})"
+
+
+def test_no_shape_changed_without_its_sentence():
+    drift = shape_drift(json.loads(SNAPSHOT.read_text()), current_words())
+    assert not drift, "\n".join(_DRIFT.format(key=k) for k in drift)
+
+
+def _rec(shape, words):
+    return {"shape": shape, "words": words}
+
+
+def test_shape_only_change_is_kept_and_fails():
+    previous, now = {"t.a": _rec("s1", "w1")}, {"t.a": _rec("s2", "w1")}
+    assert updated(previous, now) == previous
+    assert shape_drift(updated(previous, now), now) == ["t.a"]
+
+
+def test_words_change_updates_both():
+    assert updated({"t.a": _rec("s1", "w1")}, {"t.a": _rec("s2", "w2")}) == {"t.a": _rec("s2", "w2")}
+    assert shape_drift(updated({"t.a": _rec("s1", "w1")}, {"t.a": _rec("s2", "w2")}), {"t.a": _rec("s2", "w2")}) == []
+
+
+def test_confirmed_records_the_shape():
+    previous, now = {"t.a": _rec("s1", "w1")}, {"t.a": _rec("s2", "w1")}
+    assert confirmed(previous, now, "t.a") == now
+
+
+def test_new_key_records_and_removed_key_drops():
+    assert updated({"t.gone": _rec("s", "w")}, {"t.new": _rec("s2", "w2")}) == {"t.new": _rec("s2", "w2")}
+
+
+def main(argv) -> int:
+    current = current_words()
+    previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else {}
+    if argv == ["--write"]:
+        SNAPSHOT.write_text(_dump(updated(previous, current)))
+    elif len(argv) == 2 and argv[0] == "--confirm":
+        if argv[1] not in current or argv[1] not in previous:
+            print(f"unknown key {argv[1]!r}", file=sys.stderr)
+            return 2
+        SNAPSHOT.write_text(_dump(confirmed(previous, current, argv[1])))
+    else:
+        print(__doc__)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
