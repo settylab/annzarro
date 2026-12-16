@@ -272,3 +272,64 @@ def test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usa
     until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).classList.contains('active')", button)
     _focus(page, NEAR)
     _unusable(page, button)
+
+
+# ------------------------------------------------------------------ the control shows what is drawn (0.9.6)
+
+def _bars_of(page, gene):
+    """Whether every bar is the mean of `gene` in its level."""
+    got = cc._bars(page)
+    want = cc._means(gene)
+    return bool(got) and all(abs(y - want[ct]) <= 1e-5 * max(1.0, abs(y)) for (ct, _), y in got.items())
+
+
+def _height_row(page, served, gene):
+    """A bar plot of cells per cell type whose height is the mean of the focused gene, the focus set to `gene`."""
+    cc._open(page, served, {CC: cc._count(mode="bar", x=cc.CELL_TYPE)})
+    cc._drawn(page, "bar")
+    cc._focus_gene(page, gene)
+    cc.pick_method(page.locator(f"{S} .ccnt-value"), "stat")
+    cc._drawn(page, "bar", f"c.measure && c.measure.source.column === '{gene}'")
+    return f"{S} [data-row='measure']"
+
+
+def test_the_bar_height_row_shows_the_searched_gene_it_draws_with_a_named_lock(page, served):
+    """A gene found with the row's search field is what the bars draw, so it is what the select shows, and the lock is off."""
+    row = _height_row(page, served, FOCUS)
+    select, button = f"{row} select.axis-column-select", f"{row} button.axis-lock-btn"
+    _pick_by_search(page, row, FAR)
+    cc._drawn(page, "bar", f"c.measure.source.column === '{FAR}'")
+    assert cc._config(page)["measure"].get("locked") is True
+    until(page, "(s) => document.querySelector(s).selectedOptions[0].dataset.kind === 'kept'", select)
+    assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
+    _unusable(page, button)
+    assert _bars_of(page, FAR)
+
+    # the focus moves: the named gene stays, in the bars and in the select
+    _focus(page, NEAR)
+    waits.expect_stays(lambda: cc._config(page)["measure"]["source"]["column"] == FAR and _chosen(page, select)[1] == f"Locked gene {FAR}",
+                       "a named gene keeps its place when the focus moves: there is no event to wait for", page=page)
+
+    # Focused gene again follows the focus and can be locked
+    page.select_option(select, index=0)
+    cc._drawn(page, "bar", f"c.measure.source.column === '{NEAR}' && !c.measure.locked")
+    assert _chosen(page, select) == ["focus", f"Focused gene {NEAR}"]
+    _usable(page, button)
+    assert _bars_of(page, NEAR)
+    _focus(page, FOCUS)
+    cc._drawn(page, "bar", f"c.measure.source.column === '{FOCUS}'")
+    assert _chosen(page, select) == ["focus", f"Focused gene {FOCUS}"]
+
+
+def test_a_bar_height_kept_by_name_reads_back_from_a_link_as_that_gene(page, served):
+    """After a reload from the link, the select shows the stored choice: the named gene, or the focused gene."""
+    measure = {"stat": "mean", "source": {"type": "layer", "key": "X", "column": FAR}, "locked": True}
+    cc._open(page, served, {CC: cc._count(mode="bar", x=cc.CELL_TYPE, value={"kind": "measure"}, measure=measure)})
+    _focus(page, FOCUS)
+    cc._drawn(page, "bar", f"c.measure.source.column === '{FAR}'")
+    row = f"{S} [data-row='measure']"
+    select = f"{row} select.axis-column-select"
+    until(page, "(s) => !!document.querySelector(s) && document.querySelector(s).options.length > 0 && !document.querySelector(s).disabled", select)
+    assert _chosen(page, select) == ["kept", f"Locked gene {FAR}"]
+    _unusable(page, f"{row} button.axis-lock-btn")
+    assert _bars_of(page, FAR)
