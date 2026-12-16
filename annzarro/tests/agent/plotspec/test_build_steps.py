@@ -142,7 +142,7 @@ def test_a_section_gene_is_no_step_of_its_own_and_the_matrix_reads_the_cell_axis
     assert not any(r.startswith("stat.") for r in rules_of(spec["nodes"]["cell-gene-a#section:0"]))
     matrix = spec["nodes"]["cell-gene-a#matrix"]
     assert "cell-gene-a#axis" in matrix["inputs"] and "cell-gene-a#section:0" in matrix["inputs"]
-    assert matrix["steps"][0]["gene"] == "G1" or "sections[0].gene" in matrix["steps"][0], matrix["steps"]
+    assert matrix["steps"][0]["gene"] == ["G1"], matrix["steps"]          # a list, in entry order; no parameter the rule lacks
 
 
 def test_x_y_and_z_are_inputs_of_the_point_mask():
@@ -152,8 +152,8 @@ def test_x_y_and_z_are_inputs_of_the_point_mask():
 
 
 # what reads what inside each type: (reader aspect, aspect it reads). The descriptor's aspect order must put the read one first.
-READS = {"cell-plot": [("mask", "rows"), ("mask", "x"), ("mask", "y"), ("mask", "z"), ("color", "mask"), ("draw", "color")],
-         "gene-plot": [("mask", "rows"), ("mask", "x"), ("mask", "y"), ("mask", "z"), ("color", "mask"), ("draw", "color")],
+READS = {"cell-plot": [("mask", "rows"), ("mask", "x"), ("mask", "y"), ("mask", "z"), ("mask", "color"), ("colorScale", "mask"), ("draw", "colorScale")],
+         "gene-plot": [("mask", "rows"), ("mask", "x"), ("mask", "y"), ("mask", "z"), ("mask", "color"), ("colorScale", "mask"), ("draw", "colorScale")],
          "cell-table": [("stat", "filter"), ("draw", "column")], "gene-table": [("score", "filter"), ("draw", "column")],
          "cell-grouping": [("groups", "factor"), ("stat", "groups")], "gene-signature": [("score", "genes")],
          "cell-count": [("counts", "factor"), ("counts", "sets"), ("values", "counts"), ("values", "measure"), ("color", "values"), ("draw", "color")],
@@ -242,25 +242,172 @@ def test_a_rule_list_has_a_rule_the_type_applies_and_a_share_suffix_is_a_value_o
 
 # ------------------------------------------------------------------------------------------------ a key two rules name
 
-def with_probe_keys(monkeypatch, **keys):
-    raw = json.loads(json.dumps(schema_module._load()))
-    raw["panelTypes"]["cell-plot"]["keys"].update(keys)
-    monkeypatch.setattr(schema_module, "_load", lambda: raw)
-
-
-def test_a_key_two_rules_name_binds_to_each_rule_step_once_and_makes_no_extra_step(monkeypatch):
-    """Across two elements (the colour domain and the point mask both name ``hideOutliers``) and within one (the drawing's two sizes)."""
-    with_probe_keys(monkeypatch,
-                    probeAcross={"kind": "boolean", "plots": "data", "rule": ["color.domain", "points.drop"], "param": "probe_flag", "doc": "probe"},
-                    probeWithin={"kind": "number", "plots": "data", "rule": ["point.auto_size", "point.auto_opacity"], "param": "probe_size", "doc": "probe"})
+def test_a_key_two_rules_name_binds_to_each_rule_step_once_and_makes_no_extra_step():
+    """The colour domain and the point mask both name ``hideOutliers``, ``colorMin`` and ``colorMax``."""
     plain = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"})}}), site=SITE)
-    probed = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "probeAcross": True,
-                                                        "probeWithin": 9}}), site=SITE)
-    for nid in ("cell-plot-a#color", "cell-plot-a#mask", "cell-plot-a#draw"):
+    probed = build(cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "hideOutliers": True,
+                                                        "colorMin": 1}}), site=SITE)
+    for nid in plain["nodes"]:
         assert rules_of(probed["nodes"][nid]) == rules_of(plain["nodes"][nid]), nid           # no extra step
     by_rule = {s["rule"].split("@")[0]: s for n in probed["nodes"].values() for s in n["steps"]}
-    assert by_rule["color.domain"]["probe_flag"] is True and by_rule["points.drop"]["probe_flag"] is True
-    draw = {s["rule"].split("@")[0]: s for s in probed["nodes"]["cell-plot-a#draw"]["steps"]}
-    assert draw["point.auto_size"]["probe_size"] == 9 and draw["point.auto_opacity"]["probe_size"] == 9
+    assert by_rule["color.domain"]["hide_outliers"] is True and by_rule["points.drop"]["hide_outliers"] is True
+    assert by_rule["color.domain"]["min"] == 1 and by_rule["points.drop"]["min"] == 1
     assert sum(1 for n in probed["nodes"].values() for s in n["steps"] if s["rule"].startswith("points.drop")) == 1
-    assert "not_applied" not in probed["nodes"]["cell-plot-a#mask"] and "settings" not in probed["nodes"]["cell-plot-a#color"]
+
+
+# ------------------------------------------------------------------------------------------------ round 3 (review-m3b-builder2)
+REGISTRY = facts.rules()
+DOCS = dict(check7.corpus())
+EVERY = list(DOCS.items()) + [(c["name"], c["document"]) for c in cm.CASES]
+
+
+def every_node():
+    for name, doc in EVERY:
+        for nid, node in build(doc, site=SITE)["nodes"].items():
+            yield name, nid, node
+
+
+def test_no_step_has_a_parameter_its_rule_lacks():                                        # A, probe n1
+    bad = {(nid.split("#", 1)[1].split(":")[0], s["rule"].split("@")[0], p) for _, nid, n in every_node() for s in n["steps"]
+           for p in s if p != "rule" and p not in REGISTRY[s["rule"].split("@")[0]].get("params", {})}
+    assert bad == set(), sorted(bad)
+
+
+def test_a_factor_key_stays_in_its_factor_step():                                        # A, probe n2
+    doc = cm.panel_set("t", {"cell-grouping-a": {"id": "cell-grouping-a", "partitionings": [
+        {"source": {"type": "obs", "key": "population"}, "ticked": ["c:A"], "fixed": True},
+        {"source": {"type": "obs", "key": "sample"}, "ticked": ["c:S1", "c:S2"], "fixed": True, "rest": "exclude"}]},
+        "gene-table-a": {"id": "gene-table-a", "columns": [{"type": "group-stat", "key": "cell-grouping-a", "column": "mean"}]}})
+    nodes = build(doc, site=SITE)["nodes"]
+    groups = nodes["cell-grouping-a#groups"]["steps"][0]
+    assert groups.get("ticked") is None and groups.get("rest") is None, groups
+    assert nodes["cell-grouping-a#factor:0"]["steps"][0]["ticked"] == ["c:A"]
+    assert nodes["cell-grouping-a#factor:1"]["steps"][0]["ticked"] == ["c:S1", "c:S2"] and nodes["cell-grouping-a#factor:1"]["steps"][0]["rest"] == "exclude"
+
+
+def test_a_count_with_no_factor_key_set_has_no_default_copied_onto_its_step():
+    step = build(count_doc(y=cm.source("sample")), site=SITE)["nodes"]["cell-count-a#counts"]["steps"][0]
+    assert step["rule"].startswith("grid.counts") and step.get("fixed") is None and step.get("rest") is None, step
+
+
+def test_a_rule_has_one_step_in_a_panel_unless_the_scopes_differ():                     # B
+    seen = {}
+    for name, nid, node in every_node():
+        if ":" in nid.split("#", 1)[1]:
+            continue                                                               # an element of one occurrence (a factor, a section, a column)
+        for rule in rules_of(node):
+            seen.setdefault((name, node["panel"], rule), []).append(nid)
+    assert [(k, v) for k, v in seen.items() if len(v) > 1] == []
+
+
+def test_the_single_genes_of_a_cell_gene_plot_are_a_list_on_each_statistic_in_entry_order():     # B, probe n3
+    doc = cm.panel_set("t", {"cell-grouping-a": {"id": "cell-grouping-a", "partitionings": [{"source": cm.obs("population")}]},
+                             "cell-gene-a": {"id": "cell-gene-a", "cellAxis": {"type": "cell-group", "key": "cell-grouping-a"},
+                                             "sections": [{"gene": "Ngp"}, {"gene": "Ltf"}], "color": {"stat": "mean"}, "size": {"stat": "fraction_of_cells"}}})
+    matrix = build(doc, site=SITE)["nodes"]["cell-gene-a#matrix"]
+    assert {r: s["gene"] for r, s in zip(rules_of(matrix), matrix["steps"]) if r.startswith("stat.")} == {"stat.mean": ["Ngp", "Ltf"], "stat.fraction_of_cells": ["Ngp", "Ltf"]}, matrix["steps"]
+
+
+def test_every_set_of_an_upset_is_an_entry_of_the_one_sets_step():                      # B, probe n7
+    doc = DOCS["userguide-080-count-upset.json"]
+    view = doc.get("view", doc)
+    cfg = ((view.get("layout") or {}).get("panelConfigs") or view.get("panelConfigs"))["cell-count-1"]
+    spec = build(doc, site=SITE)
+    steps = [(nid, st) for nid, n in spec["nodes"].items() if n["panel"] == "cell-count-1" for st in n["steps"] if st["rule"].startswith("sets.regions")]
+    assert len(steps) == 1, steps
+    entries = steps[0][1]["sets"]
+    assert len(entries) == len(cfg["sets"]) and [json.dumps(e, sort_keys=True) for e in entries[:1]] == [json.dumps({"member": cfg["sets"][0]["member"]}, sort_keys=True)] \
+        or all(json.dumps(m["member"].get("levels")) in json.dumps(entries) for m in cfg["sets"] if "levels" in m["member"]), entries
+
+
+# --- D: a key is `not_applied` only beside a sibling that a key of its scope picked; a selector is read only by its value
+
+def probe_schema(monkeypatch):
+    raw = json.loads(json.dumps(schema_module._load()))
+    raw["panelTypes"]["cell-gene"]["keys"]["probeRowCombine"] = {"kind": "enum", "values": ["up", "all"], "rule": ["row.mean", "row.sum"], "plots": "data", "doc": "probe"}
+    raw["panelTypes"]["cell-plot"]["keys"]["probeDomainMode"] = {"kind": "enum", "values": ["tight", "loose"], "rule": ["color.domain", "points.drop"], "plots": "data", "doc": "probe"}
+    monkeypatch.setattr(schema_module, "_load", lambda: raw)
+    monkeypatch.setattr(check7, "SCHEMA", schema_module.panel_schema())
+
+
+def test_check_7_names_a_selector_whose_value_names_no_rule(monkeypatch):
+    probe_schema(monkeypatch)
+    doc = json.loads(json.dumps(DOCS["signature-across-cell-types.json"]))
+    view = doc.get("view", doc)
+    ((view.get("layout") or {}).get("panelConfigs") or view.get("panelConfigs"))["cell-gene-box"]["probeRowCombine"] = "all"
+    assert any("probeRowCombine" in line for line in check7.unread("probe", doc))
+    plot = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "colorMin": 0, "probeDomainMode": "loose"}})
+    assert any("probeDomainMode" in line for line in check7.unread("probe", plot))
+
+
+def test_a_not_applied_key_has_a_sibling_step_of_its_family_in_the_same_element():
+    found = 0
+    for name, nid, node in every_node():
+        for key, entry in node.get("not_applied", {}).items():
+            family = entry["rule"].split(".")[0]
+            assert any(r.split(".")[0] == family and r != entry["rule"] for r in rules_of(node)), (name, nid, key, entry, rules_of(node))
+            found += 1
+    assert found >= 20
+
+
+# --- G: the value kind none; a stored measure always has its statistic (normalizeMeasure refuses one without)
+
+def test_every_value_kind_the_descriptor_lists_has_its_step():
+    """There is no stored kind ``none`` (``VALUE_KINDS``, and ``normalizeValue`` refuses it): the plain count is no ``value``; a measure always has its statistic."""
+    kinds = SCHEMA["panelTypes"]["cell-count"]["keys"]["value"]["keys"]["kind"]["values"]
+    assert "none" not in kinds
+    for kind in kinds:
+        cfg = {"value": {"kind": kind}} if kind != "measure" else {"value": {"kind": kind}, "measure": {"source": cm.obs("score"), "stat": "mean"}}
+        if kind == "top_level":
+            cfg = {"mode": "heatmap", "y": cm.source("sample"), "value": {"kind": kind, "factor": cm.source("sample")}}
+        values = build(count_doc(**cfg), site=SITE)["nodes"]["cell-count-a#values"]
+        assert len(values["steps"]) == 1 and not values.get("settings"), (kind, values)
+
+
+# --- F: the names the builder holds are the descriptors'
+
+def test_the_aspect_and_key_names_the_builder_holds_are_in_the_descriptors():
+    types = SCHEMA["panelTypes"]
+    assert el.LOOK in types["cell-grouping"]["aspects"]
+    assert all(list(e["aspects"])[-1] == el.DRAW for e in types.values() if el.DRAW in e["aspects"]) and any(el.DRAW in e["aspects"] for e in types.values())
+    tables = [e for e in types.values() if el.COLUMN in e["aspects"]]
+    assert tables and all(el.COLUMNS_KEY in e["keys"] and e["keys"][el.COLUMNS_KEY]["kind"] == "list" for e in tables)
+
+
+# --- E and H: the mask reads the colour values; the colour keys the mask names reach its step
+
+def test_the_point_mask_reads_the_colour_values_it_hides_by():                          # probe n8
+    doc = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "hideNaN": True}})
+    nodes = build(doc, site=SITE)["nodes"]
+    seen, todo = set(), list(nodes["cell-plot-a#mask"]["inputs"])
+    while todo:
+        i = todo.pop()
+        if i not in seen and i in nodes:
+            seen.add(i)
+            todo += nodes[i]["inputs"]
+    assert any((nodes[i].get("source") or {}).get("key") == "measure" for i in seen), sorted(seen)
+
+
+def test_the_colour_keys_the_mask_names_are_the_mask_step_params_too():                 # H
+    doc = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color={"type": "obs", "key": "measure"}), "hideOutliers": True, "colorMin": 0, "colorMax": 5}})
+    nodes = build(doc, site=SITE)["nodes"]
+    mask = next(s for n in nodes.values() for s in n["steps"] if s["rule"].startswith("points.drop"))
+    domain = next(s for n in nodes.values() for s in n["steps"] if s["rule"].startswith("color.domain"))
+    assert (mask["hide_outliers"], mask["min"], mask["max"]) == (True, 0, 5) == (domain["hide_outliers"], domain["min"], domain["max"])
+
+
+# --- C: a section shown as one row for its set has the row step the page picks
+
+def rows_doc(rows, stat="mean", down=()):
+    return cm.panel_set("t", {"gene-signature-a": cm.signature("gene-signature-a", ["G1", "G2"], down=down),
+                              "cell-grouping-a": {"id": "cell-grouping-a", "partitionings": [{"source": cm.obs("population")}]},
+                              "cell-gene-a": {"id": "cell-gene-a", "cellAxis": {"type": "cell-group", "key": "cell-grouping-a"},
+                                              "sections": [{"source": "gene-signature-a", "rows": rows}], "color": {"stat": stat}}})
+
+
+@pytest.mark.parametrize("rows, stat, down, expected", [("set", "mean", (), ["row.mean"]), ("both", "sum", (), ["row.sum"]), ("set", "zscore_mean", ("G3",), ["row.zscore_mean"]),
+                                                          ("set", "mean", ("G3",), ["row.downMean"]), ("set", "mean_vs_rest", ("G3",), ["row.downMean"]), ("genes", "mean", (), [])])
+def test_a_section_for_its_set_has_the_row_rule_the_page_picks(rows, stat, down, expected):
+    spec = build(rows_doc(rows, stat, down), site=SITE)
+    assert rules_of(spec["nodes"]["cell-gene-a#set"]) == expected, spec["nodes"]["cell-gene-a#set"]
+    assert not any(line for line in check7.unread("t", rows_doc(rows, stat, down)) if "rows" in line)
