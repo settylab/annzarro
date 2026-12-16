@@ -26,13 +26,15 @@ NOT_READ = {
     "count.count": {},
     "grid.counts": {k: "the grid does not make levels: the factor nodes' steps carry them" for k in ("unticked", "ticked", "fixed", "levels", "rest")},
     "groups.build": {"partitionings": "the factor inputs are the partitionings",
-                     **{k: "the reference starts from codes; on a groups node the factor nodes carry them, on a factor node only a listed level changes the factor" for k in ("fixed", "rest")}},
+                     "fixed": "the reference starts from codes; on a groups node the factor nodes carry them, on a factor node only a listed level changes the factor"},
 }
 
 # One literal factor of each form, 12 cells.
 RAW_TEXT = np.array(["group_b", "group_a", "group_c", "group_a", "group_b", "", "group_a", "group_c", "group_a", "group_b", "group_a", "group_a"])
-RAW_NUM = np.array([2.0, 1.0, np.nan, 1.0, 3.0, 2.0, 1.0, 2.0, 1.0, 2.0, 3.0, 1.0])
-BINNED = {"codes": np.array([0, 1, 1, -1, 2, 2, 0, 1, 0, 1, 2, 0], dtype=np.int64), "levels": ["bin_0", "bin_1", "bin_2"], "edges": [0, 1, 2, 3]}
+RAW_NUMBERS = np.array([2.0, 1.0, np.nan, 1.0, 3.0, 2.0, 1.0, 2.0, 1.0, 2.0, 3.0, 1.0])
+#: What a number split by its values (``bin.categories``) hands over: codes, the product's level ids, and where there is no value.
+RAW_NUM = {"codes": np.array([1, 0, -1, 0, 2, 1, 0, 1, 0, 1, 2, 0], dtype=np.int64), "levels": ["c:1", "c:2", "c:3"], "missing": np.isnan(RAW_NUMBERS)}
+BINNED = {"codes": np.array([0, 1, 1, -1, 2, 2, 0, 1, 0, 1, 2, 0], dtype=np.int64), "levels": ["bin:0", "bin:1", "bin:2"], "edges": [0, 1, 2, 3]}
 #: What the factors become: the codes and levels of the shared format, written by hand.
 TEXT_CODES = [1, 0, 2, 0, 1, -1, 0, 2, 0, 1, 0, 0]
 NUM_CODES = [1, 0, -1, 0, 2, 1, 0, 1, 0, 1, 2, 0]
@@ -55,10 +57,26 @@ def direct_groups(codes, levels, **kw):
     return R.group_cells(codes, levels, **kw)
 
 
-TEXT_LEVELS, NUM_LEVELS, BIN_LEVELS = ["group_a", "group_b", "group_c"], [1.0, 2.0, 3.0], ["bin_0", "bin_1", "bin_2"]
+TEXT_LEVELS, NUM_LEVELS, BIN_LEVELS = ["c:group_a", "c:group_b", "c:group_c"], ["c:1", "c:2", "c:3"], ["bin:0", "bin:1", "bin:2"]
 #: What the grid (not the grouping) makes of a raw column with missing values: the missing cells in a level ``@na``, last (the product's grid does).
 NA_TEXT = (np.array([3 if c < 0 else c for c in TEXT_CODES]), TEXT_LEVELS + ["@na"])
 NA_NUM = (np.array([3 if c < 0 else c for c in NUM_CODES]), NUM_LEVELS + ["@na"])
+#: What a grouping makes of each factor under the default ``rest``: every cell with no level is in the level ``@na``, last.
+NA_BIN = (np.array([3 if c < 0 else c for c in BINNED["codes"]]), BIN_LEVELS + ["@na"])
+
+
+class Tagged(np.ndarray):
+    """A column as the exported reader hands over a categorical one: its values and the ``categories`` list, in the column's own order."""
+    categories = None
+
+    def __array_finalize__(self, obj):
+        self.categories = getattr(obj, "categories", None)
+
+
+def categorical(values, categories):
+    out = np.asarray(values, dtype=object).view(Tagged)
+    out.categories = list(categories)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ the factor forms
@@ -69,16 +87,24 @@ def test_a_raw_text_column_is_factorized_in_code_point_order_with_the_empty_text
     assert got["counts"].tolist() == [6, 3, 2, 1] and got["cells_counted"] == 12 and got["cells_shown"] == 12
 
 
-def test_a_raw_number_column_is_factorized_numerically_with_nan_missing():
+def test_a_number_split_by_its_values_is_read_by_its_codes_and_level_ids_with_nan_missing():
     got = counts_of(RAW_NUM)
     assert U.same(got, direct_grid([NA_NUM[0]], [NA_NUM[1]]))
     assert got["counts"].tolist() == [5, 4, 2, 1] and got["cells_counted"] == 12
 
 
-def test_numbers_sort_by_value_not_by_their_text():
+def test_a_raw_number_column_is_no_factor_the_product_bins_it_by_default_and_that_is_not_modelled():
     column = np.array([10.0, 9.0, 100.0, 9.0])
-    assert counts_of(column)["counts"].tolist() == [2, 1, 1]
-    assert groups_of(column)["keys"] == [["9.0"], ["10.0"], ["100.0"]]
+    for raw in (column, RAW_NUMBERS, np.array([3, 1, 2]), np.array([True, False]).astype(np.int8)):
+        assert counts_of(raw) is None and groups_of(raw) is None and factor_step(raw) is None
+        assert counts_of(raw, BINNED) is None
+
+
+def test_a_boolean_column_has_the_two_levels_false_and_true_even_when_one_is_empty():
+    got = counts_of(np.array([True, True, False, True]))
+    assert got["shape"] == [2] and got["counts"].tolist() == [1, 3]
+    only_true = counts_of(np.array([True, True]))
+    assert only_true["shape"] == [2] and only_true["counts"].tolist() == [0, 2]
 
 
 def test_a_none_in_an_object_column_is_missing():
@@ -87,12 +113,14 @@ def test_a_none_in_an_object_column_is_missing():
 
 
 def test_a_cell_a_bin_rule_left_out_is_in_no_level_and_a_cell_with_no_value_is_in_the_level_na():
-    left_out = {"codes": np.array([0, -1, 1, 1]), "levels": ["bin_0", "bin_1"], "missing": np.array([False, False, False, False])}
+    left_out = {"codes": np.array([0, -1, 1, 1]), "levels": ["bin:0", "bin:1"], "missing": np.array([False, False, False, False])}
     assert counts_of(left_out)["counts"].tolist() == [1, 2] and counts_of(left_out)["cells_counted"] == 3
     no_value = dict(left_out, missing=np.array([False, True, False, False]))
     got = counts_of(no_value)
     assert got["counts"].tolist() == [1, 2, 1] and got["cells_counted"] == 4
-    assert groups_of(no_value)["sizes"] == [1, 2], "a grouping leaves a cell with no value in no group"
+    # a grouping has no cell a bin rule "left out": it clamps, so a cell with no level has no value, and with the default rest it is in the level @na
+    assert groups_of(no_value)["sizes"] == [1, 2, 1] and groups_of(no_value)["keys"][-1] == ["@na"]
+    assert groups_of(left_out)["sizes"] == [1, 2, 1]
 
 
 def test_a_binned_factor_is_read_by_its_codes_and_levels():
@@ -101,6 +129,7 @@ def test_a_binned_factor_is_read_by_its_codes_and_levels():
 
 def test_a_raw_column_and_the_same_factor_in_codes_give_the_same_grid():
     codes = {"codes": np.array(TEXT_CODES), "levels": TEXT_LEVELS, "missing": RAW_TEXT == ""}
+    assert U.same(counts_of(RAW_TEXT), counts_of(codes))
     assert U.same(counts_of(RAW_TEXT, BINNED), counts_of(codes, BINNED))
     assert U.same(groups_of(RAW_TEXT, BINNED), groups_of(codes, BINNED))
 
@@ -162,31 +191,33 @@ def test_the_sets_mode_is_not_computed_from_factors():
 # ------------------------------------------------------------------------------------------------ groups.build
 
 def test_the_groups_of_two_factors_are_the_reference_groups_with_every_param_read():
-    codes, levels = [np.array(TEXT_CODES), BINNED["codes"]], [TEXT_LEVELS, BIN_LEVELS]
+    codes, levels = [NA_TEXT[0], NA_BIN[0]], [NA_TEXT[1], NA_BIN[1]]
     small = {"threshold": 3, "mode": "collect"}
-    visible = {"mode": "only", "keys": [["group_a", "bin_0"], ["group_b", "bin_1"]]}
+    visible = {"mode": "only", "keys": [["c:group_a", "bin:0"], ["c:group_b", "bin:1"]]}
     plain = groups_of(RAW_TEXT, BINNED)
     every = groups_of(RAW_TEXT, BINNED, separator=" / ", small=small, visible=visible)
     assert U.same(plain, direct_groups(codes, levels))
     assert U.same(every, direct_groups(codes, levels, small=small, separator=" / ", visible=visible))
     assert not U.same(every, plain)
-    assert every["groups"][0] == "group_a / bin_0" and every["groups"][-1] == "@small"
-    for part in (dict(separator="::"), dict(small={"threshold": 3, "mode": "hide"}), dict(visible={"mode": "except", "keys": [["group_a", "bin_0"]]})):
+    assert every["groups"][0] == "c:group_a / bin:0" and every["groups"][-1] == "@small"
+    for part in (dict(separator="::"), dict(small={"threshold": 3, "mode": "hide"}), dict(visible={"mode": "except", "keys": [["c:group_a", "bin:0"]]})):
         assert not U.same(groups_of(RAW_TEXT, BINNED, **part), plain), part
         assert U.same(groups_of(RAW_TEXT, BINNED, **part), direct_groups(codes, levels, **part)), part
 
 
 def test_the_group_names_are_text_when_the_levels_are_numbers():
-    got = groups_of(RAW_NUM)
-    assert got["groups"] == ["1.0", "2.0", "3.0"] and got["sizes"] == [5, 4, 2]
-    assert U.same(got, direct_groups([np.array(NUM_CODES)], [["1.0", "2.0", "3.0"]]))
+    plain = {"codes": np.array(NUM_CODES), "levels": [1.0, 2.0, 3.0]}
+    got = groups_of(plain)
+    assert got["groups"] == ["1.0", "2.0", "3.0", "@na"] and got["sizes"] == [5, 4, 2, 1]
+    assert U.same(got, direct_groups([NA_NUM[0]], [["1.0", "2.0", "3.0", "@na"]]))
+    assert groups_of(RAW_NUM)["groups"] == ["c:1", "c:2", "c:3", "@na"]
 
 
 def test_a_step_that_sets_nothing_on_a_groups_node_is_the_reference_with_its_defaults():
     step = {"rule": "groups.build@1", "partitionings": None, "separator": None, "small": None, "visible": None, "unticked": None, "ticked": None,
             "fixed": None, "levels": None, "rest": None}
     got = U.call(FAMILY, "groups.build@1", "group_cells", R, None, step, [RAW_TEXT, BINNED], aspects=["factor:0", "factor:1"])
-    assert U.same(got, direct_groups([np.array(TEXT_CODES), BINNED["codes"]], [TEXT_LEVELS, BIN_LEVELS]))
+    assert U.same(got, direct_groups([NA_TEXT[0], NA_BIN[0]], [NA_TEXT[1], NA_BIN[1]]))
 
 
 def test_a_groups_node_whose_step_lists_levels_ignores_them_as_the_factor_nodes_carry_them():
@@ -200,8 +231,12 @@ def factor_step(value, **step):
 def test_a_factor_node_keeps_its_factor_through_the_grouping_step():
     assert U.same(factor_step(BINNED, rest="exclude"), BINNED)
     got = factor_step(RAW_TEXT, rest="other", fixed=False)
-    assert U.same(got, {"codes": np.array(TEXT_CODES), "levels": TEXT_LEVELS}) and got["codes"].dtype == np.int64
-    assert U.same(factor_step(RAW_NUM), {"codes": np.array(NUM_CODES), "levels": NUM_LEVELS})
+    assert U.same(got, {"codes": NA_TEXT[0], "levels": NA_TEXT[1]}) and got["codes"].dtype == np.int64
+    assert U.same(factor_step(RAW_TEXT), got), "no rest is the default, other"
+    gone = factor_step(RAW_TEXT, rest="exclude")
+    assert U.same(gone, {"codes": np.array(TEXT_CODES), "levels": TEXT_LEVELS}), "rest exclude leaves a cell with no value in no group"
+    assert U.same(factor_step(RAW_NUM), {"codes": NA_NUM[0], "levels": NA_NUM[1]})
+    assert U.same(factor_step(BINNED), {"codes": NA_BIN[0], "levels": NA_BIN[1], "edges": BINNED["edges"]})
     assert U.same(factor_step({"codes": [0, 1], "levels": ["a", "b"]}), {"codes": np.array([0, 1]), "levels": ["a", "b"]})
 
 
@@ -212,9 +247,84 @@ def test_a_factor_node_that_lists_levels_is_not_computed_since_the_reference_doe
 
 
 def test_a_factor_node_feeds_the_grid_and_the_groups_node_as_a_factor():
-    made = factor_step(BINNED)
+    made = factor_step(BINNED, rest="exclude")
     assert U.same(counts_of(made, RAW_TEXT), counts_of(BINNED, RAW_TEXT))
-    assert U.same(groups_of(made), groups_of(BINNED))
+    assert U.same(groups_of(made), groups_of(BINNED, rest="exclude"))
+
+
+# ------------------------------------------------------------------------------------------------ level ids, categories, rest, visible
+
+def test_a_categorical_column_has_a_level_for_each_category_in_category_order_an_empty_one_kept():
+    column = categorical(["mid", "zeta", None, "mid", "zeta", "zeta"], ["zeta", "alpha", "mid"])
+    got = counts_of(column)
+    assert got["shape"] == [4] and got["counts"].tolist() == [3, 0, 2, 1], "zeta, alpha (no cell), mid, then @na"
+    assert groups_of(column)["keys"] == [["c:zeta"], ["c:mid"], ["@na"]]
+    assert factor_step(column)["levels"] == ["c:zeta", "c:alpha", "c:mid", "@na"]
+    full = categorical(["mid", "zeta"], ["zeta", "alpha", "mid"])
+    assert counts_of(full)["shape"] == [3] and counts_of(full)["counts"].tolist() == [1, 0, 1], "no cell with no value: no @na level"
+
+
+def test_a_category_that_is_a_number_or_a_boolean_has_the_products_level_id():
+    assert factor_step(categorical([1, 2, 10.0], [10, 2, 1]))["levels"] == ["c:10", "c:2", "c:1"]
+    assert factor_step(categorical([0.5, 100.0, 0.001], [0.5, 100.0, 0.001]))["levels"] == ["c:0.5", "c:100", "c:0.001"]
+    assert factor_step(categorical([True, False], [False, True]))["levels"] == ["c:false", "c:true"]
+    assert counts_of(categorical(["1", 1], ["1", 1])) is None, "two categories with one level id are ambiguous: not computed"
+
+
+def grouping_of(*factors, rests):
+    """The groups node over factor nodes whose own step is ``groups.build`` with the given ``rest`` (None: the node has no such step, only a bin step)."""
+    nodes = {f"g#factor:{i}": {"steps": ([{"rule": "groups.build@1", "rest": rest}] if rest else [{"rule": "bin.equal_width@1", "outside": "clamp"}])}
+             for i, rest in enumerate(rests)}
+    return U.call(FAMILY, "groups.build@1", "group_cells", R, None, {"rule": "groups.build@1"}, list(factors),
+                  aspects=[f"factor:{i}" for i in range(len(factors))], node={"inputs": list(nodes)}, spec={"nodes": nodes})
+
+
+def test_the_default_rest_puts_a_cell_with_no_value_in_a_group_of_its_own_and_exclude_leaves_it_in_none():
+    codes = [np.array(TEXT_CODES), BINNED["codes"]]
+    got = groups_of(RAW_TEXT, BINNED)
+    assert got["cells_grouped"] == 12 and ["@na", "bin:2"] in got["keys"] and ["c:group_a", "@na"] in got["keys"]
+    excluded = grouping_of(factor_step(RAW_TEXT, rest="exclude"), factor_step(BINNED, rest="exclude"), rests=["exclude", "exclude"])
+    assert excluded["cells_grouped"] == int(np.sum((codes[0] >= 0) & (codes[1] >= 0))) == 10
+    assert all("@na" not in key for key in excluded["keys"])
+    mixed = grouping_of(factor_step(RAW_TEXT, rest="exclude"), BINNED, rests=["exclude", None])
+    assert ["c:group_a", "@na"] in mixed["keys"] and all(key[0] != "@na" for key in mixed["keys"]) and mixed["cells_grouped"] == 11
+    assert not U.same(excluded, got) and not U.same(mixed, got)
+
+
+def test_a_grouping_factor_node_with_a_groups_step_decided_its_rest_and_a_bin_node_without_one_has_the_default():
+    gone = factor_step(RAW_TEXT, rest="exclude")
+    got = grouping_of(gone, BINNED, rests=["exclude", None])
+    assert all(key[0] != "@na" for key in got["keys"]) and any(key[1] == "@na" for key in got["keys"])
+    assert any(key[0] == "@na" for key in grouping_of(gone, BINNED, rests=[None, None])["keys"]), "the same value under a node with no groups step gets the default"
+
+
+def test_a_grouping_over_a_bin_step_that_excludes_what_is_outside_is_not_computed_the_product_refuses_it():
+    node = {"steps": [{"rule": "bin.equal_width@1", "outside": "exclude"}, {"rule": "groups.build@1", "rest": None}]}
+    assert U.call(FAMILY, "groups.build@1", "group_cells", R, BINNED, {"rule": "groups.build@1"}, [np.arange(3)], aspects=["subset"], node=node) is None
+    nodes = {"g#factor:0": {"steps": [{"rule": "bin.log@1", "outside": "exclude"}]}}
+    assert U.call(FAMILY, "groups.build@1", "group_cells", R, None, {"rule": "groups.build@1"}, [BINNED], aspects=["factor:0"],
+                  node={"inputs": ["g#factor:0"]}, spec={"nodes": nodes}) is None
+
+
+def test_visible_is_matched_by_the_stored_level_ids():
+    visible = {"mode": "except", "keys": [["c:group_a"]]}
+    got = groups_of(RAW_TEXT, visible=visible)
+    assert got["keys"] == [["c:group_a"], ["c:group_b"], ["c:group_c"], ["@na"]] and got["shown"] == [False, True, True, True]
+    binned = groups_of(BINNED, visible={"mode": "only", "keys": [["bin:1"], ["@na"]]})
+    assert binned["keys"] == [["bin:0"], ["bin:1"], ["bin:2"], ["@na"]] and binned["shown"] == [False, True, False, True]
+    assert groups_of(RAW_TEXT, visible={"mode": "except", "keys": [["group_a"]]})["shown"] == [True] * 4, "a raw value is no level id"
+
+
+def test_a_count_over_a_grouping_has_no_level_for_a_group_the_grouping_turned_off():
+    grouping = groups_of(RAW_TEXT, visible={"mode": "except", "keys": [["c:group_a"]]})
+    carried = {"codes": grouping["codes"], "levels": grouping["groups"], "shown": grouping["shown"]}      # what the export's carry hands the count
+    got = counts_of(carried)
+    on = [i for i, flag in enumerate(grouping["shown"]) if flag]
+    assert got["shape"] == [3] and got["counts"].tolist() == [grouping["sizes"][i] for i in on] == [3, 2, 1]
+    assert got["cells_counted"] == 6 and got["cells_shown"] == 12
+    assert counts_of(dict(carried, shown=[True] * 4))["shape"] == [4]
+    assert counts_of({k: v for k, v in carried.items() if k != "shown"})["shape"] == [4]
+    assert counts_of(dict(carried, shown=None))["shape"] == [4]
 
 
 # ------------------------------------------------------------------------------------------------ absent inputs, encoding, family
@@ -235,7 +345,7 @@ def test_the_results_are_encodable_and_the_list_levels_are_plain_python():
     for got in (counts_of(RAW_TEXT, BINNED), counts_of(RAW_NUM), groups_of(RAW_TEXT, BINNED, small={"threshold": 3, "mode": "collect"}),
                 groups_of(RAW_NUM), factor_step(RAW_NUM), factor_step(BINNED)):
         assert U.encodable(got)
-    assert all(type(v) is float for v in factor_step(RAW_NUM)["levels"])
+    assert all(type(v) is str for v in factor_step(RAW_NUM)["levels"])
     assert all(type(v) is str for v in factor_step(RAW_TEXT)["levels"])
 
 
@@ -324,8 +434,11 @@ def body_results(module):
     attempt("grid.counts@1", "cell_grid", {"mode": "hist2d"}, [RAW_TEXT], ["factor:x"])
     attempt("grid.counts@1", "cell_grid", {}, [RAW_TEXT, BINNED], ["subset", "factor:y"])
     attempt("grid.counts@1", "cell_grid", {}, [BINNED, RAW_TEXT], two)
-    attempt("groups.build@1", "group_cells", {"separator": " / ", "small": {"threshold": 3, "mode": "collect"}, "visible": {"mode": "except", "keys": [["group_a", "bin_0"]]}}, [RAW_TEXT, BINNED], two)
+    attempt("groups.build@1", "group_cells", {"separator": " / ", "small": {"threshold": 3, "mode": "collect"}, "visible": {"mode": "except", "keys": [["c:group_a", "bin:0"]]}}, [RAW_TEXT, BINNED], two)
     attempt("groups.build@1", "group_cells", {}, [RAW_NUM, BINNED], two)
+    attempt("groups.build@1", "group_cells", {}, [{"codes": np.array(NUM_CODES), "levels": [1.0, 2.0, 3.0]}], ["factor:0"])
+    attempt("groups.build@1", "group_cells", {}, [categorical(["b", "z", None, "b"], ["z", "b", "unused"])], ["factor:0"])
+    attempt("grid.counts@1", "cell_grid", {}, [categorical(["b", "z", None, "b"], ["z", "b", "unused"])], ["factor:x"])
     return out
 
 
@@ -343,9 +456,9 @@ def test_the_mutation_check_passes_the_real_module_and_sees_the_results_vary():
 MUTATIONS = {
     "the mode is dropped": ('kwargs = {} if mode is None else {"mode": _WIRE.get(mode, mode)}', "kwargs = {}"),
     "the page mode is not turned into the grid's": ('{"mode": _WIRE.get(mode, mode)}', '{"mode": mode}'),
-    "the separator is dropped": ('kwargs["separator"] = step["separator"]', "pass"),
-    "the small param is dropped": ('kwargs["small"] = step["small"]', "pass"),
-    "the visible param is dropped": ('kwargs["visible"] = step["visible"]', "pass"),
+    "the separator is dropped": ('("separator", "small", "visible")', '("small", "visible")'),
+    "the small param is dropped": ('("separator", "small", "visible")', '("separator", "visible")'),
+    "the visible param is dropped": ('("separator", "small", "visible")', '("separator", "small")'),
     "the axes are swapped": ("return function(axes[0], axes[1], **kwargs)", "return function(axes[0][::-1], axes[1][::-1], **kwargs)"),
     "the codes and the levels are swapped": ("return function(axes[0], axes[1], **kwargs)", "return function(axes[1], axes[0], **kwargs)"),
     "an input is picked by the wrong aspect": ('_aspect(ctx, i) == "factor"', '_aspect(ctx, i) != "x"'),
