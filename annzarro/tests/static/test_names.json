@@ -581,6 +581,22 @@
   "test_the_vectors_and_the_module_name_the_same_bases_and_statistics",
   "test_the_vectors_have_the_channel_threshold_edge_between_the_features_for_the_fraction"
  ],
+ "annzarro/tests/agent/plotspec/test_requests.py": [
+  "test_a_builder_changes_neither_its_configuration_nor_its_context",
+  "test_every_grid_body_is_accepted_by_the_grid_parser",
+  "test_every_grid_body_is_the_one_the_page_sends",
+  "test_every_grouping_body_is_accepted_by_the_grouping_parser",
+  "test_every_grouping_body_is_the_one_the_page_sends",
+  "test_the_builders_default_bins_are_the_servers_and_its_roles_are_distinct_source_types",
+  "test_the_builders_modes_are_the_panels_and_the_servers",
+  "test_the_builders_set_operators_are_the_panels",
+  "test_the_vectors_cover_every_binning_method_and_choice",
+  "test_the_vectors_cover_every_mode_of_the_count_plot",
+  "test_the_vectors_cover_every_statistic_of_a_measure",
+  "test_the_vectors_cover_sets_a_split_groups_off_a_subset_and_what_the_page_does_not_send",
+  "test_the_vectors_cover_the_groupings",
+  "test_the_vectors_hold_each_kind_of_request"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
   "test_a_rule_that_is_pseudocode_has_a_reason_and_no_function",
@@ -12287,6 +12303,10 @@
   "x lands, y is cancelled: x is drawn and cancelled is called once",
   "x requested twice: the first load is aborted, its result is never written, one draw",
   "x then y requested, x lands first: no draw until y lands, then one draw with both flags"
+ ],
+ "annzarro/tests/js/request-vectors.test.mjs": [
+  "the request vectors are what the page maps",
+  "the vectors cover every mode, method, choice and statistic the page lists"
  ],
  "annzarro/tests/js/resize-observer.test.mjs": [
   "sizeChanged compares the container with the size the plot was drawn at",
