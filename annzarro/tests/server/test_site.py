@@ -382,7 +382,7 @@ def test_the_content_security_policy_does_not_change_with_the_site(tmp_path):
     # the connect policy, then the app page's fixed part (policy/csp.py), which a site does not change either
     from annzarro.server.policy.csp import APP_PAGE_SOURCES
     connect, _, rest = plain.headers["Content-Security-Policy"].partition("; ")
-    assert rest == APP_PAGE_SOURCES
+    assert re.sub(r" 'sha256-[A-Za-z0-9+/=]+'", "", rest, count=1) == APP_PAGE_SOURCES   # plus the import map's hash
     sources = connect.split()
     assert sources[:4] == ["connect-src", "'self'", "data:", "blob:"]
     assert all(s.startswith("https://") for s in sources[4:]), "only hosts the policy accounts for"
@@ -456,7 +456,7 @@ STORAGE_KEYS = {
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
-NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
+NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro-build", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
                "annzarro:memory-changed", "annzarro:notify", "annzarro:try-3d", "annzarro:panels-changed", "annzarro:table-filtered", "annzarro:themechange", "annzarro_plot", "annzarro-recipe",
                "annzarro-view"}   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps

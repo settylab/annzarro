@@ -411,6 +411,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     # static_url(): every static file a template names carries its version (static_versions.py)
     from annzarro.server import static_versions
     static_versions.install(app)
+    from annzarro.server import static_files
+    static_files.install(app)    # the `static` view: build token, cache headers, compression
 
     # site.*: the legal texts, contact, robots and security.txt (site.py); a wrong value stops the start
     from annzarro.server import site as site_module
@@ -525,6 +527,16 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     @app.after_request
     def _no_sniff(response):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return response
+
+    # every reply names the build that made it, so an open page can tell that the server was updated
+    # (static/js/utils/build-watch.js). A file served under the current token is the exception: it is
+    # immutable and shared, and is not an answer about the server.
+    @app.after_request
+    def _name_the_build(response):
+        if request.endpoint == "static" and response.status_code in (200, 206, 304):
+            return response
+        response.headers.setdefault("X-AnnZarro-Build", static_versions.build_id())
         return response
 
     # The desktop app names its server with a per-launch token and only

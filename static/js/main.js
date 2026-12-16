@@ -30,7 +30,7 @@ import { readView, trackPointerPanel } from './utils/view-copy.js';
 import { planView, viewMessage, describeTarget, applyPlan } from './utils/view-descriptor.js';
 import { installPanelTarget } from './utils/panel-target.js';
 import { noticeDuration, planReplacement, joinNotices, focusOutsideSubsetNotice, fingerprintPendingNotice } from './utils/notice-rules.js';
-import { installSessionExpiryHandler } from './utils/session-expiry.js';
+import { installPageGuards } from './utils/page-guards.js';
 import { appRoot } from './utils/app-url.js';
 import { clearSiteStorage, clearSiteStorageNow, bareUrl } from './utils/site-storage.js';
 import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last-sessions.js';
@@ -164,9 +164,9 @@ const App = (function() {
             installHoverCopy(() => DataManager.getCurrentDataset());
             _panelUnderPointer = trackPointerPanel();
 
-            // When the login expires mid-session, go to the login page and
-            // come back to this dataset and view (utils/session-expiry.js)
-            installSessionExpiryHandler({
+            // When the login expires mid-session, go to the login page and come back to this dataset and view; when
+            // the server is updated under this tab, say so (utils/session-expiry.js, utils/build-watch.js)
+            installPageGuards({
                 root: appRoot(),
                 currentViewUrl: () => ((_lastLoadedDatasetPath || DataManager.getCurrentDataset())
                     ? _buildShareView() : window.location.href)

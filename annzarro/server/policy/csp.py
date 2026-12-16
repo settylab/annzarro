@@ -55,14 +55,23 @@ def connect_src(engine: Optional[PolicyEngine], user: Optional[str] = None) -> s
 APP_PAGE_SOURCES = "script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
 
 
+def app_page_sources(inline_script_hash: Optional[str] = None) -> str:
+    """``APP_PAGE_SOURCES``, with the one inline script the page has (its import map, static_versions.py)
+    admitted by its hash: it holds no code, only the names of files."""
+    if not inline_script_hash:
+        return APP_PAGE_SOURCES
+    return APP_PAGE_SOURCES.replace("script-src 'self'", f"script-src 'self' {inline_script_hash}", 1)
+
+
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,
-          external: bool = True, app_page: bool = False) -> Response:
+          external: bool = True, app_page: bool = False,
+          inline_script_hash: Optional[str] = None) -> Response:
     """Put the CSP on an HTML document's response. ``external`` False (the login
     page) allows no external host whatever the policy says. The policy decides
     per requester, so the document is never cached or shared. ``app_page`` adds
-    ``APP_PAGE_SOURCES`` (the app's own page, which has no inline script)."""
+    ``APP_PAGE_SOURCES`` (the app's own page, whose one inline script is its import map)."""
     policy = connect_src(engine if external else None, user)
-    response.headers["Content-Security-Policy"] = f"{policy}; {APP_PAGE_SOURCES}" if app_page else policy
+    response.headers["Content-Security-Policy"] = f"{policy}; {app_page_sources(inline_script_hash)}" if app_page else policy
     response.headers["Cache-Control"] = "no-store"
     vary = response.headers.get("Vary")
     if "cookie" not in (vary or "").lower():

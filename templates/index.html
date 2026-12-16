@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- Path the app is mounted at behind a reverse proxy ("" at the root); see static/js/utils/app-url.js -->
     <meta name="annzarro-root" content="{{ request.script_root }}">
+    <!-- The build that rendered this page; compared with X-AnnZarro-Build of every reply (static/js/utils/build-watch.js) -->
+    <meta name="annzarro-build" content="{{ build_id() }}">
+    {%- if import_map %}
+    <!-- The plain module names resolve to the files under this build's token (static_versions.py) -->
+    <script type="importmap">{{ import_map|safe }}</script>
+    {%- endif %}
     <!-- The login's CSRF token for fetches that change state ("" with login off); see static/js/utils/csrf.js -->
     <meta name="annzarro-csrf" content="{{ csrf_token }}">
     <title>{{ app_name|default('AnnZarro') }} - {{ project_description|default('Zarr-based AnnData Visualization') }}</title>
@@ -514,21 +520,21 @@
     <script src="{{ static_url('js/boot-bootstrap-global.js') }}"></script>
     
     <!-- Application JavaScript -->
-    <script type="module" src="{{ url_for('static', filename='js/config.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/data-manager.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panel-manager.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/session-manager.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/cell-plot.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/gene-plot.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/cell-table.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/gene-table.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/gene-set.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/gene-signature.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/cell-grouping.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/cell-gene.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/panels/cell-count.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/ui/select-filter.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script type="module" src="{{ static_url('js/config.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/data-manager.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panel-manager.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/session-manager.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/cell-plot.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/gene-plot.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/cell-table.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/gene-table.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/gene-set.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/gene-signature.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/cell-grouping.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/cell-gene.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/panels/cell-count.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/ui/select-filter.js', module=True) }}"></script>
+    <script type="module" src="{{ static_url('js/main.js', module=True) }}"></script>
     
     <!-- Check dependencies are properly loaded -->
     <script src="{{ static_url('js/boot-dependency-check.js') }}"></script>

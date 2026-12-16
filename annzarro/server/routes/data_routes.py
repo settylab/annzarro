@@ -615,7 +615,12 @@ def register_data_routes(app, api_version):
     def _name_the_requester():
         # whose reads these are, for each one's share of the read budget, the
         # subset places and the subset cache: the logged-in user, else the
-        # client address (the proxy's, with proxy_count; an IPv6 /64 is one)
+        # client address (the proxy's, with proxy_count; an IPv6 /64 is one).
+        # A static file reads no data, and reading the session would make its reply `Vary: Cookie`
+        # and so uncacheable for a shared cache (static_files.py).
+        if request.endpoint == "static":
+            read_guard.requester(None)
+            return
         read_guard.requester((permissions.current_user()[0]
                               or read_guard.address_requester(request.remote_addr)) if shared else None)
     app.register_error_handler(ReadTooLargeError, _read_too_large_response)

@@ -242,6 +242,14 @@ minimal. With `compress_responses: true` the 111,869-byte JSON gene column above
 46,138 bytes with `Content-Encoding: gzip` and `Vary: Accept-Encoding`; the binary one stayed
 32,360 bytes.
 
+The same switch compresses the page's own text files (`.js`, `.css`, `.svg`, `.json`; not fonts or
+images; files of 1 kB or more, and only if that saves at least a tenth). They are compressed on
+first use, with gzip level 6 (brotli quality 9 when the `brotli` package is already installed; no
+dependency is added for it), and kept in memory per worker, so the cost is paid once. The ETag of a
+compressed file ends in `-gz` or `-br`, and a `Range` request for one is answered whole. Files
+under the build token (`static_cache: immutable`) are cached by the browser for a year, so the
+bytes are sent once per release and browser.
+
 ```{note}
 Set this key in a config file (`server: {compress_responses: true}`), not through the
 environment: `ANNZARRO_SERVER_COMPRESS_RESPONSES` is ignored because the key is absent from the

@@ -7,6 +7,7 @@ that no key accounts for. Parametrized over ``REGISTRY.with_outbound_hosts()``,
 so a key declared later with ``outbound_hosts`` is covered with no change here.
 """
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -259,7 +260,7 @@ def header_hosts(response):
     # the app page: the connect policy, then the fixed part (script-src and the rest, tests/server/test_app_page_csp.py)
     connect, _, rest = csp.partition("; ")
     assert connect.startswith("connect-src 'self' data: blob:") and ";" not in connect
-    assert rest == APP_PAGE_SOURCES
+    assert re.sub(r" 'sha256-[A-Za-z0-9+/=]+'", "", rest, count=1) == APP_PAGE_SOURCES   # plus the import map's hash
     return {s[len("https://"):] for s in connect.split() if s.startswith("https://")}
 
 

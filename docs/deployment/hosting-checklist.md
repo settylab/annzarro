@@ -86,6 +86,17 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   (`http2 on;`, or `listen 443 ssl http2;` before nginx 1.25.1). `curl -sI --http2 https://<host>/login`
   starts with `HTTP/2 200`. Without the first, every request opens a new connection to gunicorn
   on nginx before 1.29.7 ({doc}`lab-server`).
+- **The first visit is about 580 small files; HTTP/2 is what makes that fast.** AnnZarro sends
+  each script, style and font under a token of its release and tells the browser to keep it for a
+  year, so every later visit and reload asks for none of them. It cannot shorten the first visit,
+  which is limited by how many requests one connection may have in flight; HTTP/2 at the proxy
+  (the previous item) removes that limit.
+- **Upgrade by stopping, installing, starting.** A page and its files must come from the same
+  release, so a request for a file under another release's token is refused with `410` (the open
+  page tells its user to reload). Never replace the files under a running server. Behind several
+  hosts, use session affinity, or stop all of them before starting the upgraded ones: a page
+  rendered by a new host whose script requests reach an old one does not start until the old
+  host is gone.
 - **Health check.** `curl -fsS https://<host>/api/v1/health` returns `{"status": "ok"}` without
   logging in. Point the service manager, container and load balancer probes at it, not at
   `/api/v1/status`, which asks for a login ({doc}`lab-server`).

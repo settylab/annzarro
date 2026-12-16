@@ -25,7 +25,9 @@ def directives(policy):
 def test_the_app_page_allows_scripts_only_from_this_server_and_is_not_framed(app):
     response = signed_in(app).get("/")
     found = directives(response.headers["Content-Security-Policy"])
-    assert found["script-src"] == ["'self'"]
+    # 'self' and the hash of the import map (static_versions.py), nothing else
+    assert found["script-src"][0] == "'self'" and len(found["script-src"]) == 2
+    assert re.fullmatch(r"'sha256-[A-Za-z0-9+/=]+'", found["script-src"][1])
     assert found["object-src"] == ["'none'"]
     assert found["frame-ancestors"] == ["'none'"]
     assert found["base-uri"] == ["'self'"]
@@ -36,7 +38,7 @@ def test_the_app_page_allows_scripts_only_from_this_server_and_is_not_framed(app
 def test_the_app_page_has_no_inline_script_and_no_handler_attribute(app):
     html = signed_in(app).get("/").get_data(as_text=True)
     inline = [m.group(0) for m in re.finditer(r"<script\b(?![^>]*\bsrc=)[^>]*>", html)]
-    assert inline == [], "an inline script is blocked by script-src 'self'; make it a file under static/js"
+    assert inline == ['<script type="importmap">'], "an inline script is blocked by script-src 'self'; make it a file under static/js"
     assert not re.search(r"\son(click|load|error|change|submit|mouse\w+|key\w+)\s*=", html, re.I)
     assert "javascript:" not in html
 
