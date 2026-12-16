@@ -1,6 +1,6 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-16 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestones
 
@@ -31,6 +31,12 @@ Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v
 - **M5 simplification** (operator 2026-12-15, after the one-source work): inventory done (`design-0100-m5-inventory.md`,
   scripts in `m5-tools/`): about 2 % of the product removable, 31 slices in four waves, about 45 agent-days; waves 1
   and 2 recommended (about 13 days). Q48 to Q61 open; no code before the operator and the laptop agree the slice plan.
+- **Main merges** (operator standing rule 2026-12-16: merge main within a day of each tag). v0.9.5 (`47a814302`) merged
+  as `e8736a380`, fresh-reviewed; conflicts CHANGELOG and frontend_ratchets only; CI caught the stale schema
+  (colorsPast), a check 9 confirm, 108 unlisted tests and five ceilings, all fixed. The replay of v0.9.3..v0.9.5 (54
+  changes: a 5, a* 4, b 1, c 12, d 33; 17 silent-drift items, 3 fixed) and the main-first plan
+  (`design-0100-main-first.md`, Q66 to Q71) are reported on the laptop requests. M5 inventory ownership recomputed
+  against v0.9.5: 23 slices the laptop's, 8 mixed.
 - **M4** not started; the operator decides after M5 (may move past 0.10.0).
 
 ## Working principles (HANDOVER 9a)
@@ -46,4 +52,4 @@ in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue
 
-QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q32 to Q61 open (plot specification numbers, one source, M5). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
+QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q32 to Q71 open (plot specification numbers, one source, M5, main-first). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
