@@ -15,6 +15,7 @@ import { VENN_LABEL_KINDS, LABEL_KINDS, ADJUST } from '../cell-count/controls-mo
 import { UPSET, TOP_MAX, UPSET_SORTS } from '../../utils/set-plot-model.js';
 import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
 import { TABLE_TYPE } from '../../utils/grouping-entry.js';
+import limits from '../../limits-defaults.json' with { type: 'json' };
 import '../cell-count/options.js';   // registers the panel's own Plot Options fields, so fieldsOf('cell-count') works
 
 /** The source types a number or a column of the dataset may come from (`key` of a panel source is a panel id). */
@@ -24,7 +25,7 @@ const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupTyp
 const NUMERIC_INPUTS = Object.fromEntries(COUNT_MODES.map((m) => [m, [...(MODES[m].numeric || [])]]));
 
 /** What a Count input's binning holds beyond a grouping's: it may leave the values beyond the range out (and does by default). */
-const COUNT_BINNING = binningOf({ outside: OUTSIDE, outsideDefault: 'exclude', edgesFrom: 'shown',
+const COUNT_BINNING = binningOf({ maxBins: limits['limits.grid_1d_bins'], outside: OUTSIDE, outsideDefault: 'exclude', edgesFrom: 'shown',
     outsideDoc: 'What happens to values beyond the range: clamp counts them in the end bins, exclude leaves them out.' });
 
 /** The structure of an input: a Cell Grouping's factor (schema/factor.js), its `source` a data reference, and the lock of a gene or cell. */

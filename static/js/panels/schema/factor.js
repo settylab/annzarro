@@ -11,12 +11,12 @@ import { REST_VALUES } from '../../utils/cell-grouping.js';
 
 /**
  * How a numeric source is cut into bins.
- * @param {{outside: string[], outsideDefault?: string, outsideDoc: string, edgesFrom: string}} where - what the owner accepts beyond the shared part:
+ * @param {{outside: string[], outsideDefault?: string, outsideDoc: string, edgesFrom: string, maxBins?: number}} where - `maxBins`: the most bins the owner takes (a grouping 1,000; a count plot the grid's limit); what the owner accepts beyond the shared part:
  *   the `outside` values (a grouping takes `clamp` only) and their default (the first), the sentence for it, and the default population of the edges
  */
-export const binningOf = ({ outside, outsideDefault = outside[0], outsideDoc, edgesFrom }) => object('How a numeric source is cut into bins. A field at its default is left out when stored.', {
+export const binningOf = ({ outside, outsideDefault = outside[0], outsideDoc, edgesFrom, maxBins = BINS_MAX }) => object('How a numeric source is cut into bins. A field at its default is left out when stored.', {
     method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: DEFAULT_METHOD, family: 'binning' }),
-    bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).', { integer: true, min: BINS_MIN, max: BINS_MAX, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}` }),
+    bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).', { integer: true, min: BINS_MIN, max: maxBins, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}` }),
     thresholds: list('For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).', number('One edge.')),
     zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false }),
     range: list('For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.', number('A bound, or null for automatic.', { nullable: true })),

@@ -6033,7 +6033,7 @@
                   "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
                   "integer": true,
                   "min": 2,
-                  "max": 1000
+                  "max": 2000
                 },
                 "thresholds": {
                   "kind": "list",
@@ -6213,7 +6213,7 @@
                   "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
                   "integer": true,
                   "min": 2,
-                  "max": 1000
+                  "max": 2000
                 },
                 "thresholds": {
                   "kind": "list",
@@ -6393,7 +6393,7 @@
                   "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
                   "integer": true,
                   "min": 2,
-                  "max": 1000
+                  "max": 2000
                 },
                 "thresholds": {
                   "kind": "list",
@@ -6709,7 +6709,7 @@
                       "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
                       "integer": true,
                       "min": 2,
-                      "max": 1000
+                      "max": 2000
                     },
                     "thresholds": {
                       "kind": "list",
