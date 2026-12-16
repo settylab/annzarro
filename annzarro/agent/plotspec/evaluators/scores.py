@@ -5,29 +5,13 @@ stored configuration (``static/js/utils/gene-signature.js`` ``serverRecipe``, ``
 shown (``ctx.rows``), as ``annzarro/server/routes/gene_score.py`` runs them. The reference function (``reference/scores.py``) is the second
 party, held equal to the product by the tests of this family; this module does not call it.
 """
-import math
-
 from annzarro.agent import facts
+from annzarro.agent.plotspec import page_recipe
 from annzarro.core import gene_score
 
-#: The page's defaults and limits (signature-options.js); ``PARAM_RANGES`` are inclusive.
-DEFAULT_CLIP, DEFAULT_BINS, DEFAULT_CONTROLS = 10, 25, 50
-BINS_RANGE, CONTROLS_RANGE = (2, 200), (1, 1000)
-METHODS = ("zscore_mean", "mean", "sum", "control_adjusted", "fraction_of_genes", "fraction_of_total")
+METHODS = page_recipe.METHODS
 _RUNS = "scores.runs"
-
-
-def _is_number(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
-
-
-def _names(value):
-    """``cleanNames``: text only, no empty name, no duplicate, sorted by code point."""
-    return sorted({n for n in value if isinstance(n, str) and n} if isinstance(value, list) else ())
-
-
-def _whole(value, fallback, bounds):
-    return value if isinstance(value, int) and not isinstance(value, bool) and bounds[0] <= value <= bounds[1] else fallback
+_page_recipe = page_recipe.page_recipe                  # the page's cleaning of a stored configuration (a module of its own: groups.py needs it too)
 
 
 def _config_of(ctx, node):
@@ -38,43 +22,6 @@ def _config_of(ctx, node):
 def _shown(ctx):
     """The cells shown, as the route takes them from the subset: sorted dataset rows, None for every cell."""
     return ctx.rows
-
-
-def _page_recipe(config, method, step=None):
-    """The ``recipe`` of the request the page sends for the signature ``config`` scored by ``method`` (``serverRecipe``: the eleven keys).
-
-    A parameter the step resolved (``input``, ``clip``, ``down_weight``, ``bins``, ``controls``, ``seed``, ``detect_above``) is the step's; one it
-    did not is the signature's own, cleaned as ``normalizeOptions`` does. Where a name is on both sides it counts as up (``normalizeRecipe``).
-    """
-    step = step or {}
-    up = _names(config.get("genes"))
-    down = [n for n in _names(config.get("down")) if n not in set(up)]
-
-    def pick(key, clean):
-        return clean(step[key]) if key in step else clean(config.get(key)) if key in config else clean(None, absent=True)
-
-    def clip(value, absent=False):
-        if absent:
-            return DEFAULT_CLIP
-        return None if value is None else value if _is_number(value) and value > 0 else DEFAULT_CLIP
-
-    def seed(value, absent=False):
-        return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
-
-    def threshold(value, absent=False):
-        return value if _is_number(value) and value >= 0 else 0
-
-    def text(value, absent=False):
-        return value if isinstance(value, str) and value else "X"
-
-    return {
-        "genes": up, "down": down, "input": pick("input", text), "method": method, "clip": pick("clip", clip), "seed": pick("seed", seed),
-        "bins": _whole(step.get("bins", config.get("bins")), DEFAULT_BINS, BINS_RANGE),
-        "controls": _whole(step.get("controls", config.get("controls")), DEFAULT_CONTROLS, CONTROLS_RANGE),
-        "detect_above": pick("detect_above", threshold), "version": gene_score.ALGORITHM_VERSION,
-        "down_weight": step.get("down_weight", config.get("down_weight")) if step.get("down_weight", config.get("down_weight")) in gene_score.DOWN_WEIGHTS
-        else gene_score.DEFAULT_DOWN_WEIGHT,
-    }
 
 
 _OUTPUTS = {}
@@ -106,7 +53,7 @@ def _planned(ctx, body):
         raise _refused(e) from e
     if plan.tier != "auto":
         limit = gene_score.confirm_max_s() if plan.tier == "refused" else gene_score.auto_max_s()
-        raise Refused("score_too_expensive" if plan.tier == "refused" else "score_needs_confirmation",
+        raise Refused("score_too_expensive" if plan.tier == "refused" else "confirmation_required",
                       f"This score would take about {gene_score.duration(plan.seconds)}; the limit is {gene_score.duration(limit)}.", limit)
     return plan
 
