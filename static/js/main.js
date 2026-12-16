@@ -6,6 +6,7 @@ import { notifySettle } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
 import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
+import { captureSceneDrags } from './utils/scene-drag-capture.js';
 import { askPolicy } from './utils/ask-policy.js';
 import { PanelManager } from './panel-manager.js';
 import { abortAllLoads, isAbort } from './utils/load-scope.js';
@@ -117,6 +118,8 @@ import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, isStyleOnly
 } from './utils/session-style.js';
 import { restyleDefaultPlots } from './panels/plot-utilities/plot-aesthetics-menu.js';
+
+captureSceneDrags();
 
 const App = (function() {
     // Private variables
