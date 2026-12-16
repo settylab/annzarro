@@ -1853,6 +1853,22 @@ def _resolve_names(var_names: Sequence[str], wanted: Sequence[str]):
     return columns, missing, [name for name in wanted if name in repeated]
 
 
+def _kept_detection(reader, dataset_path: str, input_name: str, source: "_Source", binning: str) -> Optional[np.ndarray]:
+    """The detection rates ``detection_cache`` kept for this matrix, if it is a sparse one counted before and unchanged."""
+    if binning != "detection" or source.layout not in ("csc", "csr"):
+        return None
+    from . import detection_cache
+    return detection_cache.lookup(reader, dataset_path, input_name)
+
+
+def _detection_stat(reader, dataset_path: str, input_name: str, source: "_Source", binning: str, should_stop, pause) -> np.ndarray:
+    """``source.column_stat(binning)``; the detection rate of a sparse matrix is counted once per store and kept."""
+    if binning != "detection" or source.layout not in ("csc", "csr"):
+        return source.column_stat(binning, should_stop, pause)
+    from . import detection_cache
+    return detection_cache.counted(reader, dataset_path, input_name, lambda: source.column_stat(binning, should_stop, pause))
+
+
 def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") -> Plan:
     """Open the store, resolve the genes and estimate the read. Reads no gene.
 
@@ -1876,9 +1892,10 @@ def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") 
         missing_down = [n for n in missing if n in down_set]
         controls, down_controls, stat_entries = None, None, 0
         if recipe.method == "control_adjusted" and columns:
-            stat_entries = source.stat_entries(binning)
+            kept = _kept_detection(reader, dataset_path, recipe.input, source, binning)
+            stat_entries = 0 if kept is not None else source.stat_entries(binning)
             if stat_entries == 0:
-                stat = source.column_stat(binning)
+                stat = kept if kept is not None else source.column_stat(binning)
                 controls, down_controls = _side_controls(stat, recipe, up_columns, down_columns)
                 reads = sorted(set(columns) | set(controls) | set(down_controls))
             else:
@@ -2299,7 +2316,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None,
             result.entries_done += plan_.stat_entries
             result.input_kind = matrix_kind.classify(source.sample())["kind"]
         if adjusted and controls is None:
-            stat = source.column_stat(plan_.binning, should_stop, pause)
+            stat = _detection_stat(plan_.reader, plan_.dataset_path, recipe.input, source, plan_.binning, should_stop, pause)
             if on_entries is not None:
                 on_entries(plan_.stat_entries)
             result.entries_done += plan_.stat_entries
