@@ -110,11 +110,13 @@ def test_above_the_large_plot_line_the_nodes_of_a_cell_plot_are_a_stop_and_below
     assert _large_plot_panels(spec) == {"cell-plot-a"}
     for points, stopped in ((st.N_OBS, False), (st.N_OBS - 1, True)):                  # the line is "more than" points (check.py: effective > line)
         text = export.script(spec, adapters.reference_modules(), adapters=adapters.adapter_modules(), limit=10 ** 8, large=(points, {"cell-plot-a"}))
+        (tmp_path / str(points)).mkdir()
         done, numbers, _ = run(text, tmp_path / str(points), "--numbers", "x", store=store_path)
         assert done.returncode == 0, done.stderr[-1500:]
         assert (numbers["cell-plot-a#colorScale"] is None) == stopped and (numbers["cell-plot-a#mask"] is None) == stopped
-        assert numbers["cell-plot-a#x"] is not None and numbers["cell-plot-a#color"] is not None
-        assert ('not computed: "cell-plot-a#colorScale" (above the large-plot line)' in done.stderr) == stopped
+        assert numbers["cell-plot-a#x"] is not None
+        assert ('not computed: "cell-plot-a#rows" (above the large-plot line)' in done.stderr) == stopped          # the first node of the plot on its rows
+        assert ('not computed: "cell-plot-a#colorScale" (rows not computed)' in done.stderr) == stopped
 
 
 def test_the_script_names_the_site_line_and_the_panels_of_the_large_plot_mode():
@@ -141,7 +143,7 @@ def test_above_the_large_plot_line_a_store_of_a_million_and_one_cells_gives_no_c
     document["view"]["subset"] = None
     _, numbers, done = numbers_of(document, tmp_path, path, dataset={"name": "d", "n_obs": n, "n_var": 1})
     assert numbers["cell-plot-a#colorScale"] is None, "the page ranges over every cell there; the script does not model it"
-    assert 'not computed: "cell-plot-a#colorScale" (above the large-plot line)' in done.stderr
+    assert 'not computed: "cell-plot-a#rows" (above the large-plot line)' in done.stderr
 
 
 # --- 10. what the header counts as code ---------------------------------------------------------------------------------------------------

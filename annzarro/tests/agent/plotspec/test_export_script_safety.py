@@ -28,7 +28,7 @@ HOSTILE = ["'", '"', "\\", '"""', "'''", "\n", "\r", "\x0b", "\x0c", "\x1c", "\x
            "{x}", "%s", "\t", "); import os #", "\\"]                          # ends in a backslash
 PAY = MARK + "".join(HOSTILE)
 DS = {"name": "plot_fixture", "n_obs": st.N_OBS, "n_var": st.N_VAR}
-LITERAL_LINES = ("SPEC = json.loads(", "VIRTUAL = json.loads(", "STARTS = json.loads(", "NUMBERS = json.loads(", "CLASSES = json.loads(")
+LITERAL_LINES = ("SPEC = json.loads(", "VIRTUAL = json.loads(", "STARTS = json.loads(", "LARGE = json.loads(", "NUMBERS = json.loads(", "CLASSES = json.loads(")
 CASE_NAMES = [c["name"] for c in case_module.CASES]
 PREAMBLE_NAMES = {"json", "sys", "argparse", "np", "anndata", "_pyplot", "rule", "DATASET"}
 
@@ -133,7 +133,8 @@ def test_a_non_finite_number_in_a_configuration_is_refused_with_its_key(where):
     with pytest.raises(export.ExportRefused, match="not finite") as refused:
         adapters.full_script(spec, limit=10 ** 8)
     assert isinstance(refused.value, ValueError)
-    assert refused.value.key is not None and refused.value.key.startswith("/") and where in refused.value.key and "cell-plot-a" in refused.value.key
+    leaf = {"colorMin": "/steps/0/min", "logFloor": "/steps/0/floor"}[where]          # where the builder wrote the number in the specification
+    assert refused.value.key.startswith("/nodes/cell-plot-a#") and refused.value.key.endswith(leaf)
     assert all(" " <= ch <= "~" for ch in str(refused.value))
 
 
