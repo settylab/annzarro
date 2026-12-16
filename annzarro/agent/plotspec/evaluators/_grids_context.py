@@ -14,10 +14,12 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from annzarro.agent.plotspec import requests as rq
-from annzarro.core import cell_grid, gene_score
+from annzarro.core import cell_grid, cell_sources, gene_score
 
 _STATE = "_grids_state"
-_NOT_STORED_TYPES = ("cell-group", "table", "gene-score")
+# the three sources that are no stored column, by the roles ``requests`` found them by (a table has a ``ref``, a grouping no column)
+_TABLE, _GROUP = rq._TABLE, rq._GROUP
+_SCORE = next(t for t in cell_sources.NOT_STORED if t not in (_TABLE, _GROUP))
 
 
 def refused(reason, message=None, limit=None):
@@ -108,15 +110,15 @@ def request_context(ctx, config):
             continue
         seen.add(sid)
         kind = source.get("type")
-        if kind == "table":
+        if kind == _TABLE:
             out["tables"][sid] = _table_cells(ctx, source["key"])
-        elif kind == "cell-group":
+        elif kind == _GROUP:
             grouping = ctx.config(source["key"])
             if not grouping or "partitionings" not in grouping:
                 raise refused("input_not_ok", f"The grouping {source['key']} is not in the document.")
             out["inline"][sid] = {"grouping": grouping}
             queue.extend(p["source"] for p in grouping["partitionings"])
-        elif kind == "gene-score":
+        elif kind == _SCORE:
             out["numeric"].append(sid)
             recipe = {k: v for k, v in ctx.config(source["key"]).items() if k not in ("id", "title")}
             out["inline"][sid] = {"recipe": recipe}
