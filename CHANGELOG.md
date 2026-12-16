@@ -8,6 +8,12 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **A column with more than 64 categories keeps its stored colours.** A Cell Plot, Gene Plot or large plot coloured by such a column, or by a grouping of more than 64 groups, now draws at most 64 colours and says how in a tag in its status strip, whose pop-over lists each combined entry with its members' own colours. **More than 64 categories** (in **Plot Options** under **Legend**, and in the pop-over) chooses **Similar colors** (the default under **Dataset colors** when the dataset stores a colour for each category: identical colours share an entry, the most alike are blended until 64 remain, each category alone keeps its stored colour), **Other** (the default otherwise: the 63 largest categories keep a colour and the rest are drawn together in grey) or **Repeat colors**. A cell's hover says how it is drawn ("drawn with 3 others", "in other"). The entry of a category is the same in every panel, subset and table filter. In a grouping used as colour, the groups' colours count as its own only when chosen (dataset colours, a colour set on a group, or a named palette); a grouping on the default palette draws as Other, keeping the first 63 groups in the grouping's order. Stored colours that are not hex or `rgb()` cannot be blended: Similar then draws Other and says why.
+
+### Changed
+- **Plots of columns with more than 64 categories look different.** They used to repeat 64 colours by rank (the largest category shared its colour with the 65th); they now draw with the new default, and so do links and sessions made before. **Repeat colors** brings the old picture back. Columns with up to 64 categories are unchanged.
+
 ### Fixed
 - **A drag on a 3D plot goes on outside the plot.** Turning or panning a 3D scene used to stop when the pointer left the plotting area; now a drag that starts in the scene keeps turning or panning it however far the pointer goes, outside the panel and the browser window, until you release the button. A release the page did not see (outside the window) ends the drag at the next mouse move.
 - **A point size you are typing is no longer overwritten.** While Size is on Auto, the box also shows the size the plot works out, and that follows every draw and resize. A number typed into the box while that happened was replaced by the automatic value, and the Tab that should have set it did nothing. The box now keeps what you type until you leave it.
