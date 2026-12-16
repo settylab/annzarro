@@ -132,6 +132,12 @@ def drop_user_keys(document: Any) -> Any:
     return out
 
 
+def keys_holding(attribute: str, value: Any = True) -> frozenset:
+    """The panel keys whose spec has ``attribute`` equal to ``value`` (``keys_holding("holds", "names")`` are the keys the app fills with
+    row names from the data: ``currentEntries``, ``filteredCells``, ...), by name, at the top of any panel type's keys."""
+    return frozenset(name for entry in _load()["panelTypes"].values() for name, spec in entry["keys"].items() if spec.get(attribute) == value)
+
+
 # ---------------------------------------------------------------- Markdown: a compact text for a model's context
 
 def _cell(text: Any) -> str:

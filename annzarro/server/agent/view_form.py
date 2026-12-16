@@ -18,15 +18,14 @@ import math
 import re
 
 from annzarro.agent.describe import label
-from annzarro.agent.schema import panel_schema
+from annzarro.agent.check import panel_type_of
+from annzarro.agent.schema import keys_holding, panel_schema, user_owned_keys
 from annzarro.core.dataset_panel_sets import VIEW_KEYS
 
 #: Of those, never kept by the server: where the store is.
 NEVER_KEPT = frozenset({"store", "intent"})
-#: The user's own consent and choices (the schema marks them ``owner: "user"``; by name until every build's schema does).
-USERS_OWN = frozenset({"consent", "autoUpdate"})
-#: Row names the app writes into a configuration from the data: cell and gene names are data values (chosen: never kept).
-ROW_NAMES = frozenset({"currentEntries", "filteredCells", "filteredGenes", "closedSelection"})
+# The user's own keys (``owner: "user"``) and the keys that hold row names (``holds: "names"``: cell and gene names are data values,
+# never kept) are read from the schema at each use: :func:`annzarro.agent.schema.user_owned_keys` and ``keys_holding("holds", "names")``.
 
 MAX_PANELS = 300
 MAX_VALUES = 20              # entries of a list of values
@@ -34,7 +33,6 @@ MAX_SENTENCE = 300           # chosen: a sentence of AnnZarro's with a title in 
 MAX_NODES = 64               # entries of a list of objects that is not the list of panels
 MAX_DEPTH = 32               # chosen: deeper than any layout or filter
 
-PANEL_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 RECORD_KEYS = ("state", "message", "coverage", "notices")
 COVERAGE_KEYS = ("shown", "total", "unit", "role", "complete", "headline", "lines", "gaps")
 GAP_KEYS = ("reason", "detail", "source", "count", "hides", "kind")      # never `names`: they are cell and gene names
@@ -53,19 +51,25 @@ def _number(value) -> bool:
         return False
 
 
+def _id_spec():
+    return panel_schema()["document"]["view"]["keys"]["layout"]["keys"]["hierarchy"]["items"]["keys"]["id"]
+
+
 def panel_type(panel_id):
-    """The panel type a well-formed panel id names, or None."""
-    if not isinstance(panel_id, str) or not PANEL_ID.match(panel_id):
+    """The panel type a well-formed panel id names, or None. Well-formed is the schema's: a tile id's ``pattern`` and ``maxLength``."""
+    if not isinstance(panel_id, str) or not panel_id:
         return None
-    ptype = "-".join(panel_id.split("-")[:-1])
+    spec = _id_spec()
+    if len(panel_id) > spec["maxLength"] or not re.match(spec["pattern"], panel_id):
+        return None
+    ptype = panel_type_of(panel_id)
     return ptype if ptype in panel_schema()["panelTypes"] else None
 
 
 class _Form:
     def __init__(self):
         self.schema = panel_schema()
-        grouping = self.schema["panelTypes"]["cell-grouping"]["keys"]["partitionings"]["items"]["keys"]
-        self.factor = grouping                       # a factor's keys: those of a Cell Grouping's factor
+        self.owned = user_owned_keys() | keys_holding("holds", "names")      # never kept, by name, wherever a key has it
         where = self.schema["document"]["view"]["keys"]["subset"]["keys"]["where"]["items"]["keys"]
         self.leaf = where["any"]["items"]["keys"]    # a filter condition's keys
 
@@ -91,12 +95,11 @@ class _Form:
         if kind == "object":
             return self.keys(spec.get("keys") or {}, value, depth) if spec.get("keys") else _DROP
         if kind == "dataRef":
-            keys = {k: v for k, v in self.schema["dataRef"]["keys"].items() if k != "history"}
+            keys = {k: v for k, v in self.schema["dataRef"]["keys"].items() if not v.get("transient")}
             return self.keys(keys, value, depth)
         if kind == "factor":
-            if isinstance(value, dict) and isinstance(value.get("source"), dict):
-                keys = dict(self.factor, source={"kind": "dataRef"}, locked={"kind": "boolean"})   # a Count input's lock
-                return self.keys(keys, value, depth)
+            if spec.get("keys") and isinstance(value, dict) and isinstance(value.get("source"), dict):
+                return self.keys(spec["keys"], value, depth)      # the factor's own keys: its source (a data reference), its lock, ...
             return self.value({"kind": "dataRef"}, value, depth)
         return _DROP
 
@@ -118,7 +121,7 @@ class _Form:
             return _DROP
         out = {}
         for key, spec in specs.items():
-            if key not in value or key in USERS_OWN or key in ROW_NAMES or key in NEVER_KEPT or spec.get("owner") == "user":
+            if key not in value or key in self.owned or key in NEVER_KEPT or spec.get("owner") == "user":
                 continue
             self.put(out, key, self.value(spec, value[key], depth + 1), value[key], spec)
         return out

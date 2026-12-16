@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from . import nested_columns
 
-__all__ = ["MAX_NAMES", "describe_store", "counts_from_root", "StoreDetailsError"]
+__all__ = ["MAX_NAMES", "NUMERIC_KINDS", "describe_store", "counts_from_root", "StoreDetailsError"]
 
 #: Most names listed per group (obs columns, var columns, obsm keys, layers, ...) and most ``uns`` paths.
 MAX_NAMES = 500
@@ -23,6 +23,8 @@ UNS_DEPTH = 3
 MAX_UNS_VISITED = 5000
 #: Top-level ``uns`` nodes that are not field names: the dataset's attribution and README, indexed as text.
 UNS_RESERVED = ("annzarro", "README")
+#: The column ``kind`` values (see ``_kind_of``) that are numbers; ``numeric`` and ``number`` are written by nothing (``check`` reads this).
+NUMERIC_KINDS = ("integer", "float")
 
 _NULLABLE = {"nullable-integer": "integer", "nullable-boolean": "bool", "nullable-string-array": "string"}
 

@@ -12,9 +12,10 @@ import json
 import re
 from datetime import datetime, timezone
 
+from annzarro.agent import layout_form
 from annzarro.agent.check import panel_type_of
 from annzarro.agent.describe import label
-from annzarro.agent.schema import drop_user_keys
+from annzarro.agent.schema import drop_user_keys, panel_schema
 from annzarro.core.dataset_panel_sets import clean_set
 
 from . import view_form
@@ -23,7 +24,7 @@ MODES = ("replace", "add")
 PHASES = ("preview", "accepted", "discarded")
 PENDING = "pending"
 ENDED = ("accepted", "declined", "expired", "superseded", "withdrawn")
-DESCRIPTION_CHARS = 2000
+DESCRIPTION_CHARS = panel_schema()["document"]["limits"]["descriptionChars"]      # the schema's: a set's description
 DESCRIPTION_LINES = 20       # chosen (contract 4.1 step 3)
 REASON_CHARS = 500
 EXPIRES_S = 30 * 60
@@ -118,16 +119,7 @@ def _layout(document) -> dict:
 
 def tiles_of(document) -> list:
     """The ids of the tiles the document's layout opens, in layout order."""
-    found = []
-
-    def walk(nodes):
-        for node in nodes if isinstance(nodes, list) else []:
-            if isinstance(node, dict):
-                if node.get("type") == "tile" and isinstance(node.get("id"), str):
-                    found.append(node["id"])
-                walk(node.get("children"))
-    walk(_layout(document).get("hierarchy"))
-    return found
+    return layout_form.tile_ids(_layout(document).get("hierarchy"))
 
 
 def panels_of(document) -> list:

@@ -5,13 +5,4 @@
 annzarro/agent/check.py | cell-group | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
 annzarro/agent/check.py | table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
 annzarro/agent/check.py | gene-score | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-grouping | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-signature | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-count | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
 annzarro/agent/check.py | cell-gene | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-plot | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-count | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | group-stat | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/server/agent/view_form.py | cell-grouping | the view form's own list of the types it sorts (A.1): lane C (sot-check) reads it from the schema; delete the line then
