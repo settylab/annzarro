@@ -6,11 +6,14 @@ an argument and imports none. The convention a toy follows: a reference function
 """
 import ast
 import copy
+import functools
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -20,11 +23,24 @@ HOSTILE = '"); import os; os.system("x")  #'
 CANARY = '"); open("canary.txt", "w").write("x")  #'
 PAYLOADS = [HOSTILE, CANARY]
 
-_MISSING = [name for name in ("anndata", "matplotlib") if importlib.util.find_spec(name) is None]
-needs_run = pytest.mark.skipif(
-    bool(_MISSING),
-    reason="NOT RUN: the script imports anndata and matplotlib and the venv lacks " + ", ".join(_MISSING)
-           + "; the subprocess tests need a venv that has both")
+REPO = Path(__file__).resolve().parents[4]
+
+
+def require_anndata():
+    """The subprocess tests need anndata (the test extra pins it): a skip with its reason, a failure under CI."""
+    if importlib.util.find_spec("anndata") is None:
+        if os.environ.get("CI"):
+            pytest.fail("anndata is missing and CI is set: the subprocess tests of the export did not run")
+        pytest.skip("NOT RUN: the exported script reads a store with anndata, and this venv lacks it")
+
+
+def needs_run(test):
+    @functools.wraps(test)
+    def wrapper(*args, **kwargs):
+        require_anndata()
+        return test(*args, **kwargs)
+    return wrapper
+
 
 MODULE_A = '''"""Toy module A."""
 import numpy as np
@@ -72,7 +88,7 @@ MODULES = {
     "ratio": (MODULE_B, ["toy.ratio@1"]),
 }
 SHA = "ab" * 32
-EDGE_ID = 'edge "q" \'s\' é IDTOKEN'
+EDGE_ID = 'edge "q" \'s\' é \U0001F600 IDTOKEN'
 
 
 def tokens(payload):
@@ -120,7 +136,7 @@ def reorder(value):
 
 def outside(text):
     """The script without the lines that carry the SPEC and NUMBERS literals and the header's version line."""
-    keep = [line for line in text.split("\n") if not line.startswith(("SPEC = ", "NUMBERS = ", "# annzarro "))]
+    keep = [line for line in text.split("\n") if not line.startswith(("SPEC = ", "NUMBERS = ", "CLASSES = ", "# annzarro "))]
     return "\n".join(keep)
 
 
@@ -144,7 +160,10 @@ def run(script_text, tmp_path, *args, store=None):
     program = tmp_path / "s" / "export.py"
     program.write_text(script_text, encoding="utf-8")
     numbers = tmp_path / "o" / "numbers.json"
-    argv = [sys.executable, "-I", str(program)] + (["--dataset", str(store)] if store else []) + list(args)
+    blocker = tmp_path / "s" / "block_matplotlib.py"
+    blocker.write_text("import runpy, sys\nsys.modules['matplotlib'] = None\nsys.argv = sys.argv[1:]\n"
+                       "runpy.run_path(sys.argv[0], run_name='__main__')\n", encoding="utf-8")
+    argv = [sys.executable, "-I", str(blocker), str(program)] + (["--dataset", str(store)] if store else []) + list(args)
     if "--numbers" in args:
         argv[argv.index("--numbers") + 1] = str(numbers)
     env = {"MPLBACKEND": "Agg", "MPLCONFIGDIR": str(tmp_path / "mpl"), "HOME": str(tmp_path / "home"),
@@ -155,7 +174,7 @@ def run(script_text, tmp_path, *args, store=None):
 
 def block_value(text, node_id):
     """What the script assigns to out[<node id>]: the right-hand side of the one line that does."""
-    found = [line for line in text.split("\n") if line.startswith("out[" + json.dumps(node_id) + "] = ")]
+    found = [line for line in text.split("\n") if line.startswith("out[" + ascii(node_id) + "] = ")]
     assert len(found) == 1, found
     return found[0].split(" = ", 1)[1]
 
@@ -170,7 +189,7 @@ def test_the_script_compiles_and_has_the_fixed_parts_in_order():
     lines = text.split("\n")
     assert lines[0].startswith("#"), "the script starts with its header comment"
     positions = [text.index(marker) for marker in
-                 ("import json", "import sys", "import argparse", "import numpy", "import anndata", "import matplotlib",
+                 ("import json", "import sys", "import argparse", "import numpy", "import anndata", "def _pyplot(",
                   "def rule(", "DATASET = None", "SPEC = json.loads(", "# TOY-MODULE-A-MARKER", "out = {}",
                   "json.dump(")]
     assert positions == sorted(positions), "the parts come in the order of the design"
@@ -219,14 +238,14 @@ def test_names_of_the_dataset_and_the_document_appear_nowhere_outside_the_spec_l
             assert form not in rest, (key, form)
 
 
-def test_a_node_id_appears_in_code_only_as_its_json_literal():
+def test_a_node_id_appears_in_code_only_as_one_exact_ascii_literal():
     spec, ids, t = make_spec(prefix=EDGE_ID)
     text = export.script(spec, MODULES)
     compile(text, "<export>", "exec")
     rest = outside(text)
     for node_id in ids.values():
-        assert json.dumps(node_id) in rest, "the id is used"
-        rest = rest.replace(json.dumps(node_id), "")
+        assert ascii(node_id) in rest, "the id is used"
+        rest = rest.replace(ascii(node_id), "")
     assert "IDTOKEN" not in rest
     assert "é" not in rest and "edge" not in rest
 
@@ -408,3 +427,236 @@ def test_a_script_over_the_limit_raises_the_named_error_and_one_at_the_limit_doe
     with pytest.raises(export.ExportTooLarge):
         export.script(big, MODULES)
     assert issubclass(export.ExportTooLarge, ValueError)
+
+
+# --- review round 1: own names for each module, the numbers path without matplotlib, the checker --------------
+
+MODULE_C = '''import numpy as np
+from . import rule
+
+METHODS = ("c",)
+
+
+def _shared():
+    return "C"
+
+
+def _encode(value):
+    return "hijacked"
+
+
+@rule("toy.use_c", 1)
+def use_c(value, step, inputs):
+    return [_shared(), METHODS[0], _encode(0)]
+'''
+
+MODULE_D = '''import numpy as np
+from . import rule
+
+METHODS = ("d",)
+out = "not the script's out"
+SPEC = "not the script's SPEC"
+
+
+def _shared():
+    return "D"
+
+
+def _run(node_id):
+    return "hijacked"
+
+
+@rule("toy.use_d", 1)
+def use_d(value, step, inputs):
+    return [_shared(), METHODS[0], out, SPEC]
+'''
+
+MODULE_E = '''import numpy as np
+from . import rule
+
+MARK = """multi line string:
+second line"""
+
+
+@rule("toy.text", 1)
+def text(value, step, inputs):
+    return MARK
+'''
+
+MODULE_SUMMARY = '''import numpy as np
+from . import rule
+
+
+@rule("toy.summary", 1)
+def summary(value, step, inputs):
+    return {"n": 6, "min": 1.0, "max": 3.0}
+'''
+
+
+def tiny_spec(*steps):
+    """One node for each (id, rule) with no source and no input: the functions ignore their value."""
+    nodes = {name: {"panel": "p", "aspect": "x", "status": "ok", "inputs": [], "source": None,
+                    "steps": [{"rule": rule_id}], "look": {}, "not_captured": []} for name, rule_id in steps}
+    return {"spec": "annzarro.plot-spec", "version": "1.0", "annzarro": "0.10.0", "document_sha256": SHA,
+            "dataset": {"name": "d", "n_obs": 1, "n_var": 1}, "view": {}, "nodes": nodes, "graph": [],
+            "order": [name for name, _ in steps], "cycles": [], "rules": {}, "findings": [], "truncated": False}
+
+
+def test_two_modules_with_the_same_top_level_names_keep_their_own(tmp_path):
+    require_anndata()
+    modules = {"use_c": (MODULE_C, ["toy.use_c@1"]), "use_d": (MODULE_D, ["toy.use_d@1"])}
+    spec = tiny_spec(("c", "toy.use_c@1"), ("d", "toy.use_d@1"))
+    text = export.script(spec, modules)
+    done, numbers, _ = run(text, tmp_path, "--numbers", "x")
+    assert done.returncode == 0, done.stderr
+    assert numbers["c"] == ["C", "c", "hijacked"], "its own _shared, METHODS and _encode"
+    assert numbers["d"] == ["D", "d", "not the script's out", "not the script's SPEC"]
+
+
+def test_a_module_that_a_function_body_would_change_or_that_uses_global_is_refused():
+    modules = {"text": (MODULE_E, ["toy.text@1"])}
+    with pytest.raises(ValueError):
+        export.script(tiny_spec(("e", "toy.text@1")), modules)
+    modules = {"f": ("from . import rule\nX = 1\n\n\n@rule('toy.f', 1)\ndef f(value, step, inputs):\n"
+                     "    global X\n    X = 2\n", ["toy.f@1"])}
+    with pytest.raises(ValueError):
+        export.script(tiny_spec(("f", "toy.f@1")), modules)
+
+
+def sibling_source(branch, name):
+    """A reference module of a sibling lane: from the tree if it is merged, else read from the branch."""
+    path = "annzarro/agent/plotspec/reference/%s.py" % name
+    if (REPO / path).exists():
+        return (REPO / path).read_text(encoding="utf-8")
+    for ref in (branch, "origin/" + branch):
+        done = subprocess.run(["git", "show", ref + ":" + path], cwd=REPO, capture_output=True, text=True)
+        if done.returncode == 0:
+            return done.stdout
+    pytest.skip("NOT RUN: reference/%s.py is neither in this tree nor on the branch %s of this clone" % (name, branch))
+
+
+def functions_of(source):
+    """{function name: (source, rule ids)} for the top-level functions marked with @rule(id, version)."""
+    found = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef):
+            ids = ["%s@%s" % (d.args[0].value, d.args[1].value) for d in node.decorator_list
+                   if isinstance(d, ast.Call) and getattr(d.func, "id", None) == "rule"]
+            if ids:
+                found[node.name] = (source, ids)
+    return found
+
+
+def test_the_bins_and_scores_modules_of_the_reference_package_work_in_one_script():
+    require_anndata()
+    bins = functions_of(sibling_source("local/v0100-m3b-ref-bins", "bins"))
+    scores = functions_of(sibling_source("local/v0100-m3b-ref-scores", "scores"))
+    bin_rule, score_rule = bins["bin_edges"][1][0], scores["gene_score"][1][0]
+    spec = tiny_spec(("b", bin_rule), ("s", score_rule))
+    recipe = {"method": "equal_width", "bins": 2}
+
+    def edges(modules):
+        ns = {"__name__": "exported"}
+        exec(compile(export.script(spec, modules).split("\n_parser = ")[0], "<export>", "exec"), ns)
+        return ns["FUNCTIONS"], ns["FUNCTIONS"][bin_rule]([1.0, 2.0, 3.0], recipe)
+
+    functions, together = edges({**bins, **scores})
+    assert score_rule in functions
+    alone = edges(dict(bins))[1]
+    assert repr(together) == repr(alone), "bin_edges gives what it gives from its own module"
+
+
+def test_the_numbers_path_runs_without_matplotlib_and_a_figure_needs_it_only_without_numbers():
+    text = export.script(make_spec()[0], MODULES)
+    top_level = [line for line in text.split("\n") if line.startswith(("import matplotlib", "from matplotlib"))]
+    assert top_level == [], "matplotlib is imported inside the function that draws"
+    assert "def _pyplot(" in text and "if _FIGURES:" in text
+
+
+@needs_run
+def test_a_figure_is_drawn_when_no_numbers_are_asked_for(tmp_path):
+    if importlib.util.find_spec("matplotlib") is None:
+        pytest.skip("NOT RUN: matplotlib is not installed here, so the figure code is untested")
+    spec, ids, t = make_spec()
+    write_store(tmp_path / "store.h5ad", t)
+    (tmp_path / "s").mkdir(exist_ok=True)
+    (tmp_path / "s" / "figure.py").write_text(export.script(spec, MODULES), encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", str(tmp_path / "s" / "figure.py"), "--dataset",
+                           str(tmp_path / "store.h5ad")], cwd=tmp_path, capture_output=True, text=True, timeout=120,
+                          env={"MPLBACKEND": "Agg", "MPLCONFIGDIR": str(tmp_path / "mpl"), "PATH": "/usr/bin:/bin"})
+    assert done.returncode == 0, done.stderr
+
+
+@needs_run
+def test_check_fails_when_it_compared_nothing(tmp_path):
+    spec = tiny_spec(("n", "toy.unknown@1"))
+    done = run(export.script(spec, {}, numbers={"n": [123.0]}), tmp_path, "--check")[0]
+    assert done.returncode == 3, (done.returncode, done.stderr)
+    assert "compared 0" in done.stderr
+    empty = run(export.script(spec, {}, numbers={}), tmp_path, "--check")[0]
+    assert empty.returncode == 3
+
+
+@needs_run
+def test_check_compares_a_float_by_its_class(tmp_path):
+    spec, ids, t = make_spec()
+    write_store(tmp_path / "store.h5ad", t)
+    store = tmp_path / "store.h5ad"
+    _, numbers, _ = run(export.script(spec, MODULES), tmp_path, "--numbers", "x", store=store)
+    x = ids["x"]
+
+    def exit_code(change, kind):
+        moved = copy.deepcopy(numbers)
+        moved[x][2] = moved[x][2] * (1 + change)
+        classes = {} if kind is None else {x: kind}
+        return run(export.script(spec, MODULES, numbers=moved, classes=classes), tmp_path, "--check",
+                   store=store)[0].returncode
+
+    assert exit_code(1e-8, None) == 1, "the default class is 1e-9 relative"
+    assert exit_code(1e-8, "float32") == 0, "rounded to float32 they are one number"
+    assert exit_code(1e-8, "exact") == 1
+    assert exit_code(1e-8, "tolerance") == 0
+    assert exit_code(1e-3, "tolerance") == 1
+    assert exit_code(1e-3, "float32") == 1
+    with pytest.raises(ValueError):
+        export.script(spec, MODULES, numbers=numbers, classes={x: "loose"})
+
+
+@needs_run
+def test_a_tolerance_summary_of_a_per_cell_array_compares_min_and_max_loosely_and_n_exactly(tmp_path):
+    modules = {"summary": (MODULE_SUMMARY, ["toy.summary@1"])}
+    spec = tiny_spec(("s", "toy.summary@1"))
+
+    def exit_code(value, kind):
+        text = export.script(spec, modules, numbers={"s": value}, classes={"s": kind})
+        return run(text, tmp_path, "--check")[0].returncode
+
+    assert exit_code({"n": 6, "min": 1.0 + 1e-8, "max": 3.0}, "tolerance") == 0
+    assert exit_code({"n": 6, "min": 1.0 + 1e-8, "max": 3.0}, "float") == 1
+    assert exit_code({"n": 7, "min": 1.0, "max": 3.0}, "tolerance") == 1
+    assert exit_code({"n": 6, "min": 1.0, "max": 3.0}, "tolerance") == 0
+
+
+def test_a_rule_id_that_is_not_shaped_like_one_never_reaches_a_comment():
+    spec, ids, t = make_spec()
+    spec["nodes"][ids["dens"]]["steps"] = [{"rule": "RULETOKEN\nimport os"}, {"rule": "toy.density@1"}]
+    text = export.script(spec, MODULES)
+    compile(text, "<export>", "exec")
+    assert "RULETOKEN" not in outside(text)
+    assert "# unknown rule" in text.split("\n") and "# toy.density@1: d = smooth(grid)" in text.split("\n")
+
+
+def test_a_node_id_that_is_not_a_string_is_refused():
+    spec, ids, t = make_spec()
+    spec["order"].append(5)
+    with pytest.raises(ValueError):
+        export.script(spec, MODULES)
+
+
+@needs_run
+def test_a_node_id_outside_the_basic_plane_is_the_key_the_script_uses(tmp_path):
+    spec, ids, t = make_spec(prefix=EDGE_ID)
+    write_store(tmp_path / "store.h5ad", t)
+    done, numbers, _ = run(export.script(spec, MODULES), tmp_path, "--numbers", "x", store=tmp_path / "store.h5ad")
+    assert done.returncode == 0, done.stderr
+    assert set(numbers) == set(ids.values())
