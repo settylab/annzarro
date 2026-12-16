@@ -44,6 +44,7 @@ from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Se
 
 from annzarro.agent import describe, filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
+from annzarro.core.store_details import NUMERIC_KINDS
 from annzarro.core.user_error import UserFacingError
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ __all__ = ["CheckResult", "DatasetFacts", "check_document", "check_panel_set", "
 EXIT_OK, EXIT_ERRORS, EXIT_INPUT = 0, 1, 2
 
 LEVELS = ("error", "warning", "note")
-MAX_CHARS = 100                 # a document or dataset string in a finding (as read_info cuts labels)
+MAX_CHARS = describe.LABEL_CHARS   # a document or dataset string in a finding: the cut of every label (one constant, in describe)
 MAX_ALLOWED = 60                # entries of an `allowed` list
 MAX_FINDINGS_PER_CODE = 25      # a set of 300 panels with the same slip says it 25 times, then once more with the count
 NAMES_CAP = 3_000_000           # names read to look a focused cell or gene up; a larger axis is not read
@@ -99,7 +100,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
     Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
     Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
         "a panel reference points at nothing, at the wrong type, or in a circle", "fix the id"),
-    Row(("reference_closed",), ("warning",), "the panel it points at is not open", "open that panel (give it a tile)"),
+    Row(("reference_closed",), ("warning",), "a table it points at is not open: the page builds a closed table in the background when the set opens, and asks first "
+        "or refuses when it is large (a closed grouping or signature is read as it was, and says nothing)", "open the table (give it a tile)"),
     Row(("asks_first", "large_plot_mode"), ("warning",), "more cells would open than the \"Load all?\" line allows (the user is asked first), or than "
         "the large-plot line allows (Cell Plots then take no table filter and no extra hover columns)", "choose a smaller subset (`value` is the number of cells)"),
     Row(("subset_not_in_dataset",), ("warning",), "a condition or the `balance` of the set's `subset` names a column this dataset lacks. Opened as a "
@@ -156,6 +158,23 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
     "findings_truncated": ("note", "more findings with one code were left out; `value` names the code"),
+}
+
+
+#: Codes that are also raised as a ``warning``, for a key that ``check`` began to read from the schema in 0.10.0 (Q44: a derived check
+#: that is stricter than the one before is a warning first, unless the page itself refuses the value). The table's level is the level
+#: the code had before; a test reads the raise sites against both. The set shrinks to nothing when these become the table's level.
+NEWLY_READ: Dict[str, str] = {
+    "wrong_type": "null for a key that is not nullable; the `pad` of a margin; a data reference's own `logFloor`, `layer`, `stat`, `label`; a factor's `locked`",
+    "out_of_range": "a data reference's `logFloor` below 0; the `bins` of a Cell Count input above the grouping's bound (the page allows more)",
+    "value_not_allowed": "a key of a data reference or a factor that is read for the first time and holds an enumeration",
+    "not_integer": "a key of a data reference or a factor that is read for the first time and holds a whole number",
+    "key_required": "a key of a data reference or a factor that is read for the first time and needs another key",
+    "bad_format": "a key of a data reference or a factor that is read for the first time and holds text in a format",
+    "field_missing": "the `layer` named by the `height` of a Cell-Gene Plot, a key whose spec says `names: layer` (Color and Size were looked up before)",
+    "name_missing": "a key whose spec says `names: var` or `names: obs`, other than the sections of a Cell-Gene Plot",
+    "reference_missing": "a data reference of type `table-stat` or `group-stat` that names a panel the set does not hold",
+    "reference_wrong_type": "a data reference of type `table-stat` or `group-stat` that names a panel of the wrong type",
 }
 
 
@@ -261,8 +280,28 @@ class CheckResult:
 
 # ------------------------------------------------------------------------------------------------ the document
 
-PANEL_ID_MAX = 128       # an id names a file of the drawing store (3h item 5)
-_PANEL_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,%d}$" % PANEL_ID_MAX)
+PANES_TOLERANCE = 0.5    # chosen: panes within half a percentage point of the schema's `sumsTo` are not said to be off (the page rescales anyway)
+_NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four"}
+_DIRECTION_GLOSS = {"horizontal": " (side by side)", "vertical": " (stacked)"}
+
+
+def _layout_nodes(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """The keys of a layout node (``view.layout.hierarchy`` items) in the schema: what tier 0 reads its rules from."""
+    return schema["document"]["view"]["keys"]["layout"]["keys"]["hierarchy"]["items"]["keys"]
+
+
+def panel_id_rule(schema: Optional[Dict[str, Any]] = None) -> Tuple["re.Pattern[str]", int]:
+    """The rule for a tile id, from the schema's ``id`` key of a layout node: ``(compiled pattern, greatest length)``."""
+    spec = _layout_nodes(schema if schema is not None else panel_schema())["id"]
+    return re.compile(spec["pattern"]), int(spec["maxLength"])
+
+
+def _words(n: int) -> str:
+    return _NUMBER_WORDS.get(n, str(n))
+
+
+def _num(n: Any) -> str:
+    return f"{n:g}" if isinstance(n, (int, float)) and not isinstance(n, bool) else str(n)
 _POSITION = re.compile(r"[0-9]+")        # ASCII digits only, as the page's /^\d+$/ (str.isdigit also takes superscripts and other scripts)
 
 
@@ -291,8 +330,11 @@ def _depth(value: Any, limit: int = 100) -> int:
 
 
 def _tiles(hierarchy: Any, base: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None], found: List[Tuple[str, str]],
-           top: bool = True) -> None:
-    """Tiles of a hierarchy as ``(id, pointer)``; findings about the nodes themselves."""
+           top: bool = True, nodes: Optional[Dict[str, Any]] = None) -> None:
+    """Tiles of a hierarchy as ``(id, pointer)``; findings about the nodes themselves. ``nodes`` is the schema's keys of a layout node."""
+    if nodes is None:
+        nodes = _layout_nodes(panel_schema())
+    kinds = nodes["type"]["values"]
     if not isinstance(hierarchy, list):
         add(finding("error", "hierarchy_not_a_list", "The layout hierarchy must be a list of nodes.", path=pointer(*base)))
         return
@@ -307,42 +349,59 @@ def _tiles(hierarchy: Any, base: Tuple[Any, ...], add: Callable[[Dict[str, Any]]
                 add(finding("error", "tile_without_id", "A tile needs the id of its panel.", path=pointer(*here)))
             else:
                 found.append((node["id"], pointer(*here, "id")))
-            if "height" in node and not top:
+            if "height" in node and not top and nodes["height"].get("topLevelOnly"):
                 add(finding("note", "height_not_on_row", "`height` is read on top-level nodes only.", path=pointer(*here, "height")))
-        elif kind == "selector":
-            continue
         elif kind == "split":
-            _split(node, here, add, found)
+            _split(node, here, add, found, nodes)
+        elif kind in kinds:
+            continue                 # a node kind the schema names and tier 0 has no rule for (a selector holds no tile)
         else:
-            add(finding("error", "unknown_node_type", "A layout node is a tile, a split or a selector.", path=pointer(*here, "type"),
-                        allowed=["tile", "split", "selector"], value=kind, has_value=True))
+            add(finding("error", "unknown_node_type", "A layout node is " + _either([f"a {k}" for k in kinds]) + ".", path=pointer(*here, "type"),
+                        allowed=list(kinds), value=kind, has_value=True))
 
 
-def _split(node: Dict[str, Any], here: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None], found: List[Tuple[str, str]]) -> None:
-    if node.get("direction") not in ("horizontal", "vertical"):
-        add(finding("error", "bad_direction", "A split is horizontal (side by side) or vertical (stacked).",
-                    path=pointer(*here, "direction"), allowed=["horizontal", "vertical"], value=node.get("direction"), has_value=True))
+def _either(words: Sequence[str]) -> str:
+    """``a, b or c`` (``a`` alone, ``a or b``)."""
+    words = list(words)
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
+def _split(node: Dict[str, Any], here: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None], found: List[Tuple[str, str]],
+           nodes: Dict[str, Any]) -> None:
+    directions = nodes["direction"]["values"]
+    if node.get("direction") not in directions:
+        add(finding("error", "bad_direction", "A split is " + _either([d + _DIRECTION_GLOSS.get(d, "") for d in directions]) + ".",
+                    path=pointer(*here, "direction"), allowed=list(directions), value=node.get("direction"), has_value=True))
     children = node.get("children")
-    if not isinstance(children, list) or len(children) < 2:
-        add(finding("warning", "split_too_small", "A split holds two or more children; one child is the child itself.",
+    least = nodes["children"]["minItems"]
+    if not isinstance(children, list) or len(children) < least:
+        add(finding("warning", "split_too_small", f"A split holds {_words(least)} or more children; one child is the child itself.",
                     path=pointer(*here, "children")))
+    panes_spec = nodes["panes"]
+    share_spec = panes_spec["items"]["keys"]["percentage"]
     panes = node.get("panes")
-    count = len(children) if isinstance(children, list) else 0
-    if not isinstance(panes, list) or len(panes) != count:
+    same = node.get(panes_spec["sameLengthAs"]) if "sameLengthAs" in panes_spec else None
+    count = len(same) if isinstance(same, list) else 0
+    if not isinstance(panes, list) or ("sameLengthAs" in panes_spec and len(panes) != count):
         add(finding("warning", "panes_mismatch", "A split needs one `panes` entry for each child.", path=pointer(*here, "panes")))
     else:
+        least_share = share_spec["min"]
         shares = []
         for j, pane in enumerate(panes):
             share = pane.get("percentage") if isinstance(pane, dict) else None
-            if not isinstance(share, (int, float)) or isinstance(share, bool) or share <= 0:
-                add(finding("error", "bad_pane_share", "A pane's `percentage` is a number above 0.", path=pointer(*here, "panes", j, "percentage")))
+            too_small = share is not None and not isinstance(share, bool) and isinstance(share, (int, float)) and \
+                (share <= least_share if share_spec.get("exclusiveMin") else share < least_share)
+            if not isinstance(share, (int, float)) or isinstance(share, bool) or too_small:
+                add(finding("error", "bad_pane_share", f"A pane's `percentage` is a number above {_num(least_share)}.",
+                            path=pointer(*here, "panes", j, "percentage")))
             else:
                 shares.append(float(share))
-        if len(shares) == len(panes) and abs(sum(shares) - 100.0) > 0.5:
-            add(finding("warning", "panes_sum", "The `percentage` of a split's panes sums to 100; the page rescales them.",
+        total = float(panes_spec["sumsTo"])
+        if len(shares) == len(panes) and abs(sum(shares) - total) > PANES_TOLERANCE:
+            add(finding("warning", "panes_sum", f"The `percentage` of a split's panes sums to {_num(panes_spec['sumsTo'])}; the page rescales them.",
                         path=pointer(*here, "panes"), value=round(sum(shares), 3)))
     if isinstance(children, list):
-        _tiles(children, here + ("children",), add, found, top=False)
+        _tiles(children, here + ("children",), add, found, top=False, nodes=nodes)
 
 
 # ------------------------------------------------------------------------------------------------ the schema walker (tier 1)
@@ -359,8 +418,29 @@ def _is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+#: What ``check`` read of the schema before 0.10.0, as names. A transitional table: a finding about anything NOT named here is new, so it is
+#: raised as a warning (Q44) and its code is in ``NEWLY_READ``; the table goes with ``NEWLY_READ`` when those findings become the table's level.
+_READ_BEFORE = {
+    "ref_keys": ("locked", "log"),          # the keys of a data reference the walker checked
+    "margin_sides": ("t", "r", "b", "l"),   # the sides of a margin it checked
+    "named": (("cell-gene", "color"), ("cell-gene", "size"), ("cell-gene", "sections")),    # (panel type, key) whose `names` it looked up
+    "sources": ("cell-group", "table", "gene-score"),     # the provider sources whose panel it looked for
+}
+#: The keys of a factor the page's normaliser keeps as they are and never refuses (a finding about one is a warning, Q44).
+_PAGE_KEEPS = ("locked",)
+#: The keys of a data reference's own whose wrong type the page's normaliser refuses, in a factor's source (``normalizeSource``).
+_PAGE_REFUSES_IN_FACTOR = ("column", "layer")
+#: A number the page limits by a site setting that is larger than the schema's bound (the bins of a Cell Count input: ``limits.grid_1d_bins``).
+_SITE_LIMITED = ("bins",)
+#: The slot of the data reference to the entries the dataset's structure lists them under, where the names differ.
+_STRUCTURE_KEY = {"layer": "layers"}
+
+
 class _Walker:
     """One panel's configuration against its schema entry: tier 1, and the data references tier 2 reads."""
+
+    #: The kinds of a spec, one reader each (``_kind_<kind>``). A schema with a kind that is not here is refused when a panel is read.
+    KINDS = ("string", "number", "boolean", "enum", "list", "object", "dataRef", "panelRef", "factor")
 
     def __init__(self, schema: Dict[str, Any], ptype: str, panel_id: str, base: Tuple[Any, ...], add: Callable[[Dict[str, Any]], None]):
         self.schema, self.ptype, self.panel_id, self.base, self.add = schema, ptype, panel_id, base, add
@@ -378,6 +458,32 @@ class _Walker:
                 self.look_tops.add(opt["unlinkedKey"].split(".")[0])
         self.refs: List[Dict[str, Any]] = []       # data references seen: {path, ref, role, factor, parent}
         self.panel_refs: List[Dict[str, Any]] = []  # references to other panels: {path, target, allowed}
+        self.named: List[Dict[str, Any]] = []      # strings that name something in the dataset (the `names` of their spec): {parts, kind, value, owner}
+        self.name_kinds: Set[str] = set()          # the `names` the type's keys declare
+        self._soft: Optional[Callable[..., bool]] = None     # while set, says of a finding that it is a warning here (Q44)
+        self._read_kinds()
+
+    def _read_kinds(self) -> None:
+        """Refuse a schema with a kind this walker has no reader for (a spec of it would pass unread), and note which `names` the keys declare."""
+        kinds: Set[Any] = set(self.schema.get("vocabulary") or ())
+        kinds |= {opt.get("kind") for opt in self.look.values()}
+
+        def walk(spec: Any) -> None:
+            if not isinstance(spec, dict):
+                return
+            kinds.add(spec.get("kind"))
+            if spec.get("names"):
+                self.name_kinds.add(spec["names"])
+            for inner in (spec.get("keys") or {}).values():
+                walk(inner)
+            walk(spec.get("items"))
+        for group in (self.entry["keys"], self.schema["commonKeys"], self.schema["dataRef"]["keys"]):
+            for spec in group.values():
+                walk(spec)
+        unknown = sorted(str(k) for k in kinds - set(self.KINDS))
+        if unknown:
+            raise SchemaError(f"The panel schema has a kind of value this check does not read: {', '.join(unknown)}. "
+                              f"Add a reader `_kind_<kind>` to _Walker (annzarro/agent/check.py) and the kind to _Walker.KINDS.")
 
     # -- reporting
     def at(self, *parts: Any) -> str:
@@ -385,8 +491,20 @@ class _Walker:
 
     def say(self, level: str, code: str, message: str, *parts: Any, hint: str = "", allowed: Optional[Sequence[Any]] = None,
             value: Any = None, has_value: bool = False) -> None:
+        if level == "error" and code in NEWLY_READ and self.soft(code, parts, value, allowed):       # a key read for the first time that the page does not refuse (Q44)
+            level = "warning"
         self.add(finding(level, code, message, panel=self.panel_id, path=self.at(*parts), hint=hint, allowed=allowed, value=value,
                          has_value=has_value))
+
+    def soft(self, code: str, parts: Tuple[Any, ...], value: Any = None, allowed: Optional[Sequence[Any]] = None) -> bool:
+        """Whether a finding of ``code`` at ``parts`` is a warning here (a key read for the first time that the page does not refuse)."""
+        return self._soft is not None and bool(self._soft(code, parts, value, allowed))
+
+    def wrong_type(self, message: str, *parts: Any, hint: str = "", value: Any = None, has_value: bool = False) -> None:
+        self.say("error", "wrong_type", message, *parts, hint=hint, value=value, has_value=has_value)
+
+    def out_of_range(self, message: str, *parts: Any, hint: str, allowed: Sequence[Any], value: Any) -> None:
+        self.say("error", "out_of_range", message, *parts, hint=hint, allowed=allowed, value=value)
 
     # -- the configuration
     def config(self, cfg: Dict[str, Any]) -> None:
@@ -395,12 +513,12 @@ class _Walker:
         for key, value in cfg.items():
             if key in keys and key in self.look_tops and isinstance(value, dict):       # `rings`: the panel's keys and Plot Options
                 own = keys[key].get("keys") or {}
-                self.value(keys[key], {k: v for k, v in value.items() if k in own}, (key,))
+                self.value(keys[key], {k: v for k, v in value.items() if k in own}, (key,), cfg)
                 self.look_value(key, {k: v for k, v in value.items() if k not in own}, (key,))
             elif key in keys:
-                self.value(keys[key], value, (key,))
+                self.value(keys[key], value, (key,), cfg)
             elif key in common:
-                self.value({**common[key], "doc": ""}, value, (key,))
+                self.value({**common[key], "doc": ""}, value, (key,), cfg)
             elif key in self.look_tops:
                 self.look_value(key, value, (key,))
             else:
@@ -439,6 +557,8 @@ class _Walker:
         for k in ("min", "max", "values", "nullable", "maxLength"):
             if k in opt:
                 spec[k] = opt[k]
+        if opt.get("default") is None:
+            spec["nullable"] = True                           # an option whose default is null is "not set" when null
         if opt["kind"] == "string":
             spec["nullable"] = True
             if value is not None and isinstance(value, str) and opt.get("format") == "color" and not _COLOR.match(value):
@@ -450,93 +570,137 @@ class _Walker:
             if not isinstance(value, dict):
                 self.say("error", "wrong_type", "This option holds an object.", *parts, value=value)
                 return
-            for side in ("t", "r", "b", "l"):
+            for side in opt.get("keys") or ():                # the sides of a margin, and its padding
                 if side in value and not _is_number(value[side]):
-                    self.say("error", "wrong_type", "A margin is a number of pixels.", *parts, side, value=value[side])
+                    if side in _READ_BEFORE["margin_sides"]:
+                        self.say("error", "wrong_type", "A margin is a number of pixels.", *parts, side, value=value[side])
+                    else:
+                        self.say("warning", "wrong_type", "A margin is a number of pixels.", *parts, side, value=value[side])
             return
         self.value(spec, value, parts)
 
     # -- one value against one spec
-    def value(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...]) -> None:
-        kind = spec.get("kind")
+    def value(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]] = None) -> None:
+        """``owner`` is the object the value is a key of, when it is one (a name that is a layer is read beside its statistic)."""
         if value is None:
-            return                                           # null is "not set" in every panel
+            if not (spec.get("nullable") or ("default" in spec and spec["default"] is None) or spec.get("transient")):
+                self.say("warning", "wrong_type", "This key does not take null; leave it out to have its default.", *parts, hint="The schema does not list it as nullable.")
+            return
+        reader = getattr(self, "_kind_" + str(spec.get("kind")), None)
+        if reader is None:
+            raise SchemaError(f"The panel schema has a kind of value this check does not read: {spec.get('kind')}.")
+        reader(spec, value, parts, owner)
+
+    def _kind_string(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
         accepts = spec.get("accepts") or []
-        if kind == "string":
-            if isinstance(value, str):
-                if spec.get("maxLength") and len(value) > spec["maxLength"]:
-                    self.say("warning", "too_long", f"Longer than {spec['maxLength']} characters.", *parts)
-                if spec.get("pattern") and not re.fullmatch(spec["pattern"], value):
-                    self.say("error", "bad_format", "The text is not in the format this key reads (see the key's description in the schema).", *parts,
-                             value=value, hint=f"The format is the expression {spec['pattern']}")
-            elif not (("number" in accepts and _is_number(value)) or ("list" in accepts and isinstance(value, list))):
-                self.wrong(spec, value, parts, "text")
-        elif kind == "number":
-            if not _is_number(value) and not (("string" in accepts) and isinstance(value, str)):
-                self.wrong(spec, value, parts, "number")
-            elif _is_number(value):
-                if value != value or value in (float("inf"), float("-inf")):
-                    self.say("error", "wrong_type", "A number must be finite.", *parts)
-                elif spec.get("integer") and value != int(value):
-                    self.say("error", "not_integer", "A whole number is needed.", *parts, value=value)
-                elif ("min" in spec and value < spec["min"]) or ("max" in spec and value > spec["max"]):
-                    self.say("error", "out_of_range", "The number is outside the allowed range.", *parts,
-                             allowed=[spec.get("min"), spec.get("max")], value=value, hint="`allowed` is [least, greatest]; null is no bound.")
-        elif kind == "boolean":
-            if not isinstance(value, bool):
-                self.wrong(spec, value, parts, "true or false")
-        elif kind == "enum":
-            values = spec.get("values", [])
-            if not any(type(v) is type(value) and v == value for v in values):
-                self.say("error", "value_not_allowed", "The value is not one of the allowed ones.", *parts, allowed=values, value=value)
-        elif kind == "list":
-            if not isinstance(value, list):
-                self.wrong(spec, value, parts, "a list")
-                return
-            if spec.get("maxItems") and len(value) > spec["maxItems"]:
-                self.say("warning", "too_many_items", f"At most {spec['maxItems']} entries are read.", *parts)
-            for i, item in enumerate(value):
-                self.value(spec["items"], item, parts + (i,))
-        elif kind == "object":
-            if not isinstance(value, dict):
-                self.wrong(spec, value, parts, "an object")
-                return
-            keys = spec.get("keys") or {}
-            for rule in spec.get("requires") or []:
-                if all(value.get(k) == v for k, v in rule["when"].items()) and value.get(rule["key"]) is None:
-                    when = ", ".join(f"{k} is {json.dumps(v)}" for k, v in rule["when"].items())
-                    self.say("error", "key_required", f"When {when}, the key `{rule['key']}` is needed.", *parts, rule["key"])
-            if spec.get("open") or not keys:
-                for k, inner in value.items():
-                    if k in keys:
-                        self.value(keys[k], inner, parts + (k,))
-                return
+        if isinstance(value, str):
+            if spec.get("maxLength") and len(value) > spec["maxLength"]:
+                self.say("warning", "too_long", f"Longer than {spec['maxLength']} characters.", *parts)
+            if spec.get("pattern") and not re.fullmatch(spec["pattern"], value):
+                self.say("error", "bad_format", "The text is not in the format this key reads (see the key's description in the schema).", *parts,
+                         value=value, hint=f"The format is the expression {spec['pattern']}")
+            if spec.get("names"):
+                self.named.append({"parts": parts, "kind": spec["names"], "value": value, "owner": owner or {}})
+        elif not (("number" in accepts and _is_number(value)) or ("list" in accepts and isinstance(value, list))):
+            self.wrong(spec, value, parts, "text")
+
+    def _kind_number(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        accepts = spec.get("accepts") or []
+        if not _is_number(value) and not (("string" in accepts) and isinstance(value, str)):
+            self.wrong(spec, value, parts, "number")
+        elif _is_number(value):
+            if value != value or value in (float("inf"), float("-inf")):
+                self.wrong_type("A number must be finite.", *parts)
+            elif spec.get("integer") and value != int(value):
+                self.say("error", "not_integer", "A whole number is needed.", *parts, value=value)
+            elif ("min" in spec and value < spec["min"]) or ("max" in spec and value > spec["max"]):
+                self.out_of_range("The number is outside the allowed range.", *parts, allowed=[spec.get("min"), spec.get("max")], value=value,
+                                  hint="`allowed` is [least, greatest]; null is no bound.")
+
+    def _kind_boolean(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        if not isinstance(value, bool):
+            self.wrong(spec, value, parts, "true or false")
+
+    def _kind_enum(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        values = spec.get("values", [])
+        if not any(type(v) is type(value) and v == value for v in values):
+            self.say("error", "value_not_allowed", "The value is not one of the allowed ones.", *parts, allowed=values, value=value)
+
+    def _kind_list(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        if not isinstance(value, list):
+            self.wrong(spec, value, parts, "a list")
+            return
+        if spec.get("maxItems") and len(value) > spec["maxItems"]:
+            self.say("warning", "too_many_items", f"At most {spec['maxItems']} entries are read.", *parts)
+        for i, item in enumerate(value):
+            self.value(spec["items"], item, parts + (i,))
+
+    def _kind_object(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        if not isinstance(value, dict):
+            self.wrong(spec, value, parts, "an object")
+            return
+        keys = spec.get("keys") or {}
+        for rule in spec.get("requires") or []:
+            if all(value.get(k) == v for k, v in rule["when"].items()) and value.get(rule["key"]) is None:
+                when = ", ".join(f"{k} is {json.dumps(v)}" for k, v in rule["when"].items())
+                self.say("error", "key_required", f"When {when}, the key `{rule['key']}` is needed.", *parts, rule["key"])
+        if spec.get("open") or not keys:
             for k, inner in value.items():
                 if k in keys:
-                    self.value(keys[k], inner, parts + (k,))
-                else:
+                    self.value(keys[k], inner, parts + (k,), value)
+            return
+        for k, inner in value.items():
+            if k in keys:
+                self.value(keys[k], inner, parts + (k,), value)
+            else:
+                near = _nearest(k, keys)
+                self.say("warning", "unknown_key", f"{self.label} has no such key here; the panel ignores it.", *(parts + (k,)),
+                         hint=(f'Did you mean "{near}"?' if near else f"Run `annzarro panel-sets schema {self.ptype}` for the keys."),
+                         value=k, has_value=True)
+
+    def _kind_dataRef(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        self.data_ref(spec, value, parts, factor=False)
+
+    def _kind_factor(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        if not isinstance(value, dict):
+            self.wrong(spec, value, parts, "an object")
+            return
+        keys = spec.get("keys") or {}
+        if isinstance(value.get("source"), dict):                  # a Cell Count input: {source: {type, key}, ...}, then the keys of a factor
+            for k, inner in value.items():
+                if k == "source":
+                    self.data_ref(spec, inner, parts + ("source",), factor=True)
+                elif k in keys:
+                    outer, self._soft = self._soft, self._factor_soft
+                    try:
+                        self.value(keys[k], inner, parts + (k,), value)
+                    finally:
+                        self._soft = outer
+                elif keys:
                     near = _nearest(k, keys)
                     self.say("warning", "unknown_key", f"{self.label} has no such key here; the panel ignores it.", *(parts + (k,)),
                              hint=(f'Did you mean "{near}"?' if near else f"Run `annzarro panel-sets schema {self.ptype}` for the keys."),
                              value=k, has_value=True)
-        elif kind == "dataRef":
-            self.data_ref(spec, value, parts, factor=False)
-        elif kind == "factor":
-            if not isinstance(value, dict):
-                self.wrong(spec, value, parts, "an object")
-                return
-            if isinstance(value.get("source"), dict):                  # a Cell Count input: {source: {type, key}, ...}
-                self.data_ref(spec, value["source"], parts + ("source",), factor=True)
-            elif "type" in value:                                       # a Cell Grouping's `source` is the reference itself
-                self.data_ref(spec, value, parts, factor=True)
-        elif kind == "panelRef":
-            if not isinstance(value, str):
-                self.wrong(spec, value, parts, "a panel id")
-            elif value not in ("", "none"):
-                self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or [])})
+        elif "type" in value:                                       # a Cell Grouping's `source` is the reference itself
+            self.data_ref(spec, value, parts, factor=True)
+
+    @staticmethod
+    def _factor_soft(code: str, parts: Tuple[Any, ...], value: Any, allowed: Optional[Sequence[Any]]) -> bool:
+        """A finding inside a factor that is a warning: a key the page keeps as it is, and a number above the schema's bound that the page
+        limits by a site setting; the rest the page's normaliser refuses (``normalizePartitioning``), so it stays an error."""
+        if parts and parts[-1] in _PAGE_KEEPS:
+            return True
+        return bool(code == "out_of_range" and parts and parts[-1] in _SITE_LIMITED and _is_number(value) and allowed and allowed[1] is not None
+                    and value > allowed[1])
+
+    def _kind_panelRef(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
+        if not isinstance(value, str):
+            self.wrong(spec, value, parts, "a panel id")
+        elif value not in ("", spec.get("noneValue", "none")):       # the empty text, and the value the spec writes for "no panel", mean none
+            self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or []), "new": False, "reads_closed": True})
 
     def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
-        self.say("error", "wrong_type", f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
+        self.wrong_type(f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
 
     def data_ref(self, spec: Dict[str, Any], ref: Any, parts: Tuple[Any, ...], factor: bool) -> None:
         if not isinstance(ref, dict):
@@ -557,13 +721,21 @@ class _Walker:
         column = ref.get("column")
         if _is_number(column) and (column != column or column in (float("inf"), float("-inf"))):
             self.say("error", "wrong_type", "A number must be finite.", *parts, "column")
-        for sub, inner in ref.items():
+        for sub, inner in ref.items():                             # every key of a data reference the schema describes
             ds = self.schema["dataRef"]["keys"].get(sub)
-            if ds is not None and sub in ("locked", "log"):
-                self.value(ds, inner, parts + (sub,))
+            if ds is None or sub in ("type", "key") or ds.get("transient"):
+                continue
+            first_time = sub not in _READ_BEFORE["ref_keys"] and not (factor and sub in _PAGE_REFUSES_IN_FACTOR)
+            outer, self._soft = self._soft, ((lambda code, p, v, a: True) if first_time else None)
+            try:
+                self.value(ds, inner, parts + (sub,), ref)
+            finally:
+                self._soft = outer
         self.refs.append({"parts": parts, "ref": ref, "factor": factor, "role": spec.get("role"), "spec": spec})
-        if kind in _PANEL_SOURCES and isinstance(ref.get("key"), str) and ref["key"]:
-            self.panel_refs.append({"parts": parts + ("key",), "target": ref["key"], "types": list(_PANEL_SOURCES[kind])})
+        source = self.schema["sources"].get(kind)
+        if source is not None and isinstance(ref.get("key"), str) and ref["key"]:
+            self.panel_refs.append({"parts": parts + ("key",), "target": ref["key"], "types": list(source["panelTypes"]),
+                                    "new": kind not in _READ_BEFORE["sources"], "reads_closed": bool(source.get("readsClosed"))})
 
 
 def _json_type(value: Any) -> str:
@@ -572,10 +744,6 @@ def _json_type(value: Any) -> str:
     if isinstance(value, (int, float)):
         return "number"
     return {"str": "string", "list": "list", "dict": "object", "NoneType": "null"}.get(type(value).__name__, type(value).__name__)
-
-
-#: A provider source names a panel in its `key`: which panel types it may name.
-_PANEL_SOURCES = {"cell-group": ("cell-grouping",), "table": ("cell-table",), "gene-score": ("gene-signature", "gene-table")}
 
 
 # ------------------------------------------------------------------------------------------------ the dataset (tier 2)
@@ -635,55 +803,57 @@ class DatasetFacts:
         return result
 
 
-def _config_ref_entity(ptype: str, slot: str) -> Optional[str]:
-    """What the ``column`` of a matrix-like reference names: a gene for a layer read by cells, a cell for one read by genes."""
-    if slot in ("obsp",):
-        return "cells"
-    if slot in ("varp",):
-        return "genes"
-    if slot == "layer":
-        return "genes" if ptype in ("cell-plot", "cell-table", "cell-count", "cell-gene", "cell-grouping", "gene-signature") else "cells"
-    return None
+def _config_ref_entity(walker: _Walker, slot: str) -> Optional[str]:
+    """What the ``column`` of a reference that names a cell or a gene names: for a slot whose ``column`` is a name, the axis the slot is
+    indexed by (a cell for ``obsp``, a gene for ``varp``); for one that is both (a layer), a gene when the panel works along cells, else a cell."""
+    spec = walker.schema["slots"].get(slot)
+    if not spec or spec["column"] != "name":
+        return None
+    if spec["axis"] in ("cells", "genes"):
+        return spec["axis"]
+    return "genes" if walker.entry.get("entity") == "cells" else "cells"
 
 
 def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cfg: Dict[str, Any], add: Callable[[Dict[str, Any]], None],
                 values: bool = True) -> None:
-    obs_cols, var_cols = facts.columns("obs"), facts.columns("var")
-    obs_full, var_full = facts.columns_complete("obs"), facts.columns_complete("var")
+    slots = walker.schema["slots"]
+    tables = {name: (facts.columns(name), facts.columns_complete(name)) for name, s in slots.items() if _is_table_slot(s)}
     levels_max = limits.get("limits.grid_categorical_levels", 200)
     mode = cfg.get("mode") if isinstance(cfg.get("mode"), str) else None
     for item in walker.refs:
         ref, parts = item["ref"], item["parts"]
         slot, key = ref.get("type"), ref.get("key")
-        if slot in (None, "none") or not isinstance(key, str):
+        entry = slots.get(slot) if isinstance(slot, str) else None
+        if slot in (None, "none") or not isinstance(key, str) or entry is None:
             continue
         say = lambda level, code, message, *extra, **kw: walker.say(level, code, message, *(parts + extra), **kw)    # noqa: E731
-        if slot in ("obs", "var"):
-            cols, full = (obs_cols, obs_full) if slot == "obs" else (var_cols, var_full)
-            if key == "_index" or key in cols:
+        if _is_table_slot(entry):
+            cols, full = tables[slot]
+            if (entry["indexKey"] and key == "_index") or key in cols:
                 col = cols.get(key)
                 if col and item["factor"] and col.get("kind") == "categorical":
                     n = col.get("categories")
-                    if isinstance(n, int) and n > levels_max and walker.ptype in ("cell-count", "cell-gene"):
+                    if isinstance(n, int) and n > levels_max and walker.entry.get("plot"):
                         say("warning", "many_levels", f"The column has more than {levels_max} levels; this plot type draws at most that many.",
                             "key", value=key, has_value=True, hint=f"It has {n} levels; bin it or pick another column.")
-                if col and item["factor"] and col.get("kind") in ("numeric", "float", "integer", "number") and not _has_binning(walker, item, cfg, mode):
+                if col and item["factor"] and col.get("kind") in NUMERIC_KINDS and not _has_binning(walker, item, cfg, mode):
                     say("warning", "numeric_without_binning", "A numeric column groups cells by value only when it is binned.", "key",
                         value=key, has_value=True, hint="Add `binning` to the input, or use a categorical column.")
                 continue
             if full:
-                say("error", "field_missing", f"This dataset has no such {'cell' if slot == 'obs' else 'gene'} annotation column.", "key",
+                say("error", "field_missing", f"This dataset has no such {'cell' if entry['axis'] == 'cells' else 'gene'} annotation column.", "key",
                     value=key, has_value=True, hint="The dataset's own column list is in its structure (the Structure tab of the dataset's details).")
-        elif slot in ("obsm", "varm", "obsp", "varp", "layer"):
-            items = facts.slot("layers" if slot == "layer" else slot)
-            if key not in items and not (slot == "layer" and key == "X"):
-                if facts.slot_complete("layers" if slot == "layer" else slot):
+        elif entry["column"] in ("dimension", "name"):
+            structure = _STRUCTURE_KEY.get(slot, slot)
+            items = facts.slot(structure)
+            if key not in items and key not in entry["implicit"]:
+                if facts.slot_complete(structure):
                     say("error", "field_missing", f"This dataset has no such `{slot}` entry.", "key", value=key, has_value=True,
                         allowed=sorted(items)[:MAX_ALLOWED], hint="`allowed` lists the entries of this slot.")
                 continue
-            if slot in ("obsm", "varm"):
+            if entry["column"] == "dimension":
                 column = ref.get("column")
-                shape = items[key].get("shape")
+                shape = (items.get(key) or {}).get("shape")
                 # a column is a position (a number, or digits as text, as the page reads them: /^\d+$/) or the name of a column of a labelled
                 # matrix (names are not looked up here)
                 text_position = isinstance(column, str) and _POSITION.fullmatch(column) is not None
@@ -694,7 +864,7 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                     say("note", "column_name_not_checked", "A column of this entry given by name is not looked up (only a position is checked).", "column",
                         value=column, has_value=True, hint="Look at the render to see whether the page found it.")
             elif ref.get("locked") is True and ref.get("column"):
-                entity = _config_ref_entity(walker.ptype, slot)
+                entity = _config_ref_entity(walker, slot)
                 if entity == "cells" and not values:  # a cell's name is neither confirmed nor denied with data values off (Q15 (a), L24)
                     say("note", "focus_not_checked", "A locked reference names a cell; it was not looked up: this connection does not read data values.",
                         "column", hint="The panels will say whether it is there when the set is opened.")
@@ -705,46 +875,81 @@ def _check_refs(walker: _Walker, facts: DatasetFacts, limits: Dict[str, Any], cf
                         "column", value=ref["column"], has_value=True)
 
 
+def _is_table_slot(entry: Dict[str, Any]) -> bool:
+    """A slot of annotation columns of the cells or the genes (``obs``, ``var``): its ``column`` means nothing, and its keys are column names."""
+    return entry["column"] == "none" and entry["axis"] in ("cells", "genes")
+
+
+def _entity_of(schema: Dict[str, Any], slot: Any) -> Optional[str]:
+    """What a slot of the dataset indexes, ``cells`` or ``genes``, from the slot table (``None`` for a slot of both: a layer, or for no slot)."""
+    axis = (schema["slots"].get(slot) or {}).get("axis") if isinstance(slot, str) else None
+    return axis if axis in ("cells", "genes") else None
+
+
+def _check_names(walker: _Walker, facts: DatasetFacts, values: bool) -> None:
+    """The strings the schema says name something in the dataset (the ``names`` of their spec): a layer, a gene, a cell. The Cell-Gene Plot's
+    Color and Size statistics read a layer (absent is the implicit one; "count" reads none) and its sections name genes one by one; the
+    descriptor holds them as plain strings, so tier 1 cannot know they are names (review M4)."""
+    entities = {_entity_of(walker.schema, k) for k in walker.name_kinds}
+    genes = facts.names("genes") if "genes" in entities else None
+    cells = facts.names("cells") if "cells" in entities and values else None
+    for item in walker.named:
+        parts, kind, name, owner = item["parts"], item["kind"], item["value"], item["owner"]
+        before = (walker.ptype, parts[0]) in _READ_BEFORE["named"]
+        if kind in walker.schema["slots"] and walker.schema["slots"][kind]["column"] == "name":     # `layer`: the name of an entry of a slot
+            structure = _STRUCTURE_KEY.get(kind, kind)
+            entries = facts.slot(structure)
+            if name in ("",) + tuple(walker.schema["slots"][kind]["implicit"]) or owner.get("stat") == "count" or name in entries \
+                    or not facts.slot_complete(structure):
+                continue
+            where = dict(hint="`allowed` lists the entries of this slot.", allowed=sorted(entries)[:MAX_ALLOWED], value=name, has_value=True)
+            if before:
+                walker.say("error", "field_missing", f"This dataset has no such `{kind}` entry.", *parts, **where)
+            else:
+                walker.say("warning", "field_missing", f"This dataset has no such `{kind}` entry.", *parts, **where)
+        elif _entity_of(walker.schema, kind) == "genes" and genes is not None and name and name not in genes:
+            if before:
+                walker.say("error", "name_missing", "A section names a gene this dataset does not have.", *parts, value=name, has_value=True)
+            else:
+                walker.say("warning", "name_missing", "This key names a gene this dataset does not have.", *parts, value=name, has_value=True)
+        elif _entity_of(walker.schema, kind) == "cells" and name:
+            if not values:
+                walker.say("note", "focus_not_checked", "A cell named here was not looked up: this connection does not read data values.", *parts,
+                           hint="The panels will say whether it is there when the set is opened.")
+            elif cells is not None and name not in cells:
+                walker.say("warning", "name_missing", "This key names a cell this dataset does not have.", *parts, value=name, has_value=True)
+
+
 def _check_equal_aspect(walker: _Walker, cfg: Dict[str, Any]) -> None:
-    """A Cell Plot whose x and y are two columns of one obsm entry and that says nothing of `equalAspect` opens with one unit on x shorter
-    than one on y: the page turns Equal aspect on only for a plot it chose the axes of itself (the chooser). An `equalAspect` written, true or
-    false, is the author's and gets no note (design-0100-view-diff.md 7; M2-CONTRACT 3e item 4)."""
-    x, y = cfg.get("x"), cfg.get("y")
-    if "equalAspect" in cfg or not (isinstance(x, dict) and isinstance(y, dict)):
+    """A plot whose first two axes are two columns of one embedding and that says nothing of the switch the page fills at open (`filledAtOpen`:
+    Equal aspect) opens with one unit on x shorter than one on y: the page turns it on only for a plot it chose the axes of itself (the chooser).
+    A value written, true or false, is the author's and gets no note (design-0100-view-diff.md 7; M2-CONTRACT 3e item 4)."""
+    keys = walker.entry["keys"]
+    switches = [k for k, s in keys.items() if s.get("kind") == "boolean" and s.get("filledAtOpen")]
+    axes = [k for k, s in keys.items() if s.get("kind") == "dataRef" and s.get("role") == "axis" and s.get("nullable") is False]
+    if not switches or len(axes) < 2 or any(k in cfg for k in switches):
         return
-    if x.get("type") == "obsm" and y.get("type") == "obsm" and isinstance(x.get("key"), str) and x.get("key") == y.get("key"):
-        walker.say("note", "equal_aspect_unset", "The axes are one embedding and `equalAspect` is not written, so the plot opens with Equal aspect off.",
-                   hint="Write `equalAspect: true` for a plot that keeps the embedding's proportions; the chooser's plots do.")
-
-
-def _check_cell_gene(walker: _Walker, facts: DatasetFacts, cfg: Dict[str, Any]) -> None:
-    """The Cell-Gene Plot's own names against the dataset (review M4): the layer its Color and Size statistics read (absent is X; "count"
-    reads none) and the genes it names one by one in `sections`. The descriptor holds them as plain strings, so tier 1 cannot know they are names."""
-    layers = facts.slot("layers")
-    complete = facts.slot_complete("layers")
-    for key in ("color", "size"):
-        stat = cfg.get(key)
-        layer = stat.get("layer") if isinstance(stat, dict) else None
-        if isinstance(layer, str) and layer not in ("", "X") and stat.get("stat") != "count" and layer not in layers and complete:
-            walker.say("error", "field_missing", "This dataset has no such `layer` entry.", key, "layer", value=layer, has_value=True,
-                       allowed=sorted(layers)[:MAX_ALLOWED], hint="`allowed` lists the entries of this slot.")
-    genes = facts.names("genes")
-    for i, section in enumerate(cfg.get("sections") if isinstance(cfg.get("sections"), list) else []):
-        gene = section.get("gene") if isinstance(section, dict) else None
-        if genes is not None and isinstance(gene, str) and gene and gene not in genes:
-            walker.say("error", "name_missing", "A section names a gene this dataset does not have.", "sections", i, "gene", value=gene, has_value=True)
+    x, y = cfg.get(axes[0]), cfg.get(axes[1])
+    if not (isinstance(x, dict) and isinstance(y, dict)):
+        return
+    slots = walker.schema["slots"]
+    if (x.get("type") == y.get("type") and x.get("type") in slots and slots[x["type"]]["column"] == "dimension" and isinstance(x.get("key"), str)
+            and x.get("key") == y.get("key")):
+        walker.say("note", "equal_aspect_unset", f"The axes are one embedding and `{switches[0]}` is not written, so the plot opens with Equal aspect off.",
+                   hint=f"Write `{switches[0]}: true` for a plot that keeps the embedding's proportions; the chooser's plots do.")
 
 
 def _has_binning(walker: _Walker, item: Dict[str, Any], cfg: Dict[str, Any], mode: Optional[str]) -> bool:
-    """Whether a numeric factor is fine as it is: it carries `binning`, or the plot reads numbers there (histograms, densities)."""
+    """Whether a numeric factor is fine as it is: it carries `binning`, or the plot reads numbers there (histograms, densities: the
+    ``numeric`` fact of the `mode` key lists, per mode, the inputs it reads as numbers; a Color by (`split`) is always levels)."""
     parts = item["parts"]
     owner: Any = cfg
     for p in (parts[:-1] if parts and parts[-1] == "source" else parts):
         owner = owner.get(p) if isinstance(owner, dict) else None
     if isinstance(owner, dict) and owner.get("binning"):
         return True
-    # a Cell Count Plot reads numbers on its x and y axes in these modes; a Color by (`split`) is always levels
-    return walker.ptype == "cell-count" and bool(parts) and parts[0] in ("x", "y") and mode in ("histogram", "hist2d", "density", "density2d")
+    numeric = (walker.entry["keys"].get("mode") or {}).get("numeric") or {}
+    return bool(parts) and mode is not None and parts[0] in (numeric.get(mode) or ())
 
 
 def _levels_of(facts: DatasetFacts) -> Callable[[Any], Optional[Set[str]]]:
@@ -821,12 +1026,11 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
         _check_refs(walker, facts, limits, cfg, add, values)
-        if ptype == "cell-gene":
-            _check_cell_gene(walker, facts, cfg)
-        if ptype == "cell-plot":
-            _check_equal_aspect(walker, cfg)
+        _check_names(walker, facts, values)
+        _check_equal_aspect(walker, cfg)
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
-    for key, entity in (("focusedGene", "genes"), ("focusedCell", "cells")):
+    constant_specs = schema["document"]["view"]["keys"]["constants"].get("keys") or {}
+    for key, entity in ((k, _entity_of(schema, sp.get("names"))) for k, sp in constant_specs.items() if _entity_of(schema, sp.get("names"))):
         name = constants.get(key)
         if isinstance(name, str) and name and entity == "cells" and not values:
             # with data values off a cell's name is neither confirmed nor denied: cell names are often sample or patient ids (Q15 (a), L24)
@@ -851,7 +1055,8 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
         effective = facts.n_obs
     elif isinstance(subset, dict) and isinstance(subset.get("n"), int):
         effective = min(facts.n_obs, subset["n"])
-    n_cell_plots = sum(1 for _, t, _, _ in panels if t == "cell-plot")
+    large = {t for t, e in schema["panelTypes"].items() if e.get("largeMode")}      # the types that draw in large-plot mode
+    n_cell_plots = sum(1 for _, t, _, _ in panels if t in large)
     if n_cell_plots and effective > defaults["large_plot_points"]:
         add(finding("warning", "large_plot_mode", f"Cell Plots draw above {defaults['large_plot_points']:,} cells in large-plot mode: "
                     "no table filter and no extra hover columns.", path=pointer("view", "subset"), value=effective))
@@ -1026,7 +1231,7 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
         if hierarchy is None:
             add(finding("error", "no_hierarchy", "A layout needs a `hierarchy`.", path=pointer("view", "layout", "hierarchy")))
         else:
-            _tiles(hierarchy, ("view", "layout", "hierarchy"), add, tiles)
+            _tiles(hierarchy, ("view", "layout", "hierarchy"), add, tiles, nodes=_layout_nodes(schema))
             if isinstance(hierarchy, list) and not layout_form.is_normal_form(hierarchy):
                 add(finding("warning", "hierarchy_not_normal", "The layout is not in normal form (a split inside a split of its own direction, or a stacked "
                             "split as a row); the page rearranges it on opening. `--write` writes the normal form.",
@@ -1044,17 +1249,18 @@ def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
     walkers: List[Tuple[str, str, Dict[str, Any], _Walker]] = []
     order = [t for t, _ in tiles] + [k for k in configs if k not in seen]
     types = schema["panelTypes"]
+    id_pattern, id_max = panel_id_rule(schema)
     for pid in order:
         ptype = panel_type_of(pid)
         base = config_base + (pid,)
         cfg = configs.get(pid)
         open_tile = pid in seen
-        if not isinstance(pid, str) or not _PANEL_ID.fullmatch(pid):
-            add(finding("error", "bad_panel_id", f"A panel id is at most {PANEL_ID_MAX} characters: letters a-z and A-Z, digits and `. : _ -` only.", panel=pid, path=pointer(*base), value=pid, has_value=True,
+        if not isinstance(pid, str) or len(pid) > id_max or not id_pattern.fullmatch(pid):
+            add(finding("error", "bad_panel_id", f"A panel id is at most {id_max} characters: letters a-z and A-Z, digits and `. : _ -` only.", panel=pid, path=pointer(*base), value=pid, has_value=True,
                         hint="A tile id is `<panel type>-<unique>`, for example `cell-plot-a`."))
             continue
         if ptype not in types:
-            reserved = ptype in ("gene-count", "group-stat")
+            reserved = ptype in schema["reservedTypes"]
             add(finding("error", "unknown_panel_type", ("This panel type is reserved and not available." if reserved else "The id's prefix is not a panel type."),
                         panel=pid, path=pointer(*base), allowed=list(types), hint="A tile id is `<panel type>-<unique>`, for example `cell-plot-a`.",
                         value=ptype, has_value=True))
@@ -1104,23 +1310,33 @@ def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, A
 
 def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any], _Walker]], open_ids: Set[str], schema: Dict[str, Any]) -> None:
     ids = {pid: ptype for pid, ptype, _, _ in walkers}
+    tables = {name for name, entry in schema["panelTypes"].items() if any(k.get("holds") == "names" for k in entry["keys"].values())}   # the types that keep rows
     graph: Dict[str, Set[str]] = {}
     for pid, ptype, _, w in walkers:
         for ref in w.panel_refs:
             target = ref["target"]
             where = w.at(*ref["parts"])
-            if target not in ids:
-                result.add(finding("error", "reference_missing", f"This {w.label} points at a panel the set does not hold.", panel=pid, path=where,
-                                   value=target, has_value=True))
+            if target not in ids:       # a source that was not looked up before 0.10.0 (`new`) gets a warning (Q44)
+                said = dict(panel=pid, path=where, value=target, has_value=True)
+                text = f"This {w.label} points at a panel the set does not hold."
+                result.add(finding("warning", "reference_missing", text, **said) if ref.get("new") else finding("error", "reference_missing", text, **said))
                 continue
             if ref["types"] and ids[target] not in ref["types"]:
-                result.add(finding("error", "reference_wrong_type", "This reference needs a panel of another type.", panel=pid, path=where,
-                                   allowed=ref["types"], value=target, has_value=True, hint="`allowed` lists the panel types it may name."))
+                said = dict(panel=pid, path=where, allowed=ref["types"], value=target, has_value=True, hint="`allowed` lists the panel types it may name.")
+                text = "This reference needs a panel of another type."
+                result.add(finding("warning", "reference_wrong_type", text, **said) if ref.get("new")
+                           else finding("error", "reference_wrong_type", text, **said))
                 continue
             if target not in open_ids:
-                result.add(finding("warning", "reference_closed", "The panel it points at is closed; the page says the filter is not applied until it is reopened.",
-                                   panel=pid, path=where, value=target, has_value=True))
-            graph.setdefault(pid, set()).add(target)
+                if not ref.get("reads_closed"):        # a provider that does not read a closed panel: its source is not applied until it is reopened
+                    result.add(finding("warning", "reference_closed", "The panel it points at is closed; the page says the filter is not applied until it is reopened.",
+                                       panel=pid, path=where, value=target, has_value=True))
+                elif ids[target] in tables:            # the page reads every closed panel, but a closed table keeps no rows in a set (closed-table.js)
+                    result.add(finding("warning", "reference_closed", "The table it points at is closed: the page builds it in the background when the set opens, "
+                                       "and asks first or refuses when it is large.", panel=pid, path=where, value=target, has_value=True,
+                                       hint="Give the table a tile to have it read when the set opens."))
+            if not ref.get("new"):      # a source that was not looked up before 0.10.0 is no edge of the loop test (its findings are pinned: test_check_reference_chains.py)
+                graph.setdefault(pid, set()).add(target)
     # a loop: depth-first with the path on the stack
     state: Dict[str, int] = {}
     reported: Set[str] = set()

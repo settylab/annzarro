@@ -113,6 +113,7 @@ function sourcesOf(reg) {
     for (const p of reg.allSources().slice().sort((a, b) => a.type.localeCompare(b.type))) {
         out[p.type] = { entity: p.entity, valueType: p.valueType, consumers: [...p.consumers] };
         if (p.names) out[p.type].panelTypes = [...p.names];
+        if (p.readsClosed) out[p.type].readsClosed = true;
     }
     return out;
 }

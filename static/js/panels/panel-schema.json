@@ -494,8 +494,12 @@
         "doc": "A provider's full label."
       },
       "groupWas": {
-        "kind": "string",
-        "doc": "A group statistic: the group as named when saved."
+        "kind": "list",
+        "doc": "A group statistic: the group as named when saved, one name for each level of the grouping.",
+        "items": {
+          "kind": "string",
+          "doc": "A level name."
+        }
       },
       "history": {
         "kind": "list",
@@ -598,7 +602,8 @@
       ],
       "panelTypes": [
         "cell-grouping"
-      ]
+      ],
+      "readsClosed": true
     },
     "gene-score": {
       "entity": "cells",
@@ -610,7 +615,8 @@
       "panelTypes": [
         "gene-signature",
         "gene-table"
-      ]
+      ],
+      "readsClosed": true
     },
     "group-stat": {
       "entity": "genes",
@@ -621,7 +627,8 @@
       ],
       "panelTypes": [
         "cell-grouping"
-      ]
+      ],
+      "readsClosed": true
     },
     "table": {
       "entity": "cells",
@@ -631,7 +638,8 @@
       ],
       "panelTypes": [
         "cell-table"
-      ]
+      ],
+      "readsClosed": true
     },
     "table-stat": {
       "entity": "genes",
@@ -641,7 +649,8 @@
       ],
       "panelTypes": [
         "cell-table"
-      ]
+      ],
+      "readsClosed": true
     }
   },
   "reservedTypes": [

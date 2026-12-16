@@ -191,7 +191,7 @@ NEGATIVE = [
     ("reference missing", plot(color={"type": "cell-group", "key": "cell-grouping-zz"}), "error", "reference_missing"),
     ("reference wrong type", two(a={"color": {"type": "cell-group", "key": "cell-plot-b"}}), "error", "reference_wrong_type"),
     ("table filter missing", plot(tableFilter="cell-table-zz"), "error", "reference_missing"),
-    ("reference closed", doc({"cell-plot-a": {"color": {"type": "cell-group", "key": "cell-grouping-g"}}, "cell-grouping-g": {}},
+    ("reference closed", doc({"cell-plot-a": {"tableFilter": "cell-table-g"}, "cell-table-g": {}},     # a closed table is built in the background
                               hierarchy=[{"type": "tile", "id": "cell-plot-a"}]), "warning", "reference_closed"),
     # a Cell Plot's tableFilter must name a Cell Table, so two plots are a wrong type, not a loop: a loop needs two groupings (review M7)
     ("reference loop", grouping_loop(), "error", "reference_loop"),
