@@ -4064,8 +4064,7 @@
           "plots": "data",
           "rule": [
             "score.zscore_mean",
-            "score.mean",
-            "score.control_adjusted"
+            "score.mean"
           ],
           "param": "down_weight",
           "label": "Down weighting",
@@ -4338,7 +4337,6 @@
               "binning": {
                 "kind": "object",
                 "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
-                "family": "binning",
                 "keys": {
                   "method": {
                     "kind": "enum",
@@ -4358,11 +4356,21 @@
                     "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
                     "integer": true,
                     "min": 2,
-                    "max": 1000
+                    "max": 1000,
+                    "plots": "data",
+                    "rule": [
+                      "bin.equal_width",
+                      "bin.equal_count",
+                      "bin.log"
+                    ],
+                    "param": "bins"
                   },
                   "thresholds": {
                     "kind": "list",
                     "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                    "plots": "data",
+                    "rule": "bin.manual",
+                    "param": "thresholds",
                     "items": {
                       "kind": "number",
                       "doc": "One edge."
@@ -4371,11 +4379,25 @@
                   "zero_bin": {
                     "kind": "boolean",
                     "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                    "plots": "data",
+                    "rule": [
+                      "bin.equal_width",
+                      "bin.equal_count",
+                      "bin.log",
+                      "bin.manual"
+                    ],
+                    "param": "zero_bin",
                     "default": false
                   },
                   "range": {
                     "kind": "list",
                     "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                    "plots": "data",
+                    "rule": [
+                      "bin.equal_width",
+                      "bin.log"
+                    ],
+                    "param": "range",
                     "items": {
                       "kind": "number",
                       "doc": "A bound, or null for automatic.",
@@ -4388,6 +4410,13 @@
                     "values": [
                       "clamp"
                     ],
+                    "plots": "data",
+                    "rule": [
+                      "bin.equal_width",
+                      "bin.equal_count",
+                      "bin.log"
+                    ],
+                    "param": "outside",
                     "default": "clamp"
                   },
                   "edges_from": {
@@ -4397,6 +4426,13 @@
                       "shown",
                       "all"
                     ],
+                    "plots": "data",
+                    "rule": [
+                      "bin.equal_width",
+                      "bin.equal_count",
+                      "bin.log"
+                    ],
+                    "param": "edges_from",
                     "default": "all"
                   },
                   "edges_within": {
@@ -4406,6 +4442,13 @@
                       "population",
                       "kept"
                     ],
+                    "plots": "data",
+                    "rule": [
+                      "bin.equal_width",
+                      "bin.equal_count",
+                      "bin.log"
+                    ],
+                    "param": "edges_within",
                     "default": "population"
                   }
                 }
@@ -4799,7 +4842,18 @@
                 "kind": "string",
                 "doc": "A single gene by name, as an entry of its own (no source, rows or title).",
                 "names": "var",
-                "family": "group"
+                "plots": "data",
+                "rule": [
+                  "stat.zscore_mean",
+                  "stat.mean",
+                  "stat.mean_vs_rest",
+                  "stat.fraction_of_cells",
+                  "stat.mean_expressing",
+                  "stat.sum",
+                  "stat.sd",
+                  "stat.count"
+                ],
+                "param": "gene"
               }
             }
           }
@@ -4835,13 +4889,29 @@
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
               "names": "layer",
-              "family": "group",
+              "plots": "data",
+              "rule": [
+                "stat.zscore_mean",
+                "stat.mean",
+                "stat.mean_vs_rest",
+                "stat.fraction_of_cells",
+                "stat.mean_expressing",
+                "stat.sum",
+                "stat.sd",
+                "stat.count"
+              ],
+              "param": "layer",
               "default": "X"
             },
             "detect_above": {
               "kind": "number",
               "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0.",
-              "family": "group"
+              "plots": "data",
+              "rule": [
+                "stat.fraction_of_cells",
+                "stat.mean_expressing"
+              ],
+              "param": "detect_above"
             }
           }
         },
@@ -4875,13 +4945,29 @@
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
               "names": "layer",
-              "family": "group",
+              "plots": "data",
+              "rule": [
+                "stat.zscore_mean",
+                "stat.mean",
+                "stat.mean_vs_rest",
+                "stat.fraction_of_cells",
+                "stat.mean_expressing",
+                "stat.sum",
+                "stat.sd",
+                "stat.count"
+              ],
+              "param": "layer",
               "default": "X"
             },
             "detect_above": {
               "kind": "number",
               "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0.",
-              "family": "group"
+              "plots": "data",
+              "rule": [
+                "stat.fraction_of_cells",
+                "stat.mean_expressing"
+              ],
+              "param": "detect_above"
             }
           }
         },
@@ -5177,13 +5263,29 @@
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
               "names": "layer",
-              "family": "group",
+              "plots": "data",
+              "rule": [
+                "stat.zscore_mean",
+                "stat.mean",
+                "stat.mean_vs_rest",
+                "stat.fraction_of_cells",
+                "stat.mean_expressing",
+                "stat.sum",
+                "stat.sd",
+                "stat.count"
+              ],
+              "param": "layer",
               "default": "X"
             },
             "detect_above": {
               "kind": "number",
               "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0.",
-              "family": "group"
+              "plots": "data",
+              "rule": [
+                "stat.fraction_of_cells",
+                "stat.mean_expressing"
+              ],
+              "param": "detect_above"
             }
           }
         },
@@ -6138,7 +6240,6 @@
             "binning": {
               "kind": "object",
               "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
-              "family": "binning",
               "keys": {
                 "method": {
                   "kind": "enum",
@@ -6158,11 +6259,21 @@
                   "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
-                  "max": 2000
+                  "max": 2000,
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "bins"
                 },
                 "thresholds": {
                   "kind": "list",
                   "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                  "plots": "data",
+                  "rule": "bin.manual",
+                  "param": "thresholds",
                   "items": {
                     "kind": "number",
                     "doc": "One edge."
@@ -6171,11 +6282,25 @@
                 "zero_bin": {
                   "kind": "boolean",
                   "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log",
+                    "bin.manual"
+                  ],
+                  "param": "zero_bin",
                   "default": false
                 },
                 "range": {
                   "kind": "list",
                   "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.log"
+                  ],
+                  "param": "range",
                   "items": {
                     "kind": "number",
                     "doc": "A bound, or null for automatic.",
@@ -6189,6 +6314,13 @@
                     "clamp",
                     "exclude"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "outside",
                   "default": "exclude"
                 },
                 "edges_from": {
@@ -6198,6 +6330,13 @@
                     "shown",
                     "all"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "edges_from",
                   "default": "shown"
                 },
                 "edges_within": {
@@ -6207,6 +6346,13 @@
                     "population",
                     "kept"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "edges_within",
                   "default": "population"
                 }
               }
@@ -6239,7 +6385,9 @@
             },
             "locked": {
               "kind": "boolean",
-              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.",
+              "plots": "none",
+              "why": "whether the source follows the focused gene or cell; the view's `constants` hold the one it read, the formula is the same"
             }
           }
         },
@@ -6351,7 +6499,6 @@
             "binning": {
               "kind": "object",
               "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
-              "family": "binning",
               "keys": {
                 "method": {
                   "kind": "enum",
@@ -6371,11 +6518,21 @@
                   "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
-                  "max": 2000
+                  "max": 2000,
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "bins"
                 },
                 "thresholds": {
                   "kind": "list",
                   "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                  "plots": "data",
+                  "rule": "bin.manual",
+                  "param": "thresholds",
                   "items": {
                     "kind": "number",
                     "doc": "One edge."
@@ -6384,11 +6541,25 @@
                 "zero_bin": {
                   "kind": "boolean",
                   "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log",
+                    "bin.manual"
+                  ],
+                  "param": "zero_bin",
                   "default": false
                 },
                 "range": {
                   "kind": "list",
                   "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.log"
+                  ],
+                  "param": "range",
                   "items": {
                     "kind": "number",
                     "doc": "A bound, or null for automatic.",
@@ -6402,6 +6573,13 @@
                     "clamp",
                     "exclude"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "outside",
                   "default": "exclude"
                 },
                 "edges_from": {
@@ -6411,6 +6589,13 @@
                     "shown",
                     "all"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "edges_from",
                   "default": "shown"
                 },
                 "edges_within": {
@@ -6420,6 +6605,13 @@
                     "population",
                     "kept"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "edges_within",
                   "default": "population"
                 }
               }
@@ -6452,7 +6644,9 @@
             },
             "locked": {
               "kind": "boolean",
-              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.",
+              "plots": "none",
+              "why": "whether the source follows the focused gene or cell; the view's `constants` hold the one it read, the formula is the same"
             }
           }
         },
@@ -6564,7 +6758,6 @@
             "binning": {
               "kind": "object",
               "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
-              "family": "binning",
               "keys": {
                 "method": {
                   "kind": "enum",
@@ -6584,11 +6777,21 @@
                   "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
-                  "max": 2000
+                  "max": 2000,
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "bins"
                 },
                 "thresholds": {
                   "kind": "list",
                   "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                  "plots": "data",
+                  "rule": "bin.manual",
+                  "param": "thresholds",
                   "items": {
                     "kind": "number",
                     "doc": "One edge."
@@ -6597,11 +6800,25 @@
                 "zero_bin": {
                   "kind": "boolean",
                   "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log",
+                    "bin.manual"
+                  ],
+                  "param": "zero_bin",
                   "default": false
                 },
                 "range": {
                   "kind": "list",
                   "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.log"
+                  ],
+                  "param": "range",
                   "items": {
                     "kind": "number",
                     "doc": "A bound, or null for automatic.",
@@ -6615,6 +6832,13 @@
                     "clamp",
                     "exclude"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "outside",
                   "default": "exclude"
                 },
                 "edges_from": {
@@ -6624,6 +6848,13 @@
                     "shown",
                     "all"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "edges_from",
                   "default": "shown"
                 },
                 "edges_within": {
@@ -6633,6 +6864,13 @@
                     "population",
                     "kept"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "bin.equal_width",
+                    "bin.equal_count",
+                    "bin.log"
+                  ],
+                  "param": "edges_within",
                   "default": "population"
                 }
               }
@@ -6665,7 +6903,9 @@
             },
             "locked": {
               "kind": "boolean",
-              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.",
+              "plots": "none",
+              "why": "whether the source follows the focused gene or cell; the view's `constants` hold the one it read, the formula is the same"
             }
           }
         },
@@ -6955,7 +7195,6 @@
                 "binning": {
                   "kind": "object",
                   "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
-                  "family": "binning",
                   "keys": {
                     "method": {
                       "kind": "enum",
@@ -6975,11 +7214,21 @@
                       "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                       "integer": true,
                       "min": 2,
-                      "max": 2000
+                      "max": 2000,
+                      "plots": "data",
+                      "rule": [
+                        "bin.equal_width",
+                        "bin.equal_count",
+                        "bin.log"
+                      ],
+                      "param": "bins"
                     },
                     "thresholds": {
                       "kind": "list",
                       "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                      "plots": "data",
+                      "rule": "bin.manual",
+                      "param": "thresholds",
                       "items": {
                         "kind": "number",
                         "doc": "One edge."
@@ -6988,11 +7237,25 @@
                     "zero_bin": {
                       "kind": "boolean",
                       "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                      "plots": "data",
+                      "rule": [
+                        "bin.equal_width",
+                        "bin.equal_count",
+                        "bin.log",
+                        "bin.manual"
+                      ],
+                      "param": "zero_bin",
                       "default": false
                     },
                     "range": {
                       "kind": "list",
                       "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                      "plots": "data",
+                      "rule": [
+                        "bin.equal_width",
+                        "bin.log"
+                      ],
+                      "param": "range",
                       "items": {
                         "kind": "number",
                         "doc": "A bound, or null for automatic.",
@@ -7006,6 +7269,13 @@
                         "clamp",
                         "exclude"
                       ],
+                      "plots": "data",
+                      "rule": [
+                        "bin.equal_width",
+                        "bin.equal_count",
+                        "bin.log"
+                      ],
+                      "param": "outside",
                       "default": "exclude"
                     },
                     "edges_from": {
@@ -7015,6 +7285,13 @@
                         "shown",
                         "all"
                       ],
+                      "plots": "data",
+                      "rule": [
+                        "bin.equal_width",
+                        "bin.equal_count",
+                        "bin.log"
+                      ],
+                      "param": "edges_from",
                       "default": "shown"
                     },
                     "edges_within": {
@@ -7024,6 +7301,13 @@
                         "population",
                         "kept"
                       ],
+                      "plots": "data",
+                      "rule": [
+                        "bin.equal_width",
+                        "bin.equal_count",
+                        "bin.log"
+                      ],
+                      "param": "edges_within",
                       "default": "population"
                     }
                   }
@@ -7056,7 +7340,9 @@
                 },
                 "locked": {
                   "kind": "boolean",
-                  "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+                  "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.",
+                  "plots": "none",
+                  "why": "whether the source follows the focused gene or cell; the view's `constants` hold the one it read, the formula is the same"
                 }
               }
             }
@@ -7098,7 +7384,11 @@
                 "zscore"
               ],
               "plots": "data",
-              "rule": "count.stat",
+              "rule": [
+                "count.stat",
+                "count.fraction_of_total",
+                "count.zscore"
+              ],
               "param": "stat"
             },
             "locked": {
@@ -7218,21 +7508,21 @@
               "kind": "number",
               "doc": "Fixed low end of the color scale; absent is automatic.",
               "plots": "data",
-              "rule": "color.domain",
+              "rule": "count.range",
               "param": "min"
             },
             "max": {
               "kind": "number",
               "doc": "Fixed high end of the color scale; absent is automatic.",
               "plots": "data",
-              "rule": "color.domain",
+              "rule": "count.range",
               "param": "max"
             },
             "center": {
               "kind": "number",
               "doc": "Fixed midpoint of a diverging color scale; absent is automatic.",
               "plots": "data",
-              "rule": "color.domain",
+              "rule": "count.range",
               "param": "center"
             },
             "palette": {

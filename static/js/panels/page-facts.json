@@ -216,9 +216,10 @@
       "short": "Bins between the thresholds you type.",
       "formula": "edges = your thresholds",
       "notes": "A bin includes its lower threshold. They do not move with the data or the subset.",
-      "math": "the thresholds t sorted ascending make len(t) + 1 bins, (-inf, t0), [t0, t1), …, [t_last, +inf): the first and last are open, so a finite value is never outside",
+      "math": "the thresholds t sorted ascending make len(t) + 1 bins, (-inf, t0), [t0, t1), …, [t_last, +inf): the first and last are open, so a finite value is never outside; with `zero_bin`, exact zeros take level @zero first, so len(t) + 2 levels",
       "params": {
-        "thresholds": "binning.thresholds"
+        "thresholds": "binning.thresholds",
+        "zero_bin": "binning.zero_bin"
       },
       "outputs": {
         "edges": {
@@ -263,6 +264,8 @@
       "formula": "mean over the group of clip((x − μ) / σ, ±10)",
       "notes": "μ and σ: the gene's mean and SD over all cells of the dataset, zeros included, not only the cells shown or grouped (σ: population SD). A gene with the same value in every cell has no z-score. Unit: SD. The same number as a one-gene signature's z-score mean.",
       "params": {
+        "layer": "layer",
+        "gene": "gene",
         "clip": "clip"
       },
       "outputs": {
@@ -283,7 +286,10 @@
       "short": "Average value over the group's cells, zeros included.",
       "formula": "sum(x) / n",
       "notes": "n: the group's cells with a value. Unit: layer units. On a counts layer it follows sequencing depth.",
-      "params": {},
+      "params": {
+        "layer": "layer",
+        "gene": "gene"
+      },
       "outputs": {
         "values": {
           "kind": "float64[]",
@@ -302,7 +308,10 @@
       "short": "The mean over the group's cells minus the mean over all other grouped cells (the rest).",
       "formula": "sum_G(x) / n_G - sum_R(x) / n_R",
       "notes": "R: every other cell that is shown and in a group, whatever group. No value when either side has no cell with a value. Unit: layer units; on a log-transformed layer this is a log fold change in that layer's own log base. It answers \"what marks this group\", not a contrast between two named groups.",
-      "params": {},
+      "params": {
+        "layer": "layer",
+        "gene": "gene"
+      },
       "outputs": {
         "values": {
           "kind": "float64[]",
@@ -322,6 +331,8 @@
       "formula": "count(x > t) / n",
       "notes": "0 to 1. Strictly above: with t = 0, any positive value. Not offered on a layer with negative values.",
       "params": {
+        "layer": "layer",
+        "gene": "gene",
         "detect_above": "detect_above"
       },
       "outputs": {
@@ -343,6 +354,8 @@
       "formula": "sum(x where x > t) / count(x > t)",
       "notes": "Drawn as 0, marked \"no expressing cells\", when no cell is above t. Unit: layer units.",
       "params": {
+        "layer": "layer",
+        "gene": "gene",
         "detect_above": "detect_above"
       },
       "outputs": {
@@ -363,7 +376,10 @@
       "short": "Total over the group's cells (pseudobulk).",
       "formula": "sum(x)",
       "notes": "Grows with the number of cells. Unit: layer units; on a log layer it is a sum of log values, not a total of counts.",
-      "params": {},
+      "params": {
+        "layer": "layer",
+        "gene": "gene"
+      },
       "outputs": {
         "values": {
           "kind": "float64[]",
@@ -383,7 +399,10 @@
       "formula": "√(sum(x²) / n − mean²)",
       "notes": "Population SD (divides by n, not n - 1). 0 for a group with one cell or one value. Unit: layer units.",
       "math": "population SD (ddof 0) from the sums of the group; 0 for a constant group",
-      "params": {},
+      "params": {
+        "layer": "layer",
+        "gene": "gene"
+      },
       "outputs": {
         "values": {
           "kind": "float64[]",
@@ -402,7 +421,10 @@
       "short": "Number of the group's cells.",
       "formula": "n_cells",
       "notes": "Reads no layer and no gene; every shown cell of the group counts, also one without a value.",
-      "params": {},
+      "params": {
+        "layer": "layer",
+        "gene": "gene"
+      },
       "outputs": {
         "values": {
           "kind": "float64[]",
@@ -423,8 +445,8 @@
       "notes": "μ_g, σ_g: over all cells of the dataset, zeros included. Clip: the signature's (10 by default). A gene with no spread is left out. Down genes enter with the opposite sign. Unit: SD.",
       "params": {
         "input": "input",
-        "down_weight": "down_weight",
-        "clip": "clip"
+        "clip": "clip",
+        "down_weight": "down_weight"
       },
       "outputs": {
         "score": {
@@ -475,8 +497,7 @@
       "formula": "sum over genes of x",
       "notes": "Grows with the number of genes. Not offered with down genes. Unit: layer units.",
       "params": {
-        "input": "input",
-        "down_weight": "down_weight"
+        "input": "input"
       },
       "outputs": {
         "score": {
@@ -502,7 +523,6 @@
       "notes": "Controls: genes outside the set, drawn at random (the signature's seed) from the same bins of genes ranked by the share of cells that express them: `controls` genes per bin, `bins` bins. As scanpy's score_genes (Tirosh et al. 2016). Unit: layer units.",
       "params": {
         "input": "input",
-        "down_weight": "down_weight",
         "bins": "bins",
         "controls": "controls",
         "seed": "seed"
@@ -535,7 +555,6 @@
       "notes": "0 to 1; strictly above. Not offered with down genes.",
       "params": {
         "input": "input",
-        "down_weight": "down_weight",
         "detect_above": "detect_above"
       },
       "outputs": {
@@ -561,8 +580,7 @@
       "formula": "100 × sum over the set of x / sum over all genes of x",
       "notes": "As percent mitochondrial is reported. Meant for counts or linear normalized values; on a log layer it is flagged. Reads the whole layer once. Unit: %.",
       "params": {
-        "input": "input",
-        "down_weight": "down_weight"
+        "input": "input"
       },
       "outputs": {
         "score": {
@@ -790,7 +808,9 @@
       "short": "The bar's share of the source's total over all cells this plot counts, in percent.",
       "formula": "100 × sum_bar(x) / sum_counted(x)",
       "notes": "Unit: %. The total is over every cell the plot counts, also those in no bar (no value on a binned input), so the bars can sum to under 100. No value when that total is 0.",
-      "params": {},
+      "params": {
+        "stat": "measure.stat"
+      },
       "outputs": {
         "values": {
           "kind": "grid",
@@ -809,7 +829,9 @@
       "short": "The bar's mean, as a z-score against all cells this plot counts.",
       "formula": "(mean_bar - mean_counted) / SD_counted",
       "notes": "Reference: the cells this plot counts, not the dataset. This is why it is not Z-score mean, which scales each cell before averaging and uses all cells of the dataset. 0 when the counted cells are constant. Population SD. Cells in no bar (no value on a binned input) are in the reference.",
-      "params": {},
+      "params": {
+        "stat": "measure.stat"
+      },
       "outputs": {
         "values": {
           "kind": "grid",
@@ -1381,6 +1403,33 @@
       },
       "code": "annzarro/core/cell_grid.py#compute",
       "reference": "cell_grid"
+    },
+    "count.range": {
+      "version": 1,
+      "math": "the colour scale's bounds: a fixed Min and Max are the limits; a lone limit takes the other end from the data's range (a limit past the data's end takes the other with it); a numeric Center is the scale's midpoint (Plotly zmid); a z-score colour with no Center has the midpoint 0; unset: the scale is automatic over the drawn values",
+      "params": {
+        "min": "color.min",
+        "max": "color.max",
+        "center": "color.center",
+        "lo": "@data",
+        "hi": "@data"
+      },
+      "outputs": {
+        "lo": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "hi": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "mid": {
+          "kind": "float64",
+          "by": "server"
+        }
+      },
+      "code": "static/js/panels/cell-count/colour.js#scaleKeys",
+      "reference": "count_range"
     },
     "density.kde": {
       "version": 1,

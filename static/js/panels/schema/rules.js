@@ -57,8 +57,8 @@ function methods(family, common, perId) {
 const OUTSIDE = { outside: 'binning.outside' };
 const BIN = { code: 'annzarro/core/binning.py#edges', reference: 'bin_edges' };
 const BIN_EDGES = { edges_from: 'binning.edges_from', edges_within: 'binning.edges_within', zero_bin: 'binning.zero_bin' };
-const STAT = { code: 'annzarro/core/group_statistics.py#value_of', reference: 'group_statistic', outputs: { values: out('float64[]') } };
-const SCORE = { params: { input: 'input', down_weight: 'down_weight' }, code: 'annzarro/core/gene_score.py#compute', reference: 'gene_score', outputs: { score: out('cells:float32'), genes_found: out('int') } };
+const STAT = { params: { layer: 'layer', gene: 'gene' }, code: 'annzarro/core/group_statistics.py#value_of', reference: 'group_statistic', outputs: { values: out('float64[]') } };
+const SCORE = { params: { input: 'input' }, code: 'annzarro/core/gene_score.py#compute', reference: 'gene_score', outputs: { score: out('cells:float32'), genes_found: out('int') } };
 const COUNT = { code: 'static/js/utils/count-plot-model.js#shareValues', reference: 'count_share', outputs: { shares: out('grid') } };
 const SCALE = { code: 'annzarro/core/group_statistics.py#scale', reference: 'group_scaling', outputs: { lo: out('float32'), hi: out('float32') } };
 const ROW = { code: 'static/js/utils/cell-gene-model.js#rowRule', reference: 'row_step', outputs: { values: out('float64[]') } };
@@ -76,8 +76,8 @@ export const RULES = Object.freeze(Object.fromEntries([
             params: { ...OUTSIDE, bins: 'binning.bins', ...BIN_EDGES }, outputs: { edges: out('float64[]'), bins_made: out('int'), outside: out('int') } },
         log: { math: 'edges = logspace(log10 lo, log10 hi, bins + 1) over the values above 0; lo and hi are the stored range (above 0) where set, else the least and greatest positive value; values of 0 or less have no bin unless `zero_bin` is on: then the zero bin takes every value at or below 0',
             params: { ...OUTSIDE, bins: 'binning.bins', range: 'binning.range', ...BIN_EDGES, lo: DATA, hi: DATA }, outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), not_positive: out('int'), outside: out('int') } },
-        manual: { math: 'the thresholds t sorted ascending make len(t) + 1 bins, (-inf, t0), [t0, t1), …, [t_last, +inf): the first and last are open, so a finite value is never outside',
-            params: { thresholds: 'binning.thresholds' }, outputs: { edges: out('float64[]') } },
+        manual: { math: 'the thresholds t sorted ascending make len(t) + 1 bins, (-inf, t0), [t0, t1), …, [t_last, +inf): the first and last are open, so a finite value is never outside; with `zero_bin`, exact zeros take level @zero first, so len(t) + 2 levels',
+            params: { thresholds: 'binning.thresholds', zero_bin: 'binning.zero_bin' }, outputs: { edges: out('float64[]') } },
         categories: { math: 'one bin per distinct value, in sorted order; at most 65,534 levels', params: {}, outputs: { levels: out('text[]'), counts: out('int[]') } }
     }),
     ...methods('group', STAT, {
@@ -91,8 +91,8 @@ export const RULES = Object.freeze(Object.fromEntries([
         count: {}
     }),
     ...methods('score', SCORE, {
-        zscore_mean: { params: { clip: 'clip' } },
-        mean: {},
+        zscore_mean: { params: { clip: 'clip', down_weight: 'down_weight' } },
+        mean: { params: { down_weight: 'down_weight' } },
         sum: {},
         control_adjusted: { params: { bins: 'bins', controls: 'controls', seed: 'seed' }, outputs: { ...SCORE.outputs, controls_used: out('int') } },
         fraction_of_genes: { params: { detect_above: 'detect_above' } },
@@ -104,8 +104,8 @@ export const RULES = Object.freeze(Object.fromEntries([
         stat: { params: { stat: 'measure.stat', threshold: 'measure.above' }, code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
         'share:all': SHARE, 'share:x': SHARE, 'share:split': SHARE, 'share:row': SHARE, 'share:column': SHARE, 'share:total': SHARE,
         top_level: { code: 'static/js/utils/count-plot-model.js#project', reference: 'count_top_level', outputs: { levels: out('text[]') } },
-        fraction_of_total: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
-        zscore: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } }
+        fraction_of_total: { params: { stat: 'measure.stat' }, code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
+        zscore: { params: { stat: 'measure.stat' }, code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } }
     }),
     ...methods('scale', SCALE, {
         none: { math: 'the identity: the values are drawn as they are', reference: 'group_scaling', outputs: {} },
@@ -149,6 +149,9 @@ export const RULES = Object.freeze(Object.fromEntries([
         code: 'static/js/utils/count-plot-model.js#axisOrder', reference: 'level_order' })],
     ['grid.counts', rule(1, { math: 'a dense count of the cells per combination of levels, mixed radix, the first axis slowest; `mode` says which inputs are read',
         params: { mode: 'mode', unticked: 'unticked', ticked: 'ticked', fixed: 'fixed', levels: 'levels', rest: 'rest' }, outputs: { counts: out('grid'), cells_counted: out('int'), cells_shown: out('int') }, code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid' })],
+    ['count.range', rule(1, { math: 'the colour scale\'s bounds: a fixed Min and Max are the limits; a lone limit takes the other end from the data\'s range (a limit past the data\'s end takes the other with it); a numeric Center is the scale\'s midpoint (Plotly zmid); a z-score colour with no Center has the midpoint 0; unset: the scale is automatic over the drawn values',
+        params: { min: 'color.min', max: 'color.max', center: 'color.center', lo: DATA, hi: DATA }, outputs: { lo: out('float64'), hi: out('float64'), mid: out('float64') },
+        code: 'static/js/panels/cell-count/colour.js#scaleKeys', reference: 'count_range' })],
     ['density.kde', rule(1, { math: 'range from the 0.001 and 0.999 quantiles padded by 3h; h = adjust × sigma × n^(-1/(d+4)) (Scott), at least 1.5 grid steps; a Gaussian product kernel over the counts',
         params: { adjust: 'adjust', scale: 'scale', n: DATA, sigma: DATA, bandwidth: DATA },
         outputs: { n: out('int'), sigma: out('float64'), bandwidth: out('float64'), density: out('approx') }, code: 'static/js/utils/kde.js#bandwidthOf', reference: 'density_bandwidth' })],

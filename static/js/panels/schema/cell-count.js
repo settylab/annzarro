@@ -33,7 +33,7 @@ const COUNT_FACTOR_KEYS = {
     source: dataRef('The column the cells are grouped by: {type, key, column?, layer?}. type obs: an obs column (key); a table, score or cell-group source names a panel by id (key); a gene on a layer, obsm or obsp is `column` of that source.',
         DATA_SLOTS, { role: 'factor', via: 'partitioning' }),
     ...factorKeys(COUNT_BINNING),
-    locked: boolean('true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.')
+    locked: boolean('true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus.', { plots: 'none', why: 'whether the source follows the focused gene or cell; the view\'s `constants` hold the one it read, the formula is the same' })
 };
 
 const input = (role, doc, label) => factor(`${doc} A column the cells are grouped by, in the shape of a Cell Grouping's factor (see \`keys\`); a numeric column is binned.`,
@@ -86,7 +86,7 @@ export const descriptor = {
         }, { open: true, requires: [{ when: { kind: 'top_level' }, key: 'factor' }], plots: 'data', label: 'Value' }),
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
             source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure', via: 'measure' }),
-            stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS, { plots: 'data', rule: 'count.stat', param: 'stat' }),
+            stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS, { plots: 'data', rule: ['count.stat', 'count.fraction_of_total', 'count.zscore'], param: 'stat' }),
             locked: boolean('true: the gene or cell of `source` stays, not following the focus; absent follows the focus.', { plots: 'none', why: 'whether the statistic follows the focused gene or cell; the view\'s `constants` hold the one it read, the formula is the same' }),
             above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.', { plots: 'data', rule: 'count.stat', param: 'threshold' })
         }, { open: true, nullable: true, plots: 'data', label: 'Measure' }),
@@ -101,9 +101,9 @@ export const descriptor = {
         color: object('The colors of the plot: a continuous scale for numbers and densities, a palette for the levels of a Color by.', {
             map: string('Name of the continuous color scale (a Plotly or app scale name such as Viridis); absent is Viridis.', { plots: 'look' }),
             reverse: boolean('Flip the color scale.', { default: false , plots: 'look' }),
-            min: number('Fixed low end of the color scale; absent is automatic.', { plots: 'data', rule: 'color.domain', param: 'min' }),
-            max: number('Fixed high end of the color scale; absent is automatic.', { plots: 'data', rule: 'color.domain', param: 'max' }),
-            center: number('Fixed midpoint of a diverging color scale; absent is automatic.', { plots: 'data', rule: 'color.domain', param: 'center' }),
+            min: number('Fixed low end of the color scale; absent is automatic.', { plots: 'data', rule: 'count.range', param: 'min' }),
+            max: number('Fixed high end of the color scale; absent is automatic.', { plots: 'data', rule: 'count.range', param: 'max' }),
+            center: number('Fixed midpoint of a diverging color scale; absent is automatic.', { plots: 'data', rule: 'count.range', param: 'center' }),
             palette: string('Name of the discrete palette that colors the levels of a Color by.', { plots: 'look' }),
             slices: enumOf('A pie whose slices are bins of a number: "levels" colors them with the palette; absent or "continuous" uses the color scale.', ['continuous', 'levels'], { plots: 'look' })
         }, { open: true, plots: 'data', label: 'Colors' }),

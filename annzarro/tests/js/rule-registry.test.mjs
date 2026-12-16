@@ -125,6 +125,7 @@ test('a key with a `family` takes only ids of that family, each with a rule', ()
     const problems = [];
     for (const [path, s] of allSpecs()) {
         if (!s.family) continue;
+        if (s.kind !== 'enum') { problems.push(`${path}: \`family\` belongs to an enumeration of a method family, not a ${s.kind}; classify it with \`plots\` and \`rule\`/\`param\``); continue; }
         if (!FAMILIES[s.family]) { problems.push(`${path}: \`${s.family}\` is no family`); continue; }
         const offered = FAMILIES[s.family]();
         for (const v of s.values || []) {
@@ -238,7 +239,7 @@ test('F1: bin.manual has open end bins and no outside; bin.log says what the zer
 test('F2 to F5: the keys the review classed again', () => {
     const k = (t, key) => DESCRIPTORS[t].keys[key];
     assert.equal(classOf(k('cell-count', 'color')), 'data');
-    assert.deepEqual(ruleIdsOf(k('cell-count', 'color').keys.min), ['color.domain']);
+    assert.deepEqual(ruleIdsOf(k('cell-count', 'color').keys.min), ['count.range']);
     assert.equal(k('cell-count', 'color').keys.palette.plots, 'look');
     assert.equal(classOf(k('cell-count', 'arrangement')), 'data');
     assert.equal(classOf(k('cell-grouping', 'order')), 'data');
@@ -258,7 +259,7 @@ test('F7: the bins bound of a Cell Count input says the mode and axis limit appl
 
 test('F9: the Cell Count statistic and shares are tied to their rules, with the parameters they read', () => {
     const cc = DESCRIPTORS['cell-count'].keys;
-    assert.deepEqual(ruleIdsOf(cc.measure.keys.stat), ['count.stat']);
+    assert.deepEqual(ruleIdsOf(cc.measure.keys.stat), ['count.stat', 'count.fraction_of_total', 'count.zscore']);
     assert.equal(cc.measure.keys.stat.param, 'stat');
     assert.equal(cc.measure.keys.above.param, 'threshold');
     assert.ok('stat' in RULES['count.stat'].params && 'threshold' in RULES['count.stat'].params);
@@ -270,4 +271,20 @@ test('F9: the Cell Count statistic and shares are tied to their rules, with the 
 test('F11: row.fraction_of_cells names both rules it is made of', () => {
     assert.match(RULES['row.fraction_of_cells'].math, /stat\.fraction_of_cells/);
     assert.match(RULES['row.fraction_of_cells'].math, /score\.fraction_of_genes/);
+});
+
+test('N1 to N6: family only on enumerations; factor and binning keys walked; count.range; manual zero_bin; down_weight', () => {
+    const q = { kind: 'object', doc: 'x', plots: 'data', keys: { trim: { kind: 'number', doc: 'x' } } };
+    assert.equal(nestedProblems('cell-count.x', { kind: 'factor', doc: 'x', keys: { binning: q } }).length, 1, 'a factor is walked, and so is the binning inside it');
+    const cc = DESCRIPTORS['cell-count'].keys;
+    assert.ok(!cc.x.keys.binning.family, 'the binning object has no family');
+    assert.deepEqual(ruleIdsOf(cc.x.keys.binning.keys.bins), ['bin.equal_width', 'bin.equal_count', 'bin.log']);
+    const stat = DESCRIPTORS['cell-gene'].keys.color.keys;
+    assert.equal(stat.layer.family, undefined);
+    assert.equal(stat.layer.param, 'layer');
+    assert.equal(stat.detect_above.param, 'detect_above');
+    assert.equal(RULES['count.range'].code, 'static/js/panels/cell-count/colour.js#scaleKeys');
+    assert.match(RULES['count.range'].math, /zmid/);
+    assert.ok(RULES['bin.manual'].params.zero_bin && /len\(t\) \+ 2/.test(RULES['bin.manual'].math));
+    assert.deepEqual(RULE_IDS.filter((i) => i.startsWith('score.') && 'down_weight' in RULES[i].params), ['score.zscore_mean', 'score.mean']);
 });

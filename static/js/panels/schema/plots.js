@@ -51,26 +51,27 @@ export function plotsProblem(name, spec) {
 }
 
 /**
- * The nested keys of a compound `data` key that no one classed (check 3, F8): a scalar inside an object or a list says `plots`, names its
- * `rule`, carries a `family`, or is a reference or a factor; or the key above it names a `rule` with `param`, so that the whole object is one
- * parameter of that rule; or it has a `param` and some key above it has the `rule`. A key under a `look` or `none` key is that class.
+ * The nested keys of a compound key that no one classed (check 3, nested keys). A scalar inside an object, a list or a factor says `plots`
+ * ('look', or 'none' with `why`), or names its `rule` with `param`, or is a method enumeration (`family`), a reference or a factor. Not entered:
+ * a key that is `look`, `none`, transient or the user's (its keys are that class), and an object that names a `rule` and a `param` (the whole
+ * object is that one parameter of the rule).
  * @param {string} name - `<type>.<key>`
  * @returns {string[]} one sentence per unclassed nested key
  */
 // export-unused-ok: the Node tests read it (check 3)
 export function nestedProblems(name, spec) {
-    if (classOf(spec) !== 'data' || BY_KIND.has(spec.kind) || spec.family) return [];
+    if (spec.transient || spec.owner === 'user' || spec.plots === 'look' || spec.plots === 'none' || (spec.rule !== undefined && spec.param !== undefined)) return [];
     const out = [];
-    const walk = (s, path, ruled, whole) => {
+    const walk = (s, path) => {
         const kids = [...(s.keys ? Object.entries(s.keys).map(([k, v]) => [`${path}.${k}`, v]) : []), ...(s.items && s.items.keys ? [[`${path}[]`, s.items]] : [])];
         for (const [p, c] of kids) {
+            if (c.transient || c.owner === 'user' || c.plots === 'look' || c.plots === 'none') continue;
             const own = c.keys || (c.items && c.items.keys);
-            if (c.transient || c.owner === 'user' || BY_KIND.has(c.kind) || c.family || c.plots || c.rule !== undefined) { if (own && c.plots === 'data') walk(c, p, c.rule !== undefined || ruled, c.param !== undefined && c.rule !== undefined); continue; }
-            if (own) { walk(c, p, ruled, whole); continue; }
-            if (whole) continue;
+            if (own) { if (!(c.rule !== undefined && c.param !== undefined)) walk(c, p); continue; }
+            if (BY_KIND.has(c.kind) || c.family || c.plots || c.rule !== undefined) continue;
             out.push(`${p}: a key inside \`${name.split('.')[0]}.${path.split('.')[0]}\` that changes what is computed says what it does: \`plots\` ('look' or 'none' with \`why\`), or \`rule\` with \`param\``);
         }
     };
-    walk(spec, name.split('.').slice(1).join('.'), spec.rule !== undefined, spec.rule !== undefined && spec.param !== undefined);
+    walk(spec, name.split('.').slice(1).join('.'));
     return out;
 }

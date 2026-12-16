@@ -26,8 +26,8 @@ const pair = (doc, label, param) => list(`${doc} [min, max]; either end may be n
 /** A statistic setting `{stat, layer, detect_above?}` (sections.js `cleanStatistic`). */
 const statistic = (doc, stats, dflt, label) => object(doc, {
     stat: enumOf('The statistic of the gene (or of the set\'s genes) per group of cells.', stats, { default: dflt.stat, family: 'group' }),
-    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER, names: 'layer' , family: 'group' }),
-    detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.', { family: 'group' })
+    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER, names: 'layer', plots: 'data', rule: ['stat.zscore_mean', 'stat.mean', 'stat.mean_vs_rest', 'stat.fraction_of_cells', 'stat.mean_expressing', 'stat.sum', 'stat.sd', 'stat.count'], param: 'layer' }),
+    detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.', { plots: 'data', rule: ['stat.fraction_of_cells', 'stat.mean_expressing'], param: 'detect_above' })
 }, { open: true, default: dflt, plots: 'data', label });
 
 // export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
@@ -56,7 +56,7 @@ export const descriptor = {
                 source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table'], { via: 'section' }),
                 rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' , plots: 'data', rule: ['row.mean', 'row.mean_vs_rest', 'row.mean_expressing', 'row.sum', 'row.sd', 'row.zscore_mean', 'row.fraction_of_cells', 'row.count', 'row.downMean'] }),
                 title: string('Section title; absent is the source panel\'s title.', { plots: 'look' }),
-                gene: string('A single gene by name, as an entry of its own (no source, rows or title).', { names: 'var', family: 'group' })
+                gene: string('A single gene by name, as an entry of its own (no source, rows or title).', { names: 'var', plots: 'data', rule: ['stat.zscore_mean', 'stat.mean', 'stat.mean_vs_rest', 'stat.fraction_of_cells', 'stat.mean_expressing', 'stat.sum', 'stat.sd', 'stat.count'], param: 'gene' })
             }, { open: true }), { default: [], plots: 'data', label: 'Sections' }),
         color: statistic('The statistic drawn as the color of a dot or heatmap cell (the "Value" of a box, violin or swarm).', STATISTIC_IDS, DEFAULT_COLOR, 'Color statistic'),
         size: statistic('The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).', SIZE_STATS, DEFAULT_SIZE, 'Size statistic'),

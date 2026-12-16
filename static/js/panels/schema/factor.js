@@ -16,14 +16,14 @@ import { REST_VALUES } from '../../utils/cell-grouping.js';
  */
 export const binningOf = ({ outside, outsideDefault = outside[0], outsideDoc, edgesFrom, maxBins = BINS_MAX }) => object('How a numeric source is cut into bins. A field at its default is left out when stored.', {
     method: enumOf('How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).', BINNING_METHODS, { default: DEFAULT_METHOD, family: 'binning' }),
-    bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).' + (maxBins > BINS_MAX ? ` ${maxBins} is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).` : ''), { integer: true, min: BINS_MIN, max: maxBins, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}` }),
-    thresholds: list('For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).', number('One edge.')),
-    zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false }),
-    range: list('For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.', number('A bound, or null for automatic.', { nullable: true })),
-    outside: enumOf(outsideDoc, outside, { default: outsideDefault }),
-    edges_from: enumOf('Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.', EDGES_FROM, { default: edgesFrom }),
-    edges_within: enumOf('kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.', EDGES_WITHIN, { default: EDGES_WITHIN[0] })
-}, { family: 'binning' });
+    bins: number('Number of bins for equal_count (default 4), equal_width (10) or log (10).' + (maxBins > BINS_MAX ? ` ${maxBins} is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).` : ''), { integer: true, min: BINS_MIN, max: maxBins, defaultNote: `${Object.entries(DEFAULT_BINS).map(([m, n]) => `${m} ${n}`).join(', ')}`, plots: 'data', rule: ['bin.equal_width', 'bin.equal_count', 'bin.log'], param: 'bins' }),
+    thresholds: list('For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).', number('One edge.'), { plots: 'data', rule: 'bin.manual', param: 'thresholds' }),
+    zero_bin: boolean('Put exact zeros in their own first bin (level @zero). Ignored for categories.', { default: false , plots: 'data', rule: ['bin.equal_width', 'bin.equal_count', 'bin.log', 'bin.manual'], param: 'zero_bin' }),
+    range: list('For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.', number('A bound, or null for automatic.', { nullable: true }), { plots: 'data', rule: ['bin.equal_width', 'bin.log'], param: 'range' }),
+    outside: enumOf(outsideDoc, outside, { default: outsideDefault , plots: 'data', rule: ['bin.equal_width', 'bin.equal_count', 'bin.log'], param: 'outside' }),
+    edges_from: enumOf('Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.', EDGES_FROM, { default: edgesFrom , plots: 'data', rule: ['bin.equal_width', 'bin.equal_count', 'bin.log'], param: 'edges_from' }),
+    edges_within: enumOf('kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.', EDGES_WITHIN, { default: EDGES_WITHIN[0] , plots: 'data', rule: ['bin.equal_width', 'bin.equal_count', 'bin.log'], param: 'edges_within' })
+});
 
 const FACTOR_COLORS = object('How the factor is coloured; the colours of the groups are drawn from these.', {
     palette: string('Name of a palette (a built-in one or one stored with the dataset).', { plots: 'look' }),
