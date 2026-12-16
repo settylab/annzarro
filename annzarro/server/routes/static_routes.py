@@ -28,15 +28,19 @@ def register_static_routes(app, api_version):
         from ..policy import csp
         from .. import csrf, permissions
         from ..core import is_logged_in
+        from .. import static_versions
         token = csrf.csrf_token() if app.config.get("auth_enabled", False) and is_logged_in() else ""
+        import_map = static_versions.import_map_text()   # None with static_cache: revalidate
         page = render_template(
             "index.html",
             app_name=app.config.get("app_name", "AnnZarro"),
             project_description=app.config.get("project_description", "Zarr-based AnnData Visualization"),
             csrf_token=token,
+            import_map=import_map,
         )
         user = permissions.current_user()[0]
-        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True)
+        return csp.apply(app.make_response(page), app.extensions.get("annzarro_policy"), user, app_page=True,
+                         inline_script_hash=static_versions.csp_hash(import_map) if import_map else None)
 
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")

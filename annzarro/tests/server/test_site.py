@@ -382,7 +382,7 @@ def test_the_content_security_policy_does_not_change_with_the_site(tmp_path):
     # the connect policy, then the app page's fixed part (policy/csp.py), which a site does not change either
     from annzarro.server.policy.csp import APP_PAGE_SOURCES
     connect, _, rest = plain.headers["Content-Security-Policy"].partition("; ")
-    assert rest == APP_PAGE_SOURCES
+    assert re.sub(r" 'sha256-[A-Za-z0-9+/=]+'", "", rest, count=1) == APP_PAGE_SOURCES   # plus the import map's hash
     sources = connect.split()
     assert sources[:4] == ["connect-src", "'self'", "data:", "blob:"]
     assert all(s.startswith("https://") for s in sources[4:]), "only hosts the policy accounts for"
