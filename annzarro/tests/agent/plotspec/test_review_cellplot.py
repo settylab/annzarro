@@ -157,6 +157,7 @@ def test_finding_a_category_level_named_nan_is_hidden_by_hide_nan(path, data, mo
                                        "source": {"slot": "obs", "key": "population", "axis": "cells"}},
              "p#mask": _mask_node("p", hide_nan=True)}
     ctx = ev.Context({"nodes": nodes, "order": list(nodes)}, {}, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    ctx.rows = None  # every cell: no subset step in this case
     real = ctx.read_source
 
     def read(source, rows="shown"):
@@ -182,6 +183,7 @@ def test_finding_large_mode_colour_range_is_over_all_cells(path, monkeypatch):
              "p#colorScale": {"panel": "p", "aspect": "colorScale", "inputs": [], "steps": [
                  {"rule": "color.domain@1", "min": None, "max": None, "units": None, "locked": False, "center": False, "hide_outliers": False}]}}
     ctx = ev.Context({"nodes": nodes, "order": list(nodes)}, {}, lambda: (None, None), time.monotonic)
+    ctx.rows = None  # every cell: no subset step in this case
     ctx.rows = np.arange(n, dtype=np.int64)
     columns = {"0": x, "1": y, None: colour}
     monkeypatch.setattr(ctx, "read_source", lambda source, rows="shown": ev.Column(columns[source.get("column")], "number", []))

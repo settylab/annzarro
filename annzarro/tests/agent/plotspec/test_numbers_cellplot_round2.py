@@ -135,6 +135,7 @@ def _population_ctx(path, monkeypatch, levels, hide_nan=True):
                                               "source": {"slot": "obs", "key": "population", "axis": "cells"}},
              "p#mask": review._mask_node("p", hide_nan=hide_nan)}
     ctx = ev.Context({"nodes": nodes, "order": list(nodes)}, {}, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    ctx.rows = None  # every cell: no subset step in this case
     real = ctx.read_source
 
     def read(source, rows="shown"):
@@ -162,6 +163,7 @@ def test_a_colour_of_more_than_64_categories_under_hide_nan_is_refused_as_the_pa
                                               "source": {"slot": "obs", "key": "levels70", "axis": "cells"}},
              "p#mask": review._mask_node("p", hide_nan=True)}
     ctx = ev.Context({"nodes": nodes, "order": list(nodes)}, {}, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    ctx.rows = None  # every cell: no subset step in this case
     with pytest.raises(ev.Refused) as e:
         ev.EVALUATORS["points.drop"](ctx, "p#mask", nodes["p#mask"], nodes["p#mask"]["steps"][0])
     assert e.value.reason == "decided_at_open"
@@ -182,6 +184,7 @@ def _plot_ctx(path, n, site=None):
     nodes = {**review._axes("p"), "p#mask": review._mask_node("p")}
     del nodes["p#mask"]["inputs"][:]
     ctx = ev.Context({"nodes": nodes, "order": list(nodes)}, {}, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    ctx.rows = None  # every cell: no subset step in this case
     if site is not None:
         ctx.site = site
     return ctx, nodes
