@@ -1,5 +1,6 @@
 // Back and Forward as an undo of the view: when a settled change starts a
 // history entry, and what a step changes on screen (utils/url-history.js).
+import "../../../static/js/panels/registrations.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHistoryPolicy, diffViews, layoutStep, viewOf, viewDiffers, viewsMatch, unrecordedChange, openingEntry, stableStringify, MERGE_MS } from '../../../static/js/utils/url-history.js';

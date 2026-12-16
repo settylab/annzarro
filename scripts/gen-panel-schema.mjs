@@ -94,14 +94,23 @@ async function load() {
     const schema = await quietImport(here('panels/plot-utilities/options-schema.js'));
     const vocab = await quietImport(here('panels/schema/vocabulary.js'));
     const doc = await quietImport(here('panels/schema/document.js'));
-    const descriptors = {};
-    for (const t of types) descriptors[t.type] = (await quietImport(here(`panels/schema/${t.type}.js`))).descriptor;
-    return { types, reg, schema, vocab, doc, descriptors };
+    const index = await quietImport(here('panels/schema/index.js'));
+    return { types, reg, schema, vocab, doc, index, descriptors: index.DESCRIPTORS };
+}
+
+/** The providers (gene score, cell grouping, ...) as the schema states them: what they read, and which panel types their `key` may name. */
+function sourcesOf(reg) {
+    const out = {};
+    for (const p of reg.allSources().slice().sort((a, b) => a.type.localeCompare(b.type))) {
+        out[p.type] = { entity: p.entity, valueType: p.valueType, consumers: [...p.consumers] };
+        if (p.names) out[p.type].panelTypes = [...p.names];
+    }
+    return out;
 }
 
 /** The panel-schema.json object. */
 export async function buildSchema() {
-    const { types, reg, schema, vocab, doc, descriptors } = await load();
+    const { types, reg, schema, vocab, doc, index, descriptors } = await load();
     const limits = JSON.parse(readFileSync(join(STATIC, 'limits-defaults.json'), 'utf8'));
     delete limits._comment;
 
@@ -109,7 +118,8 @@ export async function buildSchema() {
     for (const t of types) {
         const d = descriptors[t.type];
         if (!d) throw new Error(`gen-panel-schema: no descriptor for ${t.type}`);
-        const entry = { label: t.label, summary: d.summary, keys: {} };
+        const entry = { label: t.label, summary: d.summary, plot: t.plot === true, keys: {} };
+        for (const a of ['entity', 'defaultTitle', 'tileMinHeight', 'largeMode', 'notCaptured']) if (d[a] !== undefined) entry[a] = JSON.parse(JSON.stringify(d[a]));
         for (const [k, s] of Object.entries(d.keys)) entry.keys[k] = serialiseSpec(s);
         if (d.look) {
             entry.look = {
@@ -145,7 +155,10 @@ export async function buildSchema() {
         },
         tileIds: 'A tile id is `<panel type>-<anything unique>`: the type is the prefix before the last dash segment, e.g. `cell-plot-a`.',
         dataRef: { keys: Object.fromEntries(Object.entries(vocab.DATA_REF_KEYS).map(([k, v]) => [k, serialiseSpec(v)])),
-            builtInSlots: ['none', 'obs', 'obsm', 'obsp', 'layer', 'var', 'varm', 'varp'] },
+            builtInSlots: Object.keys(vocab.SLOTS).filter((k) => vocab.SLOTS[k].plottable) },
+        slots: JSON.parse(JSON.stringify(vocab.SLOTS)),
+        sources: sourcesOf(reg),
+        reservedTypes: [...index.RESERVED_TYPES],
         limits,
         panelTypes
     };

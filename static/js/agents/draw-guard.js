@@ -4,12 +4,13 @@
  * functions are passed in so the rule is tested without a browser.
  *
  * Only a Cell Plot and a Gene Plot are costed and queued, as on the page: Cell-Gene and Cell Count have no memory model there (a fixed
- * panel cost), so they never take a turn, and are refused only when the page is already at its ceiling. A plot is large only when it is a Cell Plot above the page's line
+ * panel cost), so they never take a turn, and are refused only when the page is already at its ceiling. A plot is large only when its type says `largeMode` (the Cell Plot) and it is above the page's line
  * (plot-make.js:1527); the lane does not hand the panel's own settings to the guard, so a Cell Plot set to `drawMode: 'normal'` is costed
  * large between the line and the normal-plot maximum, where the page (`drawPathFor`, large-plot-controls.js:58) would keep it regular.
  */
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 import { panelTypeFromTileId } from '../utils/deeplink.js';
+import { hasLargeMode } from '../panels/schema/index.js';
 
 /**
  * @param {object} page
@@ -27,7 +28,7 @@ export function createPageGuard({ takeTurn, releaseTurn, drawCheck, largeAbove =
          */
         async admit(panel, cells) {
             const kind = panelTypeFromTileId(panel);
-            const p = { id: `agent-${panel}`, kind, n: Number(cells) || 0, large: kind === 'cell-plot' && (Number(cells) || 0) > largeAbove(), colour: 'numeric' };
+            const p = { id: `agent-${panel}`, kind, n: Number(cells) || 0, large: hasLargeMode(kind) && (Number(cells) || 0) > largeAbove(), colour: 'numeric' };
             const ticket = await takeTurn(p);
             const release = () => releaseTurn(ticket);
             let result = null;
