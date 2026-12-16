@@ -49,10 +49,10 @@ def _is_tail_id(level):
 
 
 def own_off(visible):
-    """The page's ``ownOffOf``: ``key -> bool``, the group is off by the stored ``visible`` (the collected small group never is)."""
-    if not isinstance(visible, dict) or visible.get("mode") not in ("except", "only") or not isinstance(visible.get("keys"), list):
+    """The page's ``ownOffOf`` over a NORMALISED ``visible`` (``{mode, keys}`` or none): ``key -> bool``, the group is off (the collected small group never is)."""
+    if not visible:
         return lambda key: False
-    named = {key_text(k) for k in visible["keys"] if isinstance(k, list)}
+    named = {key_text(k) for k in visible["keys"]}
     only = visible["mode"] == "only"
     return lambda key: list(key) != [_SMALL] and ((key_text(key) not in named) if only else (key_text(key) in named))
 
@@ -146,7 +146,13 @@ def _page_order(config, groups, infos):
 
 
 def page_of(config, groups, partitionings):
-    """The page's order and off levels of the grouping ``config`` whose reply holds ``groups`` (``{key, n}``) and ``partitionings`` (``levels`` as ``{id, n}``).
+    """``_page_of`` over a RAW stored grouping: it is read as the page reads it first (``_normalize``)."""
+    from annzarro.agent.plotspec.evaluators import _normalize as nm
+    return _page_of(nm.page_reading(nm.normalize_grouping(config)), groups, partitionings)
+
+
+def _page_of(config, groups, partitionings):
+    """The page's order and off levels of the NORMALISED grouping ``config`` whose reply holds ``groups`` (``{key, n}``) and ``partitionings`` (``levels`` as ``{id, n}``).
 
     Returns ``{"order": [level ids], "off": [level ids], "groups": [reply index at each place]}``; raises ``Refused`` (``needs_page``) outside the port.
     """
@@ -172,5 +178,5 @@ def page_grouping(ctx, panel):
         if not config or "partitionings" not in config:
             raise refused("input_not_ok", f"The grouping {panel} is not in the document.")
         result = G._grouping_of(ctx, config, G._shown_rows(ctx))
-        cache[panel] = page_of(config, result.groups, result.partitionings)
+        cache[panel] = _page_of(config, result.groups, result.partitionings)
     return cache[panel]

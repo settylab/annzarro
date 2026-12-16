@@ -20,20 +20,11 @@ from annzarro.tests.agent.plotspec import store as st
 from annzarro.tests.agent.plotspec.numbers_helpers import number, run
 
 CASES = json.loads((Path(__file__).resolve().parents[2] / "data" / "review2_grouping_cases.json").read_text(encoding="utf-8"))
-DIFFER = {   # raw forms the page normalises and the port reads as they are
-    "legacy 0.8.2 entry off": "an 0.8.2 entry's off: true is moved to visible by normalizeGrouping (withMigratedOff)",
-    "legacy entry off plus visible except": "the same, joined to a stored except list",
-    "only with no keys field": "normalizeVisible makes {mode: only, keys: []}: every group off",
-    "only with keys not a list": "the same",
-    "unknown by with reverse": "ruleOf: a by the build does not know reads as no rule AND no reverse",
-    "capitalised Size with reverse": "the same ('Size' is not a known rule)",
-}
 G = {"type": "cell-group", "key": "cell-grouping-g"}
 SUBSET = {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}
 
 
-@pytest.mark.parametrize("case", [pytest.param(c, marks=pytest.mark.xfail(strict=True, reason=DIFFER[c["name"]])) if c["name"] in DIFFER else c
-                                  for c in CASES], ids=[c["name"] for c in CASES])
+@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_the_port_on_a_raw_stored_config_gives_what_the_page_gives_or_refuses(case):
     try:
         made = gp.page_of(case["raw"], case["reply"]["groups"], case["reply"]["partitionings"])
@@ -141,8 +132,6 @@ def test_the_groupings_threshold_as_the_page_sends_it(path, data, above):
     assert got["by"] == "server" and got["value"] == pytest.approx(expected, rel=1e-12), got
 
 
-@pytest.mark.xfail(strict=True, reason="finding: n_no_value counts the +inf cells, which the count plot's default outside: exclude puts above the range, "
-                                       "not in the @na level (the page's strip: no value 40, outside 3)")
 def test_the_cells_with_no_value_of_a_histogram_with_infinities_are_its_na_level(path, data):
     a = answer(path, {"cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "histogram", "x": {"source": cs.obs("measure"), "binning": {"method": "equal_width", "bins": 5}}}})
     v = data.obs["measure"].to_numpy(dtype=np.float64)
@@ -150,3 +139,24 @@ def test_the_cells_with_no_value_of_a_histogram_with_infinities_are_its_na_level
     na_level = number(a, "cell-count-a#counts", "grid.counts", "counts")["value"][-1]
     assert na_level == 40                                                                # the evaluator's own grid: the NaN cells only
     assert number(a, "cell-count-a#factor:x", "bin.equal_width", "n_no_value")["value"] == na_level
+    assert number(a, "cell-count-a#factor:x", "bin.equal_width", "n_above")["value"] == 3          # the +inf cells: the page's outside strip
+
+
+def test_groups_turned_off_are_sent_when_the_grouping_axis_has_more_groups_than_the_cap(path, data):
+    """levels300 has 300 groups, over the bar's cap of 200 levels; 150 are off: the page draws the other 150, the product must be told which are off."""
+    levels = list(data.obs["levels300"].cat.categories)
+    keys = [["c:" + name] for name in levels[:150]]
+    a = answer(path, {"cell-grouping-g": grouping("levels300", visible={"mode": "except", "keys": keys}), "cell-count-c": count()})
+    codes = data.obs["levels300"].cat.codes.to_numpy()
+    expected = [int(np.sum(codes == k)) for k in range(150, 300)]
+    got = number(a, "cell-count-c#draw", "bar.height", "values")
+    assert got.get("by") == "server" and got["value"] == [float(v) for v in expected], got
+
+
+def test_a_binning_of_a_gene_score_factor_is_refused_not_a_crash(path):
+    """The element of a gene-score factor has no column source (its input is the score node): the answer says so, it does not raise KeyError."""
+    part = {"source": {"type": "gene-score", "key": "gene-signature-q", "column": "zscore_mean", "layer": "X"}, "binning": {"method": "equal_width", "bins": 4}}
+    a = answer(path, {"gene-signature-q": cs.signature("gene-signature-q", st.SIGNATURE["up"]),
+                      "cell-grouping-g": {"id": "cell-grouping-g", "version": 1, "partitionings": [part]}})
+    got = number(a, "cell-grouping-g#factor:0", "bin.equal_width", "edges")
+    assert got["value"] is None and got["reason"] == "not_supported", got
