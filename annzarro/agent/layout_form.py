@@ -124,3 +124,18 @@ def is_normal_form(hierarchy: Any) -> bool:
     if not isinstance(hierarchy, list):
         return False
     return _arrangement(saved_layout(copy.deepcopy(hierarchy))) == _arrangement(hierarchy)
+
+
+def tile_ids(hierarchy: Any) -> List[str]:
+    """The ids of the tiles of a layout hierarchy (a tile is a node of type ``tile`` with a string ``id``): depth first, in layout order,
+    a node before its children. Anything that is not a list, a dict or a tile is passed over; the one walk of the tiles."""
+    found: List[str] = []
+
+    def walk(nodes: Any) -> None:
+        for node in nodes if isinstance(nodes, list) else []:
+            if isinstance(node, dict):
+                if node.get("type") == "tile" and isinstance(node.get("id"), str):
+                    found.append(node["id"])
+                walk(node.get("children"))
+    walk(hierarchy)
+    return found
