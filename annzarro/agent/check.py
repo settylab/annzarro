@@ -114,7 +114,7 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "fix the id, or write the configuration"),
     Row(("bad_format",), ("error",), "a text key does not match the format it reads (the hint names the expression)", "write the text in that format"),
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
-    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({NAMES_CAP // 1_000_000} million), so names in "
+    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({NAMES_CAP / 1_000_000:g} million), so names in "
         "the set are not looked up", "say so when you report"),
 )
 
