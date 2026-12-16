@@ -58,7 +58,7 @@ def test_back_during_a_pending_edit_shows_the_last_recorded_view_and_keeps_the_e
         box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); history.back(); }""", A)
     _until_font(page, A, 14)
     page.wait_for_function("(i) => history.state && history.state.azIdx === i", arg=index, timeout=15000)
-    page.wait_for_timeout(SETTLE_MS)
+    page.wait_for_function("() => /^Undo: /.test(document.getElementById('view-undo').title)", timeout=30000)
     assert (_font(page, A), page.evaluate(LENGTH), page.evaluate("() => history.state.azIdx")) == (14, length, index), "the dropped edit left no entry and Back stayed on the recorded one"
     page.go_back()
     _until_font(page, A, initial)
