@@ -121,3 +121,11 @@ test("Equal aspect is filled at open for a Cell Plot only: the descriptor says s
   assert.deepEqual(card(), { chosenWhenItOpens: true });
   with_(cellPlot.keys, "equalAspect", { ...spec("cell-plot", "equalAspect"), filledAtOpen: undefined }, () => assert.equal(card(), undefined, "the gate is the attribute"));
 });
+
+test("the tables a plot's filter settles against are the types its `tableFilter` names", () => {
+  const sources = [{ id: "gene-table-1", type: "gene-table", open: true }];
+  const settled = () => openedForm("cell-plot", { tableFilter: "gene-table-1" }, { sources }).tableFilter;
+  assert.equal(settled(), "none", "a Cell Plot does not follow a gene table");
+  with_(cellPlot.keys, "tableFilter", { ...spec("cell-plot", "tableFilter"), panelTypes: ["cell-table", "gene-table"] }, () => assert.equal(settled(), "gene-table-1"));
+  assert.equal(openedForm("cell-grouping", {}, { sources }) !== null, true, "a type with no table filter settles nothing");
+});

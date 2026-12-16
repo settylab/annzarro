@@ -9121,7 +9121,8 @@
   "the kind name of the Agents panel is the descriptor's label",
   "the least plot-tile height is the descriptor's `tileMinHeight`; a plot with none takes the tallest measured",
   "the opened form of a type reads its descriptor: a type the index lacks has none",
-  "the panel types a table filter may name, and the plots, are read from the registry and the descriptors"
+  "the panel types a table filter may name, and the plots, are read from the registry and the descriptors",
+  "the tables a plot's filter settles against are the types its `tableFilter` names"
  ],
  "annzarro/tests/js/desktop-agents-main.test.mjs": [
   "a renderer that stopped is made again, not at once",
