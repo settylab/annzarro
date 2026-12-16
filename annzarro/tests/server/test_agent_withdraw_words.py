@@ -25,14 +25,20 @@ def test_withdraw_of_a_grant_that_is_not_allowed_says_the_old_words(status):
     assert (refused.value.code, refused.value.message, refused.value.status) == ("not_allowed", WORDS, None)
 
 
-def test_withdraw_through_the_server_for_a_denied_grant_says_the_old_words(tmp_path):
+def test_withdraw_through_the_server_for_a_denied_grant_is_refused_before_the_tool(tmp_path):
+    """An ended grant's token is refused 401 by the guard and never reaches the tool: the words above are held by the handler cases, and
+    only a pending grant reaches them through the server (see the next test)."""
     app = make_world(tmp_path, auth=False)
     page, client = Page(app), app.test_client()
     token, gid = page.pair()
     assert page.post(f"grants/{gid}/deny").status_code == 200
     answered = call(client, token, "withdraw_proposal", {"proposal": "x"})
-    if isinstance(answered, tuple):          # the token still opens the tool: the handler's own words
-        payload, is_error = answered
-        assert is_error and payload["error"] == "not_allowed" and payload["message"] == WORDS, payload
-    else:                                    # or the guard answered first, as for any ended grant
-        assert answered.status_code == 401
+    assert not isinstance(answered, tuple) and answered.status_code == 401
+
+
+def test_withdraw_through_the_server_for_a_pending_grant_says_the_old_words(tmp_path):
+    app = make_world(tmp_path, auth=False)
+    page, client = Page(app), app.test_client()
+    token, _ = page.pair()
+    payload, is_error = call(client, token, "withdraw_proposal", {"proposal": "x"})
+    assert is_error and payload["error"] == "not_allowed" and payload["message"] == WORDS, payload
