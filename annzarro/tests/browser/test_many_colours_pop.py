@@ -141,6 +141,14 @@ def _label(column, rank):
 def _open(page, server, column, past=None, tag="any"):
     root, path, _mode = server
     page.goto(_url(root, path, _view(column, past)))
+    if past:
+        # a link that differs from the page on screen only in its view (a hash change) is applied after the goto returns, and the plot
+        # on screen can already show the tag asked for: wait for the plot that was drawn for the choice asked for
+        try:
+            page.wait_for_function("""(want) => { const s = document.getElementById('category-palette-cell-plot-M');
+                return !!(s && s._colourEntries && s._colourEntries.requested === want); }""", arg=past, timeout=90000)
+        except playwright.TimeoutError as error:
+            raise AssertionError(f"no plot was drawn for the choice {past!r}\n" + _why_not_settled(page, tag)) from error
     settle(page, tag)
 
 
