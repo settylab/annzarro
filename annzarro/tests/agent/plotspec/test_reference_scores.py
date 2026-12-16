@@ -14,11 +14,14 @@ import pathlib
 
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 from annzarro.agent.plotspec import reference as package
 from annzarro.agent.plotspec.reference import scores as ref
 from annzarro.core import gene_score as gs
 from annzarro.core import get_reader
+from annzarro.tests import zarr_compat
+from annzarro.tests.core import gene_score_store
 from annzarro.tests.core.gene_score_store import gene, make_matrix, make_store, wide_matrix, wide_names
 
 LAYOUTS = ("dense", "csc", "csr")
@@ -30,7 +33,20 @@ RTOL, ATOL = 1e-6, 1e-12
 NAMES = {"small": [gene(i) for i in range(20)], "wide": wide_names()}
 #: the 20 gene matrix again with the name of gene 12 spelt as gene 11's: the first occurrence wins
 NAMES["dup"] = [gene(11) if i == 12 else gene(i) for i in range(20)]
-MATRICES = {"small": make_matrix, "wide": wide_matrix, "dup": make_matrix}
+
+
+def wide_matrix_with_missing():
+    """The wide matrix with NaN in the cells of genes 290 to 310 and 690 to 710 (the signature's neighbours), so that
+    counting a missing value as detected or as zero moves them across bins."""
+    x = wide_matrix()
+    rng = np.random.default_rng(12)
+    for lo in (290, 690):
+        x[:, lo:lo + 20] = np.where(rng.random((x.shape[0], 20)) < 0.4, np.nan, x[:, lo:lo + 20])
+    return x
+
+
+NAMES["wide_nan"] = wide_names()
+MATRICES = {"small": make_matrix, "wide": wide_matrix, "dup": make_matrix, "wide_nan": wide_matrix_with_missing}
 THIRD = np.arange(0, 200, 3)                       # shown cells fewer than the dataset's 200
 
 
@@ -67,6 +83,8 @@ CASES = {
     "fraction_of_genes_zero": case(method="fraction_of_genes", up=[0, 1, 4, 7, 8, 9]),
     "fraction_of_genes_above": case(method="fraction_of_genes", up=[0, 1, 4, 7, 8, 9], detect_above=1.5),
     "fraction_of_genes_shown_rows": case(method="fraction_of_genes", up=[0, 1, 8, 9], rows=THIRD),
+    # the page's "any gene" recipe of a down-only signature: the down genes are the genes, there are no down genes
+    "fraction_of_genes_any_gene_recipe": case(method="fraction_of_genes", up=[10, 11, 13], detect_above=1.0),
     # fraction_of_total
     "fraction_of_total_plain": case(method="fraction_of_total", up=[0, 1, 8, 9]),
     "fraction_of_total_nonfinite": case(method="fraction_of_total", up=[0, 4, 7, 8]),
@@ -78,6 +96,8 @@ CASES = {
     "control_down_only": case("wide", "control_adjusted", down=[5, 400, 900], seed=2),
     "control_few_bins": case("wide", "control_adjusted", up=[2, 10, 50, 300, 700], seed=7, bins=10, controls=20),
     "control_shown_rows": case("wide", "control_adjusted", up=[2, 10, 50, 300, 700], seed=3, rows=THIRD),
+    "control_missing_values": case("wide_nan", "control_adjusted", up=[2, 10, 50, 300, 700], down=[295, 400, 705],
+                                   seed=4),
     # names
     "names_missing_repeated_overlap": case("dup", "mean", up=["GENE000", "NOPE", "GENE000", gene(8), gene(11)],
                                            down=[gene(9), "NOPE2", gene(8)], down_weight="gene"),
@@ -166,15 +186,17 @@ def test_the_reference_equals_the_product_on_every_layout(name, product):
 
 
 def test_the_control_genes_of_the_reference_are_the_products(product):
-    for name in ("control_seed_0", "control_seed_1", "control_down", "control_few_bins", "control_shown_rows"):
+    for name in ("control_seed_0", "control_seed_1", "control_down", "control_few_bins", "control_shown_rows",
+                 "control_missing_values"):
         c = CASES[name]
-        x, r = MATRICES["wide"](), c["recipe"]
-        stat = np.count_nonzero(x, axis=0) / x.shape[0]
-        wanted = names_of("wide", c["up"]) + names_of("wide", c["down"])
-        found, _, _ = ref.resolve_genes(NAMES["wide"], names_of("wide", c["up"]), names_of("wide", c["down"]))
-        assert found == {n: NAMES["wide"].index(n) for n in wanted}, name
-        up = [found[n] for n in names_of("wide", c["up"])]
-        down = [found[n] for n in names_of("wide", c["down"])]
+        m = c["matrix"]
+        x, r = MATRICES[m](), c["recipe"]
+        stat = ref.detection_rate(x)
+        wanted = names_of(m, c["up"]) + names_of(m, c["down"])
+        found, _, _ = ref.resolve_genes(NAMES[m], names_of(m, c["up"]), names_of(m, c["down"]))
+        assert found == {n: NAMES[m].index(n) for n in wanted}, name
+        up = [found[n] for n in names_of(m, c["up"])]
+        down = [found[n] for n in names_of(m, c["down"])]
         args = (r.get("seed", 0), r.get("bins", 25), r.get("controls", 50))
         mine = sorted(set(ref.control_genes(stat, up, *args).tolist() if up else [])
                       | set(ref.control_genes(stat, down, *args).tolist() if down else []))
@@ -291,12 +313,49 @@ def test_the_reference_of_a_gene_is_the_whole_dataset_not_the_cells_shown():
 
 def test_two_seeds_draw_different_controls_and_one_seed_the_same():
     x = wide_matrix()
-    stat = np.count_nonzero(x, axis=0) / x.shape[0]
+    stat = ref.detection_rate(x)
     a, b = ref.control_genes(stat, [10, 50, 300], 0, 25, 50), ref.control_genes(stat, [10, 50, 300], 1, 25, 50)
     assert a.tolist() != b.tolist() and a.tolist() == ref.control_genes(stat, [10, 50, 300], 0, 25, 50).tolist()
     assert not set(a.tolist()) & {10, 50, 300} and a.tolist() == sorted(a.tolist())
     assert not np.array_equal(ref.gene_score(x, [10, 50, 300], [], "control_adjusted", seed=0),
                               ref.gene_score(x, [10, 50, 300], [], "control_adjusted", seed=1))
+
+
+def test_detection_rate_counts_the_non_zero_values_and_a_missing_one_as_detected():
+    x = np.array([[0, 1, np.nan, 0], [0, 2, 0, 0], [3, 0, 0, 0], [0, 0, 5, 0]], dtype=np.float32)
+    assert ref.detection_rate(x).tolist() == [0.25, 0.5, 0.5, 0.0]
+
+
+ORIGINAL_WRITER = gene_score_store._write_matrix
+
+
+def write_with_stored_zeros(group, name, x, layout, chunks=64):
+    """``gene_score_store._write_matrix`` with half of the zeros of a sparse layout kept as stored entries."""
+    if layout == "dense":
+        return ORIGINAL_WRITER(group, name, x, layout, chunks)
+    rows, cols = np.nonzero((x != 0) | (np.random.default_rng(11).random(x.shape) < 0.5))
+    m = sp.coo_matrix((x[rows, cols], (rows, cols)), shape=x.shape)
+    m = m.tocsc() if layout == "csc" else m.tocsr()
+    g = group.create_group(name)
+    g.attrs["encoding-type"] = f"{layout}_matrix"
+    g.attrs["encoding-version"] = "0.1.0"
+    g.attrs["shape"] = list(x.shape)
+    for part in ("data", "indices", "indptr"):
+        arr = np.asarray(getattr(m, part))
+        zarr_compat.write_array(g, part, arr, chunks=(max(1, min(len(arr), chunks)),))
+
+
+@pytest.mark.xfail(strict=True, reason="The product bins the genes of a CSC or CSR store by their STORED entries "
+                   "(core/gene_score.py column_stat); the reference counts non-zero values, as the product does on a "
+                   "dense store. Which is the rule is the operator's decision; a fix of either turns this red.")
+def test_explicit_stored_zeros_give_the_product_other_control_genes_than_the_reference(tmp_path, monkeypatch):
+    monkeypatch.setattr(gene_score_store, "_write_matrix", write_with_stored_zeros)
+    c = CASES["control_seed_0"]
+    got = run_reference(c)
+    for layout in ("csc", "csr"):
+        path = make_store(tmp_path / f"zeros_{layout}.zarr", wide_matrix(), layout, "zarr", var_names=NAMES["wide"])
+        _, result = run_product(path, c)
+        assert same(c["method"], result.values, got) is None, layout
 
 
 # --- one mutation of each method, which must make its case fail --------------------------------------------------
@@ -328,6 +387,8 @@ MUTATIONS = {
                                                       "bins[pool] = (ranks + per_bin // 2) // per_bin"),
     "fraction_of_genes: at or above the threshold": ("fraction_of_genes_zero", "(vf > detect_above)",
                                                      "(vf >= detect_above)"),
+    "control_adjusted: a missing value counted as not detected": (
+        "control_missing_values", "np.count_nonzero(x, axis=0)", "np.count_nonzero(np.nan_to_num(x), axis=0)"),
     "fraction_of_total: an infinite value kept in the total": ("fraction_of_total_nonfinite",
                                                                "np.where(np.isfinite(x64), x64, 0.0)",
                                                                "np.nan_to_num(x64, nan=0.0)"),
@@ -342,6 +403,13 @@ def test_a_mutation_of_the_function_makes_its_case_fail(mutation, product):
     assert same(c["method"], result.values, run_reference(c)) is None                 # the function as it is passes
     broken = same(c["method"], result.values, run_reference(c, mutant(old, new)))
     assert broken is not None, f"{mutation}: the case {name} did not notice"
+
+
+def test_a_mutation_that_changes_nothing_changes_no_case():
+    """The negative control of the mutation tests: the harness itself leaves every result as the module has it."""
+    unchanged = mutant("mean, sd = _moments(vf)", "mean, sd = _moments(vf)")
+    for name, c in CASES.items():
+        assert same(c["method"], run_reference(c), run_reference(c, unchanged)) is None, name
 
 
 def test_every_method_has_a_mutation_and_a_case():

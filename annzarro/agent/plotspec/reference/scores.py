@@ -11,6 +11,17 @@ own rounding is followed so that the two agree to the last bit where the plot sp
 * the genes are summed in ascending column order.
 
 A gene's mean and SD are taken over ALL cells of the dataset (``x``), however few are shown (``rows``).
+
+Where the reference and the product differ, or the reference does not model the product:
+
+* The figure that bins the genes for ``control_adjusted`` is the share of cells holding a non-zero value
+  (``detection_rate``; a missing value counts as one). The product counts that on a dense store, but on a CSC or CSR
+  store it counts STORED ENTRIES, so a store that keeps explicit zeros gets other control genes than this function
+  finds (pinned by an ``xfail(strict=True)`` test). Which definition is the rule is the operator's to decide.
+* Above 20 million cells shown the product sums in float32 (``FLOAT64_CELLS``), so ``mean`` and ``sum`` stop being
+  bit for bit equal to this float64 sum.
+* The product works a gene of more than 4 million stored entries in segments (``SEGMENT_ENTRIES``), which moves
+  ``zscore_mean`` in the last bits, inside the 1e-6 of the tolerance class.
 """
 import math
 
@@ -177,7 +188,9 @@ def gene_score(x, up_cols, down_cols, method, rows=None, clip=10.0, detect_above
     its control genes (``control_genes`` of the detection rate), ``seed``, ``bins`` and ``controls`` as there.
     Down genes (``zscore_mean``, ``mean``, ``control_adjusted``) are subtracted: ``down_weight="gene"`` weighs every
     gene equally, ``"side"`` takes the mean of the up genes less the mean of the down genes. A gene on both
-    sides counts as up. A value that is not finite is missing: the cell's score averages the genes that have one."""
+    sides counts as up. The page's "any gene" recipe of a down-only signature (``source-resolve.js``: the down genes
+    become the genes, ``method`` ``fraction_of_genes``, ``detect_above`` the channel's threshold) is
+    ``gene_score(x, down_cols, [], "fraction_of_genes", detect_above=t)``: the caller does that mapping. A value that is not finite is missing: the cell's score averages the genes that have one."""
     if method not in METHODS:
         raise ValueError(f"Unknown method {method!r}; use one of {', '.join(METHODS)}.")
     if down_weight not in DOWN_WEIGHTS:
