@@ -8,10 +8,10 @@ vectors the page's own code writes, and a density's n, sigma, quantiles and rang
 A table is a dict of plain lists (the page's columnar table): ``counts`` and the five moments ``[n, sum, sumsq, n_above, sum_above]`` per row
 in the engine's order, the first input slowest. The sums are plain loops in float64, in the page's order, so that the two agree to the last bit.
 
-Rules (``@rule`` below): ``order.levels``, ``count.top_level``, ``bar.height``, ``count.range``, ``sets.regions`` and ``density.kde``.
-Unmarked, because no rule owns them, and named so: ``count_table`` (the levels, the padding and the order of a table's rows, the cells with no
-value and the groups turned off, the pie's @other), ``pie_slices`` (which slices a pie collects), ``bandwidth_of`` (the page's bandwidth from
-sigma and n) and ``density_smooth`` (the Gaussian smoothing of binned counts).
+Rules (``@rule`` below): ``order.levels``, ``count.top_level``, ``bar.height``, ``count.range``, ``sets.regions``, ``density.kde``, ``pie.slices`` and
+``count.table`` (the levels, the padding and the order of a table's rows, the cells with no value and the groups turned off, the pie's @other).
+Unmarked, because no rule owns them: ``bandwidth_of`` (the page's bandwidth from sigma and n) and ``density_smooth`` (the Gaussian smoothing of
+binned counts; the registry's ``density`` output of ``density.kde`` is its summary).
 
 Gaps, said once: a set plot's ``color`` (an UpSet bar coloured by a share or a statistic) is not computed; the arrangement ``fill``
 makes the height the share of the x level, which the page leaves to Plotly (``barnorm: 'fraction'``), so no page vector holds it.
@@ -605,6 +605,7 @@ def _thin_runs(sizes, total, min_share):
     return runs
 
 
+@rule("pie.slices", 1)
 def pie_slices(levels, counts, slice_min=None, slices_max=None, bins=False):
     """What a pie does with the levels a reply lists (the page's ``pieMarks``): ``total`` the cells of every level but @na; for bins (``bins=True``) the
     ``runs`` of thin neighbours drawn as one slice; else ``other``, the indexes of the levels collected in @other (a level that is a reserved id, starting
@@ -670,6 +671,7 @@ def _collect_smallest(counts, map_, kept, min_share, most):
     kept[:] = levels
 
 
+@rule("count.table", 1)
 def count_table(mode, inputs, axes, counts, measures=None, *, value_kind=None, rings=False, slice_min=None, slices_max=None, counted=None):
     """The table of a grid (the page's ``countTable``): one row per combination of the inputs' levels, first input slowest.
 

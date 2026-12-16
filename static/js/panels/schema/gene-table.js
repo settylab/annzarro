@@ -29,7 +29,7 @@ export const descriptor = Object.freeze({
     entity: 'genes',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
     // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
-    aspects: { filter: ['table.filter'], score: [{ family: 'score' }], column: [], draw: [] },
+    aspects: { filter: ['table.filter'], score: [{ family: 'score' }], column: [], draw: ['table.view'] },
     defaultTitle: 'Gene Table',
     notCaptured: [{ what: 'the sort order', why: 'the page keeps it; a stored configuration does not' }],
     columnRole: 'column',
