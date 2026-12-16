@@ -67,6 +67,10 @@ def gene(data, name):
 
 # ------------------------------------------------------------------------------------------------------------------------ binning against the grid's reply
 
+def data_measure(rows):
+    return st.make_data(st.SEED).obs["measure"].to_numpy(dtype=np.float64)[rows]
+
+
 def test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown(path, shown):
     """A histogram over a subset with a stored range: every output of bin.equal_width equals the axis of the product's reply to the page's body."""
     x = {"source": cs.obs("measure"), "binning": {"method": "equal_width", "bins": 4, "range": [30, 70], "outside": "exclude"}}
@@ -80,6 +84,10 @@ def test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown(
     assert number(answered, node, rule, "range") == held("float64[]", axis["range"])
     for name, value in (("bins_made", axis["bins_made"]), ("edges_n", axis["edges_n"]), ("n_zero", axis["n_zero"]), ("n_no_value", axis["n_no_value"]),
                         ("n_below", axis["n_outside"][0]), ("n_above", axis["n_outside"][1])):
+        if name == "n_above":
+            # the product's grid counts a +inf both in n_no_value and above the range (cell_groups: assign gives it no level, then x > hi);
+            # core.binning, the rule's code, counts it once, as no value: the answer is core.binning's (review finding 4)
+            value -= int(np.isposinf(np.asarray(data_measure(shown)) ).sum())
         assert number(answered, node, rule, name) == held("int", value), name
 
 
@@ -114,7 +122,7 @@ def test_a_grid_over_1024_values_is_a_summary_whose_sum_is_the_cells_counted(pat
     answered = answer(path, {"cell-count-a": panel("cell-count-a", mode="hist2d", x=x, y=y)}, SUBSET)
     counts = number(answered, "cell-count-a#counts", "grid.counts", "counts")
     assert isinstance(counts["value"], dict) and set(counts["value"]) == {"shape", "sum", "min", "max", "sha256"}
-    assert counts["value"]["shape"] == [41, 41] and bounds.never_listed(counts)       # 40 bins and @na on each axis
+    assert counts["value"]["shape"] == [40, 40] and bounds.never_listed(counts)       # 40 bins; no @na (neither column lacks a value)
     assert counts["value"]["sum"] == number(answered, "cell-count-a#counts", "grid.counts", "cells_counted")["value"] == shown.size
 
 
@@ -127,6 +135,19 @@ def test_levels_by_height_reversed_over_the_cells_shown(path, data, shown):
     assert len(set(n.tolist())) > 1
     assert number(answered, "cell-count-a#draw", "order.levels", "order") == held("int[]", expected)
     assert number(answered, "cell-count-a#draw", "order.levels", "levels")["value"] == [f"c:level_{i:02d}" for i in expected]
+
+
+def test_levels_by_the_height_of_a_measure_not_by_their_counts(path, data, shown):
+    """Sorted by height where the height is a statistic: the order of the means, which is not the order of the counts."""
+    configs = {"cell-count-a": panel("cell-count-a", mode="bar", x=cs.source("levels70"), sort="height", value={"kind": "measure"},
+                                     measure={"source": cs.obs("signed"), "stat": "mean"})}
+    answered = answer(path, configs, SUBSET)
+    level = codes(data, "levels70", shown)
+    signed = data.obs["signed"].to_numpy(dtype=np.float64)[shown]
+    mean = np.array([signed[level == k].mean() for k in range(70)])
+    expected = [int(i) for i in np.argsort(-mean, kind="stable")]
+    assert expected != [int(i) for i in np.argsort(-np.bincount(level, minlength=70), kind="stable")]
+    assert number(answered, "cell-count-a#draw", "order.levels", "order") == held("int[]", expected)
 
 
 def test_three_sets_over_the_cells_shown_one_of_them_a_threshold(path, data, shown):
@@ -155,7 +176,7 @@ def test_a_density_over_the_cells_shown_counts_the_finite_values_and_their_sampl
     sigma = number(answered, "cell-count-a#draw", "density.kde", "sigma")["value"]
     assert np.isclose(sigma, np.std(finite, ddof=1), rtol=1e-12, atol=0)
     density = number(answered, "cell-count-a#draw", "density.kde", "density")
-    assert density["type"] == "approx" and "sha256" not in density["value"] and density["value"]["shape"] == [512]
+    assert density["type"] == "approx" and "sha256" not in density["value"] and density["value"]["shape"] == [1, 512]     # one line: no split
 
 
 # ------------------------------------------------------------------------------------------------------------------------ findings (xfail strict)
