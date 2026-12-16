@@ -60,7 +60,8 @@ NOT_REACHED = {
                    "next": "only once a page has drawn, or while the server is busy"},
     "wait_for_render": {"layout": "only once a page has drawn a layout", "next": "only once a page has drawn, or while the server is busy"},
     "cancel_render": {"next": "only on the answer that follows a render"},
-    "plot_spec": {"panels": "only when the answer was cut to fit the size limit (``plotspec/test_plot_spec.py`` cuts one)"},
+    "plot_spec": {"panels": "only when the answer was cut to fit the size limit (``plotspec/test_plot_spec.py`` cuts one)",
+                  "left_out": "only when a cut answer is still over the limit (``plotspec/test_plot_spec_round4.py`` cuts one)"},
 }
 
 
