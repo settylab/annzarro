@@ -1,6 +1,6 @@
 """The detection rate of every gene of a sparse matrix, kept on disk beside the moments files.
 
-A control-adjusted score bins the genes by the share of cells with a NON-ZERO value. Counting non-zero values (not
+A control-adjusted score bins the genes by the share of cells with a finite NON-ZERO value among those that have a value (NaN values are left out). Counting non-zero values (not
 stored entries, which differ when a store keeps explicit zeros) reads every stored value once. That pass is paid once
 per store here, not once per score: the figure is the same for every signature, seed and bin setting.
 
@@ -34,7 +34,7 @@ from annzarro.utils import private_files
 
 logger = logging.getLogger(__name__)
 
-ALGORITHM_VERSION = 1
+ALGORITHM_VERSION = 2
 
 
 def _path(view: "mc.LayerView") -> str:

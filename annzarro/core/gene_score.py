@@ -113,7 +113,7 @@ BINS_RANGE = (2, 200)
 CONTROLS_RANGE = (1, 1000)
 #: The seed a control-adjusted recipe without one means.
 DEFAULT_SEED = 0
-#: What genes are binned by: ``detection`` (the share of cells with a non-zero value, on every layout) or
+#: What genes are binned by: ``detection`` (the share of cells with a finite non-zero value, on every layout) or
 #: ``mean`` (scanpy's, which reads every stored value). The algorithm version stands for ``detection``.
 BINNINGS = ("detection", "mean")
 #: Stored entries read at a time when counting or summing every gene.
@@ -873,24 +873,27 @@ def _checkpoint(should_stop, pause) -> None:
 
 
 def _sparse_stat(kind: str, n_obs: int, n_var: int, chunks, should_stop, pause=None) -> np.ndarray:
-    """``chunks`` yields ``(gene_of_each_entry, values)``. ``detection`` counts the non-zero values (an explicitly stored
-    zero is not detected, as in a dense array, so the layout of the store never changes it); ``mean`` sums the finite ones."""
+    """``chunks`` yields ``(gene_of_each_entry, values)``. ``detection`` is the share of cells whose value is finite and
+    non-zero, over the cells that have a value: an explicitly stored zero is not detected (as in a dense array, so the
+    layout of the store never changes it), a NaN value is left out of both the count and the denominator, and an entry
+    that is not stored is a zero (detected nowhere, in every denominator). ``mean`` sums the finite values."""
     counts = np.zeros(n_var, dtype=np.float64)
     sums = np.zeros(n_var, dtype=np.float64)
     missing = np.zeros(n_var, dtype=np.float64)
     for genes, values in chunks:
         _checkpoint(should_stop, pause)
-        if kind == "detection":
-            counts += np.bincount(genes[np.asarray(values) != 0], minlength=n_var)
-            continue
         v = np.asarray(values, dtype=np.float64)
         finite = np.isfinite(v)
+        if kind == "detection":
+            counts += np.bincount(genes[finite & (v != 0)], minlength=n_var)
+            missing += np.bincount(genes[~finite], minlength=n_var)
+            continue
         sums += np.bincount(genes[finite], weights=v[finite], minlength=n_var)
         missing += np.bincount(genes[~finite], minlength=n_var)
-    if kind == "detection":
-        return counts / max(n_obs, 1)
     denom = n_obs - missing
     with np.errstate(divide="ignore", invalid="ignore"):
+        if kind == "detection":
+            return np.where(denom > 0, counts / np.maximum(denom, 1), np.nan)
         return np.where(denom > 0, sums / np.maximum(denom, 1), np.nan)
 
 
@@ -1547,7 +1550,11 @@ class _DenseSource(_Source):
             if block.ndim == 1:
                 block = block.reshape(-1, 1)
             if kind == "detection":
-                out[batch] = np.count_nonzero(block, axis=0) / max(self.n_obs, 1)
+                v = block.astype(np.float64)
+                finite = np.isfinite(v)
+                n = finite.sum(axis=0)                  # a NaN value (also one read back from the fill value) is left out
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    out[batch] = np.where(n > 0, (finite & (v != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
             else:
                 v = block.astype(np.float64)
                 finite = np.isfinite(v)
