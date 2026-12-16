@@ -359,6 +359,14 @@ def test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left():
     assert max(taken.values()) - min(v for g, v in taken.items() if v < sizes[g]) <= 1
 
 
+@pytest.mark.parametrize("part", [0, 1], ids=lambda v: f"part{v}")
+def test_a_missing_balance_value_is_a_group_of_its_own(part):
+    labels = np.array(["a", None, "b", float("nan"), "a", "b", None, "c"] * (N_OBS // 8), dtype=object)
+    expected = S.select_indices(N_OBS, S.parse_spec({"n": 700, "seed": 5, "balance": "g", "part": part}),
+                                lambda name: labels)[0].tolist()
+    assert R.subset_rows(N_OBS, 700, 5, None, part=part, balance=labels).tolist() == expected
+
+
 def test_the_subset_is_the_smallest_keys_and_a_larger_n_keeps_every_row():
     small = set(R.subset_rows(N_OBS, 100, 7, None).tolist())
     large = set(R.subset_rows(N_OBS, 400, 7, None).tolist())
