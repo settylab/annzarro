@@ -425,8 +425,7 @@
   "test_the_log_colour_of_a_gene_with_zeros_and_one_locked_bound",
   "test_the_numbers_equal_the_reference_functions_called_by_hand",
   "test_the_table_removes_the_other_points_and_the_missing_group_is_hidden",
-  "test_without_remove_the_other_points_are_drawn_grey_and_are_in_the_colour_range",
-  "test_without_remove_the_other_points_are_drawn_grey_and_stay_out_of_the_colour_range"
+  "test_without_remove_the_other_points_are_drawn_grey_and_are_in_the_colour_range"
  ],
  "annzarro/tests/agent/plotspec/test_numbers_cellplot_round2.py": [
   "test_a_colour_of_more_than_64_categories_under_hide_nan_is_refused_as_the_page_may_hold_ranks",
