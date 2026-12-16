@@ -1421,11 +1421,14 @@
     },
     "count.range": {
       "version": 1,
-      "math": "the colour scale's bounds: a fixed Min and Max are the limits; a lone limit takes the other end from the data's range (a limit past the data's end takes the other with it); a numeric Center is the scale's midpoint (Plotly zmid); a z-score colour with no Center has the midpoint 0 in a heatmap, a 2D histogram and 3D bars only (density, UpSet and pie pass no fallback); unset: the scale is automatic over the drawn values",
+      "math": "the colour scale's bounds: a fixed Min and Max are the limits; a lone limit takes the other end from the data's range (a limit past the data's end takes the other with it); a numeric Center is the scale's midpoint (Plotly zmid); a z-score colour (`measure.stat` zscore: the reference's `diverging`) with no Center has the midpoint 0 in a heatmap, a 2D histogram and 3D bars only (`mode` hist2d or heatmap, or `view` 3d; density, UpSet and pie pass no fallback); unset: the scale is automatic over the drawn values",
       "params": {
         "min": "color.min",
         "max": "color.max",
         "center": "color.center",
+        "mode": "mode",
+        "view": "view",
+        "stat": "measure.stat",
         "lo": "@data",
         "hi": "@data"
       },
