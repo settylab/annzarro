@@ -286,6 +286,18 @@ def test_hide_outliers_under_log_reads_a_bound_in_data_units_as_log10():
     assert got["drawn"]["outliers"] == PAGE.drawn_points(X, Y, None, COLOR, "numerical", False, True, None, 10 ** 1.5)["outliers"] != want["outliers"]
 
 
+def test_a_group_turned_off_in_the_colour_grouping_is_left_out_of_the_mask():
+    """Review r2 N2: the page leaves the cells of an off group out (series.hide, offMask); ``shown`` is per level, a missing cell stays as it was."""
+    factor = {"codes": np.array([0, 1, -1, 0, 1, 1, -1, 0]), "levels": ["a", "b"], "shown": [False, True]}
+    got = run(module, "points.drop@1", None, {"rule": "x"}, [factor, X, Y], ["color", "x", "y"])
+    plain = PAGE.drawn_points(X, Y, None, ["a", "b", None, "a", "b", "b", None, "a"], "categorical")
+    off = np.array([True, False, False, True, False, False, False, True])
+    assert same(got["mask"], plain["mask"] & ~off) and got["drawn"] == int(np.count_nonzero(plain["mask"] & ~off))
+    assert got["off_hidden"] == int(np.count_nonzero(plain["mask"] & off))
+    everything = run(module, "points.drop@1", None, {"rule": "x"}, [dict(factor, shown=[True, True]), X, Y], ["color", "x", "y"])
+    assert same(everything["mask"], plain["mask"]) and "off_hidden" not in everything
+
+
 def test_a_grey_point_the_page_would_hide_is_a_named_stop():
     with pytest.raises(Exception) as caught:
         run(module, "points.drop@1", None, {"rule": "points.drop@1", "hide_outliers": True, "min": 0.5, "max": 50.0},

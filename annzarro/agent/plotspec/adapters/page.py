@@ -118,6 +118,21 @@ def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
     return bool(np.any((plain != result["mask"])[grey]))
 
 
+def _without_off_groups(factor, result):
+    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out: ``series.hide``,
+    plot-make.js offMask). ``off_hidden`` counts the cells that were otherwise drawn."""
+    shown = factor.get("shown")
+    levels = factor["levels"]
+    if shown is None or len(shown) != len(levels) or all(shown):
+        return result
+    codes = np.asarray(factor["codes"], dtype=np.int64)
+    off = np.zeros(codes.shape, dtype=bool)
+    present = codes >= 0
+    off[present] = ~np.asarray(shown, dtype=bool)[codes[present]]
+    mask = result["mask"] & ~off
+    return dict(result, mask=mask, drawn=int(np.count_nonzero(mask)), off_hidden=int(np.count_nonzero(result["mask"] & off)))
+
+
 def _mask(function, value, step, inputs, ctx):
     _, x = _find(ctx, inputs, "x")
     _, y = _find(ctx, inputs, "y")
@@ -147,6 +162,8 @@ def _mask(function, value, step, inputs, ctx):
         result = dict(result, color=np.asarray(color, dtype=np.float64), keep=keep)
     if _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
         raise GreyPointWouldBeHidden("the page hides a missing or outlying colour on the table's points only; the reference drops it everywhere")
+    if _is_factor(color):
+        result = _without_off_groups(color, result)
     return result
 
 
