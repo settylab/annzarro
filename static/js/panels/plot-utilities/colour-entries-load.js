@@ -9,6 +9,7 @@ import { DataManager } from '../../data-manager.js';
 import { isAbort } from '../../utils/load-scope.js';
 import { GROUP_COLOURS, LEGEND_NAMES, categoryCount, groupLegendLabel } from '../../utils/categories.js';
 import { MAX_ENTRIES, SIMILAR_MAX_USED } from '../../utils/colour-entries.js';
+import { indexColumnRanks } from '../../utils/index-rank-info.js';
 
 const infos = new Map();
 const KEPT = 16;
@@ -47,6 +48,18 @@ async function readRankInfo(datasetPath, key, slot, used) {
         if (cells === null || cells === undefined) haveCounts = false; else counts[r] = cells;
     }
     return { used, nCategories, labels, codes: haveCodes ? codes : null, counts: haveCounts ? counts : null };
+}
+
+/**
+ * The ranks of a colour column the server did not rank. The index (`_index`) is no categorical column, so it has none: its names are
+ * one category each, ranked here (utils/index-rank-info.js). Any other series keeps what it has.
+ * @param {{role: string, type: string, key: string, dataType: string, values: Array, rankOf: Map|null, rankInfo: Object|null}} q
+ * @returns {{rankOf: Map|null, rankInfo: Object|null}}
+ */
+export function withIndexRanks({ role, type, key, dataType, values, rankOf, rankInfo }) {
+    if (role !== 'colour' || (type !== 'obs' && type !== 'var') || key !== '_index' || dataType !== 'categorical' || rankInfo) return { rankOf, rankInfo };
+    const index = indexColumnRanks(values);
+    return index.info.used > GROUP_COLOURS ? { rankOf: index.rankOf, rankInfo: index.info } : { rankOf, rankInfo };
 }
 
 /**

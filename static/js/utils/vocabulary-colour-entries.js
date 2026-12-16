@@ -48,6 +48,8 @@ export const COLOUR_ENTRY_WORDS = Object.freeze({
         'no-counts': 'The categories could not be counted, so the smallest are drawn together as other.',
         'unparseable': 'Some dataset colors are not plain hex or rgb colors, so the smallest categories are drawn together as other.'
     }),
+    /** The pop-over of a column whose category sizes could not be read: only repeating can be drawn there. */
+    needsSizes: 'Similar colors and Other need the category sizes, which could not be read for this column.',
     /** The hover of a cell: its own category, then how it is drawn. */
     drawnWith: (n) => `(drawn with ${n.toLocaleString('en-US')} ${n === 1 ? 'other' : 'others'})`,
     inOther: '(in other)',

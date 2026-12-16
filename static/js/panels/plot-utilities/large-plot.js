@@ -80,6 +80,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
+import { loadIndexSeries } from './large-index-series.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
 import { GROUP_COLOURS, grouped, groupOf, categoryCount, colourGroupKey } from '../../utils/categories.js';
 import { loadTable, loadStored, legendNames, noteOf } from './large-colour-entries.js';
@@ -199,6 +200,7 @@ export async function loadSeries(s, datasetPath, structure, signal, { axis = nul
     return DataManager.loadCategoryCodes(datasetPath, s.key,
       { ranked: grouped(categoryCount(structure, 'obs', s.key) ?? 0), signal });
   }
+  if (s.key === '_index' && role === 'color') return loadIndexSeries(signal);
   const v = await DataManager.loadVector(Config.API.OBS, { dataset_path: datasetPath, columns: columnsParam(s.key) }, signal);
   if (!v) throw new Error(`obs.${s.key} is neither categorical nor numeric`);
   return { values: v };

@@ -48,12 +48,17 @@ test('a rank the table does not list lands in the last entry (other) or repeats 
     assert.equal(repeat.entryIndex(5000), 5000 % 64);
 });
 
-test('a column nothing is known of repeats its colours and says nothing', () => {
+test('a column nothing is known of repeats its colours and says so, offering no choice that does nothing', () => {
     const t = entryTableFor(null, 200, { past: 'similar', palette: 'uns', stored: [] });
     assert.equal(t.bare, true);
     assert.equal(t.choice, 'repeat');
     assert.equal(t.entryIndex(130), 130 % 64);
-    assert.equal(entriesStatusTag(t), null);
+    const tag = entriesStatusTag(t);
+    assert.equal(tag.text, 'Colors repeat: 200 categories in 64 colors');
+    assert.deepEqual(tag.pop.actions, []);
+    assert.equal(tag.drawn, null);
+    assert.match(tag.pop.text, /200 categories are drawn in 64 colors/);
+    assert.match(tag.pop.text, /Similar colors and Other need the category sizes/);
 });
 
 test('the strip says what is drawn, and why a choice was not', () => {

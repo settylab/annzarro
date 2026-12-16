@@ -24,7 +24,7 @@ import {
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { loadRankInfo, rankedGroupNames, colourSeriesFields } from './colour-entries-load.js';
+import { loadRankInfo, rankedGroupNames, colourSeriesFields, withIndexRanks } from './colour-entries-load.js';
 import { clearColourTags } from '../../utils/colour-entries-table.js';
 import { drawPlot, clearForDraw, drawPlaceholder, setStatusTag, setFilterNotice } from '../../utils/panel-surface.js';
 import { largePlotPoints, drawPath, normalPlotTag, largePlotRefusal, threeDMaxPoints, threeDRefusal, aboveThreeDCeiling, large3dAvailable, createLargePlot, dropStaleLargeDraw, cancelIndexBuild, showProbeFailure, panelTryLines } from './large-plot.js';
@@ -812,7 +812,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
           ? classifyMatrixColumn({ values, expected, unit, source, key: settings.key })
           : classifyValues({ values, expected, unit, source });
     }
-    return { values, type: dataType, categories, coverage, rankOf, rankInfo, ranked: false, groupNames };
+    return { values, type: dataType, categories, coverage, ...withIndexRanks({ role, type, key, dataType, values, rankOf, rankInfo }), ranked: false, groupNames };
   } catch (error) {
     // a load that was stopped is not a failed read
     if (isAbort(error) || (error && error.name === 'SourceUnavailable')) throw error;
