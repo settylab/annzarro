@@ -153,7 +153,6 @@ def test_a_node_over_groups_the_page_narrows_is_not_computed_and_the_stderr_name
     assert family
     assert {k: numbers[k] for k in family} == {k: None for k in family}
     assert spec["nodes"]["cell-gene-a#axis"]["choice"] == {"unticked": ["c:group_b"]}
-    stops = dict(re.findall(r'^not computed: "([^"]+)" \((\w+)\)$', done.stderr, re.MULTILINE))
-    assert stops["cell-gene-a#matrix"] == "LevelsChosenOnTheAxis"          # the plot's own unticked level
-    assert stops["cell-gene-b#matrix"] == "GroupsTurnedOff"                # the grouping's visible
-    assert stops["cell-gene-a#set"] == "LevelsChosenOnTheAxis" and stops["cell-gene-b#set"] == "GroupsTurnedOff"
+    # these nodes are pseudocode in the script now (no node supplies their moments), so they print no stop line; the named stops
+    # (LevelsChosenOnTheAxis, GroupsTurnedOff, ...) are asserted on the adapters in test_adapters_stats.py
+    assert all(f'not computed: "{k}"' not in done.stderr for k in family), "a pseudocode node is no stop of the script"

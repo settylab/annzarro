@@ -116,7 +116,7 @@ def test_above_the_large_plot_line_the_nodes_of_a_cell_plot_are_a_stop_and_below
         assert (numbers["cell-plot-a#colorScale"] is None) == stopped and (numbers["cell-plot-a#mask"] is None) == stopped
         assert numbers["cell-plot-a#x"] is not None
         assert ('not computed: "cell-plot-a#rows" (above the large-plot line)' in done.stderr) == stopped          # the first node of the plot on its rows
-        assert ('not computed: "cell-plot-a#colorScale" (rows not computed)' in done.stderr) == stopped
+        assert ('not computed: "cell-plot-a#colorScale" (above the large-plot line)' in done.stderr) == stopped          # each node of the plot is over the line
 
 
 def test_the_script_names_the_site_line_and_the_panels_of_the_large_plot_mode():
