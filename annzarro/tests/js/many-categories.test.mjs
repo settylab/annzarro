@@ -113,8 +113,11 @@ test('colouring a column with more than 64 categories: labels of the points, ran
     const calls = await open();
     const loaded = await loadAxisData({ type: 'obs', key: 'barcode', column: '' }, 'cells', null, { role: 'colour' });
     assert.deepEqual(loaded.values, BARCODES);
-    const obs = calls.filter(c => c.path === 'obs');
+    const obs = calls.filter(c => c.path === 'obs' && c.q.category_ranks === undefined);
     assert.deepEqual(obs.map(c => c.q.categories).sort(), ['ranked', 'used']);
+    // the colour entries' stored codes and cells: the 63 largest ranks of 2,000,000, never every category
+    const asked = calls.filter(c => c.q.category_ranks !== undefined).map(c => c.q.category_ranks.split(',').length);
+    assert.deepEqual(asked, [63]);
     assert.ok(loaded.rankOf instanceof Map);
     BARCODES.forEach((b, i) => assert.equal(loaded.rankOf.get(b), N - 1 - i));
 });

@@ -1253,6 +1253,8 @@ def test_signatures_turned_off_by_the_administrator_says_so_over_the_plot(page, 
     _open(page, served, wait=False)
     page.wait_for_selector(f"{C} .score-notice[data-state='off']", timeout=30000)
     assert "Gene signatures are turned off on this server." in _notice(page)["text"]
+    # the notice is on screen before the plot is drawn; the strip's tag comes with the drawing's count, a draw later
+    page.wait_for_selector(f"{C} .plot-status .ps-tag[data-tag='score']", timeout=30000)
     assert _tag(page) == "Turned off"
     assert _calls(page) == []
     assert _drawn(page), "the plot is drawn, in neutral points"

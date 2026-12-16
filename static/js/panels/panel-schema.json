@@ -1796,6 +1796,18 @@
             "default": null
           },
           {
+            "key": "colorsPast",
+            "section": "legend",
+            "label": "More than 64 categories",
+            "kind": "enum",
+            "values": [
+              "similar",
+              "other",
+              "repeat"
+            ],
+            "default": null
+          },
+          {
             "key": "colorbarPosition",
             "section": "legend",
             "label": "Color bar position",
@@ -3008,6 +3020,18 @@
             "kind": "number",
             "min": 0,
             "max": 80,
+            "default": null
+          },
+          {
+            "key": "colorsPast",
+            "section": "legend",
+            "label": "More than 64 categories",
+            "kind": "enum",
+            "values": [
+              "similar",
+              "other",
+              "repeat"
+            ],
             "default": null
           },
           {
@@ -4424,7 +4448,7 @@
                   },
                   "zero_bin": {
                     "kind": "boolean",
-                    "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                    "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                     "plots": "data",
                     "rule": [
                       "bin.equal_width",
@@ -5194,7 +5218,7 @@
           "plots": "data",
           "rule": "order.levels",
           "param": "sort_groups",
-          "label": "Sort groups",
+          "label": "Order groups by cells",
           "default": false
         },
         "cluster": {
@@ -6352,7 +6376,7 @@
                 },
                 "zero_bin": {
                   "kind": "boolean",
-                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                   "plots": "data",
                   "rule": [
                     "bin.equal_width",
@@ -6611,7 +6635,7 @@
                 },
                 "zero_bin": {
                   "kind": "boolean",
-                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                   "plots": "data",
                   "rule": [
                     "bin.equal_width",
@@ -6870,7 +6894,7 @@
                 },
                 "zero_bin": {
                   "kind": "boolean",
-                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                   "plots": "data",
                   "rule": [
                     "bin.equal_width",
@@ -7307,7 +7331,7 @@
                     },
                     "zero_bin": {
                       "kind": "boolean",
-                      "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                      "doc": "Put exact zeros in their own first bin (level @zero); under log-spaced bins it takes every value at or below 0. Ignored for categories.",
                       "plots": "data",
                       "rule": [
                         "bin.equal_width",
@@ -7723,7 +7747,7 @@
           "kind": "boolean",
           "doc": "Pie: draw a ring (donut); `hole` sets how large the hole is.",
           "plots": "look",
-          "label": "Ring",
+          "label": "Hole",
           "default": false
         },
         "rings": {

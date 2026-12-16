@@ -337,7 +337,8 @@ def test_hover_lists_groupings_in_their_own_group_and_the_line_names_the_group(p
 
 def test_past_64_groups_the_colour_groups_of_the_grouping_and_two_byte_codes(page, served):
     many = {"source": {"type": "obs", "key": "many"}}
-    _open(page, served, {P: _plot(color=by(GA)), GA: _grouping(partitionings=[many])})
+    # the default past 64 groups is other (default colours by position are not chosen); rank mod 64 is `repeat`
+    _open(page, served, {P: _plot(color=by(GA), colorsPast="repeat"), GA: _grouping(partitionings=[many])})
     until(page, """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
         return !!(gd && gd.data && gd.data.filter(d => d.showlegend !== false).length >= 64 && !document.querySelector(t + ' .loading-overlay')); }""", C)
     traces = _traces(page)

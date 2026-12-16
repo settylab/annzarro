@@ -10,6 +10,7 @@ import { SCALINGS, MODE_INFO, BOX_ARRANGEMENTS, DEFAULT_BOXES } from '../../util
 import { STATISTIC_IDS } from '../../utils/cell-grouping.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
 import { Config } from '../../config.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { ROWS } from '../cell-gene/entries.js';
 import { GENE_SCOPES, GROUP_SCOPES, LINKAGES, DISTANCES, DEFAULT_CLUSTER } from '../cell-gene/options.js';
 import { DEFAULT_LAYER, DEFAULT_COLOR, DEFAULT_SIZE } from '../cell-gene/sections.js';
@@ -77,7 +78,7 @@ export const descriptor = {
         dotMax: number('Dots: the Size statistic value drawn as the largest dot; absent is the data\'s largest.', { nullable: true, plots: 'data', rule: 'cellgene.range', param: 'dot_max', label: 'Dot maximum' }),
         dotSizes: list('Legacy (links from before dots filled their cells): [smallest, largest] dot diameter in px, read until Largest dot is moved. Prefer dotSmallest and dotScale.',
             number('A diameter in px.', { min: 1, max: 40 }), { maxItems: 2, nullable: true, plots: 'look', label: 'Dot sizes' }),
-        sortGroups: boolean('Order the groups by their size instead of the grouping\'s order.', { default: false, plots: 'data', rule: 'order.levels', param: 'sort_groups', label: 'Sort groups' }),
+        sortGroups: boolean('Order the groups by their size instead of the grouping\'s order.', { default: false, plots: 'data', rule: 'order.levels', param: 'sort_groups', label: VOCABULARY.cellGene.options.sortGroups }),
         cluster: object('Hierarchical clustering of the rows (genes) and the groups; defaults are scanpy\'s.', {
             genes: enumOf('Cluster the genes: "off", or "sections" (within each section).', GENE_SCOPES, { default: DEFAULT_CLUSTER.genes }),
             groups: enumOf('Cluster the groups: "off", "all" (all factors together) or "first" (within the first factor).', GROUP_SCOPES, { default: DEFAULT_CLUSTER.groups }),

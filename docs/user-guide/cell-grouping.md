@@ -429,7 +429,7 @@ grouping's, the Count Plot's and the Cell Plot's) lists its palettes as strips o
 of colours at the right and the colour-blind-checked colours underlined.
 
 **Group colours.** A grouping of one factor shows that factor's colours. A grouping of several factors has its own
-palette in group order, repeating by the 64 colour groups. Under **Settings** ▸ **Colors**, **Color groups by** chooses
+palette in group order. A grouping of more than 64 groups used as the colour of a plot is drawn in at most 64 colours: its own colours count only when chosen (Dataset colors, a colour set on a group, or a named palette), and the first 63 groups in the grouping's order keep them while the rest are drawn together as other ({ref}`many-categories`); a grouping left on the default palette draws all but its first 63 groups as other. Under **Settings** ▸ **Colors**, **Color groups by** chooses
 **Own palette** (the default) or one of the factors, so that every group takes the colour of its level of that factor;
 **Palette** is shown for every grouping and is never disabled: it changes the palette that colours the groups now (the factor's, for a
 grouping of one factor or one coloured by a factor, labelled **Palette of** that factor; the own palette otherwise), and walking its list

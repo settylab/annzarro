@@ -133,6 +133,7 @@ function strip(className) {
  * @param {string} [o.id] - the button's id
  * @param {string} [o.name] - data-popover name in popover mode
  * @param {string|HTMLElement|null} [o.footer] - a line or element at the foot of the list; shown only while a row has `marked` (it carries the underline)
+ * @param {(() => string)|null} [o.note] - a line under the list, asked each time the list opens; shown when it says something
  * @param {Object<string, {name: string, lines: Array}>} [o.groupInfo] - the flyout of a group's heading, by its label
  * @param {(value: string) => void} [o.onPreview] - inline mode: the highlight moved to this value
  * @param {(value: string) => void} [o.onCommit] - a value was chosen (after the select's change event)
@@ -142,7 +143,7 @@ function strip(className) {
  *             refresh: Function, open: Function, close: Function, isOpen: Function, value: Function, destroy: Function }}
  */
 export function createStripPicker({ el, items, value, paint, label, groupOrder = [], describe = null, meta = null, mode = 'popover', select = null,
-    id = '', name = 'strip-picker', footer = null, groupInfo = {}, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
+    id = '', name = 'strip-picker', footer = null, note = null, groupInfo = {}, onPreview = null, onCommit = null, onCancel = null, onResize = null }) {
     let all = items;
     let current = value;
     let list = null;                 // the listbox element while open
@@ -326,6 +327,13 @@ export function createStripPicker({ el, items, value, paint, label, groupOrder =
             foot.setAttribute('aria-hidden', 'true');
             if (typeof footer === 'string') foot.textContent = footer; else foot.append(footer);
             list.append(foot);
+        }
+        const said = note ? note() : '';
+        if (said) {
+            const line = document.createElement('div');
+            line.className = part('note');
+            line.textContent = said;
+            list.append(line);
         }
         list.addEventListener('keydown', onListKey);
         list.addEventListener('click', onListClick);

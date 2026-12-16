@@ -208,8 +208,29 @@ def _add_from(page, label):
 
 # -------------------------------------------------------------------- tests
 
+USEDBY_WATCH = """() => {
+  window.__usedby = [];
+  const at = () => (performance.now() | 0);
+  const note = (what) => { if (window.__usedby.length < 80) window.__usedby.push(at() + ' ' + what); };
+  new MutationObserver(() => {
+    for (const el of document.querySelectorAll('.gsig-usedby')) note('usedby ' + JSON.stringify(el.textContent) + (el.hidden ? ' hidden' : ''));
+  }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+  document.addEventListener('change', (e) => { if (e.target && e.target.tagName === 'SELECT') note('change ' + (e.target.id || e.target.className) + ' = ' + e.target.value); }, true);
+  let last = '';
+  const look = () => {
+    const panels = window.PanelManager && window.PanelManager.getAllPanels ? window.PanelManager.getAllPanels() : [];
+    const now = JSON.stringify(panels.map(p => [p.getId && p.getId(), p.getType && p.getType(), (p.getConfig && p.getConfig() || {}).tableFilter]).filter(r => r[1] === 'gene-plot' || r[1] === 'gene-signature'));
+    if (now !== last) { last = now; note('panels ' + now); }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  window.addEventListener('error', (e) => note('error ' + e.message));
+}"""
+
+
 def test_f1_add_a_signature_type_a_gene_and_use_it(page, served):
     root, store = served
+    page.add_init_script("(" + USEDBY_WATCH + ")()")
     page.goto(_url(served, ["gene-plot-P"], {"gene-plot-P": _plot_cfg()}))
     page.wait_for_selector(f"{P} .js-plotly-plot", timeout=30000)
     # the chooser: split the plot, pick Gene Signature
@@ -247,7 +268,8 @@ def test_f1_add_a_signature_type_a_gene_and_use_it(page, served):
     until(page, "(id) => window.PanelManager.getPanel('gene-plot-P').getConfig().tableFilter === id", sig_id)
     _plot_shows(page, ["GENE0042", "KLF1"])
     assert _shown_on_plot(page, settle=False) == ["GENE0042", "KLF1"]
-    assert "Used by 1 plot" in page.inner_text(f"{tile} .gsig-usedby")
+    # the line is painted when a select changes or a panel is added or closed: what painted it, and when, is in the failure
+    assert "Used by 1 plot" in page.inner_text(f"{tile} .gsig-usedby"), "\n".join(page.evaluate("() => window.__usedby"))
 
 
 def test_f3_add_the_genes_of_a_gene_table_and_undo(page, served):
