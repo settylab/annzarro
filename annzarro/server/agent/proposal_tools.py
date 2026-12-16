@@ -197,7 +197,7 @@ def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
 
 def withdraw_proposal(ctx, args):
     if ctx.grant is None or ctx.grant["status"] != "allowed":      # a paused agent may take back what it proposed
-        raise tools.ToolError("not_allowed")
+        raise tools.ToolError("not_allowed", "The user has not allowed this agent.")
     pid = _pid(args)
     found = _own(ctx, pid)
     ctx.dataset, before = found["dataset"], found["status"]
