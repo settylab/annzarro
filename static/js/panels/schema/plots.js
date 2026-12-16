@@ -49,3 +49,28 @@ export function plotsProblem(name, spec) {
     if (spec.plots === 'data' && !holdsData(spec)) return `${name}: \`plots: 'data'\` needs \`rule\` (or a data reference, a factor or a method family inside it)`;
     return null;
 }
+
+/**
+ * The nested keys of a compound `data` key that no one classed (check 3, F8): a scalar inside an object or a list says `plots`, names its
+ * `rule`, carries a `family`, or is a reference or a factor; or the key above it names a `rule` with `param`, so that the whole object is one
+ * parameter of that rule; or it has a `param` and some key above it has the `rule`. A key under a `look` or `none` key is that class.
+ * @param {string} name - `<type>.<key>`
+ * @returns {string[]} one sentence per unclassed nested key
+ */
+// export-unused-ok: the Node tests read it (check 3)
+export function nestedProblems(name, spec) {
+    if (classOf(spec) !== 'data' || BY_KIND.has(spec.kind) || spec.family) return [];
+    const out = [];
+    const walk = (s, path, ruled, whole) => {
+        const kids = [...(s.keys ? Object.entries(s.keys).map(([k, v]) => [`${path}.${k}`, v]) : []), ...(s.items && s.items.keys ? [[`${path}[]`, s.items]] : [])];
+        for (const [p, c] of kids) {
+            const own = c.keys || (c.items && c.items.keys);
+            if (c.transient || c.owner === 'user' || BY_KIND.has(c.kind) || c.family || c.plots || c.rule !== undefined) { if (own && c.plots === 'data') walk(c, p, c.rule !== undefined || ruled, c.param !== undefined && c.rule !== undefined); continue; }
+            if (own) { walk(c, p, ruled, whole); continue; }
+            if (whole) continue;
+            out.push(`${p}: a key inside \`${name.split('.')[0]}.${path.split('.')[0]}\` that changes what is computed says what it does: \`plots\` ('look' or 'none' with \`why\`), or \`rule\` with \`param\``);
+        }
+    };
+    walk(spec, name.split('.').slice(1).join('.'), spec.rule !== undefined, spec.rule !== undefined && spec.param !== undefined);
+    return out;
+}

@@ -10,8 +10,8 @@ export function tableKeys(columnSlots) {
         columns: list('The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).',
             dataRef('One column.', columnSlots, { role: 'any' }), { default: [], plots: 'data', label: 'Extra columns' }),
         searchBuilderEnabled: boolean('Whether the filter builder is on; always on.', { default: true, plots: 'none', why: 'the filter builder is always on; the filter is `searchBuilderConfig`', label: 'Filter builder' }),
-        responsive: boolean('Whether the table is responsive; off: it uses the panel\'s size.', { default: false, plots: 'look', label: 'Responsive layout' }),
-        fixedHeader: boolean('Whether the header stays while scrolling; always on.', { default: true, plots: 'look', label: 'Fixed header' }),
+        responsive: boolean('Whether the table is responsive; off: it uses the panel\'s size.', { default: false, plots: 'none', why: 'the table is built with `responsive: false` whatever this says; it changes nothing', label: 'Responsive layout' }),
+        fixedHeader: boolean('Whether the header stays while scrolling; not used: the table is built without a fixed header whatever this says.', { default: true, plots: 'none', why: 'the table is built with `fixedHeader: false` whatever this says; it changes nothing', label: 'Fixed header' }),
         searchBuilderConfig: object('The filter, as the DataTables SearchBuilder writes it: `{logic: "AND" | "OR", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.', {
             logic: string('How the criteria join: AND or OR.'),
             criteria: list('The conditions and groups.', object('One condition or group.', {}, { open: true }))

@@ -27,8 +27,8 @@ const partitioning = object('One factor of the grouping: a source cut into level
     source,
     ...factorKeys(binning),
     order: object('The order of this factor’s levels, a rule only. Not allowed on a binned factor (its bins are ascending).', {
-        by: enumOf('The rule: size (by cell count) or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES),
-        reverse: boolean('Reverse the rule. Written only when true.', { default: false })
+        by: enumOf('The rule: size (by cell count) or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES, { plots: 'data', rule: 'order.levels', param: 'factor_by' }),
+        reverse: boolean('Reverse the rule. Written only when true.', { default: false , plots: 'data', rule: 'order.levels', param: 'factor_reverse' })
     })
 });
 
@@ -54,7 +54,7 @@ export const descriptor = {
             threshold: number('A group with fewer cells than this is small.', { integer: true, min: 1, default: 10 }),
             mode: enumOf('What happens to small groups: keep them, collect them into one group (@small) or hide them.', SMALL_MODES, { default: 'keep' })
         }, { default: { threshold: 10, mode: 'keep' }, plots: 'data', rule: 'groups.build', param: 'small', label: 'Small groups' }),
-        detect_above: number('The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).', { min: 0, default: 0, plots: 'data', rule: 'stat.fraction_of_cells', param: 'detect_above', label: 'Expressed above' }),
+        detect_above: number('The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).', { min: 0, default: 0, plots: 'data', rule: ['stat.fraction_of_cells', 'stat.mean_expressing'], param: 'detect_above', label: 'Expressed above' }),
         clip: number('Clip of the z-score mean (an absolute value above 0), or null for no clip.', { min: 0, nullable: true, default: 10, plots: 'data', rule: 'stat.zscore_mean', param: 'clip', label: 'Z-score clip' }),
         colors: object('How the groups are coloured.', {
             by: number('Index (from 0) of the factor whose colors the groups take; absent or "own": the grouping’s own palette.', { integer: true, min: 0 }),
@@ -70,7 +70,7 @@ export const descriptor = {
             mode: enumOf('except: the groups in `keys` are off and all others on; only: the groups in `keys` are on and all others off (a new group too).', VISIBLE_MODES),
             keys: list('Group keys.', groupKey)
         }, { plots: 'data', rule: 'groups.build', param: 'visible', label: 'Visible groups' }),
-        order: object('The order of the final groups, a display field (not in the hash).', {
+        order: object('The order of the final groups, a display field (not in the hash); the Cell-Gene Plot takes it as the base order of its groups.', {
             by: enumOf('The rule: size or name. A rule this build does not know is kept and read as the default order.', KNOWN_RULES),
             reverse: boolean('Reverse the rule. Written only when true.', { default: false }),
             mode: enumOf('manual: the anchors apply; absent: the rule alone and the anchors are inactive. Dropped when there is no anchor.', ['manual']),
@@ -80,7 +80,7 @@ export const descriptor = {
                 last: boolean('True: the group goes last. Exclusive with `after`.'),
                 pin: boolean('Keep the group at this place when the rule would move it.', { default: false })
             }))
-        }, { plots: 'look', label: 'Group order' })
+        }, { plots: 'data', rule: 'order.levels', param: 'group_order', label: 'Group order' })
     },
     normalizer: { name: 'normalizeGrouping', file: 'static/js/utils/cell-grouping.js' }
 };

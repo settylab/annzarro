@@ -15,7 +15,7 @@ const { DESCRIPTORS, TYPES } = await quiet('panels/schema/index.js');
 const { DATA_REF_KEYS, TYPE_ATTRIBUTES } = await quiet('panels/schema/vocabulary.js');
 const { documentGrammar } = await quiet('panels/schema/document.js');
 const { RULES, RULE_IDS, DATA, OUTPUT_KINDS, wordsOf, methodRuleId, out } = await quiet('panels/schema/rules.js');
-const { walkSpecs, ruleIdsOf, plotsProblem, classOf } = await quiet('panels/schema/plots.js');
+const { walkSpecs, ruleIdsOf, plotsProblem, nestedProblems, classOf } = await quiet('panels/schema/plots.js');
 const { FAMILIES, FAMILY_LINKS, definitionOf } = await quiet('utils/definitions.js');
 const { INSPECT_RECORD } = await quiet('panels/schema/inspect-record.js');
 const { PANEL_STATES } = await quiet('utils/headless-ready.js');
@@ -37,7 +37,8 @@ function resolves(code) {
     const file = join(ROOT, path);
     if (!symbol || !existsSync(file)) return false;
     const text = readFileSync(file, 'utf8');
-    return new RegExp(`(?:^|[^\\w$.])(?:function\\*?\\s+|async\\s+function\\s+|const\\s+|let\\s+|class\\s+|def\\s+)${symbol}\\b|^${symbol}\\s*=`, 'm').test(text);
+    // a definition at the top of the file (column 0, or exported): a local variable of some function is no symbol of the file
+    return new RegExp(`^(?:export\\s+(?:default\\s+)?)?(?:async\\s+)?(?:function\\*?\\s+|const\\s+|let\\s+|class\\s+|def\\s+)${symbol}\\b|^${symbol}\\s*=`, 'm').test(text);
 }
 
 // ---- check 3: key-plots-classed
@@ -192,4 +193,81 @@ test('every key of the record has a sentence', () => {
         for (const [k, v] of Object.entries(f.keys)) assert.ok(typeof v === 'string' && v.length > 8, `${name}.${k}`);
     }
     for (const k of INSPECT_RECORD.view) assert.ok(k in INSPECT_RECORD.tile, `the view upload keeps ${k}, which a tile record has`);
+});
+
+// ---- review of lane D (R2): F1 to F11
+
+test('F8: a key inside a compound data key says what it does (check 3, nested keys)', () => {
+    const problems = [];
+    for (const t of TYPES) for (const [k, s] of Object.entries(DESCRIPTORS[t].keys)) problems.push(...nestedProblems(`${t}.${k}`, s).map((p) => `${t}: ${p}`));
+    assert.deepEqual(problems, []);
+    const probe = { kind: 'object', doc: 'x', plots: 'data', keys: { trim: { kind: 'number', doc: 'x' }, stat: { kind: 'enum', doc: 'x', values: ['mean'], family: 'group' } } };
+    assert.equal(nestedProblems('cell-count.measure', probe).length, 1, 'a nested scalar with no class is named');
+    assert.match(nestedProblems('cell-count.measure', probe)[0], /trim: .*says what it does/);
+    assert.deepEqual(nestedProblems('cell-count.measure', { ...probe, rule: 'stat.mean', param: 'clip' }), [], 'a whole object that is one parameter of a rule needs no more');
+});
+
+test('F10: every parameter that is a key path is a key some descriptor or the document has', () => {
+    const paths = allSpecs().map(([p]) => p.replace(/\[\]/g, '').split('.'));
+    const has = (want) => paths.some((p) => p.length >= want.length && want.every((w, i) => p[p.length - want.length + i] === w));
+    const problems = [];
+    for (const [id, r] of Object.entries(RULES)) for (const [name, v] of Object.entries(r.params)) {
+        if (v !== DATA && !has(v.split('.'))) problems.push(`${id}: the parameter \`${name}\` is the key \`${v}\`, which no descriptor has (static/js/panels/schema/rules.js)`);
+    }
+    assert.deepEqual(problems, []);
+    assert.equal(resolves('static/js/utils/count-plot-model.js#cat'), false, 'a local variable is no symbol of the file');
+    assert.equal(resolves('static/js/utils/count-plot-model.js#axisOrder'), true);
+});
+
+test('F6: every family is named by a key or an aspect, not only by its rules', () => {
+    const named = new Set();
+    for (const [, s] of allSpecs()) for (const f of [].concat(s.family || [])) named.add(f);
+    for (const [, s] of allSpecs()) for (const id of ruleIdsOf(s)) if (RULES[id] && RULES[id].family) named.add(RULES[id].family[0]);
+    for (const t of TYPES) for (const list of Object.values(DESCRIPTORS[t].aspects || {})) for (const e of list) if (typeof e !== 'string') named.add(e.family);
+    assert.deepEqual(Object.keys(FAMILIES).filter((f) => !named.has(f)), [], 'a family no key and no aspect reaches: name it with `family`, a `rule` or an aspect entry');
+});
+
+test('F1: bin.manual has open end bins and no outside; bin.log says what the zero bin takes', () => {
+    const m = RULES['bin.manual'];
+    assert.equal(m.params.outside, undefined);
+    assert.equal(m.outputs.outside, undefined);
+    assert.match(m.math, /\(-inf, t0\).*\+inf\)/);
+    assert.match(RULES['bin.log'].math, /at or below 0/);
+});
+
+test('F2 to F5: the keys the review classed again', () => {
+    const k = (t, key) => DESCRIPTORS[t].keys[key];
+    assert.equal(classOf(k('cell-count', 'color')), 'data');
+    assert.deepEqual(ruleIdsOf(k('cell-count', 'color').keys.min), ['color.domain']);
+    assert.equal(k('cell-count', 'color').keys.palette.plots, 'look');
+    assert.equal(classOf(k('cell-count', 'arrangement')), 'data');
+    assert.equal(classOf(k('cell-grouping', 'order')), 'data');
+    assert.deepEqual(ruleIdsOf(k('cell-grouping', 'order')), ['order.levels']);
+    assert.deepEqual(ruleIdsOf(k('cell-grouping', 'detect_above')).sort(), ['stat.fraction_of_cells', 'stat.mean_expressing']);
+    for (const t of ['cell-table', 'gene-table']) for (const key of ['responsive', 'fixedHeader']) assert.equal(classOf(k(t, key)), 'none', `${t}.${key}`);
+    for (const key of ['down_weight', 'input']) assert.ok(ruleIdsOf(k('gene-signature', key)).every((id) => id.startsWith('score.')), `gene-signature.${key} is a parameter of the score rules`);
+    assert.ok(RULES['count.none'].pseudocode && !RULES['count.none'].reference, 'count.none: the colour is constant, no number');
+    assert.match(RULES['count.none'].pseudocode, /constant/);
+});
+
+test('F7: the bins bound of a Cell Count input says the mode and axis limit applies', () => {
+    const bins = DESCRIPTORS['cell-count'].keys.x.keys.binning.keys.bins;
+    assert.match(bins.doc, /modeLimits/);
+    assert.equal(DESCRIPTORS['cell-grouping'].keys.partitionings.items.keys.binning.keys.bins.max, 1000);
+});
+
+test('F9: the Cell Count statistic and shares are tied to their rules, with the parameters they read', () => {
+    const cc = DESCRIPTORS['cell-count'].keys;
+    assert.deepEqual(ruleIdsOf(cc.measure.keys.stat), ['count.stat']);
+    assert.equal(cc.measure.keys.stat.param, 'stat');
+    assert.equal(cc.measure.keys.above.param, 'threshold');
+    assert.ok('stat' in RULES['count.stat'].params && 'threshold' in RULES['count.stat'].params);
+    assert.equal(cc.value.keys.of.param, 'base');
+    for (const id of RULE_IDS.filter((i) => i.startsWith('count.share:'))) assert.ok('base' in RULES[id].params, id);
+    assert.ok(ruleIdsOf(cc.value.keys.kind).includes('count.top_level'));
+});
+
+test('F11: row.fraction_of_cells names both rules it is made of', () => {
+    assert.match(RULES['row.fraction_of_cells'].math, /stat\.fraction_of_cells/);
+    assert.match(RULES['row.fraction_of_cells'].math, /score\.fraction_of_genes/);
 });

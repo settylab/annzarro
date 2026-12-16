@@ -51,16 +51,18 @@ function rule(version, spec) {
 
 /** The rules of one family: `common` fields on each, then the fields of its id. A method the family offers and no rule here is the Node test's to name (rule-coverage). */
 function methods(family, common, perId) {
-    return Object.entries(perId).map(([id, spec]) => [`${FAMILY_LINKS[family].prefix}.${id}`, rule(1, { family: [family, id], ...common, ...spec })]);
+    return Object.entries(perId).map(([id, spec]) => [`${FAMILY_LINKS[family].prefix}.${id}`, rule(1, { family: [family, id], ...common, ...spec, params: { ...common.params, ...spec.params } })]);
 }
 
-const BIN = { params: { outside: 'binning.outside' }, code: 'annzarro/core/binning.py#edges', reference: 'bin_edges' };
+const OUTSIDE = { outside: 'binning.outside' };
+const BIN = { code: 'annzarro/core/binning.py#edges', reference: 'bin_edges' };
 const BIN_EDGES = { edges_from: 'binning.edges_from', edges_within: 'binning.edges_within', zero_bin: 'binning.zero_bin' };
 const STAT = { code: 'annzarro/core/group_statistics.py#value_of', reference: 'group_statistic', outputs: { values: out('float64[]') } };
-const SCORE = { code: 'annzarro/core/gene_score.py#compute', reference: 'gene_score', outputs: { score: out('cells:float32'), genes_found: out('int') } };
+const SCORE = { params: { input: 'input', down_weight: 'down_weight' }, code: 'annzarro/core/gene_score.py#compute', reference: 'gene_score', outputs: { score: out('cells:float32'), genes_found: out('int') } };
 const COUNT = { code: 'static/js/utils/count-plot-model.js#shareValues', reference: 'count_share', outputs: { shares: out('grid') } };
 const SCALE = { code: 'annzarro/core/group_statistics.py#scale', reference: 'group_scaling', outputs: { lo: out('float32'), hi: out('float32') } };
 const ROW = { code: 'static/js/utils/cell-gene-model.js#rowRule', reference: 'row_step', outputs: { values: out('float64[]') } };
+const SHARE = { params: { base: 'value.of' } };
 const PIXELS = ['points', 'area_px2'];
 
 /** Every rule by id. */
@@ -69,13 +71,13 @@ export const RULES = Object.freeze(Object.fromEntries([
     // ---- the methods of the page's menus (family: where the ids come from, utils/definitions.js FAMILIES)
     ...methods('binning', BIN, {
         equal_width: { math: 'edges = linspace(lo, hi, bins + 1); bin i is [e_i, e_i+1) and the last bin is closed; a value outside the edges takes the end bin under `outside: clamp`, else is left out; lo and hi are the stored range where set, else the least and greatest finite value of the cells the edges are taken from',
-            params: { ...BIN.params, bins: 'binning.bins', range: 'binning.range', ...BIN_EDGES, lo: DATA, hi: DATA }, outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), outside: out('int') } },
+            params: { ...OUTSIDE, bins: 'binning.bins', range: 'binning.range', ...BIN_EDGES, lo: DATA, hi: DATA }, outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), outside: out('int') } },
         equal_count: { math: 'edges are quantiles of the finite values at k / bins (exact order statistics, linearly interpolated); equal edges are merged, so fewer bins may be made',
-            params: { ...BIN.params, bins: 'binning.bins', ...BIN_EDGES }, outputs: { edges: out('float64[]'), bins_made: out('int'), outside: out('int') } },
-        log: { math: 'edges = logspace(log10 lo, log10 hi, bins + 1) over the values above 0; lo and hi are the stored range (above 0) where set, else the least and greatest positive value; values of 0 or less have no bin unless `zero_bin` takes the zeros',
-            params: { ...BIN.params, bins: 'binning.bins', range: 'binning.range', ...BIN_EDGES, lo: DATA, hi: DATA }, outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), not_positive: out('int'), outside: out('int') } },
-        manual: { math: 'the edges are the thresholds, sorted ascending; values below the first and above the last are outside',
-            params: { ...BIN.params, thresholds: 'binning.thresholds' }, outputs: { edges: out('float64[]'), outside: out('int') } },
+            params: { ...OUTSIDE, bins: 'binning.bins', ...BIN_EDGES }, outputs: { edges: out('float64[]'), bins_made: out('int'), outside: out('int') } },
+        log: { math: 'edges = logspace(log10 lo, log10 hi, bins + 1) over the values above 0; lo and hi are the stored range (above 0) where set, else the least and greatest positive value; values of 0 or less have no bin unless `zero_bin` is on: then the zero bin takes every value at or below 0',
+            params: { ...OUTSIDE, bins: 'binning.bins', range: 'binning.range', ...BIN_EDGES, lo: DATA, hi: DATA }, outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), not_positive: out('int'), outside: out('int') } },
+        manual: { math: 'the thresholds t sorted ascending make len(t) + 1 bins, (-inf, t0), [t0, t1), …, [t_last, +inf): the first and last are open, so a finite value is never outside',
+            params: { thresholds: 'binning.thresholds' }, outputs: { edges: out('float64[]') } },
         categories: { math: 'one bin per distinct value, in sorted order; at most 65,534 levels', params: {}, outputs: { levels: out('text[]'), counts: out('int[]') } }
     }),
     ...methods('group', STAT, {
@@ -97,10 +99,10 @@ export const RULES = Object.freeze(Object.fromEntries([
         fraction_of_total: {}
     }),
     ...methods('count', COUNT, {
-        none: { math: 'the plot shows the plain count of the grid: grid.counts', code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid', outputs: {} },
+        none: { pseudocode: 'one constant colour for every bar: no number is computed', reference: undefined, code: 'static/js/utils/count-plot-model.js#shareValues', outputs: {} },
         count: { code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid', outputs: { counts: out('grid'), cells_counted: out('int') } },
-        stat: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
-        'share:all': {}, 'share:x': {}, 'share:split': {}, 'share:row': {}, 'share:column': {}, 'share:total': {},
+        stat: { params: { stat: 'measure.stat', threshold: 'measure.above' }, code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
+        'share:all': SHARE, 'share:x': SHARE, 'share:split': SHARE, 'share:row': SHARE, 'share:column': SHARE, 'share:total': SHARE,
         top_level: { code: 'static/js/utils/count-plot-model.js#project', reference: 'count_top_level', outputs: { levels: out('text[]') } },
         fraction_of_total: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
         zscore: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } }
@@ -112,7 +114,7 @@ export const RULES = Object.freeze(Object.fromEntries([
     ...methods('rowStep', ROW, {
         mean: {}, mean_vs_rest: {}, mean_expressing: {}, sum: {}, sd: {},
         zscore_mean: { math: 'the section shows the group mean of the source\'s score `score.zscore_mean`, not a combination of its rows', reference: 'group_statistic' },
-        fraction_of_cells: { math: 'the section shows the share of cells expressing at least one up gene: the source\'s score `score.fraction_of_genes` at the channel\'s threshold', reference: 'group_statistic' },
+        fraction_of_cells: { math: 'the section shows the share of cells expressing at least one up gene: `stat.fraction_of_cells` of the source\'s score `score.fraction_of_genes` at threshold 0', reference: 'group_statistic' },
         count: { math: 'the section shows the size of the group, `stat.count`; no gene is read', reference: 'group_statistic' },
         downMean: { math: 'a source with down genes cannot be combined from its rows: the section shows the group mean of the source\'s score (`score.mean`)', reference: 'group_statistic' }
     }),
@@ -137,21 +139,21 @@ export const RULES = Object.freeze(Object.fromEntries([
     ['point.auto_opacity', rule(1, { math: 'a function of the point count, the point size and the plot area in px²', params: { auto: 'autoPointOpacity', opacity: 'pointOpacity' },
         outputs: { opacity: out('float64', { by: 'page', at: PIXELS }) }, code: 'static/js/utils/auto-opacity.js#autoOpacity', pseudocode: 'depends on the window' })],
     ['groups.build', rule(1, { math: 'the group of a cell is the joint level of the factors, in order (a key of one level id per factor), named by the level names joined with `separator`; groups with fewer cells than `small.threshold` become @other or are left out (`small.mode`); `visible` lists the groups shown',
-        params: { partitionings: 'partitionings', separator: 'separator', small: 'small', visible: 'visible' },
+        params: { partitionings: 'partitionings', separator: 'separator', small: 'small', visible: 'visible', unticked: 'unticked', ticked: 'ticked', fixed: 'fixed', levels: 'levels', rest: 'rest' },
         outputs: { groups: out('text[]'), sizes: out('int[]'), cells_grouped: out('int'), codes: out('cells:int32') }, code: 'annzarro/core/cell_groups.py#_resolve', reference: 'group_cells' })],
     ['signature.genes', rule(1, { math: 'names are matched to the var index; a gene in both lists counts as up; down genes weigh gene by gene (their signs flipped, all genes averaged) or side by side (mean of up minus mean of down)',
-        params: { genes: 'genes', down: 'down', down_weight: 'down_weight', input: 'input' }, outputs: { found: out('int'), missing: out('int'), duplicated: out('int') },
+        params: { genes: 'genes', down: 'down' }, outputs: { found: out('int'), missing: out('int'), duplicated: out('int') },
         code: 'annzarro/core/gene_score.py#_resolve_names', reference: 'resolve_genes' })],
     ['order.levels', rule(1, { math: 'categories keep the level order, or are ordered by height or size (`sort`), reversed on request; Cell-Gene groups are ordered by their size under `sort_groups`',
-        params: { sort: 'sort', reverse: 'reverse', sort_reverse: 'sortReverse', set_order: 'setOrder', sort_groups: 'sortGroups' }, outputs: { levels: out('text[]') },
+        params: { sort: 'sort', reverse: 'reverse', sort_reverse: 'sortReverse', set_order: 'setOrder', sort_groups: 'sortGroups', group_order: 'order', factor_by: 'order.by', factor_reverse: 'order.reverse' }, outputs: { levels: out('text[]') },
         code: 'static/js/utils/count-plot-model.js#axisOrder', reference: 'level_order' })],
     ['grid.counts', rule(1, { math: 'a dense count of the cells per combination of levels, mixed radix, the first axis slowest; `mode` says which inputs are read',
-        params: { mode: 'mode' }, outputs: { counts: out('grid'), cells_counted: out('int'), cells_shown: out('int') }, code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid' })],
+        params: { mode: 'mode', unticked: 'unticked', ticked: 'ticked', fixed: 'fixed', levels: 'levels', rest: 'rest' }, outputs: { counts: out('grid'), cells_counted: out('int'), cells_shown: out('int') }, code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid' })],
     ['density.kde', rule(1, { math: 'range from the 0.001 and 0.999 quantiles padded by 3h; h = adjust × sigma × n^(-1/(d+4)) (Scott), at least 1.5 grid steps; a Gaussian product kernel over the counts',
         params: { adjust: 'adjust', scale: 'scale', n: DATA, sigma: DATA, bandwidth: DATA },
         outputs: { n: out('int'), sigma: out('float64'), bandwidth: out('float64'), density: out('approx') }, code: 'static/js/utils/kde.js#bandwidthOf', reference: 'density_bandwidth' })],
-    ['bar.height', rule(1, { math: 'a bar\'s height (3D) is the count, a share of a base, or a statistic of the measure, as `height` names it; absent: what the colour shows',
-        params: { height: 'height' }, outputs: { values: out('grid') }, code: 'static/js/utils/count-plot-model.js#heightValues', reference: 'bar_height' })],
+    ['bar.height', rule(1, { math: 'a bar\'s height (3D) is the count, a share of a base, or a statistic of the measure, as `height` names it; absent: what the colour shows; in a flat bar or histogram the arrangement `fill` makes the height the share of the x level',
+        params: { height: 'height', arrangement: 'arrangement' }, outputs: { values: out('grid') }, code: 'static/js/utils/count-plot-model.js#heightValues', reference: 'bar_height' })],
     ['sets.regions', rule(1, { math: 'a cell is in each set whose condition it meets; a region is one combination of sets; an UpSet plot lists the intersections by `sort`, at most `top`, with at least `min_size` cells',
         params: { sets: 'sets', top: 'top', min_size: 'minSize' }, outputs: { region_sizes: out('int[]'), in_no_set: out('int') }, code: 'static/js/utils/set-plot-model.js#setPlotModel', reference: 'set_regions' })],
     ['venn.fit', rule(1, { math: 'circle areas are fitted to the set sizes and overlaps (`area`), and the fit\'s error is reported',

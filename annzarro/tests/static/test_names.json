@@ -11999,6 +11999,14 @@
   "the config is a ring pie of the grouping, the groups ring included, and nothing else"
  ],
  "annzarro/tests/js/rule-registry.test.mjs": [
+  "F10: every parameter that is a key path is a key some descriptor or the document has",
+  "F11: row.fraction_of_cells names both rules it is made of",
+  "F1: bin.manual has open end bins and no outside; bin.log says what the zero bin takes",
+  "F2 to F5: the keys the review classed again",
+  "F6: every family is named by a key or an aspect, not only by its rules",
+  "F7: the bins bound of a Cell Count input says the mode and axis limit applies",
+  "F8: a key inside a compound data key says what it does (check 3, nested keys)",
+  "F9: the Cell Count statistic and shares are tied to their rules, with the parameters they read",
   "a key classed by its kind needs nothing, and says nothing against it",
   "a key with a `family` takes only ids of that family, each with a rule",
   "a type that has rules says which, per part of the plot",

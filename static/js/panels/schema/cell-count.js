@@ -62,33 +62,33 @@ export const descriptor = {
         y: input('y', 'The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density).', 'Y'),
         split: input('split', 'The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored.', 'Color by'),
         arrangement: enumOf('How the levels of a Color by sit in a bar or histogram: stacked, side by side (dodge), overlaid and translucent, or as shares of 100% (fill). ' +
-            'A histogram reads dodge as overlay and a bar reads overlay as dodge.', ARRANGEMENTS, { default: 'stack', plots: 'look', label: 'Arrangement' }),
+            'A histogram reads dodge as overlay and a bar reads overlay as dodge.', ARRANGEMENTS, { default: 'stack', plots: 'data', rule: 'bar.height', param: 'arrangement', label: 'Arrangement' }),
         sets: list('The sets of cells a Venn (up to 3) or an UpSet plot (up to 16) compares.',
             object('One set: a source column and which of its values are members.', {
                 source: dataRef('Where the membership is read from: a categorical or boolean obs column, a gene on a layer with a threshold, a neighbor graph, a Cell Grouping panel or a table panel.',
                     DATA_SLOTS, { role: 'set', via: 'set' }),
                 member: object('Which cells are in the set; exactly one of levels, op with value, or group.', {
-                    levels: list('Level ids of the column that are members (ids as written by the panel, such as "c:HSPC").', string('A level id.')),
-                    op: enumOf('Comparison of a numeric source with `value` (members are the cells that satisfy it).', SET_OPS),
-                    value: number('The number `op` compares with.'),
-                    group: list('Group ids of a Cell Grouping that are members.', string('A group id.'))
+                    levels: list('Level ids of the column that are members (ids as written by the panel, such as "c:HSPC").', string('A level id.'), { plots: 'data', rule: 'sets.regions', param: 'sets' }),
+                    op: enumOf('Comparison of a numeric source with `value` (members are the cells that satisfy it).', SET_OPS, { plots: 'data', rule: 'sets.regions', param: 'sets' }),
+                    value: number('The number `op` compares with.', { plots: 'data', rule: 'sets.regions', param: 'sets' }),
+                    group: list('Group ids of a Cell Grouping that are members.', string('A group id.'), { plots: 'data', rule: 'sets.regions', param: 'sets' })
                 }, { open: true }),
-                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true }),
-                name: string('The set\'s own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads.'),
+                color: string('Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.', { nullable: true , plots: 'look' }),
+                name: string('The set\'s own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads.', { plots: 'look' }),
                 follows: boolean('A condition on a layer (a gene) tracks the Focused gene: its source `column` is replaced by the focused gene when the focus moves. ' +
-                    'A set with neither `follows` nor `locked` keeps the gene it holds.', { default: false }),
-                locked: boolean('A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.', { default: false })
+                    'A set with neither `follows` nor `locked` keeps the gene it holds.', { default: false, plots: 'none', why: 'whether a condition follows the focused gene is how the set is written; the view\'s `constants` hold the gene it read' }),
+                locked: boolean('A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.', { default: false , plots: 'none', why: 'whether a condition follows the focused gene is how the set is written; the view\'s `constants` hold the gene it read' })
             }, { open: true }), { maxItems: 16, default: [], plots: 'data', label: 'Sets' }),
         value: object('What a bar height or a color shows instead of the plain count (absent: the count; hist2d, heatmap and upset color by it).', {
-            kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS),
-            of: enumOf('For kind share: what the share is of (all cells, the x level, the split level, the row, the column or the total).', SHARE_BASES, { default: 'all' }),
+            kind: enumOf('count: the cell count; share: a fraction of a base; measure: the statistic in `measure`; top_level: the most frequent level of `factor` (hist2d and heatmap).', VALUE_KINDS, { plots: 'data', rule: ['count.count', 'count.stat', 'count.top_level', 'count.share:all', 'count.share:x', 'count.share:split', 'count.share:row', 'count.share:column', 'count.share:total'] }),
+            of: enumOf('For kind share: what the share is of (all cells, the x level, the split level, the row, the column or the total).', SHARE_BASES, { default: 'all' , plots: 'data', rule: ['count.share:all', 'count.share:x', 'count.share:split', 'count.share:row', 'count.share:column', 'count.share:total'], param: 'base' }),
             factor: input('factor', 'For kind top_level: the column whose most frequent level colors each rectangle.')
         }, { open: true, requires: [{ when: { kind: 'top_level' }, key: 'factor' }], plots: 'data', label: 'Value' }),
         measure: object('The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option "measure").', {
             source: dataRef('The column or gene the statistic is computed over (a numeric obs column, a gene on a layer, a score or table panel).', DATA_SLOTS, { role: 'measure', via: 'measure' }),
-            stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS),
-            locked: boolean('true: the gene or cell of `source` stays, not following the focus; absent follows the focus.'),
-            above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.')
+            stat: enumOf('The statistic per bar, rectangle or cell of the grid.', MEASURE_STATS, { plots: 'data', rule: 'count.stat', param: 'stat' }),
+            locked: boolean('true: the gene or cell of `source` stays, not following the focus; absent follows the focus.', { plots: 'none', why: 'whether the statistic follows the focused gene or cell; the view\'s `constants` hold the one it read, the formula is the same' }),
+            above: number('For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis\'s own, else 0.', { plots: 'data', rule: 'count.stat', param: 'threshold' })
         }, { open: true, nullable: true, plots: 'data', label: 'Measure' }),
         height: string('3D only: what the bars\' height shows. "count", "share:<base>" (base one of all, x, split, row, column, total) or "stat:<statistic>" ' +
             '(a statistic of MEASURE_STATS); absent is the same as the color.', { nullable: true, pattern: HEIGHT_CHOICE.source, plots: 'data', rule: 'bar.height', param: 'height', label: 'Bar height' }),
@@ -99,14 +99,14 @@ export const descriptor = {
             up: object('Up direction.', { x: number('x'), y: number('y'), z: number('z') })
         }, { transient: true }),
         color: object('The colors of the plot: a continuous scale for numbers and densities, a palette for the levels of a Color by.', {
-            map: string('Name of the continuous color scale (a Plotly or app scale name such as Viridis); absent is Viridis.'),
-            reverse: boolean('Flip the color scale.', { default: false }),
-            min: number('Fixed low end of the color scale; absent is automatic.'),
-            max: number('Fixed high end of the color scale; absent is automatic.'),
-            center: number('Fixed midpoint of a diverging color scale; absent is automatic.'),
-            palette: string('Name of the discrete palette that colors the levels of a Color by.'),
-            slices: enumOf('A pie whose slices are bins of a number: "levels" colors them with the palette; absent or "continuous" uses the color scale.', ['continuous', 'levels'])
-        }, { open: true, plots: 'look', label: 'Colors' }),
+            map: string('Name of the continuous color scale (a Plotly or app scale name such as Viridis); absent is Viridis.', { plots: 'look' }),
+            reverse: boolean('Flip the color scale.', { default: false , plots: 'look' }),
+            min: number('Fixed low end of the color scale; absent is automatic.', { plots: 'data', rule: 'color.domain', param: 'min' }),
+            max: number('Fixed high end of the color scale; absent is automatic.', { plots: 'data', rule: 'color.domain', param: 'max' }),
+            center: number('Fixed midpoint of a diverging color scale; absent is automatic.', { plots: 'data', rule: 'color.domain', param: 'center' }),
+            palette: string('Name of the discrete palette that colors the levels of a Color by.', { plots: 'look' }),
+            slices: enumOf('A pie whose slices are bins of a number: "levels" colors them with the palette; absent or "continuous" uses the color scale.', ['continuous', 'levels'], { plots: 'look' })
+        }, { open: true, plots: 'data', label: 'Colors' }),
         binSpacing: object('How a binned axis is drawn: each bin at its index with one width ("even") or at its values ("value"). Absent: value for equal-width bins, even otherwise.', {
             x: enumOf('Spacing of the x bins.', BIN_SPACINGS),
             y: enumOf('Spacing of the y bins.', BIN_SPACINGS)

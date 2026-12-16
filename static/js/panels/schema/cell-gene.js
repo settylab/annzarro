@@ -26,8 +26,8 @@ const pair = (doc, label, param) => list(`${doc} [min, max]; either end may be n
 /** A statistic setting `{stat, layer, detect_above?}` (sections.js `cleanStatistic`). */
 const statistic = (doc, stats, dflt, label) => object(doc, {
     stat: enumOf('The statistic of the gene (or of the set\'s genes) per group of cells.', stats, { default: dflt.stat, family: 'group' }),
-    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER, names: 'layer' }),
-    detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.')
+    layer: string('The data layer the statistic reads (not used by "count"); absent is X.', { default: DEFAULT_LAYER, names: 'layer' , family: 'group' }),
+    detect_above: number('For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping\'s threshold, else 0.', { family: 'group' })
 }, { open: true, default: dflt, plots: 'data', label });
 
 // export-unused-ok: scripts/gen-panel-schema.mjs imports the module and reads it
@@ -40,7 +40,7 @@ export const descriptor = {
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
-    aspects: { matrix: [{ family: 'group' }, { family: 'scale' }], range: ['cellgene.range'], order: ['order.levels', 'cellgene.cluster'], boxes: ['cellgene.boxes'] },
+    aspects: { matrix: [{ family: 'group' }, { family: 'scale' }], set: [{ family: 'rowStep' }], range: ['cellgene.range'], order: ['order.levels', 'cellgene.cluster'], boxes: ['cellgene.boxes'] },
     defaultTitle: 'Cell-Gene Plot 1',
     tileMinHeight: 306,
     notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],
@@ -54,9 +54,9 @@ export const descriptor = {
         sections: list('The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.',
             object('One entry: a section {source, rows, title?} or a single gene {gene}.', {
                 source: panelRef('A Gene Signature or Gene Table panel whose genes are the section (panel id).', ['gene-signature', 'gene-table'], { via: 'section' }),
-                rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' }),
-                title: string('Section title; absent is the source panel\'s title.'),
-                gene: string('A single gene by name, as an entry of its own (no source, rows or title).', { names: 'var' })
+                rows: enumOf('How the section is shown: "genes" one row per gene, "set" one row for the whole set, "both" the genes then the set.', ROWS, { default: 'genes' , plots: 'data', rule: ['row.mean', 'row.mean_vs_rest', 'row.mean_expressing', 'row.sum', 'row.sd', 'row.zscore_mean', 'row.fraction_of_cells', 'row.count', 'row.downMean'] }),
+                title: string('Section title; absent is the source panel\'s title.', { plots: 'look' }),
+                gene: string('A single gene by name, as an entry of its own (no source, rows or title).', { names: 'var', family: 'group' })
             }, { open: true }), { default: [], plots: 'data', label: 'Sections' }),
         color: statistic('The statistic drawn as the color of a dot or heatmap cell (the "Value" of a box, violin or swarm).', STATISTIC_IDS, DEFAULT_COLOR, 'Color statistic'),
         size: statistic('The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).', SIZE_STATS, DEFAULT_SIZE, 'Size statistic'),

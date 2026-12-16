@@ -3118,14 +3118,16 @@
         "responsive": {
           "kind": "boolean",
           "doc": "Whether the table is responsive; off: it uses the panel's size.",
-          "plots": "look",
+          "plots": "none",
+          "why": "the table is built with `responsive: false` whatever this says; it changes nothing",
           "label": "Responsive layout",
           "default": false
         },
         "fixedHeader": {
           "kind": "boolean",
-          "doc": "Whether the header stays while scrolling; always on.",
-          "plots": "look",
+          "doc": "Whether the header stays while scrolling; not used: the table is built without a fixed header whatever this says.",
+          "plots": "none",
+          "why": "the table is built with `fixedHeader: false` whatever this says; it changes nothing",
           "label": "Fixed header",
           "default": true
         },
@@ -3339,14 +3341,16 @@
         "responsive": {
           "kind": "boolean",
           "doc": "Whether the table is responsive; off: it uses the panel's size.",
-          "plots": "look",
+          "plots": "none",
+          "why": "the table is built with `responsive: false` whatever this says; it changes nothing",
           "label": "Responsive layout",
           "default": false
         },
         "fixedHeader": {
           "kind": "boolean",
-          "doc": "Whether the header stays while scrolling; always on.",
-          "plots": "look",
+          "doc": "Whether the header stays while scrolling; not used: the table is built without a fixed header whatever this says.",
+          "plots": "none",
+          "why": "the table is built with `fixedHeader: false` whatever this says; it changes nothing",
           "label": "Fixed header",
           "default": true
         },
@@ -3465,7 +3469,17 @@
           "keys": {
             "input": {
               "kind": "string",
-              "doc": "The layer the score reads; `X` is the main matrix."
+              "doc": "The layer the score reads; `X` is the main matrix.",
+              "plots": "data",
+              "rule": [
+                "score.zscore_mean",
+                "score.mean",
+                "score.sum",
+                "score.control_adjusted",
+                "score.fraction_of_genes",
+                "score.fraction_of_total"
+              ],
+              "param": "input"
             },
             "method": {
               "kind": "enum",
@@ -4048,7 +4062,11 @@
             "side"
           ],
           "plots": "data",
-          "rule": "signature.genes",
+          "rule": [
+            "score.zscore_mean",
+            "score.mean",
+            "score.control_adjusted"
+          ],
           "param": "down_weight",
           "label": "Down weighting",
           "default": "gene"
@@ -4072,7 +4090,14 @@
           "kind": "string",
           "doc": "The layer the score is read from (a layer name of the dataset; X is the main matrix).",
           "plots": "data",
-          "rule": "signature.genes",
+          "rule": [
+            "score.zscore_mean",
+            "score.mean",
+            "score.sum",
+            "score.control_adjusted",
+            "score.fraction_of_genes",
+            "score.fraction_of_total"
+          ],
           "param": "input",
           "label": "Input layer",
           "default": "X"
@@ -4239,6 +4264,12 @@
               "unticked": {
                 "kind": "list",
                 "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+                "plots": "data",
+                "rule": [
+                  "groups.build",
+                  "grid.counts"
+                ],
+                "param": "unticked",
                 "items": {
                   "kind": "string",
                   "doc": "A level id."
@@ -4247,6 +4278,12 @@
               "ticked": {
                 "kind": "list",
                 "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+                "plots": "data",
+                "rule": [
+                  "groups.build",
+                  "grid.counts"
+                ],
+                "param": "ticked",
                 "items": {
                   "kind": "string",
                   "doc": "A level id."
@@ -4255,11 +4292,23 @@
               "fixed": {
                 "kind": "boolean",
                 "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+                "plots": "data",
+                "rule": [
+                  "groups.build",
+                  "grid.counts"
+                ],
+                "param": "fixed",
                 "default": false
               },
               "levels": {
                 "kind": "list",
                 "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+                "plots": "data",
+                "rule": [
+                  "groups.build",
+                  "grid.counts"
+                ],
+                "param": "levels",
                 "items": {
                   "kind": "string",
                   "doc": "A level id."
@@ -4272,6 +4321,12 @@
                   "other",
                   "exclude"
                 ],
+                "plots": "data",
+                "rule": [
+                  "groups.build",
+                  "grid.counts"
+                ],
+                "param": "rest",
                 "default": "other"
               },
               "labels": {
@@ -4283,6 +4338,7 @@
               "binning": {
                 "kind": "object",
                 "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+                "family": "binning",
                 "keys": {
                   "method": {
                     "kind": "enum",
@@ -4360,7 +4416,8 @@
                 "keys": {
                   "palette": {
                     "kind": "string",
-                    "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                    "doc": "Name of a palette (a built-in one or one stored with the dataset).",
+                    "plots": "look"
                   },
                   "overrides": {
                     "kind": "object",
@@ -4374,6 +4431,7 @@
                     "integer": true,
                     "min": 0,
                     "max": 63,
+                    "plots": "look",
                     "default": 0
                   }
                 }
@@ -4388,11 +4446,17 @@
                     "values": [
                       "size",
                       "name"
-                    ]
+                    ],
+                    "plots": "data",
+                    "rule": "order.levels",
+                    "param": "factor_by"
                   },
                   "reverse": {
                     "kind": "boolean",
                     "doc": "Reverse the rule. Written only when true.",
+                    "plots": "data",
+                    "rule": "order.levels",
+                    "param": "factor_reverse",
                     "default": false
                   }
                 }
@@ -4445,7 +4509,10 @@
           "doc": "The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).",
           "min": 0,
           "plots": "data",
-          "rule": "stat.fraction_of_cells",
+          "rule": [
+            "stat.fraction_of_cells",
+            "stat.mean_expressing"
+          ],
           "param": "detect_above",
           "label": "Expressed above",
           "default": 0
@@ -4544,8 +4611,10 @@
         },
         "order": {
           "kind": "object",
-          "doc": "The order of the final groups, a display field (not in the hash).",
-          "plots": "look",
+          "doc": "The order of the final groups, a display field (not in the hash); the Cell-Gene Plot takes it as the base order of its groups.",
+          "plots": "data",
+          "rule": "order.levels",
+          "param": "group_order",
           "label": "Group order",
           "keys": {
             "by": {
@@ -4707,16 +4776,30 @@
                   "set",
                   "both"
                 ],
+                "plots": "data",
+                "rule": [
+                  "row.mean",
+                  "row.mean_vs_rest",
+                  "row.mean_expressing",
+                  "row.sum",
+                  "row.sd",
+                  "row.zscore_mean",
+                  "row.fraction_of_cells",
+                  "row.count",
+                  "row.downMean"
+                ],
                 "default": "genes"
               },
               "title": {
                 "kind": "string",
-                "doc": "Section title; absent is the source panel's title."
+                "doc": "Section title; absent is the source panel's title.",
+                "plots": "look"
               },
               "gene": {
                 "kind": "string",
                 "doc": "A single gene by name, as an entry of its own (no source, rows or title).",
-                "names": "var"
+                "names": "var",
+                "family": "group"
               }
             }
           }
@@ -4752,11 +4835,13 @@
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
               "names": "layer",
+              "family": "group",
               "default": "X"
             },
             "detect_above": {
               "kind": "number",
-              "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0."
+              "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0.",
+              "family": "group"
             }
           }
         },
@@ -4790,11 +4875,13 @@
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
               "names": "layer",
+              "family": "group",
               "default": "X"
             },
             "detect_above": {
               "kind": "number",
-              "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0."
+              "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0.",
+              "family": "group"
             }
           }
         },
@@ -5090,11 +5177,13 @@
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
               "names": "layer",
+              "family": "group",
               "default": "X"
             },
             "detect_above": {
               "kind": "number",
-              "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0."
+              "doc": "For fraction of cells and mean expressing: a cell counts as expressing a gene above this value; absent uses the Cell Grouping's threshold, else 0.",
+              "family": "group"
             }
           }
         },
@@ -5219,6 +5308,11 @@
           },
           {
             "family": "scale"
+          }
+        ],
+        "set": [
+          {
+            "family": "rowStep"
           }
         ],
         "range": [
@@ -5970,6 +6064,12 @@
             "unticked": {
               "kind": "list",
               "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "unticked",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -5978,6 +6078,12 @@
             "ticked": {
               "kind": "list",
               "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "ticked",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -5986,11 +6092,23 @@
             "fixed": {
               "kind": "boolean",
               "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "fixed",
               "default": false
             },
             "levels": {
               "kind": "list",
               "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "levels",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6003,6 +6121,12 @@
                 "other",
                 "exclude"
               ],
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "rest",
               "default": "other"
             },
             "labels": {
@@ -6014,6 +6138,7 @@
             "binning": {
               "kind": "object",
               "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+              "family": "binning",
               "keys": {
                 "method": {
                   "kind": "enum",
@@ -6030,7 +6155,7 @@
                 },
                 "bins": {
                   "kind": "number",
-                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
                   "max": 2000
@@ -6092,7 +6217,8 @@
               "keys": {
                 "palette": {
                   "kind": "string",
-                  "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                  "doc": "Name of a palette (a built-in one or one stored with the dataset).",
+                  "plots": "look"
                 },
                 "overrides": {
                   "kind": "object",
@@ -6106,6 +6232,7 @@
                   "integer": true,
                   "min": 0,
                   "max": 63,
+                  "plots": "look",
                   "default": 0
                 }
               }
@@ -6150,6 +6277,12 @@
             "unticked": {
               "kind": "list",
               "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "unticked",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6158,6 +6291,12 @@
             "ticked": {
               "kind": "list",
               "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "ticked",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6166,11 +6305,23 @@
             "fixed": {
               "kind": "boolean",
               "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "fixed",
               "default": false
             },
             "levels": {
               "kind": "list",
               "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "levels",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6183,6 +6334,12 @@
                 "other",
                 "exclude"
               ],
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "rest",
               "default": "other"
             },
             "labels": {
@@ -6194,6 +6351,7 @@
             "binning": {
               "kind": "object",
               "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+              "family": "binning",
               "keys": {
                 "method": {
                   "kind": "enum",
@@ -6210,7 +6368,7 @@
                 },
                 "bins": {
                   "kind": "number",
-                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
                   "max": 2000
@@ -6272,7 +6430,8 @@
               "keys": {
                 "palette": {
                   "kind": "string",
-                  "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                  "doc": "Name of a palette (a built-in one or one stored with the dataset).",
+                  "plots": "look"
                 },
                 "overrides": {
                   "kind": "object",
@@ -6286,6 +6445,7 @@
                   "integer": true,
                   "min": 0,
                   "max": 63,
+                  "plots": "look",
                   "default": 0
                 }
               }
@@ -6330,6 +6490,12 @@
             "unticked": {
               "kind": "list",
               "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "unticked",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6338,6 +6504,12 @@
             "ticked": {
               "kind": "list",
               "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "ticked",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6346,11 +6518,23 @@
             "fixed": {
               "kind": "boolean",
               "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "fixed",
               "default": false
             },
             "levels": {
               "kind": "list",
               "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "levels",
               "items": {
                 "kind": "string",
                 "doc": "A level id."
@@ -6363,6 +6547,12 @@
                 "other",
                 "exclude"
               ],
+              "plots": "data",
+              "rule": [
+                "groups.build",
+                "grid.counts"
+              ],
+              "param": "rest",
               "default": "other"
             },
             "labels": {
@@ -6374,6 +6564,7 @@
             "binning": {
               "kind": "object",
               "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+              "family": "binning",
               "keys": {
                 "method": {
                   "kind": "enum",
@@ -6390,7 +6581,7 @@
                 },
                 "bins": {
                   "kind": "number",
-                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
                   "max": 2000
@@ -6452,7 +6643,8 @@
               "keys": {
                 "palette": {
                   "kind": "string",
-                  "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                  "doc": "Name of a palette (a built-in one or one stored with the dataset).",
+                  "plots": "look"
                 },
                 "overrides": {
                   "kind": "object",
@@ -6466,6 +6658,7 @@
                   "integer": true,
                   "min": 0,
                   "max": 63,
+                  "plots": "look",
                   "default": 0
                 }
               }
@@ -6485,7 +6678,9 @@
             "overlay",
             "fill"
           ],
-          "plots": "look",
+          "plots": "data",
+          "rule": "bar.height",
+          "param": "arrangement",
           "label": "Arrangement",
           "default": "stack"
         },
@@ -6524,6 +6719,9 @@
                   "levels": {
                     "kind": "list",
                     "doc": "Level ids of the column that are members (ids as written by the panel, such as \"c:HSPC\").",
+                    "plots": "data",
+                    "rule": "sets.regions",
+                    "param": "sets",
                     "items": {
                       "kind": "string",
                       "doc": "A level id."
@@ -6537,15 +6735,24 @@
                       ">=",
                       "<",
                       "<="
-                    ]
+                    ],
+                    "plots": "data",
+                    "rule": "sets.regions",
+                    "param": "sets"
                   },
                   "value": {
                     "kind": "number",
-                    "doc": "The number `op` compares with."
+                    "doc": "The number `op` compares with.",
+                    "plots": "data",
+                    "rule": "sets.regions",
+                    "param": "sets"
                   },
                   "group": {
                     "kind": "list",
                     "doc": "Group ids of a Cell Grouping that are members.",
+                    "plots": "data",
+                    "rule": "sets.regions",
+                    "param": "sets",
                     "items": {
                       "kind": "string",
                       "doc": "A group id."
@@ -6556,20 +6763,26 @@
               "color": {
                 "kind": "string",
                 "doc": "Color of the set (any CSS color); absent is the automatic color. Text that is no color is dropped.",
-                "nullable": true
+                "nullable": true,
+                "plots": "look"
               },
               "name": {
                 "kind": "string",
-                "doc": "The set's own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads."
+                "doc": "The set's own name, shown in the list, on the circles and bars and in the CSV; absent names the set after what it reads.",
+                "plots": "look"
               },
               "follows": {
                 "kind": "boolean",
                 "doc": "A condition on a layer (a gene) tracks the Focused gene: its source `column` is replaced by the focused gene when the focus moves. A set with neither `follows` nor `locked` keeps the gene it holds.",
+                "plots": "none",
+                "why": "whether a condition follows the focused gene is how the set is written; the view's `constants` hold the gene it read",
                 "default": false
               },
               "locked": {
                 "kind": "boolean",
                 "doc": "A condition on a layer is pinned to the gene it holds (its `column`), whatever the focus; only a layer condition is lockable.",
+                "plots": "none",
+                "why": "whether a condition follows the focused gene is how the set is written; the view's `constants` hold the gene it read",
                 "default": false
               }
             }
@@ -6598,6 +6811,18 @@
                 "share",
                 "measure",
                 "top_level"
+              ],
+              "plots": "data",
+              "rule": [
+                "count.count",
+                "count.stat",
+                "count.top_level",
+                "count.share:all",
+                "count.share:x",
+                "count.share:split",
+                "count.share:row",
+                "count.share:column",
+                "count.share:total"
               ]
             },
             "of": {
@@ -6611,6 +6836,16 @@
                 "column",
                 "total"
               ],
+              "plots": "data",
+              "rule": [
+                "count.share:all",
+                "count.share:x",
+                "count.share:split",
+                "count.share:row",
+                "count.share:column",
+                "count.share:total"
+              ],
+              "param": "base",
               "default": "all"
             },
             "factor": {
@@ -6646,6 +6881,12 @@
                 "unticked": {
                   "kind": "list",
                   "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+                  "plots": "data",
+                  "rule": [
+                    "groups.build",
+                    "grid.counts"
+                  ],
+                  "param": "unticked",
                   "items": {
                     "kind": "string",
                     "doc": "A level id."
@@ -6654,6 +6895,12 @@
                 "ticked": {
                   "kind": "list",
                   "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+                  "plots": "data",
+                  "rule": [
+                    "groups.build",
+                    "grid.counts"
+                  ],
+                  "param": "ticked",
                   "items": {
                     "kind": "string",
                     "doc": "A level id."
@@ -6662,11 +6909,23 @@
                 "fixed": {
                   "kind": "boolean",
                   "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+                  "plots": "data",
+                  "rule": [
+                    "groups.build",
+                    "grid.counts"
+                  ],
+                  "param": "fixed",
                   "default": false
                 },
                 "levels": {
                   "kind": "list",
                   "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+                  "plots": "data",
+                  "rule": [
+                    "groups.build",
+                    "grid.counts"
+                  ],
+                  "param": "levels",
                   "items": {
                     "kind": "string",
                     "doc": "A level id."
@@ -6679,6 +6938,12 @@
                     "other",
                     "exclude"
                   ],
+                  "plots": "data",
+                  "rule": [
+                    "groups.build",
+                    "grid.counts"
+                  ],
+                  "param": "rest",
                   "default": "other"
                 },
                 "labels": {
@@ -6690,6 +6955,7 @@
                 "binning": {
                   "kind": "object",
                   "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+                  "family": "binning",
                   "keys": {
                     "method": {
                       "kind": "enum",
@@ -6706,7 +6972,7 @@
                     },
                     "bins": {
                       "kind": "number",
-                      "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                      "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                       "integer": true,
                       "min": 2,
                       "max": 2000
@@ -6768,7 +7034,8 @@
                   "keys": {
                     "palette": {
                       "kind": "string",
-                      "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                      "doc": "Name of a palette (a built-in one or one stored with the dataset).",
+                      "plots": "look"
                     },
                     "overrides": {
                       "kind": "object",
@@ -6782,6 +7049,7 @@
                       "integer": true,
                       "min": 0,
                       "max": 63,
+                      "plots": "look",
                       "default": 0
                     }
                   }
@@ -6828,15 +7096,23 @@
                 "sd",
                 "fraction_of_total",
                 "zscore"
-              ]
+              ],
+              "plots": "data",
+              "rule": "count.stat",
+              "param": "stat"
             },
             "locked": {
               "kind": "boolean",
-              "doc": "true: the gene or cell of `source` stays, not following the focus; absent follows the focus."
+              "doc": "true: the gene or cell of `source` stays, not following the focus; absent follows the focus.",
+              "plots": "none",
+              "why": "whether the statistic follows the focused gene or cell; the view's `constants` hold the one it read, the formula is the same"
             },
             "above": {
               "kind": "number",
-              "doc": "For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis's own, else 0."
+              "doc": "For the statistics that count cells above a threshold (fraction of cells, mean expressing): the expression threshold; absent uses the Cell Grouping axis's own, else 0.",
+              "plots": "data",
+              "rule": "count.stat",
+              "param": "threshold"
             }
           }
         },
@@ -6924,33 +7200,45 @@
           "kind": "object",
           "doc": "The colors of the plot: a continuous scale for numbers and densities, a palette for the levels of a Color by.",
           "open": true,
-          "plots": "look",
+          "plots": "data",
           "label": "Colors",
           "keys": {
             "map": {
               "kind": "string",
-              "doc": "Name of the continuous color scale (a Plotly or app scale name such as Viridis); absent is Viridis."
+              "doc": "Name of the continuous color scale (a Plotly or app scale name such as Viridis); absent is Viridis.",
+              "plots": "look"
             },
             "reverse": {
               "kind": "boolean",
               "doc": "Flip the color scale.",
+              "plots": "look",
               "default": false
             },
             "min": {
               "kind": "number",
-              "doc": "Fixed low end of the color scale; absent is automatic."
+              "doc": "Fixed low end of the color scale; absent is automatic.",
+              "plots": "data",
+              "rule": "color.domain",
+              "param": "min"
             },
             "max": {
               "kind": "number",
-              "doc": "Fixed high end of the color scale; absent is automatic."
+              "doc": "Fixed high end of the color scale; absent is automatic.",
+              "plots": "data",
+              "rule": "color.domain",
+              "param": "max"
             },
             "center": {
               "kind": "number",
-              "doc": "Fixed midpoint of a diverging color scale; absent is automatic."
+              "doc": "Fixed midpoint of a diverging color scale; absent is automatic.",
+              "plots": "data",
+              "rule": "color.domain",
+              "param": "center"
             },
             "palette": {
               "kind": "string",
-              "doc": "Name of the discrete palette that colors the levels of a Color by."
+              "doc": "Name of the discrete palette that colors the levels of a Color by.",
+              "plots": "look"
             },
             "slices": {
               "kind": "enum",
@@ -6958,7 +7246,8 @@
               "values": [
                 "continuous",
                 "levels"
-              ]
+              ],
+              "plots": "look"
             }
           }
         },

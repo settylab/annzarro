@@ -7,7 +7,7 @@ const COLUMN_SLOTS = GENE_BUILT_IN_TYPES;
 
 /** How this table's gene score is computed (a gene table stores only what differs from the defaults). */
 const SCORE_OPTIONS = object('How the table\'s gene score is computed; stored only when not at the defaults. The genes are never stored: they are the rows passing the filter.', {
-    input: string('The layer the score reads; `X` is the main matrix.'),
+    input: string('The layer the score reads; `X` is the main matrix.', { plots: 'data', rule: ['score.zscore_mean', 'score.mean', 'score.sum', 'score.control_adjusted', 'score.fraction_of_genes', 'score.fraction_of_total'], param: 'input' }),
     method: enumOf('The scoring method.', METHODS, { family: 'score' }),
     clip: number('zscore_mean: clip z-scores at plus and minus this value; null: no clip.', { min: 0, nullable: true, rule: 'score.zscore_mean', param: 'clip' }),
     seed: number('control_adjusted: the random seed.', { integer: true, min: 0, max: MAX_SEED, rule: 'score.control_adjusted', param: 'seed' }),
