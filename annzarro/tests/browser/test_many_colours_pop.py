@@ -524,3 +524,25 @@ def test_a_draw_that_was_replaced_leaves_the_tag_of_the_draw_that_replaced_it(se
         assert page.evaluate(STATE)["tag"] == "Colors repeat: 79 categories in 64 colors"
 
     _run(server, check)
+
+
+def test_a_link_opened_while_the_page_has_a_write_pending_is_the_view_that_opens(server):
+    """A link pasted into the tab changes only the hash and the page reloads to show it. The page's own write of the view on screen
+    (pending, or in flight) must not put that view over the link: the reload would open the old view (view-history.js, reloadForLink)."""
+    root, path, _mode = server
+
+    def check(page):
+        _open(page, server, "plain", tag="Other: 7 categories")
+        link = _url(root, path, _view("plain", "similar"))
+        # a busy page (a slow machine): the reload the link asks for, a zero-delay timer, comes after the page's own write has been made
+        page.evaluate("""() => { const was = window.setTimeout.bind(window);
+            window.setTimeout = (fn, ms, ...rest) => was(fn, ms === 0 && String(fn).includes('reload') ? 250 : ms, ...rest); }""")
+        # a click is an action: the write of the view is pending from it; the link arrives in the same task
+        page.evaluate("""(hash) => { document.querySelector('.tile[data-tile-id="cell-plot-M"] .plot-status .ps-tag[data-tag="colour-entries"]').click();
+            location.hash = hash; }""", link.split("#", 1)[1])
+        page.wait_for_function("""() => { const s = document.getElementById('category-palette-cell-plot-M');
+            return !!(s && s._colourEntries && s._colourEntries.requested === 'similar'); }""", timeout=90000)
+        settle(page, "Other: 7 categories")
+        assert "no usable colors for this column" in _open_pop(page)["text"]
+
+    _run(server, check)
