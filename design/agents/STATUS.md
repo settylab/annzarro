@@ -19,13 +19,12 @@ Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v
   graph, cases, the binning, statistics and score references and the export are merged after fresh reviews (their
   suites run at L3, DECISIONS 2026-12-15); the request vectors (lane 6) are reviewed and held for Q43. Lanes 8 to 15
   wait for the one-source lane D. Q32 to Q39, Q62 and Q63 open.
-- **One source of truth** (operator requirement 2026-12-15, `design-0100-one-source.md`, 14.5 agent-days; first in the
-  operator's order of the same day): lane A merged (`0ae300dd4`: Cell-Gene counted as a plot by `render`, the drawing
-  lane's real types and threshold, check 11). Merged: A, H, B (`2460aec42`), F (`256724605`). In review rounds: D (rules), then C (check) and E (words);
-  G (contract) is held for Q45. The `.h5ad` external-link setting (Q23 follow-up,
-  `server.follow_h5ad_external_files`, off) is merged (`59bd07866`). Deferred from lane A's reviews: a Gene Plot costed
-  by cells, check 11 blind to regular expressions and longer strings, the source-type parity test compares counts,
-  the Cell-Gene tile height measured on a configured tile.
+- **One source of truth** (`design-0100-one-source.md`): lanes A, B, C, D, E, F and H merged after fresh reviews
+  (2026-12-16, `0e72bc044`): descriptors with attributes, the rules registry and `page-facts.json`, `check` reading
+  the schema (new findings are warnings, Q44 (a)), tool declarations with one shape gate, the docs generated from the
+  code, and checks 1 to 4, 6 and 9 to 12. Lane G (the page-server contract) is reviewed to round 3 and held for Q45.
+  Decisions of the reviews: DECISIONS 2026-12-15 (a closed panel read through a source). Follow-ups: the Cell Count
+  bins bound per mode and axis (lane C), C16, the CSR and stored-zeros defects in main's gene_score.py (Q62, laptop).
 - **M5 simplification** (operator 2026-12-15, after the one-source work): inventory done (`design-0100-m5-inventory.md`,
   scripts in `m5-tools/`): about 2 % of the product removable, 31 slices in four waves, about 45 agent-days; waves 1
   and 2 recommended (about 13 days). Q48 to Q61 open; no code before the operator and the laptop agree the slice plan.
