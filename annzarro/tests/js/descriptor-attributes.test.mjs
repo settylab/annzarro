@@ -149,3 +149,13 @@ test('a Cell Count mode states which inputs it reads as numbers (`numeric`), fro
     assert.deepEqual(mode.numeric.density2d, ['x', 'y']);
     assert.deepEqual(mode.numeric.bar, []);
 });
+
+test('the panels a provider names are the ones its own module resolves a key to', () => {
+    const files = { 'cell-group': 'cell-group-source', table: 'cell-table-source', 'gene-score': 'score-source', 'group-stat': 'group-stat-source', 'table-stat': 'table-stat-source' };
+    for (const p of allSources().filter((q) => q.names)) {
+        const text = readFileSync(join(ROOT, 'static', 'js', 'utils', `${files[p.type]}.js`), 'utf8');
+        for (const t of p.names) {
+            assert.ok(new RegExp(`getType\\(\\)\\s*[!=]==\\s*'${t}'|_PANEL = '${t}'`).test(text), `${p.type} names ${t}, and ${files[p.type]}.js never resolves a panel of that type`);
+        }
+    }
+});

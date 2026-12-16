@@ -9105,6 +9105,7 @@
   "the attributes of a type and of a key hold the values the vocabulary allows",
   "the document grammar states what `check` tier 0 holds a layout to",
   "the index holds exactly the non-reserved types of panel-types.json, in its order",
+  "the panels a provider names are the ones its own module resolves a key to",
   "the reserved types and the drift in the generated schema are the index\\'s",
   "the slot table is the registry\\'s built-in lists, and the schema states the plottable ones",
   "the type attributes agree with the registry: `plot` is the registry\\'s, and every plot has an entity"
