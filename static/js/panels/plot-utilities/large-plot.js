@@ -81,7 +81,9 @@ import { proxyMarkerSize, legendOptionsIntoLayout, legendTitleFontSize } from '.
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { categoricalColours } from '../../utils/categorical-colours.js';
 import { notePaletteSource } from '../../ui/palette-select.js';
-import { GROUP_COLOURS, LEGEND_NAMES, grouped, groupOf, groupLegendName, categoryCount, colourGroupKey } from '../../utils/categories.js';
+import { GROUP_COLOURS, grouped, groupOf, categoryCount, colourGroupKey } from '../../utils/categories.js';
+import { loadTable, loadStored, legendNames, noteOf } from './large-colour-entries.js';
+import { COLOUR_ENTRIES_TAG, entriesStatusTag } from '../../utils/colour-entries-table.js';
 import { abortError, abortOf, check, commitOrStop, isAbort, newController, nextTask } from '../../utils/load-scope.js';
 
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
@@ -742,7 +744,7 @@ function drawSignature(settings) {
   const parts = [DataManager.getDatasetGeneration(), settings.x, settings.y, settings.z, settings.showHoverInfo, settings.color,
     settings.hideNaN, settings.hideOutliers, settings.colorMin, settings.colorMax];
   const style = [settings.pointSize, settings.pointOpacity];
-  const looks = [settings.colorScale, settings.colorReversed, settings.categoryPalette];
+  const looks = [settings.colorScale, settings.colorReversed, settings.categoryPalette, settings.colorsPast];
   return { sig: JSON.stringify([...parts, ...style, ...looks]), rest: JSON.stringify(parts), style: JSON.stringify(style), looks: JSON.stringify(looks) };
 }
 
@@ -787,7 +789,10 @@ function recolour3d(gd, settings) {
         await Plotly.restyle(gd, { 'marker.colorscale': [plotlyColorscale(settings.colorScale)], 'marker.reversescale': [!!settings.colorReversed] }, bar);
       } else if (look.kind === 'categorical') {
         // the dataset's own colours were read whichever palette the draw used (`stored`), so 'uns' is a restyle too
-        const resolved = categoricalColours({ palette: settings.categoryPalette, n: look.nc, stored: look.stored, many: look.many });
+        // a table's entries are what the traces are made of: another choice, or a palette that regroups, draws the plot anew
+        const table = look.table ? await look.tableFor(settings) : null;
+        if (look.table && (!table || table.choice !== look.table.choice || table.entries.length !== look.table.entries.length)) return false;
+        const resolved = categoricalColours({ palette: settings.categoryPalette, n: look.table ? look.table.nCategories : look.nc, stored: look.stored, many: look.many, entries: table });
         const palette = resolved.colours;
         const at = []; const color = [];
         for (const run of look.runs) {
@@ -796,7 +801,8 @@ function recolour3d(gd, settings) {
         }
         if (!at.length) return false;
         await Plotly.restyle(gd, { 'marker.color': color }, at);
-        notePaletteSource(gd, resolved.source, resolved.available);
+        notePaletteSource(gd, resolved.source, resolved.available, look.table ? entriesStatusTag(table) : undefined);
+        if (look.table) look.table = table;
         setStatusTag(gd, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' && !look.many ? unsPaletteTag(look.stored, look.nc) : null);
         look.paletteWas = settings.categoryPalette;
       } else {
@@ -954,9 +960,11 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // a point with no position (NaN on any axis) is not drawn
   const noPlace = (i) => x[i] !== x[i] || y[i] !== y[i] || (z !== null && z[i] !== z[i]);
   let filtered;
+  let colourTable = null;     // the colour table of a column with many categories (the hover says how a cell is drawn)
   // why each dropped point is not drawn, the first reason that applies
   const only = { coords: 0, table: 0, nan: 0, outliers: 0, off: 0 };
 
+  if (!(cs && cs.codes)) setStatusTag(plotContainer, COLOUR_ENTRIES_TAG, null);
   if (cs && cs.codes) {
     // categorical: key = category, missing values last-but-drawn-first.
     // Ranked codes (more than GROUP_COLOURS categories): each cell's
@@ -964,7 +972,15 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // 64, one legend entry per group (utils/categories.js).
     const many = !!cs.ranked;
     const ncAll = many ? cs.used : cs.categories.length;
-    const nc = many ? Math.min(ncAll, GROUP_COLOURS) : ncAll;
+    // a column's ranks go through the colour table (colour-entries-table.js); a provider's groups (a grouping) keep their own rule
+    const tabled = many && !cs.rankOfCode && !cs.groupNames && !cs.labelOfRank && !cs.colours && settings.color.type !== 'none';
+    const slot = settings.color.type === 'var' ? 'var' : 'obs';
+    const { table, stored: tableStored, tableFor } = tabled ? await loadTable({ datasetPath, slot, key: settings.color.key, used: ncAll, settings, signal })
+      : { table: null, stored: null, tableFor: null };
+    let stored = tableStored;
+    const nc = table ? table.entries.length : many ? Math.min(ncAll, GROUP_COLOURS) : ncAll;
+    const entryOfRank = table ? table.entryIndex : groupOf;
+    colourTable = table;
     // a provider's colour groups: each code's rank (providerCategories); the obs codes are ranks themselves
     const rankOfCode = cs.rankOfCode || null;
     const key = keyBuffer(pre, n);
@@ -977,7 +993,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       else if (c === cs.MISSING) {
         key[i] = settings.hideNaN ? DROP : NA;
         if (settings.hideNaN) only.nan++;
-      } else key[i] = many ? groupOf(rankOfCode ? rankOfCode[c] : c) : c;
+      } else key[i] = many ? entryOfRank(rankOfCode ? rankOfCode[c] : c) : c;
     }
     const { X, Y, Z, R, start, kept } = groupByKey(x, y, key, nc + 1, DROP, pre, z);
     pts = { X, Y, Z, R };
@@ -985,65 +1001,26 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     // Colour groups: per group, the distinct ranks drawn (a bit set over the
     // ranks) and the three lowest, whose labels the legend names
     let groupNames = cs.groupNames || null;
-    if (many && !groupNames) {
-      const seen = new Uint8Array(Math.ceil(ncAll / 8) || 1);
-      const distinct = new Float64Array(GROUP_COLOURS);
-      const lowest = Array.from({ length: GROUP_COLOURS }, () => []);
-      for (let i = 0; i < n; i++) {
-        if (key[i] >= nc) continue;                 // NA or dropped
-        const r = rankOfCode ? rankOfCode[cs.codes[i]] : cs.codes[i];
-        if (seen[r >> 3] & (1 << (r & 7))) continue;
-        seen[r >> 3] |= 1 << (r & 7);
-        const g = groupOf(r);
-        distinct[g]++;
-        const low = lowest[g];
-        if (low.length < LEGEND_NAMES || r < low[low.length - 1]) {
-          low.push(r);
-          low.sort((a, b) => a - b);
-          if (low.length > LEGEND_NAMES) low.pop();
-        }
-      }
-      // a provider sent its labels; a column's are read for these ranks only
-      let labels = cs.labelOfRank || new Map();
-      if (!cs.labelOfRank) {
-        try {
-          labels = await DataManager.loadCategoryLabels(datasetPath, settings.color.key, lowest.flat(),
-            settings.color.type === 'var' ? 'var' : 'obs', signal);
-        } catch (err) {
-          check(signal);
-          console.warn('Legend labels not loaded:', err && err.message);
-        }
-      }
-      groupNames = lowest.map((low, g) => {
-        const names = low.map(r => labels.get(r) ?? `#${r}`);
-        while (names.length < distinct[g]) names.push(null);   // counted for "+N more", never shown
-        return groupLegendName(names);
-      });
-    }
+    if (many && !groupNames) groupNames = await legendNames({ cs, key, n, nc, ncAll, entryOfRank, table, datasetPath, color: settings.color, signal });
     // The same rule as the regular path (utils/categorical-colours.js): the colours stored in uns.<key>_colors when the
     // palette is 'uns' and they fit, else the palette the plot names, else the default
-    let stored = null;
     // read whichever palette is chosen: the menu offers Dataset colors while the column has some
-    if (!many && cs.colours) {
+    if (tabled) {
+      setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
+    } else if (!many && cs.colours) {
       // a provider's colours are its own (a grouping's): nothing is read from uns, and no note about it
       stored = cs.colours;
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     } else if (!many && settings.color.type === 'obs') {
-      try {
-        const r = await DataManager.loadUns({ datasetPath, unsKey: `${settings.color.key}_colors`, signal });
-        if (r && r.data) stored = Array.isArray(r.data) ? r.data : [r.data];
-      } catch {
-        check(signal);
-        stored = null;
-      }
+      stored = await loadStored(datasetPath, settings.color.key, signal);
       setStatusTag(plotContainer, UNS_PALETTE_TAG, settings.categoryPalette === 'uns' ? unsPaletteTag(stored, nc) : null);
     } else {
       setStatusTag(plotContainer, UNS_PALETTE_TAG, null);
     }
-    const resolved = categoricalColours({ palette: settings.categoryPalette, n: nc, stored, many });
+    const resolved = categoricalColours({ palette: settings.categoryPalette, n: table ? table.nCategories : nc, stored, many, entries: table });
     const palette = resolved.colours;
-    if (threeD) look3d = { kind: 'categorical', many, nc, stored, paletteWas: settings.categoryPalette, runs: [] };
-    notePaletteSource(plotContainer, resolved.source, resolved.available);
+    if (threeD) look3d = { kind: 'categorical', many, nc, stored, table, tableFor, paletteWas: settings.categoryPalette, runs: [] };
+    notePaletteSource(plotContainer, resolved.source, resolved.available, table ? entriesStatusTag(table) : null);
     // blank values at the bottom, then the categories in the legend's order; legend
     // entries in category order with NA last, as the regular path lists them
     // what the legend calls them: a provider's own words ('Not in any group'), else 'NA'
@@ -1052,7 +1029,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const groups = [];
     for (let k = 0; k < nc; k++) {
       const name = many ? groupNames[k] : String(cs.categories[k]);
-      const group = many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name);
+      const group = table ? table.entries[k].key : many ? colourGroupKey(k) : (cs.ids ? cs.ids[k] : name);
       const color = palette[k % palette.length];
       if (start[k + 1] > start[k]) {
         const rank = !many && cs.legendRank ? cs.legendRank[k] : k;
@@ -1230,7 +1207,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   if (threeD) {
     // no point index in 3D: hover and click are Plotly's pick, on demand (large-interact.js attachLarge3dInteraction)
     plotContainer.__indexBuild = null;
-    attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color));
+    attachLarge3dInteraction(plotContainer, settings, pts, kept, heldColour(cs, settings.color), noteOf(colourTable, cs));
     plotContainer.__azLarge3d = () => large3dStatus(plotContainer);
     const sigNow = drawSignature(settings);
     plotContainer.__large3dLook = { ...(look3d || { kind: 'none', runs: [] }), rest: sigNow.rest, style: sigNow.style, looks: sigNow.looks };
@@ -1253,7 +1230,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // (a newer load, the Cancel button, the panel closing) an unfinished build stops
   if (signal.aborted) job.cancelled = true;
   else signal.addEventListener('abort', () => { job.cancelled = true; }, { once: true });
-  const st = attachLargeInteraction(plotContainer, settings, null, heldColour(cs, settings.color));
+  const st = attachLargeInteraction(plotContainer, settings, null, heldColour(cs, settings.color), noteOf(colourTable, cs));
   // the drawn points' buffer: each point trace is a view of it, which says what points it draws, so hover and click can leave
   // out a category hidden with the legend (large-interact.js hiddenRanges), wherever a reorder moved the trace
   st.points = pts.X;
