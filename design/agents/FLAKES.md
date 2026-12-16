@@ -71,3 +71,5 @@ loads none). The five test files are those of main. A Back swallowed because an 
 on both trees (14032087, 14032088), since the `popstate` handler clears that timer first.
 
 Not flakes (reproducible on the nexus at baseline, in LAPTOP-QUEUE.md): LQ1 bundle gzip (zlib-ng), LQ3 listing signatures (coarse mtime).
+| `annzarro/tests/integration/test_export_exact.py::test_staged_equals_full` (29 setup errors) | 87e9cfa12 (M3b lane 9 merge) | full 14143122 task 0: `CdpError: The browser did not answer on the pipe` at setup | 3/3 pass on repeat 14144914 | The browser process exited before setup; the lane touches no browser code. |
+| `annzarro/tests/integration/test_remote_sharded_store.py::test_chunk_cache_keeps_the_ranges_of_a_sharded_store[0-4]` | 87e9cfa12; also lane D's gate on 1e159be14 | full 14143122 task 0 and 14131071 task 0 | 3/3 pass on repeat 14144914 | Not investigated further; seen on two unrelated heads. |
