@@ -215,7 +215,7 @@ def test_every_signature_and_score_step_of_the_cases_is_accepted():
                     got = MODULE.ADAPTERS[rule](REF.resolve_genes, np.array(NAMES), step, [], au.make_ctx(REF, node=node))
                     assert au.same(got, REF.resolve_genes(NAMES, step["genes"], step["down"]))
                 else:
-                    (genes_id,) = [i for i in node["inputs"] if spec["nodes"][i]["aspect"] == "genes"]     # the subset is its other input
+                    (genes_id,) = [i for i in node["inputs"] if spec["nodes"].get(i, {}).get("aspect") == "genes"]     # the subset is its other input
                     genes_step = spec["nodes"][genes_id]["steps"][0]
                     resolved = REF.resolve_genes(NAMES, genes_step["genes"], genes_step["down"])
                     ctx = au.make_ctx(REF, node=node, aspects=["genes"], flows=[None], spec=spec)
