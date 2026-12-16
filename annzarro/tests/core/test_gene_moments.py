@@ -125,7 +125,7 @@ def test_a_mask_of_the_wrong_length_is_refused(stores):
 def chunked(monkeypatch, chunks):
     """Stores written with ``chunks`` entries (a dense array: rows) to a chunk."""
     original = store._write_matrix
-    monkeypatch.setattr(store, "_write_matrix", lambda g, n, a, layout, chunks=chunks: original(g, n, a, layout, chunks))
+    monkeypatch.setattr(store, "_write_matrix", lambda g, n, a, layout, chunks=chunks, **kw: original(g, n, a, layout, chunks, **kw))
 
 
 def brute_coverage(x, layout, mask, chunk):
