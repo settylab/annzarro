@@ -170,7 +170,9 @@ def test_the_control_genes_of_the_reference_are_the_products(product):
         c = CASES[name]
         x, r = MATRICES["wide"](), c["recipe"]
         stat = np.count_nonzero(x, axis=0) / x.shape[0]
+        wanted = names_of("wide", c["up"]) + names_of("wide", c["down"])
         found, _, _ = ref.resolve_genes(NAMES["wide"], names_of("wide", c["up"]), names_of("wide", c["down"]))
+        assert found == {n: NAMES["wide"].index(n) for n in wanted}, name
         up = [found[n] for n in names_of("wide", c["up"])]
         down = [found[n] for n in names_of("wide", c["down"])]
         args = (r.get("seed", 0), r.get("bins", 25), r.get("controls", 50))
@@ -209,6 +211,7 @@ def test_resolve_genes_reads_the_names_as_the_plan_does(stores):
 def test_a_gene_named_on_both_sides_counts_as_up():
     names = NAMES["small"]
     found, _, _ = ref.resolve_genes(names, [gene(8)], [gene(8), gene(9)])
+    assert found == {gene(8): 8, gene(9): 9}
     both = ref.gene_score(make_matrix(), [found[gene(8)]], [found[gene(8)], found[gene(9)]], "mean")
     up_only = ref.gene_score(make_matrix(), [8], [9], "mean")
     assert np.array_equal(both, up_only, equal_nan=True)
@@ -273,14 +276,16 @@ def test_gene_weight_and_side_weight_differ_with_down_genes_and_not_without():
 def test_a_down_only_score_is_the_negative_of_the_up_only_score_of_the_same_genes():
     x = make_matrix()
     for method in ("zscore_mean", "mean"):
-        assert np.array_equal(ref.gene_score(x, [], [10, 11], method), -ref.gene_score(x, [10, 11], [], method))
+        up_only = ref.gene_score(x, [10, 11], [], method)
+        assert np.abs(up_only).max() > 0
+        assert np.array_equal(ref.gene_score(x, [], [10, 11], method), -up_only)
 
 
 def test_the_reference_of_a_gene_is_the_whole_dataset_not_the_cells_shown():
     x = make_matrix()
     whole = ref.gene_score(x, [0, 1, 8, 9], [10], "zscore_mean")
     shown = ref.gene_score(x, [0, 1, 8, 9], [10], "zscore_mean", rows=THIRD)
-    assert shown.shape == (THIRD.size,) and shown.dtype == np.float32
+    assert shown.shape == (THIRD.size,) and shown.dtype == np.float32 and np.abs(whole).max() > 0
     assert np.array_equal(shown, whole[THIRD], equal_nan=True)
 
 
@@ -317,10 +322,10 @@ MUTATIONS = {
     "zscore_mean: the clip before the centring": ("zscore_clip_bites", "t = (vf - mean) / sd",
                                                   "t = (np.clip(vf, -(clip or np.inf), clip or np.inf) - mean) / sd"),
     "mean: side for gene": ("mean_down_gene", 'down_weight == "gene" and method', 'down_weight == "side" and method'),
-    "sum: divided like a mean": ("sum_plain", 'divide = method in ("zscore_mean", "mean", "fraction_of_genes")',
-                                 'divide = method in ("zscore_mean", "mean", "fraction_of_genes", "sum")'),
-    "control_adjusted: controls from the wrong bin": ("control_seed_0", "members = candidates[bins[candidates] == cut]",
-                                                      "members = candidates[bins[candidates] == cut + 1]"),
+    "sum: divided like a mean": ("sum_plain", 'divide = own in ("zscore_mean", "mean", "fraction_of_genes")',
+                                 'divide = own in ("zscore_mean", "mean", "fraction_of_genes", "sum")'),
+    "control_adjusted: controls from the wrong bin": ("control_seed_0", "members = candidates[bin_of[candidates] == cut]",
+                                                      "members = candidates[bin_of[candidates] == cut + 1]"),
     "fraction_of_genes: at or above the threshold": ("fraction_of_genes_zero", "(vf > detect_above)",
                                                      "(vf >= detect_above)"),
     "fraction_of_total: an infinite value kept in the total": ("fraction_of_total_nonfinite",
