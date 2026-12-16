@@ -310,7 +310,7 @@ export function failedFilterNotice(container, error) {
 export function fastSelectConditions(Criteria, $) {
     const init = fastSelectInit(Criteria, $);
     const withInit = (base) => (base ? { ...base, '=': { ...base['='], init }, '!=': { ...base['!='], init } } : undefined);
-    const out = {};
+    const out = { date: plainDateConditions(Criteria) };   // typed, not the DateTime picker no release ships
     for (const [type, base] of [['string', Criteria.stringConditions], ['html', Criteria.stringConditions],
         ['num', Criteria.numConditions], ['html-num', Criteria.numConditions],
         ['num-fmt', Criteria.numFmtConditions], ['html-num-fmt', Criteria.numFmtConditions]]) {

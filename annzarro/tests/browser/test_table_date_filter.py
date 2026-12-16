@@ -13,17 +13,12 @@ ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
 import base64
 import json
 import os
-import shutil
-import socket
-import subprocess
-import sys
-import time
-import urllib.request
 
 import numpy as np
 import pytest
 import zarr
 
+from annzarro.tests.browser.loading_helpers import start_server
 from annzarro.tests.zarr_compat import open_group, write_array, write_strings
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -36,12 +31,6 @@ CELLS = [f"c{i:02d}" for i in range(N_CELLS)]
 GENES = [f"g{i:02d}" for i in range(N_GENES)]
 DATES = [f"2024-{1 + i // 10:02d}-{1 + (i % 10) * 2:02d}" for i in range(N_CELLS)]   # 2024-01-01 ... 2024-04-19
 CUT = "2024-02-10"
-
-
-def _free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def _encode(node, kind, version="0.2.0"):
@@ -68,31 +57,8 @@ def _make_store(path):
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
-    home = tmp_path_factory.mktemp("home")
-    data = tmp_path_factory.mktemp("data")
-    store = str(data / "dates.zarr")
-    _make_store(store)
-    (home / "c.yaml").write_text("ui: {}\n")
-    exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
-    if not exe:
-        (pytest.fail if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1" else pytest.skip)(
-            "annzarro console script not found")
-    port = _free_port()
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1")
-    proc = subprocess.Popen([exe, "start", "--config", str(home / "c.yaml"), "--host", "127.0.0.1",
-                             "--port", str(port), "--data-dir", str(data), "--no-browser", "--auth-disabled"],
-                            env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
-    root = f"http://127.0.0.1:{port}"
-    for _ in range(120):
-        try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
-        except OSError:
-            time.sleep(min(0.5, 0.1 * (_ + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
-    yield root, store
+    root, proc, data = start_server(tmp_path_factory, prepare=lambda d: _make_store(str(d / "dates.zarr")))
+    yield root, str(data / "dates.zarr")
     proc.terminate()
     proc.wait(10)
 
@@ -122,13 +88,11 @@ def _wait_rows(page):
 
 
 def _count(page, want, secs=30):
-    t0, got = time.time(), None
-    while time.time() - t0 < secs:
-        got = page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).count()")
-        if got == want:
-            break
-        time.sleep(0.2)
-    return got
+    try:
+        page.wait_for_function(f"() => {DT}.rows({{search: 'applied'}}).count() === {want}", timeout=secs * 1000)
+    except playwright.TimeoutError:
+        pass
+    return page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).count()")
 
 
 def test_before_a_date_keeps_only_the_earlier_rows(server):
@@ -151,12 +115,10 @@ def test_before_a_date_keeps_only_the_earlier_rows(server):
             assert "<" in conditions and "between" in conditions, conditions
             page.select_option(f"{TAB} select.dtsb-condition", value="<")
             details = f"() => {DT}.searchBuilder.getDetails()"
-            for _ in range(50):
-                page.wait_for_selector(f"{TAB} input.dtsb-value", state="visible")
-                page.fill(f"{TAB} input.dtsb-value", CUT)
-                if (page.evaluate(details).get("criteria") or [{}])[0].get("value") == [CUT]:
-                    break
-                time.sleep(0.2)
+            page.wait_for_selector(f"{TAB} input.dtsb-value", state="visible")
+            page.fill(f"{TAB} input.dtsb-value", CUT)
+            page.wait_for_function(f"() => ({DT}.searchBuilder.getDetails().criteria || [{{}}])[0].value"
+                                   f" && {DT}.searchBuilder.getDetails().criteria[0].value[0] === '{CUT}'")
             got = _count(page, want)
             assert got == want, json.dumps([got, want, page.evaluate(details), errors])
             assert not [e for e in errors if "dtDateTime" in e or "DateTime" in e], errors
