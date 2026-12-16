@@ -127,8 +127,6 @@ def propose_view(ctx, args):
 # ---- reading, waiting, withdrawing ----------------------------------------------------------------------------------------------
 
 def _pid(args):
-    if False:
-        raise tools.ToolError("made_up_code")
     return args["proposal"]          # a string of 1 to ``tools.MAX_ID`` characters: ``_shape`` refused anything else
 
 
@@ -217,7 +215,7 @@ _PROPOSED = {
     "proposal": "The proposal's id.", "dataset": "The dataset it is for.", "mode": "`replace` or `add`.",
     "status": "`pending`, `accepted`, `declined`, `expired`, `superseded` or `withdrawn`.", "created": "When it was made.",
     "expires": "When it lapses if nobody decides.", "sha256": "The hash of the document the user sees.",
-    "decided": "When the user decided, if they did.",
+    "reviewing": "Whether the user is looking at it now.", "decided": "When the user decided, if they did.",
     "applied": "What the page applied, once it did.", "why": "AnnZarro's words for how it ended, if it did.",
     "result": "What the page reported of the panels and the filter, as far as this agent may be told.",
     "next": "What to call next."}
