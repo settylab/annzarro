@@ -19,8 +19,8 @@ const ANSWER_WHERE = Object.freeze({
 export const ANSWER_REACH = Object.freeze({ yes: 'yes', proxy: 'proxy', unsure: 'unsure' });
 
 const CODE_SHAPE = /^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/;
-const INSTANCE_SHAPE = /^[0-9a-f]{32}$/;
-const PIN_SHAPE = /^[0-9a-f]{64}$/;
+export const INSTANCE_SHAPE = /^[0-9a-f]{32}$/; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+export const PIN_SHAPE = /^[0-9a-f]{64}$/; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const PREFIX_SHAPE = /^(?:\/[A-Za-z0-9._~-]+)*$/;
 const MACHINE_SHAPE = /^[A-Za-z0-9._-]{1,100}$/;
 const PROXY_SHAPE = /^(socks5h?|socks4a?|https?):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$/;

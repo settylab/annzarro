@@ -11,7 +11,7 @@
 
 export const OWNER_HEADER = 'X-AnnZarro-Owner';
 const KEY_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
-const INSTANCE_SHAPE = /^[0-9a-f]{32}$/;
+export const INSTANCE_SHAPE = /^[0-9a-f]{32}$/; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const PREFIX = 'annzarro-agent-owner:';
 
 /** The unlock key in a fragment (`#owner=KEY&…`), or null when absent or not shaped like a key. */

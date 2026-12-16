@@ -10,8 +10,10 @@ import { openDialog } from './modal.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
 
 const ACTING_MS = 3000;
-const UNDO_WINDOW_MS = 60 * 60 * 1000;
-const UNDOS = 3;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const UNDO_WINDOW_MS = 60 * 60 * 1000;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const UNDOS = 3;
 
 /**
  * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), state(), host() (app/proposal-host.js), accept (proposal,

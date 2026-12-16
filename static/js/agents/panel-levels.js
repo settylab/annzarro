@@ -7,11 +7,15 @@ import { oneLine } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
 
-const RANK = { ask: 0, add: 1, change: 2 };
-const CHOICES = { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' };
-const ELSEWHERE = { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' };
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const RANK = { ask: 0, add: 1, change: 2 };
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const CHOICES = { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' };
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const ELSEWHERE = { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' };
 const TAIL = 'It applies only in this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab.';
-const QUESTION = { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' };
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const QUESTION = { add: ' add panels to Current panels without asking? ', change: ' change this view without asking? ' };
 
 // a repaint of the row must not close the menu under the user's pointer
 const opened = new Set();

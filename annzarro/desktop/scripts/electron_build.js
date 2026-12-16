@@ -25,6 +25,7 @@
 "use strict";
 const { spawnSync } = require("child_process");
 const path = require("path");
+const fs = require("fs");
 
 const argv = process.argv.slice(2);
 const take = (flag) => {
@@ -77,6 +78,14 @@ if (wantsMac) {
     console.log("electron_build: macOS ad-hoc signed, not notarized (no Developer ID identity)");
   }
 }
+
+// The app's copy of the agent contract (electron/contract.js reads it; in development it reads the page's own file).
+const contractSource = path.join(__dirname, "..", "..", "..", "static", "js", "agents", "contract.json");
+if (!fs.existsSync(contractSource)) {
+  console.error(`electron_build: the agent contract is missing: ${contractSource}`);
+  process.exit(2);
+}
+fs.copyFileSync(contractSource, path.join(__dirname, "..", "electron", "contract.json"));
 
 const bin = path.join(__dirname, "..", "electron", "node_modules", ".bin", process.platform === "win32" ? "electron-builder.cmd" : "electron-builder");
 const r = spawnSync(bin, args, { cwd: path.join(__dirname, "..", "electron"), env, stdio: "inherit", shell: process.platform === "win32" });

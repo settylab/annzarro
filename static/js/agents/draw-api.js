@@ -7,7 +7,8 @@ import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { OWNER_HEADER } from './owner.js';
 
-const CLAIM_HEADER = 'X-AnnZarro-Claim';
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-draw.test.mjs
+export const CLAIM_HEADER = 'X-AnnZarro-Claim';
 const ID = /^[A-Za-z0-9_.-]{1,80}$/;
 
 export class DrawApiError extends Error {

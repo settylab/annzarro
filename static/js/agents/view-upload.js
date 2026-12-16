@@ -41,7 +41,8 @@ export function panelRecords(ids, records) {
     return ids.length ? panels : null;
 }
 
-const PAGE_SHAPE = /^[0-9a-f]{16}$/;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-draw.test.mjs
+export const PAGE_SHAPE = /^[0-9a-f]{16}$/;
 
 /** This page load's id: 16 hex, made once (the server keeps the newest upload of each page, M2-CONTRACT 3h L16). */
 // export-unused-ok: unit-tested on its own
@@ -56,7 +57,8 @@ export function newPageId(random = globalThis.crypto) {
 export const panelIdsOf = (view) => (view && view.layout && Array.isArray(view.layout.hierarchy) ? collectTileIds(view.layout.hierarchy) : []);
 
 /** The server forgets an upload after 30 minutes (C5): an unchanged view is sent again after this long (chosen: well under that, 10 minutes). */
-const RESEND_MS = 10 * 60 * 1000;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-draw.test.mjs
+export const RESEND_MS = 10 * 60 * 1000;
 
 /**
  * @param {object} env

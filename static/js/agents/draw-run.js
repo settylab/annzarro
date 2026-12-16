@@ -9,7 +9,8 @@ import { composeLayout } from './check-layout.js';
 import { planCheck } from './draw-plan.js';
 import * as heldRequests from './draw-held.js';
 
-const HEARTBEAT_MS = 10000;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-draw.test.mjs
+export const HEARTBEAT_MS = 10000;
 
 /**
  * @param {object} d - {api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal}

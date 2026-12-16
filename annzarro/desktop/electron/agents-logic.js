@@ -18,6 +18,14 @@ const API = '/api/v1/agent/';
 const DOCUMENTS = ['/agent/stage', '/agent/lane'];
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
+/** The handshake's paths and MAC labels, one constant each so the test can hold them to the contract. */
+const HELLO_PATH = `${API}local/hello`;
+const UNLOCK_PATH = `${API}local/unlock`;
+const OWNER_PATH = `${API}owner`;
+const FIELD_SEP = '\0';
+const LABEL_SERVER = 'server';
+const LABEL_CLIENT = 'client';
+const PURPOSE_UNLOCK = 'unlock';
 const NOT_THE_SERVER = 'This is not the AnnZarro that wrote the run file.';
 /** One request of the handshake, ms (chosen: the server is on this computer). */
 const REQUEST_MS = 5000;
@@ -28,7 +36,7 @@ const MAX_DELAY = 2 ** 31 - 1;
 
 /** HMAC-SHA256 (lower-case hex) over the fields joined by one 0x00 byte (M2-CONTRACT 4a). */
 function mac(secretHex, fields) {
-    return crypto.createHmac('sha256', Buffer.from(secretHex, 'hex')).update(Buffer.from(fields.join('\0'), 'utf8')).digest('hex');
+    return crypto.createHmac('sha256', Buffer.from(secretHex, 'hex')).update(Buffer.from(fields.join(FIELD_SEP), 'utf8')).digest('hex');
 }
 
 /**
@@ -90,8 +98,8 @@ async function verified(run) {
     const conn = connection(run.url);
     try {
         const nonce = crypto.randomBytes(16).toString('hex');
-        const { status, json } = await conn.post(`${API}local/hello`, { nonce });
-        const want = Buffer.from(mac(run.secret, ['server', run.instance, nonce]));
+        const { status, json } = await conn.post(HELLO_PATH, { nonce });
+        const want = Buffer.from(mac(run.secret, [LABEL_SERVER, run.instance, nonce]));
         const got = Buffer.from(typeof json.proof === 'string' ? json.proof : '');
         if (status !== 200 || json.instance !== run.instance || !HEX32.test(String(json.nonce))
             || got.length !== want.length || !crypto.timingSafeEqual(got, want)) throw new Error(NOT_THE_SERVER);
@@ -117,11 +125,11 @@ async function ownerToken(run) {
             if (session.conn.ended) throw new Error('AnnZarro ended the connection before the proof was answered.');
         }
         const { conn, nonce } = session;
-        const unlock = await conn.post(`${API}local/unlock`, { nonce, proof: mac(run.secret, ['client', run.instance, nonce, 'unlock']) });
+        const unlock = await conn.post(UNLOCK_PATH, { nonce, proof: mac(run.secret, [LABEL_CLIENT, run.instance, nonce, PURPOSE_UNLOCK]) });
         if (unlock.status !== 200 || typeof unlock.json.key !== 'string') throw new Error(`AnnZarro gave no unlock key (${unlock.status}).`);
         const exchange = connection(run.url);
         try {
-            const { status, json } = await exchange.post(`${API}owner`, { key: unlock.json.key });
+            const { status, json } = await exchange.post(OWNER_PATH, { key: unlock.json.key });
             if (status !== 200 || typeof json.token !== 'string') throw new Error(`AnnZarro gave no owner token (${status}).`);
             return { token: json.token, expires: json.expires, idleS: json.idle_s };
         } finally {
@@ -182,4 +190,9 @@ function renewDelay(expires, now) {
     return Math.min(MAX_DELAY, Math.max(0, Math.round((end - now) * 0.75)));
 }
 
-module.exports = { HEADER, mac, parseRunFile, ownerToken, wantsOwner, requesterOrigin, withOwner, laneAction, renewDelay };
+module.exports = {
+    HEADER, mac,
+    // export-unused-ok: held to the contract by annzarro/tests/js/desktop-contract.test.mjs
+    API, DOCUMENTS, HEX32, HEX64, HELLO_PATH, UNLOCK_PATH, OWNER_PATH, FIELD_SEP, LABEL_SERVER, LABEL_CLIENT, PURPOSE_UNLOCK,
+    parseRunFile, ownerToken, wantsOwner, requesterOrigin, withOwner, laneAction, renewDelay,
+};

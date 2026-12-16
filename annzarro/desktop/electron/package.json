@@ -50,6 +50,8 @@
       "state-logic.js",
       "agents-logic.js",
       "agents-main.js",
+      "contract.js",
+      "contract.json",
       "server-env.json",
       "preload.js",
       "loading.html",

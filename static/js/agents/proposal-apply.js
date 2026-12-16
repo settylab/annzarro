@@ -17,7 +17,8 @@ import { DatasetState } from '../utils/dataset-state.js';
 /** How long the page is given to draw before its result is sent as it stands (chosen). */
 const SETTLE_MS = 60000;
 
-const ENDED_WORDS = {
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const ENDED_WORDS = {
     withdrawn: 'The agent withdrew this proposal, so the preview was closed.',
     expired: 'This proposal expired, so the preview was closed.',
     declined: 'This proposal was declined in another tab, so the preview was closed.',

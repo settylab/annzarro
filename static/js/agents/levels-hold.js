@@ -3,7 +3,7 @@
  * decides; this module keeps it alive every 30 seconds, gives it back when the page goes, and forgets it the moment the server says it is
  * no longer this page's. A renewal says `renew`, which creates nothing: a Stop in another tab, a Pause or a restart stays.
  */
-export const RENEW_MS = 30000; // export-unused-ok: the Node test counts renewals against it
+export const RENEW_MS = 30000; // export-unused-ok: the Node test counts renewals against it, and agents-contract-levels.test.mjs holds it to the contract
 
 /**
  * @param {object} env - {api, page (16 hex), target (where `pagehide` is heard), setTimer, clearTimer}

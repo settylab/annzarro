@@ -14,12 +14,14 @@ import { referencesWithin } from '../utils/panel-references.js';
 import { STATUS_WORDS } from '../ui/change-card.js';
 
 /** A proposal with more tiles than this opens with its panels closed (the link's own rule, app/open-view.js). */
-const MANY = 24;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const MANY = 24;
 const INSECURE = 'This page cannot check proposals over an unprotected connection. Open AnnZarro over HTTPS.';
 const NOT_INTACT = 'This proposal did not arrive intact and cannot be opened.';
 const NOT_FETCHED = 'This proposal could not be read. It may have ended.';
 
-const MODE_WORDS = { replace: 'Replaces this view', add: 'Adds panels, closed' };
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const MODE_WORDS = { replace: 'Replaces this view', add: 'Adds panels, closed' };
 
 /** The panels a comparison lists, each an icon with AnnZarro's word for what happens to it. */
 function strip(diff) {
