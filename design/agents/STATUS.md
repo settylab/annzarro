@@ -15,13 +15,15 @@ Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v
   design passes 9 and 10). The propose-core, desktop and error-text lanes are merged after fresh reviews. The page lane
   is in its fourth review round. The levels lane (Q17's settings, Q18's Host test) follows it. Q23 (a) is built and pushed
   (`5546e353a`, eight review rounds); the review lows and main 0.9.4 (tag merge `58640d1ad`) are merged.
-- **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`, section 11 for the numbers, Q27): **held**
-  (operator 2026-12-15) until the one-source lanes B and D are merged. Q25 to Q31 answered as recommended except Q27; Q32
-  to Q39 open. Two characterization tests pin today's loop checks (`21480dabe`).
+- **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`, section 11 for the numbers, Q27; amended
+  from the one-source design). Plan: `M3B-PLAN.md`, fifteen lanes, about 21 agent-days. Lanes 1 to 7 (reference
+  functions, cases, graph, request vectors, export skeleton) started 2026-12-15 on the operator's go-ahead to broaden;
+  lanes 8 to 15 wait for the one-source lanes B and D. Q25 to Q31 answered as recommended except Q27; Q32 to Q39 open,
+  each lane naming the question that would change it.
 - **One source of truth** (operator requirement 2026-12-15, `design-0100-one-source.md`, 14.5 agent-days; first in the
   operator's order of the same day): lane A merged (`0ae300dd4`: Cell-Gene counted as a plot by `render`, the drawing
-  lane's real types and threshold, check 11). Lanes B (descriptors), F (tools) and H (docs) running on the recommended
-  answers of Q40 to Q47; D after B, then C and E; G waits for Q45. The `.h5ad` external-link setting (Q23 follow-up,
+  lane's real types and threshold, check 11). Lane H (docs, check 12) merged (`309718844`). B, C, D, E, F and G running on the
+  recommended answers of Q40 to Q47 (G on Q45 (a); its merge waits if the operator answers (b)). The `.h5ad` external-link setting (Q23 follow-up,
   `server.follow_h5ad_external_files`, off) is merged (`59bd07866`). Deferred from lane A's reviews: a Gene Plot costed
   by cells, check 11 blind to regular expressions and longer strings, the source-type parity test compares counts,
   the Cell-Gene tile height measured on a configured tile.
