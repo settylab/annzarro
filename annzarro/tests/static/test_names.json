@@ -11300,9 +11300,13 @@
  ],
  "annzarro/tests/js/panel-schema-words.test.mjs": [
   "--confirm names a key the schema does not have",
+  "--confirm takes several keys, and only keys the snapshot holds (review 3, 6)",
+  "`why` is a sentence: editing it is not a shape change (review 3)",
   "a changed sentence takes the new shape with it; a confirmation takes the shape alone; a new key is recorded",
+  "a removed child, a removed key, a rename, an array of keys and a dropped items make their parent fail (review 1)",
   "check 9 fails on a changed bound with an unchanged sentence, and names the confirm command",
-  "every key of the schema has its sentence read after its last shape change (check 9)"
+  "every key of the schema has its sentence read after its last shape change (check 9)",
+  "the attributes of a panel type are tied to its sentence (review 2)"
  ],
  "annzarro/tests/js/panel-schema.test.mjs": [
   "a descriptor never declares a key the Plot Options registry already writes",
@@ -16701,11 +16705,14 @@
   "test_write_only_adds_and_lower_takes_out_the_named_file_alone"
  ],
  "annzarro/tests/static/test_tool_words_follow_shape.py": [
+  "test_a_nested_description_is_words_not_shape",
+  "test_a_removed_argument_makes_its_tool_fail_after_a_regeneration",
   "test_confirmed_records_the_shape",
   "test_new_key_records_and_removed_key_drops",
   "test_no_shape_changed_without_its_sentence",
   "test_shape_only_change_is_kept_and_fails",
   "test_snapshot_is_current",
+  "test_the_message_asks_for_a_description_when_the_argument_has_none",
   "test_words_change_updates_both"
  ],
  "annzarro/tests/static/test_wait_for_function_rule.py": [

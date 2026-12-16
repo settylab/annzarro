@@ -99,6 +99,50 @@ def test_new_key_records_and_removed_key_drops():
     assert updated({"t.gone": _rec("s", "w")}, {"t.new": _rec("s2", "w2")}) == {"t.new": _rec("s2", "w2")}
 
 
+def _patched_listing(monkeypatch, edit):
+    """The real ``tools/list`` with ``edit`` applied to a deep copy (the registry itself is left alone)."""
+    import copy
+    from annzarro.server.agent import tools
+    listing = copy.deepcopy(tools.listing())
+    edit({tool["name"]: tool["inputSchema"] for tool in listing})
+    monkeypatch.setattr(tools, "listing", lambda: listing)
+
+
+def test_a_removed_argument_makes_its_tool_fail_after_a_regeneration(monkeypatch):
+    before = current_words()
+    _patched_listing(monkeypatch, lambda schemas: schemas["render"]["properties"].pop("width"))
+    after = current_words()
+    assert "render" in shape_drift(updated(before, after), after), "removing render.width went unnoticed after --write"
+
+
+def test_a_nested_description_is_words_not_shape(monkeypatch):
+    before = current_words()
+
+    def describe(schemas):
+        for schema in schemas.values():
+            for prop in schema["properties"].values():
+                if isinstance(prop.get("items"), dict):
+                    prop["items"]["description"] = "A nested sentence."
+                    return
+        raise AssertionError("no tool argument has `items`")
+
+    _patched_listing(monkeypatch, describe)
+    after = current_words()
+    changed = [k for k in after if after[k]["words"] != before[k]["words"]]
+    assert changed, "a nested description is not part of the words"
+    assert shape_drift(before, after) == [], "a nested description counted as a shape change"
+
+
+def test_the_message_asks_for_a_description_when_the_argument_has_none():
+    import sys
+    me = sys.modules[__name__]
+    empty, said = _hash(""), _hash("A sentence.")
+    message = getattr(me, "drift_message", None)
+    assert message is not None, "drift_message(key, current) does not exist"
+    assert "add a description" in message("t.a", {"t.a": {"shape": "s", "words": empty}})
+    assert "add a description" not in message("t.a", {"t.a": {"shape": "s", "words": said}})
+
+
 def main(argv) -> int:
     current = current_words()
     previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else {}
