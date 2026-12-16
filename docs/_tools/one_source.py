@@ -338,9 +338,10 @@ def setup(app):
 
     def names_role(name, rawtext, text, lineno, inliner, options=None, content=None):
         out: List[Any] = []
-        for i, item in enumerate(names_text(text.strip())):
+        items = names_text(text.strip())
+        for i, item in enumerate(items):
             if i:
-                out.append(nodes.Text(", "))
+                out.append(nodes.Text(" and " if i == len(items) - 1 and text.strip() == "reserved-types" else ", "))
             out.append(nodes.literal(item, item))
         return out, []
 
