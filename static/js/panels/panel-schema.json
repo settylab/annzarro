@@ -1796,6 +1796,18 @@
             "default": null
           },
           {
+            "key": "colorsPast",
+            "section": "legend",
+            "label": "More than 64 categories",
+            "kind": "enum",
+            "values": [
+              "similar",
+              "other",
+              "repeat"
+            ],
+            "default": null
+          },
+          {
             "key": "colorbarPosition",
             "section": "legend",
             "label": "Color bar position",
@@ -3008,6 +3020,18 @@
             "kind": "number",
             "min": 0,
             "max": 80,
+            "default": null
+          },
+          {
+            "key": "colorsPast",
+            "section": "legend",
+            "label": "More than 64 categories",
+            "kind": "enum",
+            "values": [
+              "similar",
+              "other",
+              "repeat"
+            ],
             "default": null
           },
           {
