@@ -541,7 +541,8 @@
   "test_pin_a_locked_cell_with_values_off_is_a_note_and_a_gene_is_still_looked_up",
   "test_pin_a_panel_without_facts_is_read_by_tier_1_alone",
   "test_pin_reference_closed",
-  "test_pin_the_focused_gene_and_cell_of_the_view"
+  "test_pin_the_focused_gene_and_cell_of_the_view",
+  "test_the_bins_of_an_input_up_to_the_page_grid_are_not_a_finding"
  ],
  "annzarro/tests/agent/test_describe.py": [
   "test_a_large_dataset_opens_on_a_subset",

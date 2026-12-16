@@ -75,7 +75,7 @@ def test_pin_a_cell_grouping_partitioning():
 
 
 @pytest.mark.parametrize("pid, kept", [("cell-plot-1", True), ("cell-plot-" + "1" * 118, True), ("cell-plot-" + "1" * 119, False),
-                                       ("cell-plot-1\n", True), ("cell-plot-1 x", False), ("cell-plot-a/b", False), ("nothing-1", False),
+                                       ("cell-plot-1\n", False), ("cell-plot-1 x", False), ("cell-plot-a/b", False), ("nothing-1", False),
                                        ("cell-plot", False), ("", False), ("cell-plot-é", False)])
 def test_pin_a_tile_node_needs_a_plain_id_of_a_known_type(pid, kept):
     view, _ = view_form.normal({"layout": {"hierarchy": [{"type": "tile", "id": pid}]}}, None)

@@ -500,8 +500,8 @@ NEW = {
                                                          "reference_missing", "gene-plot-a/x/key"),
     "a wrong panel named through a group statistic": ({"gene-plot-a": {"x": {"type": "group-stat", "key": "cell-plot-b"}}, "cell-plot-b": {}}, "warning",
                                                        "reference_wrong_type", "gene-plot-a/x/key"),
-    "the bins of an input beyond the grouping's limit, which the page allows up to its grid": (
-        {"cell-count-a": {"x": {"source": {"type": "obs", "key": "small"}, "binning": {"method": "equal_width", "bins": 1500}}}}, "warning", "out_of_range",
+    "the bins of an input beyond the page's grid": (
+        {"cell-count-a": {"x": {"source": {"type": "obs", "key": "small"}, "binning": {"method": "equal_width", "bins": 2001}}}}, "warning", "out_of_range",
         "cell-count-a/x/binning/bins"),
 }
 
@@ -525,3 +525,10 @@ def test_a_group_statistic_reference_names_its_group_as_a_list_of_level_names():
     found = run({"gene-plot-a": {"x": {"type": "group-stat", "key": "cell-grouping-a", "stat": "mean", "groupWas": ["T cell"]}},
                  "cell-grouping-a": {}})
     assert [f for f in found if f["path"].endswith("groupWas")] == []
+
+
+def test_the_bins_of_an_input_up_to_the_page_grid_are_not_a_finding():
+    """The schema bound for the bins of a count input is the page's grid (2000), so 1001 to 2000 raise nothing."""
+    for bins in (1001, 1500, 2000):
+        configs = {"cell-count-a": {"x": {"source": {"type": "obs", "key": "small"}, "binning": {"method": "equal_width", "bins": bins}}}}
+        assert [f["code"] for f in run(configs) if f["code"] == "out_of_range"] == [], bins
