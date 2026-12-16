@@ -113,7 +113,7 @@ BINS_RANGE = (2, 200)
 CONTROLS_RANGE = (1, 1000)
 #: The seed a control-adjusted recipe without one means.
 DEFAULT_SEED = 0
-#: What genes are binned by: ``detection`` (the share of cells with a finite non-zero value, on every layout) or
+#: What genes are binned by: ``detection`` (the share of cells with a non-NaN non-zero value, on every layout) or
 #: ``mean`` (scanpy's, which reads every stored value). The algorithm version stands for ``detection``.
 BINNINGS = ("detection", "mean")
 #: Stored entries read at a time when counting or summing every gene.
@@ -873,21 +873,23 @@ def _checkpoint(should_stop, pause) -> None:
 
 
 def _sparse_stat(kind: str, n_obs: int, n_var: int, chunks, should_stop, pause=None) -> np.ndarray:
-    """``chunks`` yields ``(gene_of_each_entry, values)``. ``detection`` is the share of cells whose value is finite and
-    non-zero, over the cells that have a value: an explicitly stored zero is not detected (as in a dense array, so the
-    layout of the store never changes it), a NaN value is left out of both the count and the denominator, and an entry
-    that is not stored is a zero (detected nowhere, in every denominator). ``mean`` sums the finite values."""
+    """``chunks`` yields ``(gene_of_each_entry, values)``. ``detection`` is the share of cells whose value is not NaN and
+    not zero, over the cells that have a value: an explicitly stored zero is not detected (as in a dense array, so the
+    layout of the store never changes it), an infinity is detected, a NaN value is left out of both the count and the
+    denominator, and an entry that is not stored is a zero (detected nowhere, in every denominator). ``mean`` sums the
+    finite values (an infinity is left out of a mean as a NaN is)."""
     counts = np.zeros(n_var, dtype=np.float64)
     sums = np.zeros(n_var, dtype=np.float64)
     missing = np.zeros(n_var, dtype=np.float64)
     for genes, values in chunks:
         _checkpoint(should_stop, pause)
         v = np.asarray(values, dtype=np.float64)
-        finite = np.isfinite(v)
         if kind == "detection":
-            counts += np.bincount(genes[finite & (v != 0)], minlength=n_var)
-            missing += np.bincount(genes[~finite], minlength=n_var)
+            nan = np.isnan(v)
+            counts += np.bincount(genes[~nan & (v != 0)], minlength=n_var)
+            missing += np.bincount(genes[nan], minlength=n_var)
             continue
+        finite = np.isfinite(v)
         sums += np.bincount(genes[finite], weights=v[finite], minlength=n_var)
         missing += np.bincount(genes[~finite], minlength=n_var)
     denom = n_obs - missing
@@ -1551,10 +1553,10 @@ class _DenseSource(_Source):
                 block = block.reshape(-1, 1)
             if kind == "detection":
                 v = block.astype(np.float64)
-                finite = np.isfinite(v)
-                n = finite.sum(axis=0)                  # a NaN value (also one read back from the fill value) is left out
+                has = ~np.isnan(v)
+                n = has.sum(axis=0)                     # a NaN value (also one read back from the fill value) is left out
                 with np.errstate(divide="ignore", invalid="ignore"):
-                    out[batch] = np.where(n > 0, (finite & (v != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
+                    out[batch] = np.where(n > 0, (has & (v != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
             else:
                 v = block.astype(np.float64)
                 finite = np.isfinite(v)
@@ -1864,16 +1866,18 @@ def _kept_detection(reader, dataset_path: str, input_name: str, source: "_Source
     """The detection rates ``detection_cache`` kept for this matrix, if it is a sparse one counted before and unchanged."""
     if binning != "detection" or source.layout not in ("csc", "csr"):
         return None
-    from . import detection_cache
-    return detection_cache.lookup(reader, dataset_path, input_name)
+    from . import moments_cache
+    return moments_cache.detection_kept(reader, dataset_path, input_name)
 
 
 def _detection_stat(reader, dataset_path: str, input_name: str, source: "_Source", binning: str, should_stop, pause) -> np.ndarray:
-    """``source.column_stat(binning)``; the detection rate of a sparse matrix is counted once per store and kept."""
+    """``source.column_stat(binning)``; the detection rate of a sparse matrix comes from the moments file, whose one pass
+    over the values also counts it (a store's values are read once for both)."""
     if binning != "detection" or source.layout not in ("csc", "csr"):
         return source.column_stat(binning, should_stop, pause)
-    from . import detection_cache
-    return detection_cache.counted(reader, dataset_path, input_name, lambda: source.column_stat(binning, should_stop, pause))
+    from . import moments_cache
+    return moments_cache.detection_counted(reader, dataset_path, input_name,
+                                           lambda: source.column_stat(binning, should_stop, pause), should_stop, pause)
 
 
 def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") -> Plan:
