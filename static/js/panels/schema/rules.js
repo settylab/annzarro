@@ -49,8 +49,6 @@ function rule(version, spec) {
     return Object.freeze({ version, params: {}, outputs: {}, ...spec });
 }
 
-const o = (names, kind, where) => Object.fromEntries(names.map((n) => [n, out(kind, where)]));
-
 /** The rules of one family: `common` fields on each, then the fields of its id. A method the family offers and no rule here is the Node test's to name (rule-coverage). */
 function methods(family, common, perId) {
     return Object.entries(perId).map(([id, spec]) => [`${FAMILY_LINKS[family].prefix}.${id}`, rule(1, { family: [family, id], ...common, ...spec })]);

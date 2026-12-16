@@ -55,9 +55,9 @@ export const FAMILIES = Object.freeze({
 export const FAMILY_LINKS = Object.freeze({
     group: Object.freeze({ prefix: 'stat', python: 'annzarro.core.group_statistics:STATISTIC_IDS' }),
     score: Object.freeze({ prefix: 'score', python: 'annzarro.core.gene_score:METHODS' }),
-    count: Object.freeze({ prefix: 'count', python: null, why: 'the server counts cells over a grid; the plot\'s values and shares are made in the page' }),
+    count: Object.freeze({ prefix: 'count', python: null, why: 'Python counts the cells over a grid; the plot\'s values and shares are made in the page' }),
     scale: Object.freeze({ prefix: 'scale', python: 'annzarro.core.group_statistics:SCALINGS' }),
-    rowStep: Object.freeze({ prefix: 'row', python: null, why: 'the server\'s ROW_STEPS name how rows combine, not what a section shows under a statistic' }),
+    rowStep: Object.freeze({ prefix: 'row', python: null, why: 'Python\'s ROW_STEPS name how rows combine, not what a section shows under a statistic' }),
     binning: Object.freeze({ prefix: 'bin', python: 'annzarro.core.binning:METHODS' })
 });
 

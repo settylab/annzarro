@@ -31,7 +31,7 @@
     "count": {
       "prefix": "count",
       "python": null,
-      "why": "the server counts cells over a grid; the plot's values and shares are made in the page",
+      "why": "Python counts the cells over a grid; the plot's values and shares are made in the page",
       "ids": [
         "none",
         "count",
@@ -61,7 +61,7 @@
     "rowStep": {
       "prefix": "row",
       "python": null,
-      "why": "the server's ROW_STEPS name how rows combine, not what a section shows under a statistic",
+      "why": "Python's ROW_STEPS name how rows combine, not what a section shows under a statistic",
       "ids": [
         "mean",
         "mean_vs_rest",
