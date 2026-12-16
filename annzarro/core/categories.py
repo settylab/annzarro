@@ -85,6 +85,10 @@ def compact(codes: np.ndarray, read_categories):
     return out, labels
 
 
+#: Most categories used for which a ranking keeps the cells of each rank (4 bytes each): a colour table is built
+#: from them for at most a few thousand categories, so a barcode column keeps none.
+COUNTS_KEPT_USED = 1_000_000
+
 #: rank_of entry of a category no cell uses
 UNUSED = np.uint32(0xFFFFFFFF)
 
@@ -103,10 +107,26 @@ class ColumnRanking:
     used: int
     n_categories: int
     seconds: float = 0.0
+    #: cells of the category at each rank (uint32), kept while the column has at most COUNTS_KEPT_USED categories
+    #: used; None past that, and None when ``uniform`` says every category holds the same number of cells
+    rank_counts: Optional[np.ndarray] = None
+    #: the one cell count of every category used, when they are all alike (0 when they are not)
+    uniform: int = 0
 
     @property
     def nbytes(self) -> int:
-        return 0 if self.rank_of is None else int(self.rank_of.nbytes)
+        return (0 if self.rank_of is None else int(self.rank_of.nbytes)) \
+            + (0 if self.rank_counts is None else int(self.rank_counts.nbytes))
+
+    def counts_of(self, ranks) -> list:
+        """The cells of the categories at ``ranks`` (None past ``used``, and None for every rank of a column with
+        more than COUNTS_KEPT_USED categories used, whose counts are not kept)."""
+        ranks = [int(r) for r in ranks]
+        if self.uniform:
+            return [self.uniform if 0 <= r < self.used else None for r in ranks]
+        if self.rank_counts is None:
+            return [None] * len(ranks)
+        return [int(self.rank_counts[r]) if 0 <= r < self.used else None for r in ranks]
 
     def ranks(self, codes) -> np.ndarray:
         """Ranks of ``codes`` (-1 for a missing code)."""
@@ -146,20 +166,22 @@ def rank_codes(codes: np.ndarray, n_categories: int) -> ColumnRanking:
     used = int(np.count_nonzero(nonzero))
     present = counts[nonzero]
     if used == 0 or present.min() == present.max():
+        uniform = int(present[0]) if used else 0
         if used == n_categories:
-            return ColumnRanking(None, used, n_categories, time.perf_counter() - t0)
+            return ColumnRanking(None, used, n_categories, time.perf_counter() - t0, None, uniform)
         # code order among the categories used
         rank_of = np.full(n_categories, UNUSED, dtype=np.uint32)
         rank_of[nonzero] = np.arange(used, dtype=np.uint32)
-        return ColumnRanking(rank_of, used, n_categories, time.perf_counter() - t0)
+        return ColumnRanking(rank_of, used, n_categories, time.perf_counter() - t0, None, uniform)
     neg = -counts
     if counts.max(initial=0) < 2 ** 15:
         neg = neg.astype(np.int16)
     order = np.argsort(neg, kind="stable")[:used]
+    rank_counts = counts[order].astype(np.uint32) if used <= COUNTS_KEPT_USED else None
     del neg, counts
     rank_of = np.full(n_categories, UNUSED, dtype=np.uint32)
     rank_of[order] = np.arange(used, dtype=np.uint32)
-    return ColumnRanking(rank_of, used, n_categories, time.perf_counter() - t0)
+    return ColumnRanking(rank_of, used, n_categories, time.perf_counter() - t0, rank_counts)
 
 
 #: Bytes of rankings kept: 4 bytes per category (a 95.6M-category column
@@ -198,13 +220,17 @@ def clear_rankings(dataset_path: Optional[str] = None) -> None:
             del _rankings[key]
 
 
-def labels_of_ranks(ranking: ColumnRanking, ranks, read_categories, with_ids: bool = False):
+def labels_of_ranks(ranking: ColumnRanking, ranks, read_categories, with_ids: bool = False,
+                    with_stats: bool = False):
     """Labels of the categories at ``ranks`` (None for a rank past ``used``).
 
     With ``with_ids`` the result is ``(labels, ids)``: ``ids`` are the level ids of the same categories as
     ``cell_groups.canonical_label`` writes them for the categories as a reader lists them (what the engine's own ids
     are made of: a float32 widened to float64, an integer by its exact digits), so a client never builds an id from a
     label that went through JSON numbers (None for a rank past ``used`` and ``@na`` for a missing category).
+    With ``with_stats`` (and ``with_ids``) the result is ``(labels, ids, codes, counts)``: each category's stored code
+    (the index into ``uns/<column>_colors``) and its cells over the whole column (None past ``used``; the counts are
+    all None for a column with more than COUNTS_KEPT_USED categories used).
     """
     codes = ranking.codes_of(ranks)
     wanted = sorted({c for c in codes if c is not None})
@@ -216,7 +242,10 @@ def labels_of_ranks(ranking: ColumnRanking, ranks, read_categories, with_ids: bo
         return labels
     from .cell_groups import canonical_label       # late: cell_groups needs the readers, which need this module
     id_of = dict(zip(wanted, (canonical_label(v) for v in got)))
-    return labels, [None if c is None else id_of[c] for c in codes]
+    ids = [None if c is None else id_of[c] for c in codes]
+    if with_stats:
+        return labels, ids, codes, ranking.counts_of(ranks)
+    return labels, ids
 
 
 #: Most ranks one category_ranks request may name (the legend asks for ~192).

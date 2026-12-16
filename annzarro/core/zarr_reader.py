@@ -2364,7 +2364,8 @@ class ZarrReader(CacheSettings):
                                              int(group['categories'].shape[0]), lambda: group['codes'][:])
 
     def get_category_labels(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
-                            column_name: Optional[str] = None, ranks=(), with_ids: bool = False):
+                            column_name: Optional[str] = None, ranks=(), with_ids: bool = False,
+                            with_stats: bool = False):
         """Labels of the categories at ``ranks`` of a categorical column's
         whole-column ranking (the legend's names), or None when the column is
         not categorical. With ``with_ids``: ``(labels, level ids)``."""
@@ -2381,7 +2382,7 @@ class ZarrReader(CacheSettings):
             member = group['categories']
             return category_rules.labels_of_ranks(ranking, ranks,
                                                   lambda positions: self._read_member(member, positions),
-                                                  with_ids)
+                                                  with_ids, with_stats)
         except Exception as e:
             raise_if_timeout(e)
             raise store_read_error(group, e) from e
