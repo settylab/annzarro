@@ -69,16 +69,6 @@ def _path(config) -> str:
     return str(owner.run_dir(config) / FILE)
 
 
-def budget_of(tool, args):
-    """The budget one call of ``tool`` spends, or None (``pair``, whose caller has no grant)."""
-    wanted = f"{tool}:stats" if isinstance(args, dict) and args.get("stats") is True else tool
-    for key in (wanted, tool):
-        for name, budget in BUDGETS.items():
-            if key in budget.tools:
-                return name
-    return None
-
-
 def _fresh(stamps, now):
     return [t for t in stamps if isinstance(t, (int, float)) and now - WINDOW_S < t <= now + WINDOW_S]
 

@@ -351,7 +351,7 @@ def _changing_names(path):
 NOT_A_COUNT = {name: "a table written where it is defined; no request changes it" for name in (
     "grants.CAP_RANK", "levels.TEXT", "grants._LOOK_ALIKE", "guard._MACHINE", "limits.BUDGETS", "owner._EMPTY", "owner._OPEN_KEYS", "pairing.PBKDF2",
     "pairing.SCRYPT", "proposal_form.NEXT", "proposal_tools.PROPOSAL", "proposal_tools.TEXT", "proposal_tools._PROPOSED", "proposals.EMPTY", "render_images.EXT",
-    "render_images.MIME", "render_routes.IMAGE_HEADERS", "render_tools.NOT_APPLIED", "render_tools.RETURNS_STATE", "render_tools.RETURNS_RESULT", "renders.CLAIM_AFTER_S",
+    "render_images.MIME", "render_routes.IMAGE_HEADERS", "render_tools.NOT_APPLIED", "tools.RETURNS_STATE", "tools.RETURNS_RESULT", "renders.CLAIM_AFTER_S",
     "renders.EMPTY", "renders.FACT_KEYS", "store.EMPTY", "svg_check.NAMESPACES", "tools.DATASET", "tools.SET", "limits.COUNTS", "limits.NOT_TOOLS", "errors.ERRORS", "view_form._DROP")}
 NOT_A_COUNT.update({
     "accounts._CLEAN": "what a worker found with nothing to purge, under the stores' stamps: a change of a store looks again",

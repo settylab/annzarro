@@ -18,23 +18,6 @@ from annzarro.agent.wait import WAIT_MAX_S
 from . import activity, datasets, errors, grants, render_images, render_linkage, renders
 
 POLL_S = 0.5
-#: what each drawing tool answers, key by key (``tools.register_drawing`` declares the tools; the reference page prints these)
-RETURNS_STATE = {
-    "id": "The request's id: pass it to `get_render`, `wait_for_render` and `cancel_render`.", "grant": "The agent's grant.",
-    "agent": "The agent's name.", "dataset": "The dataset drawn.",
-    "status": "`waiting_for_user`, `waiting_for_browser`, `queued`, `drawing`, or an end state (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`).",
-    "status_why": "AnnZarro's words for why it has this status.", "why": "The reason the agent gave.", "purpose": "`figure` or `check`.",
-    "reason": "The reason the agent gave.", "panels": "Each plot of the request, with its state.", "done": "How many plots have a result.",
-    "ok": "How many of them drew.", "total": "How many plots the request holds.", "current": "The plot being drawn now, if any.",
-    "created": "When the request was made.", "formats": "The image formats asked for.",
-    "next": "What to call next, when the answer says to wait or call again."}
-RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its title, whether it drew, notices, findings and image references.",
-                  "layout": "The reference of the composed layout image, when one was made."}
-DRAW_ERRORS = ("not_in_scope", "not_found")
-READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed")
-RENDER_ERRORS = ("dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
-                 "values_scope_needed", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
-                 "bad_formats", "bad_width", "bad_height", "bad_scale")
 URI_PREFIX = "annzarro-render://"
 #: ``tools.resolve_set`` (server-core) is the one place that turns an agent's ``set`` into a document; set here so this module needs no import cycle
 resolve_set = None

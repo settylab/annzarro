@@ -431,7 +431,8 @@ def _budget_sentence(name):
     """What a tool's description ends with, from the one table (3i item 5); '' for ``pair``."""
     def told(budget):
         return f"{budget}, {limits.BUDGETS[budget].per_minute} calls a minute"
-    plain, with_stats = limits.budget_of(name, {}), limits.budget_of(name, {"stats": True})
+    plain = TOOLS[name].budget
+    with_stats = TOOLS[name].stats_budget or plain
     if plain is None:
         return ""
     return f" Budget: {told(plain)}" + ("." if with_stats == plain else f"; with stats: {told(with_stats)}.")
@@ -484,7 +485,7 @@ def call(ctx, name, args):
         if ctx.grant is not None:
             _spend(ctx, "read")              # a malformed call costs a read, whatever tool it named
         raise
-    budget = limits.budget_of(name, args)
+    budget = entry.stats_budget if args.get("stats") is True and entry.stats_budget else entry.budget          # what the entry says
     if budget is not None:
         _spend(ctx, budget)
     try:
@@ -559,6 +560,25 @@ def _wait_for_render(module, ctx, args):
         limits.end_wait(ctx.config, ctx.grant["id"], taken)
 
 
+#: what each drawing tool answers, key by key, and the codes they refuse with (``register_drawing`` declares the tools)
+RETURNS_STATE = {
+    "id": "The request's id: pass it to `get_render`, `wait_for_render` and `cancel_render`.", "grant": "The agent's grant.",
+    "agent": "The agent's name.", "dataset": "The dataset drawn.",
+    "status": "`waiting_for_user`, `waiting_for_browser`, `queued`, `drawing`, or an end state (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`).",
+    "status_why": "AnnZarro's words for why it has this status.", "why": "The reason the agent gave.", "purpose": "`figure` or `check`.",
+    "reason": "The reason the agent gave.", "panels": "Each plot of the request, with its state.", "done": "How many plots have a result.",
+    "ok": "How many of them drew.", "total": "How many plots the request holds.", "current": "The plot being drawn now, if any.",
+    "created": "When the request was made.", "formats": "The image formats asked for.",
+    "next": "What to call next, when the answer says to wait or call again."}
+RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its title, whether it drew, notices, findings and image references.",
+                  "layout": "The reference of the composed layout image, when one was made."}
+DRAW_ERRORS = ("not_in_scope", "not_found")
+READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed")
+RENDER_ERRORS = ("dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
+                 "values_scope_needed", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
+                 "bad_formats", "bad_width", "bad_height", "bad_scale")
+
+
 def register_drawing():
     """Add the drawing tools when the drawing lane's module is part of this build, and give it the one place a ``set`` is resolved.
     Without that module (a build without the lane) the tools are simply not offered."""
@@ -573,7 +593,7 @@ def register_drawing():
     side = lambda name: {"type": "integer", "exclusiveMinimum": 0, "maximum": MAX_SIDE, "on": {"exclusiveMinimum": name, "maximum": name}}
     request = {"id": {"type": "string", "minLength": 1, "maxLength": MAX_ID, "on": {k: ("bad_arguments", "id must be the id render returned.")
                                                                                   for k in ("minLength", "maxLength")}}}
-    drawing = dict(budget="read", returns=render_tools.RETURNS_STATE, errors=render_tools.DRAW_ERRORS)
+    drawing = dict(budget="read", returns=RETURNS_STATE, errors=DRAW_ERRORS)
     register("render", _drawing(_render), "Ask for drawings of the plots of a panel set, made by the user's own browser. The user may be "
              "asked first. Returns a request id: call wait_for_render or get_render with it. " + getattr(render_tools, "CHECK_SIZE_NOTE", ""),
              {"dataset": DATASET, "set": SET,
@@ -585,15 +605,15 @@ def register_drawing():
               "width": side("bad_width"), "height": side("bad_height"),
               "scale": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_SCALE, "on": {"exclusiveMinimum": "bad_scale", "maximum": "bad_scale"}},
               "reason": {"type": "string", "description": "Why, in a sentence the user will read."}},
-             ("dataset",), budget="draw", returns={**render_tools.RETURNS_STATE, "findings": "With `status: invalid`: the errors of the set, and nothing is queued."},
-             errors=render_tools.DRAW_ERRORS + render_tools.RENDER_ERRORS,
+             ("dataset",), budget="draw", returns={**RETURNS_STATE, "findings": "With `status: invalid`: the errors of the set, and nothing is queued."},
+             errors=DRAW_ERRORS + RENDER_ERRORS,
              answers="The queued request: `id` and `status`. A set with errors answers `status: invalid` with `findings` and queues nothing.")
     register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",
-             request, ("id",), **{**drawing, "returns": render_tools.RETURNS_RESULT, "errors": render_tools.DRAW_ERRORS + render_tools.READ_ERRORS},
+             request, ("id",), **{**drawing, "returns": RETURNS_RESULT, "errors": DRAW_ERRORS + READ_ERRORS},
              answers="The request's state and, once drawn, `results`: for each plot its title, whether it drew, its notices and image "
                      "references (`annzarro-render://…`, read with `resources/read`). A `check` drawing also attaches the images.")
     register("wait_for_render", _drawing(_wait_for_render), f"Wait up to {WAIT_MAX_S} seconds for a drawing request to change or end. Answers at once when AnnZarro is busy; then call get_render after the pause it names.",
-             request, ("id",), budget="wait", returns=render_tools.RETURNS_RESULT, errors=render_tools.DRAW_ERRORS + render_tools.READ_ERRORS,
+             request, ("id",), budget="wait", returns=RETURNS_RESULT, errors=DRAW_ERRORS + READ_ERRORS,
              answers=f"What `get_render` answers, after waiting up to {WAIT_MAX_S} seconds for the request to change or end.")
     register("cancel_render", _drawing(_cancel_render), "Cancel a drawing request of this agent.", request, ("id",),
              **{**drawing, "answers": "The request as it stands after the cancel."})
