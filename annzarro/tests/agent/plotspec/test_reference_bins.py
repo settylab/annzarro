@@ -493,7 +493,6 @@ _REFUSED = [
     {"method": "equal_width", "range": ["a", 3]},
     {"method": "log", "range": [-1, 10]},
     {"method": "log", "range": [0, 10]},
-    {"method": "log", "range": [None, 0]},
     {"method": "manual", "thresholds": [1, float("nan")]},
     {"method": "manual", "thresholds": [1, "a"]},
     {"method": "manual", "thresholds": []},

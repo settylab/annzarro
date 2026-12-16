@@ -25,27 +25,77 @@ DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
 MISSING_GROUP = "(missing)"
 
 
+_FIELDS = ("method", "bins", "thresholds", "zero_bin", "range", "outside", "edges_from", "edges_within")
+#: The most bins a recipe may ask for (a grouping's), and the fewest.
+BINS_MIN, BINS_MAX = 2, 1000
+
+
+def _is_number(v):
+    return isinstance(v, (int, float, np.integer, np.floating)) and not isinstance(v, (bool, np.bool_))
+
+
+def _finite_number(v, what):
+    if not _is_number(v) or not math.isfinite(float(v)):
+        raise ValueError(f"bad_number: {what} must be a finite number")
+    return float(v)
+
+
 def _recipe(recipe):
-    """The recipe as the arithmetic reads it: a method, its bins, thresholds, range, zero bin and ``outside``."""
-    method = recipe.get("method", "equal_count")
+    """The recipe as the arithmetic reads it: a method, its bins, thresholds, range, zero bin and ``outside``.
+
+    A recipe the rule refuses raises ``ValueError("<reason>: ...")``: ``bad_binning``, ``unknown_field``, ``bad_method``,
+    ``bad_outside``, ``bad_edges_from``, ``bad_edges_within``, ``bad_zero_bin``, ``bad_bins``, ``bad_range``,
+    ``bad_number`` and ``bad_thresholds``. A field that does not belong to the method is not read."""
+    if not hasattr(recipe, "get"):
+        raise ValueError("bad_binning: a binning must be an object")
+    unknown = sorted(str(k) for k in recipe if k not in _FIELDS)
+    if unknown:
+        raise ValueError("unknown_field: unknown binning field: " + ", ".join(unknown))
+    method = recipe.get("method")
+    if method is None:
+        method = "equal_count"
     if method not in METHODS:
         raise ValueError(f"bad_method: unknown binning method {method!r}")
-    bins = recipe.get("bins")
-    if bins is None:
-        bins = DEFAULT_BINS.get(method)
+    if recipe.get("outside", "clamp") not in ("clamp", "exclude"):
+        raise ValueError("bad_outside: outside must be 'clamp' or 'exclude'")
+    if recipe.get("edges_from", "all") not in ("all", "shown"):
+        raise ValueError("bad_edges_from: edges_from must be 'all' or 'shown'")
+    if recipe.get("edges_within", "population") not in ("population", "kept"):
+        raise ValueError("bad_edges_within: edges_within must be 'population' or 'kept'")
+    zero_bin = recipe.get("zero_bin", False)
+    if not isinstance(zero_bin, (bool, np.bool_)):
+        raise ValueError("bad_zero_bin: zero_bin must be true or false")
+    bins = None
+    if method in DEFAULT_BINS:
+        bins = recipe.get("bins")
+        if bins is None:
+            bins = DEFAULT_BINS[method]
+        elif not _is_number(bins) or float(bins) != int(bins) or not BINS_MIN <= int(bins) <= BINS_MAX:
+            raise ValueError(f"bad_bins: the number of bins must be a whole number from {BINS_MIN} to {BINS_MAX}")
+        bins = int(bins)
     thresholds = None
     if method == "manual":
-        thresholds = sorted({float(t) for t in recipe.get("thresholds") or ()})
-        if not thresholds:
+        given = recipe.get("thresholds")
+        if not isinstance(given, (list, tuple)) or not given:
             raise ValueError("bad_thresholds: manual thresholds need at least one value")
+        thresholds = sorted({_finite_number(t, "thresholds") for t in given})
+        if len(thresholds) > BINS_MAX - 1:
+            raise ValueError(f"bad_thresholds: at most {BINS_MAX - 1} thresholds")
     stored = None
     if method in ("equal_width", "log") and recipe.get("range") is not None:
-        low, high = recipe["range"]
+        given = recipe["range"]
+        if not isinstance(given, (list, tuple)) or len(given) != 2:
+            raise ValueError("bad_range: range must be [low, high]")
+        low = None if given[0] is None else _finite_number(given[0], "range")
+        high = None if given[1] is None else _finite_number(given[1], "range")
+        if low is not None and high is not None and not low < high:
+            raise ValueError("bad_range: range must have low below high")
+        if method == "log" and low is not None and low <= 0:
+            raise ValueError("bad_range: a log-spaced range must start above 0")
         if low is not None or high is not None:
-            stored = (None if low is None else float(low), None if high is None else float(high))
+            stored = (low, high)
     return {"method": method, "bins": bins, "thresholds": thresholds, "range": stored,
-            "zero_bin": bool(recipe.get("zero_bin", False)) and method != "categories",
-            "outside": recipe.get("outside", "clamp")}
+            "zero_bin": bool(zero_bin) and method != "categories", "outside": recipe.get("outside", "clamp")}
 
 
 def _log_edges(low, high, bins):
@@ -252,6 +302,25 @@ def _splitmix64(x):
         return z ^ (z >> np.uint64(31))
 
 
+def value_text(v):
+    """The text a value is grouped by (and matched as in a filter): ``true``/``false`` for a bool, whole numbers without
+    a point (so 1, 1.0 and -0.0 are ``1``, ``1`` and ``0``), other floats by ``repr``, bytes decoded as UTF-8."""
+    if isinstance(v, (bool, np.bool_)):
+        return "true" if v else "false"
+    if isinstance(v, (int, np.integer)):
+        return str(int(v))
+    if isinstance(v, (float, np.floating)):
+        return str(int(v)) if float(v).is_integer() else repr(float(v))
+    if isinstance(v, bytes):
+        return v.decode("utf-8", "replace")
+    return str(v)
+
+
+def _is_missing(v):
+    """None, or a NaN of any float type."""
+    return v is None or (isinstance(v, (float, np.floating)) and math.isnan(v))
+
+
 def _balanced_quota(sizes, budget):
     """How many cells to take from each group: as equal as the group sizes allow (water-filling).
 
@@ -297,9 +366,10 @@ def subset_rows(n_obs, n, seed, eligible, part=0, balance=None):
     ranks ``[part * n, (part + 1) * n)``; a part that does not exist raises ``ValueError``. Everything is one part when
     ``n`` reaches the eligible rows.
 
-    ``balance``, a group name (text) per row, takes the same number of rows from each group as the group sizes allow
-    (:func:`_balanced_quota`; groups in sorted order; a missing value, None or NaN, is the group ``(missing)``), each
-    group in order of rank key; part ``j`` is chosen from the rows that parts 0..j-1 left.
+    ``balance``, a value per row (text, numbers, bools; any mix), takes the same number of rows from each group of equal
+    :func:`value_text` as the group sizes allow (:func:`_balanced_quota`; groups in sorted order of that text; a missing
+    value, :func:`_is_missing`, is the group ``(missing)``), each group in order of rank key;
+    part ``j`` is chosen from the rows that parts 0..j-1 left.
     """
     rows = np.arange(n_obs, dtype=np.int64) if eligible is None else np.flatnonzero(np.asarray(eligible, dtype=bool))
     want = rows.size if n is None else int(n)
@@ -314,15 +384,15 @@ def subset_rows(n_obs, n, seed, eligible, part=0, balance=None):
     if balance is None:
         low = part * want
         return np.sort(rows[by_key[low:low + min(want, rows.size - low)]])
-    names = [MISSING_GROUP if v is None or (isinstance(v, float) and v != v) else str(v)
-             for v in np.asarray(balance, dtype=object)[rows]]
-    groups = sorted(set(names))
-    of_row = np.array([groups.index(g) for g in names], dtype=np.int64)
-    first, quota = _part_quotas([int(np.count_nonzero(of_row == g)) for g in range(len(groups))], want, part)
-    chosen = []
-    for g in range(len(groups)):
-        ranked = by_key[of_row[by_key] == g]              # the group's rows, smallest key first
-        chosen.append(rows[ranked[first[g]:first[g] + quota[g]]])
+    labels = np.empty(rows.size, dtype=object)
+    labels[:] = [MISSING_GROUP if _is_missing(v) else value_text(v) for v in np.asarray(balance, dtype=object)[rows].tolist()]
+    groups, of_row = np.unique(labels, return_inverse=True)       # the group names sorted, as text
+    of_row = of_row.reshape(-1)
+    sizes = np.bincount(of_row, minlength=len(groups))
+    first, quota = _part_quotas(sizes, want, part)
+    by_group = by_key[np.argsort(of_row[by_key], kind="stable")]      # grouped, each group's rows smallest key first
+    starts = np.concatenate(([0], np.cumsum(sizes)[:-1]))
+    chosen = [rows[by_group[starts[g] + first[g]:starts[g] + first[g] + quota[g]]] for g in range(len(groups))]
     return np.sort(np.concatenate(chosen))
 
 
