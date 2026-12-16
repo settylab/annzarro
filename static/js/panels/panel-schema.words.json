@@ -896,5 +896,6 @@
  "gene-table.searchCaseInsensitive": {"shape":"b94262978f35","words":"7307ce929b7a"},
  "gene-table.searchRegex": {"shape":"1adc4db7295f","words":"2892a3778d0d"},
  "gene-table.searchSmart": {"shape":"b94262978f35","words":"817beac2e0f0"},
- "gene-table.searchText": {"shape":"23408a5eeea1","words":"5308daa19894"}
+ "gene-table.searchText": {"shape":"23408a5eeea1","words":"5308daa19894"},
+ "panelTypes": {"shape":"285e90561f85","words":"695e6e3a76ca"}
 }

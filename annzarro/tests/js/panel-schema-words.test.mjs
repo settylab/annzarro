@@ -16,7 +16,7 @@ const withSpec = (schema, edit) => { const copy = structuredClone(schema); edit(
 test('every key of the schema has its sentence read after its last shape change (check 9)', () => {
     const { stale, drift } = problems(readSnapshot(SNAPSHOT), currentOf(readSchema()));
     assert.deepEqual(stale, [], 'panel-schema.words.json is stale: run `node scripts/gen-panel-schema.mjs`');
-    assert.deepEqual(drift.map(driftText), []);
+    assert.deepEqual(drift.map((p) => driftText(p, currentOf(readSchema()))), []);
 });
 
 test('check 9 fails on a changed bound with an unchanged sentence, and names the confirm command', () => {

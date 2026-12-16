@@ -38,8 +38,9 @@ def current_words() -> dict:
     """``{"<tool>.<argument>": {"shape", "words"}}`` from the published ``tools/list`` schemas, and ``"<tool>"`` for the set of
     a tool's arguments (shape: their names and which are required; the tool's own description holds budget numbers and is left out)."""
     from annzarro.server.agent import proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
-    out = {}
-    for tool in tools.listing():
+    listing = tools.listing()
+    out = {"tools": {"shape": _hash(sorted(tool["name"] for tool in listing)), "words": _hash([])}}
+    for tool in listing:
         schema = tool["inputSchema"]
         required = schema.get("required", [])
         out[tool["name"]] = {"shape": _hash([sorted(schema["properties"]), sorted(required)]), "words": _hash([])}
@@ -52,6 +53,9 @@ def current_words() -> dict:
 
 def drift_message(key: str, current: dict) -> str:
     text = _DRIFT.format(key=key)
+    if "." not in key:  # a tool (its argument list) or `tools` (the set of tools): they have no sentence of their own
+        return (f"{key} changed shape (its argument list, or for `tools` the set of tools): check the tool's description, then confirm it: "
+                f"`python annzarro/tests/static/test_tool_words_follow_shape.py --confirm {key}`")
     if "." in key and current[key]["words"] == _hash([]):
         text += " (the argument has no sentence: add a description to it)"
     return text

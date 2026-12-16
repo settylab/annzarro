@@ -5,7 +5,7 @@
  *   node scripts/gen-panel-schema.mjs            write the file
  *   node scripts/gen-panel-schema.mjs --check    exit 1 when the committed file differs (the Node drift test does the same)
  *   node scripts/gen-panel-schema.mjs --confirm <key>...   keys changed shape and their sentences are still true: record the new shapes (check 9)
- *   node scripts/gen-panel-schema.mjs --confirm-drifted    the same for every key that drifted (it lists them: read the list)
+ *   node scripts/gen-panel-schema.mjs --confirm-attribute <a,b,...>   the same for the entries that differ only by those attributes (lists them)
  *
  * Three sources, so that nothing is typed twice:
  *   - the look options of the plot kinds, from `fieldsOf(kind)` (panels/plot-utilities/options-schema.js);
@@ -174,11 +174,16 @@ export async function render() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const text = await render();
-    const confirm = process.argv.findIndex((a) => a === '--confirm' || a === '--confirm-drifted');
+    const confirm = process.argv.findIndex((a) => a === '--confirm' || a === '--confirm-attribute');
     if (confirm > 0) {
-        const have = words.readSnapshot(WORDS_PATH), now = words.currentOf(JSON.parse(text));
-        const keys = process.argv[confirm] === '--confirm' ? process.argv.slice(confirm + 1).filter((a) => !a.startsWith('--')) : words.problems(have, now).drift;
-        try { words.writeSnapshot(WORDS_PATH, words.confirmed(have, now, keys)); } catch (e) { console.error(e.message); process.exit(2); }
+        const have = words.readSnapshot(WORDS_PATH), now = words.currentOf(JSON.parse(text)), args = process.argv.slice(confirm + 1).filter((a) => !a.startsWith('--'));
+        if (!args.length) { console.error('usage: --confirm <key>... | --confirm-attribute <a,b,...>'); process.exit(2); }
+        let next, keys;
+        try {
+            if (process.argv[confirm] === '--confirm') { keys = args; next = words.confirmed(have, now, keys); }
+            else ({ snapshot: next, confirmed: keys } = words.confirmedAttributes(have, JSON.parse(text), args[0].split(',')));
+        } catch (e) { console.error(e.message); process.exit(2); }
+        words.writeSnapshot(WORDS_PATH, next);
         console.log(`confirmed ${keys.length} key(s) in ${WORDS_PATH}:\n${keys.join('\n')}`);
     } else if (process.argv.includes('--check')) {
         const have = readFileSync(SCHEMA_PATH, 'utf8');
