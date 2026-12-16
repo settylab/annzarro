@@ -588,7 +588,8 @@ def _range(ctx, node_id, node, step):
     main = [r for r, info in enumerate(m.rows)
             if info["kind"] == "gene" or (info["kind"] == "set" and (panel.scaling != "none" or info["own"]["color"] == _id_of(
                 panel.color["stat"], panel.color.get("layer"), panel.color.get("detect_above") or 0)))]
-    limits = step.get("limits") if isinstance(step.get("limits"), (list, tuple)) else (None, None)
+    stored = panel.config.get("limits") is not None             # the page drops the limits an old statistic id stored (``_normalize``)
+    limits = step.get("limits") if stored and isinstance(step.get("limits"), (list, tuple)) else (None, None)
     low, high = page_ref.color_range(np.asarray(values).reshape(m.shape), main, *(limits[:2] if len(limits) >= 2 else (None, None)),
                                      panel.centre)
     return {"lo": low, "hi": high}

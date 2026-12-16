@@ -81,7 +81,6 @@ def with_na_counts(data):
     return [int(np.sum(w == k)) for k in (0, 1, 2)] + [int(np.sum(w < 0))]          # group_a, group_b, group_c, @na
 
 
-@pytest.mark.xfail(strict=True, reason="finding: an 0.8.2 entry's off is not read; the page leaves group_b out")
 def test_an_old_links_entry_off_is_a_group_the_page_leaves_out(path, data):
     a = answer(path, {"cell-grouping-g": grouping("with_na", groupOverrides=[{"name": "group_b", "key": ["c:group_b"], "off": True}]), "cell-count-c": count()})
     n = with_na_counts(data)
@@ -89,14 +88,12 @@ def test_an_old_links_entry_off_is_a_group_the_page_leaves_out(path, data):
     assert got["value"] == [float(n[0]), float(n[2]), float(n[3])], got
 
 
-@pytest.mark.xfail(strict=True, reason="finding: visible {mode: only} with no keys turns every group off on the page")
 def test_only_with_no_keys_draws_no_bar(path):
     a = answer(path, {"cell-grouping-g": grouping("with_na", visible={"mode": "only"}), "cell-count-c": count()})
     got = number(a, "cell-count-c#draw", "bar.height", "values")
     assert got.get("by") != "server" or got["value"] == [], got
 
 
-@pytest.mark.xfail(strict=True, reason="finding: an unknown order rule with reverse: the page applies neither")
 def test_an_unknown_order_rule_with_reverse_keeps_the_default_order(path):
     a = answer(path, {"cell-grouping-g": grouping("with_na", order={"by": "count", "reverse": True}), "cell-count-c": count()})
     got = number(a, "cell-count-c#draw", "order.levels", "order")

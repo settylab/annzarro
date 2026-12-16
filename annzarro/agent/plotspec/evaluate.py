@@ -27,7 +27,7 @@ import numpy as np
 
 from annzarro.agent import facts
 from annzarro.agent.plotspec import bounds
-from annzarro.agent.plotspec.evaluators import EVALUATORS
+from annzarro.agent.plotspec.evaluators import EVALUATORS, _normalize
 
 log = logging.getLogger(__name__)
 
@@ -107,12 +107,12 @@ class Context:
         return self._opened
 
     def config(self, panel):
-        """The stored configuration of a panel of the document (``{}`` when it has none)."""
+        """The configuration of a panel of the document as the page reads it (``{}`` when it has none): the stored one through ``evaluators/_normalize``."""
         view = self.document.get("view") if isinstance(self.document.get("view"), dict) else {}
         layout = view.get("layout") if isinstance(view.get("layout"), dict) else {}
         configs = layout.get("panelConfigs") if isinstance(layout.get("panelConfigs"), dict) else self.document.get("panelConfigs") or {}
         found = configs.get(panel)
-        return found if isinstance(found, dict) else {}
+        return _normalize.config_of(panel, found) if isinstance(found, dict) else {}
 
     def result(self, node_id, rule_id):
         """What the function of ``rule_id`` returned for ``node_id`` (a rule id without its version), or None where it made nothing."""

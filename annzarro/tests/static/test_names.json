@@ -381,6 +381,15 @@
   "test_the_vectors_exercise_every_rule_the_port_models",
   "test_what_the_port_does_not_model_is_refused_not_guessed"
  ],
+ "annzarro/tests/agent/plotspec/test_normalize.py": [
+  "test_a_mutation_fails_the_vectors",
+  "test_context_config_does_not_change_the_stored_document",
+  "test_context_config_leaves_a_type_with_no_normaliser_and_a_missing_panel_as_they_are",
+  "test_context_config_reads_a_grouping_and_a_cell_gene_plot_as_the_page_does",
+  "test_the_display_order_of_a_raw_stored_grouping_is_the_pages_after_the_normaliser",
+  "test_the_port_gives_what_the_pages_normaliser_gives_for_a_raw_stored_configuration",
+  "test_the_vectors_cover_every_form_a_finding_named"
+ ],
  "annzarro/tests/agent/plotspec/test_numbers_bounds.py": [
   "test_a_float32_is_written_as_the_float32_it_is",
   "test_a_grid_of_64_by_64_is_a_summary_with_its_hash",
@@ -11882,6 +11891,9 @@
   "a gap\\'s notes reach its row, and a gap with none has none",
   "the grouping panel and the plot read one function",
   "the hidden small groups say their cells when the reply does"
+ ],
+ "annzarro/tests/js/normalize-vectors.test.mjs": [
+  "the normaliser vectors are what the page computes"
  ],
  "annzarro/tests/js/notch-stepper.test.mjs": [
   "ArrowUp and ArrowDown step one notch and keep the browser from its own +-1",

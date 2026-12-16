@@ -210,6 +210,7 @@ def test_page_leaves_out_a_group_the_plot_unticks(path, reader):
 
 def _box_lists(monkeypatch):
     """The registry as it declares a box's numbers once it gives one entry for each box: a list of each scalar output."""
+    from annzarro.agent.plotspec import evaluate
     from annzarro.agent.plotspec.evaluators import cellgene
     real = facts.rules
 
@@ -284,6 +285,7 @@ VECTORS = Path(__file__).resolve().parents[2] / "data" / "cell_gene_settings_vec
 def test_the_ports_of_the_normaliser_and_the_style_equal_the_page():
     """``_scaling_of`` and ``_centre_of`` against tests/js/cell-gene-settings-vectors.test.mjs, which writes what ``normalizeCellGene`` and
     ``barSettings`` make of each configuration."""
+    from annzarro.agent.plotspec import evaluate
     from annzarro.agent.plotspec.evaluators import cellgene
     cases = json.loads(VECTORS.read_text())["cases"]
     assert len(cases) == 240
@@ -362,6 +364,7 @@ def _case_names():
 
 def test_a_mutation_fails_a_test(path, reader, monkeypatch):
     """Each fix of the family is undone in turn; the named test then fails on its assertion."""
+    from annzarro.agent.plotspec import evaluate
     from annzarro.agent.plotspec.evaluators import cellgene
 
     def fails(test, *args):
@@ -374,6 +377,7 @@ def test_a_mutation_fails_a_test(path, reader, monkeypatch):
         fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
     with monkeypatch.context() as mp:                                                  # the raw `scale`, a z Scale under zscore_mean kept
         mp.setattr(cellgene, "_scaling_of", lambda config, color: config.get("scale") if config.get("scale") in cellgene.stats_ref.SCALINGS else "none")
+        mp.setattr(evaluate._normalize, "config_of", lambda panel, stored: stored)           # the page's normaliser (it deletes that scale) not run
         fails(test_a_z_scale_under_zscore_mean_has_no_drawn_number, path)
         fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
     with monkeypatch.context() as mp:                                                  # every group of the groups node is drawn
