@@ -262,7 +262,7 @@ export function applyLegendOptions(gd, settings, orientation) {
 }
 
 /** The legend proxies of `traces` in the order the legend shows them (Plotly's default legend rank is 1000). */
-function proxiesInOrder(traces) {
+export function proxiesInOrder(traces) {
     return (Array.isArray(traces) ? traces : [])
         .map((t, i) => [t, i])
         .filter(([t]) => t && t.meta === PROXY && t.showlegend !== false)

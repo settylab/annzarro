@@ -92,13 +92,11 @@ const DataManager = (function() {
         }
         return params;
     }
-    
     // Selection history tracking
     let _cellHistory = []; // Array of previously selected cells
     let _cellHistoryIndex = -1; // Current position in cell history
     let _geneHistory = []; // Array of previously selected genes
     let _geneHistoryIndex = -1; // Current position in gene history
-    
     /**
      * Very fast “safe” JSON.parse that converts
      * unquoted NaN/Infinity/-Infinity into null.
@@ -2536,11 +2534,12 @@ const DataManager = (function() {
      * Labels and level ids of a few ranks of a categorical column's whole-column ranking. The id is the server's
      * (`c:` and the category's canonical text, made from the stored value): a label that is a number went through
      * JSON, so a float32 or an integer past 2**53 is not the value stored, and an id built from it names no level.
-     * @returns {Promise<{labels: Map<number, string>, ids: Map<number, string|null>}>} rank -> label, rank -> id
+     * @returns {Promise<{labels: Map<number, string>, ids: Map<number, string|null>, stats: Map<number, [number|null, number|null]>}>}
+     *   rank -> label, rank -> id, rank -> [stored code, cells of the whole column] (null from a server that does not say)
      */
     async function loadCategoryLevels(datasetPath, column, ranks, slot = 'obs', signal = null) {
         const labels = new Map();
-        const ids = new Map();
+        const ids = new Map(), stats = new Map();
         const wanted = [...new Set(ranks)].sort((a, b) => a - b);
         for (let i = 0; i < wanted.length; i += 1000) {
             const part = wanted.slice(i, i + 1000);
@@ -2549,9 +2548,10 @@ const DataManager = (function() {
             (body.ranks || part).forEach((r, k) => {
                 labels.set(Number(r), body.labels[k]);
                 ids.set(Number(r), Array.isArray(body.ids) ? body.ids[k] : null);
+                stats.set(Number(r), [Array.isArray(body.codes) ? body.codes[k] : null, Array.isArray(body.counts) ? body.counts[k] : null]);
             });
         }
-        return { labels, ids };
+        return { labels, ids, stats };
     }
 
     /**

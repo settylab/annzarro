@@ -211,7 +211,7 @@ function value(row, key) {
  */
 export function sortRows(rows, key, dir = 'asc') {
     const sign = dir === 'desc' ? -1 : 1;
-    const rank = row => (row.kind === 'folder' ? 0 : row.error ? 2 : 1);
+    const rank = row => (row.kind === 'folder' ? 0 : row.error || (row.pending && row.wasUnreadable) ? 2 : 1);
     const list = rows.map((row, i) => ({ row, i }));
     list.sort((x, y) => {
         const a = x.row, b = y.row;

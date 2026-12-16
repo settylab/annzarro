@@ -47,7 +47,7 @@ import { createRequestScope, getJson, timedOut } from './dataset-browser-request
 import { createChooser } from './dataset-browser-choose.js';
 import { configureNative } from './dataset-browser-native.js';
 import { dropUnavailable, paintChecking as paintBusy } from './dataset-browser-busy.js';
-import { COUNTS_CAP_MS, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
+import { COUNTS_CAP_MS, carryUnreadable, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -325,7 +325,7 @@ export function createDatasetBrowser(services) {
                 }
                 first = first || body;
                 last = body;
-                pages.push(...body.entries);
+                pages.push(...carryUnreadable(L.entries, body.entries));      // a row still being counted keeps its place among the unreadable
                 offset += body.entries.length;
                 if (!(refresh && body.more && body.entries.length && offset < reach)) break;
             }

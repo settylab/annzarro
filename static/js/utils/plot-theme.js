@@ -42,12 +42,14 @@ export const PLOT_PALETTES = Object.freeze({
     light: Object.freeze({
         bgColor: '#ffffff', gridColor: '#e6e6e6', axisColor: '#000000', textColor: '#000000',
         zeroLineColor: '#cccccc', backdropColor: '#f0f0f0', notInTableColor: '#b4b4b4',
+        otherColor: '#808080',
         noneColor: '#1f77b4',
         focusedColor: '#ff0000', focusedEdgeColor: '#000000'
     }),
     dark: Object.freeze({
         bgColor: '#1e1e1e', gridColor: '#444444', axisColor: '#ffffff', textColor: '#ffffff',
         zeroLineColor: '#666666', backdropColor: '#121212', notInTableColor: '#6b7178',
+        otherColor: '#9a9a9a',
         noneColor: '#4e9fe0',
         // the same red dot in both themes; its edge is white on the dark plot, black on the light one
         focusedColor: '#ff0000', focusedEdgeColor: '#ffffff'
@@ -60,6 +62,14 @@ const hasValue = (v) => typeof v === 'string' && v.trim() !== '';
 export function normalizeHex(value) {
     const s = String(value).trim().toLowerCase();
     return /^#[0-9a-f]{3}$/.test(s) ? '#' + s.slice(1).split('').map(c => c + c).join('') : s;
+}
+
+/**
+ * The grey of the entry that draws the smallest categories together (utils/colour-entries.js): darker than the grey of
+ * "no value" (200) and of points not in the table, and following the app theme.
+ */
+export function otherColour(theme = currentTheme()) {
+    return PLOT_PALETTES[theme === 'dark' ? 'dark' : 'light'].otherColor;
 }
 
 /** Whether the colour `key` is auto (no stored colour): it follows the app theme. */
