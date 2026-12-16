@@ -308,7 +308,7 @@ def _mask(ctx, m, step):
     m.mask[t_idx] = full["mask"]
     m.keep = np.zeros(m.n, dtype=bool)
     m.keep[t_idx] = apart["mask"]
-    m.counts = {k: full[k] for k in ("drawn", "no_xyz", "no_color", "outliers")}
+    m.counts = {k: full[k] for k in ("drawn", "no_xyz", "no_color", "outliers", "color_nan", "color_outliers")}
     if grey is not None:
         m.counts["drawn"] += grey["drawn"]
         m.counts["no_xyz"] += grey["no_xyz"]

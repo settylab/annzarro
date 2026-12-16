@@ -395,8 +395,10 @@ def test_every_server_output_of_the_family_is_given_or_says_why(stand_ins, path)
     assert seen >= 20
 
 
-def test_a_node_whose_groups_failed_gives_no_number(path):
-    """Without the groups node's result the matrix says why (the grouping's family is not run here)."""
+def test_a_node_whose_groups_failed_gives_no_number(path, monkeypatch):
+    """Without the groups node's result the matrix says why (the grouping's function is taken away here)."""
+    from annzarro.agent.plotspec import evaluate
+    monkeypatch.setattr(evaluate, "EVALUATORS", {k: v for k, v in evaluate.EVALUATORS.items() if k != "groups.build"})
     answer = run(down_document(), path)
     out = number(answer, "cell-gene-p1#matrix", "stat.mean", "values")
     assert out["value"] is None and out["why"] == "refused" and out["reason"] == "input_not_ok"
