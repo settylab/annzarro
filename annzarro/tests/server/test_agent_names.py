@@ -98,7 +98,7 @@ def test_a_refusal_carries_no_server_path(tmp_path, monkeypatch):
 
     def refusing(ctx, args):
         raise tools.ToolError("cannot_read", f"cannot read {path}/obs", data={"argument": path})
-    monkeypatch.setitem(tools.TOOLS, "whoami", (refusing, *tools.TOOLS["whoami"][1:]))
+    monkeypatch.setitem(tools.TOOLS, "whoami", tools.TOOLS["whoami"]._replace(function=refusing))
     payload, is_error = call(app.test_client(), token, "whoami")
     assert is_error and payload == {"error": "cannot_read", "message": "cannot read a.zarr/obs", "argument": "a.zarr"}
 

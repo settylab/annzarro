@@ -19,14 +19,6 @@ MAX_FINDINGS = 25
 NEXT_AFTER_PROPOSE = "The user has been told. Call wait_for_decision. Nothing changes on the user's screen until they accept."
 NEXT_UNWAITED = "AnnZarro is busy, so this answer did not wait. Call get_proposal in 10 seconds."
 
-SENTENCES = {
-    "being_reviewed": "The user is looking at your pending proposal.",
-    "too_many_pending": "Too many proposals are waiting for the user. Wait until some are decided.",
-    "store_full": "The store of proposals is full. Wait until some are decided.",
-    "render_mismatch": "That drawing does not show this proposal. Draw the same set with render, then propose it.",
-    "legacy_panels_refused": ("Use view.layout.panelConfigs; a flat view.panels list, or panelConfigs or panels without a view, is not "
-                              "accepted in a proposal."),
-}
 BEING_REVIEWED_NEXT = ("The user is looking at your pending proposal. Wait for the decision with wait_for_decision, or withdraw it "
                        "first.")
 #: ``failed`` of ``render_mismatch``: which check did not hold
@@ -41,7 +33,7 @@ def _record(ctx, text, action, *, outcome="ok", **detail):
 
 def _refused_by_check(ctx, findings):
     _record(ctx, '"{agent}" made a proposal for {dataset} that did not pass the check.', "agent.proposal", outcome="refused")
-    raise tools.ToolError("check_failed", "The panel set does not pass the check; `findings` says why.", data={"findings": findings[:MAX_FINDINGS]})
+    raise tools.ToolError("check_failed", data={"findings": findings[:MAX_FINDINGS]})
 
 
 def _render_failed(ctx, rid, sha256, description):
@@ -71,7 +63,7 @@ def _set_document(ctx, real, wanted):
     source = tools.resolve_set(ctx.config, ctx.user_name, real, wanted)
     missing = datasets.missing_set(real, source)
     if missing is not None:
-        raise tools.ToolError("set_not_found", tools.NO_SUCH_SET, data={"sets": missing})
+        raise tools.ToolError("set_not_found", data={"sets": missing})
     if isinstance(source, dict):
         return source
     from annzarro.headless.errors import InputError
@@ -79,7 +71,7 @@ def _set_document(ctx, real, wanted):
     try:
         return resolve_panel_set(source, real).document
     except InputError:
-        raise tools.ToolError("cannot_check", tools.CANNOT_CHECK) from None
+        raise tools.ToolError("cannot_check") from None
 
 
 def propose_view(ctx, args):
@@ -93,7 +85,7 @@ def propose_view(ctx, args):
     from annzarro.agent.check import check_panel_set, finding
     from annzarro.headless.errors import InputError
     if form.names_panels_outside(document):
-        raise tools.ToolError("legacy_panels_refused", SENTENCES["legacy_panels_refused"])
+        raise tools.ToolError("legacy_panels_refused")
     try:
         prepared = form.prepare(document, wanted["description"])
     except PanelSetError:
@@ -105,7 +97,7 @@ def propose_view(ctx, args):
     try:
         checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset)).as_dict()
     except InputError:
-        raise tools.ToolError("cannot_check", tools.CANNOT_CHECK) from None
+        raise tools.ToolError("cannot_check") from None
     errors = [f for f in checked["findings"] if f["level"] == "error"]
     if errors:
         _refused_by_check(ctx, errors)
@@ -116,7 +108,7 @@ def propose_view(ctx, args):
     if wanted["render"] is not None:
         failed = _render_failed(ctx, wanted["render"], sha256, wanted["description"])
         if failed:
-            raise tools.ToolError("render_mismatch", SENTENCES["render_mismatch"], data={"failed": failed})
+            raise tools.ToolError("render_mismatch", data={"failed": failed})
     row, text = form.row(pid=secrets.token_hex(16), user=ctx.user, grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=ctx.dataset,
                          mode=wanted["mode"], description=wanted["description"], reason=wanted["reason"], document=prepared,
                          findings=findings, now=proposals.clock(), render=wanted["render"])
@@ -125,7 +117,7 @@ def propose_view(ctx, args):
         replaces = proposals.create(ctx.config, row, text, findings)
     except proposals.ProposalError as error:
         more = {"next": BEING_REVIEWED_NEXT} if error.code == "being_reviewed" else {}
-        raise tools.ToolError(error.code, SENTENCES[error.code], data=more) from None
+        raise tools.ToolError(error.code, data=more) from None
     _record(ctx, '"{agent}" proposed a change to {dataset}.', "agent.proposal", proposal=row["id"], sha256=row["sha256"],
             mode=row["mode"], description=label(row["description"], 100), panels=len(row["panels"]))
     return {"proposal": row["id"], "status": row["status"], "sha256": row["sha256"], "expires": form.iso(row["expires_ts"]),
@@ -135,10 +127,7 @@ def propose_view(ctx, args):
 # ---- reading, waiting, withdrawing ----------------------------------------------------------------------------------------------
 
 def _pid(args):
-    pid = args.get("proposal")
-    if not isinstance(pid, str) or not pid or len(pid) > 64:
-        raise tools.ToolError("bad_arguments", "proposal must be the id propose_view returned.")
-    return pid
+    return args["proposal"]          # a string of 1 to ``tools.MAX_ID`` characters: ``_shape`` refused anything else
 
 
 def _own(ctx, pid):
@@ -208,7 +197,7 @@ def wait_for_decision(ctx, args, clock=time.monotonic, sleep=time.sleep):
 
 def withdraw_proposal(ctx, args):
     if ctx.grant is None or ctx.grant["status"] != "allowed":      # a paused agent may take back what it proposed
-        raise tools.ToolError("not_allowed", "The user has not allowed this agent.")
+        raise tools.ToolError("not_allowed")
     pid = _pid(args)
     found = _own(ctx, pid)
     ctx.dataset, before = found["dataset"], found["status"]
@@ -219,20 +208,47 @@ def withdraw_proposal(ctx, args):
     return {"proposal": pid, "status": row["status"]}
 
 
-PROPOSAL = {"type": "string", "description": "The id propose_view returned."}
+PROPOSAL = {"type": "string", "description": "The id propose_view returned.", "minLength": 1, "maxLength": tools.MAX_ID,
+            "on": {k: ("bad_arguments", "proposal must be the id propose_view returned.") for k in ("minLength", "maxLength")}}
+_PROPOSAL_ERRORS = ("not_found", "not_in_scope")
+_PROPOSED = {
+    "proposal": "The proposal's id.", "dataset": "The dataset it is for.", "mode": "`replace` or `add`.",
+    "status": "`pending`, `accepted`, `declined`, `expired`, `superseded` or `withdrawn`.", "created": "When it was made.",
+    "expires": "When it lapses if nobody decides.", "sha256": "The hash of the document the user sees.",
+    "reviewing": "Whether the user is looking at it now.", "decided": "When the user decided, if they did.",
+    "applied": "What the page applied, once it did.", "why": "AnnZarro's words for how it ended, if it did.",
+    "result": "What the page reported of the panels and the filter, as far as this agent may be told.",
+    "next": "What to call next."}
+TEXT = {"type": "string", "minLength": 1, "on": {"minLength": ("text_required", "{key} is required: say what you propose and why.")}}
 
 tools.register("propose_view", propose_view,
                "Propose a panel set to the user, who decides. Nothing changes on their screen until they accept. `replace` opens it in "
                "place of the view; `add` puts its panels, closed, into Current panels. Leave `subset` out of the set unless changing "
                "the cells shown is the point. To show a picture with it, draw the same set with render (purpose check) first and pass its id.",
-               {"dataset": tools.DATASET, "set": {"description": "A panel set document (object) or the name of a stored set."},
-                "mode": {"type": "string", "enum": list(form.MODES)},
-                "description": {"type": "string", "description": "What it shows, for the user to read. At most 2000 characters, 20 lines."},
-                "reason": {"type": "string", "description": "Why you propose it. At most 500 characters."},
-                "render": {"type": "string", "description": "The id of your own finished drawing of this same set."}},
-               ("dataset", "set", "mode", "description", "reason"))
+               {"dataset": tools.DATASET, "set": tools.SET,
+                "mode": {"type": "string", "enum": list(form.MODES), "on": {"enum": ("bad_arguments", 'mode must be "replace" or "add".')}},
+                "description": {**TEXT, "description": "What it shows, for the user to read. At most {maxLength} characters, {maxLines} lines.",
+                                "maxLength": form.DESCRIPTION_CHARS, "maxLines": form.DESCRIPTION_LINES,
+                                "on": {**TEXT["on"], "maxLength": ("text_too_long", "{key} is too long: at most {maxLength} characters and {maxLines} lines.")}},
+                "reason": {**TEXT, "description": "Why you propose it. At most {maxLength} characters.", "maxLength": form.REASON_CHARS,
+                           "on": {**TEXT["on"], "maxLength": ("text_too_long", "{key} is too long: at most {maxLength} characters.")}},
+                "render": {"type": "string", "description": "The id of your own finished drawing of this same set.", "pattern": form.RENDER_ID,
+                           "on": {"pattern": ("bad_arguments", "render must be the id the render tool returned.")}}},
+               ("dataset", "set", "mode", "description", "reason"), budget="propose",
+               returns={"proposal": "The new proposal's id: pass it to `wait_for_decision`.", "status": "`pending`.",
+                        "sha256": "The hash of the document the user will see.", "expires": "When it lapses if nobody decides.",
+                        "findings": "The check's warnings and notes (errors refuse the proposal).",
+                        "replaces": "The id of the proposal this one superseded, or null.", "next": "What to call next."},
+               errors=("not_in_scope", "set_not_found", "source_refused", "cannot_check", "text_required", "text_too_long", "check_failed",
+                       "legacy_panels_refused", "render_mismatch", "being_reviewed", "too_many_pending", "store_full"),
+               answers="The new proposal, pending. `findings` holds warnings and notes; `replaces` names the proposal it superseded.")
 tools.register("get_proposal", get_proposal, "What became of a proposal of this agent: pending, accepted, declined or ended, and what "
-               "the user's page reported of it.", {"proposal": PROPOSAL}, ("proposal",))
+               "the user's page reported of it.", {"proposal": PROPOSAL}, ("proposal",), budget="read", returns=_PROPOSED, errors=_PROPOSAL_ERRORS,
+               answers="`status` (pending, accepted, declined, expired, superseded or withdrawn), whether the user is looking, and what the page reported.")
 tools.register("wait_for_decision", wait_for_decision, f"Wait up to {WAIT_MAX_S} seconds for the user to look at or decide a proposal. Answers at "
-               "once when AnnZarro is busy; then call get_proposal after the pause it names.", {"proposal": PROPOSAL}, ("proposal",))
-tools.register("withdraw_proposal", withdraw_proposal, "Take back a pending proposal of this agent.", {"proposal": PROPOSAL}, ("proposal",))
+               "once when AnnZarro is busy; then call get_proposal after the pause it names.", {"proposal": PROPOSAL}, ("proposal",),
+               budget="wait", returns=_PROPOSED, errors=_PROPOSAL_ERRORS,
+               answers=f"What `get_proposal` answers, after waiting up to {WAIT_MAX_S} seconds for a change.")
+tools.register("withdraw_proposal", withdraw_proposal, "Take back a pending proposal of this agent.", {"proposal": PROPOSAL}, ("proposal",),
+               budget="read", returns={"proposal": "The proposal's id.", "status": "Its state now."}, errors=_PROPOSAL_ERRORS,
+               answers="The proposal and its state now.")

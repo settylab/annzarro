@@ -777,7 +777,7 @@
   },
   {
    "error": "text_too_long",
-   "message": "description is too long: at most 2000 characters."
+   "message": "description is too long: at most 2000 characters and 20 lines."
   }
  ],
  [

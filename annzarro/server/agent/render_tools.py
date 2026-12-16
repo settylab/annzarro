@@ -14,11 +14,27 @@ import time
 
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
-from annzarro.utils.host_words import words
 
-from . import activity, datasets, grants, render_images, render_linkage, renders
+from . import activity, datasets, errors, grants, render_images, render_linkage, renders
 
 POLL_S = 0.5
+#: what each drawing tool answers, key by key (``tools.register_drawing`` declares the tools; the reference page prints these)
+RETURNS_STATE = {
+    "id": "The request's id: pass it to `get_render`, `wait_for_render` and `cancel_render`.", "grant": "The agent's grant.",
+    "agent": "The agent's name.", "dataset": "The dataset drawn.",
+    "status": "`waiting_for_user`, `waiting_for_browser`, `queued`, `drawing`, or an end state (`done`, `partial`, `declined`, `cancelled`, `expired`, `failed`).",
+    "status_why": "AnnZarro's words for why it has this status.", "why": "The reason the agent gave.", "purpose": "`figure` or `check`.",
+    "reason": "The reason the agent gave.", "panels": "Each plot of the request, with its state.", "done": "How many plots have a result.",
+    "ok": "How many of them drew.", "total": "How many plots the request holds.", "current": "The plot being drawn now, if any.",
+    "created": "When the request was made.", "formats": "The image formats asked for.",
+    "next": "What to call next, when the answer says to wait or call again."}
+RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its title, whether it drew, notices, findings and image references.",
+                  "layout": "The reference of the composed layout image, when one was made."}
+DRAW_ERRORS = ("not_in_scope", "not_found")
+READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed")
+RENDER_ERRORS = ("dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
+                 "values_scope_needed", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
+                 "bad_formats", "bad_width", "bad_height", "bad_scale")
 URI_PREFIX = "annzarro-render://"
 #: ``tools.resolve_set`` (server-core) is the one place that turns an agent's ``set`` into a document; set here so this module needs no import cycle
 resolve_set = None
@@ -32,20 +48,16 @@ class ToolRefusal(Exception):
         self.code, self.message, self.status, self.extra = code, message, status, extra or {}
 
 
-SENTENCES = {
-    "not_in_scope": "That dataset is not one of the datasets the user allowed.",
-    "images_not_offered": "{ThisActor} does not let agents receive drawings.",
-    "values_scope_needed": "SVG carries exact coordinates and needs the Values scope, which the user has not given for this dataset.",
-    "too_many_requests": "This agent has a drawing running and one waiting. Wait for one to finish.",
-    "rate_limited": "This agent has used its drawings for this hour.",
-    "too_many_plots": "A request may draw at most 12 plots.",
-    "no_plots": "The set opens no plot to draw.",
-    "unknown_panel": "A panel named in `panels` is not a plot of the set.",
-}
+#: where a code means something else in a drawing than in the registry
+NOT_ALLOWED_DATASET = "That dataset is not one of the datasets the user allowed."
+DRAWINGS_USED = "This agent has used its drawings for this hour."
+
 
 def sentence(code) -> str:
     """The sentence for a refusal's code, in the words of this host (the app never says "server")."""
-    return SENTENCES.get(code, code.replace("_", " ")).format(**words())
+    if code == "rate_limited":
+        return DRAWINGS_USED
+    return NOT_ALLOWED_DATASET if code == "not_in_scope" else errors.sentence(code)
 
 
 def _refuse(error):
@@ -60,18 +72,18 @@ def render(config, user, user_name, grant, args) -> dict:
     from annzarro.agent.check import check_panel_set
     real = datasets.in_grant(config, user_name, grant, args.get("dataset"))
     if real is None:
-        raise ToolRefusal("dataset_not_in_grant", "That dataset is not one of the datasets the user allowed.", 403)
+        raise ToolRefusal("dataset_not_in_grant", sentence("dataset_not_in_grant"), 403)
     if resolve_set is None:
-        raise ToolRefusal("not_available", "Drawing is not available.", 503)
+        raise ToolRefusal("not_available", sentence("not_available"), 503)
     document = resolve_set(config, user_name, real, args.get("set"))
     missing = datasets.missing_set(real, document)
     if missing is not None:
-        raise ToolRefusal("set_not_found", "The dataset stores no such panel set; `sets` lists the ones it has.", 404, {"sets": missing})
+        raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
     given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
     try:
         checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given))
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
-        raise ToolRefusal("bad_set", "The panel set or the dataset cannot be read.") from None
+        raise ToolRefusal("bad_set", sentence("bad_set")) from None
     if not checked.as_dict()["ok"]:
         return {"status": "invalid", "findings": [f for f in checked.as_dict()["findings"] if f["level"] == "error"][:25]}
     try:
