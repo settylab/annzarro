@@ -49,3 +49,5 @@ partial | a status of the numbers of plot_spec (annzarro/agent/plotspec/answer.p
 not_allowed | a status of the numbers of plot_spec (annzarro/agent/plotspec/answer.py, NUMBERS_STATUSES)
 busy | a status of the numbers of plot_spec (annzarro/agent/plotspec/answer.py, NUMBERS_STATUSES)
 unavailable | a status of the numbers of plot_spec (annzarro/agent/plotspec/answer.py, NUMBERS_STATUSES)
+left_out | a field of the plot_spec answer (annzarro/agent/plotspec/answer.py, _fit)
+why | a field of numbers in the plot_spec answer (annzarro/agent/plotspec/answer.py, _fit)
