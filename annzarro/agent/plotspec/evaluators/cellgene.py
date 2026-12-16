@@ -10,15 +10,20 @@ The plan (which features the plot asks for, which row reads which) is ``planFeat
 here for what a stored configuration holds: sections of a Gene Signature (rows ``genes``, ``set``, ``both``), single genes, the Color, Size and
 Height statistics, the grouping's threshold and clip. One panel is computed once per evaluation (``ctx`` keeps it).
 
-Not done, with the reason (the framework answers ``no_reference`` for the output, or the rule gives no step):
+Not done, with the reason (``Refused`` with a reason, or the rule gives no step):
 
 - a section whose source is no Gene Signature (a gene table's genes come from the table's own node): ``Refused("unsupported_source")``;
 - a cell axis that is an obs column (the axis node holds no groups): ``Refused("input_not_ok")``;
-- the Height statistic of 3D (its rows are planned, no rule shows them);
-- the groups the plot's own ``Choose levels`` turns off (the page narrows the reply by group key, which the groups node does not return);
-- the boxes over cells (``gene_cells``, ``group_cells``: the server's ``boxes`` shape reads cells); the registry declares each number of a box
-  as a scalar, so a plot of several boxes has no place for them (the numbers are given as lists once the registry declares lists, for one box
-  as they are), and the arrays of a box (``hist``, ``low``, ``high``, ``outliers``) are given for one box only;
+- a group the page does not draw: the grouping's own ``visible`` (or an old ``off`` entry), an upstream grouping's that does, or the plot's own
+  ``Choose levels`` (``cellAxis.unticked``, ``fixed``, an older ``levels``). The page narrows the reply by group key before the model, which the
+  groups node does not return, so every number across groups would be that of groups the page does not draw: ``Refused("groups_turned_off")``;
+- a z Scale under z-score mean: the page's normaliser deletes it, so ``scale.z_*`` has no drawn number (``Refused("scale_not_drawn")``);
+- the Height statistic of 3D, a one-row step with no row, several boxes where the registry declares scalars: ``Refused`` with the reason, so no
+  declared output is silently absent;
+- the boxes over cells (``gene_cells``, ``group_cells``: the server's ``boxes`` shape reads cells) and a plot with a row for a gene the dataset lacks
+  (whether the page's boxes hold that row is not traced): ``Refused``. The registry declares each number of a box as a scalar, so a plot of several
+  boxes has no place for them (the numbers are given as lists once the registry declares lists, for one box as they are), and the arrays of a box
+  (``hist``, ``low``, ``high``, ``outliers``) are given for one box only;
 - the swarm's sample (``swarm.sample``): the builder makes no step of that rule.
 """
 import json
@@ -27,9 +32,11 @@ import math
 import numpy as np
 
 from annzarro.agent import facts
+from annzarro.agent.plotspec import requests
 from annzarro.agent.plotspec.reference import page as page_ref
 from annzarro.agent.plotspec.reference import stats as stats_ref
 
+_GROUP = requests._GROUP          # read from the server's own list, as the request builder does
 DEFAULT_LAYER = "X"
 DEFAULT_COLOR = {"stat": "mean", "layer": DEFAULT_LAYER}
 DEFAULT_SIZE = {"stat": "fraction_of_cells", "layer": DEFAULT_LAYER}
@@ -119,6 +126,70 @@ def _with_grouping_threshold(spec, threshold):
     if spec is None or not _is_number(threshold) or threshold == 0 or _is_number(spec.get("detect_above")):
         return spec
     return {**spec, "detect_above": threshold}
+
+
+#: options.js ``SCALES`` (``Config.DEFAULTS.COLOR_SCALES``) and ``DIVERGING_SCALES``; ``utils/signed-colour.js`` for the signed statistics
+_COLOR_SCALES = ("Greys", "YlGnBu", "Greens", "YlOrRd", "Bluered", "RdBu", "Reds", "Blues", "Picnic", "Rainbow", "Portland", "Jet", "Hot",
+                 "Blackbody", "Earth", "Electric", "Viridis", "Cividis", "Inferno", "Magma", "Plasma")
+_DIVERGING = ("RdBu", "Picnic", "Bluered")
+_Z_SCALINGS = ("z_groups", "z_pooled")
+_SIGNED_STATISTICS = ("zscore_mean", "mean_vs_rest")
+
+
+def _scaling_of(config, color):
+    """sections.js ``normalizeCellGene``'s scale: a known scaling but none, and not a z Scale under z-score mean (the page deletes that one)."""
+    scale = config.get("scale")
+    if scale not in stats_ref.SCALINGS or scale == "none":
+        return "none"
+    if color["stat"] == ZSCORE and scale in _Z_SCALINGS:
+        return "none"
+    return scale
+
+
+def _centre_of(config, color, scaling):
+    """options.js ``styleOf``'s ``center``: a stored Center on a diverging map, 0 on a signed colour with no map picked and no Center, else none.
+    ``scaling`` is the normalised one."""
+    picked = config.get("colorScale") in _COLOR_SCALES
+    signed = scaling in _Z_SCALINGS or color["stat"] in _SIGNED_STATISTICS
+    scale = config["colorScale"] if picked else ("RdBu" if signed else "Reds")
+    stored = config.get("center") if _is_number(config.get("center")) else None
+    if stored is not None and scale in _DIVERGING:
+        return stored
+    return 0 if not picked and stored is None and signed else None
+
+
+def _stored_off(visible):
+    """group-visible.js: whether a stored ``visible`` can turn a group off (``only`` always may; ``except`` does with a key)."""
+    return isinstance(visible, dict) and (visible.get("mode") == "only" or (visible.get("mode") == "except" and bool(visible.get("keys"))))
+
+
+def _grouping_turns_off(ctx, panel, depth=0):
+    """Whether the grouping ``panel``, or one a factor of it is made of, can turn a group off (``visible``; an 0.8.2 entry's ``off``)."""
+    config = ctx.config(panel)
+    if _stored_off(config.get("visible")):
+        return True
+    if any(isinstance(o, dict) and o.get("off") is True for o in config.get("groupOverrides") or []):
+        return True
+    if depth > 8:
+        return True
+    for part in config.get("partitionings") or []:
+        source = part.get("source") if isinstance(part, dict) else None
+        if isinstance(source, dict) and source.get("type") == _GROUP and isinstance(source.get("key"), str):
+            if _grouping_turns_off(ctx, source["key"], depth + 1):
+                return True
+    return False
+
+
+def _axis_turns_off(axis):
+    """plot-levels.js ``choice``: the cell axis' own ``unticked`` list, a ``fixed`` list, or an older link's ``levels``."""
+    axis = axis if isinstance(axis, dict) else {}
+    legacy = axis.get("ticked") is None and axis.get("levels") is not None
+    return bool(axis.get("unticked")) or axis.get("fixed") is True or legacy
+
+
+def _refuse_groups_off(ctx, config, grouping_panel):
+    if _axis_turns_off(config.get("cellAxis")) or _grouping_turns_off(ctx, grouping_panel):
+        raise _refused("groups_turned_off", "A group the page does not draw is on in the groups node: the numbers across groups are not computed.")
 
 
 # ------------------------------------------------------------------------------------------------ the sections
@@ -412,6 +483,7 @@ def _make(ctx, panel):
     config = ctx.config(panel)
     names = set(ctx.reader.get_cell_gene_names(ctx.path, "genes"))
     codes, k, grouping_panel = _groups_of(ctx, panel)
+    _refuse_groups_off(ctx, config, grouping_panel)
     grouping = ctx.config(grouping_panel)
     threshold, clip = _threshold_of(grouping), _clip_of(grouping)
     mode = config.get("mode") if config.get("mode") in ("dots", "heatmap", "box", "violin", "swarm") else "dots"
@@ -431,7 +503,8 @@ def _make(ctx, panel):
     out = _Panel()
     out.config, out.mode, out.color, out.size, out.height = config, mode, color, size, height
     out.entries, out.features, out.rows, out.k, out.sizes = entries, features, rows, k, sizes
-    out.scaling = config.get("scale") if config.get("scale") in stats_ref.SCALINGS else "none"
+    out.scaling = _scaling_of(config, color)
+    out.centre = _centre_of(config, color, out.scaling)
     out.matrix = _build_matrix(rows, lambda key: held.get(key) if key else None, sizes, color, size, out.scaling)
     return out
 
@@ -460,7 +533,7 @@ def _stat(ctx, node_id, node, step):
     panel = _panel(ctx, node)
     found = _channel_for(panel, stat, step)
     if found is None or found[0] == "height":
-        return {}
+        raise _refused("not_computed", "The statistic of the Height channel (3D) is not computed.")
     name, _ = found
     m = panel.matrix
     G = m.shape[1]
@@ -474,6 +547,8 @@ def _scale(ctx, node_id, node, step):
     rule_id = _rule_of(step)
     scaling = rule_id.partition(".")[2]
     panel = _panel(ctx, node)
+    if scaling != panel.scaling:
+        raise _refused("scale_not_drawn", "The page does not draw this scaling for this plot (a z Scale under z-score mean is deleted).")
     values, references = _scaled(panel, scaling)
     shape = panel.matrix.shape
     lo, hi = _finite_extent(values)
@@ -493,7 +568,7 @@ def _row(ctx, node_id, node, step):
     G = m.shape[1]
     source = m.raw if channel == "color" else m.size
     if source is None:
-        return {}
+        raise _refused("not_computed", "The plot has no such channel.")
     picked = []
     for r, (row, info) in enumerate(zip(panel.rows, m.rows)):
         if row["kind"] != "set" or panel.entries[row["section"]]["of"] not in wanted:
@@ -501,7 +576,7 @@ def _row(ctx, node_id, node, step):
         if (info.get("rule") or {}).get(channel) == rule_id:
             picked.append(np.asarray(source, dtype=np.float64).reshape(m.shape)[r])
     if not picked:
-        return {}
+        raise _refused("not_computed", "No one-row section of the step is drawn under this rule.")
     values = np.vstack(picked)
     return {"values": _shaped(rule_id, "values", values, values.shape)}
 
@@ -515,7 +590,7 @@ def _range(ctx, node_id, node, step):
                 panel.color["stat"], panel.color.get("layer"), panel.color.get("detect_above") or 0)))]
     limits = step.get("limits") if isinstance(step.get("limits"), (list, tuple)) else (None, None)
     low, high = page_ref.color_range(np.asarray(values).reshape(m.shape), main, *(limits[:2] if len(limits) >= 2 else (None, None)),
-                                     step.get("center") if _is_number(step.get("center")) else None)
+                                     panel.centre)
     return {"lo": low, "hi": high}
 
 
@@ -525,19 +600,38 @@ def _range(ctx, node_id, node, step):
 _BOX_NUMBERS = ("n", "n_no_value", "n_zero", "n_below", "n_above", "min", "lower", "q1", "median", "q3", "upper", "max", "mean", "sd", "not_drawn")
 
 
+def _section_of(entries):
+    """sections.js ``planFeatures``: the section a row belongs to. A run of consecutive single genes is one section (its first entry's index)."""
+    out, run = [], None
+    for index, entry in enumerate(entries):
+        if not entry["single"]:
+            run = None
+        elif run is None:
+            run = index
+        out.append(run if entry["single"] else index)
+    return out
+
+
 def _boxes(ctx, node_id, node, step):
-    """The boxes of Box, Violin and Swarm drawn from the matrix (arrangements ``gene_groups`` and ``group_genes``): ``box_summary`` of each row's, or each
-    group's, displayed values. The arrangements over cells are the server's ``boxes`` shape and are not computed here."""
+    """The boxes of Box, Violin and Swarm drawn from the matrix, as ``boxesOf`` of utils/box-summary.js makes them: ``gene_groups`` one box per row over
+    the groups, ``group_genes`` one box per section and group over the section's rows. The arrangements over cells are the server's ``boxes`` shape
+    and are not computed here."""
     from annzarro.agent.plotspec.reference import rows as rows_ref
     panel = _panel(ctx, node)
     arrangement = step.get("boxes") or panel.config.get("boxes") or "gene_groups"
     if panel.mode not in ("box", "violin", "swarm") or arrangement not in ("gene_groups", "group_genes"):
-        return {}
+        raise _refused("not_computed", "Only the boxes over the matrix's rows or groups are computed.")
+    if any(row["kind"] == "empty" for row in panel.rows):
+        raise _refused("not_computed", "A row of a gene the dataset lacks is in the plot: whether the page's boxes hold it is not computed.")
     m = panel.matrix
     values, _ = _scaled(panel, panel.scaling)
     table = np.asarray(values, dtype=np.float64).reshape(m.shape)
-    table = table[[r for r, row in enumerate(panel.rows) if row["kind"] != "empty"]]
-    lines = table if arrangement == "gene_groups" else table.T
+    if arrangement == "gene_groups":
+        lines = list(table)
+    else:
+        sections = _section_of(panel.entries)
+        order = list(dict.fromkeys(sections[row["section"]] for row in panel.rows))
+        lines = [table[[r for r, row in enumerate(panel.rows) if sections[row["section"]] == s], g] for s in order for g in range(table.shape[1])]
     box = panel.config.get("box") if isinstance(panel.config.get("box"), dict) else {}
     whisker = "range" if box.get("whiskers") == "range" else 1.5
     summaries = [rows_ref.box_summary(line, whisker=whisker, extremes=max(table.shape[0], table.shape[1], 20)) for line in lines]
@@ -552,6 +646,8 @@ def _boxes(ctx, node_id, node, step):
         for name in ("hist", "low", "high", "outliers"):
             if _declared("cellgene.boxes", name) is not None:
                 out[name] = summaries[0][name]
+    if not out:
+        raise _refused("not_computed", "The plot has several boxes and the registry declares a box's numbers as scalars.")
     return out
 
 

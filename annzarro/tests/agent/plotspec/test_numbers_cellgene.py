@@ -222,12 +222,12 @@ def check_down(path, reader):
     assert number(answer, "cell-gene-p1#set", "row.downMean", "values") == expected("row.downMean", "values", [column("mean", m[10], sizes)])
     assert number(answer, "cell-gene-p1#set", "row.fraction_of_cells", "values") == expected(
         "row.fraction_of_cells", "values", [column("fraction_of_cells", m[11], sizes)])
-    # p5: the colour range of the genes' bar: Min -5, Max the data's, Center 0.2
+    # p5: the colour range of the genes' bar: Min -5, Max the data's; the stored Center 0.2 is left out, as the page does on the default map (Reds,
+    # not diverging: options.js styleOf)
     raw = np.vstack([[column("mean", m[i], sizes) for i in five], [column("mean", m[10], sizes)]])
     lo, hi = -5.0, float(raw[np.isfinite(raw)].max())
-    half = max(abs(hi - 0.2), abs(0.2 - lo))
     got = number(answer, "cell-gene-p5#range", "cellgene.range", "lo"), number(answer, "cell-gene-p5#range", "cellgene.range", "hi")
-    assert (got[0]["value"], got[1]["value"]) == (float(np.float32(0.2 - half)), float(np.float32(0.2 + half)))
+    assert (got[0]["value"], got[1]["value"]) == (float(np.float32(lo)), float(np.float32(hi)))
     # p2: z-score mean: the genes z-scored by the server (clip 10), the set the z-score mean score, the size the groups' cell counts
     features = [gene(g, z=10.0) for g in genes_d] + [score(UP[:3], "zscore_mean", "X", DOWN[:2])]
     sizes, m = product(reader, path, config, features)
