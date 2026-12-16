@@ -150,7 +150,7 @@ def test_groups_turned_off_are_sent_when_the_grouping_axis_has_more_groups_than_
     codes = data.obs["levels300"].cat.codes.to_numpy()
     expected = [int(np.sum(codes == k)) for k in range(150, 300)]
     got = number(a, "cell-count-c#draw", "bar.height", "values")
-    assert got["by"] == "server" and got["value"] == [float(v) for v in expected], got
+    assert got.get("by") == "server" and got["value"] == [float(v) for v in expected], got
 
 
 def test_a_binning_of_a_gene_score_factor_is_refused_not_a_crash(path):
