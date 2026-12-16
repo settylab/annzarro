@@ -174,6 +174,9 @@ def test_l3_combines_similar_colours_into_at_most_64_entries(server, plot):
     for e in many:
         m = re.fullmatch(r"<br>(l3-\d{3}) \(drawn with (\d+) others?\)", e["hover"][0])
         assert m and m.group(1) in e["labels"] and int(m.group(2)) == len(e["labels"]) - 1, e
+    # the legend keeps the column's order: each entry stands where its first (largest) member does
+    lead = [COLUMNS["l3"]["code_of_rank"].index(int(n.split(",")[0].split(" +")[0].rsplit("-", 1)[1])) for n in s["legend"]]
+    assert lead == sorted(lead) and len(set(lead)) == len(lead) and lead[0] == 0, lead
     assert len(s["legend"]) == s["traces"]
     assert all(e["group"].startswith("az-colour-entry-") for e in s["entries"])
 

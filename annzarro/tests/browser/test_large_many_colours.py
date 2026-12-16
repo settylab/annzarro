@@ -100,7 +100,7 @@ STATE = """() => {
   return {
     drawn: points.reduce((n, t) => n + t.x.length, 0),
     groups: points.map(t => ({group: t.legendgroup, name: t.name, color: t.marker.color, n: t.x.length, x: t.x[0], y: t.y[0]})),
-    legend: legend.map(t => ({group: t.legendgroup, name: t.name, color: t.marker.color})),
+    legend: legend.map(t => ({group: t.legendgroup, name: t.name, color: t.marker.color, rank: t.legendrank})),
     tag: tag ? tag.textContent.trim() : null,
     indexed: !!(st && st.index),
     busy
@@ -161,6 +161,10 @@ def test_l3_keeps_stored_colours_and_joins_the_identical_pair(server):
         pair = [e for e in s["legend"] if _label("l3", 3) in e["name"]]
         assert len(pair) == 1 and _label("l3", 10) in pair[0]["name"], [e["name"] for e in s["legend"]]
         assert pair[0]["color"].lower() == spec["colours"][3].lower()
+        # the legend keeps the column's order: each entry stands where its first (largest) member does
+        listed = [e["name"] for e in sorted(s["legend"], key=lambda e: e["rank"])]
+        lead = [spec["code_of_rank"].index(int(n.split(",")[0].split(" +")[0].rsplit("-", 1)[1])) for n in listed]
+        assert lead == sorted(lead) and len(set(lead)) == len(lead) and lead[0] == 0, lead
         # the strip says it
         assert s["tag"] == "Colors combined: 79 categories in 64", s["tag"]
         # the hover names the exact category and says what it is drawn with
