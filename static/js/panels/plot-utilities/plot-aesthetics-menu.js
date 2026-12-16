@@ -30,7 +30,7 @@ import { holdUndo } from './plot-undo.js';
 import { Config } from '../../config.js';
 import { notify } from '../../utils/notify.js';
 import { markBusy, flashLabel } from '../../utils/button-state.js';
-import { drawnColourEntries } from './colour-entries-choice.js';
+import { drawnColourEntries } from '../../utils/colour-entries-action.js';
 import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
 /**
  * Plot Aesthetics Menu
@@ -199,8 +199,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     }
   });
   const popover = options.popover;
-  // the strip's actions Use large-plot mode and Draw as normal plot write the key as the control does, so Undo and the links see it
-  // the strip's choice past 64 categories (Similar colors, Other, Repeat colors) writes the key as the Plot Options select does: one undo step, a redraw
+  // the strip's actions Use large-plot mode, Draw as normal plot and (past 64 categories) Similar colors, Other, Repeat colors write the key as the control does, so Undo and the links see it
   if (plotContainer) plotContainer.__azSetColoursPast = (choice) => { adapter.commit({ ...settings, colorsPast: choice }, 'colors past 64'); options.update(); };
   if (plotContainer) plotContainer.__azSetDrawMode = (mode) => { adapter.commit({ ...settings, drawMode: mode }, 'drawing mode'); options.update(); };
   // Settings-change listener: the pop-over follows a taller or shorter body

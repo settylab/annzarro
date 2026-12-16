@@ -84,6 +84,7 @@ export function notePaletteSource(plotContainer, source, colours = null, entries
     const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
     if (!select || !select.dataset) return;
     // the line under the palette menu: how many categories are combined, and where to change it (undefined: the path did not say)
+    if (entriesTag !== undefined) select._colourEntries = drawn || null;
     if (entriesTag !== undefined) select._paletteNote = drawn ? COLOUR_ENTRY_WORDS.paletteLine(drawn.choice, drawn.categories, drawn.entries) : '';
     const stored = Array.isArray(colours) && colours.length > 0;
     if (stored && String(select._paletteColours) !== String(colours)) {

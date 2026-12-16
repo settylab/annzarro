@@ -24,7 +24,6 @@ export const COLOUR_ENTRY_WORDS = Object.freeze({
     entryHead: (members, cells) => `${members.toLocaleString('en-US')} categories${cells === null ? '' : `, ${cells.toLocaleString('en-US')} cells`}`,
     moreMembers: (n) => `+${n.toLocaleString('en-US')} more`,
     entriesLabel: 'Entries that draw more than one category',
-    entriesLabel: 'Entries that draw more than one category',
     unlisted: (n) => `${n.toLocaleString('en-US')} smaller categories are not listed.`,
     cells: (n) => `${n.toLocaleString('en-US')} cells`,
     /** The line under the palette menu. */

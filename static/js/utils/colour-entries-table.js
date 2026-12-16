@@ -10,11 +10,9 @@ import { categoricalColours } from './categorical-colours.js';
 import { colourEntries, entriesTag, MAX_ENTRIES, SIMILAR_MAX_USED, PAST_CHOICES, readPast } from './colour-entries.js';
 import { otherColour } from './plot-theme.js';
 import { setStatusTag } from './panel-surface.js';
+import { PAST_ACTION } from './colour-entries-action.js';
 import { UNS_PALETTE_TAG } from './uns-palette.js';
 import { COLOUR_ENTRY_WORDS } from './vocabulary-colour-entries.js';
-
-/** The strip's actions that choose what happens past 64 categories: `colours-past:similar`, `colours-past:other`, `colours-past:repeat`. */
-export const PAST_ACTION = 'colours-past:';
 
 /** The strip tag that says how a column with more than 64 categories is drawn. */
 export const COLOUR_ENTRIES_TAG = 'colour-entries';
@@ -72,7 +70,7 @@ const ROWS_MAX = 600;
  * not listed.
  * @returns {{kinds: string[], list: Object[], unlisted: number}}
  */
-export function entriesPopData(table) {
+function entriesPopData(table) {
     const W = COLOUR_ENTRY_WORDS;
     const labels = table.labels || [];
     const kinds = ['own', 'identical', 'blend', 'other'].filter((k) => table.kinds[k] > 0).map((k) => W.kinds[k](table.kinds[k]));
