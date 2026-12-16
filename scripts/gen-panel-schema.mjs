@@ -4,6 +4,8 @@
  *
  *   node scripts/gen-panel-schema.mjs            write the files
  *   node scripts/gen-panel-schema.mjs --check    exit 1 when a committed file differs (the Node drift test does the same)
+ *   node scripts/gen-panel-schema.mjs --confirm <key>...   keys changed shape and their sentences are still true: record the new shapes (check 9)
+ *   node scripts/gen-panel-schema.mjs --confirm-attribute <a,b,...>   the same for the entries that differ only by those attributes (lists them)
  *
  * It writes a second file beside it, static/js/panels/page-facts.json: how the page computes and what it reports (the methods of the
  * menus with the server's lists of them, the rules of panels/schema/rules.js with the page's own words for each method, and the inspect
@@ -20,10 +22,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
+import * as words from './panel-words.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC = join(ROOT, 'static', 'js');
 export const SCHEMA_PATH = join(STATIC, 'panels', 'panel-schema.json');
+export const WORDS_PATH = join(STATIC, 'panels', 'panel-schema.words.json');
 export const FACTS_PATH = join(STATIC, 'panels', 'page-facts.json');
 const here = (p) => pathToFileURL(join(STATIC, p)).href;
 
@@ -210,12 +214,25 @@ export async function renderFacts() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const files = [[SCHEMA_PATH, await render(), 'panel-schema.json'], [FACTS_PATH, await renderFacts(), 'page-facts.json']];
-    if (process.argv.includes('--check')) {
+    const text = files[0][1];
+    const confirm = process.argv.findIndex((a) => a === '--confirm' || a === '--confirm-attribute');
+    if (confirm > 0) {
+        const have = words.readSnapshot(WORDS_PATH), now = words.currentOf(JSON.parse(text)), args = process.argv.slice(confirm + 1).filter((a) => !a.startsWith('--'));
+        if (!args.length) { console.error('usage: --confirm <key>... | --confirm-attribute <a,b,...>'); process.exit(2); }
+        let next, keys;
+        try {
+            if (process.argv[confirm] === '--confirm') { keys = args; next = words.confirmed(have, now, keys); }
+            else ({ snapshot: next, confirmed: keys } = words.confirmedAttributes(have, JSON.parse(text), args[0].split(',')));
+        } catch (e) { console.error(e.message); process.exit(2); }
+        words.writeSnapshot(WORDS_PATH, next);
+        console.log(`confirmed ${keys.length} key(s) in ${WORDS_PATH}:\n${keys.join('\n')}`);
+    } else if (process.argv.includes('--check')) {
         const stale = files.filter(([path, text]) => readFileSync(path, 'utf8') !== text);
         for (const [, , name] of stale) console.error(`${name} is stale: run \`node scripts/gen-panel-schema.mjs\``);
         process.exit(stale.length ? 1 : 0);
     } else {
         for (const [path, text] of files) { writeFileSync(path, text); console.log(`wrote ${path}`); }
+        words.writeSnapshot(WORDS_PATH, words.updated(words.readSnapshot(WORDS_PATH), words.currentOf(JSON.parse(text))));
     }
     process.exit(0);
 }
