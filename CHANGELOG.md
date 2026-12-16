@@ -10,6 +10,7 @@ with the release after it. Older releases are listed on
 
 ### Fixed
 - **A drag on a 3D plot goes on outside the plot.** Turning or panning a 3D scene used to stop when the pointer left the plotting area; now a drag that starts in the scene keeps turning or panning it however far the pointer goes, outside the panel and the browser window, until you release the button. A release the page did not see (outside the window) ends the drag at the next mouse move.
+- **A point size you are typing is no longer overwritten.** While Size is on Auto, the box also shows the size the plot works out, and that follows every draw and resize. A number typed into the box while that happened was replaced by the automatic value, and the Tab that should have set it did nothing. The box now keeps what you type until you leave it.
 
 ## 0.9.4 (2026-12-15)
 

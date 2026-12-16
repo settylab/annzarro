@@ -52,6 +52,26 @@ WATCH = """() => {
   const r = Plotly.relayout;
   Plotly.relayout = function (...a) { window.__relayouts++; return r.apply(this, a); };
   window.__frames = [];
+  // The transitions themselves: from, to, duration and when each ended. Sampled frames cannot tell whether a layout
+  // eased, only whether a frame happened to land inside it: a main thread stalled for 180 ms sees the start, then the end.
+  window.__transitions = [];
+  document.addEventListener('transitionrun', (e) => {
+    const a = e.target.getAnimations().find(x => x.transitionProperty === e.propertyName);
+    if (!a) return;
+    const kf = a.effect.getKeyframes();
+    const prop = e.propertyName.replace(/-(\\w)/g, (m, c) => c.toUpperCase());
+    window.__transitions.push({
+      prop: e.propertyName, el: e.target, end: null, start: performance.now(),
+      first: e.target === document.querySelector('.tile-container > .panel-wrapper')
+             || e.target === document.querySelector('.tile[data-tile-id]'),
+      from: parseFloat(kf[0][prop]), to: parseFloat(kf[kf.length - 1][prop]),
+      duration: a.effect.getComputedTiming().duration,
+    });
+  }, true);
+  document.addEventListener('transitionend', (e) => {
+    const r = window.__transitions.find(x => x.el === e.target && x.prop === e.propertyName && x.end === null);
+    if (r) r.end = performance.now();
+  }, true);
   const tick = () => {
     const w = document.querySelector('.tile-container > .panel-wrapper');
     const t = document.querySelector('.tile[data-tile-id]');
@@ -88,14 +108,19 @@ def run(browser, root, direction, reduced):
         steps = {}
 
         def step(name, action, ready=None):
-            page.evaluate("() => { window.__relayouts = 0; window.__frames.length = 0; }")
+            page.evaluate("() => { window.__relayouts = 0; window.__frames.length = 0; window.__transitions.length = 0; }")
             t0 = page.evaluate("() => performance.now()")
             action()
             if ready:
                 page.wait_for_function(ready, timeout=30000)
             page.wait_for_timeout(1500)
             frames = [(t - t0, h, w) for t, h, w in page.evaluate("() => window.__frames")]
+            transitions = page.evaluate(
+                "() => window.__transitions.map(r => ({prop: r.prop, first: r.first, from: r.from, to: r.to,"
+                " duration: r.duration, start: r.start, end: r.end}))")
             steps[name] = {"relayouts": page.evaluate("() => window.__relayouts"), "frames": frames,
+                           "transitions": [{**r, "start": r["start"] - t0, "end": None if r["end"] is None else r["end"] - t0}
+                                           for r in transitions],
                            **page.evaluate(SIZES)}
 
         step("split", lambda: page.locator(f".tile[data-tile-id] .tile-split-{direction}").first.click())
@@ -109,6 +134,14 @@ def run(browser, root, direction, reduced):
         return steps
     finally:
         ctx.close()
+
+
+def eased(transitions, prop, a, b):
+    """The transitions of `prop` on the first row (height) or the first panel (max-width) that ease from a to b px, with
+    their duration, and that have ended within half a second of the action"""
+    return [r for r in transitions
+            if r["prop"] == prop and r["first"] and abs(r["from"] - a) <= 2 and abs(r["to"] - b) <= 2
+            and r["duration"] > 0 and r["end"] is not None and r["end"] < 500]
 
 
 def between(frames, a, b, i=1):
@@ -140,12 +173,11 @@ def test_split_motion_ends_where_layout_did(server, browser, direction):
         a, b = before[name], still[name]["boxes"][0][2]
         if abs(a - b) < 20:
             continue  # (a horizontal close keeps the row's height; its sibling widens)
-        eased = between(moving[name]["frames"], a, b)
-        assert eased and max(eased) < 500, (name, a, b, eased)
+        assert eased(moving[name]["transitions"], "height", a, b), (name, a, b, moving[name]["transitions"])
         assert not between(still[name]["frames"], a, b), (name, a, b)
+        assert not still[name]["transitions"], (name, still[name]["transitions"])
     if direction == "h":
         # the closing pane's sibling widens into the space
         a, b = still["choose"]["boxes"][2][1], still["close"]["boxes"][1][1]
-        eased = between(moving["close"]["frames"], a, b, i=2)
-        assert eased and max(eased) < 500, (a, b, eased)
+        assert eased(moving["close"]["transitions"], "max-width", a, b), (a, b, moving["close"]["transitions"])
         assert not between(still["close"]["frames"], a, b, i=2), (a, b)

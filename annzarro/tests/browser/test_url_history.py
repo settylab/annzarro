@@ -45,6 +45,25 @@ def _size(page, pid, value, settle=True):
         page.wait_for_timeout(SETTLE_MS)
 
 
+def test_back_during_a_pending_edit_shows_the_last_recorded_view_and_keeps_the_entries(page, server):
+    """A user can press Back inside the address's quiet delay after an edit. The edit is no entry yet, so Back shows the last recorded
+    view (the edit is gone: something visible happens) and stays on that entry; the next Back goes to the entry before it."""
+    _start(page, server)
+    initial = _font(page, A)
+    _size(page, A, 14)
+    length, index = page.evaluate(LENGTH), page.evaluate("() => history.state.azIdx")
+    _menu(page, A, "text")
+    # the edit and the Back in one task: nothing can have been written between them
+    page.evaluate("""(id) => { const box = document.getElementById('font-size-' + id); box.value = '18';
+        box.dispatchEvent(new Event('input', { bubbles: true })); box.dispatchEvent(new Event('change', { bubbles: true })); history.back(); }""", A)
+    _until_font(page, A, 14)
+    page.wait_for_function("(i) => history.state && history.state.azIdx === i", arg=index, timeout=15000)
+    page.wait_for_function("() => /^Undo: /.test(document.getElementById('view-undo').title)", timeout=30000)
+    assert (_font(page, A), page.evaluate(LENGTH), page.evaluate("() => history.state.azIdx")) == (14, length, index), "the dropped edit left no entry and Back stayed on the recorded one"
+    page.go_back()
+    _until_font(page, A, initial)
+
+
 def test_back_and_forward_step_through_configurations(page, server):
     base = _start(page, server)
     initial = (_font(page, A), _font(page, B))

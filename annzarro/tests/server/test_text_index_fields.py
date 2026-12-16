@@ -392,25 +392,27 @@ def best_of(fn, runs=5):
     return min(times)
 
 
-def test_a_search_over_twenty_thousand_entries_ends_inside_its_time_limit(monkeypatch):
-    # The limit is SEARCH_SECONDS of work. A busy machine stretches a wall-clock run as far as it likes and the
-    # search then stops midway for reasons of its own. So the search's own deadline is run on the CPU seconds of
-    # this process (a clock load does not move), with its real default limit and its own check: one search of
-    # each kind, and neither may be cut.
-    class CpuTime:
-        def __getattr__(self, name):
-            return getattr(time, name)
-
-        def monotonic(self):
-            # this thread's CPU seconds: the search runs in this thread, and the clock of the whole process costs more
-            # for every thread the process has (a CI worker has many) and counts what the others do
-            return time.thread_time()
+def test_a_search_over_twenty_thousand_entries_ends_inside_its_time_limit():
+    # The limit is SEARCH_SECONDS of work. What this checks is that the work of one search over twenty thousand entries
+    # fits in it, so it is the work that is measured: the search runs with a deadline far past anything the machine
+    # does (it cannot stop midway for reasons of its own, and must come back whole), and its CPU seconds, the best of
+    # several runs as in best_of, must be under the real limit. A single run measured against the real limit failed once
+    # on a CI worker whose clock ran many times slower for a stretch (CI run 49470750550): the search is a tenth of the
+    # limit here, so a stretch of that kind is what that run tested, not the search.
     loaded = synthetic_index(20_000)
-    monkeypatch.setattr(text_index, "time", CpuTime())
-    hits, more, partial = text_index.search(loaded, ["donor", "counts"], lambda e: True)
-    assert partial is False and hits == []
-    hits, more, partial = text_index.search(loaded, ["highly_variable"], lambda e: True)
-    assert partial is False and len(hits) == 50 and more == 20_000 - 50
+    limit = text_index.SEARCH_SECONDS
+
+    def whole(terms):
+        result = text_index.search(loaded, terms, lambda e: True, seconds=600)
+        assert result[2] is False
+        return result
+
+    hits, more, partial = whole(["donor", "counts"])
+    assert hits == [] and more == 0
+    hits, more, partial = whole(["highly_variable"])
+    assert len(hits) == 50 and more == 20_000 - 50
+    assert best_of(lambda: whole(["donor", "counts"])) < limit
+    assert best_of(lambda: whole(["highly_variable"])) < limit
 
 
 def test_a_search_looks_at_the_clock_a_few_times_not_once_per_entry(monkeypatch):
