@@ -19,6 +19,7 @@ from annzarro.tests.core import grouping_store as gstore
 
 LEIDEN = {"source": {"type": "obs", "key": "leiden"}}
 TWIN = {"source": {"type": "obs", "key": "twin"}}
+AB = {"source": {"type": "obs", "key": "ab"}}
 
 
 def _make_store(path):
@@ -27,6 +28,7 @@ def _make_store(path):
     obs = data.obs.copy()
     obs["leiden"] = pd.Categorical([str(i % 5) for i in range(n)], categories=["0", "1", "2", "3", "4"])
     obs["twin"] = pd.Categorical([str(i % 2) for i in range(n)], categories=["0", "1"])
+    obs["ab"] = pd.Categorical(["AB"[i % 2] for i in range(n)], categories=["A", "B"])
     data.obs = obs
     gstore.make_store(str(path), "csc", "zarr", data=data)
     return str(path)
@@ -62,3 +64,31 @@ def test_the_legend_of_the_split_reads_its_own_names(page, served):  # noqa: F81
     cc._open(page, served, {cc.CC: _count(mode="bar", x=LEIDEN, split=TWIN)})
     cc._drawn(page, "bar")
     assert sorted(t["name"] for t in _plot(page)["data"]) == ["0", "1"]
+
+
+def _popover_names(page, row):
+    page.click(f"{S} [data-row='{row}'] .ccnt-choose")
+    page.wait_for_selector("[data-popover='levels'] .ccnt-level__label")
+    names = page.eval_on_selector_all("[data-popover='levels'] .ccnt-level__label", "els => els.map(e => e.textContent.trim())")
+    page.keyboard.press("Escape")
+    return names
+
+
+def _hovers(page):
+    return page.evaluate("""(s) => { const p = document.querySelector(s + ' .ccnt-plot');
+        return p.data.filter(t => t.meta !== 'az-legend').flatMap(t => Array.from(t.hovertext || [])); }""", S)
+
+
+@pytest.mark.parametrize("colour, levels", [(AB, ["A", "B"]), (TWIN, ["0", "1"])])
+def test_a_two_level_categorical_colour_column_is_not_boolean(page, served, colour, levels):  # noqa: F811
+    """Two levels are not a flag: only a boolean dtype column gets its own words (annzarro/core/cell_groups.py sets `boolean` for it alone)."""
+    cc._open(page, served, {cc.CC: _count(mode="bar", x=LEIDEN, split=colour)})
+    cc._drawn(page, "bar")
+    assert sorted(t["name"] for t in _plot(page)["data"]) == levels
+    assert _popover_names(page, "split") == levels
+    hovers = [h.split("<br>")[0] for h in _hovers(page)]
+    assert hovers
+    if colour is AB:        # nothing shared: no hover line is qualified
+        assert not [h for h in hovers if "=" in h], hovers
+    else:                   # only a line whose two names are the same is: "leiden=0 \u00d7 twin=0", but "2 \u00d7 1"
+        assert {"leiden=0 \u00d7 twin=0", "leiden=1 \u00d7 twin=1", "0 \u00d7 1", "2 \u00d7 1"} <= set(hovers), hovers
