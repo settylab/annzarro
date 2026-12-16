@@ -20,12 +20,14 @@
         "name": {
           "kind": "string",
           "doc": "The set's name.",
-          "maxLength": 100
+          "maxLength": 100,
+          "label": "Name"
         },
         "description": {
           "kind": "string",
           "doc": "What the set shows, in a few sentences for the person who opens it.",
-          "maxLength": 2000
+          "maxLength": 2000,
+          "label": "Description"
         },
         "timestamp": {
           "kind": "string",
@@ -65,6 +67,7 @@
           "kind": "object",
           "doc": "The view: what opens.",
           "open": true,
+          "label": "View",
           "keys": {}
         },
         "styleOnly": {
@@ -84,23 +87,30 @@
           "integer": true,
           "min": 1,
           "max": 2,
+          "label": "Schema version",
           "default": 1
         },
         "constants": {
           "kind": "object",
           "doc": "Global focus state, all optional.",
+          "label": "Global focus",
           "keys": {
             "focusedGene": {
               "kind": "string",
-              "doc": "The focused gene, by var name."
+              "doc": "The focused gene, by var name.",
+              "names": "var",
+              "label": "Focused gene"
             },
             "focusedCell": {
               "kind": "string",
-              "doc": "The focused cell, by obs name."
+              "doc": "The focused cell, by obs name.",
+              "names": "obs",
+              "label": "Focused cell"
             },
             "taxonomyId": {
               "kind": "string",
-              "doc": "The NCBI taxonomy id the gene-level services use, e.g. \"9606\" human, \"10090\" mouse."
+              "doc": "The NCBI taxonomy id the gene-level services use, e.g. \"9606\" human, \"10090\" mouse.",
+              "label": "Species"
             },
             "cellRows": {
               "kind": "object",
@@ -115,6 +125,7 @@
           "kind": "object",
           "doc": "The cells every panel shows. `null` means every cell, absent means the default of the site. Leave `subset` out unless changing the cells shown is the point: a set with a filter changes the cells every panel shows, and the filter the user keeps for other datasets, when it is opened.",
           "nullable": true,
+          "label": "Cells shown",
           "keys": {
             "n": {
               "kind": "number",
@@ -267,11 +278,13 @@
           "kind": "object",
           "doc": "The session's default plot style, per plot kind: only the options that differ from the built-in look.",
           "open": true,
+          "label": "Session styles",
           "keys": {}
         },
         "layout": {
           "kind": "object",
           "doc": "The layout tree.",
+          "label": "Layout",
           "keys": {
             "v": {
               "kind": "number",
@@ -298,7 +311,9 @@
                   },
                   "id": {
                     "kind": "string",
-                    "doc": "Tile: the panel id; its prefix before the last dash is the panel type (`cell-plot-a` is a Cell Plot)."
+                    "doc": "Tile: the panel id; its prefix before the last dash is the panel type (`cell-plot-a` is a Cell Plot).",
+                    "pattern": "^[A-Za-z0-9_.:-]+$",
+                    "maxLength": 128
                   },
                   "controlsVisible": {
                     "kind": "boolean",
@@ -307,7 +322,8 @@
                   "height": {
                     "kind": "number",
                     "doc": "Top-level tile or split: the row's height in px.",
-                    "min": 1
+                    "min": 1,
+                    "topLevelOnly": true
                   },
                   "direction": {
                     "kind": "enum",
@@ -320,6 +336,8 @@
                   "panes": {
                     "kind": "list",
                     "doc": "Split: one per child; the percentages sum to 100.",
+                    "sameLengthAs": "children",
+                    "sumsTo": 100,
                     "items": {
                       "kind": "object",
                       "doc": "One pane of a split.",
@@ -328,6 +346,7 @@
                           "kind": "number",
                           "doc": "Share of the split, in percent; the panes of a split sum to 100.",
                           "min": 0,
+                          "exclusiveMin": true,
                           "max": 100
                         },
                         "controlsVisible": {
@@ -340,6 +359,7 @@
                   "children": {
                     "kind": "list",
                     "doc": "Split: two or more nodes, the panes in order.",
+                    "minItems": 2,
                     "items": {
                       "kind": "object",
                       "doc": "A tile or a split (the same keys, to any depth).",
@@ -495,6 +515,133 @@
       "varp"
     ]
   },
+  "slots": {
+    "none": {
+      "axis": null,
+      "column": "none",
+      "indexKey": false,
+      "implicit": [],
+      "plottable": true
+    },
+    "obs": {
+      "axis": "cells",
+      "column": "none",
+      "indexKey": true,
+      "implicit": [],
+      "plottable": true
+    },
+    "obsm": {
+      "axis": "cells",
+      "column": "dimension",
+      "indexKey": false,
+      "implicit": [],
+      "plottable": true
+    },
+    "obsp": {
+      "axis": "cells",
+      "column": "name",
+      "indexKey": false,
+      "implicit": [],
+      "plottable": true
+    },
+    "layer": {
+      "axis": "both",
+      "column": "name",
+      "indexKey": false,
+      "implicit": [
+        "X"
+      ],
+      "plottable": true
+    },
+    "var": {
+      "axis": "genes",
+      "column": "none",
+      "indexKey": true,
+      "implicit": [],
+      "plottable": true
+    },
+    "varm": {
+      "axis": "genes",
+      "column": "dimension",
+      "indexKey": false,
+      "implicit": [],
+      "plottable": true
+    },
+    "varp": {
+      "axis": "genes",
+      "column": "name",
+      "indexKey": false,
+      "implicit": [],
+      "plottable": true
+    },
+    "raw": {
+      "axis": "both",
+      "column": "none",
+      "indexKey": false,
+      "implicit": [],
+      "plottable": false
+    }
+  },
+  "sources": {
+    "cell-group": {
+      "entity": "cells",
+      "valueType": "categorical",
+      "consumers": [
+        "cell-plot",
+        "cell-table"
+      ],
+      "panelTypes": [
+        "cell-grouping"
+      ]
+    },
+    "gene-score": {
+      "entity": "cells",
+      "valueType": "numerical",
+      "consumers": [
+        "cell-plot",
+        "cell-table"
+      ],
+      "panelTypes": [
+        "gene-signature",
+        "gene-table"
+      ]
+    },
+    "group-stat": {
+      "entity": "genes",
+      "valueType": "numerical",
+      "consumers": [
+        "gene-plot",
+        "gene-table"
+      ],
+      "panelTypes": [
+        "cell-grouping"
+      ]
+    },
+    "table": {
+      "entity": "cells",
+      "valueType": "categorical",
+      "consumers": [
+        "cell-plot"
+      ],
+      "panelTypes": [
+        "cell-table"
+      ]
+    },
+    "table-stat": {
+      "entity": "genes",
+      "valueType": "numerical",
+      "consumers": [
+        "gene-plot"
+      ],
+      "panelTypes": [
+        "cell-table"
+      ]
+    }
+  },
+  "reservedTypes": [
+    "gene-count",
+    "group-stat"
+  ],
   "limits": {
     "limits.ask_first_s": 60,
     "limits.refuse_s": 600,
@@ -535,11 +682,13 @@
     "cell-plot": {
       "label": "Cell Plot",
       "summary": "A scatter of the cells (2D or 3D) with a numeric or categorical coloring, drawn from embeddings, annotation columns, cell-by-cell matrices or gene expression.",
+      "plot": true,
       "keys": {
         "title": {
           "kind": "string",
           "doc": "The panel title shown in its header.",
-          "maxLength": 200
+          "maxLength": 200,
+          "label": "Title"
         },
         "x": {
           "kind": "dataRef",
@@ -557,7 +706,10 @@
           "extraFields": [
             "locked"
           ],
-          "nullable": false
+          "via": "axis",
+          "filledAtOpen": true,
+          "nullable": false,
+          "label": "X"
         },
         "y": {
           "kind": "dataRef",
@@ -575,7 +727,10 @@
           "extraFields": [
             "locked"
           ],
-          "nullable": false
+          "via": "axis",
+          "filledAtOpen": true,
+          "nullable": false,
+          "label": "Y"
         },
         "z": {
           "kind": "dataRef",
@@ -593,19 +748,25 @@
           "nullable": true,
           "extraFields": [
             "locked"
-          ]
+          ],
+          "via": "axis",
+          "filledAtOpen": true,
+          "label": "Z"
         },
         "xaxisTitle": {
           "kind": "string",
-          "doc": "A custom x axis title; empty: named after the data."
+          "doc": "A custom x axis title; empty: named after the data.",
+          "label": "X axis title"
         },
         "yaxisTitle": {
           "kind": "string",
-          "doc": "A custom y axis title; empty: named after the data."
+          "doc": "A custom y axis title; empty: named after the data.",
+          "label": "Y axis title"
         },
         "zaxisTitle": {
           "kind": "string",
-          "doc": "A custom z axis title (3D); empty: named after the data."
+          "doc": "A custom z axis title (3D); empty: named after the data.",
+          "label": "Z axis title"
         },
         "color": {
           "kind": "dataRef",
@@ -626,6 +787,9 @@
             "log",
             "logFloor"
           ],
+          "via": "axis",
+          "filledAtOpen": true,
+          "label": "Color by",
           "default": {
             "type": "none",
             "key": "",
@@ -635,26 +799,32 @@
         "pointSize": {
           "kind": "number",
           "doc": "Marker size in px. Used while autoPointSize is false.",
+          "followsSwitch": "autoPointSize",
           "min": 0,
+          "label": "Point size",
           "default": 5,
           "defaultNote": "Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one."
         },
         "pointOpacity": {
           "kind": "number",
           "doc": "Marker opacity, 0 to 1. Used while autoPointOpacity is false.",
+          "followsSwitch": "autoPointOpacity",
           "min": 0,
           "max": 1,
+          "label": "Point opacity",
           "default": 1,
           "defaultNote": "Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one."
         },
         "autoPointSize": {
           "kind": "boolean",
           "doc": "Size follows the number of points and the plot area, until a size is set.",
+          "label": "Auto size",
           "default": true
         },
         "autoPointOpacity": {
           "kind": "boolean",
           "doc": "Opacity follows the number of points and the plot area, until an opacity is set.",
+          "label": "Auto opacity",
           "default": true
         },
         "colorScale": {
@@ -683,6 +853,7 @@
             "Magma",
             "Plasma"
           ],
+          "label": "Color scale",
           "default": "Portland",
           "defaultNote": "Config.DEFAULTS.COLOR_SCALE (the site may set it), Portland without one."
         },
@@ -800,18 +971,23 @@
             "winter",
             "hue"
           ],
+          "label": "Category palette",
           "default": "uns"
         },
         "colorMin": {
           "kind": "number",
           "doc": "Lower bound of the color range, in data units when colorRangeUnits is \"data\". null: automatic.",
+          "spellings": true,
           "nullable": true,
+          "label": "Range minimum",
           "default": null
         },
         "colorMax": {
           "kind": "number",
           "doc": "Upper bound of the color range, in data units when colorRangeUnits is \"data\". null: automatic.",
+          "spellings": true,
           "nullable": true,
+          "label": "Range maximum",
           "default": null
         },
         "colorRangeUnits": {
@@ -819,16 +995,20 @@
           "doc": "Marks colorMin and colorMax as in data units (log colors: the values themselves, not their log10). Write \"data\" whenever you set a range on a log color; without it a range is read as drawn units, the old format.",
           "values": [
             "data"
-          ]
+          ],
+          "spellings": true,
+          "label": "Range units"
         },
         "colorReversed": {
           "kind": "boolean",
           "doc": "Reverses the color scale.",
+          "label": "Reverse colors",
           "default": false
         },
         "lockColorRange": {
           "kind": "boolean",
           "doc": "Keeps the color range fixed when the focus or data change, instead of refitting.",
+          "label": "Lock color range",
           "default": false
         },
         "colorLockedLimits": {
@@ -844,6 +1024,7 @@
         "centeringActive": {
           "kind": "boolean",
           "doc": "Centers the color range on zero (symmetric limits), for diverging data.",
+          "label": "Center on zero",
           "default": false
         },
         "signedColourDefault": {
@@ -854,21 +1035,25 @@
         "hideNaN": {
           "kind": "boolean",
           "doc": "Drops points whose color value is missing (NaN) from the plot.",
+          "label": "Hide NaN",
           "default": false
         },
         "hideOutliers": {
           "kind": "boolean",
           "doc": "Ignores the extreme tails of the color values when fitting the color range.",
+          "label": "Hide outliers",
           "default": false
         },
         "sortByColor": {
           "kind": "boolean",
           "doc": "Draws points in order of their color, strongest on top (2D only). false keeps the data order.",
+          "label": "Sort by color",
           "default": true
         },
         "hoverInfo": {
           "kind": "list",
           "doc": "Columns shown when hovering a point. Entries are annotation columns {type:\"obs\", key:<column>} or a grouping {type:\"cell-group\", key:<panel id>}; the first entry {type:\"obs\", key:\"_index\"} is the cell id.",
+          "label": "Hover columns",
           "default": [
             {
               "type": "obs",
@@ -882,27 +1067,32 @@
               "obs",
               "cell-group"
             ],
-            "role": "any"
+            "role": "any",
+            "via": "axis"
           }
         },
         "hoverOff": {
           "kind": "boolean",
           "doc": "true turns the hover label off. The panel may also store \"auto\" itself for a color of very many categories. Absent: on.",
+          "label": "Hover off",
           "default": false
         },
         "showHoverInfo": {
           "kind": "boolean",
           "doc": "false turns hovering off altogether.",
+          "label": "Show hover",
           "default": true
         },
         "enableZoom": {
           "kind": "boolean",
           "doc": "false fixes the axes, so the plot cannot be zoomed.",
+          "label": "Enable zoom",
           "default": true
         },
         "enablePan": {
           "kind": "boolean",
           "doc": "false forbids panning.",
+          "label": "Enable pan",
           "default": true
         },
         "tableFilter": {
@@ -913,17 +1103,21 @@
           ],
           "nullable": true,
           "noneValue": "none",
+          "via": "filter",
+          "label": "Input table",
           "default": "none"
         },
         "removeNonTableEntries": {
           "kind": "boolean",
           "doc": "With a tableFilter: leaves out the cells the table filters out, instead of drawing them grey.",
+          "label": "Remove filtered cells",
           "default": false
         },
         "subsettedCells": {
           "kind": "list",
           "doc": "A stored list of cell ids to show. Kept for old links and null by default; the panel does not draw from it.",
           "nullable": true,
+          "label": "Cell subset",
           "default": null,
           "items": {
             "kind": "string",
@@ -933,16 +1127,20 @@
         "hideNonSubset": {
           "kind": "boolean",
           "doc": "Hides the values not in the cell subset. Kept for old links; the panel takes the setting but nothing sets it now.",
+          "label": "Hide non-subset",
           "default": false
         },
         "highlightFocusedCell": {
           "kind": "boolean",
           "doc": "Marks the focused cell in the plot.",
+          "label": "Highlight focused cell",
           "default": true
         },
         "equalAspect": {
           "kind": "boolean",
           "doc": "One unit on x is as long as one on y; in 3D the scene takes the data's own proportions. Absent: off, or on when the panel fills both axes itself from one embedding.",
+          "filledAtOpen": true,
+          "label": "Equal aspect",
           "default": false
         },
         "tickDensity": {
@@ -953,7 +1151,8 @@
         },
         "styleDefault": {
           "kind": "boolean",
-          "doc": "true: the look follows the session's default look for Cell Plots; any change to the look turns it false."
+          "doc": "true: the look follows the session's default look for Cell Plots; any change to the look turns it false.",
+          "label": "Default look"
         },
         "bare": {
           "kind": "boolean",
@@ -969,6 +1168,7 @@
         "viewport2D": {
           "kind": "object",
           "doc": "The 2D zoom {xrange: [min, max], yrange: [min, max]}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -995,6 +1195,7 @@
         "viewport3D": {
           "kind": "object",
           "doc": "The 3D camera {eye, up, center}, each {x, y, z}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -1060,6 +1261,16 @@
           "transient": true
         }
       },
+      "entity": "cells",
+      "defaultTitle": "Cell Plot",
+      "tileMinHeight": 337,
+      "largeMode": true,
+      "notCaptured": [
+        {
+          "what": "the focused cell or gene behind an unlocked reference",
+          "why": "the view's `constants` hold it at capture time; a stored configuration does not"
+        }
+      ],
       "look": {
         "kind": "cell-plot",
         "options": [
@@ -1606,11 +1817,13 @@
     "gene-plot": {
       "label": "Gene Plot",
       "summary": "A scatter of the genes (2D or 3D) with a numeric or categorical coloring, drawn from gene annotation columns, gene embeddings, gene-by-gene matrices, a cell's expression (a layer) or group statistics.",
+      "plot": true,
       "keys": {
         "title": {
           "kind": "string",
           "doc": "The panel title shown in its header.",
-          "maxLength": 200
+          "maxLength": 200,
+          "label": "Title"
         },
         "x": {
           "kind": "dataRef",
@@ -1627,7 +1840,10 @@
           "extraFields": [
             "locked"
           ],
-          "nullable": false
+          "via": "axis",
+          "filledAtOpen": true,
+          "nullable": false,
+          "label": "X"
         },
         "y": {
           "kind": "dataRef",
@@ -1644,7 +1860,10 @@
           "extraFields": [
             "locked"
           ],
-          "nullable": false
+          "via": "axis",
+          "filledAtOpen": true,
+          "nullable": false,
+          "label": "Y"
         },
         "z": {
           "kind": "dataRef",
@@ -1661,19 +1880,25 @@
           "nullable": true,
           "extraFields": [
             "locked"
-          ]
+          ],
+          "via": "axis",
+          "filledAtOpen": true,
+          "label": "Z"
         },
         "xaxisTitle": {
           "kind": "string",
-          "doc": "A custom x axis title; empty: named after the data."
+          "doc": "A custom x axis title; empty: named after the data.",
+          "label": "X axis title"
         },
         "yaxisTitle": {
           "kind": "string",
-          "doc": "A custom y axis title; empty: named after the data."
+          "doc": "A custom y axis title; empty: named after the data.",
+          "label": "Y axis title"
         },
         "zaxisTitle": {
           "kind": "string",
-          "doc": "A custom z axis title (3D); empty: named after the data."
+          "doc": "A custom z axis title (3D); empty: named after the data.",
+          "label": "Z axis title"
         },
         "color": {
           "kind": "dataRef",
@@ -1693,6 +1918,9 @@
             "log",
             "logFloor"
           ],
+          "via": "axis",
+          "filledAtOpen": true,
+          "label": "Color by",
           "default": {
             "type": "none",
             "key": "",
@@ -1702,26 +1930,32 @@
         "pointSize": {
           "kind": "number",
           "doc": "Marker size in px. Used while autoPointSize is false.",
+          "followsSwitch": "autoPointSize",
           "min": 0,
+          "label": "Point size",
           "default": 5,
           "defaultNote": "Config.DEFAULTS.POINT_SIZE (the site may set it), 5 without one."
         },
         "pointOpacity": {
           "kind": "number",
           "doc": "Marker opacity, 0 to 1. Used while autoPointOpacity is false.",
+          "followsSwitch": "autoPointOpacity",
           "min": 0,
           "max": 1,
+          "label": "Point opacity",
           "default": 1,
           "defaultNote": "Config.DEFAULTS.POINT_OPACITY (the site may set it), 0.7 without one."
         },
         "autoPointSize": {
           "kind": "boolean",
           "doc": "Size follows the number of points and the plot area, until a size is set.",
+          "label": "Auto size",
           "default": true
         },
         "autoPointOpacity": {
           "kind": "boolean",
           "doc": "Opacity follows the number of points and the plot area, until an opacity is set.",
+          "label": "Auto opacity",
           "default": true
         },
         "colorScale": {
@@ -1750,6 +1984,7 @@
             "Magma",
             "Plasma"
           ],
+          "label": "Color scale",
           "default": "Portland",
           "defaultNote": "Config.DEFAULTS.COLOR_SCALE (the site may set it), Portland without one."
         },
@@ -1867,18 +2102,23 @@
             "winter",
             "hue"
           ],
+          "label": "Category palette",
           "default": "uns"
         },
         "colorMin": {
           "kind": "number",
           "doc": "Lower bound of the color range, in data units when colorRangeUnits is \"data\". null: automatic.",
+          "spellings": true,
           "nullable": true,
+          "label": "Range minimum",
           "default": null
         },
         "colorMax": {
           "kind": "number",
           "doc": "Upper bound of the color range, in data units when colorRangeUnits is \"data\". null: automatic.",
+          "spellings": true,
           "nullable": true,
+          "label": "Range maximum",
           "default": null
         },
         "colorRangeUnits": {
@@ -1886,16 +2126,20 @@
           "doc": "Marks colorMin and colorMax as in data units (log colors: the values themselves, not their log10). Write \"data\" whenever you set a range on a log color; without it a range is read as drawn units, the old format.",
           "values": [
             "data"
-          ]
+          ],
+          "spellings": true,
+          "label": "Range units"
         },
         "colorReversed": {
           "kind": "boolean",
           "doc": "Reverses the color scale.",
+          "label": "Reverse colors",
           "default": false
         },
         "lockColorRange": {
           "kind": "boolean",
           "doc": "Keeps the color range fixed when the focus or data change, instead of refitting.",
+          "label": "Lock color range",
           "default": false
         },
         "colorLockedLimits": {
@@ -1911,6 +2155,7 @@
         "centeringActive": {
           "kind": "boolean",
           "doc": "Centers the color range on zero (symmetric limits), for diverging data.",
+          "label": "Center on zero",
           "default": false
         },
         "signedColourDefault": {
@@ -1921,21 +2166,25 @@
         "hideNaN": {
           "kind": "boolean",
           "doc": "Drops points whose color value is missing (NaN) from the plot.",
+          "label": "Hide NaN",
           "default": false
         },
         "hideOutliers": {
           "kind": "boolean",
           "doc": "Ignores the extreme tails of the color values when fitting the color range.",
+          "label": "Hide outliers",
           "default": false
         },
         "sortByColor": {
           "kind": "boolean",
           "doc": "Draws points in order of their color, strongest on top (2D only). false keeps the data order.",
+          "label": "Sort by color",
           "default": true
         },
         "hoverInfo": {
           "kind": "list",
           "doc": "Columns shown when hovering a point. Entries are gene annotation columns {type:\"var\", key:<column>}; the first entry {type:\"var\", key:\"_index\"} is the gene name.",
+          "label": "Hover columns",
           "default": [
             {
               "type": "var",
@@ -1948,27 +2197,32 @@
             "slots": [
               "var"
             ],
-            "role": "any"
+            "role": "any",
+            "via": "axis"
           }
         },
         "hoverOff": {
           "kind": "boolean",
           "doc": "true turns the hover label off. The panel may also store \"auto\" itself for a color of very many categories. Absent: on.",
+          "label": "Hover off",
           "default": false
         },
         "showHoverInfo": {
           "kind": "boolean",
           "doc": "false turns hovering off altogether.",
+          "label": "Show hover",
           "default": true
         },
         "enableZoom": {
           "kind": "boolean",
           "doc": "false fixes the axes, so the plot cannot be zoomed.",
+          "label": "Enable zoom",
           "default": true
         },
         "enablePan": {
           "kind": "boolean",
           "doc": "false forbids panning.",
+          "label": "Enable pan",
           "default": true
         },
         "tableFilter": {
@@ -1980,17 +2234,21 @@
           ],
           "nullable": true,
           "noneValue": "none",
+          "via": "filter",
+          "label": "Input table",
           "default": "none"
         },
         "removeNonTableEntries": {
           "kind": "boolean",
           "doc": "With a tableFilter: leaves out the genes the table filters out, instead of drawing them grey.",
+          "label": "Remove filtered genes",
           "default": false
         },
         "subsettedGenes": {
           "kind": "list",
           "doc": "A stored list of gene names to show. Kept for old links and null by default; the panel does not draw from it.",
           "nullable": true,
+          "label": "Gene subset",
           "default": null,
           "items": {
             "kind": "string",
@@ -2000,16 +2258,19 @@
         "hideNonSubset": {
           "kind": "boolean",
           "doc": "Hides the values not in the gene subset. Kept for old links; the panel takes the setting but nothing sets it now.",
+          "label": "Hide non-subset",
           "default": false
         },
         "highlightFocusedGene": {
           "kind": "boolean",
           "doc": "Marks the focused gene in the plot.",
+          "label": "Highlight focused gene",
           "default": true
         },
         "equalAspect": {
           "kind": "boolean",
           "doc": "One unit on x is as long as one on y; in 3D the scene takes the data's own proportions. Absent: off.",
+          "label": "Equal aspect",
           "default": false
         },
         "tickDensity": {
@@ -2020,7 +2281,8 @@
         },
         "styleDefault": {
           "kind": "boolean",
-          "doc": "true: the look follows the session's default look for Gene Plots; any change to the look turns it false."
+          "doc": "true: the look follows the session's default look for Gene Plots; any change to the look turns it false.",
+          "label": "Default look"
         },
         "bare": {
           "kind": "boolean",
@@ -2036,6 +2298,7 @@
         "viewport2D": {
           "kind": "object",
           "doc": "The 2D zoom {xrange: [min, max], yrange: [min, max]}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -2062,6 +2325,7 @@
         "viewport3D": {
           "kind": "object",
           "doc": "The 3D camera {eye, up, center}, each {x, y, z}. The panel stores it; never write it.",
+          "zoom": true,
           "transient": true,
           "nullable": true,
           "keys": {
@@ -2127,6 +2391,14 @@
           "transient": true
         }
       },
+      "entity": "genes",
+      "defaultTitle": "Gene Plot",
+      "notCaptured": [
+        {
+          "what": "the focused cell or gene behind an unlocked reference",
+          "why": "the view's `constants` hold it at capture time; a stored configuration does not"
+        }
+      ],
       "look": {
         "kind": "gene-plot",
         "options": [
@@ -2665,10 +2937,12 @@
     "cell-table": {
       "label": "Cell Table",
       "summary": "A table of cells with extra columns (obs, layer values, scores, groupings) and a filter; plots can show only its rows with `tableFilter`.",
+      "plot": false,
       "keys": {
         "columns": {
           "kind": "list",
           "doc": "The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).",
+          "label": "Extra columns",
           "default": [],
           "items": {
             "kind": "dataRef",
@@ -2685,21 +2959,26 @@
         "searchBuilderEnabled": {
           "kind": "boolean",
           "doc": "Whether the filter builder is on; always on.",
+          "label": "Filter builder",
           "default": true
         },
         "responsive": {
           "kind": "boolean",
           "doc": "Whether the table is responsive; off: it uses the panel's size.",
+          "label": "Responsive layout",
           "default": false
         },
         "fixedHeader": {
           "kind": "boolean",
           "doc": "Whether the header stays while scrolling; always on.",
+          "label": "Fixed header",
           "default": true
         },
         "searchBuilderConfig": {
           "kind": "object",
           "doc": "The filter, as the DataTables SearchBuilder writes it: `{logic: \"AND\" | \"OR\", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.",
+          "spellings": true,
+          "label": "Filter",
           "default": {
             "criteria": []
           },
@@ -2724,33 +3003,39 @@
         "searchText": {
           "kind": "string",
           "doc": "The search box's text.",
+          "label": "Search text",
           "default": ""
         },
         "searchRegex": {
           "kind": "boolean",
           "doc": "The search box reads its text as a regular expression.",
+          "label": "Regex search",
           "default": false
         },
         "searchSmart": {
           "kind": "boolean",
           "doc": "The search box matches words in any order.",
+          "label": "Smart search",
           "default": true
         },
         "searchCaseInsensitive": {
           "kind": "boolean",
           "doc": "The search box ignores case.",
+          "label": "Ignore case",
           "default": true
         },
         "pageLength": {
           "kind": "number",
           "doc": "Rows per page; the panel shows 25 when absent.",
           "integer": true,
-          "min": 1
+          "min": 1,
+          "label": "Rows per page"
         },
         "currentEntries": {
           "kind": "list",
           "doc": "The rows passing the filter, read by the panel when saved; written by the app.",
           "transient": true,
+          "holds": "names",
           "default": [],
           "items": {
             "kind": "string",
@@ -2762,6 +3047,7 @@
           "doc": "The selection a closed table keeps; written by the app.",
           "open": true,
           "transient": true,
+          "holds": "names",
           "keys": {}
         },
         "filteredCells": {
@@ -2769,6 +3055,7 @@
           "doc": "The cells passing the filter, read when saved; written by the app.",
           "nullable": true,
           "transient": true,
+          "holds": "names",
           "default": null,
           "items": {
             "kind": "string",
@@ -2779,6 +3066,7 @@
           "kind": "object",
           "doc": "Methods ▾: the parameters of the statistics over the table's cells, present only when not at their default.",
           "transient": false,
+          "label": "Methods",
           "keys": {
             "detect_above": {
               "kind": "number",
@@ -2794,6 +3082,14 @@
           }
         }
       },
+      "entity": "cells",
+      "defaultTitle": "Cell Table",
+      "notCaptured": [
+        {
+          "what": "the sort order",
+          "why": "the page keeps it; a stored configuration does not"
+        }
+      ],
       "providers": {
         "x": [
           "gene-score",
@@ -2823,10 +3119,12 @@
     "gene-table": {
       "label": "Gene Table",
       "summary": "A table of genes with extra columns (var, layer values, group statistics) and a filter; plots can show only its rows with `tableFilter`, and its rows can feed a Gene Set Analysis or a score.",
+      "plot": false,
       "keys": {
         "columns": {
           "kind": "list",
           "doc": "The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).",
+          "label": "Extra columns",
           "default": [],
           "items": {
             "kind": "dataRef",
@@ -2843,21 +3141,26 @@
         "searchBuilderEnabled": {
           "kind": "boolean",
           "doc": "Whether the filter builder is on; always on.",
+          "label": "Filter builder",
           "default": true
         },
         "responsive": {
           "kind": "boolean",
           "doc": "Whether the table is responsive; off: it uses the panel's size.",
+          "label": "Responsive layout",
           "default": false
         },
         "fixedHeader": {
           "kind": "boolean",
           "doc": "Whether the header stays while scrolling; always on.",
+          "label": "Fixed header",
           "default": true
         },
         "searchBuilderConfig": {
           "kind": "object",
           "doc": "The filter, as the DataTables SearchBuilder writes it: `{logic: \"AND\" | \"OR\", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.",
+          "spellings": true,
+          "label": "Filter",
           "default": {
             "criteria": []
           },
@@ -2882,33 +3185,39 @@
         "searchText": {
           "kind": "string",
           "doc": "The search box's text.",
+          "label": "Search text",
           "default": ""
         },
         "searchRegex": {
           "kind": "boolean",
           "doc": "The search box reads its text as a regular expression.",
+          "label": "Regex search",
           "default": false
         },
         "searchSmart": {
           "kind": "boolean",
           "doc": "The search box matches words in any order.",
+          "label": "Smart search",
           "default": true
         },
         "searchCaseInsensitive": {
           "kind": "boolean",
           "doc": "The search box ignores case.",
+          "label": "Ignore case",
           "default": true
         },
         "pageLength": {
           "kind": "number",
           "doc": "Rows per page; the panel shows 25 when absent.",
           "integer": true,
-          "min": 1
+          "min": 1,
+          "label": "Rows per page"
         },
         "currentEntries": {
           "kind": "list",
           "doc": "The rows passing the filter, read by the panel when saved; written by the app.",
           "transient": true,
+          "holds": "names",
           "default": [],
           "items": {
             "kind": "string",
@@ -2920,6 +3229,7 @@
           "doc": "The selection a closed table keeps; written by the app.",
           "open": true,
           "transient": true,
+          "holds": "names",
           "keys": {}
         },
         "filteredGenes": {
@@ -2927,6 +3237,7 @@
           "doc": "The genes passing the filter, read when saved; written by the app.",
           "nullable": true,
           "transient": true,
+          "holds": "names",
           "default": null,
           "items": {
             "kind": "string",
@@ -2937,6 +3248,7 @@
           "kind": "object",
           "doc": "How the table's gene score is computed; stored only when not at the defaults. The genes are never stored: they are the rows passing the filter.",
           "nullable": true,
+          "label": "Score options",
           "default": null,
           "defaultNote": "defaults: clip 10, bins 25, controls 50",
           "keys": {
@@ -3020,6 +3332,14 @@
           }
         }
       },
+      "entity": "genes",
+      "defaultTitle": "Gene Table",
+      "notCaptured": [
+        {
+          "what": "the sort order",
+          "why": "the page keeps it; a stored configuration does not"
+        }
+      ],
       "providers": {
         "x": [
           "group-stat"
@@ -3041,19 +3361,23 @@
     "gene-set": {
       "label": "Gene Set Analysis",
       "summary": "Sends the genes passing a Gene Table’s filter (or a Gene Signature’s genes) to external services (STRING, g:Profiler, MyGene.info, Enrichr, Reactome, Human Protein Atlas) for enrichment, networks and gene cards, after the user consents per selection.",
+      "plot": false,
       "keys": {
         "id": {
           "kind": "string",
-          "doc": "The panel id (gene-set-<n>). Kept when a panel is reopened."
+          "doc": "The panel id (gene-set-<n>). Kept when a panel is reopened.",
+          "label": "Panel id"
         },
         "title": {
           "kind": "string",
           "doc": "The panel title.",
+          "label": "Title",
           "default": "Gene Set Analysis"
         },
         "controlsVisible": {
           "kind": "boolean",
           "doc": "Whether the panel’s controls strip is shown. Written only when the user hid or showed it.",
+          "label": "Controls visible",
           "default": true
         },
         "tableFilter": {
@@ -3063,11 +3387,14 @@
             "gene-table",
             "gene-signature"
           ],
+          "via": "filter",
+          "label": "Input table",
           "default": "none"
         },
         "idColumn": {
           "kind": "string",
           "doc": "The var column whose values are sent to the services and linked: a column name, \"_index\" for the var index, or \"auto\" to find one (gene_id, gene_ids, gene_name, symbol, ...).",
+          "label": "ID column",
           "default": "auto"
         },
         "idType": {
@@ -3079,12 +3406,14 @@
             "ensembl",
             "entrez"
           ],
+          "label": "ID type",
           "default": "auto"
         },
         "autoUpdate": {
           "kind": "boolean",
           "doc": "Refresh the sections when the source changes (after the first Run).",
           "owner": "user",
+          "label": "Auto update",
           "default": false
         },
         "consent": {
@@ -3113,6 +3442,7 @@
           "kind": "object",
           "doc": "The sections by id: whether each is shown and its options. Ids this build does not know are kept.",
           "open": true,
+          "label": "Sections",
           "keys": {
             "links": {
               "kind": "object",
@@ -3329,6 +3659,7 @@
         "sectionOrder": {
           "kind": "list",
           "doc": "Section ids in the order shown; ids missing from the list are appended in their default order. `links` is the Links section.",
+          "label": "Section order",
           "default": [
             "links",
             "mygene-card",
@@ -3361,6 +3692,7 @@
         "links": {
           "kind": "object",
           "doc": "The Links section.",
+          "label": "Links",
           "default": {
             "columns": null,
             "listOpen": false
@@ -3385,6 +3717,14 @@
           }
         }
       },
+      "entity": "genes",
+      "defaultTitle": "Gene Set Analysis",
+      "notCaptured": [
+        {
+          "what": "the snapshot of a run (the genes sent and the result)",
+          "why": "a configuration never holds the genes or a result"
+        }
+      ],
       "normalizer": {
         "name": "normalizeConfig",
         "file": "static/js/panels/gene-set-utilities/state.js"
@@ -3393,23 +3733,28 @@
     "gene-signature": {
       "label": "Gene Signature",
       "summary": "A named list of genes (optionally with down genes) and a recipe for scoring them per cell; other panels color, group and filter by the score or by the gene list.",
+      "plot": false,
       "keys": {
         "id": {
           "kind": "string",
-          "doc": "The panel id (gene-signature-<n>); other panels refer to this signature by it. Kept when a panel is reopened."
+          "doc": "The panel id (gene-signature-<n>); other panels refer to this signature by it. Kept when a panel is reopened.",
+          "label": "Panel id"
         },
         "title": {
           "kind": "string",
-          "doc": "The signature’s name, shown wherever another panel lists it."
+          "doc": "The signature’s name, shown wherever another panel lists it.",
+          "label": "Title"
         },
         "controlsVisible": {
           "kind": "boolean",
           "doc": "Whether the panel’s controls strip is shown (read by the layout).",
+          "label": "Controls visible",
           "default": true
         },
         "genes": {
           "kind": "list",
           "doc": "The up genes, by name as in the dataset’s var index. Stored sorted by code point without duplicates or empty names; a gene also in `down` counts as up.",
+          "label": "Up genes",
           "default": [],
           "items": {
             "kind": "string",
@@ -3419,6 +3764,7 @@
         "down": {
           "kind": "list",
           "doc": "The down genes, which count negatively in the score (only for z-score mean, mean and control-adjusted). Same form as `genes`.",
+          "label": "Down genes",
           "default": [],
           "items": {
             "kind": "string",
@@ -3428,6 +3774,7 @@
         "directions": {
           "kind": "boolean",
           "doc": "Whether the panel’s Up/Down switch is on. Written only when true; on whenever `down` is not empty.",
+          "label": "Up/down switch",
           "default": false
         },
         "down_weight": {
@@ -3437,6 +3784,7 @@
             "gene",
             "side"
           ],
+          "label": "Down weighting",
           "default": "gene"
         },
         "method": {
@@ -3450,11 +3798,13 @@
             "fraction_of_genes",
             "fraction_of_total"
           ],
+          "label": "Scoring method",
           "default": "zscore_mean"
         },
         "input": {
           "kind": "string",
           "doc": "The layer the score is read from (a layer name of the dataset; X is the main matrix).",
+          "label": "Input layer",
           "default": "X"
         },
         "clip": {
@@ -3462,6 +3812,7 @@
           "doc": "Z-score mean only: z-scores are cut at plus and minus this value (above 0); null for no clip.",
           "min": 0,
           "nullable": true,
+          "label": "Z-score clip",
           "default": 10
         },
         "seed": {
@@ -3471,6 +3822,7 @@
           "min": 0,
           "max": 9007199254740991,
           "nullable": true,
+          "label": "Random seed",
           "default": null
         },
         "bins": {
@@ -3479,6 +3831,7 @@
           "integer": true,
           "min": 2,
           "max": 200,
+          "label": "Expression bins",
           "default": 25
         },
         "controls": {
@@ -3487,12 +3840,14 @@
           "integer": true,
           "min": 1,
           "max": 1000,
+          "label": "Control genes",
           "default": 50
         },
         "detect_above": {
           "kind": "number",
           "doc": "Fraction of genes only: a gene counts as detected in a cell when its value is above this (0 or more).",
           "min": 0,
+          "label": "Expression threshold",
           "default": 0
         },
         "methods": {
@@ -3511,9 +3866,12 @@
           "doc": "Version of the recipe (the score algorithm’s version).",
           "integer": true,
           "min": 1,
+          "label": "Recipe version",
           "default": 1
         }
       },
+      "entity": "cells",
+      "defaultTitle": "Gene Signature",
       "normalizer": {
         "name": "normalizeRecipe",
         "file": "static/js/utils/gene-signature.js"
@@ -3522,18 +3880,22 @@
     "cell-grouping": {
       "label": "Cell Grouping",
       "summary": "A named set of cell groups: one or more factors (an obs column, a binned embedding dimension, a gene, a table filter, a score or another grouping), each cut into levels, whose combinations are the groups other panels color, split and compare by.",
+      "plot": false,
       "keys": {
         "id": {
           "kind": "string",
-          "doc": "The panel id (cell-grouping-<n>); other panels refer to this grouping by it. Kept when a panel is reopened."
+          "doc": "The panel id (cell-grouping-<n>); other panels refer to this grouping by it. Kept when a panel is reopened.",
+          "label": "Panel id"
         },
         "title": {
           "kind": "string",
-          "doc": "The panel title, also the grouping’s name wherever another panel lists it."
+          "doc": "The panel title, also the grouping’s name wherever another panel lists it.",
+          "label": "Title"
         },
         "controlsVisible": {
           "kind": "boolean",
           "doc": "Whether the panel’s controls strip is shown (read by the layout, not by the recipe).",
+          "label": "Controls visible",
           "default": true
         },
         "version": {
@@ -3541,11 +3903,13 @@
           "doc": "Version of the recipe schema; a newer one is kept as it is and reported.",
           "integer": true,
           "min": 1,
+          "label": "Schema version",
           "default": 1
         },
         "partitionings": {
           "kind": "list",
           "doc": "The factors, in order; the group key lists one level id per factor in this order. At most 8 by default (the site limit limits.partitionings).",
+          "label": "Factors",
           "default": [],
           "items": {
             "kind": "object",
@@ -3563,7 +3927,8 @@
                   "gene-score",
                   "cell-group"
                 ],
-                "role": "group-by"
+                "role": "group-by",
+                "via": "partitioning"
               },
               "unticked": {
                 "kind": "list",
@@ -3731,11 +4096,13 @@
         "separator": {
           "kind": "string",
           "doc": "Text between the level names in a group’s generated name.",
+          "label": "Name separator",
           "default": " | "
         },
         "small": {
           "kind": "object",
           "doc": "The small-groups rule.",
+          "label": "Small groups",
           "default": {
             "threshold": 10,
             "mode": "keep"
@@ -3764,6 +4131,7 @@
           "kind": "number",
           "doc": "The Expressed above threshold in data units: a cell counts a gene as detected when its value is above this (for the fraction-of-cells statistics).",
           "min": 0,
+          "label": "Expressed above",
           "default": 0
         },
         "clip": {
@@ -3771,11 +4139,13 @@
           "doc": "Clip of the z-score mean (an absolute value above 0), or null for no clip.",
           "min": 0,
           "nullable": true,
+          "label": "Z-score clip",
           "default": 10
         },
         "colors": {
           "kind": "object",
           "doc": "How the groups are coloured.",
+          "label": "Group colors",
           "keys": {
             "by": {
               "kind": "number",
@@ -3792,6 +4162,7 @@
         "groupOverrides": {
           "kind": "list",
           "doc": "What the user set for single groups: a name, color or key per group; an entry that holds none of label, color or key is dropped. One entry per key (the last wins).",
+          "label": "Group overrides",
           "default": [],
           "items": {
             "kind": "object",
@@ -3823,6 +4194,7 @@
         "visible": {
           "kind": "object",
           "doc": "Which groups are shown. Absent: every group.",
+          "label": "Visible groups",
           "keys": {
             "mode": {
               "kind": "enum",
@@ -3849,6 +4221,7 @@
         "order": {
           "kind": "object",
           "doc": "The order of the final groups, a display field (not in the hash).",
+          "label": "Group order",
           "keys": {
             "by": {
               "kind": "enum",
@@ -3909,6 +4282,8 @@
           }
         }
       },
+      "entity": "cells",
+      "defaultTitle": "Grouping 1",
       "normalizer": {
         "name": "normalizeGrouping",
         "file": "static/js/utils/cell-grouping.js"
@@ -3917,17 +4292,20 @@
     "cell-gene": {
       "label": "Cell-Gene Plot",
       "summary": "Shows genes (single genes, or the genes of Gene Signature and Gene Table panels) against groups of cells: a dot plot (color is one statistic, size another), a heatmap, or the distribution of a gene as boxes, violins or swarms; rows and groups can be clustered, and dots and heatmap bars can be drawn in 3D.",
+      "plot": true,
       "keys": {
         "version": {
           "kind": "number",
           "doc": "Version of this configuration format; the normalizer always writes 1.",
           "integer": true,
           "min": 1,
+          "label": "Version",
           "default": 1
         },
         "title": {
           "kind": "string",
-          "doc": "Panel title shown in the tile header."
+          "doc": "Panel title shown in the tile header.",
+          "label": "Title"
         },
         "mode": {
           "kind": "enum",
@@ -3939,6 +4317,7 @@
             "violin",
             "swarm"
           ],
+          "label": "Mode",
           "default": "dots"
         },
         "cellAxis": {
@@ -3949,11 +4328,14 @@
             "cell-group"
           ],
           "role": "cellAxis",
-          "nullable": true
+          "nullable": true,
+          "via": "axis",
+          "label": "Cell groups"
         },
         "sections": {
           "kind": "list",
           "doc": "The rows of the plot, in order: each entry is a Gene Signature or Gene Table panel shown as its genes, as one row for the whole set, or as both; or a single gene.",
+          "label": "Sections",
           "default": [],
           "items": {
             "kind": "object",
@@ -3966,7 +4348,8 @@
                 "panelTypes": [
                   "gene-signature",
                   "gene-table"
-                ]
+                ],
+                "via": "section"
               },
               "rows": {
                 "kind": "enum",
@@ -3984,7 +4367,8 @@
               },
               "gene": {
                 "kind": "string",
-                "doc": "A single gene by name, as an entry of its own (no source, rows or title)."
+                "doc": "A single gene by name, as an entry of its own (no source, rows or title).",
+                "names": "var"
               }
             }
           }
@@ -3993,6 +4377,7 @@
           "kind": "object",
           "doc": "The statistic drawn as the color of a dot or heatmap cell (the \"Value\" of a box, violin or swarm).",
           "open": true,
+          "label": "Color statistic",
           "default": {
             "stat": "mean",
             "layer": "X"
@@ -4016,6 +4401,7 @@
             "layer": {
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
+              "names": "layer",
               "default": "X"
             },
             "detect_above": {
@@ -4028,6 +4414,7 @@
           "kind": "object",
           "doc": "The statistic drawn as the size of a dot (dots mode only; z-score mean cannot be shown by size).",
           "open": true,
+          "label": "Size statistic",
           "default": {
             "stat": "fraction_of_cells",
             "layer": "X"
@@ -4050,6 +4437,7 @@
             "layer": {
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
+              "names": "layer",
               "default": "X"
             },
             "detect_above": {
@@ -4067,11 +4455,13 @@
             "z_groups",
             "z_pooled"
           ],
-          "nullable": true
+          "nullable": true,
+          "label": "Scaling"
         },
         "swap": {
           "kind": "boolean",
           "doc": "Swap the axes: genes on the horizontal axis and groups on the vertical axis. Stored only as true.",
+          "label": "Swap axes",
           "default": false
         },
         "colorScale": {
@@ -4099,17 +4489,20 @@
             "Inferno",
             "Magma",
             "Plasma"
-          ]
+          ],
+          "label": "Color scale"
         },
         "reverse": {
           "kind": "boolean",
           "doc": "Reverse the color scale.",
+          "label": "Reverse colors",
           "default": false
         },
         "limits": {
           "kind": "list",
           "doc": "Fixed range of the color scale (or of the value axis of a box, violin or swarm). [min, max]; either end may be null (automatic).",
           "maxItems": 2,
+          "label": "Color limits",
           "items": {
             "kind": "number",
             "doc": "One end of the range.",
@@ -4119,16 +4512,19 @@
         "center": {
           "kind": "number",
           "doc": "Midpoint of a diverging color scale (RdBu, Picnic, Bluered); absent is the data's (0 for a signed color).",
-          "nullable": true
+          "nullable": true,
+          "label": "Color center"
         },
         "printValues": {
           "kind": "boolean",
           "doc": "Heatmap: print each cell's value on it.",
+          "label": "Print values",
           "default": false
         },
         "printMedians": {
           "kind": "boolean",
           "doc": "Box, violin and swarm: print each median.",
+          "label": "Print medians",
           "default": false
         },
         "valueScale": {
@@ -4136,33 +4532,39 @@
           "doc": "Box and swarm: \"log\" draws a logarithmic value axis (only when every value is above 0); absent is linear.",
           "values": [
             "log"
-          ]
+          ],
+          "label": "Value scale"
         },
         "valueRef": {
           "kind": "number",
           "doc": "Box, violin and swarm: a reference line drawn at this value.",
-          "nullable": true
+          "nullable": true,
+          "label": "Reference value"
         },
         "valueRefOff": {
           "kind": "boolean",
           "doc": "Switches the reference line off while keeping its value; written only as true and only beside a valueRef.",
+          "label": "Reference off",
           "default": false
         },
         "dotMin": {
           "kind": "number",
           "doc": "Dots: the Size statistic value drawn as the smallest dot; absent is the data's smallest.",
-          "nullable": true
+          "nullable": true,
+          "label": "Dot minimum"
         },
         "dotMax": {
           "kind": "number",
           "doc": "Dots: the Size statistic value drawn as the largest dot; absent is the data's largest.",
-          "nullable": true
+          "nullable": true,
+          "label": "Dot maximum"
         },
         "dotSizes": {
           "kind": "list",
           "doc": "Legacy (links from before dots filled their cells): [smallest, largest] dot diameter in px, read until Largest dot is moved. Prefer dotSmallest and dotScale.",
           "maxItems": 2,
           "nullable": true,
+          "label": "Dot sizes",
           "items": {
             "kind": "number",
             "doc": "A diameter in px.",
@@ -4173,12 +4575,14 @@
         "sortGroups": {
           "kind": "boolean",
           "doc": "Order the groups by their size instead of the grouping's order.",
+          "label": "Sort groups",
           "default": false
         },
         "cluster": {
           "kind": "object",
           "doc": "Hierarchical clustering of the rows (genes) and the groups; defaults are scanpy's.",
           "open": true,
+          "label": "Clustering",
           "keys": {
             "genes": {
               "kind": "enum",
@@ -4249,6 +4653,7 @@
             "gene_cells",
             "group_cells"
           ],
+          "label": "Box contents",
           "default": "gene_groups"
         },
         "cells": {
@@ -4256,19 +4661,22 @@
           "doc": "Box, violin and swarm of \"gene over cells\": \"groups\" splits the cells by the Groups; absent is every cell in one box per gene. Stored only as \"groups\".",
           "values": [
             "groups"
-          ]
+          ],
+          "label": "Cells per box"
         },
         "view": {
           "kind": "enum",
           "doc": "\"3d\" draws the plot as a 3D scene of bars; absent is the flat 2D view. Not for box, violin and swarm.",
           "values": [
             "3d"
-          ]
+          ],
+          "label": "View"
         },
         "height": {
           "kind": "object",
           "doc": "3D only: the statistic that sets the bars' height; absent is the same as Color.",
           "open": true,
+          "label": "Height statistic",
           "default": {
             "stat": "mean",
             "layer": "X"
@@ -4292,6 +4700,7 @@
             "layer": {
               "kind": "string",
               "doc": "The data layer the statistic reads (not used by \"count\"); absent is X.",
+              "names": "layer",
               "default": "X"
             },
             "detect_above": {
@@ -4304,6 +4713,7 @@
           "kind": "list",
           "doc": "3D only: fixed range of the bars' height. [min, max]; either end may be null (automatic).",
           "maxItems": 2,
+          "label": "Height limits",
           "items": {
             "kind": "number",
             "doc": "One end of the range.",
@@ -4391,6 +4801,7 @@
           "kind": "object",
           "doc": "The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.",
           "open": true,
+          "zoom": true,
           "transient": true,
           "keys": {}
         },
@@ -4400,6 +4811,15 @@
           "transient": true
         }
       },
+      "entity": "cells",
+      "defaultTitle": "Cell-Gene Plot 1",
+      "tileMinHeight": 306,
+      "notCaptured": [
+        {
+          "what": "the focused cell or gene behind an unlocked reference",
+          "why": "the view's `constants` hold it at capture time; a stored configuration does not"
+        }
+      ],
       "look": {
         "kind": "cell-gene",
         "options": [
@@ -5044,17 +5464,20 @@
     "cell-count": {
       "label": "Cell Count Plot",
       "summary": "Counts cells over one to three columns of the dataset (or over sets of cells) and draws the counts as bars, a histogram, a 2D histogram, a density, a pie, a heatmap, a Venn diagram or an UpSet plot; a Color by splits the counts by another column, and a statistic of a measure can replace the counts.",
+      "plot": true,
       "keys": {
         "version": {
           "kind": "number",
           "doc": "Version of this configuration format; the normalizer writes 1 and returns a newer one untouched.",
           "integer": true,
           "min": 1,
+          "label": "Version",
           "default": 1
         },
         "title": {
           "kind": "string",
-          "doc": "Panel title shown in the tile header."
+          "doc": "Panel title shown in the tile header.",
+          "label": "Title"
         },
         "mode": {
           "kind": "enum",
@@ -5070,11 +5493,33 @@
             "venn",
             "upset"
           ],
+          "numeric": {
+            "bar": [],
+            "histogram": [
+              "x"
+            ],
+            "hist2d": [
+              "x",
+              "y"
+            ],
+            "density": [
+              "x"
+            ],
+            "density2d": [
+              "x",
+              "y"
+            ],
+            "pie": [],
+            "heatmap": [],
+            "venn": [],
+            "upset": []
+          },
+          "label": "Mode",
           "default": "bar"
         },
         "x": {
           "kind": "factor",
-          "doc": "The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap). A column the cells are grouped by, in the shape of a Cell Grouping's factor (see `keys`); a numeric column is binned.",
           "slots": [
             "obs",
             "obsm",
@@ -5084,11 +5529,176 @@
             "gene-score",
             "cell-group"
           ],
-          "role": "x"
+          "role": "x",
+          "via": "partitioning",
+          "label": "X",
+          "keys": {
+            "source": {
+              "kind": "dataRef",
+              "doc": "The column the cells are grouped by: {type, key, column?, layer?}. type obs: an obs column (key); a table, score or cell-group source names a panel by id (key); a gene on a layer, obsm or obsp is `column` of that source.",
+              "slots": [
+                "obs",
+                "obsm",
+                "obsp",
+                "layer",
+                "table",
+                "gene-score",
+                "cell-group"
+              ],
+              "role": "factor",
+              "via": "partitioning"
+            },
+            "unticked": {
+              "kind": "list",
+              "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "ticked": {
+              "kind": "list",
+              "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "fixed": {
+              "kind": "boolean",
+              "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+              "default": false
+            },
+            "levels": {
+              "kind": "list",
+              "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "rest": {
+              "kind": "enum",
+              "doc": "What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).",
+              "values": [
+                "other",
+                "exclude"
+              ],
+              "default": "other"
+            },
+            "labels": {
+              "kind": "object",
+              "doc": "Level id to the display name the user gave that level.",
+              "open": true,
+              "keys": {}
+            },
+            "binning": {
+              "kind": "object",
+              "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+              "keys": {
+                "method": {
+                  "kind": "enum",
+                  "doc": "How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).",
+                  "values": [
+                    "equal_width",
+                    "equal_count",
+                    "log",
+                    "manual",
+                    "categories"
+                  ],
+                  "default": "equal_count"
+                },
+                "bins": {
+                  "kind": "number",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                  "integer": true,
+                  "min": 2,
+                  "max": 1000
+                },
+                "thresholds": {
+                  "kind": "list",
+                  "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                  "items": {
+                    "kind": "number",
+                    "doc": "One edge."
+                  }
+                },
+                "zero_bin": {
+                  "kind": "boolean",
+                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "default": false
+                },
+                "range": {
+                  "kind": "list",
+                  "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                  "items": {
+                    "kind": "number",
+                    "doc": "A bound, or null for automatic.",
+                    "nullable": true
+                  }
+                },
+                "outside": {
+                  "kind": "enum",
+                  "doc": "What happens to values beyond the range: clamp counts them in the end bins, exclude leaves them out.",
+                  "values": [
+                    "clamp",
+                    "exclude"
+                  ],
+                  "default": "exclude"
+                },
+                "edges_from": {
+                  "kind": "enum",
+                  "doc": "Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.",
+                  "values": [
+                    "shown",
+                    "all"
+                  ],
+                  "default": "shown"
+                },
+                "edges_within": {
+                  "kind": "enum",
+                  "doc": "kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.",
+                  "values": [
+                    "population",
+                    "kept"
+                  ],
+                  "default": "population"
+                }
+              }
+            },
+            "colors": {
+              "kind": "object",
+              "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+              "keys": {
+                "palette": {
+                  "kind": "string",
+                  "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                },
+                "overrides": {
+                  "kind": "object",
+                  "doc": "Level id to CSS colour, for single levels.",
+                  "open": true,
+                  "keys": {}
+                },
+                "start": {
+                  "kind": "number",
+                  "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                  "integer": true,
+                  "min": 0,
+                  "max": 63,
+                  "default": 0
+                }
+              }
+            },
+            "locked": {
+              "kind": "boolean",
+              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+            }
+          }
         },
         "y": {
           "kind": "factor",
-          "doc": "The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density). A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density). A column the cells are grouped by, in the shape of a Cell Grouping's factor (see `keys`); a numeric column is binned.",
           "slots": [
             "obs",
             "obsm",
@@ -5098,11 +5708,176 @@
             "gene-score",
             "cell-group"
           ],
-          "role": "y"
+          "role": "y",
+          "via": "partitioning",
+          "label": "Y",
+          "keys": {
+            "source": {
+              "kind": "dataRef",
+              "doc": "The column the cells are grouped by: {type, key, column?, layer?}. type obs: an obs column (key); a table, score or cell-group source names a panel by id (key); a gene on a layer, obsm or obsp is `column` of that source.",
+              "slots": [
+                "obs",
+                "obsm",
+                "obsp",
+                "layer",
+                "table",
+                "gene-score",
+                "cell-group"
+              ],
+              "role": "factor",
+              "via": "partitioning"
+            },
+            "unticked": {
+              "kind": "list",
+              "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "ticked": {
+              "kind": "list",
+              "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "fixed": {
+              "kind": "boolean",
+              "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+              "default": false
+            },
+            "levels": {
+              "kind": "list",
+              "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "rest": {
+              "kind": "enum",
+              "doc": "What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).",
+              "values": [
+                "other",
+                "exclude"
+              ],
+              "default": "other"
+            },
+            "labels": {
+              "kind": "object",
+              "doc": "Level id to the display name the user gave that level.",
+              "open": true,
+              "keys": {}
+            },
+            "binning": {
+              "kind": "object",
+              "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+              "keys": {
+                "method": {
+                  "kind": "enum",
+                  "doc": "How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).",
+                  "values": [
+                    "equal_width",
+                    "equal_count",
+                    "log",
+                    "manual",
+                    "categories"
+                  ],
+                  "default": "equal_count"
+                },
+                "bins": {
+                  "kind": "number",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                  "integer": true,
+                  "min": 2,
+                  "max": 1000
+                },
+                "thresholds": {
+                  "kind": "list",
+                  "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                  "items": {
+                    "kind": "number",
+                    "doc": "One edge."
+                  }
+                },
+                "zero_bin": {
+                  "kind": "boolean",
+                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "default": false
+                },
+                "range": {
+                  "kind": "list",
+                  "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                  "items": {
+                    "kind": "number",
+                    "doc": "A bound, or null for automatic.",
+                    "nullable": true
+                  }
+                },
+                "outside": {
+                  "kind": "enum",
+                  "doc": "What happens to values beyond the range: clamp counts them in the end bins, exclude leaves them out.",
+                  "values": [
+                    "clamp",
+                    "exclude"
+                  ],
+                  "default": "exclude"
+                },
+                "edges_from": {
+                  "kind": "enum",
+                  "doc": "Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.",
+                  "values": [
+                    "shown",
+                    "all"
+                  ],
+                  "default": "shown"
+                },
+                "edges_within": {
+                  "kind": "enum",
+                  "doc": "kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.",
+                  "values": [
+                    "population",
+                    "kept"
+                  ],
+                  "default": "population"
+                }
+              }
+            },
+            "colors": {
+              "kind": "object",
+              "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+              "keys": {
+                "palette": {
+                  "kind": "string",
+                  "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                },
+                "overrides": {
+                  "kind": "object",
+                  "doc": "Level id to CSS colour, for single levels.",
+                  "open": true,
+                  "keys": {}
+                },
+                "start": {
+                  "kind": "number",
+                  "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                  "integer": true,
+                  "min": 0,
+                  "max": 63,
+                  "default": 0
+                }
+              }
+            },
+            "locked": {
+              "kind": "boolean",
+              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+            }
+          }
         },
         "split": {
           "kind": "factor",
-          "doc": "The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+          "doc": "The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored. A column the cells are grouped by, in the shape of a Cell Grouping's factor (see `keys`); a numeric column is binned.",
           "slots": [
             "obs",
             "obsm",
@@ -5112,7 +5887,172 @@
             "gene-score",
             "cell-group"
           ],
-          "role": "split"
+          "role": "split",
+          "via": "partitioning",
+          "label": "Color by",
+          "keys": {
+            "source": {
+              "kind": "dataRef",
+              "doc": "The column the cells are grouped by: {type, key, column?, layer?}. type obs: an obs column (key); a table, score or cell-group source names a panel by id (key); a gene on a layer, obsm or obsp is `column` of that source.",
+              "slots": [
+                "obs",
+                "obsm",
+                "obsp",
+                "layer",
+                "table",
+                "gene-score",
+                "cell-group"
+              ],
+              "role": "factor",
+              "via": "partitioning"
+            },
+            "unticked": {
+              "kind": "list",
+              "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "ticked": {
+              "kind": "list",
+              "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "fixed": {
+              "kind": "boolean",
+              "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+              "default": false
+            },
+            "levels": {
+              "kind": "list",
+              "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+              "items": {
+                "kind": "string",
+                "doc": "A level id."
+              }
+            },
+            "rest": {
+              "kind": "enum",
+              "doc": "What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).",
+              "values": [
+                "other",
+                "exclude"
+              ],
+              "default": "other"
+            },
+            "labels": {
+              "kind": "object",
+              "doc": "Level id to the display name the user gave that level.",
+              "open": true,
+              "keys": {}
+            },
+            "binning": {
+              "kind": "object",
+              "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+              "keys": {
+                "method": {
+                  "kind": "enum",
+                  "doc": "How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).",
+                  "values": [
+                    "equal_width",
+                    "equal_count",
+                    "log",
+                    "manual",
+                    "categories"
+                  ],
+                  "default": "equal_count"
+                },
+                "bins": {
+                  "kind": "number",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                  "integer": true,
+                  "min": 2,
+                  "max": 1000
+                },
+                "thresholds": {
+                  "kind": "list",
+                  "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                  "items": {
+                    "kind": "number",
+                    "doc": "One edge."
+                  }
+                },
+                "zero_bin": {
+                  "kind": "boolean",
+                  "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                  "default": false
+                },
+                "range": {
+                  "kind": "list",
+                  "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                  "items": {
+                    "kind": "number",
+                    "doc": "A bound, or null for automatic.",
+                    "nullable": true
+                  }
+                },
+                "outside": {
+                  "kind": "enum",
+                  "doc": "What happens to values beyond the range: clamp counts them in the end bins, exclude leaves them out.",
+                  "values": [
+                    "clamp",
+                    "exclude"
+                  ],
+                  "default": "exclude"
+                },
+                "edges_from": {
+                  "kind": "enum",
+                  "doc": "Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.",
+                  "values": [
+                    "shown",
+                    "all"
+                  ],
+                  "default": "shown"
+                },
+                "edges_within": {
+                  "kind": "enum",
+                  "doc": "kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.",
+                  "values": [
+                    "population",
+                    "kept"
+                  ],
+                  "default": "population"
+                }
+              }
+            },
+            "colors": {
+              "kind": "object",
+              "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+              "keys": {
+                "palette": {
+                  "kind": "string",
+                  "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                },
+                "overrides": {
+                  "kind": "object",
+                  "doc": "Level id to CSS colour, for single levels.",
+                  "open": true,
+                  "keys": {}
+                },
+                "start": {
+                  "kind": "number",
+                  "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                  "integer": true,
+                  "min": 0,
+                  "max": 63,
+                  "default": 0
+                }
+              }
+            },
+            "locked": {
+              "kind": "boolean",
+              "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+            }
+          }
         },
         "arrangement": {
           "kind": "enum",
@@ -5123,12 +6063,14 @@
             "overlay",
             "fill"
           ],
+          "label": "Arrangement",
           "default": "stack"
         },
         "sets": {
           "kind": "list",
           "doc": "The sets of cells a Venn (up to 3) or an UpSet plot (up to 16) compares.",
           "maxItems": 16,
+          "label": "Sets",
           "default": [],
           "items": {
             "kind": "object",
@@ -5147,7 +6089,8 @@
                   "gene-score",
                   "cell-group"
                 ],
-                "role": "set"
+                "role": "set",
+                "via": "set"
               },
               "member": {
                 "kind": "object",
@@ -5220,6 +6163,7 @@
               "key": "factor"
             }
           ],
+          "label": "Value",
           "keys": {
             "kind": {
               "kind": "enum",
@@ -5246,7 +6190,7 @@
             },
             "factor": {
               "kind": "factor",
-              "doc": "For kind top_level: the column whose most frequent level colors each rectangle. A column the cells are grouped by, in the shape of a Cell Grouping's factor: {source: {type, key, column?, layer?}, levels?/ticked?/unticked?/fixed? (which levels are kept), rest? ('other' by default, or 'exclude'), labels? ({levelId: text}), locked? (true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus), binning? ({method: equal_width|equal_count|log|manual|categories, bins?, thresholds?, range?, zero_bin?, outside? (clamp counts values beyond the range in the end bins, exclude leaves them out), edges_from?}; a numeric column is binned), colors? ({palette?, overrides?})}. `source` is {type: 'obs', key: <column>}, or {type: 'cell-group', key: <Cell Grouping panel id>}, a table or score panel, or a gene on a layer.",
+              "doc": "For kind top_level: the column whose most frequent level colors each rectangle. A column the cells are grouped by, in the shape of a Cell Grouping's factor (see `keys`); a numeric column is binned.",
               "slots": [
                 "obs",
                 "obsm",
@@ -5256,7 +6200,171 @@
                 "gene-score",
                 "cell-group"
               ],
-              "role": "factor"
+              "role": "factor",
+              "via": "partitioning",
+              "keys": {
+                "source": {
+                  "kind": "dataRef",
+                  "doc": "The column the cells are grouped by: {type, key, column?, layer?}. type obs: an obs column (key); a table, score or cell-group source names a panel by id (key); a gene on a layer, obsm or obsp is `column` of that source.",
+                  "slots": [
+                    "obs",
+                    "obsm",
+                    "obsp",
+                    "layer",
+                    "table",
+                    "gene-score",
+                    "cell-group"
+                  ],
+                  "role": "factor",
+                  "via": "partitioning"
+                },
+                "unticked": {
+                  "kind": "list",
+                  "doc": "Level ids the user turned off for this factor; every other level, a later one too, is on.",
+                  "items": {
+                    "kind": "string",
+                    "doc": "A level id."
+                  }
+                },
+                "ticked": {
+                  "kind": "list",
+                  "doc": "Level ids the user turned on; with `fixed` true the levels in neither list are off, otherwise on. Beside `levels` it wins.",
+                  "items": {
+                    "kind": "string",
+                    "doc": "A level id."
+                  }
+                },
+                "fixed": {
+                  "kind": "boolean",
+                  "doc": "True: levels in neither `ticked` nor `unticked` start off (a fixed list). Written only when true.",
+                  "default": false
+                },
+                "levels": {
+                  "kind": "list",
+                  "doc": "An older link’s kept list of level ids, read as a fixed list of ticked levels. Prefer `ticked` with `fixed`.",
+                  "items": {
+                    "kind": "string",
+                    "doc": "A level id."
+                  }
+                },
+                "rest": {
+                  "kind": "enum",
+                  "doc": "What the levels that are not kept become: other (one group @other) or exclude (their cells are left out).",
+                  "values": [
+                    "other",
+                    "exclude"
+                  ],
+                  "default": "other"
+                },
+                "labels": {
+                  "kind": "object",
+                  "doc": "Level id to the display name the user gave that level.",
+                  "open": true,
+                  "keys": {}
+                },
+                "binning": {
+                  "kind": "object",
+                  "doc": "How a numeric source is cut into bins. A field at its default is left out when stored.",
+                  "keys": {
+                    "method": {
+                      "kind": "enum",
+                      "doc": "How the bins are made: equal_count (equal numbers of cells), equal_width, log, manual (thresholds), categories (one bin per distinct value).",
+                      "values": [
+                        "equal_width",
+                        "equal_count",
+                        "log",
+                        "manual",
+                        "categories"
+                      ],
+                      "default": "equal_count"
+                    },
+                    "bins": {
+                      "kind": "number",
+                      "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10).",
+                      "integer": true,
+                      "min": 2,
+                      "max": 1000
+                    },
+                    "thresholds": {
+                      "kind": "list",
+                      "doc": "For method manual: the bin edges, sorted ascending without duplicates (required for manual, at least one).",
+                      "items": {
+                        "kind": "number",
+                        "doc": "One edge."
+                      }
+                    },
+                    "zero_bin": {
+                      "kind": "boolean",
+                      "doc": "Put exact zeros in their own first bin (level @zero). Ignored for categories.",
+                      "default": false
+                    },
+                    "range": {
+                      "kind": "list",
+                      "doc": "For equal_width and log: [low, high] with either side null for automatic. Low must be below high, and above 0 for log.",
+                      "items": {
+                        "kind": "number",
+                        "doc": "A bound, or null for automatic.",
+                        "nullable": true
+                      }
+                    },
+                    "outside": {
+                      "kind": "enum",
+                      "doc": "What happens to values beyond the range: clamp counts them in the end bins, exclude leaves them out.",
+                      "values": [
+                        "clamp",
+                        "exclude"
+                      ],
+                      "default": "exclude"
+                    },
+                    "edges_from": {
+                      "kind": "enum",
+                      "doc": "Compute the edges from all cells or from the cells shown (the cell subset). Not for manual.",
+                      "values": [
+                        "shown",
+                        "all"
+                      ],
+                      "default": "shown"
+                    },
+                    "edges_within": {
+                      "kind": "enum",
+                      "doc": "kept: take the edges only among the cells that the factors above this one keep. For equal_count, equal_width and log.",
+                      "values": [
+                        "population",
+                        "kept"
+                      ],
+                      "default": "population"
+                    }
+                  }
+                },
+                "colors": {
+                  "kind": "object",
+                  "doc": "How the factor is coloured; the colours of the groups are drawn from these.",
+                  "keys": {
+                    "palette": {
+                      "kind": "string",
+                      "doc": "Name of a palette (a built-in one or one stored with the dataset)."
+                    },
+                    "overrides": {
+                      "kind": "object",
+                      "doc": "Level id to CSS colour, for single levels.",
+                      "open": true,
+                      "keys": {}
+                    },
+                    "start": {
+                      "kind": "number",
+                      "doc": "The colour of the default palette that the first level takes, so that factors do not repeat each other’s colours. Chosen by the app when a factor is added.",
+                      "integer": true,
+                      "min": 0,
+                      "max": 63,
+                      "default": 0
+                    }
+                  }
+                },
+                "locked": {
+                  "kind": "boolean",
+                  "doc": "true: a gene or cell of a layer, obsp or varp source stays, not following the focus; absent follows the focus."
+                }
+              }
             }
           }
         },
@@ -5265,6 +6373,7 @@
           "doc": "The statistic of a column that replaces the counts when `value.kind` is measure (and the Labels option \"measure\").",
           "open": true,
           "nullable": true,
+          "label": "Measure",
           "keys": {
             "source": {
               "kind": "dataRef",
@@ -5278,7 +6387,8 @@
                 "gene-score",
                 "cell-group"
               ],
-              "role": "measure"
+              "role": "measure",
+              "via": "measure"
             },
             "stat": {
               "kind": "enum",
@@ -5307,14 +6417,16 @@
           "kind": "string",
           "doc": "3D only: what the bars' height shows. \"count\", \"share:<base>\" (base one of all, x, split, row, column, total) or \"stat:<statistic>\" (a statistic of MEASURE_STATS); absent is the same as the color.",
           "nullable": true,
-          "pattern": "^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore|pct_above))$"
+          "pattern": "^(count|share:(all|x|split|row|column|total)|stat:(mean|fraction_of_cells|mean_expressing|sum|sd|fraction_of_total|zscore|pct_above))$",
+          "label": "Bar height"
         },
         "view": {
           "kind": "enum",
           "doc": "\"3d\" draws bars, a heatmap or a 2D histogram as a 3D scene; absent is the flat 2D view.",
           "values": [
             "3d"
-          ]
+          ],
+          "label": "View"
         },
         "camera": {
           "kind": "object",
@@ -5381,6 +6493,7 @@
           "kind": "object",
           "doc": "The colors of the plot: a continuous scale for numbers and densities, a palette for the levels of a Color by.",
           "open": true,
+          "label": "Colors",
           "keys": {
             "map": {
               "kind": "string",
@@ -5420,6 +6533,7 @@
         "binSpacing": {
           "kind": "object",
           "doc": "How a binned axis is drawn: each bin at its index with one width (\"even\") or at its values (\"value\"). Absent: value for equal-width bins, even otherwise.",
+          "label": "Bin spacing",
           "keys": {
             "x": {
               "kind": "enum",
@@ -5449,11 +6563,13 @@
             "percent",
             "measure"
           ],
+          "label": "Labels",
           "default": "none"
         },
         "reverse": {
           "kind": "boolean",
           "doc": "Reverse the order of the categories (bar, pie) or of a heatmap's color scale.",
+          "label": "Reverse order",
           "default": false
         },
         "sort": {
@@ -5464,16 +6580,19 @@
             "size",
             "degree",
             "sets"
-          ]
+          ],
+          "label": "Sort"
         },
         "sortReverse": {
           "kind": "boolean",
           "doc": "UpSet: turn the order of the intersections round (stored only as true).",
+          "label": "Reverse sort",
           "default": false
         },
         "setOrder": {
           "kind": "object",
           "doc": "Venn and UpSet: a rule that orders the sets for display, over the order of `sets` (which stays the manual order); absent is Manual. It changes the list, the letters, the matrix rows and the Venn places, never what is counted.",
+          "label": "Set order",
           "keys": {
             "by": {
               "kind": "enum",
@@ -5493,21 +6612,25 @@
         "horizontal": {
           "kind": "boolean",
           "doc": "Bar and histogram: draw the bars horizontally.",
+          "label": "Horizontal",
           "default": false
         },
         "log": {
           "kind": "boolean",
           "doc": "Bar, histogram and UpSet: logarithmic count axis.",
+          "label": "Log axis",
           "default": false
         },
         "ring": {
           "kind": "boolean",
           "doc": "Pie: draw a ring (donut); `hole` sets how large the hole is.",
+          "label": "Ring",
           "default": false
         },
         "rings": {
           "kind": "object",
           "doc": "Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.",
+          "label": "Rings",
           "keys": {
             "by": {
               "kind": "enum",
@@ -5556,11 +6679,13 @@
         "names": {
           "kind": "boolean",
           "doc": "Pie: print the slice names on the slices.",
+          "label": "Slice names",
           "default": false
         },
         "fade": {
           "kind": "boolean",
           "doc": "Density: fade by density.",
+          "label": "Fade",
           "default": false
         },
         "adjust": {
@@ -5568,6 +6693,7 @@
           "doc": "Density and 2D density: multiplier of the smoothing bandwidth.",
           "min": 0.1,
           "max": 10,
+          "label": "Bandwidth",
           "default": 1
         },
         "scale": {
@@ -5577,11 +6703,13 @@
             "level",
             "size"
           ],
+          "label": "Density scale",
           "default": "level"
         },
         "layers": {
           "kind": "object",
           "doc": "2D density: which layers are drawn; at least one is true. Absent: filled isolines, plus isolines when there is a Color by.",
+          "label": "Layers",
           "keys": {
             "image": {
               "kind": "boolean",
@@ -5611,7 +6739,8 @@
           "values": [
             "image",
             "contours"
-          ]
+          ],
+          "label": "Legacy style"
         },
         "vennLabels": {
           "kind": "enum",
@@ -5624,16 +6753,19 @@
             "percent",
             "none"
           ],
+          "label": "Venn labels",
           "default": "both"
         },
         "vennNames": {
           "kind": "boolean",
           "doc": "Venn: print the set names on the circles; stored only as false.",
+          "label": "Venn names",
           "default": true
         },
         "vennArea": {
           "kind": "boolean",
           "doc": "Venn: make the circle areas follow the counts; stored only as true.",
+          "label": "Venn areas",
           "default": false
         },
         "top": {
@@ -5642,6 +6774,7 @@
           "integer": true,
           "min": 1,
           "max": 65535,
+          "label": "Top intersections",
           "default": 40
         },
         "minSize": {
@@ -5649,6 +6782,7 @@
           "doc": "UpSet: hide intersections with fewer cells than this.",
           "integer": true,
           "min": 0,
+          "label": "Minimum size",
           "default": 0
         },
         "id": {
@@ -5660,6 +6794,7 @@
           "kind": "object",
           "doc": "The zoom of a 2D view as Plotly axis ranges; saved by the panel when the user zooms. Not authored.",
           "open": true,
+          "zoom": true,
           "transient": true,
           "keys": {}
         },
@@ -5669,6 +6804,15 @@
           "transient": true
         }
       },
+      "entity": "cells",
+      "defaultTitle": "Cell Count Plot 1",
+      "tileMinHeight": 300,
+      "notCaptured": [
+        {
+          "what": "the focused cell or gene behind an unlocked reference",
+          "why": "the view's `constants` hold it at capture time; a stored configuration does not"
+        }
+      ],
       "look": {
         "kind": "cell-count",
         "options": [
