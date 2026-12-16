@@ -19,10 +19,13 @@ import gzip
 import logging
 import mimetypes
 import os
+import stat
 import threading
 
 from flask import current_app, make_response, request, send_from_directory
 from werkzeug.exceptions import NotFound
+from werkzeug.security import safe_join
+from werkzeug.utils import get_content_type
 
 from . import static_versions
 from .http_cache import gzip_enabled
@@ -93,37 +96,36 @@ def serve(filename):
     if not folder:
         raise NotFound()
     token, rel = static_versions.split_token(filename)
-    current = static_versions.build_id()
-    if token is not None and token != current:
+    if token is not None and token != static_versions.build_id():
         return _gone(token)
-    full = os.path.join(folder, rel)
-    response = send_from_directory(folder, rel)   # 404 for a missing file; 304 and Range for identity
-    if token is not None and static_versions.immutable_mode():
-        response.headers["Cache-Control"] = IMMUTABLE
+    cache_control = IMMUTABLE if token is not None and static_versions.immutable_mode() else None
     ext = os.path.splitext(rel)[1].lower()
-    if ext not in COMPRESSIBLE:
-        return response
-    response.vary.add("Accept-Encoding")
-    if response.status_code not in (200, 206):   # a Range request is answered whole when a variant applies
-        return response
-    try:
-        st = os.stat(full)
-        encoding = _encoding_for(full, st.st_size)
-        data = _variant(full, encoding, st) if encoding else None
-    except OSError:
-        return response
-    if data is None:
-        return response
-    etag = (response.get_etag()[0] or f"{st.st_mtime_ns:x}-{st.st_size:x}")
-    compressed = make_response(data)
-    compressed.headers["Content-Type"] = response.headers.get("Content-Type") or mimetypes.guess_type(rel)[0] or "application/octet-stream"
-    compressed.headers["Content-Encoding"] = encoding
-    compressed.headers["Cache-Control"] = response.headers["Cache-Control"]
-    compressed.vary.add("Accept-Encoding")
-    compressed.last_modified = response.last_modified
-    compressed.set_etag(f"{etag}-{'gz' if encoding == 'gzip' else 'br'}")
-    response.close()
-    return compressed.make_conditional(request, accept_ranges=False)
+    full = safe_join(folder, rel)
+    encoding = data = None
+    if ext in COMPRESSIBLE and full:
+        try:
+            st = os.stat(full)
+            if stat.S_ISREG(st.st_mode):
+                encoding = _encoding_for(full, st.st_size)
+                data = _variant(full, encoding, st) if encoding else None
+        except OSError:
+            pass
+    if data is not None:
+        # a compressed variant: answered whole (Range is ignored), under an ETag of its own
+        response = make_response(data)
+        response.headers["Content-Type"] = get_content_type(mimetypes.guess_type(rel)[0] or "application/octet-stream", "utf-8")
+        response.headers["Content-Encoding"] = encoding
+        response.headers["Cache-Control"] = cache_control or "no-cache"
+        response.vary.add("Accept-Encoding")
+        response.last_modified = st.st_mtime
+        response.set_etag(f"{st.st_mtime_ns:x}-{st.st_size:x}-{'gz' if encoding == 'gzip' else 'br'}")
+        return response.make_conditional(request, accept_ranges=False)
+    response = send_from_directory(folder, rel)   # 404 for a missing file; 304 and Range for the file as it is
+    if cache_control:
+        response.headers["Cache-Control"] = cache_control
+    if ext in COMPRESSIBLE:
+        response.vary.add("Accept-Encoding")
+    return response
 
 
 def install(app):

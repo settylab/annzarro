@@ -219,6 +219,22 @@ def test_the_identity_reply_has_its_own_etag_and_still_says_vary(squeezing):
     assert client.get(path, headers=GZIP).headers["ETag"] != plain.headers["ETag"]
 
 
+def test_the_compressed_reply_says_the_same_type_and_modification_time_as_the_plain_one(squeezing):
+    app, client = squeezing
+    for name in ("js/main.js", "css/theme.css"):
+        path = f"/static/v-{build(app)}/{name}"
+        plain, gz = client.get(path), client.get(path, headers=GZIP)
+        assert gz.headers["Content-Encoding"] == "gzip"
+        assert gz.headers["Content-Type"] == plain.headers["Content-Type"], name
+        assert gz.headers["Last-Modified"] == plain.headers["Last-Modified"], name
+
+
+def test_a_path_that_leaves_the_static_folder_is_not_served(squeezing):
+    app, client = squeezing
+    assert client.get(f"/static/v-{build(app)}/../../pyproject.toml", headers=GZIP).status_code == 404
+    assert client.get("/static/js/%2e%2e/%2e%2e/pyproject.toml", headers=GZIP).status_code == 404
+
+
 def test_a_font_an_image_and_a_small_file_are_not_compressed(squeezing):
     app, client = squeezing
     token = build(app)
