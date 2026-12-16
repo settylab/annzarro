@@ -100,14 +100,14 @@ export function typesNamedVia(via) {
 }
 
 /** The words of a key of the view or of its focus (`subset`, `focusedGene`, ...): its `label`. */
-export function viewKeyLabel(key) {
-    const view = documentGrammar.view.keys;
+export function viewKeyLabel(key, grammar = documentGrammar) {
+    const view = grammar.view.keys;
     const found = view[key] || view.constants.keys[key];
     return (found && found.label) || key;
 }
 
 /** The keys of the view's `constants` an author writes (the focus rows of the card), in declaration order. */
-export const focusKeys = () => Object.keys(documentGrammar.view.keys.constants.keys).filter((k) => !documentGrammar.view.keys.constants.keys[k].transient);
+export const focusKeys = (grammar = documentGrammar) => Object.keys(grammar.view.keys.constants.keys).filter((k) => !grammar.view.keys.constants.keys[k].transient);
 
 /** What the page fills a type's omitted references from ('cells' or 'genes'): the entity of a type with `filledAtOpen` keys, else null. */
 export const fillKindOf = (type) => (keysWith(type, 'filledAtOpen').length ? entityOf(type) : null);

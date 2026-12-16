@@ -9114,6 +9114,7 @@
   "Equal aspect is filled at open for a Cell Plot only: the descriptor says so and the opened form reads it",
   "a Cell Plot's Equal aspect keeps its class: omitted against false is still a difference the card names",
   "a Gene Plot that omits Equal aspect and one that writes false are the same plot: the card shows no row (it used to show a spurious one)",
+  "a constant added to the view grammar reaches the card with its label; a transient one gives no row",
   "a plot is costed large by the drawing lane only when its type says `largeMode`",
   "a plot taken from obs is `chosen when it opens` on a cells row only where its type says `largeMode`",
   "a size that follows its switch is the keys that say `followsSwitch`",

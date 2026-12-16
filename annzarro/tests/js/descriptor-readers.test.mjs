@@ -3,7 +3,7 @@
 // The descriptors are mutated in place and put back by `with`, which also runs the check when it throws.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffViews } from "../../../static/js/utils/view-diff.js";
+import { diffViews, registerOpenedForm } from "../../../static/js/utils/view-diff.js";
 import { comparable, viewJson } from "../../../static/js/utils/url-history.js";
 import "../../../static/js/panels/registrations.js";
 import { keysWith, focusKeys, DESCRIPTORS, TYPES, PLOT_TYPES as INDEX_PLOTS, tableSourceTypes, fillKindOf } from "../../../static/js/panels/schema/index.js";
@@ -165,4 +165,22 @@ test("a plot taken from obs is `chosen when it opens` on a cells row only where 
   assert.ok(!isChosen(form("gene-plot").x), "a Gene Plot has none");
   with_(DESCRIPTORS["gene-plot"], "largeMode", true, () => assert.ok(isChosen(form("gene-plot").x), "the attribute decides"));
   with_(cellPlot, "largeMode", false, () => assert.ok(!isChosen(form("cell-plot").x), "the attribute decides, not the type name"));
+});
+
+test("a constant added to the view grammar reaches the card with its label; a transient one gives no row", async () => {
+  const { documentGrammar } = await import("../../../static/js/panels/schema/document.js");
+  const index = await import("../../../static/js/panels/schema/index.js");
+  const { openedForm: of, compareOpened, classOf: co, defaultTitle: dt } = await import("../../../static/js/panels/schema/opened-form.js");
+  const c = documentGrammar.view.keys.constants;
+  const grammar = { ...documentGrammar, view: { ...documentGrammar.view, keys: { ...documentGrammar.view.keys, constants: { ...c, keys: { ...c.keys,
+    focusedPanel: { kind: "string", doc: "A new focus.", label: "Focused panel" }, scratch: { kind: "string", doc: "Kept by the app.", label: "Scratch", transient: true } } } } } };
+  const api = { openedForm: of, compareOpened, classOf: co, defaultTitle: dt, labelOf: index.labelOf, viewKeyLabel: index.viewKeyLabel, focusKeys: index.focusKeys,
+    fillKindOf: index.fillKindOf, tableSourceTypes: index.tableSourceTypes };
+  const side = (constants) => ({ dataset: "a.zarr", view: { v: 2, constants, layout: { v: 1, hierarchy: [], controlState: {}, panelConfigs: {} } } });
+  registerOpenedForm({ ...api, viewKeyLabel: (k) => index.viewKeyLabel(k, grammar), focusKeys: () => index.focusKeys(grammar) });
+  try {
+    const d = diffViews(side({ focusedPanel: "a", scratch: "x" }), side({ focusedPanel: "b", scratch: "y" }));
+    assert.deepEqual(d.view.map((r) => r.label), ["Focused panel"], "the new constant has its row, the transient one none");
+  } finally { registerOpenedForm(api); }
+  assert.deepEqual(diffViews(side({ focusedPanel: "a" }), side({ focusedPanel: "b" })).view, [], "restored");
 });
