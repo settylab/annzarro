@@ -11788,7 +11788,7 @@
   "D1 and D2 of section 5, shown and filtered, are what the page says of them (reference-chains.test.mjs, verbatim)",
   "the cycle vectors are what the page computes",
   "the generator covers every way a panel is named, every source type, a shown and a filtered column, and loops",
-  "what the generator wrote is what the page reads: each tagged reference is an edge unless it is a shown column"
+  "what the generator wrote is what the page reads: each tagged reference is an edge unless it is a shown column or a remembered source"
  ],
  "annzarro/tests/js/render-queue.test.mjs": [
   "a burst while idle runs once, with the newest arguments",
