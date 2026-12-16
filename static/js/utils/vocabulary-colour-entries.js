@@ -14,8 +14,24 @@ export const COLOUR_ENTRY_WORDS = Object.freeze({
         other: 'The largest categories keep a color of their own; the smallest are drawn together in grey.',
         repeat: 'Colors repeat: the largest category shares its color with the 65th, and so on.'
     }),
-    /** The select in Plot Options, shown only for a column with more than 64 categories. */
+    /** The select in Plot Options and the pop-over's choice, shown only for a column with more than 64 categories. */
     option: 'More than 64 categories',
+    /** The short names of the three choices, as the control lists them. */
+    choices: Object.freeze({ similar: 'Similar colors', other: 'Other', repeat: 'Repeat colors' }),
+    /** The pop-over's first line: "79 categories are drawn in 64 colors." */
+    summary: (categories, entries) => `${categories.toLocaleString('en-US')} categories are drawn in ${entries} colors; at most 64 are told apart.`,
+    /** A combined entry's heading in the pop-over's list, and the rest of a long list of members. */
+    entryHead: (members, cells) => `${members.toLocaleString('en-US')} categories${cells === null ? '' : `, ${cells.toLocaleString('en-US')} cells`}`,
+    moreMembers: (n) => `+${n.toLocaleString('en-US')} more`,
+    entriesLabel: 'Entries that draw more than one category',
+    unlisted: (n) => `${n.toLocaleString('en-US')} smaller categories are not listed.`,
+    cells: (n) => `${n.toLocaleString('en-US')} cells`,
+    /** The line under the palette menu. */
+    paletteLine: (choice, categories, entries) => ({
+        similar: `${categories.toLocaleString('en-US')} categories are drawn in ${entries} blended colors. More than 64 categories in Plot Options changes this.`,
+        other: `${(categories - entries + 1).toLocaleString('en-US')} categories are drawn together as other. More than 64 categories in Plot Options changes this.`,
+        repeat: `Colors repeat past 64 categories. More than 64 categories in Plot Options changes this.`
+    })[choice],
     /** The legend entry of the grey entry: "other (212 categories)". */
     other: (n) => `other (${n.toLocaleString('en-US')} ${n === 1 ? 'category' : 'categories'})`,
     /** The strip's tag, by the choice drawn. */

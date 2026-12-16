@@ -1,0 +1,375 @@
+"""The colour-entries tag's pop-over and the choice past 64 categories, in a real browser, in the regular and the large path
+(design-many-colour-categories A2.3 step F).
+
+The shared store of ``many_colours_store``; the large path is the same server settings with ``ui.defaults.large_plot_points: 100``.
+
+- the pop-over lists each combined entry with its blend's chip and its members, each with the stored colour, label and cells;
+- ``other`` lists its members, and a choice of ``similar`` that cannot be drawn says why (``plain`` has no stored colours);
+- Similar colors, Other and Repeat colors switch the picture, each choice one Undo step, from the pop-over and from Plot Options;
+- the choice is stored, and a link carries it;
+- a column of 64 categories or fewer shows neither the pop-over nor the select.
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
+Set ANNZARRO_SHOTS=<dir> to save PNGs of the open pop-over.
+"""
+import base64
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import urllib.request
+
+import pytest
+
+from annzarro.tests import many_colours_store as store_module
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+COLUMNS = store_module.COLUMNS
+SHOTS = os.environ.get("ANNZARRO_SHOTS")
+PID = "cell-plot-M"
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module", params=["regular", "large"])
+def server(request, tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("colours")
+    _client, path = store_module.build(tmp, genes=True)
+    store_module.clear()
+    home = tmp_path_factory.mktemp("home")
+    cfg = home / "c.yaml"
+    cfg.write_text("ui:\n  defaults:\n    large_plot_points: 100\n    three_d_max_points: 0\n" if request.param == "large" else "ui: {}\n")
+    exe = shutil.which("annzarro", path=os.path.dirname(sys.executable)) or shutil.which("annzarro")
+    if not exe:
+        (pytest.fail if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1" else pytest.skip)("annzarro console script not found")
+    port = _free_port()
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1")
+    proc = subprocess.Popen([exe, "start", "--config", str(cfg), "--host", "127.0.0.1", "--port", str(port),
+                             "--data-dir", str(tmp / "data"), "--no-browser", "--auth-disabled"],
+                            env=env, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    root = f"http://127.0.0.1:{port}"
+    for _ in range(300):
+        try:
+            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            break
+        except OSError:
+            try:
+                proc.wait(0.1)
+                pytest.fail("server exited")
+            except subprocess.TimeoutExpired:
+                pass
+    else:
+        proc.kill()
+        pytest.fail("server did not start")
+    yield root, path, request.param
+    proc.terminate()
+    proc.wait(10)
+
+
+def _view(column, past=None):
+    cfg = {"id": PID, "title": "colours", "z": None,
+           "x": {"type": "obsm", "key": "X_umap", "column": "0"}, "y": {"type": "obsm", "key": "X_umap", "column": "1"},
+           "color": {"type": "obs", "key": column, "column": ""}}
+    if past:
+        cfg["colorsPast"] = past
+    return {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": PID, "controlsVisible": True}],
+                               "controlState": {PID: True}, "panelConfigs": {PID: cfg}}}
+
+
+def _url(root, path, view):
+    enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    return f"{root}/?dataset_path={path}#view={enc}"
+
+
+# the plot drew every cell, nothing is loading, and the colour-entries tag is (or is not) in the strip
+SETTLED = """([wantTag, text]) => {
+  const tile = document.querySelector('.tile[data-tile-id="cell-plot-M"]');
+  const g = tile && tile.querySelector('.js-plotly-plot');
+  if (!g || !g.data || !g.data.length) return false;
+  if ([...document.querySelectorAll('.loading-overlay, .spinner-border')].some(e => e.offsetParent !== null)) return false;
+  const tag = tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
+  if (!wantTag) return !tag;
+  return !!tag && (!text || tag.textContent.trim() === text);
+}"""
+
+STATE = """() => {
+  const tile = document.querySelector('.tile[data-tile-id="cell-plot-M"]');
+  const g = tile.querySelector('.js-plotly-plot');
+  const groups = new Map();
+  for (const t of g.data) if (t.legendgroup && t.legendgroup.startsWith('az-colour-')) groups.set(t.legendgroup, t.marker && t.marker.color);
+  const tag = tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
+  const undo = document.querySelector('#plot-undo-cell-plot-M');
+  return { groups: [...groups.keys()], tag: tag ? tag.textContent.trim() : null,
+    config: window.PanelManager.getPanel('cell-plot-M').getConfig().colorsPast ?? null,
+    undo: undo ? { disabled: undo.disabled, title: undo.title } : null, hash: location.hash };
+}"""
+
+POP = """() => {
+  const pop = document.querySelector('.tile[data-tile-id="cell-plot-M"] .plot-status .ps-pop[data-pop="colour-entries"]');
+  if (!pop || pop.hidden) return null;
+  const rgb = (el) => getComputedStyle(el).backgroundColor;
+  const entries = [...pop.querySelectorAll('.ps-entry')].map(e => ({ kind: e.dataset.kind, colour: rgb(e.querySelector('.ps-entry-head .ps-chip-dot')),
+    members: [...e.querySelectorAll('.ps-members li:not(.ps-member-more)')].map(li => ({ label: li.querySelector('.ps-member-name').textContent,
+      colour: rgb(li.querySelector('.ps-chip-dot')), none: li.querySelector('.ps-chip-dot').classList.contains('ps-chip-dot--none'),
+      cells: li.querySelector('.ps-member-cells') ? li.querySelector('.ps-member-cells').textContent : null })) }));
+  const list = pop.querySelector('.ps-entries');
+  return { text: pop.querySelector('.ps-pop-text').textContent, kinds: [...pop.querySelectorAll('.ps-kinds li')].map(l => l.textContent), entries,
+    choices: [...pop.querySelectorAll('.ps-choice')].map(b => ({ action: b.dataset.psAction, text: b.textContent, pressed: b.getAttribute('aria-pressed') })),
+    scrolls: list ? list.scrollHeight > list.clientHeight : false, listHeight: list ? list.clientHeight : 0 };
+}"""
+
+
+def _rgb(hexcolour):
+    h = hexcolour.lstrip("#")
+    return "rgb(%d, %d, %d)" % tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _label(column, rank):
+    return f"{column}-{COLUMNS[column]['code_of_rank'][rank]:03d}"
+
+
+def _open(page, server, column, past=None, tag="any"):
+    root, path, _mode = server
+    page.goto(_url(root, path, _view(column, past)))
+    settle(page, tag)
+
+
+def settle(page, tag="any"):
+    """Wait for the plot with its tag: ``tag`` is the tag text, True for any, False for none."""
+    want = tag is not False
+    page.wait_for_function(SETTLED, arg=[want, tag if isinstance(tag, str) else None], timeout=90000)
+
+
+def _open_pop(page):
+    page.click('.tile[data-tile-id="cell-plot-M"] .plot-status .ps-tag[data-tag="colour-entries"]')
+    page.wait_for_function("() => { const p = document.querySelector('.ps-pop[data-pop=\"colour-entries\"]'); return !!p && !p.hidden; }")
+    return page.evaluate(POP)
+
+
+def _shot(page, name):
+    if SHOTS:
+        os.makedirs(SHOTS, exist_ok=True)
+        page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
+
+
+def _run(server, check, viewport=None):
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport=viewport or {"width": 1500, "height": 1000})
+            check(page)
+        finally:
+            browser.close()
+
+
+def test_the_pop_over_lists_each_blend_with_its_members_and_their_stored_colours(server):
+    stored = {_label("l3", r): c for r, c in enumerate(COLUMNS["l3"]["colours"])}
+
+    def check(page):
+        _open(page, server, "l3", tag="Colors combined: 79 categories in 64")
+        pop = _open_pop(page)
+        _shot(page, f"pop-l3-{server[2]}")
+        assert pop["text"].startswith("79 categories are drawn in 64 colors"), pop["text"]
+        assert sum(int(k.split()[0]) for k in pop["kinds"]) == 79, pop["kinds"]
+        assert [c["text"] for c in pop["choices"]] == ["Similar colors", "Other", "Repeat colors"]
+        assert [c["pressed"] for c in pop["choices"]] == ["true", "false", "false"]
+        assert pop["entries"], "79 categories in 64 entries: some entries are combined"
+        assert any(e["kind"] == "blend" for e in pop["entries"])
+        for e in pop["entries"]:
+            assert len(e["members"]) > 1
+            for m in e["members"]:
+                assert m["colour"] == _rgb(stored[m["label"]]), (m, stored[m["label"]])    # the member's own stored colour
+                assert m["cells"] and int(m["cells"].replace(",", "")) > 0
+        pair = [e for e in pop["entries"] if _label("l3", 3) in [m["label"] for m in e["members"]]]
+        assert len(pair) == 1 and _label("l3", 10) in [m["label"] for m in pair[0]["members"]]
+        assert pair[0]["kind"] == "identical" and pair[0]["colour"] == _rgb(COLUMNS["l3"]["colours"][3])
+        # each member of a blend is listed once, over all the entries
+        names = [m["label"] for e in pop["entries"] for m in e["members"]]
+        assert len(names) == len(set(names))
+
+    _run(server, check)
+
+
+def test_447_categories_are_listed_in_a_compact_scrolling_pop_over(server):
+    def check(page):
+        _open(page, server, "sub", tag=True)
+        pop = _open_pop(page)
+        _shot(page, f"pop-sub-{server[2]}")
+        listed = sum(len(e["members"]) for e in pop["entries"])
+        assert listed >= 300, listed                      # 447 categories in 64 entries: most are in combined entries
+        assert pop["scrolls"] and pop["listHeight"] <= 260, pop["listHeight"]
+        box = page.locator('.ps-pop[data-pop="colour-entries"]').bounding_box()
+        assert box["height"] < 700, box
+
+    _run(server, check)
+
+
+def test_other_lists_its_members_and_a_choice_that_cannot_be_drawn_says_why(server):
+    def check(page):
+        _open(page, server, "plain", tag="Other: 7 categories")
+        pop = _open_pop(page)
+        _shot(page, f"pop-plain-{server[2]}")
+        assert pop["text"].startswith("70 categories are drawn in 64 colors")
+        assert len(pop["entries"]) == 1 and pop["entries"][0]["kind"] == "other" and len(pop["entries"][0]["members"]) == 7
+        assert all(m["none"] for m in pop["entries"][0]["members"]), "no stored colours: no member colour to show"
+        assert [c["pressed"] for c in pop["choices"]] == ["false", "true", "false"], "no stored colors: the default asked for is other"
+        # a link that asks for similar colours on a column without stored colours: other, and the pop-over says why
+        _open(page, server, "plain", past="similar", tag="Other: 7 categories")
+        pop = _open_pop(page)
+        assert "no usable colors for this column" in pop["text"], pop["text"]
+        assert pop["choices"][0]["pressed"] == "true"
+
+    _run(server, check)
+
+
+def _pressed(page):
+    return [c["action"].split(":")[1] for c in page.evaluate(POP)["choices"] if c["pressed"] == "true"]
+
+
+def test_the_choice_switches_the_picture_one_undo_step_each(server):
+    def check(page):
+        _open(page, server, "l3", tag="Colors combined: 79 categories in 64")
+        s = page.evaluate(STATE)
+        assert s["undo"]["disabled"] and s["config"] is None
+        assert all(g.startswith("az-colour-entry-") for g in s["groups"])
+        for choice, tag, group in (("other", "Other: 16 categories", "az-colour-other"), ("repeat", "Colors repeat: 79 categories in 64 colors", "az-colour-group-")):
+            _open_pop(page)
+            page.click(f'.ps-pop[data-pop="colour-entries"] .ps-choice[data-ps-action="colours-past:{choice}"]')
+            settle(page, tag)
+            s = page.evaluate(STATE)
+            assert s["config"] == choice and s["undo"]["title"] == "Undo: colors past 64", s
+            assert any(g.startswith(group) for g in s["groups"]), (choice, s["groups"])
+            assert len(s["groups"]) <= 64
+            assert _open_pop(page) and _pressed(page) == [choice]
+            _shot(page, f"choice-{choice}-{server[2]}")
+            page.keyboard.press("Escape")
+            # one step: Undo goes back to the picture before it, and there is nothing more to undo
+            page.click("#plot-undo-cell-plot-M")
+            settle(page, "Colors combined: 79 categories in 64")
+            s = page.evaluate(STATE)
+            assert s["config"] is None and s["undo"]["disabled"], s
+            assert all(g.startswith("az-colour-entry-") for g in s["groups"])
+
+    _run(server, check)
+
+
+def test_plot_options_has_the_same_choice_only_for_a_column_past_64(server):
+    def check(page):
+        _open(page, server, "l3", tag=True)
+        page.click("#aesthetics-menu-btn-cell-plot-M")
+        page.wait_for_selector("[data-popover='plot-options']")
+        page.evaluate("() => document.querySelectorAll(\"[data-popover='plot-options'] details\").forEach((d) => { d.open = true; })")
+        select = page.locator("#colors-past-cell-plot-M")
+        assert select.is_visible()
+        assert select.input_value() == "similar", "the default is shown"
+        select.scroll_into_view_if_needed()
+        _shot(page, f"options-{server[2]}")
+        select.select_option("other")
+        settle(page, "Other: 16 categories")
+        s = page.evaluate(STATE)
+        assert s["config"] == "other" and "az-colour-other" in s["groups"]
+        page.keyboard.press("Escape")
+        page.click("#plot-undo-cell-plot-M")
+        settle(page, "Colors combined: 79 categories in 64")
+        assert page.evaluate(STATE)["config"] is None
+        # a column of 5 categories: nothing is combined, so the select is not offered
+        _open(page, server, "few", tag=False)
+        page.click("#aesthetics-menu-btn-cell-plot-M")
+        page.wait_for_selector("[data-popover='plot-options']")
+        assert page.locator("#colors-past-cell-plot-M").count() == 0 or not page.locator("#colors-past-cell-plot-M").is_visible()
+
+    _run(server, check)
+
+
+def test_the_choice_is_stored_and_a_link_carries_it(server):
+    root, path, _mode = server
+
+    def check(page):
+        _open(page, server, "l3", tag=True)
+        entries = page.evaluate("() => history.length")
+        _open_pop(page)
+        page.click('.ps-pop[data-pop="colour-entries"] .ps-choice[data-ps-action="colours-past:repeat"]')
+        settle(page, "Colors repeat: 79 categories in 64 colors")
+        # the address records the settled change as an entry (the view is in the link)
+        page.wait_for_function("(n) => history.length > n", arg=entries, timeout=30000)
+        link = page.url
+        page2 = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
+        page2.goto(link)
+        settle(page2, "Colors repeat: 79 categories in 64 colors")
+        s = page2.evaluate(STATE)
+        assert s["config"] == "repeat" and all(g.startswith("az-colour-group-") for g in s["groups"]), s
+        assert _open_pop(page2) and _pressed(page2) == ["repeat"]
+
+    _run(server, check)
+
+
+def test_a_few_categories_have_no_pop_over(server):
+    def check(page):
+        _open(page, server, "few", tag=False)
+        assert page.evaluate(STATE)["tag"] is None
+
+    _run(server, check)
+
+
+def test_the_palette_menu_says_how_the_categories_are_drawn(server):
+    def check(page):
+        _open(page, server, "l3", tag=True)
+        page.click("#category-palette-button-cell-plot-M")
+        note = page.locator("[data-popover='palette-cell-plot-M'] .az-strip-picker__note, .az-strip-picker__note")
+        note.first.wait_for(state="visible")
+        assert note.first.text_content() == "79 categories are drawn in 64 blended colors. More than 64 categories in Plot Options changes this."
+        _shot(page, f"palette-{server[2]}")
+        page.keyboard.press("Escape")
+        _open(page, server, "plain", tag=True)
+        page.click("#category-palette-button-cell-plot-M")
+        page.locator(".az-strip-picker__note").first.wait_for(state="visible")
+        assert page.locator(".az-strip-picker__note").first.text_content().startswith("7 categories are drawn together as other.")
+        page.keyboard.press("Escape")
+        _open(page, server, "few", tag=False)
+        page.click("#category-palette-button-cell-plot-M")
+        page.wait_for_selector(".az-strip-picker__list")
+        assert page.locator(".az-strip-picker__note").count() == 0
+
+    _run(server, check)
+
+
+def test_a_gene_plot_has_the_pop_over_and_the_choice_too(server):
+    root, path, _mode = server
+    pid = "gene-plot-G"
+    cfg = {"id": pid, "title": "colours", "z": None,
+           "x": {"type": "varm", "key": "X_gene", "column": "0"}, "y": {"type": "varm", "key": "X_gene", "column": "1"},
+           "color": {"type": "var", "key": "l3", "column": ""}}
+    view = {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": pid, "controlsVisible": True}],
+                               "controlState": {pid: True}, "panelConfigs": {pid: cfg}}}
+    sel = f'.tile[data-tile-id="{pid}"]'
+
+    def tag(page, text):
+        page.wait_for_function("""([sel, text]) => { const t = document.querySelector(sel + ' .plot-status .ps-tag[data-tag="colour-entries"]');
+            return !!t && t.textContent.trim() === text && ![...document.querySelectorAll('.loading-overlay, .spinner-border')].some(e => e.offsetParent !== null); }""",
+                               arg=[sel, text], timeout=90000)
+
+    def check(page):
+        page.goto(_url(root, path, view))
+        tag(page, "Colors combined: 79 categories in 64")
+        page.click(f'{sel} .plot-status .ps-tag[data-tag="colour-entries"]')
+        page.wait_for_selector(f'{sel} .ps-pop[data-pop="colour-entries"] .ps-entry')
+        assert page.locator(f'{sel} .ps-pop[data-pop="colour-entries"] .ps-choice[aria-pressed="true"]').text_content() == "Similar colors"
+        _shot(page, f"pop-gene-{server[2]}")
+        page.click(f'{sel} .ps-pop[data-pop="colour-entries"] .ps-choice[data-ps-action="colours-past:other"]')
+        tag(page, "Other: 16 categories")
+        assert page.evaluate("(p) => window.PanelManager.getPanel(p).getConfig().colorsPast", pid) == "other"
+        page.click(f"#plot-undo-{pid}")
+        tag(page, "Colors combined: 79 categories in 64")
+        assert page.is_disabled(f"#plot-undo-{pid}")
+
+    _run(server, check)

@@ -37,6 +37,7 @@
  * cannot be routed around without the guard going red.
  */
 
+import { tagPopHtml } from './status-tag-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
 import { oitTag } from './oit-status.js';
@@ -250,11 +251,8 @@ function stripHtml(host, s) {
         tags += `<button type="button" class="ps-tag ps-tag--${sev}" data-tag="${escapeHtml(kind)}"`
             + ` aria-expanded="${s.open === kind}" title="${escapeHtml(tag.title || tag.text)}">${escapeHtml(tag.text)}</button>`;
         if (tag.pop) {
-            tagPops += `<div class="ps-pop ps-pop--tag" data-pop="${escapeHtml(kind)}" role="dialog"`
-                + ` aria-label="${escapeHtml(tag.text)}"${s.open === kind ? '' : ' hidden'}>`
-                + `<div class="ps-pop-text">${escapeHtml(tag.pop.text)}</div>`
-                + `<div class="ps-pop-do">${actionButtons(tag.pop.actions, host)}</div>`
-                + `${tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : ''}</div>`;
+            tagPops += tagPopHtml({ kind, tag, open: s.open === kind, esc: escapeHtml, buttons: actionButtons(tag.pop.actions, host),
+                tick: tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : '' });
         }
     }
     const progress = s.progress ? progressHtml(s.progress) : '';

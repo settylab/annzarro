@@ -134,6 +134,7 @@
   "__azPreFit",
   "__azRefused",
   "__azRestyling",
+  "__azSetColoursPast",
   "__azSetDrawMode",
   "__azSettings",
   "__azStageBase",

@@ -145,7 +145,7 @@ export function createPaletteMenu(select, { mode = 'inline', name = 'palette-pic
     const binned = () => !!(select._paletteModel && select._paletteModel.binned);
     const items = itemsOf(select._paletteEntries || [], colours, binned());
     const picker = createStripPicker({
-        el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend,
+        el: element, items, value: select.value, mode, select, name, label: WORDS.label, footer: WORDS.legend, note: () => select._paletteNote || '',
         groupInfo: { [WORDS.mapsHeading]: paletteGroupInfo(WORDS.mapsHeading) },
         id: buttonId || (select.id ? `${select.id}-button` : ''),
         paint: paintItem, onPreview, onCommit, onCancel,
