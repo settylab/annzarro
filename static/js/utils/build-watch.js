@@ -25,6 +25,7 @@ const DYNAMIC_IMPORT_FAILURE = /dynamically imported module|Importing a module s
  * @param {function(string): void} options.onMismatch - called once, with the server's build
  * @returns {{observe: function(Response): void, check: function(): Promise<void>, fired: function(): boolean}}
  */
+// export-unused-ok: the Node test reads it
 export function createBuildWatch({ ownBuild, fetchImpl, checkUrl, onMismatch }) {
     let fired = false;
 
@@ -53,6 +54,7 @@ export function createBuildWatch({ ownBuild, fetchImpl, checkUrl, onMismatch }) 
 }
 
 /** The bar: in the page flow under the header, announced politely, with one button. */
+// export-unused-ok: the Node test reads it
 export function showUpdateNotice(doc, onReload) {
     if (doc.getElementById('build-notice')) return;
     const bar = doc.createElement('div');
@@ -74,6 +76,7 @@ export function showUpdateNotice(doc, onReload) {
 }
 
 /** Whether a script or stylesheet element's URL is one of this server's static files. */
+// export-unused-ok: the Node test reads it
 export function isOwnStaticUrl(url, origin, root) {
     try {
         const parsed = new URL(url, origin);
@@ -102,14 +105,15 @@ export function checkBuild() {
 
 /**
  * Watch every same-origin reply, and the loads that fail, for another build.
+ * Reload reloads the address as it stands: on the app page the address follows the view (app/view-history.js), so the
+ * reload comes back to the same dataset and view, as F5 does.
  * @param {Object} options
  * @param {Window|Object} [options.win]
  * @param {string} [options.root] - the mount point ("" or "/explore")
- * @param {function(): (string|Promise<string>)} [options.currentViewUrl] - the share link of the view; absent on pages without one
  * @param {function(): void} [options.reload] - defaults to location.reload
  * @returns {function(): void} uninstall (for tests)
  */
-export function installBuildWatch({ win = globalThis, root = '', currentViewUrl, reload } = {}) {
+export function installBuildWatch({ win = globalThis, root = '', reload } = {}) {
     if (installed) return () => {};
     const doc = win.document;
     const meta = doc.querySelector('meta[name="annzarro-build"]');
@@ -117,15 +121,7 @@ export function installBuildWatch({ win = globalThis, root = '', currentViewUrl,
     const originalFetch = win.fetch.bind(win);
     const origin = win.location.origin;
 
-    const goReload = async () => {
-        try {
-            const url = currentViewUrl ? await currentViewUrl() : '';
-            if (url) win.history.replaceState(win.history.state, '', url);
-        } catch (e) {
-            // a view that cannot be encoded reloads the address as it stands
-        }
-        (reload || (() => win.location.reload()))();
-    };
+    const goReload = reload || (() => win.location.reload());
     const watch = createBuildWatch({
         ownBuild,
         fetchImpl: originalFetch,
