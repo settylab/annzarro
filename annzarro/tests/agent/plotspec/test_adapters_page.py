@@ -76,13 +76,15 @@ def check_mask_axes(adapters):
 
 def check_domain(adapters):
     ok = True
-    for step in (SCALE_STEP, {}, {"center": True, "hide_outliers": True}):
+    unlocked = {"min": 10.0, "max": 60.0, "locked": False}      # typed bounds of an unlocked range: held on the first draw
+    centred = {"min": 10.0, "max": 60.0, "locked": True, "center": True}
+    for step in (SCALE_STEP, {}, {"center": True, "hide_outliers": True}, unlocked, centred):
         mask = mask_of(adapters, hide_outliers=bool(step.get("hide_outliers")), min=10.0, max=60.0)
         for logged, spec in ((True, SPEC), (False, {"nodes": {**SPEC["nodes"], "color": {"aspect": "color", "steps": []}}})):
             got = run(adapters, "color.domain@1", None, {"rule": "color.domain@1", **step}, [mask], ["mask"],
                       node={"inputs": ["mask"]}, spec=spec)
             want = PAGE.color_domain(COLOR, step.get("min"), step.get("max"), bool(step.get("locked")), bool(step.get("center")),
-                                     bool(step.get("hide_outliers")), logged, step.get("units") or "drawn", False, None, mask["keep"])
+                                     bool(step.get("hide_outliers")), logged, step.get("units") or "drawn", True, None, mask["keep"])
             ok &= same(got, list(want))
     return bool(ok)
 
@@ -256,6 +258,8 @@ MUTATIONS = [
     ("the two outlier bounds swapped", 'given["hide_outliers"], given["color_min"], given["color_max"])\n    if color',
      'given["hide_outliers"], given["color_max"], given["color_min"])\n    if color', check_mask),
     ("the bounds of the scale dropped", 'step.get("min"), step.get("max")', "None, None", check_domain),
+    ("the first draw read as a later one", '"drawn" if units is None else units, True, None', '"drawn" if units is None else units, False, None',
+     check_domain),
     ("the locked flag dropped", 'options["locked"], options["center"]', "False, options['center']", check_domain),
     ("the log flag read as off", 'log = bool(logged is not None and logged.get("on") is not False)', "log = False", check_domain),
     ("the colour picked by the wrong aspect", 'ic, color = _find(ctx, inputs, "color")\n    if color is None:\n        return None\n    iz',

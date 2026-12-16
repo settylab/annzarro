@@ -129,13 +129,13 @@ def _mask(function, value, step, inputs, ctx):
     given = {"hide_nan": bool(step.get("hide_nan")), "hide_outliers": bool(step.get("hide_outliers")),
              "color_min": step.get("min"), "color_max": step.get("max")}
     result = function(x, y, z, colors, kind, given["hide_nan"], given["hide_outliers"], given["color_min"], given["color_max"])
-    if _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
-        return None
     if color is not None and kind == "numerical":
         keep = result["mask"]
         if given["hide_outliers"]:
             keep = function(x, y, z, colors, kind, given["hide_nan"], False, given["color_min"], given["color_max"])["mask"]
         result = dict(result, color=np.asarray(color, dtype=np.float64), keep=keep)
+    if _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
+        return None
     return result
 
 
