@@ -545,7 +545,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         if (!r.colours) {
             const generated = generatedGroupNames(r.recipe, r.reading, host.sourceTitle);
             const got = groupingColours(r.recipe, r.reading, generated);
-            r.colours = { factors: got.factors, groups: got.groups.map((c) => c || NO_COLOUR), generated };
+            r.colours = { factors: got.factors, groups: got.groups.map((c) => c || NO_COLOUR), chosen: got.chosen, generated };
         }
         return r.colours;
     }
@@ -670,7 +670,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
          * and recipe.
          * @param {string} id
          * @param {Object} reply - a snapshot's `values.reply`
-         * @returns {{groups: string[], factors: Map<string, string>[], generated: string[]}}
+         * @returns {{groups: string[], factors: Map<string, string>[], chosen: boolean[], generated: string[]}}
          */
         coloursOf,
 

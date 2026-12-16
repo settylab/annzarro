@@ -214,6 +214,6 @@ export function plotSeries(series) {
     const categories = ranked ? null : series.categories;
     const values = series.values || Array.from(codes, c => (c === MISSING ? null : ranked ? c : categories[c]));
     return { values, type: 'categorical', categories, coverage: series.coverage, rankOf: series.rankOf || null,
-        ranked, groupNames: series.groupNames || null, colours: series.colours || null, missingLabel: series.missingLabel || null,
+        ranked, groupNames: series.groupNames || null, colours: series.colours || null, rankInfo: series.rankInfo || null, missingLabel: series.missingLabel || null,
         hide: series.hide || null, hideInfo: series.hideInfo || null, legendRank: series.legendRank || null, ids: series.ids || null };
 }

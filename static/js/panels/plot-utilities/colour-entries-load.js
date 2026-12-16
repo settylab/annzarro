@@ -83,7 +83,7 @@ export function colourSeriesFields(loaded) {
         colorColours: loaded.colours || null,
         colorRankOf: loaded.rankOf || null,
         // the stored code and the cells of each rank, for the colour entries (utils/colour-entries-table.js)
-        colorRankInfo: loaded.rankInfo || null,
+        colorRankInfo: loaded.rankInfo || null,   // a grouping's: its own colours and cells (utils/grouping-rank-info.js)
         // each category's place in the legend, a grouping's display order (null: the order the categories came in)
         colorLegendRank: loaded.legendRank || null,
         colorIds: loaded.ids || null,
