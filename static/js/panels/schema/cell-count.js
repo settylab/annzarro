@@ -6,6 +6,7 @@
  * and utils/set-plot-model.js `upsetOptions`; defaults are what those assume when the key is absent.
  */
 import { string, number, boolean, enumOf, list, object, dataRef, factor } from './vocabulary.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { binningOf, factorKeys } from './factor.js';
 import { OUTSIDE } from '../../utils/binning.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
@@ -125,7 +126,7 @@ export const descriptor = {
         }, { plots: 'data', rule: 'order.levels', param: 'set_order', label: 'Set order' }),
         horizontal: boolean('Bar and histogram: draw the bars horizontally.', { default: false, plots: 'look', label: 'Horizontal' }),
         log: boolean('Bar, histogram and UpSet: logarithmic count axis.', { default: false, plots: 'look', label: 'Log axis' }),
-        ring: boolean('Pie: draw a ring (donut); `hole` sets how large the hole is.', { default: false, plots: 'look', label: 'Ring' }),
+        ring: boolean('Pie: draw a ring (donut); `hole` sets how large the hole is.', { default: false, plots: 'look', label: VOCABULARY.countPlot.buttons.ring }),
         rings: object('Pie of a Cell Grouping with two factors or more on x: one ring for each factor. Absent: the groups alone. The ring widths, gap and legends are Plot Options.', {
             by: enumOf('factors: draw the grouping’s factors as rings.', ['factors']),
             groups: boolean('Also draw the groups themselves, as a last ring outside the factors.', { default: false }),

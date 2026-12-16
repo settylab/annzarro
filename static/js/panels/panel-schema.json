@@ -7747,7 +7747,7 @@
           "kind": "boolean",
           "doc": "Pie: draw a ring (donut); `hole` sets how large the hole is.",
           "plots": "look",
-          "label": "Ring",
+          "label": "Hole",
           "default": false
         },
         "rings": {
