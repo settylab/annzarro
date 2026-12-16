@@ -13,6 +13,7 @@
  */
 
 import { askPolicy, panelOfHost } from './ask-policy.js';
+import { pastAvailable, runPast } from './colour-entries-action.js';
 
 /** Every action a notice may offer. A provider may declare only some of them. */
 const ACTIONS = Object.freeze(['score-compute', 'score-cancel', 'score-retry', 'score-update', 'score-open', 'score-choose',
@@ -94,11 +95,13 @@ function createActionRegistry() {
         fresh: createActionRegistry,
         /** Whether an action applies to this host now. */
         available(name, host) {
+            if (pastAvailable(name, host)) return true;
             if (ASK_ACTIONS.includes(name)) return !!panelOfHost(host) && (name === 'ask-again' ? !!askPolicy.get(panelOfHost(host)) : true);
             return targetOf(name, host) !== null;
         },
         /** Run an action on this host. @returns {boolean} whether it ran: always the same as `available` was */
         run(name, host) {
+            if (runPast(name, host)) return true;
             if (ASK_ACTIONS.includes(name)) {
                 const panel = panelOfHost(host);
                 if (!panel) return false;

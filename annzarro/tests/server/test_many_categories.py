@@ -329,3 +329,48 @@ def test_h5ad_counts_and_reads_only_used_categories(tmp_path, monkeypatch):
     values = reader.get_obs_var("cells", path, column_names=["bc"])
     assert values["data"]["bc"] == ["k5", "k9", None, "k5", "k2"]
     assert values["n_categories"] == {"bc": 12} and values["categories"]["bc"] == ["k2", "k5", "k9"]
+
+
+# ----------------------------------------------------------------------------------- counts and codes of the ranks
+
+@pytest.fixture
+def colours(tmp_path):
+    from annzarro.tests import many_colours_store as store
+    store.clear()
+    yield store, *store.build(tmp_path)
+    store.clear()
+
+
+@pytest.mark.parametrize("column", ["l3", "sub", "plain", "few"])
+def test_category_ranks_carry_each_ranks_cells_and_stored_code(colours, column):
+    """The reply to category_ranks= names, beside each label, the cells of that category over the whole column and its
+    stored code (the index into uns/<column>_colors), so a client can combine categories by size and colour."""
+    store, client, path = colours
+    spec = store.COLUMNS[column]
+    ranks = [0, 1, 2, spec["n"] // 2, spec["n"] - 1, spec["n"] + 3]
+    body = _labels(client, path, column, ranks).get_json()
+    assert body["counts"] == [spec["sizes"][r] if r < spec["n"] else None for r in ranks]
+    assert body["codes"] == [spec["code_of_rank"][r] if r < spec["n"] else None for r in ranks]
+    assert body["labels"][:2] == [f"{column}-{spec['code_of_rank'][r]:03d}" for r in (0, 1)]
+    if spec["colours"] is not None:
+        stored = client.get("/api/v1/data/uns/" + column + "_colors", query_string={"dataset_path": path})
+        assert stored.status_code == 200
+    # the counts add up to the cells: every rank asked for at once
+    allr = _labels(client, path, column, range(spec["n"])).get_json()
+    assert sum(allr["counts"]) == store.N_OBS and allr["codes"] == spec["code_of_rank"]
+
+
+def test_counts_of_a_column_with_equal_sized_categories(many):
+    """A barcode column (one cell per category) keeps no ranking table and still says each category holds one cell."""
+    client, path, _ = many
+    body = _labels(client, path, "barcode", [0, 5, N_OBS]).get_json()
+    assert body["counts"] == [1, 1, None] and body["codes"] == [0, 5, None]
+
+
+def test_counts_are_dropped_past_the_kept_limit(monkeypatch):
+    monkeypatch.setattr(category_rules, "COUNTS_KEPT_USED", 3)
+    ranking = category_rules.rank_codes(np.array([0, 0, 1, 1, 1, 2, 3, 3, 3, 3]), 4)
+    assert ranking.rank_counts is None and ranking.counts_of([0, 1]) == [None, None]
+    monkeypatch.setattr(category_rules, "COUNTS_KEPT_USED", 4)
+    ranking = category_rules.rank_codes(np.array([0, 0, 1, 1, 1, 2, 3, 3, 3, 3]), 4)
+    assert ranking.counts_of([0, 1, 2, 3, 4]) == [4, 3, 2, 1, None]

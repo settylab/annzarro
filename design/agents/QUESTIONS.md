@@ -577,3 +577,42 @@ Found by the reference lane's browser test, which runs the page's own `initializ
 a date column (recommended; a product fix, its own small lane with a browser test); (b) keep the behaviour and say so
 in the docs. **Meanwhile:** the reference records the page as it is (every row passes), so the plot specification
 matches the page either way.
+
+### Q65 (2026-12-16, integrator; from the review of M3b lane 11)
+
+**Q65. Is a cell name stored in a panel set a value?** A stored set's locked cell reference names a cell (text the
+dataset's maker wrote; cell names are often sample or patient ids). `check_panel_set` withholds it from an agent without
+Values (Q15 (a), L24), but the plot specification lists it among a node's sources. Choices: (a) it is a value: the plot
+specification drops it without Values, as check does (recommended; lane 11 round 2 builds this); (b) the document's own
+content needs no scope (design-0100-plot-spec.md section 2 as worded). **Meanwhile:** (a); lane 11's merge is held.
+
+### Q66 to Q71 (2026-12-16, integrator; the main-first plan, design-0100-main-first.md section 11, drafts M1 to M6)
+
+**Q66 (M1). Does the one-source foundation go to main now, as 0.9.6 work?** Slices 1 to 3 (branch alignment;
+descriptors, rules and checks with the settings-literal guard; the test ratchet) as pull requests into the laptop's
+release branch. Measured: +0.05 % boot bytes, no new request, under 10 s of CI, one descriptor line per new key.
+**Recommended:** yes. If after 0.10.0: each main release is replayed by hand until then (0.9.4's cost: about 320 lines
+by hand, none forced by a check). **Meanwhile:** nothing goes to main; slice 1 may start on the branch.
+
+**Q67 (M2). Where does the prose live once the page reads descriptors?** In place costs +1.96 % of boot JavaScript
+(misses +<1 %). (a) a words file beside each descriptor, joined by the generator, held by a two-way check (+0.97 %;
+recommended); (b) a generated, stripped copy the page imports; (c) accept about +2 %. **Meanwhile:** not started.
+
+**Q68 (M3). The settings-literal guard in slice 2?** Without it a key added to the Cell Plot, the Gene Plot or a table
+and not to the descriptor fails no check on main. **Recommended:** yes (about 60 lines of test, removed by slice 5).
+
+**Q69 (M4). Must a new key need the confirm command?** **Recommended:** no; check 9's shape leaves out key names, and
+`--confirm` stays for a real change of a key's own shape (Q42).
+
+**Q70 (M5). A sentence for every Plot Options field?** 39 of the Cell Plot's 55 fields have a label and no sentence.
+(a) a check that a new field has one, today's fields on a list that may only shrink (recommended); (b) write all now
+(main-owned, the laptop's); (c) labels stay the description.
+
+**Q71 (M6). Who measures first-plot time?** The cluster cannot resolve below about 300 ms (two jobs on one commit
+differ by up to 590 ms). **Recommended:** the laptop, on the slice-2 pull request and on the branch before 0.10.0
+merges, before and after slice 4; the probe test (`local/v0100-main-first-probe-boot`) is the common instrument.
+
+Also from the 0.9.5 replay (main095 report, drift D1 to D14): five cheap meaning checks catch 10 of the 14 open drift
+items (a normaliser fed every key it reads; rule parameters against the reference signatures; descriptor defaults
+against the page's profiles; reference vectors through the real paths; builder cases for over-cells and set lock).
+They are proposed for slice 2; the M3b-owned items (D1, D3, D5, D6, D7, D11) go to their lanes.

@@ -8,7 +8,7 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
-0.10.0 also holds everything listed under 0.9.4 below; the entries here are what it adds to that release.
+0.10.0 also holds everything listed under 0.9.5 below; the entries here are what it adds to that release.
 
 ### Added
 - **An agent can read how a panel set's plots are made.** The tool `plot_spec` and the command `annzarro panel-sets spec DATASET SET` print, for each plot, where its values come from, the steps applied to them and the rule of each step with its math, so a program can rebuild the plot or explain it. The checks of `panel-sets check` run first and come first. `--panel ID` narrows it to one panel and what it is computed from. Numbers the data decides (a colour range, a count) go only to an agent whose user ticked Values for that dataset, and `--no-numbers` reads no data. This version does not compute those numbers yet.
@@ -66,6 +66,19 @@ with the release after it. Older releases are listed on
 
 ### Security
 - **The pairing code is never part of a command line.** `annzarro agent connect --code-file` reads it from a private file the agent writes; a program that starts the command itself can use `--code-stdin`, and at a terminal it is asked for. A server with TLS reached on loopback gets a code. The line about adding `/mcp` as an MCP server appears only for an HTTPS address, not loopback, without a pinned certificate. A server with sign-in says that `--local` does not apply.
+
+## 0.9.5 (2026-12-16)
+
+### Added
+- **A column with more than 64 categories keeps its stored colours.** A Cell Plot, Gene Plot or large plot coloured by such a column, or by a grouping of more than 64 groups, now draws at most 64 colours and says how in a tag in its status strip, whose pop-over lists each combined entry with its members' own colours. **More than 64 categories** (in **Plot Options** under **Legend**, and in the pop-over) chooses **Similar colors** (the default under **Dataset colors** when the dataset stores a colour for each category: identical colours share an entry, the most alike are blended until 64 remain, each category alone keeps its stored colour), **Other** (the default otherwise: the 63 largest categories keep a colour and the rest are drawn together in grey) or **Repeat colors**. A cell's hover says how it is drawn ("drawn with 3 others", "in other"). The entry of a category is the same in every panel, subset and table filter. In a grouping used as colour, the groups' colours count as its own only when chosen (dataset colours, a colour set on a group, or a named palette); a grouping on the default palette draws as Other, keeping the first 63 groups in the grouping's order. Stored colours that are not hex or `rgb()` cannot be blended: Similar then draws Other and says why.
+
+### Changed
+- **Plots of columns with more than 64 categories look different.** They used to repeat 64 colours by rank (the largest category shared its colour with the 65th); they now draw with the new default, and so do links and sessions made before. **Repeat colors** brings the old picture back. Columns with up to 64 categories are unchanged.
+
+### Fixed
+- **Colouring by the cell names works on a large plot, and says how it is drawn.** A large plot coloured by `_index` (the cell names) used to fail with "failed to read", and a regular plot repeated its 64 colours without saying so. Both now draw one category per cell with the default for more than 64 categories (the largest 63 keep a colour, the rest are grey) and show the strip tag; a column whose category sizes cannot be read shows "Colors repeat" instead of nothing.
+- **A drag on a 3D plot goes on outside the plot.** Turning or panning a 3D scene used to stop when the pointer left the plotting area; now a drag that starts in the scene keeps turning or panning it however far the pointer goes, outside the panel and the browser window, until you release the button. A release the page did not see (outside the window) ends the drag at the next mouse move.
+- **A point size you are typing is no longer overwritten.** While Size is on Auto, the box also shows the size the plot works out, and that follows every draw and resize. A number typed into the box while that happened was replaced by the automatic value, and the Tab that should have set it did nothing. The box now keeps what you type until you leave it.
 
 ## 0.9.4 (2026-12-15)
 

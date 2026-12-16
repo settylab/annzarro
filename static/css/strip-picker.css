@@ -66,6 +66,7 @@
 .az-strip-picker__option[aria-selected="true"] { font-weight: 600; }
 .az-strip-picker__option-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .az-strip-picker__meta { flex: 0 0 auto; min-width: 2.5em; text-align: right; color: var(--az-muted); font-size: 0.75rem; }
+.az-strip-picker__note { padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; border-top: 1px solid var(--az-border); margin-top: 4px; }
 .az-strip-picker__footer { padding: 4px 10px 2px; color: var(--az-muted); font-size: 0.75rem; border-top: 1px solid var(--az-border); margin-top: 4px; }
 
 /* In popover mode the list is the pop-over's body: no frame of its own */

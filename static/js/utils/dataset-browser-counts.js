@@ -44,6 +44,17 @@ export function countCellTitle(row) {
     return row.pending ? 'Counting…' : row.notCounted ? NOT_COUNTED : '';
 }
 
+/**
+ * Rows of a fresh listing that are still being counted keep the place the listing before gave them: a store that was found unreadable
+ * stays among the unreadable ones (`wasUnreadable`, which only the sort reads) until its count says otherwise, so a refresh does not
+ * move a row when the counts arrive. Returns `fresh`.
+ */
+export function carryUnreadable(before, fresh) {
+    const was = new Set((before || []).filter(e => e && e.path && (e.error || e.wasUnreadable)).map(e => e.path));
+    for (const e of fresh) if (e && e.pending && was.has(e.path)) e.wasUnreadable = true;
+    return fresh;
+}
+
 /** `entries` as the listing cache keeps them: a count that is not known is none, and no flag that only means "not yet". */
 export function forCache(entries) {
     return entries.map(e => {
@@ -51,6 +62,7 @@ export function forCache(entries) {
         const kept = { ...e, cells: null, genes: null };
         delete kept.pending;
         delete kept.notCounted;
+        delete kept.wasUnreadable;
         return kept;
     });
 }
@@ -67,6 +79,7 @@ export function settle(entries, { by = null, paths = null }) {
         const found = by && by.get(e.path);
         const settled = found && !found.status ? { ...e, ...found } : { ...e, notCounted: true };
         delete settled.pending;
+        delete settled.wasUnreadable;
         return settled;
     });
 }
