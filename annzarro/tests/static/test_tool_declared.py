@@ -6,6 +6,9 @@ the entry says is held to what the tool does.
 * every bound a property declares is refused by ``_shape`` before the handler runs, and every limit the handlers enforce is declared;
 * ``returns`` holds the keys a live call answers (a key no walk reaches is named, with its reason, in ``NOT_REACHED``).
 
+A limit of the live walk (returns): it sees only the answers its calls reach, so a key added to an answer that no call of the walk reaches
+(a ``status: invalid`` of ``render``, say) is not found; ``NOT_REACHED`` names the keys known to be out of reach.
+
 Each part is a function that returns the failures as sentences; the tests assert none, and a negative control per part hands it a table
 with exactly that defect and asserts the sentence.
 """
@@ -330,7 +333,9 @@ def test_control_a_missing_return_an_unregistered_code_and_a_bad_budget_are_foun
     assert "get_proposal: answers `why` and `returns` does not list it: add a sentence for it to the entry" in returns_not_answered(table, seen)
     found = budgets_and_codes(table)
     assert any("`made_up_code`" in line for line in found) and any("budget `nonsense`" in line for line in found)
-    assert any("`returns` lists `result`" not in line for line in found)
+    assert not any("`returns` must give" in line for line in found), "a tool that lists returns is not told to"
+    bare = {**tools.TOOLS, "get_proposal": entry._replace(returns={})}
+    assert any("get_proposal: `returns` must give" in line for line in budgets_and_codes(bare))
 
 
 def test_control_a_listed_key_nobody_answers_is_found():
