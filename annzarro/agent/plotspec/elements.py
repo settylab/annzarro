@@ -368,6 +368,9 @@ def _take_source(schema, nodes, refs, it, nid):
         return False
     slot = value["type"]
     if slot in schema["sources"]:
+        choice = {k: value[k] for k in ("ticked", "unticked", "fixed", "levels") if value.get(k)}
+        if choice:
+            nodes[nid]["choice"] = choice                  # the levels the plot itself keeps of the grouping it reads (the page narrows the groups to them)
         if isinstance(value.get("key"), str) and value["key"]:
             refs.append({"to": nid, "kind": "source", "target": value["key"], "source_type": slot, "via": via, "norm": it["norm"], "types": []})
         return True

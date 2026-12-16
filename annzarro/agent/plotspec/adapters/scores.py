@@ -17,6 +17,12 @@ up and down names are the ``genes`` and ``down`` of the ``signature.genes`` step
 cells shown are the rows of an input of aspect ``subset``, ``rows`` or ``filter`` when the node has one, else all cells.
 The method is the rule's own name. The step's ``input`` (the layer) is not read: the caller chose the matrix. The result
 is what ``gene_score`` returns: a float32 array with one score for each cell shown, or None.
+
+THE RECIPE is read as the page reads a stored signature (``normalizeOptions`` of signature-options.js), not as stored: a ``clip`` that is
+``None`` stays None (the page's "not clipped", passed to the function as None) and any other ``clip`` that is not a finite number above 0 is
+10; a ``detect_above`` that is not a finite number from 0 up is 0; a ``seed`` that is not a whole number from 0 up is the default seed (not
+passed); ``bins`` outside [2, 200] is 25 and ``controls`` outside [1, 1000] is 50 (a whole number is required); a ``down_weight`` that is not
+``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default).
 """
 
 NEEDS = {
@@ -31,6 +37,47 @@ NEEDS = {
 
 _ROWS = ("subset", "rows", "filter")
 _PARAMS = ("clip", "down_weight", "bins", "controls", "seed", "detect_above")
+_DOWN_WEIGHTS = ("gene", "side")
+
+
+def _number(value):
+    """``value`` as a float when it is a finite number (not a bool), else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    return value if value == value and abs(value) != float("inf") else None
+
+
+def _whole(value, fallback, low, high):
+    """The page's ``cleanWhole``: a whole number in [low, high] (3.0 is one), else ``fallback``."""
+    number = _number(value)
+    return int(number) if number is not None and number == int(number) and low <= number <= high else fallback
+
+
+def _clip(value):
+    number = _number(value)
+    return None if value is None else (number if number is not None and number > 0 else 10.0)
+
+
+def _detect_above(value):
+    number = _number(value)
+    return number if number is not None and number >= 0 else 0.0
+
+
+#: the page's cleaning of each param of a stored recipe (the module docstring)
+_CLEAN = {
+    "clip": _clip,
+    "detect_above": _detect_above,
+    "seed": lambda v: _whole(v, 0, 0, float("inf")),
+    "bins": lambda v: _whole(v, 25, 2, 200),
+    "controls": lambda v: _whole(v, 50, 1, 1000),
+    "down_weight": lambda v: v if v in _DOWN_WEIGHTS else "gene",
+}
+
+
+def _page_options(step):
+    """The params of ``step`` the way the page cleans a stored recipe (the module docstring), only for the ones the step holds."""
+    return {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
 
 
 def _input_of(ctx, inputs, names):
@@ -68,7 +115,7 @@ def _score(function, value, step, inputs, ctx):
     up = [found[n] for n in signature.get("genes") or [] if n in found]
     down = [found[n] for n in signature.get("down") or [] if n in found]
     method = str(step["rule"]).split("@")[0].split(".", 1)[1]
-    options = {k: step[k] for k in _PARAMS if step.get(k) is not None}
+    options = _page_options(step)
     rows_at = _input_of(ctx, inputs, _ROWS)
     rows = None if rows_at is None else inputs[rows_at]
     if rows_at is not None and rows is None:

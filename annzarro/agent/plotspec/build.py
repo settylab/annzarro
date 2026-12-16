@@ -331,6 +331,8 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     elif node["sources"]:
         out["sources"] = node["sources"]
     out["steps"] = steps
+    if node.get("choice"):
+        out["choice"] = node["choice"]
     if settings:
         out["settings"] = settings
     if not_applied:
