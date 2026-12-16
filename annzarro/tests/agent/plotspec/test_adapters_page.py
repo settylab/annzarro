@@ -270,6 +270,22 @@ def test_a_table_filter_that_is_not_computed_stops_a_mask_that_hides_points_with
     assert plain is not None and plain["drawn"] == PAGE.drawn_points(X, Y, None, COLOR, "numerical")["drawn"]
 
 
+def test_hide_outliers_under_log_reads_a_bound_in_data_units_as_log10():
+    """Review r2 N3: the page turns a data-unit bound into log10 before it masks (array-stats.js restoreColorRange); a bound in drawn units holds."""
+    def spec(units):
+        return {"nodes": {"color": {"aspect": "color", "panel": "p", "steps": [{"rule": "color.log10@1", "on": True}]},
+                          "scale": {"aspect": "colorScale", "panel": "p", "steps": [{"rule": "color.domain@1", "units": units}]},
+                          "mask": {"aspect": "mask", "panel": "p", "inputs": ["color", "x", "y"]}}}
+    step = {"rule": "points.drop@1", "hide_outliers": True, "max": 10 ** 1.5}
+    got = {}
+    for units in ("data", "drawn"):
+        sp = spec(units)
+        got[units] = run(module, "points.drop@1", None, step, [COLOR, X, Y], ["color", "x", "y"], node=dict(sp["nodes"]["mask"]), spec=sp)
+    want = PAGE.drawn_points(X, Y, None, COLOR, "numerical", False, True, None, 1.5)
+    assert got["data"]["outliers"] == want["outliers"] and same(got["data"]["mask"], want["mask"])
+    assert got["drawn"]["outliers"] == PAGE.drawn_points(X, Y, None, COLOR, "numerical", False, True, None, 10 ** 1.5)["outliers"] != want["outliers"]
+
+
 def test_a_grey_point_the_page_would_hide_is_a_named_stop():
     with pytest.raises(Exception) as caught:
         run(module, "points.drop@1", None, {"rule": "points.drop@1", "hide_outliers": True, "min": 0.5, "max": 50.0},

@@ -134,8 +134,11 @@ def _mask(function, value, step, inputs, ctx):
         raise TableFilterNotComputed("the table's points are not known, so which grey points the page hides is not")
     kind = "numerical" if color is None or _numeric(color) else "categorical"
     colors = _labels(color) if kind == "categorical" else color
+    units = _scale_units(ctx)
+    log = _drawn_in_log(_input_node(ctx, ic))
     given = {"hide_nan": bool(step.get("hide_nan")), "hide_outliers": bool(step.get("hide_outliers")),
-             "color_min": step.get("min"), "color_max": step.get("max")}
+             "color_min": _bound_in_drawn_units(step.get("min"), units, log),
+             "color_max": _bound_in_drawn_units(step.get("max"), units, log)}
     result = function(x, y, z, colors, kind, given["hide_nan"], given["hide_outliers"], given["color_min"], given["color_max"])
     if color is not None and kind == "numerical":
         keep = result["mask"]
@@ -145,6 +148,31 @@ def _mask(function, value, step, inputs, ctx):
     if _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
         raise GreyPointWouldBeHidden("the page hides a missing or outlying colour on the table's points only; the reference drops it everywhere")
     return result
+
+
+def _bound_in_drawn_units(value, units, log):
+    """A typed colour bound as the colours are drawn: under Log a bound in data units is log10 of it (array-stats.js restoreColorRange,
+    colorBoundFromData); at or below 0 it has no value here."""
+    if not (units == "data" and log) or value is None or not np.isfinite(value):
+        return value
+    return float(np.log10(value)) if value > 0 else None
+
+
+def _drawn_in_log(colour_node):
+    """True when the colour node of the plot has a ``color.log10`` step that is on."""
+    step = _step_of(colour_node, "color.log10")
+    return step is not None and step.get("on") is not False
+
+
+def _scale_units(ctx):
+    """``units`` of the ``color.domain`` step of this panel's colour scale, None when there is none."""
+    panel = (ctx.get("node") or {}).get("panel")
+    for node in ((ctx.get("spec") or {}).get("nodes") or {}).values():
+        if panel is not None and node.get("panel") == panel and _base(node.get("aspect", "")) == "colorScale":
+            step = _step_of(node, "color.domain")
+            if step is not None:
+                return step.get("units")
+    return None
 
 
 def _domain(function, value, step, inputs, ctx):
