@@ -342,6 +342,26 @@
   "test_the_rows_of_a_subset_are_the_products",
   "test_the_subset_is_the_smallest_keys_and_a_larger_n_keeps_every_row"
  ],
+ "annzarro/tests/agent/plotspec/test_reference_scores.py": [
+  "test_a_down_gene_is_refused_by_the_methods_that_have_no_signed_score",
+  "test_a_down_only_score_is_the_negative_of_the_up_only_score_of_the_same_genes",
+  "test_a_gene_named_on_both_sides_counts_as_up",
+  "test_a_mutation_of_the_function_makes_its_case_fail",
+  "test_a_mutation_that_changes_nothing_changes_no_case",
+  "test_detection_rate_counts_the_non_zero_values_and_a_missing_one_as_detected",
+  "test_every_method_has_a_mutation_and_a_case",
+  "test_every_method_of_the_product_has_a_marker",
+  "test_explicit_stored_zeros_give_the_product_other_control_genes_than_the_reference",
+  "test_gene_weight_and_side_weight_differ_with_down_genes_and_not_without",
+  "test_resolve_genes_reads_the_names_as_the_plan_does",
+  "test_the_clip_bites_and_the_fixture_reaches_it",
+  "test_the_control_genes_equal_choose_controls_for_ties_and_missing_figures",
+  "test_the_control_genes_of_the_reference_are_the_products",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_reference_equals_the_product_on_every_layout",
+  "test_the_reference_of_a_gene_is_the_whole_dataset_not_the_cells_shown",
+  "test_two_seeds_draw_different_controls_and_one_seed_the_same"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_stats.py": [
   "test_a_constant_gene_has_no_spread_whatever_its_offset_and_scales_to_zero",
   "test_a_group_of_one_cell_has_a_mean_and_no_spread_and_a_rest",
@@ -13692,6 +13712,7 @@
   "test_the_refusal_says_the_budget_the_number_and_the_seconds_until_the_call_fits",
   "test_the_second_wait_says_how_long_the_first_ones_mark_has_left",
   "test_the_sixty_first_malformed_call_is_rate_limited",
+  "test_the_table_of_budgets_is_right_in_a_fresh_process",
   "test_the_table_of_budgets_is_the_contracts",
   "test_twelve_work_calls_then_the_thirteenth_is_refused_while_reads_pass",
   "test_twenty_waits_that_return_at_once_then_the_twenty_first_is_refused",
@@ -14542,6 +14563,12 @@
   "test_the_style_sheet_is_the_export_s_font_and_nothing_else",
   "test_the_ways_out_are_refused"
  ],
+ "annzarro/tests/server/test_agent_tool_answers.py": [
+  "test_a_call_of_a_grant_that_is_not_allowed_is_refused_as_pinned",
+  "test_the_listing_is_as_pinned",
+  "test_the_plot_count_of_a_request_is_of_distinct_panels",
+  "test_the_refusals_are_as_pinned"
+ ],
  "annzarro/tests/server/test_agent_unknown_keys.py": [
   "test_a_real_start_says_it_on_its_output_and_in_its_log",
   "test_an_app_built_without_the_configuration_check_warns_too",
@@ -14565,6 +14592,11 @@
   "test_the_server_keeps_the_normal_form_never_the_upload",
   "test_the_view_keys_are_the_ones_the_page_knows",
   "test_where_the_store_is_is_never_kept_whatever_shape_it_has"
+ ],
+ "annzarro/tests/server/test_agent_withdraw_words.py": [
+  "test_withdraw_of_a_grant_that_is_not_allowed_says_the_old_words",
+  "test_withdraw_through_the_server_for_a_denied_grant_is_refused_before_the_tool",
+  "test_withdraw_through_the_server_for_a_pending_grant_says_the_old_words"
  ],
  "annzarro/tests/server/test_agents_off_means_absent.py": [
   "test_a_true_boolean_turns_it_on",
@@ -15210,6 +15242,7 @@
   "test_a_layout_to_copy_checks_clean",
   "test_every_error_code_of_a_tool_has_a_meaning",
   "test_the_agents_page_shows_the_first_line_of_unlock_and_says_where_errors_come_first",
+  "test_the_bounds_column_says_one_character_and_one_item_in_the_singular",
   "test_the_call_budgets_are_read_from_the_server",
   "test_the_http_api_page_names_every_agent_route",
   "test_the_http_api_page_names_the_desktop_apps_route",
@@ -17023,6 +17056,22 @@
   "test_no_listed_test_is_gone",
   "test_the_ratchet_sees_a_test_taken_from_a_file_a_twin_and_a_whole_file",
   "test_write_only_adds_and_lower_takes_out_the_named_file_alone"
+ ],
+ "annzarro/tests/static/test_tool_declared.py": [
+  "test_control_a_bound_of_a_typo_is_found",
+  "test_control_a_code_a_tool_raises_and_does_not_list_is_found",
+  "test_control_a_code_the_first_walk_missed_is_found_when_an_entry_drops_it",
+  "test_control_a_listed_key_nobody_answers_is_found",
+  "test_control_a_missing_return_an_unregistered_code_and_a_bad_budget_are_found",
+  "test_control_a_raised_code_that_is_not_registered_is_found",
+  "test_control_a_typo_inside_items_is_found",
+  "test_control_an_undeclared_bound_is_found",
+  "test_every_code_a_handler_raises_is_listed_by_its_tool",
+  "test_every_limit_a_handler_enforces_is_declared_and_refused_before_the_handler",
+  "test_every_tool_says_its_budget_and_every_code_is_registered",
+  "test_returns_hold_what_a_live_call_answers",
+  "test_the_budgets_are_what_the_entries_say",
+  "test_the_sentence_of_too_many_plots_names_the_limit_the_renderer_holds"
  ],
  "annzarro/tests/static/test_wait_for_function_rule.py": [
   "test_a_function_is_taken",

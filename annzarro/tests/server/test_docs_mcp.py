@@ -32,7 +32,6 @@ def section(text, name):
 def test_the_reference_has_every_tool_with_every_argument_of_its_input_schema():
     module = page_module()
     text = module.render()
-    assert set(module.TOOL_NOTES) == set(tools.TOOLS)
     for tool in tools.listing():
         part = section(text, tool["name"])
         schema = tool["inputSchema"]
@@ -42,21 +41,28 @@ def test_the_reference_has_every_tool_with_every_argument_of_its_input_schema():
             assert any(line.startswith(f"| `{name}` |") and f"| {need} |" in line for line in part.splitlines()), (tool["name"], name)
         if not schema["properties"]:
             assert "Takes no arguments." in part, tool["name"]
+        for key in tools.TOOLS[tool["name"]].returns:
+            assert f"| `{key}` |" in part, (tool["name"], key)
+
+
+def test_the_bounds_column_says_one_character_and_one_item_in_the_singular():
+    text = page_module().render()
+    assert "at least 1 character;" in text or "at least 1 character " in text or "at least 1 character|" in text
+    assert "1 characters" not in text and "1 items" not in text and "1 lines" not in text
 
 
 def test_every_error_code_of_a_tool_has_a_meaning():
-    module = page_module()
-    named = {code for _, _, errors in module.TOOL_NOTES.values() for code in errors}
-    assert named <= set(module.ERRORS), named - set(module.ERRORS)
+    from annzarro.server.agent import errors
+    named = {code for entry in tools.TOOLS.values() for code in entry.errors}
+    assert named <= set(errors.ERRORS), named - set(errors.ERRORS)
+    assert all(errors.ERRORS[code].meaning for code in errors.ERRORS)
 
 
 def test_the_call_budgets_are_read_from_the_server():
     module = page_module()
     table = types.SimpleNamespace(BUDGETS={"read": limits.collections.namedtuple("B", "per_minute tools")(61, ("whoami",))},
                                   WAITS_PER_USER=2)
-    assert "| `read` | 61 | `whoami` |" in module.budget_text(table, None)
-    flat = types.SimpleNamespace(PER_MINUTE=7, STATS_COST=3, WAITS_PER_USER=2)
-    assert "7 tool calls a minute" in module.budget_text(flat, 40) and "40 figure reads" in module.budget_text(flat, 40)
+    assert "| `read` | 61 | `whoami` |" in module.budget_text(table)
 
 
 def test_the_reference_states_the_hourly_drawing_limit_and_what_panel_schema_cannot_read():
@@ -73,12 +79,10 @@ def test_the_http_api_page_names_the_desktop_apps_route():
     assert f"| `GET {desktop.ROUTE}` |" in (DOCS / "reference" / "http-api.md").read_text(encoding="utf-8")
 
 
-def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_path, monkeypatch):
-    module = page_module()
-    # no call is refused for its count here: ``take`` says "go" as the module it belongs to says it (one count: True; budgets: None)
-    monkeypatch.setattr(limits, "take", lambda *a, **k: True if hasattr(limits, "PER_MINUTE") else None)
-    if hasattr(limits, "take_read"):
-        monkeypatch.setattr(limits, "take_read", lambda *a, **k: True)
+def walk_every_tool(tmp_path, monkeypatch, on_answer):
+    """Call every tool at least once on a world of its own (the refusals each tool lists, too), telling ``on_answer(name, payload,
+    is_error)`` of each answer; returns ``{tool: the union of the keys it answered}``. Also the walk of ``test_tool_declared``."""
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)          # no call is refused for its count here: ``take`` says "go"
     app = make_world(tmp_path, auth=False)
     page, client = Page(app, "alice"), app.test_client()
     token, gid = allowed(page, datasets=("a.zarr",), see_view=True)
@@ -86,13 +90,9 @@ def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_pat
 
     def ask(name, args, by=token, session=None):
         payload, is_error = call(client, by, name, args, session=session)
-        documented = module.TOOL_NOTES[name]
-        if is_error:
-            assert payload["error"] in documented[2] + module.COMMON_ERRORS, (name, payload)
-        else:
-            fields = set(documented[0])
-            assert set(payload) - {"_inline"} <= fields, (name, sorted(set(payload) - fields))
-            seen.setdefault(name, set()).update(payload)
+        on_answer(name, payload, is_error)
+        if not is_error:
+            seen.setdefault(name, set()).update(set(payload) - {"_inline"})
         return payload
 
     session = new_session(client)
@@ -123,6 +123,19 @@ def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_pat
     ask("wait_for_decision", {"proposal": made["proposal"]})
     ask("withdraw_proposal", {"proposal": made["proposal"]})
     ask("get_proposal", {"proposal": "nothing"})
+    return seen
+
+
+def test_the_tools_answer_with_the_fields_and_errors_the_reference_names(tmp_path, monkeypatch):
+    from annzarro.server.agent import errors
+
+    def check(name, payload, is_error):
+        entry = tools.TOOLS[name]
+        if is_error:
+            assert payload["error"] in entry.errors + errors.COMMON, (name, payload)
+        else:
+            assert set(payload) - {"_inline"} <= set(entry.returns), (name, sorted(set(payload) - set(entry.returns)))
+    seen = walk_every_tool(tmp_path, monkeypatch, check)
     assert set(seen) == set(tools.TOOLS), set(tools.TOOLS) - set(seen)      # every tool answered at least once
 
 

@@ -58,6 +58,8 @@ GRACE_S = 15                         # slack on the per-plot time before the ser
 
 FINAL = ("done", "partial", "declined", "cancelled", "expired", "failed")
 PURPOSES = ("check", "figure")
+MAX_FORMATS = 4
+MAX_SCALE = 8
 PAGE_FACTS = ("status", "why", "panels", "done", "total", "current")
 #: how a page that draws says what it is doing (``heartbeat``'s ``phase``); any other word is ignored
 PHASES = ("waiting_idle", "drawing")
@@ -354,13 +356,13 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
     if purpose not in PURPOSES:
         raise RenderError("bad_purpose")
     formats = ["png"] if formats is None else formats
-    if not isinstance(formats, list) or not formats or len(formats) > 4 or any(f not in render_images.FORMATS for f in formats):
+    if not isinstance(formats, list) or not formats or len(formats) > MAX_FORMATS or any(f not in render_images.FORMATS for f in formats):
         raise RenderError("bad_formats")
     formats = list(dict.fromkeys(formats))
     scope = grant["scopes"].get(dataset) or {}
     if "svg" in formats and not (lim["values"] and scope.get("values")):
         raise RenderError("values_scope_needed", 403)
-    for name, value, top in (("width", width, render_images.MAX_SIDE), ("height", height, render_images.MAX_SIDE), ("scale", scale, 8)):
+    for name, value, top in (("width", width, render_images.MAX_SIDE), ("height", height, render_images.MAX_SIDE), ("scale", scale, MAX_SCALE)):
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= top):
             raise RenderError(f"bad_{name}")
     for side, name in ((width, "width"), (height, "height")):

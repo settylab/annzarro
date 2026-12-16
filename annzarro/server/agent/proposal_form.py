@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from datetime import datetime, timezone
 
 from annzarro.agent.check import panel_type_of
@@ -36,7 +35,7 @@ WHY_SUPERSEDED = "The agent proposed something newer."
 WHY_WITHDRAWN = "The agent withdrew it."
 WHY_ACCESS = "The agent's access ended."
 
-_RENDER_ID = re.compile(PAGE_ID)
+RENDER_ID = PAGE_ID          # the id ``render`` returns: a drawing id has a page id's form
 _PROPOSE_KEYS = ("dataset", "set", "mode", "description", "reason", "render")
 
 
@@ -52,14 +51,10 @@ class FormError(Exception):
 
 def _text(args, name, limit, lines=None):
     """A free-text field of a proposal, cleaned by the character rule of ``describe.label`` with no cut: too long is an error,
-    so that the user reads what the agent wrote, whole. ``lines`` keeps line feeds, at most that many lines."""
-    value = args.get(name)
-    if value is None or value == "":
-        raise FormError("text_required", f"{name} is required: say what you propose and why.")
-    if not isinstance(value, str):
-        raise FormError("bad_arguments", f"{name} must be a string.")
-    if len(value) > 4 * limit:
-        raise FormError("text_too_long", f"{name} is too long: at most {limit} characters.")
+    so that the user reads what the agent wrote, whole. ``lines`` keeps line feeds, at most that many lines. The field is a string of
+    1 to ``limit`` characters (``_shape`` held it to the tool's declared bounds); what is left to refuse is a text that is only
+    spaces and control characters, and one that is too long once cleaned of them."""
+    value = args[name]
     keep = value.split("\n") if lines else [value]
     cleaned = "\n".join(label(line, len(line) + 1) for line in keep).strip("\n")
     if not cleaned.strip():
@@ -70,19 +65,14 @@ def _text(args, name, limit, lines=None):
 
 
 def propose_args(args) -> dict:
-    """``{"dataset", "set", "mode", "description", "reason", "render"}`` with the texts cleaned, or :class:`FormError`."""
-    if not isinstance(args, dict) or set(args) - set(_PROPOSE_KEYS):
-        raise FormError("bad_arguments", "An argument is not one of this tool's; see its input schema.")
-    mode, wanted, render = args.get("mode"), args.get("set"), args.get("render")
-    if mode not in MODES:
-        raise FormError("bad_arguments", "mode must be \"replace\" or \"add\".")
+    """``{"dataset", "set", "mode", "description", "reason", "render"}`` with the texts cleaned, or :class:`FormError`. The types, the
+    mode and the render id were held by ``_shape``; the ``set`` is a document or a stored set's name, which that gate cannot say."""
+    wanted = args.get("set")
     if not (isinstance(wanted, dict) or (isinstance(wanted, str) and wanted)):
         raise FormError("bad_arguments", "set must be a panel set document (an object) or the name of a set stored in the dataset.")
-    if render is not None and not (isinstance(render, str) and _RENDER_ID.match(render)):
-        raise FormError("bad_arguments", "render must be the id the render tool returned.")
-    return {"dataset": args.get("dataset"), "set": wanted, "mode": mode,
+    return {"dataset": args.get("dataset"), "set": wanted, "mode": args["mode"],
             "description": _text(args, "description", DESCRIPTION_CHARS, DESCRIPTION_LINES),
-            "reason": _text(args, "reason", REASON_CHARS), "render": render}
+            "reason": _text(args, "reason", REASON_CHARS), "render": args.get("render")}
 
 
 # ---- the document ------------------------------------------------------------------------------------------------------------------
