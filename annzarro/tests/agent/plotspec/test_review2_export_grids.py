@@ -125,7 +125,6 @@ def test_a_part_with_a_where_or_a_balance_is_no_number_anywhere(more, script):
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="part True: the product refuses (part must be an integer); the script computes part 1")
 def test_finding_a_part_the_product_refuses_is_not_computed(script):
     with pytest.raises(product_subset.SubsetError):
         rows_of({"n": 2000, "seed": 3, "part": True})
@@ -134,7 +133,6 @@ def test_finding_a_part_the_product_refuses_is_not_computed(script):
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="part -1: the product refuses; the script counts an empty subset [0, 0, 0]")
 def test_finding_a_negative_part_is_not_computed(script):
     with pytest.raises(product_subset.SubsetError):
         rows_of({"n": 2000, "seed": 3, "part": -1})
@@ -167,7 +165,6 @@ def test_a_grouping_under_each_rest_is_the_products(which, script, store_path):
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="rest 'drop': the product refuses (rest must be other or exclude); the script groups as 'other'")
 def test_finding_a_rest_the_product_refuses_is_not_computed(script):
     spec, numbers, done = script(grouping([{"source": O("with_na"), "rest": "drop"}]))
     assert numbers["cell-grouping-g#groups"] is None
@@ -179,7 +176,6 @@ EDGES_ALL = {"equal_count": {"method": "equal_count", "bins": 3}, "log": {"metho
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="the grouping's edges come from the shown cells; the product's (edges_from all, a grouping's default) from every cell")
 @pytest.mark.parametrize("which", sorted(EDGES_ALL))
 def test_finding_a_grouping_bins_with_edges_from_every_cell(which, script, store_path):
     parts = [{"source": O("signed" if which.startswith("log") else "measure"), "binning": EDGES_ALL[which]}]
@@ -189,7 +185,6 @@ def test_finding_a_grouping_bins_with_edges_from_every_cell(which, script, store
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="a Count over that grouping counts the shown cells' bins: [832, 832, 833, 3], the product [790, 831, 876, 3]")
 def test_finding_a_count_over_a_binned_grouping_is_the_products(script, store_path):
     parts = [{"source": O("measure"), "binning": EDGES_ALL["equal_count"]}]
     spec, numbers, done = script(grouping(parts, count=True))
@@ -198,7 +193,6 @@ def test_finding_a_count_over_a_binned_grouping_is_the_products(script, store_pa
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="a stored edges_from all on a Count axis is computed over the shown cells")
 def test_finding_a_count_axis_with_edges_from_all_is_the_products(script, store_path):
     x = S("measure", method="equal_count", bins=3, edges_from="all")
     spec, numbers, done = script({"cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "histogram", "x": x}})
@@ -217,16 +211,16 @@ def test_with_no_subset_the_grouping_bins_equal_the_products(script, store_path)
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="+inf under outside clamp: the product counts it in @na (n_no_value 15, cells_counted 2500); the script leaves it out (13, 2498)")
 def test_finding_an_infinity_on_a_clamped_axis_is_in_the_na_level(script, store_path):
     subset = {"n": 2500, "seed": 2}
     measure = np.asarray(st.make_data(st.SEED).obs["measure"], dtype=float)[rows_of(subset)]
     assert int(np.sum(measure == np.inf)) == 2
-    x = S("measure", method="equal_width", bins=2)
-    spec, numbers, done = script({"cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "histogram", "x": x}}, subset)
-    product = run_grid(store_path, "1d", [x], rows_of(subset))
-    mine = numbers["cell-count-a#counts"]
-    assert (mine["counts"], mine["cells_counted"]) == (np.asarray(product.counts).tolist(), product.n_counted)
+    for outside in ("clamp", "exclude"):
+        x = S("measure", method="equal_width", bins=2, outside=outside)
+        spec, numbers, done = script({"cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "histogram", "x": x}}, subset)
+        product = run_grid(store_path, "1d", [x], rows_of(subset))
+        mine = numbers["cell-count-a#counts"]
+        assert (mine["counts"], mine["cells_counted"]) == (np.asarray(product.counts).tolist(), product.n_counted), outside
 
 
 # --- finding 4 and lane 10 B1/B7: visible by level id; old forms are named stops ---------------------------------------------------------------
@@ -265,7 +259,6 @@ def test_an_old_or_empty_switch_is_a_named_stop_and_the_count_over_it_stops_too(
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="an unknown visible mode: the page drops the field (every group on); the script reads it as except")
 def test_finding_an_unknown_visible_mode_turns_no_group_off(script):
     spec, numbers, done = script(grouping([{"source": O("with_na")}], count=True, visible={"mode": "hide", "keys": [["c:group_a"]]}))
     g = numbers["cell-grouping-g#groups"]
@@ -286,8 +279,8 @@ def test_a_numeric_axis_with_no_binning_is_a_stop_and_downstream_stops(configs, 
     assert numbers[node] is None and node in stops(done)
     if "cell-grouping-g#groups" in numbers:
         assert numbers["cell-count-a#counts"] is None
-    # what the stop says: generic, not a named reason
-    assert stops(done)[node] == "no value"
+    # what the stop says: a named reason
+    assert stops(done)[node] == "NoDefaultBinning"
 
 
 # --- findings 12 and 21: categorical axes and level ids against the product --------------------------------------------------------------------
@@ -315,7 +308,6 @@ def test_the_group_keys_are_the_products_level_ids_and_visible_matches_them(colu
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="a float category under 1e-4: the script's id is c:1e-05, the product's c:0.00001; a stored visible key never matches")
 def test_finding_a_float_category_under_1e4_has_the_products_level_id(script, cats_path):
     product = run_groups(cats_path, [{"source": O("fcat")}], None, {"threshold": 1, "mode": "keep"})
     keys = [g["key"] for g in product.groups]
@@ -328,7 +320,6 @@ def test_finding_a_float_category_under_1e4_has_the_products_level_id(script, ca
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="a nullable boolean column: the product groups it (c:false, c:true, @na); the script's --numbers crashes on pd.NA")
 def test_finding_a_nullable_boolean_column_is_grouped_as_the_product(script, cats_path):
     product = run_groups(cats_path, [{"source": O("nb")}], None, {"threshold": 1, "mode": "keep"})
     spec, numbers, done = script(grouping([{"source": O("nb")}]), None, store=cats_path, dataset=CATS)
@@ -337,7 +328,6 @@ def test_finding_a_nullable_boolean_column_is_grouped_as_the_product(script, cat
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="a categorical axis over more than the level limit: the product keeps the occupied categories (or refuses); the script keeps all 300")
 def test_finding_an_axis_over_more_categories_than_the_limit_is_the_products(script, store_path):
     subset = {"n": 150, "seed": 2}
     x = S("levels300")
@@ -348,7 +338,6 @@ def test_finding_an_axis_over_more_categories_than_the_limit_is_the_products(scr
 
 
 @needs_run
-@pytest.mark.xfail(strict=True, reason="a 2D split over 70 categories: the product refuses (too_many_levels, limit 8); the script counts 3 x 2 x 70")
 def test_finding_a_split_the_product_refuses_is_not_computed(script, store_path):
     cfg = {"id": "cell-count-a", "version": 1, "mode": "hist2d", "x": S("measure", method="equal_width", bins=2),
            "y": S("signed", method="equal_width", bins=2), "split": S("levels70")}

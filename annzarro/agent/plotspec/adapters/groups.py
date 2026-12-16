@@ -3,7 +3,7 @@
 A factor (input aspect ``factor:*``) is the raw column of a category, boolean or text source, or ``{"codes", "levels"}`` as a ``bin.*`` step returns
 it. Levels are the product's LEVEL IDS (``c:<value>``, ``bin:<i>``, ``@zero``, ``@na``), which a stored ``visible`` names. A column tagged with
 ``categories`` has a level per category in that order, an empty one kept; a boolean ``c:false``, ``c:true``; text its values in code point order;
-None, NaN and "" are missing. A number no ``bin.*`` step cut gives None (the product's default binning is not modelled). A dict with ``shown`` has
+None, NaN, "" and a nullable column's missing value are missing. A number no ``bin.*`` step cut is the stop ``NoDefaultBinning`` (the product's default binning is not modelled). A dict with ``shown`` has
 no level for an off group. Only ``factor`` inputs are read, in order, on the node's rows. ``_factor``: ``with_na`` puts a cell with no value in
 ``@na``, last, when any is (a cell a bin rule left out by ``outside`` stays -1); ``grouping``: every cell with no level has no value.
 
@@ -13,8 +13,10 @@ no level for an off group. Only ``factor`` inputs are read, in order, on the nod
 ``groups.build`` on a ``groups`` node: ``group_cells`` of the factors (labels as text), with ``separator``, ``small``, ``visible``. On a ``factor:*``
 node (a source, no factor input) the value is the factor, ``{"codes", "levels"}``: the default ``rest`` puts a cell with no value in ``@na`` (last),
 ``exclude`` in none; a factor node with its own ``groups.build`` step has decided that, any other has the default. ``unticked``, ``ticked``,
-``levels`` or a ``bin.*`` step with ``outside: exclude`` (refused by the product) give None. A float category is written as the product writes a
-number except under 1e-4 in size (Python's ``repr``, not ECMAScript's, differs there; chosen).
+``levels`` are the stop ``NarrowedByLevels``, a ``bin.*`` step with ``outside: exclude`` (refused by the product) the stop ``OutsideExcluded``. A float category is written as the page writes a
+number. More stored categories than an axis may have (the grid's limit of its mode and place, a grouping's 2,000) leaves the occupied ones, and more
+occupied ones than that is the stop ``TooManyLevels``; ``rest`` other than other or exclude is the stop ``RestRefused``; a ``visible`` of an unknown mode is dropped
+(every group on), as the page does.
 
 A stop (``OffByOverride``, ``NoGroupShown``; the node says "not computed" with the name): an entry of ``groupOverrides`` with ``off: true`` and a
 key, in the ``look`` of a node of the grouping's panel (the page moves it into ``visible``; the specification keeps the entry), and a ``visible`` of
@@ -42,15 +44,38 @@ def _plain(v):
 
 
 def _missing(a):
-    """Which cells of the raw column are missing: None, NaN, the empty text."""
+    """Which cells of the raw column are missing: None, NaN, the empty text, a missing value of a nullable column."""
     kind = a.dtype.kind
     if kind in "fc":
         return np.isnan(a)
     if kind == "O":
-        return np.array([v is None or (isinstance(v, str) and v == "") or (isinstance(v, float) and v != v) for v in a.tolist()], dtype=bool)
+        return np.array([v is None or type(v).__name__ == "NAType" or (isinstance(v, str) and v == "") or (isinstance(v, float) and v != v)
+                         for v in a.tolist()], dtype=bool)
     if kind in "US":
         return a == ("" if kind == "U" else b"")
     return np.zeros(a.shape, dtype=bool)
+
+
+def _number_text(value, text):
+    """``Number.prototype.toString`` of the value, given its shortest round-trip digits ``text`` (the page writes a number so)."""
+    if value == 0:
+        return "0"
+    mant, _, exp = text.lstrip("-").partition("e")
+    whole, _, frac = mant.partition(".")
+    digits = whole + frac
+    n = len(whole) + (int(exp) if exp else 0)
+    n -= len(digits) - len(digits.lstrip("0"))
+    s = digits.strip("0") or "0"
+    k = len(s)
+    sign = "-" if value < 0 else ""
+    if k <= n <= 21:
+        return sign + s + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + s[:n] + "." + s[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * (-n) + s
+    e = n - 1
+    return sign + s[0] + ("." + s[1:] if k > 1 else "") + ("e+" if e >= 0 else "e-") + str(abs(e))
 
 
 def _level_id(v):
@@ -60,7 +85,7 @@ def _level_id(v):
     if isinstance(v, bool):
         return "c:" + str(v).lower()
     if isinstance(v, float):
-        return "c:" + (str(int(v)) if v == int(v) and abs(v) < 1e21 else repr(v) if abs(v) != float("inf") else "Infinity" if v > 0 else "-Infinity")
+        return "c:" + (_number_text(v, repr(v)) if abs(v) != float("inf") else "Infinity" if v > 0 else "-Infinity")
     return "c:" + str(v)
 
 
@@ -77,9 +102,11 @@ def _factorize(column):
     gone = _missing(a)
     present = [_plain(v) for v in a[~gone].ravel().tolist()]
     codes = np.full(a.shape, -1, dtype=np.int64)
-    if a.dtype.kind == "b":
+    if a.dtype.kind == "b" or (a.dtype.kind == "O" and present and all(isinstance(v, bool) for v in present)):
         codes[~gone] = [int(v) for v in present]
         return codes, ["c:false", "c:true"], gone
+    if a.dtype.kind in "iuf":
+        raise NoDefaultBinning("a number column no bin rule cut: the default binning is not written")
     if a.dtype.kind not in "USO" or not all(isinstance(v, str) for v in present):
         return None
     levels, inverse = np.unique(np.asarray(present, dtype=str), return_inverse=True)
@@ -87,13 +114,28 @@ def _factorize(column):
     return codes, ["c:" + str(v) for v in levels.tolist()], gone
 
 
-def _factor(value, text=False, with_na=False, grouping=False):
+def _occupied(codes, levels, limit):
+    """More stored categories than ``limit``: only the levels that hold a cell, refused when those are over it as well."""
+    if limit is None or sum(1 for v in levels if not str(v).startswith("@")) <= limit:
+        return codes, levels
+    used = set(np.unique(codes[codes >= 0]).tolist())
+    keep = [i for i in range(len(levels)) if i in used]
+    if sum(1 for i in keep if not str(levels[i]).startswith("@")) > limit:
+        raise TooManyLevels("more levels than %d" % limit)
+    lut = np.full(len(levels) + 1, -1, dtype=np.int64)
+    lut[keep] = np.arange(len(keep))
+    return lut[codes], [levels[i] for i in keep]
+
+
+def _factor(value, text=False, with_na=False, grouping=False, limit=None):
     if value is None:
         return None
+    stored = False
     if isinstance(value, dict):
         if value.get("codes") is None or value.get("levels") is None:
             return None
         codes, levels = np.asarray(value["codes"], dtype=np.int64), [_plain(v) for v in value["levels"]]
+        stored = bool(value.get("stored"))
         gone = codes < 0 if grouping else np.asarray(value["missing"] if value.get("missing") is not None else np.zeros(codes.shape), dtype=bool)
         shown = value.get("shown")
         if shown is not None and len(shown) == len(levels) and not all(shown):
@@ -104,6 +146,9 @@ def _factor(value, text=False, with_na=False, grouping=False):
         if made is None:
             return None
         codes, levels, gone = made
+        stored = getattr(value, "categories", None) is not None
+    if stored:
+        codes, levels = _occupied(codes, levels, limit)
     if with_na and gone.any():
         codes, levels = np.where(gone, len(levels), codes), levels + ["@na"]
     return codes, ([str(v) for v in levels] if text else levels)
@@ -114,22 +159,35 @@ def _aspect(ctx, i):
     return str(aspects[i]).split(":")[0] if i < len(aspects) else ""
 
 
-def _axes(inputs, ctx, text=False, with_na=False):
+#: Most levels one partitioning of a grouping may make (the default of the limit).
+_GROUP_LEVELS = 2000
+#: The levels an axis may have, by the grid's mode, at the limits' defaults (a site that raised them is not read here).
+_AXIS_LIMITS = {"2d": (512, 512, 8), "1d": (2000, 200), "categorical": (200, 200)}
+
+
+def _axes(inputs, ctx, text=False, with_na=False, mode=None):
     """``(codes list, levels list)`` of the ``factor`` inputs in order, or None when there is none or one is not computed."""
     picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor"]
     if not picked:
         return None
-    made = [_factor(inputs[i], text, with_na) for i in picked]
+    limits = _AXIS_LIMITS.get(mode, ())
+    made = [_factor(inputs[i], text, with_na, limit=limits[n] if n < len(limits) else None) for n, i in enumerate(picked)]
     if any(m is None for m in made):
         return None
     return [m[0] for m in made], [m[1] for m in made]
 
 
+def _check_rest(step):
+    if step.get("rest") not in (None, "other", "exclude"):
+        raise RestRefused("rest must be other or exclude")
+
+
 def grid_counts(function, value, step, inputs, ctx):
-    axes = _axes(inputs, ctx, with_na=True)
+    _check_rest(step)
+    mode = step.get("mode")
+    axes = _axes(inputs, ctx, with_na=True, mode=_WIRE.get(mode, mode))
     if axes is None:
         return None
-    mode = step.get("mode")
     kwargs = {} if mode is None else {"mode": _WIRE.get(mode, mode)}
     if kwargs.get("mode") == "sets":
         return None
@@ -147,7 +205,9 @@ def _kinds(steps):
     return any(r.startswith("groups.build") for r in rules), not any(r.startswith("bin.") and s.get("outside") == "exclude" for r, s in zip(rules, steps))
 
 
-OffByOverride, NoGroupShown = (type(name, (Exception,), {}) for name in ("OffByOverride", "NoGroupShown"))
+OffByOverride, NoGroupShown, NoDefaultBinning, NarrowedByLevels, OutsideExcluded, TooManyLevels, RestRefused = (
+    type(name, (Exception,), {}) for name in ("OffByOverride", "NoGroupShown", "NoDefaultBinning", "NarrowedByLevels", "OutsideExcluded",
+                                              "TooManyLevels", "RestRefused"))
 
 
 def _stop_on_old_forms(step, ctx):
@@ -163,26 +223,39 @@ def _stop_on_old_forms(step, ctx):
 
 def groups_build(function, value, step, inputs, ctx):
     _stop_on_old_forms(step, ctx)
+    _check_rest(step)
     picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor"]
     if not picked:
-        if value is None or any(step.get(k) for k in ("unticked", "ticked", "levels")) or not _kinds((ctx.get("node") or {}).get("steps") or [])[1]:
+        if value is None:
             return None
+        if any(step.get(k) for k in ("unticked", "ticked", "levels")):
+            raise NarrowedByLevels("a grouping narrowed by ticked, unticked or levels is not computed here")
+        if not _kinds((ctx.get("node") or {}).get("steps") or [])[1]:
+            raise OutsideExcluded("a bin rule that leaves values out (outside exclude) is refused for a grouping")
         made = _factor(value, with_na=step.get("rest") != "exclude", grouping=True)
         if made is None:
             return None
         out = {"codes": made[0], "levels": made[1]}
+        if getattr(value, "categories", None) is not None or (isinstance(value, dict) and value.get("stored")):
+            out["stored"] = True
         if isinstance(value, dict) and value.get("edges") is not None:
             out["edges"] = value["edges"]
         return out
     codes, levels = [], []
     for i in picked:
         resolved, clamps = _kinds(_steps_of_input(ctx, i))
-        made = _factor(inputs[i], True, with_na=not resolved, grouping=True) if clamps else None
+        if not clamps:
+            raise OutsideExcluded("a bin rule that leaves values out (outside exclude) is refused for a grouping")
+        made = _factor(inputs[i], True, with_na=not resolved, grouping=True, limit=_GROUP_LEVELS)
         if made is None:
             return None
         codes.append(made[0])
         levels.append(made[1])
-    return function(codes, levels, **{k: step[k] for k in ("separator", "small", "visible") if step.get(k) is not None})
+    given = {k: step[k] for k in ("separator", "small", "visible") if step.get(k) is not None}
+    visible = given.get("visible")
+    if "visible" in given and not (isinstance(visible, dict) and visible.get("mode") in ("except", "only")):
+        del given["visible"]                    # the page drops a visible of an unknown mode: every group on
+    return function(codes, levels, **given)
 
 
 ADAPTERS = {

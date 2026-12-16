@@ -272,6 +272,7 @@ OVER_THE_LIMIT = {"bar_split"}
 NO_VALUE = {
     "embedding_gene": ["view#focus.gene"],
     "embedding_masked": ["cell-plot-c#colorScale"],
+    "bar_split": ["cell-count-e#counts"],
     "dots_signature": ["cell-grouping-g#factor:0", "cell-grouping-g#groups", "cell-gene-a#axis", "cell-gene-b#axis"],
 }
 
@@ -286,6 +287,10 @@ def store_path(tmp_path_factory):
     return st.make_store(str(tmp_path_factory.mktemp("export_store") / "plot.zarr"))
 
 
+#: Cases that hold a node the product refuses or the export does not compute, with the reason each such node is stopped with (the run is not strict).
+STOPS_OF_CASE = {"bar_split": {"TooManyLevels"}, "dots_signature": {"NarrowedByLevels"}}
+
+
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory, store_path):
     """``runs(name)`` is ``(specification, script text, numbers)`` of a case, run once on the fixture store."""
@@ -296,8 +301,12 @@ def runs(tmp_path_factory, store_path):
             spec = spec_of(name)
             text = adapters.full_script(spec, limit=NO_LIMIT)
             folder = tmp_path_factory.mktemp("run_" + name)
-            done, numbers, _ = run(text, folder, "--numbers", "x", "--strict", store=store_path)
+            stops = STOPS_OF_CASE.get(name)
+            done, numbers, _ = run(text, folder, "--numbers", "x", *(() if stops else ("--strict",)), store=store_path)
             assert done.returncode == 0, done.stderr[-2000:]
+            if stops:      # the case holds what the product refuses: that node is a named stop, and no other node is
+                named = {line.rsplit("(", 1)[1].rstrip(")") for line in done.stderr.splitlines() if line.startswith("not computed: ")}
+                assert stops <= named <= stops | {"no value", "rows not computed"}, named
             cache[name] = (spec, text, numbers)
         return cache[name]
     return get

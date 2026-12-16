@@ -32,7 +32,7 @@ def numbers_of(tmp_path_factory, store_path):
     """``numbers_of(name, configs, subset)``: the --numbers output of the exported script of that panel set, run --strict on the fixture store."""
     cache = {}
 
-    def get(name, configs, subset=SUBSET, store=None, dataset=None, stored=None):
+    def get(name, configs, subset=SUBSET, store=None, dataset=None, stored=None, strict=True):
         """``stored``: keys written into the view's subset step after the build (what a builder that carries them holds)."""
         if name not in cache:
             spec = build(C.panel_set(name, configs, subset), dataset=dataset or {"name": "plot_fixture", "n_obs": st.N_OBS, "n_var": st.N_VAR})
@@ -40,7 +40,7 @@ def numbers_of(tmp_path_factory, store_path):
             folder = tmp_path_factory.mktemp("rv_" + name)
             program, out = folder / "export.py", folder / "numbers.json"
             program.write_text(adapters.full_script(spec, limit=10 ** 8), encoding="utf-8")
-            done = subprocess.run([sys.executable, str(program), "--dataset", str(store or store_path), "--numbers", str(out), "--strict"],
+            done = subprocess.run([sys.executable, str(program), "--dataset", str(store or store_path), "--numbers", str(out)] + (["--strict"] if strict else []),
                                   capture_output=True, text=True, timeout=300, cwd=folder)
             assert done.returncode == 0, done.stderr[-2000:]
             cache[name] = (spec, json.loads(out.read_text(encoding="utf-8")))
@@ -168,11 +168,9 @@ def test_a_count_over_a_grouping_has_no_bar_for_a_group_turned_off(numbers_of, d
 @needs_run
 def test_a_histogram_with_no_stored_binning_is_the_products_default_binning(numbers_of, store_path):
     configs = {"cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "histogram", "x": S("measure")}}
-    spec, numbers = numbers_of("default_binning", configs)
-    product = run_grid(store_path, "1d", [configs["cell-count-a"]["x"]], subset_rows())
-    mine = numbers["cell-count-a#counts"]
-    # chosen: a stop (None), since the default binning is the product's and no bin step is written for it; counting each distinct value is a wrong number
-    assert mine is None or mine["counts"] == np.asarray(product.counts).tolist()
+    spec, numbers = numbers_of("default_binning", configs, strict=False)
+    # chosen: a stop (None, named NoDefaultBinning), since the default binning is the product's and no bin step is written for it; counting each distinct value is a wrong number
+    assert numbers["cell-count-a#counts"] is None
 
 
 @needs_run
