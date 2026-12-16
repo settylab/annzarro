@@ -46,7 +46,7 @@ def test_the_same_table_filtered_on_that_column_is_refused_as_a_loop_of_panels()
     result = check_document(doc({"cell-table-a": table, "cell-grouping-b": GROUPING_OF_TABLE}), None)
     found = [f for f in result.findings if f["code"] == "reference_loop"]
     assert [f["value"] for f in found] == ["cell-grouping-b -> cell-table-a -> cell-grouping-b"]
-    assert found[0]["severity"] == "error" and found[0]["message"] == "Panels point at each other in a circle."
+    assert found[0]["level"] == "error" and found[0]["message"] == "Panels point at each other in a circle."
 
 
 def test_a_group_statistic_column_that_is_only_shown_is_no_loop():
