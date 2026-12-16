@@ -21,7 +21,7 @@ from annzarro.tests.agent.plotspec import store as st
 
 NINE = ["embedding_gene", "embedding_masked", "histogram_numeric", "equal_count_and_log", "bar_split", "grouping_mixed",
         "dots_signature", "signature_score", "linked_panels"]
-REFUSED = {"d1_shown": ["reference_loop"], "d1_filtered": ["reference_loop"]}     # what check says of D1 today (section 5)
+REFUSED = {"d1_filtered": ["reference_loop"]}     # what check says of D1 (section 5): the shown table is no loop by elements, the filtered one is
 
 
 @pytest.fixture(autouse=True)
@@ -321,7 +321,7 @@ def errors(case, facts):
 
 
 @pytest.mark.parametrize("name", NINE + ["d1_shown", "d1_filtered", "panels_24", "grid_64"])
-def test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today(facts, name):
+def test_a_document_passes_check_with_the_stores_facts_and_only_the_filtered_d1_is_refused(facts, name):
     assert errors(case_named(name), facts) == REFUSED.get(name, [])
 
 

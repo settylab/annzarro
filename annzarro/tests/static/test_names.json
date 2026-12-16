@@ -291,7 +291,7 @@
   "test_x_y_and_z_are_inputs_of_the_point_mask"
  ],
  "annzarro/tests/agent/plotspec/test_cases.py": [
-  "test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today",
+  "test_a_document_passes_check_with_the_stores_facts_and_only_the_filtered_d1_is_refused",
   "test_a_grid_of_64_by_64_is_one_block_of_4096_counts",
   "test_a_range_inside_the_data_counts_the_finite_values_outside_it_below_and_above",
   "test_bar_split_claims_the_edges_of_its_measure_panels",
@@ -642,11 +642,14 @@
   "test_write_keeps_the_subset_whole"
  ],
  "annzarro/tests/agent/test_check_reference_chains.py": [
-  "test_a_group_statistic_column_is_no_edge_so_the_chain_through_a_gene_table_passes",
+  "test_a_group_statistic_column_that_is_only_shown_is_no_loop",
+  "test_a_malformed_document_gives_its_own_finding_and_no_exception",
   "test_a_plot_that_reads_one_table_by_two_ways_is_no_loop",
-  "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_refused_as_a_loop_of_panels",
-  "test_a_true_loop_through_a_group_statistic_filter_is_not_seen",
-  "test_the_same_table_filtered_on_that_column_is_refused_too_and_no_differently"
+  "test_a_ring_of_three_groupings_reads_in_the_direction_each_points",
+  "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_no_loop",
+  "test_a_true_loop_through_a_group_statistic_filter_is_refused",
+  "test_the_same_table_filtered_on_that_column_is_refused_as_a_loop_of_panels",
+  "test_the_site_defaults_are_public"
  ],
  "annzarro/tests/agent/test_check_render_cli.py": [
   "test_a_clean_set_is_rendered_at_the_window_and_joins_the_result",
@@ -14032,6 +14035,9 @@
   "test_twelve_work_calls_then_the_thirteenth_is_refused_while_reads_pass",
   "test_twenty_waits_that_return_at_once_then_the_twenty_first_is_refused",
   "test_whoami_lists_the_limits_from_the_table"
+ ],
+ "annzarro/tests/server/test_agent_check_malformed.py": [
+  "test_the_check_tool_refuses_a_malformed_set_with_findings"
  ],
  "annzarro/tests/server/test_agent_desktop.py": [
   "test_a_clean_stop_removes_only_its_own_file",
