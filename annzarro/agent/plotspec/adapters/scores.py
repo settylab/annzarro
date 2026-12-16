@@ -15,14 +15,16 @@ whole dataset), otherwise the result is None. The score is None as well when the
 up and down names are the ``genes`` and ``down`` of the ``signature.genes`` step of that input node (read in
 ``ctx["spec"]``), turned into columns by the ``found`` dict of the input (a name that was not found is left out). The
 cells shown are the rows of an input of aspect ``subset``, ``rows`` or ``filter`` when the node has one, else all cells.
-The method is the rule's own name. The step's ``input`` (the layer) is not read: the caller chose the matrix. The result
+The method is the rule's own name; an older link's ``offered`` list (kept in the node's ``settings``) that gives the page another method is a stop
+(``OfferedNamesAnotherMethod``), and a node with no ``score.*`` step (a method the page reads from an older form, an unknown one, none) says in the
+script that its method names no scoring rule. The step's ``input`` (the layer) is not read: the caller chose the matrix (the builder gave the step the layer the page reads). The result
 is what ``gene_score`` returns: a float32 array with one score for each cell shown, or None.
 
 THE RECIPE is read as the page reads a stored signature (``normalizeOptions`` of signature-options.js), not as stored: a ``clip`` that is
 ``None`` stays None (the page's "not clipped", passed to the function as None) and any other ``clip`` that is not a finite number above 0 is
 10; a ``detect_above`` that is not a finite number from 0 up is 0; a ``seed`` that is not a whole number from 0 up is the default seed (not
 passed); ``bins`` outside [2, 200] is 25 and ``controls`` outside [1, 1000] is 50 (a whole number is required); a ``down_weight`` that is not
-``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default). A seed above 2**53 in size is a stop
+``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default). A seed above 2**53 in size is a stop for the control-adjusted method, the only one that reads it
 (``SeedBeyondDouble``): the page sends the double it parsed, not the stored number.
 """
 
@@ -62,6 +64,19 @@ _CLEAN = {
 }
 
 
+class OfferedNamesAnotherMethod(Exception):
+    pass
+
+
+_MENU = ("zscore_mean", "mean", "sum", "control_adjusted", "fraction_of_genes", "fraction_of_total")
+
+
+def _stop_on_offered(method, offered):
+    """An older link's ``offered`` list gives the method the page scores (the first of its known ids in menu order, ``legacyPair``): another one is a stop."""
+    if isinstance(offered, list) and ([m for m in _MENU if m in offered] or [method])[0] != method:
+        raise OfferedNamesAnotherMethod("an older link's offered list names another method")
+
+
 def _input_of(ctx, inputs, names):
     found = [i for i, aspect in enumerate(ctx["aspects"]) if str(aspect).split(":")[0] in names]
     return found[-1] if found else None
@@ -95,8 +110,9 @@ def _score(function, value, step, inputs, ctx):
     up = [found[n] for n in signature.get("genes") or [] if n in found]
     down = [found[n] for n in signature.get("down") or [] if n in found]
     method = str(step["rule"]).split("@")[0].split(".", 1)[1]
+    _stop_on_offered(method, ((ctx.get("node") or {}).get("settings") or {}).get("offered"))
     seed = step.get("seed")
-    if isinstance(seed, (int, float)) and not isinstance(seed, bool) and 2 ** 53 < seed < float("inf"):
+    if method == "control_adjusted" and isinstance(seed, (int, float)) and not isinstance(seed, bool) and 2 ** 53 < seed < float("inf"):
         raise SeedBeyondDouble("the page sends a seed as a double")
     options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
     rows_at = _input_of(ctx, inputs, _ROWS)

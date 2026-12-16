@@ -331,6 +331,8 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     entry = schema["panelTypes"][panel["type"]]
     aspect_rules = entry["aspects"].get(node["aspect"], [])
     steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads, lookup)
+    if node["aspect"] == "score":
+        _stored_pair(steps, settings, panel["cfg"])
     out = {"panel": node["panel"], "aspect": node["aspect"] + (f":{node['label']}" if node["label"] is not None else ""), "status": status, "inputs": inputs}
     if len(node["sources"]) == 1:
         out["source"] = node["sources"][0]
@@ -348,6 +350,20 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
         out["not_captured"] = panel["read"]["not_captured"]
         out["decided_at_open"] = panel["read"]["decided_at_open"]
     return out
+
+
+def _stored_pair(steps, settings, cfg):
+    """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an empty ``input`` is the first of
+    an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings`` for the adapter, which stops when it names another method."""
+    layers = cfg.get("layers")
+    if "layers" in cfg or cfg.get("input") == "":
+        stored = cfg.get("input")
+        layer = stored if isinstance(stored, str) and stored else next((n for n in layers if isinstance(n, str) and n), "X") if isinstance(layers, list) else "X"
+        for step in steps:
+            if "input" in step:
+                step["input"] = layer
+    if isinstance(cfg.get("offered"), list):
+        settings["offered"] = cfg["offered"]
 
 
 def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, lookup):

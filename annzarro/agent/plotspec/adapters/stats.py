@@ -136,7 +136,16 @@ def _off_by_visible(visible):
     return isinstance(visible, dict) and (visible.get("mode") == "only" or (visible.get("mode") == "except" and bool(visible.get("keys"))))
 
 
+def _off_by_override(ctx, upstream):
+    """An entry of ``groupOverrides`` with ``off: true`` and a key (0.8.2 links) in the ``look`` of a node of a grouping's panel."""
+    panels = {n.get("panel") for n in upstream if str(n.get("aspect", "")).split(":")[0] == "groups"}
+    return any(n.get("panel") in panels and any(isinstance(e, dict) and e.get("off") is True and e.get("key") for e in (n.get("look") or {}).get("groupOverrides") or [])
+               for n in _nodes(ctx).values())
+
+
 def _stop_on_narrowing(ctx):
+    if _off_by_override(ctx, _upstream(ctx)):
+        raise GroupsTurnedOff("a group is switched off by an older override")
     for node in [ctx.get("node") or {}, *_upstream(ctx)]:
         if "pct_expressing" in (node.get("settings") or {}).values():
             raise OldStatisticId("the page reads pct_expressing as fraction_of_cells and drops its limits")

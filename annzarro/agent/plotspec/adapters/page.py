@@ -194,7 +194,10 @@ def _scale_units(ctx):
 
 def _domain(function, value, step, inputs, ctx):
     im, mask = _find(ctx, inputs, "mask")
-    if not isinstance(mask, dict) or mask.get("color") is None:
+    if not isinstance(mask, dict):
+        return None
+    if mask.get("color") is None:
+        ctx.get("quiet", []).append("the colour is categories or none: it has no range")
         return None
     colour_node = None
     mask_node = _input_node(ctx, im)

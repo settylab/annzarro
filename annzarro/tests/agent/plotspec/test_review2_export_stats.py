@@ -233,3 +233,37 @@ def test_finding_a_group_switched_off_by_an_older_override_stops_the_statistics_
     """Latent (NOTE): the groups node stops (OffByOverride), so today no moments reach the matrix; the stats adapters do not check it."""
     spec = built_variant(lambda c: c["cell-grouping-g"].update(groupOverrides=[{"key": ["c:group_a"], "off": True}]))
     assert any(stops_of(spec).values()), stops_of(spec)
+
+
+# --- a line that is no failure says so (notes of the main review) ----------------------------------------------------------------------------------
+
+def not_computed(done):
+    return [line for line in done.stderr.splitlines() if line.startswith("not computed: ")]
+
+
+@needs_run
+def test_a_categorical_colours_scale_says_it_has_no_range_and_a_numeric_colours_scale_prints_no_line(tmp_path, store_path):
+    lines = {}
+    for name, color in (("categorical", cm.obs("population")), ("numeric", {"type": "layer", "key": "X", "column": UP[0]})):
+        spec = spec_of(cm.panel_set("r", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color=color)}}))
+        (tmp_path / name).mkdir()
+        done, numbers, _ = run(adapters.full_script(spec, limit=10 ** 8), tmp_path / name, "--numbers", "x", store=store_path)
+        assert done.returncode == 0
+        lines[name] = [x for x in not_computed(done) if "view#focus.gene" not in x]
+    assert lines["numeric"] == []
+    assert lines["categorical"] == ['not computed: "cell-plot-a#colorScale" (the colour is categories or none: it has no range)']
+
+
+@needs_run
+def test_an_unset_focus_gene_says_no_focus_is_set_and_a_mask_that_stops_still_says_why(tmp_path, store_path):
+    case = next(c for c in cm.CASES if c["name"] == "embedding_gene")
+    spec = spec_of(case["document"])
+    assert "view#focus.gene" in spec["order"]
+    done, numbers, _ = run(adapters.full_script(spec, limit=10 ** 8), tmp_path, "--numbers", "x", store=store_path)
+    assert numbers["view#focus.gene"] is None
+    assert 'not computed: "view#focus.gene" (no focus is set)' in done.stderr
+    assert 'not computed: "view#focus.gene" (no value)' not in done.stderr
+    (tmp_path / "b").mkdir()
+    stopped = spec_of(cm.panel_set("r", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap(color=cm.obs("population"))}}, subset={"where": [{"col": "population", "op": "in", "values": ["group_a"]}]}))
+    done, numbers, _ = run(adapters.full_script(stopped, limit=10 ** 8), tmp_path / "b", "--numbers", "x", store=store_path)
+    assert 'not computed: "cell-plot-a#colorScale" (rows not computed)' in done.stderr

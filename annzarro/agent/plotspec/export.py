@@ -311,7 +311,10 @@ def _run(node_id):
     value = _compute(node_id)
     node = _NODES[node_id]
     if value is None and node_id not in _FAILED and not (_aspect_base(node_id) == "draw" and not node.get("steps")):
-        _FAILED[node_id] = "no value"
+        if (node.get("source") or {}).get("slot") == "view":
+            _FAILED[node_id] = "no focus is set"
+        else:
+            _FAILED[node_id] = (_CTX.get("quiet") or ["no value"])[0]            # an adapter that gives None by design says why
     return value
 
 
@@ -334,13 +337,16 @@ def _compute(node_id):
             _FAILED[node_id] = "above the large-plot line"
             return None
     _CTX.clear()
-    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows, read_source=_read_source,
+    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows, read_source=_read_source, quiet=[],
                 aspects=[str(_NODES[name].get("aspect", "")) for name in names],
                 flows=[_flow_of(node_id, name) for name in names])
     try:
         inputs = _aligned(node_id, [out[name] for name in names])
         value = _start(node, inputs, row_input)
         if not node.get("source") and not node.get("steps"):
+            if _aspect_base(node_id) == "score":
+                _FAILED[node_id] = "its method names no scoring rule"
+                return None
             value = _carry(node_id, inputs)
         if (node.get("source") or STARTS.get((node.get("steps") or [{}])[0].get("rule"))) and value is None:
             return None
