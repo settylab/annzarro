@@ -1448,7 +1448,7 @@
     },
     "density.kde": {
       "version": 1,
-      "math": "sigma is a sample SD (ddof 1) of the values. The server's range runs from the 0.001 to the 0.999 quantile padded by 3 times the raw Scott bandwidth sigma × n^(-1/(d+4)), with no adjust and no floor. The page smooths with h = adjust × that bandwidth, at least 1.5 grid steps, a Gaussian product kernel over the counts; `bandwidth` is the page's h",
+      "math": "sigma is a sample SD (ddof 1) of the values. The product's core computes a range that runs from the 0.001 to the 0.999 quantile padded by 3 times the raw Scott bandwidth sigma × n^(-1/(d+4)), with no adjust and no floor. The page smooths with h = adjust × that bandwidth, at least 1.5 grid steps, a Gaussian product kernel over the counts; `bandwidth` is the page's h",
       "params": {
         "adjust": "adjust",
         "scale": "scale",
@@ -1584,7 +1584,7 @@
     },
     "cellgene.boxes": {
       "version": 1,
-      "math": "one box per gene or group over its groups or cells (`boxes`, `cells`): linear quantiles, whiskers at 1.5 IQR (or the range under `look.whiskers`), a histogram and the outliers drawn and not drawn (the page asks for max(rows, groups, 20) extremes); `mode` box, violin or swarm draws them. The page's oracle is box-summary.js; the server's annzarro/core/group_boxes.py computes the same",
+      "math": "one box per gene or group over its groups or cells (`boxes`, `cells`): linear quantiles, whiskers at 1.5 IQR (or the range under `look.whiskers`), a histogram and the outliers drawn and not drawn (the page asks for max(rows, groups, 20) extremes); `mode` box, violin or swarm draws them. The page's oracle is box-summary.js; annzarro/core/group_boxes.py computes the same",
       "params": {
         "mode": "mode",
         "boxes": "boxes",
