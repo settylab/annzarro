@@ -47,6 +47,7 @@ const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 export const OPENED_TYPES = TYPES;
 
 // the descriptors, their default titles and the key attributes are the schema index's (schema/index.js)
+// export-unused-ok: the Node tests read descriptorOf here
 export { defaultTitle, descriptorOf };
 
 const isSet = (v) => v !== undefined && v !== null;

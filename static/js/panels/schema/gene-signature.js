@@ -33,7 +33,7 @@ export const descriptor = {
         seed: number('Control-adjusted only: the seed for choosing control genes (a whole number from 0); null reads as 0.', { integer: true, min: 0, max: MAX_SEED, nullable: true, default: null, label: 'Random seed' }),
         bins: number('Control-adjusted only: the number of expression bins the control genes are matched within.', { integer: true, min: BINS_RANGE[0], max: BINS_RANGE[1], default: DEFAULT_BINS, label: 'Expression bins' }),
         controls: number('Control-adjusted only: control genes drawn per signature gene.', { integer: true, min: CONTROLS_RANGE[0], max: CONTROLS_RANGE[1], default: DEFAULT_CONTROLS, label: 'Control genes' }),
-        detect_above: number('Fraction of genes only: a gene counts as detected in a cell when its value is above this (0 or more).', { min: 0, default: 0, label: 'Detected above' }),
+        detect_above: number('Fraction of genes only: a gene counts as detected in a cell when its value is above this (0 or more).', { min: 0, default: 0, label: 'Expression threshold' }),
         methods: list('Reserved for custom methods of a later version: kept as stored, read by nothing and sent to nothing. Never write it.', object('A custom method.', {}, { open: true }), { transient: true }),
         version: number('Version of the recipe (the score algorithm’s version).', { integer: true, min: 1, default: RECIPE_VERSION, label: 'Recipe version' })
     },

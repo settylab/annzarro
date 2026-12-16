@@ -23,6 +23,7 @@ const BY_TYPE = new Map([cellPlot, genePlot, cellTable, geneTable, geneSignature
 export const TYPES = Object.freeze(panelTypes.filter((t) => !t.reserved).map((t) => t.type));
 
 /** The panel types the registry lists and nothing builds yet. */
+// export-unused-ok: the schema generator reads it
 export const RESERVED_TYPES = Object.freeze(panelTypes.filter((t) => t.reserved).map((t) => t.type));
 
 /** The descriptors by type, in registry order; a registry type without one is an error at import (it would read as "no such type"). */
@@ -36,9 +37,11 @@ export const DESCRIPTORS = Object.freeze(Object.fromEntries(TYPES.map((type) => 
 export const descriptorOf = (type) => (Object.hasOwn(DESCRIPTORS, type) ? DESCRIPTORS[type] : null);
 
 /** The panel types that draw a graph with an image export (`plot` in panels/panel-types.json). */
+// export-unused-ok: the Node tests hold it to the registry
 export const PLOT_TYPES = Object.freeze(panelTypes.filter((t) => t.plot === true).map((t) => t.type));
 
 /** What the rows of a type are ('cells' or 'genes'), or null. */
+// export-unused-ok: the schema tests read it
 export const entityOf = (type) => (descriptorOf(type) || {}).entity || null;
 
 /** The title a panel of the type opens with when its configuration names none, or null. */
@@ -51,6 +54,7 @@ export const tileMinHeightOf = (type) => (descriptorOf(type) || {}).tileMinHeigh
 export const hasLargeMode = (type) => (descriptorOf(type) || {}).largeMode === true;
 
 /** The spec of one top-level key of a type, or null. */
+// export-unused-ok: the schema tests read it
 export const keySpec = (type, key) => {
     const d = descriptorOf(type);
     return d && Object.hasOwn(d.keys, key) ? d.keys[key] : null;
@@ -82,6 +86,7 @@ export const followsOfAll = () => Object.assign({}, ...TYPES.map((t) => switches
 export const keyNamesWith = (attribute) => [...new Set(TYPES.flatMap((t) => keysWith(t, attribute)))];
 
 /** The panel types a reference with `via` may name (`filter` for a table filter): the union over every type's keys. */
+// export-unused-ok: the schema tests read it
 export function typesNamedVia(via) {
     const out = new Set();
     const walk = (s) => {

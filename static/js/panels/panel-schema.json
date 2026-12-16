@@ -3848,7 +3848,7 @@
           "kind": "number",
           "doc": "Fraction of genes only: a gene counts as detected in a cell when its value is above this (0 or more).",
           "min": 0,
-          "label": "Detected above",
+          "label": "Expression threshold",
           "default": 0
         },
         "methods": {
