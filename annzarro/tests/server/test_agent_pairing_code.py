@@ -331,7 +331,7 @@ A_WORKERS_OWN = {
 def _changing_names(path):
     """Module-level names bound to something mutable, and names a function rebinds with ``global``."""
     tree = ast.parse(path.read_text())
-    made_once = {"compile", "getLogger", "frozenset", "tuple", "namedtuple", "Path", "Budget", "int", "float", "str", "bytes"}
+    made_once = {"compile", "getLogger", "frozenset", "tuple", "namedtuple", "Path", "Budget", "Shape", "int", "float", "str", "bytes"}
     names = set()
     for node in tree.body:
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
@@ -363,6 +363,9 @@ NOT_A_COUNT.update({
     "state.STAMPS": "filled at import by the lanes",
     "tools.TOOLS": "the registry of tools, filled at import",
     "tools._TYPES": "the types of an input schema, a table",
+    "shape._TYPES": "the types of a declared shape, a table",
+    "contract.COMMANDS": "the words the page prints, a table",
+    "contract.RELPATH": "where the contract file is, made once",
 })
 
 

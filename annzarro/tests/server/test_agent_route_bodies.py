@@ -812,11 +812,10 @@ def test_claim_a_body_that_is_not_an_object_is_bad_kind(env, body):
 
 
 @pytest.mark.parametrize("kind", [["same"], {"a": 1}])
-def test_claim_kind_that_is_a_list_or_object_is_an_unhandled_error(env, kind):
-    """SURPRISE: ``kind not in CLAIM_AFTER_S`` hashes the value: an unhashable one raises TypeError (a 500 outside testing), not bad_kind."""
+def test_claim_kind_that_is_a_list_or_object_is_bad_kind(env, kind):
+    """The declared shape types ``kind`` as a string, so an unhashable one is refused as ``bad_kind`` (it was an unhandled TypeError)."""
     rid = env.make(env.agent())["id"]
-    with pytest.raises(TypeError):
-        env.page.post(f"renders/{rid}/claim", {"kind": kind})
+    refused(env.page.post(f"renders/{rid}/claim", {"kind": kind}), 400, "bad_kind")
 
 
 def test_claim_finds_the_request_first_then_checks_the_kind_then_the_consent(env):

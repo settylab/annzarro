@@ -6,11 +6,13 @@ the state it lost to. A proposal of another user is "not found".
 """
 from __future__ import annotations
 
+from annzarro.agent import wire
 from flask import current_app, g, jsonify, request, send_file
 
 from . import activity, grants, guard, proposal_form as form, proposals, renders, state as state_module
+from .shape import Route
 
-BASE = "/api/v1/agent/proposals"
+BASE = wire.API + "/proposals"
 MAX_DECISION = 4 * 1024
 MAX_RESULT = 512 * 1024              # chosen: 300 panel records
 
@@ -120,13 +122,19 @@ def _cards(config, user):
     return [form.public(row, "card", now=now) for row in proposals.pending(config, user)]
 
 
+ROUTES = (
+    Route("proposal_get", "GET", "<pid>", get_one),
+    Route("proposal_image", "GET", "<pid>/image", get_image),
+    Route("proposal_accept", "POST", "<pid>/accept", accept, form.ACCEPT_BODY),
+    Route("proposal_decline", "POST", "<pid>/decline", decline, form.DECLINE_BODY),
+    Route("proposal_result", "POST", "<pid>/result", put_result, form.RESULT_BODY),
+)
+
+
 def add_to(bp):
     page = guard.page_guard
-    bp.add_url_rule(f"{BASE}/<pid>", "proposal_get", page(get_one), methods=["GET"])
-    bp.add_url_rule(f"{BASE}/<pid>/image", "proposal_image", page(get_image), methods=["GET"])
-    bp.add_url_rule(f"{BASE}/<pid>/accept", "proposal_accept", page(accept), methods=["POST"])
-    bp.add_url_rule(f"{BASE}/<pid>/decline", "proposal_decline", page(decline), methods=["POST"])
-    bp.add_url_rule(f"{BASE}/<pid>/result", "proposal_result", page(put_result), methods=["POST"])
+    for route in ROUTES:
+        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, page(route.view), methods=[route.method])
     state_module.PROVIDERS["proposals"] = _cards
     if proposals.stamp not in state_module.STAMPS:
         state_module.STAMPS.append(proposals.stamp)

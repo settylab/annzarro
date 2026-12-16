@@ -18,6 +18,7 @@ from annzarro.agent.schema import drop_user_keys
 from annzarro.core.dataset_panel_sets import clean_set
 
 from . import view_form
+from .shape import PAGE_ID, SHA256, Shape
 
 MODES = ("replace", "add")
 PHASES = ("preview", "accepted", "discarded")
@@ -35,9 +36,7 @@ WHY_SUPERSEDED = "The agent proposed something newer."
 WHY_WITHDRAWN = "The agent withdrew it."
 WHY_ACCESS = "The agent's access ended."
 
-_PAGE_ID = re.compile(r"^[0-9a-f]{16}$")
-_SHA = re.compile(r"^[0-9a-f]{64}$")
-_RENDER_ID = re.compile(r"^[0-9a-f]{16}$")
+_RENDER_ID = re.compile(PAGE_ID)
 _PROPOSE_KEYS = ("dataset", "set", "mode", "description", "reason", "render")
 
 
@@ -245,21 +244,24 @@ def own_result(record, upload) -> dict:
 
 # ---- the page's bodies -------------------------------------------------------------------------------------------------------------
 
-def _page_and_hash(body):
-    return (isinstance(body, dict) and isinstance(body.get("sha256"), str) and bool(_SHA.match(body["sha256"]))
-            and isinstance(body.get("page"), str) and bool(_PAGE_ID.match(body["page"])))
+ACCEPT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
+                    "auto": {"type": "boolean", "default": False}},
+                    required=("sha256", "page"), about="the digest of the document the page compared, this page's id, and whether it was applied unasked")
+DECLINE_BODY = Shape({}, about="nothing travels from the user to the agent")
+RESULT_BODY = Shape({"sha256": {"type": "string", "pattern": SHA256}, "page": {"type": "string", "pattern": PAGE_ID},
+                     "phase": {"type": "string", "enum": list(PHASES)}, "panels": {"type": ["object", "null"], "default": None},
+                     "subset": {"type": ["object", "null"], "default": None}},
+                    required=("sha256", "page", "phase"), closed=False, about="what the page showed of the proposal: its phase, the records of its panels, the subset")
 
 
 def accept_body(body):
     """``{"sha256", "page", "auto"}``, or None."""
-    if not _page_and_hash(body) or set(body) - {"sha256", "page", "auto"} or not isinstance(body.get("auto", False), bool):
-        return None
-    return {"sha256": body["sha256"], "page": body["page"], "auto": body.get("auto", False)}
+    return None if ACCEPT_BODY.refusal(body) is not None else ACCEPT_BODY.clean(body)
 
 
 def decline_body(body):
     """``{}``: nothing travels from the user to the agent. None for anything else."""
-    return {} if body == {} else None
+    return None if DECLINE_BODY.refusal(body) is not None else {}
 
 
 def _count(value):
@@ -269,11 +271,9 @@ def _count(value):
 def result_body(body):
     """The page's result in its normal form (contract 3a), or None: ``{"sha256", "page", "phase", "panels", "subset"}``. Unknown keys
     are dropped at every depth and every string is a label."""
-    if not _page_and_hash(body) or body.get("phase") not in PHASES:
+    if RESULT_BODY.refusal(body) is not None:
         return None
-    panels, subset = body.get("panels"), body.get("subset")
-    if not (panels is None or isinstance(panels, dict)) or not (subset is None or isinstance(subset, dict)):
-        return None
+    panels, subset = (RESULT_BODY.clean(body)[key] for key in ("panels", "subset"))
     if subset is not None:
         subset = {"requested": view_form.subset_of(subset.get("requested")), "applied": view_form.subset_of(subset.get("applied")),
                   "n": _count(subset.get("n")), "n_total": _count(subset.get("n_total"))}
