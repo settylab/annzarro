@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.5 (2026-12-16)
+
 ### Added
 - **A column with more than 64 categories keeps its stored colours.** A Cell Plot, Gene Plot or large plot coloured by such a column, or by a grouping of more than 64 groups, now draws at most 64 colours and says how in a tag in its status strip, whose pop-over lists each combined entry with its members' own colours. **More than 64 categories** (in **Plot Options** under **Legend**, and in the pop-over) chooses **Similar colors** (the default under **Dataset colors** when the dataset stores a colour for each category: identical colours share an entry, the most alike are blended until 64 remain, each category alone keeps its stored colour), **Other** (the default otherwise: the 63 largest categories keep a colour and the rest are drawn together in grey) or **Repeat colors**. A cell's hover says how it is drawn ("drawn with 3 others", "in other"). The entry of a category is the same in every panel, subset and table filter. In a grouping used as colour, the groups' colours count as its own only when chosen (dataset colours, a colour set on a group, or a named palette); a grouping on the default palette draws as Other, keeping the first 63 groups in the grouping's order. Stored colours that are not hex or `rgb()` cannot be blended: Similar then draws Other and says why.
 
