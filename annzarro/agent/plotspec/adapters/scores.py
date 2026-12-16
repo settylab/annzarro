@@ -37,51 +37,27 @@ NEEDS = {
 
 _ROWS = ("subset", "rows", "filter")
 _PARAMS = ("clip", "down_weight", "bins", "controls", "seed", "detect_above")
-_DOWN_WEIGHTS = ("gene", "side")
 
 
-def _number(value):
-    """``value`` as a float when it is a finite number (not a bool), else None."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    value = float(value)
-    return value if value == value and abs(value) != float("inf") else None
+def _clean(value, fallback, low, high=float("inf"), whole=False, above=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) == float("inf"):
+        return fallback
+    if (whole and value != int(value)) or value > high or value < low or (above and value == low):
+        return fallback
+    return int(value) if whole else float(value)
 
 
-def _whole(value, fallback, low, high):
-    """The page's ``cleanWhole``: a whole number in [low, high] (3.0 is one), else ``fallback``."""
-    number = _number(value)
-    return int(number) if number is not None and number == int(number) and low <= number <= high else fallback
-
-
-def _clip(value):
-    number = _number(value)
-    return None if value is None else (number if number is not None and number > 0 else 10.0)
-
-
-def _detect_above(value):
-    number = _number(value)
-    return number if number is not None and number >= 0 else 0.0
-
-
-#: the page's cleaning of each param of a stored recipe (the module docstring)
 _CLEAN = {
-    "clip": _clip,
-    "detect_above": _detect_above,
-    "seed": lambda v: _whole(v, 0, 0, float("inf")),
-    "bins": lambda v: _whole(v, 25, 2, 200),
-    "controls": lambda v: _whole(v, 50, 1, 1000),
-    "down_weight": lambda v: v if v in _DOWN_WEIGHTS else "gene",
+    "clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),
+    "detect_above": lambda v: _clean(v, 0.0, 0),
+    "seed": lambda v: _clean(v, 0, 0, whole=True),
+    "bins": lambda v: _clean(v, 25, 2, 200, True),
+    "controls": lambda v: _clean(v, 50, 1, 1000, True),
+    "down_weight": lambda v: v if v in ("gene", "side") else "gene",
 }
 
 
-def _page_options(step):
-    """The params of ``step`` the way the page cleans a stored recipe (the module docstring), only for the ones the step holds."""
-    return {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
-
-
 def _input_of(ctx, inputs, names):
-    """The index of the last input whose aspect (before ':') is in ``names``, or None."""
     found = [i for i, aspect in enumerate(ctx["aspects"]) if str(aspect).split(":")[0] in names]
     return found[-1] if found else None
 
@@ -94,7 +70,6 @@ def _genes(function, value, step, inputs, ctx):
 
 
 def _signature_step(ctx, index):
-    """The ``signature.genes`` step of the node that is input ``index``, or None."""
     node = ctx["spec"].get("nodes", {}).get(ctx["node"]["inputs"][index])
     for step in (node or {}).get("steps") or []:
         if str(step.get("rule", "")).startswith("signature.genes@"):
@@ -115,12 +90,12 @@ def _score(function, value, step, inputs, ctx):
     up = [found[n] for n in signature.get("genes") or [] if n in found]
     down = [found[n] for n in signature.get("down") or [] if n in found]
     method = str(step["rule"]).split("@")[0].split(".", 1)[1]
-    options = _page_options(step)
+    options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
     rows_at = _input_of(ctx, inputs, _ROWS)
     rows = None if rows_at is None else inputs[rows_at]
     if rows_at is not None and rows is None:
         return None
-    if rows_at is None and ctx.get("rows") is not None:       # the rows its inputs work on
+    if rows_at is None and ctx.get("rows") is not None:
         rows = ctx["rows"]
     return function(value, up, down, method, rows=rows, **options)
 

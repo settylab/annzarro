@@ -66,10 +66,8 @@ _STAT = {"stat.zscore_mean": "zscore_mean", "stat.mean": "mean", "stat.mean_vs_r
          "stat.fraction_of_cells": "fraction_of_cells", "stat.mean_expressing": "mean_expressing", "stat.sum": "sum", "stat.sd": "sd",
          "stat.count": "count"}
 _SCALING = {"scale.none": "none", "scale.var": "var", "scale.group": "group", "scale.z_groups": "z_groups", "scale.z_pooled": "z_pooled"}
-#: (the step of row_step, the statistic) of each rule that combines gene rows
 _ROWS = {"row.mean": ("rows_mean", "mean"), "row.mean_vs_rest": ("rows_mean", "mean_vs_rest"),
          "row.mean_expressing": ("rows_mean", "mean_expressing"), "row.sum": ("rows_sum", "sum"), "row.sd": ("rows_mean", "sd")}
-#: the statistic of each rule that reads one row's moments with group_statistic
 _ONE_ROW = {"row.zscore_mean": "zscore_mean", "row.fraction_of_cells": "fraction_of_cells", "row.downMean": "mean"}
 _SHARE_BASE = {"count.share:all": "all", "count.share:x": "x", "count.share:split": "split", "count.share:row": "row",
                "count.share:column": "column", "count.share:total": "total"}
@@ -110,32 +108,10 @@ NEEDS = {
 }
 
 
-class GroupsTurnedOff(Exception):
-    """A grouping upstream turns a group off, which the page narrows the reply to (the module docstring)."""
-
-
-class LevelsChosenOnTheAxis(Exception):
-    """The plot's own cell axis carries a choice of levels."""
-
-
-class RestOverOffGroups(Exception):
-    """A mean versus the rest over a holder that turns a group off."""
-
-
-class ZScaleUnderZScore(Exception):
-    """A z Scale beside a z-score mean statistic, which the page deletes."""
-
-
-class GroupingThreshold(Exception):
-    """The grouping sets a threshold or clip the statistic inherits on the page."""
-
-
-#: the aspects (before ':') the walk from a Cell-Gene node to its groups follows; the sections' genes and the rows do not lead there
+GroupsTurnedOff, LevelsChosenOnTheAxis, RestOverOffGroups, ZScaleUnderZScore, GroupingThreshold = (
+    type(name, (Exception,), {}) for name in ("GroupsTurnedOff", "LevelsChosenOnTheAxis", "RestOverOffGroups", "ZScaleUnderZScore", "GroupingThreshold"))
 _UPSTREAM = ("axis", "matrix", "groups", "factor")
-_LEVEL_CHOICE = ("ticked", "unticked", "fixed", "levels")
-#: the statistic or row rule (without its version) -> (the grouping's setting its statistic inherits)
-_INHERITED = {"stat.fraction_of_cells": "detect_above", "stat.mean_expressing": "detect_above", "stat.zscore_mean": "clip",
-              "row.fraction_of_cells": "detect_above", "row.mean_expressing": "detect_above", "row.zscore_mean": "clip"}
+_INHERITED = {"fraction_of_cells": "detect_above", "mean_expressing": "detect_above", "zscore_mean": "clip"}
 
 
 def _nodes(ctx):
@@ -143,43 +119,32 @@ def _nodes(ctx):
 
 
 def _upstream(ctx):
-    """The nodes the node reads, through its inputs of the aspects of ``_UPSTREAM`` and theirs, in the order found (the node itself not)."""
     nodes, found, todo = _nodes(ctx), [], list((ctx.get("node") or {}).get("inputs") or [])
     seen = set(todo)
     while todo:
-        name = todo.pop(0)
-        node = nodes.get(name)
-        if node is None or _base(node.get("aspect", "")) not in _UPSTREAM:
-            continue
-        found.append(node)
-        for source in node.get("inputs") or []:
-            if source not in seen:
-                seen.add(source)
-                todo.append(source)
+        node = nodes.get(todo.pop(0))
+        if node is not None and str(node.get("aspect", "")).split(":")[0] in _UPSTREAM:
+            found.append(node)
+            new = [n for n in node.get("inputs") or [] if n not in seen]
+            seen.update(new)
+            todo += new
     return found
 
 
 def _off_by_visible(visible):
-    """Whether a grouping's ``visible`` turns a group off, as the page reads it: ``only`` always does, ``except`` when it names a group."""
-    if not isinstance(visible, dict):
-        return False
-    if visible.get("mode") == "only":
-        return True
-    return visible.get("mode") == "except" and bool(visible.get("keys"))
+    return isinstance(visible, dict) and (visible.get("mode") == "only" or (visible.get("mode") == "except" and bool(visible.get("keys"))))
 
 
 def _stop_on_narrowing(ctx):
-    """Raise where a grouping or the plot's cell axis turns a group or a level off (the module docstring)."""
     for node in _upstream(ctx):
-        if any(node.get("choice", {}).get(k) for k in _LEVEL_CHOICE):
+        if node.get("choice"):
             raise LevelsChosenOnTheAxis("the cell axis keeps only some levels")
         for step in node.get("steps") or []:
-            if str(step.get("rule", "")).startswith("groups.build@") and _off_by_visible(step.get("visible")):
+            if _off_by_visible(step.get("visible")):
                 raise GroupsTurnedOff("a grouping turns a group off")
 
 
 def _own_setting(ctx, step, setting):
-    """Whether the statistic of ``step`` names ``setting`` itself: a statistic step by its own param, a row step by the matrix step of its statistic."""
     rule = _rule(step)
     if rule.startswith("stat."):
         return step.get(setting) is not None
@@ -190,30 +155,21 @@ def _own_setting(ctx, step, setting):
     return False
 
 
-def _stop_on_inherited(ctx, step):
-    """Raise where the grouping sets the threshold (or clip) the statistic reads and the statistic names none."""
-    setting = _INHERITED.get(_rule(step))
-    if setting is None or _own_setting(ctx, step, setting):
-        return
-    nodes = _nodes(ctx)
-    panels = {n.get("panel") for n in _upstream(ctx) if any(str(s.get("rule", "")).startswith("groups.build@") for s in n.get("steps") or [])}
-    for node in nodes.values():
-        if node.get("panel") in panels and (node.get("settings") or {}).get(setting) is not None:
-            raise GroupingThreshold("the grouping sets " + setting)
-
-
 def _stop_on_page(ctx, step):
     _stop_on_narrowing(ctx)
-    _stop_on_inherited(ctx, step)
+    setting = _INHERITED.get(_rule(step).split(".")[1])
+    if setting is None or _own_setting(ctx, step, setting):
+        return
+    panels = {n.get("panel") for n in _upstream(ctx) if n.get("aspect") == "groups"}
+    if any(n.get("panel") in panels and (n.get("settings") or {}).get(setting) is not None for n in _nodes(ctx).values()):
+        raise GroupingThreshold("the grouping sets " + setting)
 
 
 def _stop_on_off_rest(counted):
     if counted is not None and any(not c for c in counted):
         raise RestOverOffGroups("a group is off in the pool the rest is taken from")
 
-
 def _rule(step):
-    """The rule of a step without its version: ``stat.mean@1`` is ``stat.mean``."""
     return str(step["rule"]).split("@")[0]
 
 
@@ -222,7 +178,6 @@ def _base(aspect):
 
 
 def _picked(inputs, ctx, base):
-    """``[(position, input value, aspect)]`` of the inputs whose aspect (before ':') is ``base``."""
     return [(i, v, ctx["aspects"][i]) for i, v in enumerate(inputs) if _base(ctx["aspects"][i]) == base]
 
 
@@ -235,7 +190,6 @@ def _holds(value):
 
 
 def _rows_of(moments):
-    """The list of one ``[groups, 5]`` float64 array per gene row in what a holder calls "moments"."""
     if isinstance(moments, (list, tuple)) and moments and all(np.ndim(m) == 2 for m in moments):
         return [np.asarray(m, dtype=np.float64) for m in moments]
     a = np.asarray(moments, dtype=np.float64)
@@ -243,8 +197,6 @@ def _rows_of(moments):
 
 
 def _gather(value, inputs, ctx):
-    """``(moments rows, sizes, counted, sections)`` of the running matrix value or of the holders among the inputs; None when an input the
-    matrix reads (``axis``, ``section``) is None."""
     if _is_matrix(value):
         return (list(value["moments"]) if value.get("moments") is not None else [], value.get("sizes"), value.get("counted"), value.get("sections"))
     if any(v is None and _base(ctx["aspects"][i]) in ("axis", "section") for i, v in enumerate(inputs)):
@@ -306,14 +258,12 @@ def _scaling(function, value, step, inputs, ctx):
 
 
 def _matrix_of(value, inputs, ctx):
-    """The matrix value of the input of aspect ``matrix`` (or the running value when it is one); None when there is none."""
     for _, v, _ in _picked(inputs, ctx, "matrix"):
         return v if _is_matrix(v) else None
     return value if _is_matrix(value) else None
 
 
 def _selected(matrix, step):
-    """The moments of the rows of the sections the step names (all rows when it names none or the matrix has no section)."""
     moments = matrix.get("moments")
     if moments is None:
         return None
@@ -357,8 +307,6 @@ def _sizes_only(function, value, step, inputs, ctx):
 
 
 def _axes_of(counts, inputs, ctx):
-    """``[{"input": name, "levels": n}]`` of the table that made ``counts``: the names are the aspects (``factor:x``) of the inputs of the node
-    that made it, read through the specification; None when they cannot be read or do not fit the grid's shape."""
     nodes = (ctx.get("spec") or {}).get("nodes") or {}
     ids = (ctx.get("node") or {}).get("inputs") or []
     shape = counts.get("shape")

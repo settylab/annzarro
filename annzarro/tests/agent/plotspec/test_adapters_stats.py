@@ -489,7 +489,8 @@ def test_a_level_choice_on_the_plots_cell_axis_is_a_stop(rule, choice):
 
 
 def test_a_level_choice_that_keeps_everything_is_no_stop():
-    assert stopped("stat.mean", page_spec(choice={"unticked": [], "fixed": False})) is None
+    assert stopped("stat.mean", page_spec(choice=None)) is None
+    assert stopped("stat.mean", page_spec(choice={})) is None
 
 
 @pytest.mark.parametrize("rule", ["scale.z_groups", "scale.z_pooled"])
@@ -701,16 +702,14 @@ MUTATIONS = {
                                                       check_one_row),
     "the sizes dropped from the count": ('columns = [function("count", None, sizes)]', 'columns = [function("count", None, None)]', check_count),
     "the statistic named by another rule": ('stat = _STAT[_rule(step)]\n    got = _gather', 'stat = "mean"\n    got = _gather', check_statistic_of_sd),
-    "the grouping's visible not read (except)": ('return visible.get("mode") == "except" and bool(visible.get("keys"))', 'return False', check_stop_visible),
-    "the grouping's visible not read (only)": ('if visible.get("mode") == "only":\n        return True', 'if False:\n        return True', check_stop_visible_only),
-    "the plot's level choice not read": ('if any(node.get("choice", {}).get(k) for k in _LEVEL_CHOICE):', 'if False:', check_stop_choice),
+    "the grouping's visible not read (except)": ('(visible.get("mode") == "except" and bool(visible.get("keys")))', 'False', check_stop_visible),
+    "the grouping's visible not read (only)": ('visible.get("mode") == "only" or', 'False or', check_stop_visible_only),
+    "the plot's level choice not read": ('if node.get("choice"):\n            raise LevelsChosenOnTheAxis', 'if False:\n            raise LevelsChosenOnTheAxis', check_stop_choice),
     "the z Scale beside a z-score mean not stopped": ('if scaling in ("z_groups", "z_pooled") and any(', 'if scaling in () and any(', check_stop_z_scale),
-    "the grouping's threshold not stopped": ('setting = _INHERITED.get(_rule(step))', 'setting = None', check_stop_threshold),
-    "the grouping's threshold not stopped for a row rule": ('if node is not None and _base(node.get("aspect", "")) == "matrix":\n            return any(',
-                                                            'if node is not None and _base(node.get("aspect", "")) == "matrix":\n            return not any(', check_stop_row_threshold),
+    "the grouping's threshold not stopped": ('setting = _INHERITED.get(_rule(step).split(".")[1])', 'setting = None', check_stop_threshold),
+    "the grouping's threshold not stopped for a row rule": ('return any(s.get(setting) is not None for s in node.get("steps")', 'return not any(s.get(setting) is not None for s in node.get("steps")', check_stop_row_threshold),
     "the pool of the rest not stopped": ('if counted is not None and any(not c for c in counted):', 'if False:', check_stop_rest),
-    "the groupings behind a grouping not followed": ('        for source in node.get("inputs") or []:\n            if source not in seen:',
-                                                      '        for source in []:\n            if source not in seen:', check_stop_inner_grouping),
+    "the groupings behind a grouping not followed": ('new = [n for n in node.get("inputs") or [] if n not in seen]', 'new = []', check_stop_inner_grouping),
     "the rows of every section read as one": ('sections[aspect.split(":", 1)[1]] = list(range(len(rows), len(rows) + len(held)))',
                                               'sections["0"] = list(range(len(rows), len(rows) + len(held)))', check_sections),
 }

@@ -311,16 +311,16 @@ def page_checks(module):
 def test_the_page_cleaning_holds_for_the_adapter_and_fails_for_each_mutation_of_it():
     assert all(page_checks(MODULE))
     for old, new in (
-        ('return None if value is None else (number if number is not None and number > 0 else 10.0)', 'return 10.0 if value is None else (number if number is not None and number > 0 else 10.0)'),
-        ('return None if value is None else (number if number is not None and number > 0 else 10.0)', 'return value'),
-        ('return None if value is None else (number if number is not None and number > 0 else 10.0)', 'return None if value is None else (number if number is not None else 10.0)'),
-        ('return number if number is not None and number >= 0 else 0.0', 'return number if number is not None else 0.0'),
-        ('"seed": lambda v: _whole(v, 0, 0, float("inf")),', '"seed": lambda v: v,'),
-        ('"seed": lambda v: _whole(v, 0, 0, float("inf")),', '"seed": lambda v: _whole(v, 0, -1, float("inf")),'),
-        ('"bins": lambda v: _whole(v, 25, 2, 200),', '"bins": lambda v: v,'),
-        ('"controls": lambda v: _whole(v, 50, 1, 1000),', '"controls": lambda v: _whole(v, 50, 0, 1000),'),
-        ('"down_weight": lambda v: v if v in _DOWN_WEIGHTS else "gene",', '"down_weight": lambda v: v,'),
-        ('return {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}', 'return {k: step[k] for k in _PARAMS if step.get(k) is not None}'),
+        ('"clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),', '"clip": lambda v: 10.0 if v is None else _clean(v, 10.0, 0, above=True),'),
+        ('"clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),', '"clip": lambda v: v,'),
+        ('_clean(v, 10.0, 0, above=True)', '_clean(v, 10.0, 0)'),
+        ('"detect_above": lambda v: _clean(v, 0.0, 0),', '"detect_above": lambda v: v,'),
+        ('"seed": lambda v: _clean(v, 0, 0, whole=True),', '"seed": lambda v: v,'),
+        ('"seed": lambda v: _clean(v, 0, 0, whole=True),', '"seed": lambda v: _clean(v, 0, -1, whole=True),'),
+        ('"bins": lambda v: _clean(v, 25, 2, 200, True),', '"bins": lambda v: v,'),
+        ('"controls": lambda v: _clean(v, 50, 1, 1000, True),', '"controls": lambda v: _clean(v, 50, 0, 1000, True),'),
+        ('"down_weight": lambda v: v if v in ("gene", "side") else "gene",', '"down_weight": lambda v: v,'),
+        ('options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}', 'options = {k: step[k] for k in _PARAMS if step.get(k) is not None}'),
     ):
         mutant = mutated(old, new)
         try:
