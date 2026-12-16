@@ -1044,7 +1044,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     subset = doc_view.get("subset")
     page_would_not_apply = _subset_findings(facts, subset, add)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
-    defaults = _site_defaults()
+    defaults = site_defaults()
     effective = facts.n_obs
     if "subset" not in doc_view or page_would_not_apply:      # a subset the page refuses shows the default, as an absent one
         if facts.n_obs > defaults["subset_threshold"]:
@@ -1068,7 +1068,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
 _SITE: Optional[Dict[str, int]] = None
 
 
-def _site_defaults() -> Dict[str, int]:
+def site_defaults() -> Dict[str, int]:
     """The built-in lines (a site may move them): the subset threshold and size, and the large-plot points."""
     global _SITE
     if _SITE is None:
@@ -1311,7 +1311,6 @@ def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, A
 def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any], _Walker]], open_ids: Set[str], schema: Dict[str, Any]) -> None:
     ids = {pid: ptype for pid, ptype, _, _ in walkers}
     tables = {name for name, entry in schema["panelTypes"].items() if any(k.get("holds") == "names" for k in entry["keys"].values())}   # the types that keep rows
-    graph: Dict[str, Set[str]] = {}
     for pid, ptype, _, w in walkers:
         for ref in w.panel_refs:
             target = ref["target"]
@@ -1335,28 +1334,50 @@ def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any
                     result.add(finding("warning", "reference_closed", "The table it points at is closed: the page builds it in the background when the set opens, "
                                        "and asks first or refuses when it is large.", panel=pid, path=where, value=target, has_value=True,
                                        hint="Give the table a tile to have it read when the set opens."))
-            if not ref.get("new"):      # a source that was not looked up before 0.10.0 is no edge of the loop test (its findings are pinned: test_check_reference_chains.py)
-                graph.setdefault(pid, set()).add(target)
-    # a loop: depth-first with the path on the stack
-    state: Dict[str, int] = {}
-    reported: Set[str] = set()
+    _loops(result, result.document, ids)
 
-    def visit(node: str, chain: List[str]) -> None:
-        state[node] = 1
-        for nxt in sorted(graph.get(node, ())):
-            if state.get(nxt) == 1:
-                loop = chain[chain.index(nxt):] if nxt in chain else [nxt]
-                key = "|".join(sorted(loop))
-                if key not in reported:
-                    reported.add(key)
-                    result.add(finding("error", "reference_loop", "Panels point at each other in a circle.", panel=node, path="",
-                                       value=" -> ".join(loop + [nxt]), has_value=True))
-            elif state.get(nxt) is None:
-                visit(nxt, chain + [nxt])
-        state[node] = 2
-    for node in sorted(graph):
-        if state.get(node) is None:
-            visit(node, [node])
+
+def _loops(result: CheckResult, document: Dict[str, Any], ids: Dict[str, str]) -> None:
+    """One ``reference_loop`` for each cycle of the plot specification's element graph (design-0100-plot-spec.md section 5): a chain that
+    passes through one panel twice by different parts is no loop, and one through a ``group-stat`` column a table filters on is.
+    The value is the cycle's walk, projected to its panels."""
+    from annzarro.agent.plotspec.build import build        # lazily: the builder imports this module
+    spec = build(document)
+    reported: Set[str] = set()
+    for walk in (_walk(cycle, spec["graph"]) for cycle in spec["cycles"]):
+        panels = [element.split("#")[0] for element in walk]
+        panels.append(panels[0])
+        seq = [p for i, p in enumerate(panels) if i == 0 or p != panels[i - 1]]
+        if len(seq) == 1:
+            seq.append(seq[0])
+        value = " -> ".join(seq)
+        if value not in reported and seq[0] in ids:
+            reported.add(value)
+            result.add(finding("error", "reference_loop", "Panels point at each other in a circle.", panel=seq[0], path="", value=value, has_value=True))
+
+
+def _walk(cycle: List[str], graph: List[List[str]]) -> List[str]:
+    """The elements of one cycle in the order a computation walks them, from the element of the panel whose id sorts first (the shortest way round)."""
+    inside = set(cycle)
+    after: Dict[str, List[str]] = {}
+    for a, b, _ in graph:
+        if a in inside and b in inside:
+            after.setdefault(a, []).append(b)
+    start = min(cycle, key=lambda e: (e.split("#")[0], cycle.index(e)))
+    came: Dict[str, Optional[str]] = {start: None}
+    todo = [start]
+    while todo:
+        node = todo.pop(0)
+        for nxt in after.get(node, ()):
+            if nxt == start:
+                walk = [node]
+                while came[walk[-1]] is not None:
+                    walk.append(came[walk[-1]])
+                return walk[::-1]
+            if nxt not in came:
+                came[nxt] = node
+                todo.append(nxt)
+    return list(cycle)
 
 
 # ------------------------------------------------------------------------------------------------ --write

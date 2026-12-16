@@ -153,8 +153,8 @@ def _subset(given, named, dataset, site):
         return {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
                 "default": False}
     if site is None:
-        from annzarro.agent.check import _site_defaults
-        site = _site_defaults()
+        from annzarro.agent.check import site_defaults
+        site = site_defaults()
     big = dataset is not None and isinstance(dataset.get("n_obs"), int) and dataset["n_obs"] > site["subset_threshold"]
     return {"rule": rule, "n": site["subset_size"] if big else None, "seed": 0, "where": [], "balance": None, "default": True}
 
