@@ -14419,7 +14419,6 @@
  "annzarro/tests/server/test_agent_withdraw_words.py": [
   "test_withdraw_of_a_grant_that_is_not_allowed_says_the_old_words",
   "test_withdraw_through_the_server_for_a_denied_grant_is_refused_before_the_tool",
-  "test_withdraw_through_the_server_for_a_denied_grant_says_the_old_words",
   "test_withdraw_through_the_server_for_a_pending_grant_says_the_old_words"
  ],
  "annzarro/tests/server/test_agents_off_means_absent.py": [
