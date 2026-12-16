@@ -142,6 +142,18 @@ figure's recipe. `--strict` counts warnings as errors, `--write FILE` writes the
 `--render`). Exit status 0 for no error, 1 for errors, 2 when the input cannot be used, 3 for no browser and 4 for a deadline. The
 findings and what to do about each are in {ref}`the agents page <agents-check-findings>`.
 
+## `annzarro panel-sets spec`
+
+```{cli-usage} panel-sets spec
+```
+
+Print, as JSON, what the plots of a set show: for each element of each plot its source, its steps with their parameters and the rule
+of each step with its math, after the findings of `panel-sets check`. It needs no browser and draws nothing. `--panel ID` narrows it to
+one panel and what it is computed from, and `--no-numbers` leaves out the numbers the data decides and reads no data. The numbers are
+not computed in this version. Exit status 0 for printed, 1 when the set has errors (the specification is printed too) and 2 when the
+dataset, the set or the panel cannot be used. How to read the answer is on {ref}`the agents page <agents-plot-spec>`; an agent calls
+the tool `plot_spec`.
+
 (cli-panel-sets-handoff)=
 ## `annzarro panel-sets link`, `save` and `open`
 

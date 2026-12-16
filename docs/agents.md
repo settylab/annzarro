@@ -70,6 +70,8 @@ $ annzarro panel-sets check data.zarr story.json --render out/  # 4. what does t
 $ annzarro panel-sets link data.zarr story.json                 # 5. hand it over
 ```
 
+To read a set instead of writing one, see {ref}`agents-plot-spec` (`panel-sets spec`).
+
 ### 1. Read the dataset
 
 `store describe` reads metadata only (never a matrix), so it is quick even for a very large dataset.
@@ -264,6 +266,49 @@ not read. `open` gives the browser a small private file that sends it on to the 
 of any program (where `ps` would show it to every user of the machine) and a long link opens too.
 
 (agents-layouts)=
+(agents-plot-spec)=
+## Read what a set's plots show
+
+`plot_spec` (the command `annzarro panel-sets spec DATASET SET`) answers a different question than the loop above. The loop writes a
+set. This reads one: what each plot shows, closely enough to rebuild it in another language or to explain it. Use it when the logic
+and the math across linked panels matter, such as a colour range one plot takes from another, a filter that several plots share, or
+a count that a title quotes. It draws nothing and needs no browser.
+
+```console
+$ annzarro panel-sets spec data.zarr story.json                       # every plot of the set
+$ annzarro panel-sets spec data.zarr story.json --panel cell-plot-a   # one plot, and what it is computed from
+$ annzarro panel-sets spec data.zarr story.json --no-numbers          # the rules alone, no data read
+```
+
+The answer holds, in this order of importance:
+
+- **`findings`, first.** The checks of tiers 0 to 2 of `panel-sets check` run before anything is specified, and their findings (errors
+  first) head the list. A set with an error is still specified, but read the errors before you rely on the rest. The command exits 1
+  then, as `check` does.
+- **`nodes`, the elements.** An element is one aspect of one panel: its rows, an axis, the colour, the drawing. Each has its
+  `inputs`, its `source` (where its values start, as a data reference), its `steps` in the order they are applied with their
+  parameters resolved against this dataset and the site's defaults, and its `look`. What the specification does not capture is listed
+  in `not_captured` of the element, so a missing piece is never silent.
+- **`rules`.** Each rule that a step names, with its math in words and formulae and where the code is. A step says which rule it is;
+  the rule says what it does.
+- **`graph`, `order` and `cycles`.** The edges between elements (`[from, to, what]`), an order in which they can be computed, and any
+  elements that depend on each other.
+
+`panel` narrows the answer to one panel's id and every element it is computed from. A panel id that the set does not have is refused
+with `no_such_panel`. The answer is at most {limit}`plotspec.answer.MAX_ANSWER_BYTES|/1024` KiB. Over that, the elements are left out,
+`truncated` is true and `panels` has one line for each panel; ask again for one panel at a time with `panel`.
+
+**Numbers.** What the data decides (a colour range, a count of cells or genes) is in `numbers` only for a grant with the Values
+permission for that dataset: the site allows it (`agent.values`) and the user ticked it for this dataset. With `numbers` false in the
+call, or `--no-numbers`, no data is read at all. Otherwise `numbers.status` says what you got: `ok`, `partial`, `not_allowed` (no
+Values permission), `off` (not asked for), `busy` or `unavailable`. A call spends at most
+{limit}`plotspec.answer.NUMBERS_BUDGET_S|whole` seconds on numbers. This version computes none, so `numbers.status` is `unavailable`.
+
+**Text from the set or the dataset** (a title, a label, a column name) arrives only as a value in the JSON, never as a sentence of the
+specification, and {ref}`the rules about dataset text <agents-injection>` apply to it.
+
+The call takes the `work` budget, shared with `check_panel_set` ({ref}`the limits <agents-call-limits>`).
+
 ## Layouts to copy
 
 The layout is a tree. A `tile` is one panel (`id` is the panel's id). A `split` places two or more children side by
@@ -511,6 +556,7 @@ A connected agent calls tools at `/mcp` (`annzarro mcp --connect URL` passes the
 the command line in places: `panel_schema` takes `panel_type` (the command's argument is `TYPE`), and `get_view` takes no
 `dataset`, since it answers with the view the user has open.
 
+(agents-call-limits)=
 ## Call limits
 
 Each connected agent may make a number of calls in any 60 seconds, by kind. The kinds are separate: spending one never touches

@@ -10,7 +10,7 @@ calls them without Sphinx, and the directives and roles of ``setup`` only hand t
 ``{cli-usage} panel-sets check``   the usage line of that command, from the argparse parser of ``annzarro.cli``
 ``{limit}`proposal_form.DESCRIPTION_CHARS```   a named constant: ``module.NAME`` (``annzarro.server.agent`` then ``annzarro.agent``),
                                     ``schema:nameChars`` (a limit of the panel schema) or ``setting:agent.owner_max_age_h`` (a setting's
-                                    default); then transforms: ``|/60`` divides (an exact division only), ``|words`` spells a small number
+                                    default); then transforms: ``|/60`` divides (an exact division only), ``|whole`` prints a whole float without its point, ``|words`` spells a small number
 ``{names}`panel-types```           the panel types (``reserved-types``: the reserved names), each in code font
 
 A bare number in an agent page that equals one of ``REGISTERED`` is a failure of the test; write the role instead.
@@ -64,6 +64,10 @@ def limit_text(spec: str) -> str:
             if value % divisor:
                 raise ValueError(f"{spec}: {value} is not a whole number of {divisor}s")
             value //= divisor
+        elif step == "whole":
+            if value != int(value):
+                raise ValueError(f"{spec}: {value} is not a whole number")
+            value = int(value)
         elif step == "words":
             value = _WORDS[value] if isinstance(value, int) and 0 <= value < len(_WORDS) else value
         else:
@@ -98,6 +102,8 @@ REGISTERED: Tuple[Tuple[str, str], ...] = (
     ("pairing.LENGTH|words", r"{n} letters"),
     ("render.DEFAULT_WINDOW", r"{n}"),
     ("render.DEFAULT_TIMEOUT_S", r"default {n}\b"),
+    ("plotspec.answer.MAX_ANSWER_BYTES|/1024", r"{n} KiB"),
+    ("plotspec.answer.NUMBERS_BUDGET_S|whole", r"{n} seconds"),
 )
 
 

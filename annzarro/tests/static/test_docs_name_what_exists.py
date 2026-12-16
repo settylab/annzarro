@@ -122,7 +122,7 @@ def test_the_usage_lines_come_from_the_parsers():
 
 def test_every_command_the_cli_page_documents_with_a_usage_block_has_one_for_agents_and_panel_sets():
     text = (DOCS / "reference/cli.md").read_text(encoding="utf-8")
-    for command in ("panel-sets schema", "panel-sets check", "panel-sets link", "panel-sets save", "panel-sets open", "agent check",
+    for command in ("panel-sets schema", "panel-sets check", "panel-sets spec", "panel-sets link", "panel-sets save", "panel-sets open", "agent check",
                     "agent connect", "agent unlock", "mcp"):
         assert f"{{cli-usage}} {command}\n" in text, f"docs/reference/cli.md has no usage block for `annzarro {command}`"
 
@@ -393,3 +393,11 @@ def test_the_column_kinds_the_page_names_are_the_ones_the_store_reports():
 def sys_modules():
     import sys
     return sys.modules[__name__]
+
+
+def test_the_answer_limits_are_roles_of_the_code_and_a_whole_float_prints_whole():
+    from annzarro.agent.plotspec import answer
+    assert one_source.limit_text("plotspec.answer.MAX_ANSWER_BYTES|/1024") == f"{answer.MAX_ANSWER_BYTES // 1024:,}"
+    assert one_source.limit_text("plotspec.answer.NUMBERS_BUDGET_S|whole") == str(int(answer.NUMBERS_BUDGET_S))
+    assert one_source.bare_numbers(f"At most {answer.MAX_ANSWER_BYTES // 1024} KiB.\n")
+    assert one_source.bare_numbers(f"Up to {int(answer.NUMBERS_BUDGET_S)} seconds.\n")
