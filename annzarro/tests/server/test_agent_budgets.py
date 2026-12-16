@@ -257,6 +257,17 @@ def test_the_agents_page_has_the_table_of_budgets():
     assert rows == wanted
 
 
+def test_the_table_of_budgets_is_right_in_a_fresh_process():
+    """The page builds it with nothing imported before: a Calls cell may not depend on who imported the tool modules first."""
+    import subprocess
+    import sys
+    code = ("import sys; sys.path.insert(0, 'docs/_tools'); import one_source; print(one_source.budgets_table_md())")
+    out = subprocess.run([sys.executable, "-c", code], cwd=str(REPO), stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=100)
+    assert out.returncode == 0, out.stderr[-400:]
+    for tool in ("propose_view", "get_proposal", "wait_for_decision", "withdraw_proposal", "render", "whoami", "describe_dataset with stats"):
+        assert f"`{tool}`" in out.stdout, (tool, out.stdout)
+
+
 def test_a_count_that_cannot_be_written_refuses_and_does_not_say_too_many(agent, monkeypatch):
     real = atomic_store.write_json
 

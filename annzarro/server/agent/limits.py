@@ -25,17 +25,28 @@ from annzarro.server import atomic_store
 
 Budget = collections.namedtuple("Budget", "per_minute tools")
 
-#: The calls a grant may make in 60 seconds, by kind (3i item 1). The one source of the refusals, ``whoami.limits``, the tool
-#: descriptions and the table on the agents page. ``name:stats`` is a call of ``name`` with ``stats`` true.
-BUDGETS = {
-    "read": Budget(60, ("whoami", "describe_dataset", "panel_schema", "list_panel_sets", "get_view", "get_render", "cancel_render",
-                        "get_proposal", "withdraw_proposal")),
-    "work": Budget(12, ("describe_dataset:stats", "check_panel_set")),
-    "wait": Budget(20, ("wait_for_render", "wait_for_decision")),
-    "draw": Budget(6, ("render",)),
-    "propose": Budget(6, ("propose_view",)),
-    "figures": Budget(40, ("resources/read",)),
-}
+#: The calls a grant may make in 60 seconds, by kind (3i item 1): the numbers. Which tool spends which budget is written on the tool's
+#: own entry (``tools.Tool.budget``), and :func:`declare` makes :data:`BUDGETS` from them.
+COUNTS = {"read": 60, "work": 12, "wait": 20, "draw": 6, "propose": 6, "figures": 40}
+#: calls that are not tools but spend a budget
+NOT_TOOLS = {"figures": ("resources/read",)}
+#: The one source of the refusals, ``whoami.limits``, the tool descriptions and the table on the agents page. ``name:stats`` is a call
+#: of ``name`` with ``stats`` true.
+BUDGETS = {name: Budget(count, NOT_TOOLS.get(name, ())) for name, count in COUNTS.items()}
+
+
+def declare(tools):
+    """Make :data:`BUDGETS` from ``{tool: (budget, stats budget)}``, in the order of the table (so a page lists them as the table does)."""
+    held = {name: [] for name in COUNTS}
+    for tool, (budget, with_stats) in tools.items():
+        if with_stats:
+            held[with_stats].append(f"{tool}:stats")
+        if budget:
+            held[budget].append(tool)
+    for name, count in COUNTS.items():
+        BUDGETS[name] = Budget(count, tuple(held[name]) + NOT_TOOLS.get(name, ()))
+
+
 CODE_TRIES = 10          # slow tries of one pairing code, a minute, for the whole server (chosen)
 WINDOW_S = 60
 WAITS_PER_USER = 2
@@ -46,7 +57,7 @@ FILE = "limits.json"
 clock = time.time       # wall-clock time: the one clock every worker shares
 
 _lock = threading.Lock()
-_counted = {name: {} for name in BUDGETS}      # budget -> grant -> stamps this worker put into the file
+_counted = {name: {} for name in COUNTS}      # budget -> grant -> stamps this worker put into the file
 
 
 class Unavailable(Exception):
@@ -56,16 +67,6 @@ class Unavailable(Exception):
 def _path(config) -> str:
     from . import owner
     return str(owner.run_dir(config) / FILE)
-
-
-def budget_of(tool, args):
-    """The budget one call of ``tool`` spends, or None (``pair``, whose caller has no grant)."""
-    wanted = f"{tool}:stats" if isinstance(args, dict) and args.get("stats") is True else tool
-    for key in (wanted, tool):
-        for name, budget in BUDGETS.items():
-            if key in budget.tools:
-                return name
-    return None
 
 
 def _fresh(stamps, now):
