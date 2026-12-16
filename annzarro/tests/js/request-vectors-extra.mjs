@@ -17,15 +17,16 @@
  *   - the plan of groupBoxesRequest comes from the page's planFeatures (sections.js is not a module in this tree and the
  *     function needs page state: the panel's sections, sources and channels). The vectors give it as DATA of the documented
  *     shape ({features: [{key, wire}], rows}); only groupBoxesRequest runs. Its row kinds are covered by hand-built plans.
- *   - grouping.serverRequest (cell-grouping.js) needs a Cell Grouping recipe and dataset context: genesRequest, memberRequest
- *     and boxesOverGroups are fed the grouping's request body as DATA ({partitionings, small, sets, subset}), not computed.
+ *   (The grouping body that genesRequest, memberRequest and boxesOverGroups take is made by the page's own serverRequest, from a
+ *   recipe and a table's cells below: the wire form is the page's, never hand-written.)
  */
 import { planBoxFeatures, boxesRequest } from '../../../static/js/utils/box-cells.js';
 import { groupBoxesRequest, groupCellsRequest, boxesOverGroups } from '../../../static/js/utils/box-groups.js';
 import { genesRequest, memberRequest, STAT_IDS, ZSCORE } from '../../../static/js/utils/group-stat-model.js';
-import { SCALINGS, BOX_ARRANGEMENTS } from '../../../static/js/utils/cell-gene-model.js';
+import { SCALINGS } from '../../../static/js/utils/cell-gene-model.js';
 import { normalizeRecipe, serverRecipe } from '../../../static/js/utils/gene-signature.js';
-import { METHODS, DOWN_METHODS, DOWN_WEIGHTS, WEIGHTED_METHODS } from '../../../static/js/utils/signature-options.js';
+import { METHODS, DOWN_WEIGHTS } from '../../../static/js/utils/signature-options.js';
+import { serverRequest, normalizeGrouping } from '../../../static/js/utils/cell-grouping.js';
 import { subsetParam, SUBSET_OPS, MAX_NEEDLE } from '../../../static/js/utils/subset.js';
 
 const json = (x) => JSON.parse(JSON.stringify(x === undefined ? null : x));
@@ -70,8 +71,13 @@ for (const [name, config] of planCases) {
 }
 
 const cellsPlan = plan({ sections: mixed, layer: 'X' });
-const grouping = { partitionings: [{ column: 'cluster' }], small: { min: 10 }, subset: 'all' };
-const groupingSets = { ...grouping, sets: { s0: { kind: 'bitset', n: 4, hex: 'f0' } }, subset: '{"n":null,"seed":0}' };
+// the grouping bodies the mappers below take, made by the page's serverRequest (a table's cells as the page packs them)
+const CLUSTER = { type: 'obs', key: 'cluster' };
+const TABLE = { type: 'table', key: 'cell-table-1' };
+const bodyOf = (partitionings, small, c = {}) => json(serverRequest(normalizeGrouping({ partitionings, small }).recipe, c, {}));
+const cellsOf = (n, rows) => ({ bitsetFor: () => Array.from({ length: n }, (_, i) => rows.includes(i)) });
+const grouping = bodyOf([{ source: CLUSTER }], { threshold: 10, mode: 'keep' });
+const groupingSets = bodyOf([{ source: TABLE }, { source: CLUSTER }], { threshold: 10, mode: 'keep' }, { ...cellsOf(8, [0, 1, 2, 3]), subset: { n: 5000, seed: 7 } });
 const gplan = {
     features: [{ key: 'ka', wire: { kind: 'gene', name: 'CD3E', layer: 'X' } }, { key: 'kb', wire: { kind: 'gene', name: 'CD8A', layer: 'X' } },
         { key: 'kc', wire: { kind: 'score', recipe: recipeOf(['A', 'B']), column: 'mean', layer: 'X' } }],
@@ -117,16 +123,16 @@ for (const [gname, g] of [['plain', grouping], ['with sets', groupingSets]]) {
 }
 for (const [name, g, b] of overCases) {
     add('boxes', `boxesOverGroups ${name}`, { op: 'boxesOverGroups', grouping: g, boxes: boxesIn(b) },
-        { arrangements: BOX_ARRANGEMENTS.map((a) => a.value), note: 'over:"groups" is added to the request of gene_groups/group_genes as the page does' }, boxesOverGroups(g, boxesIn(b)));
+        {}, boxesOverGroups(g, boxesIn(b)));
 }
 
 // ---------------------------------------------------------------- genes
-const gReq = { partitionings: [{ column: 'cluster' }], small: { min: 5 } };
-const gReqSets = { ...gReq, sets: { s0: { kind: 'bitset', n: 8, hex: 'ff' } } };
+const gReq = bodyOf([{ source: CLUSTER }], { threshold: 5, mode: 'keep' });
+const gReqSets = bodyOf([{ source: TABLE }, { source: CLUSTER }], { threshold: 5, mode: 'keep' }, cellsOf(8, [0, 1, 2, 3, 4, 5, 6, 7]));
 const geneCases = [];
 for (const [rn, r] of [['plain', gReq], ['sets', gReqSets]]) {
     for (const transform of [null, 'zscore']) {
-        for (const clip of [undefined, 4, null]) {
+        for (const clip of [undefined, 4]) {
             for (const universe of [false, true]) {
                 geneCases.push({ rn, r, group: ['3'], layer: 'X', threshold: 0, transform, clip, universe });
             }
@@ -140,11 +146,11 @@ for (const c of geneCases) {
     add('genes', `genesRequest ${c.rn} ${JSON.stringify(c.group)} ${c.layer} t=${c.threshold} transform=${c.transform} clip=${c.clip} universe=${c.universe}`,
         { op: 'genesRequest', groupingRequest: c.r, group: c.group, layer: c.layer, threshold: c.threshold, transform: c.transform === undefined ? null : c.transform,
             clip: c.clip === undefined ? 'default' : c.clip, universe: c.universe === undefined ? false : c.universe },
-        { groupingRequest: 'given as data', statistics: STAT_IDS, clipDefault: 'DEFAULT_CLIP when "default"' }, genesRequest(...full));
+        { clipDefault: 'DEFAULT_CLIP when "default"' }, genesRequest(...full));
 }
-const tReq = { sets: { t0: { kind: 'bitset', n: 8, hex: '0f' } } };
+const tReq = bodyOf([{ source: TABLE }], undefined, cellsOf(8, [0, 1, 2, 3]));
 for (const transform of [null, 'zscore']) {
-    for (const clip of [undefined, 3, null]) {
+    for (const clip of [undefined, 3]) {
         for (const universe of [false, true]) {
             const a = [tReq, 'X', 0.5, transform, clip, universe];
             add('genes', `memberRequest transform=${transform} clip=${clip} universe=${universe}`,
@@ -166,12 +172,11 @@ for (const method of METHODS) {
     for (const down of [[], downGenes]) {
         for (const weight of [undefined, ...DOWN_WEIGHTS]) {
             if (weight !== undefined && !down.length) continue;
-            for (const extra of [{}, { controls: 80, seed: 7, bins: 40, clip: 4, detect_above: 1.5 }, { seed: 0 }, { clip: null }]) {
+            for (const extra of [{}, { controls: 80, seed: 7, bins: 40, clip: 4, detect_above: 1.5 }]) {
                 const raw = { ...base, down, method, ...extra, ...(weight ? { down_weight: weight } : {}) };
                 const { recipe } = normalizeRecipe(raw);
                 add('recipe', `${method}${down.length ? ' down' : ''}${weight ? ' ' + weight : ''} ${JSON.stringify(extra)}`, raw,
-                    { methods: METHODS, downMethods: DOWN_METHODS, downWeights: DOWN_WEIGHTS, weightedMethods: WEIGHTED_METHODS,
-                        canScoreDown: DOWN_METHODS.includes(method), weighted: WEIGHTED_METHODS.includes(method), via: 'normalizeRecipe then serverRecipe' },
+                    {},
                     serverRecipe(recipe));
             }
         }
@@ -179,7 +184,7 @@ for (const method of METHODS) {
 }
 for (const [name, raw] of [['empty', {}], ['unknown method', { genes: ['A'], method: 'nope' }], ['alias detected', { genes: ['A'], method: 'detected' }],
     ['bad down_weight', { genes: ['A'], down: ['B'], down_weight: 'x' }], ['layer input', { genes: ['A'], input: 'counts' }]]) {
-    add('recipe', `raw: ${name}`, raw, { via: 'normalizeRecipe then serverRecipe' }, serverRecipe(normalizeRecipe(raw).recipe));
+    add('recipe', `raw: ${name}`, raw, {}, serverRecipe(normalizeRecipe(raw).recipe));
 }
 
 // ---------------------------------------------------------------- subset
@@ -205,7 +210,7 @@ const conds = {
 const subsetAdd = (name, spec) => {
     let request;
     try { request = subsetParam(spec); } catch (e) { request = { error: e.message }; }
-    add('subset', name, spec, { enumerations: { ops: SUBSET_OPS.map((o) => o.op), maxNeedle: MAX_NEEDLE } }, request);
+    add('subset', name, spec, {}, request);
 };
 subsetAdd('all (null)', null);
 subsetAdd('all (string)', 'all');

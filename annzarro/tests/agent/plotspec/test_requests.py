@@ -17,15 +17,19 @@ from annzarro.agent import schema
 from annzarro.agent.plotspec import requests as R
 from annzarro.core import binning, cell_grid, cell_groups
 
-VECTORS = Path(__file__).resolve().parents[2] / "data" / "request_vectors.json"
+DATA = Path(__file__).resolve().parents[2] / "data"
+#: The vectors a builder is held to (a grid and a grouping), and those of the page's other mappers (boxes, genes, a recipe, the subset).
+VECTORS = DATA / "request_vectors.json"
+OTHER_VECTORS = DATA / "request_vectors_other.json"
 
 
-def _load():
-    with open(VECTORS, encoding="utf-8") as fh:
+def _load(path):
+    with open(path, encoding="utf-8") as fh:
         return json.load(fh)
 
 
-ALL = _load()
+ALL = _load(VECTORS)
+OTHER = _load(OTHER_VECTORS)
 
 
 def _of(kind):
@@ -92,7 +96,7 @@ def test_every_grouping_body_is_the_one_the_page_sends():
 
 
 def test_the_vectors_hold_each_kind_of_request():
-    kinds = {v["kind"] for v in ALL}
+    kinds = {v["kind"] for v in ALL + OTHER}
     assert {"grid", "grouping", "boxes", "genes", "recipe", "subset"} <= kinds
 
 
@@ -110,6 +114,59 @@ def _count_panel():
 
 def _wired(vector):
     return [p["binning"] for p in vector["request"]["partitionings"] if "binning" in p]
+
+
+def _key_paths(keys, prefix=""):
+    """Every key path of a panel's descriptor keys, nested keys under their parent (a list's items too)."""
+    out = []
+    for name, spec in keys.items():
+        inner = spec.get("keys") or (spec.get("items") or {}).get("keys")
+        out.append(f"{prefix}{name}")
+        if inner:
+            out += _key_paths(inner, f"{prefix}{name}.")
+    return out
+
+
+def _panel_keys(*names):
+    for panel in schema.panel_types():
+        keys = schema.panel_schema(panel)["panelTypes"][panel]["keys"]
+        if set(names) <= set(keys):
+            return keys
+    raise AssertionError(f"no panel type has the keys {names}")
+
+
+def _config_paths(value, path="", out=None):
+    """The key paths a stored configuration holds (a list's items under the list's path)."""
+    out = set() if out is None else out
+    if isinstance(value, list):
+        for item in value:
+            _config_paths(item, path, out)
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            out.add(f"{path}.{k}" if path else k)
+            _config_paths(v, f"{path}.{k}" if path else k, out)
+    return out
+
+
+def _paths_of_vectors(kind):
+    """Paths the vectors of a kind set; a count plot's inputs (a factor) are read under `partitionings`, as a grouping's."""
+    out = set()
+    for v in _of(kind):
+        out |= _config_paths(v["config"])
+        if kind == "grid":
+            for root in [v["config"].get(f) for f in ("x", "y", "split")] + [(v["config"].get("value") or {}).get("factor")]:
+                if root:
+                    out |= {"partitionings." + p for p in _config_paths(root)}
+    return out
+
+
+def _check_binnings(vector):
+    """The binnings of a body are accepted by the server's own parser, with only the fields and values it lists."""
+    for b in _wired(vector):
+        assert set(b) <= set(binning._FIELDS), (vector["name"], sorted(set(b) - set(binning._FIELDS)))
+        assert b.get("outside", binning.OUTSIDE[0]) in binning.OUTSIDE and b.get("edges_from", binning.EDGES_FROM[0]) in binning.EDGES_FROM
+        assert b.get("edges_within", binning.EDGES_WITHIN[0]) in binning.EDGES_WITHIN
+        binning.parse(b, numeric=True)
 
 
 def test_the_vectors_cover_every_mode_of_the_count_plot():
@@ -138,6 +195,9 @@ def test_the_vectors_cover_every_binning_method_and_choice():
         assert any(b.get("outside") == value for v in grids for b in _wired(v)), f"no request with outside={value}"
     assert any(b.get("edges_within") == "kept" for v in grids for b in _wired(v))
     assert any(b.get("zero_bin") for v in _ready("grouping") for b in _wired(v))
+    # every field of a binning the server parses is sent by some vector
+    sent = {k for kind in ("grid", "grouping") for v in _ready(kind) for b in _wired(v) for k in b}
+    assert set(binning._FIELDS) <= sent, f"no vector sends the binning field(s) {sorted(set(binning._FIELDS) - sent)}"
 
 
 def test_the_vectors_cover_every_statistic_of_a_measure():
@@ -155,6 +215,18 @@ def test_the_vectors_cover_sets_a_split_groups_off_a_subset_and_what_the_page_do
     assert any("member" in p for v in grids for p in v["request"]["partitionings"])
     assert any(m.get("above") is not None for v in grids for m in v["request"].get("measures", []))
     assert {v["state"] for v in _of("grid")} >= {"ready", "empty", "unusable", "refused"}
+    count = _panel_keys("sets", "measure", "mode")
+    assert {v["config"]["value"]["kind"] for v in grids if "value" in v["config"]} >= set(count["value"]["keys"]["kind"]["values"])
+    assert {v["config"]["value"]["of"] for v in grids if "of" in v["config"].get("value", {})} >= set(count["value"]["keys"]["of"]["values"])
+    ops = {p["member"]["op"] for v in grids for p in v["request"]["partitionings"] if "op" in p.get("member", {})}
+    assert ops >= set(count["sets"]["items"]["keys"]["member"]["keys"]["op"]["values"])
+    assert {"too_many_sets", "too_many_levels", "too_many_bins", "needs_numeric", "choose_x", "choose_y", "choose_sets"} <= {v["reason"] for v in _of("grid")}
+    assert any(p["source"]["type"] != "obs" and "column" in p["source"] and "ref" not in p["source"] and p["source"]["type"] not in ("layer", "gene-score")
+               for v in grids for p in v["request"]["partitionings"]), "an embedding source"
+    # every key of the count panel (generated from the page's descriptors) is set by a vector, so a key the page gains fails until a vector sets it
+    have = _paths_of_vectors("grid")
+    missing = [k for k in _key_paths(count) if k not in have]
+    assert missing == [], f"keys of the count panel no vector sets: {missing}"
 
 
 def test_the_vectors_cover_the_groupings():
@@ -168,6 +240,9 @@ def test_the_vectors_cover_the_groupings():
     assert any("recipe" in p["source"] and "partitionings" in p["source"]["recipe"] for v in groupings for p in v["request"]["partitionings"]), "a grouping"
     assert any(v["request"]["subset"] for v in groupings)
     assert any(v["request"]["want"]["codes"] for v in groupings)
+    have = _paths_of_vectors("grouping") | _paths_of_vectors("grid")
+    missing = [k for k in _key_paths(_panel_keys("partitionings", "small", "detect_above")) if k not in have]
+    assert missing == [], f"keys of the grouping panel no vector sets: {missing}"
 
 
 # --- the product's own parsers --------------------------------------------------------------------------------------------
@@ -177,7 +252,9 @@ def test_every_grid_body_is_accepted_by_the_grid_parser():
     bad = []
     for v in _ready("grid"):
         try:
-            cell_grid.parse_request(R.grid_request(v["config"], v["ctx"]))
+            body = R.grid_request(v["config"], v["ctx"])
+            cell_grid.parse_request(body)
+            _check_binnings({"name": v["name"], "request": body})
         except Exception as e:  # noqa: BLE001
             bad.append(f"{v['name']}: {type(e).__name__}: {e}")
     assert bad == []
@@ -187,7 +264,9 @@ def test_every_grouping_body_is_accepted_by_the_grouping_parser():
     bad = []
     for v in _ready("grouping"):
         try:
-            cell_groups.parse_request(R.grouping_request(v["config"], v["ctx"]))
+            body = R.grouping_request(v["config"], v["ctx"])
+            cell_groups.parse_request(body)
+            _check_binnings({"name": v["name"], "request": body})
         except Exception as e:  # noqa: BLE001
             bad.append(f"{v['name']}: {type(e).__name__}: {e}")
     assert bad == []
@@ -206,9 +285,13 @@ def test_the_builders_set_operators_are_the_panels():
 
 
 def test_the_builders_default_bins_are_the_servers_and_its_roles_are_distinct_source_types():
-    assert set(R._DEFAULT_BINS) <= set(binning.METHODS) and set(R._DERIVED) <= set(binning.METHODS)
+    # the default bin count of each derived method, as the grouping's request carries it, is the server's
+    for method, bins in binning.DEFAULT_BINS.items():
+        default = [v for v in _ready("grouping") if v.get("covers") == {"method": method}]
+        assert default, f"no default vector of {method}"
+        assert all(b["bins"] == bins for v in default for b in _wired(v)), method
+    assert dict(R._DEFAULT_BINS) == dict(binning.DEFAULT_BINS)
     assert len({R._TABLE, R._GROUP, R._LAYER}) == 3
-    assert R._LAYER not in (R._TABLE, R._GROUP)
 
 
 def test_a_builder_changes_neither_its_configuration_nor_its_context():

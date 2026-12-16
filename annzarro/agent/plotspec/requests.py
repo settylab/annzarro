@@ -37,8 +37,19 @@ _BITSET = "bitset-base64"
 _SOURCE_FIELDS = ("type", "key", "column", "layer")
 #: What the page's inputs are named, in the order it reads them.
 _INPUTS = ("x", "y", "split")
-#: The groups a grouping nests below the top one at most (cell-grouping.js MAX_NESTING).
-MAX_NESTING = 4
+MAX_NESTING = cell_groups.MAX_NESTING
+
+# The words of the binning the builder writes by name. The server's tuples list them in an order of their own (its EDGES_FROM
+# is ("all", "shown"), the page's ['shown', 'all']), so each is a named constant, checked against the server's list here.
+_CLAMP, _EXCLUDE = "clamp", "exclude"
+_ALL, _SHOWN = "all", "shown"
+_KEPT = "kept"
+_MANUAL, _CATEGORIES = "manual", "categories"
+_REST_EXCLUDE = "exclude"
+for _word, _list in ((_CLAMP, binning.OUTSIDE), (_EXCLUDE, binning.OUTSIDE), (_ALL, binning.EDGES_FROM), (_SHOWN, binning.EDGES_FROM),
+                     (_KEPT, binning.EDGES_WITHIN), (_MANUAL, binning.METHODS), (_CATEGORIES, binning.METHODS)):
+    if _word not in _list:
+        raise ImportError(f"The server no longer lists {_word!r} among {_list}: the builder follows it.")
 _DEFAULT_SMALL = {"threshold": 10, "mode": "keep"}
 _DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
 _DERIVED = ("equal_count", "equal_width", "log")
@@ -126,20 +137,20 @@ def _effective_binning(b, edges_default):
     out = {"method": method}
     if method in _DEFAULT_BINS:
         out["bins"] = b["bins"] if "bins" in b else _DEFAULT_BINS[method]
-    if method == "manual":
+    if method == _MANUAL:
         out["thresholds"] = list(b["thresholds"])
     if b.get("zero_bin"):
         out["zero_bin"] = True
     if "range" in b:
         out["range"] = list(b["range"])
     # the end bins: a grouping clamps what is outside, unless the binning says otherwise
-    if method not in ("manual", "categories"):
-        out["outside"] = b.get("outside") or binning.OUTSIDE[0]
-    if method != "manual":
-        shown = binning.EDGES_FROM[1] if method == "categories" else edges_default
+    if method not in (_MANUAL, _CATEGORIES):
+        out["outside"] = b.get("outside") or _CLAMP
+    if method != _MANUAL:
+        shown = _SHOWN if method == _CATEGORIES else edges_default
         out["edges_from"] = b.get("edges_from") or shown
-    if b.get("edges_within") == binning.EDGES_WITHIN[1] and method in _DERIVED:
-        out["edges_within"] = binning.EDGES_WITHIN[1]
+    if b.get("edges_within") == _KEPT and method in _DERIVED:
+        out["edges_within"] = _KEPT
     return out
 
 
@@ -166,7 +177,7 @@ class _Tables:
         return self.refs[key]
 
 
-def _wire_partitions(recipe, ctx, depth, tables, edges_default=binning.EDGES_FROM[0]):
+def _wire_partitions(recipe, ctx, depth, tables, edges_default=_ALL):
     if depth > MAX_NESTING + 1:
         raise ValueError(f"Groupings nest at most {MAX_NESTING} deep.")
     out = []
@@ -183,8 +194,8 @@ def _wire_partitions(recipe, ctx, depth, tables, edges_default=binning.EDGES_FRO
                                 "small": _effective_small(inline["grouping"])}
         body = {"source": source}
         body.update(_effective_levels(p))
-        if p.get("rest") == "exclude":
-            body["rest"] = "exclude"
+        if p.get("rest") == _REST_EXCLUDE:
+            body["rest"] = _REST_EXCLUDE
         if p.get("binning"):
             body["binning"] = _effective_binning(p["binning"], edges_default)
         out.append(body)
@@ -205,7 +216,7 @@ def _grouping_body(recipe, ctx, want, edges_default):
 
 def grouping_request(config, ctx):
     """The body the page sends for the groups of a grouping's stored recipe (``serverRequest``)."""
-    return _grouping_body(config, ctx, ctx.get("want") or {}, ctx.get("edges_default") or binning.EDGES_FROM[0])
+    return _grouping_body(config, ctx, ctx.get("want") or {}, ctx.get("edges_default") or _ALL)
 
 
 # --- the Count Plot's grid (utils/count-plot-model.js planGrid) ------------------------------------------------------------------
@@ -232,7 +243,7 @@ def _split_used(config):
 
 
 def _is_binned(p, ctx):
-    return source_id(p["source"]) in (ctx.get("numeric") or []) and not (p.get("binning") and p["binning"]["method"] == "categories")
+    return source_id(p["source"]) in (ctx.get("numeric") or []) and not (p.get("binning") and p["binning"]["method"] == _CATEGORIES)
 
 
 def _prepared(p, mode, input_name, numeric):
@@ -241,7 +252,7 @@ def _prepared(p, mode, input_name, numeric):
         return p
     spec = _MODES[mode]
     stored = p.get("binning") or {"method": "equal_width"}
-    if stored["method"] == "manual":
+    if stored["method"] == _MANUAL:
         return {**p, "binning": dict(stored)}
     fixed = spec.get("density") and input_name in ("x", "y")
     if fixed:
@@ -250,14 +261,14 @@ def _prepared(p, mode, input_name, numeric):
         bins = stored["bins"]
     else:
         bins = _PIE_BINS if mode == "pie" else _COUNT_BINS[spec["dim"]]
-    return {**p, "binning": {**stored, "bins": bins, "outside": binning.OUTSIDE[1] if fixed else stored.get("outside") or binning.OUTSIDE[1]}}
+    return {**p, "binning": {**stored, "bins": bins, "outside": _EXCLUDE if fixed else stored.get("outside") or _EXCLUDE}}
 
 
 def _size_of(p, numeric, ctx):
     if not numeric:
         return _of(ctx, "levels", p["source"])
     b = p["binning"]
-    return len(b["thresholds"]) + 1 if b["method"] == "manual" else b["bins"] + (1 if b.get("zero_bin") else 0)
+    return len(b["thresholds"]) + 1 if b["method"] == _MANUAL else b["bins"] + (1 if b.get("zero_bin") else 0)
 
 
 def _limit_plan(plan, ctx, limits):
@@ -378,7 +389,7 @@ def grid_request(config, ctx):
         _check_limits(config, plan, ctx)
         inputs = [{"input": e["input"]} for e in plan]
         partitionings = [e["partitioning"] for e in plan]
-    body = _grouping_body({"partitionings": partitionings}, ctx, {}, binning.EDGES_FROM[1])
+    body = _grouping_body({"partitionings": partitionings}, ctx, {}, _SHOWN)
     request = {"shape": _GRID_SHAPE, "mode": spec["wire"], "partitionings": body["partitionings"], "subset": body["subset"]}
     if body.get("sets"):
         request["sets"] = body["sets"]

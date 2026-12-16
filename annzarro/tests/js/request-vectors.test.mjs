@@ -20,13 +20,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-import { planGrid, normalizeCountPlot, COUNT_MODES, MEASURE_STATS } from '../../../static/js/utils/count-plot-model.js';
+import { planGrid, normalizeCountPlot, COUNT_MODES, MEASURE_STATS, VALUE_KINDS, SET_OPS, SHARE_BASES } from '../../../static/js/utils/count-plot-model.js';
 import { serverRequest, normalizeGrouping, SMALL_MODES, REST_VALUES } from '../../../static/js/utils/cell-grouping.js';
 import { BINNING_METHODS, OUTSIDE, EDGES_FROM, EDGES_WITHIN } from '../../../static/js/utils/binning.js';
 import { memberOnWire } from '../../../static/js/utils/set-plot-model.js';
 import { extraVectors } from './request-vectors-extra.mjs';
 
 const FILE = new URL('../data/request_vectors.json', import.meta.url);
+/** The vectors of the page's other mappers (boxes, genes, a signature's recipe, the subset): no Python builder reads them yet. */
+const OTHER_FILE = new URL('../data/request_vectors_other.json', import.meta.url);
+const SCHEMA = JSON.parse(fs.readFileSync(new URL('../../../static/js/panels/panel-schema.json', import.meta.url), 'utf8'));
 
 // --- ctx as data, and the page's functions made of it -----------------------------------------------------------------
 
@@ -84,6 +87,7 @@ const AGE = { type: 'obs', key: 'age' };
 const PSEUDOTIME = { type: 'obs', key: 'pseudotime' };
 const DEPTH = { type: 'obs', key: 'depth' };
 const GENE = { type: 'layer', key: 'X', column: 'CD3E' };
+const EMBEDDING = { type: 'obsm', key: 'X_umap', column: '0' };
 const TABLE = { type: 'table', key: 'cell-table-1' };
 const TABLE_2 = { type: 'table', key: 'cell-table-2' };
 const SCORE = { type: 'gene-score', key: 'gene-signature-1', column: 'score', layer: 'X' };
@@ -91,7 +95,7 @@ const GROUPING_SOURCE = { type: 'cell-group', key: 'cell-grouping-1' };
 const SIGNATURE = { genes: ['CD3E', 'CD3D'], method: 'mean', input: 'X', version: 1 };
 const SUBSET = { n: 5000, seed: 7 };
 
-const NUMERIC = [sid(PSEUDOTIME), sid(DEPTH), sid(AGE), sid(GENE), sid(SCORE)];
+const NUMERIC = [sid(PSEUDOTIME), sid(DEPTH), sid(AGE), sid(GENE), sid(SCORE), sid(EMBEDDING)];
 const TABLE_CELLS = { [sid(TABLE)]: { length: 20, rows: [0, 3, 4, 9, 17] }, [sid(TABLE_2)]: { length: 20, rows: [1, 2, 3, 19] } };
 const INLINE_GROUPING = normalizeGrouping({ partitionings: [{ source: CELL_TYPE }, { source: PSEUDOTIME, binning: { method: 'equal_count', bins: 3 } }] }).recipe;
 // a source of another panel carries its recipe (a grouping's is the server's: it does not know the panel)
@@ -179,6 +183,25 @@ grid('an input over its level limit asks for the ticked levels', { mode: 'bar', 
 grid('levels kept as a fixed list', { mode: 'bar', x: { source: CELL_TYPE, fixed: true, ticked: ['c:T cell'] } }, ctx());
 grid('levels left out', { mode: 'bar', x: { source: CELL_TYPE, unticked: ['c:T cell'], rest: 'exclude' } }, ctx());
 
+
+// --- the values and paths the matrix above does not reach: every set operator, share base and kind of value, an obsm source ---
+
+for (const op of SET_OPS) grid(`upset, a cutoff ${op}`, { mode: 'upset', sets: [{ source: GENE, member: { op, value: 0.5 } }, { source: TABLE }] }, SET_CTX);
+for (const of of SHARE_BASES) grid(`bar, a share of ${of}`, { mode: 'bar', x: { source: CELL_TYPE }, split: { source: BATCH }, value: { kind: 'share', of } }, ctx());
+grid('histogram, a measure', { mode: 'histogram', x: { source: PSEUDOTIME }, value: { kind: 'measure' }, measure: { source: GENE, stat: 'mean' } }, ctx());
+grid('upset keeps its count', { mode: 'upset', sets: [{ source: TABLE }, { source: TABLE_2 }], value: { kind: 'count' } }, SET_CTX);
+grid('hist2d over a measure', { mode: 'hist2d', x: { source: PSEUDOTIME }, y: { source: DEPTH }, value: { kind: 'measure' }, measure: { source: SCORE, stat: 'mean' } }, ctx({ inline: { [sid(SCORE)]: { recipe: SIGNATURE } } }));
+grid('a column of an embedding, binned', { mode: 'histogram', x: { source: EMBEDDING } }, ctx());
+grid('a column of an embedding in a set', { mode: 'venn', sets: [{ source: EMBEDDING, member: { op: '<', value: 0 } }, { source: TABLE }] }, SET_CTX);
+grouping('a factor from an embedding', { partitionings: [{ source: EMBEDDING, binning: { method: 'equal_width', bins: 4 } }] }, ctx());
+grid('an older link\'s levels', { mode: 'bar', x: { source: CELL_TYPE, levels: ['c:T cell', 'c:B cell'] } }, ctx());
+const MANY = Array.from({ length: 201 }, (_, i) => `c:level ${i}`);
+grid('over the level limit with more ticked than the cap', { mode: 'bar', x: { source: CELL_TYPE, ticked: MANY } }, ctx({ source_levels: { [sid(CELL_TYPE)]: 300 }, levels: {} }));
+grid('over the level limit with none ticked', { mode: 'bar', x: { source: CELL_TYPE } }, ctx({ source_levels: { [sid(CELL_TYPE)]: 300 }, levels: {} }));
+// (`grid_too_large` cannot be reached with the server's limits: its default is the product of the largest axes, 512 x 512 x 8)
+grid('seventeen sets in an UpSet', { mode: 'upset', sets: Array.from({ length: 17 }, (_, i) => ({ source: CELL_TYPE, member: { levels: [`c:level ${i}`] } })) }, ctx());
+grid('a density is smoothed on its own bins', { mode: 'density', x: { source: PSEUDOTIME, binning: { method: 'equal_width', bins: 7, outside: 'clamp' } } }, ctx());
+
 // --- plans that draw nothing: the page sends no request -------------------------------------------------------------------
 
 grid('no x', { mode: 'bar' }, ctx());
@@ -214,18 +237,51 @@ grouping('a labelled, coloured grouping (display fields are not sent)', {
     groupOverrides: [{ name: 'T', label: 'T cells' }]
 }, ctx());
 
+
+// --- every key of the panels' descriptors: a key the page gains must be set by a vector, or the coverage below fails ---------------
+
+grid('every key of the count panel, with its display fields', {
+    mode: 'bar', id: 'cell-count-1', title: 'T', version: 1, controlsVisible: false, viewport2D: { x: [0, 1], y: [0, 1] },
+    x: { source: CELL_TYPE, rest: 'exclude', unticked: ['c:T cell'], ticked: ['c:B cell'], fixed: true, labels: { 'c:B cell': 'B' }, colors: { palette: 'tab10' }, order: { by: 'size' } },
+    split: { source: BATCH }, arrangement: 'dodge', value: { kind: 'measure', of: 'x' }, measure: { source: GENE, stat: 'mean', locked: true, above: 1 },
+    view: '3d', height: 'count', camera: { eye: { x: 1, y: 1, z: 1 }, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } },
+    color: { map: 'Viridis', reverse: true, min: 0, max: 1, center: 0.5, palette: 'tab10', slices: 'levels' }, binSpacing: { x: 'even', y: 'value' },
+    labels: 'count', reverse: true, sort: 'size', sortReverse: true, setOrder: { by: 'size', reverse: true }, horizontal: true, log: true, ring: true,
+    rings: { by: 'factors', groups: true, factors: [{ type: 'layer', key: 'X', column: 'CD3E', layer: 'X' }] }, names: true, fade: true, adjust: true, scale: 'size', layers: { image: true, lines: true, fill: true, points: true },
+    style: 'image', vennLabels: 'count', vennNames: true, vennArea: true, top: 5, minSize: 3
+}, ctx());
+grid('every key of a set', { mode: 'venn', sets: [{ source: TABLE, color: '#ff0000', name: 'A', follows: true, locked: true }, { source: TABLE_2, color: '#00ff00', name: 'B', follows: false, locked: false }] }, SET_CTX);
+grouping('every key of the grouping panel, with its display fields', {
+    id: 'cell-grouping-1', title: 'G', controlsVisible: false, version: 1, separator: ' / ', small: { threshold: 5, mode: 'collect' }, detect_above: 1.5, clip: 5,
+    colors: { by: 0, palette: 'tab20' }, groupOverrides: [{ name: 'T cell', label: 'T', color: '#ff0000', key: ['c:T cell'] }],
+    visible: { mode: 'except', keys: [['c:T cell']] }, order: { by: 'size', reverse: true, mode: 'manual', anchors: [{ key: ['c:T cell'], after: ['c:B cell'], pin: true }, { key: ['c:B cell'], last: true }] },
+    partitionings: [
+        { source: CELL_TYPE, unticked: ['c:T cell'], ticked: ['c:B cell'], fixed: true, rest: 'exclude', labels: { 'c:B cell': 'B' }, colors: { palette: 'tab10', overrides: { 'c:B cell': '#ff0000' }, start: 2 }, order: { by: 'name', reverse: true } },
+        { source: PSEUDOTIME, binning: { method: 'equal_count', bins: 3 } }
+    ]
+}, ctx());
+grid('a binned input keeps its values outside when it says so', { mode: 'histogram', x: { source: PSEUDOTIME, binning: { method: 'equal_width', outside: 'exclude' } } }, ctx());
+
 // --- the other kinds, from the page's own functions (request-vectors-extra.mjs) ------------------------------------------
 
 for (const vector of extraVectors()) add(vector);
 
 // --- the file, and the coverage ----------------------------------------------------------------------------------------
 
+/** One vector to a line: a mapper change then diffs the vectors it changes, and no more. */
+const lines = (list) => `[\n${list.map((v) => JSON.stringify(v)).join(',\n')}\n]\n`;
+const own = vectors.filter((v) => v.kind === 'grid' || v.kind === 'grouping');
+const other = vectors.filter((v) => v.kind !== 'grid' && v.kind !== 'grouping');
 const of = (kind) => vectors.filter((v) => v.kind === kind);
 const ready = (kind) => of(kind).filter((v) => v.state === undefined || v.state === 'ready');
 
 test('the request vectors are what the page maps', () => {
-    if (process.env.UPDATE_VECTORS) fs.writeFileSync(FILE, JSON.stringify(vectors, null, 1) + '\n');
-    assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), JSON.parse(JSON.stringify(vectors)));
+    if (process.env.UPDATE_VECTORS) {
+        fs.writeFileSync(FILE, lines(own));
+        fs.writeFileSync(OTHER_FILE, lines(other));
+    }
+    assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), JSON.parse(JSON.stringify(own)));
+    assert.deepEqual(JSON.parse(fs.readFileSync(OTHER_FILE, 'utf8')), JSON.parse(JSON.stringify(other)));
 });
 
 test('the vectors cover every mode, method, choice and statistic the page lists', () => {
@@ -264,4 +320,49 @@ test('the vectors cover every mode, method, choice and statistic the page lists'
     assert.ok(groupings.some((v) => v.request.partitionings.some((p) => p.source.recipe && p.source.recipe.partitionings)), 'a factor from another grouping');
     assert.ok(groupings.some((v) => v.request.subset), 'a grouping with a subset');
     for (const kind of ['boxes', 'genes', 'recipe', 'subset']) assert.ok(of(kind).length > 0, `no ${kind} vector`);
+    // the kinds of value and the operators of a set, from the page's lists
+    for (const kind of VALUE_KINDS) assert.ok(grids.some((v) => v.config.value && v.config.value.kind === kind), `no ready grid with a value of kind ${kind}`);
+    for (const op of SET_OPS) assert.ok(grids.some((v) => v.request.partitionings.some((p) => p.member && p.member.op === op)), `no set member with the operator ${op}`);
+    for (const of of SHARE_BASES) assert.ok(grids.some((v) => v.config.value && v.config.value.of === of), `no share of ${of}`);
+    for (const reason of ['too_many_sets', 'too_many_levels', 'too_many_bins', 'needs_numeric', 'choose_x', 'choose_y', 'choose_sets']) {
+        assert.ok(of('grid').some((v) => v.reason === reason), `no plan the page refuses as ${reason}`);
+    }
+    assert.ok(of('grid').some((v) => v.state === 'refused' && v.reason === 'too_many_sets') && of('grid').some((v) => v.state === 'unusable' && v.reason === 'too_many_sets'), 'both ways too many sets');
+    assert.ok(grids.some((v) => v.request.partitionings.some((p) => p.source.type === 'obsm')), 'an obsm source');
+    // KEYS: every key of the panels' descriptors (generated from the page's, panel-schema.json) is set by some vector; a key the
+    // page gains fails here until a vector sets it, and that vector then fails the Python test until the builder follows
+    const have = (kind) => of(kind).flatMap((v) => pathsOf(v.config, kind === 'grid' ? FACTORS : []));
+    const checks = [['count', new Set(have('grid')), keysOf('sets', 'measure', 'mode')], ['grouping', new Set([...have('grouping'), ...have('grid')]), keysOf('partitionings', 'small', 'detect_above')]];
+    for (const [label, set, wanted] of checks) {
+        const missing = wanted.filter((path) => !set.has(path));
+        assert.deepEqual(missing, [], `keys of the ${label} panel that no vector sets: ${missing.join(', ')}`);
+    }
 });
+
+/** The descriptors of the panel type whose keys include `names`. */
+function keysOf(...names) {
+    const type = Object.values(SCHEMA.panelTypes).find((t) => names.every((n) => n in t.keys));
+    const walk = (keys, prefix) => Object.entries(keys).flatMap(([k, spec]) => {
+        const inner = spec.keys || (spec.items && spec.items.keys);
+        return [`${prefix}${k}`, ...(inner ? walk(inner, `${prefix}${k}.`) : [])];
+    });
+    const paths = walk(type.keys, '');
+    // a factor's own keys (a count plot's inputs are partitionings) are the grouping panel's `partitionings.*` keys
+    return paths;
+}
+/** The key paths a stored config holds; an input of a count plot is read under `partitionings` (the grouping's factor). */
+const FACTORS = ['x', 'y', 'split', 'value.factor'];
+function walkInto(value, path, out) {
+    if (Array.isArray(value)) { for (const item of value) walkInto(item, path, out); return; }
+    if (value === null || typeof value !== 'object') return;
+    for (const [k, v] of Object.entries(value)) { out.push(path ? `${path}.${k}` : k); walkInto(v, path ? `${path}.${k}` : k, out); }
+}
+function pathsOf(config, factors) {
+    const out = [];
+    walkInto(config, '', out);
+    for (const f of factors) {
+        const root = f.split('.').reduce((o, k) => (o && o[k]) || undefined, config);
+        if (root) walkInto(root, 'partitionings', out);
+    }
+    return out;
+}
