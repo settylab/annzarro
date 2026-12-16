@@ -9,6 +9,14 @@ must be in the specification. Section 11 is that design; decision 2, the rows *P
 of section 2, the `steps` of section 3, tests 7 to 11 and the effort of section 9 changed with it and are marked
 "(Q27)". Four read-only surveys mapped the numbers; lines marked * in section 11 were re-read by me.
 
+**Changed 2026-12-15 (the amendments `design-0100-one-source.md` section 11 owes; made in the M3b planning pass, read at
+`bcce45b2b`).** The rule registry, the aspects, the key table of test 3, the registry checks of test 6, the code
+locations of section 8 and the form of a number's declaration (11.6) are now the one-source design's. Each changed
+place is marked "(one-source 11)"; where that design's other sections change a row here, the mark names the section.
+Nothing an agent reads in an answer changes, except that the names of numbers are the registry's (11.4). The lanes,
+their order and their briefs are in `M3B-PLAN.md`; two changes that plan itself makes (the reference functions as a
+package, section 6; a per-cell array of the tolerance class, 11.3) are marked "(M3B-PLAN)".
+
 **The requirement.** An agent must learn what a plot shows well enough to draw an equivalent one in any language, with any
 look: the logic and the math, also across panels that feed each other.
 
@@ -26,6 +34,9 @@ look: the logic and the math, also across panels that feed each other.
    topological order, and a panel may appear several times (section 5).
 4. Each transform is a **rule** with an id and a version (`bin.equal_width@1`): its parameters, its math in words and
    formulae, and where the code computes it. Rules live in one registry; the specification only names them.
+   (one-source 11) The registry is `static/js/panels/schema/rules.js`, beside the panel descriptors; Python reads its
+   generated copy, `static/js/panels/page-facts.json`, through `annzarro/agent/facts.py`, and holds no list of rules.
+   A rule of a menu method takes its words from the page's own method definitions (one-source 5.1, Q41).
 5. The **export** is a Python script generated from the same specification: `anndata`, `numpy`, `matplotlib`, nothing of
    AnnZarro. A panel whose every rule has a reference function gets running code; any other gets pseudocode (section 6).
 6. **Numbers, not pixels.** The test rule: the exported script reproduces the numbers the product computes (section 7).
@@ -52,9 +63,9 @@ element graph. `format` is `"spec"` (default) or `"python"`.
 | Dataset text | column, gene and level names appear only as JSON values, cut and cleaned by `describe.label` | as every tool (M2-CONTRACT 3h item 6) |
 | A missing source | the node is `status: "unresolved"` with the `check` finding's code; every node computed from it is `"blocked"` with `blocked_by`; the rest is complete | one bad reference must not hide the other panels |
 | A loop | section 5: the nodes on it are `"cyclic"`, listed in `cycles`; descendants are `"blocked"` | reported, never an endless walk |
-| A value chosen at open | a key the page fills from the dataset when absent (default axes, Equal aspect; view-diff class K4) is `{"decided": "at_open"}` and a finding `decided_at_open` says to write the key or read the open view | the document does not hold the answer; guessing would be a second model of the page |
+| A value chosen at open | a key the page fills from the dataset when absent (default axes, Equal aspect; view-diff class K4) is `{"decided": "at_open"}` and a finding `decided_at_open` says to write the key or read the open view | the document does not hold the answer; guessing would be a second model of the page. (one-source 4) Which keys these are is the key's `filledAtOpen` in its descriptor, not a list in the builder |
 | A loading panel (Q27) | changes no rule and no server number. A number only a page holds is `null` with `why: "loading"` until that page has settled | the server computes from the configuration; only page-held numbers wait (section 11.2) |
-| State no document holds | listed per node in `not_captured`: a table's sort order, an open table's live search text, the snapshot of a Gene Set run, a focused cell or gene behind an unlocked reference (the view's `constants` hold it at capture time) | the agent must know what the user saw that the set cannot say |
+| State no document holds | listed per node in `not_captured`: a table's sort order, an open table's live search text, the snapshot of a Gene Set run, a focused cell or gene behind an unlocked reference (the view's `constants` hold it at capture time) | the agent must know what the user saw that the set cannot say. (one-source 4, appendix row P6) The list is the type's `notCaptured: [{what, why}]` in its descriptor; the builder copies it |
 | Audit | one activity line, "specified the plots of a panel set of …" | as `check_panel_set` |
 | Off | absent with `agent.connections` off; the off-means-absent test lists the tool | HANDOVER section 3 |
 
@@ -72,7 +83,7 @@ element graph. `format` is `"spec"` (default) or `"python"`.
             "look": {"palette": "Viridis", "reversed": false, "nan": "rgba(200,200,200,1)"}, "not_captured": []}},
  "graph": [["view#subset", "cell-plot-a#rows", "rows"], ["cell-plot-a#rows", "cell-plot-a#color", "rows"]],
  "order": ["view#subset", "cell-plot-a#rows", "cell-plot-a#x", "cell-plot-a#y", "cell-plot-a#color", "cell-plot-a#draw"],
- "cycles": [], "rules": {"color.log10@1": {"math": "v > f ? log10(v) : log10(f); f = floor, else the least positive value", "code": "static/js/utils/array-stats.js logColorValues"}},
+ "cycles": [], "rules": {"color.log10@1": {"math": "v > f ? log10(v) : log10(f); f = floor, else the least positive value", "code": "static/js/utils/array-stats.js#logColorValues"}},
  "findings": [], "truncated": false}
 ```
 
@@ -94,15 +105,32 @@ element graph. `format` is `"spec"` (default) or `"python"`.
   Categorical colours give the order of the levels and the source of the palette (`uns/<key>_colors` when long enough,
   else the named palette), never the level names' colours themselves unless the document writes them.
 - **Rules** used by the answer are returned once, under `rules`. `code` is a path and a symbol, not a line: lines move.
+  (one-source 11) Each entry is the registry's, copied from `page-facts.json`: `version`, `short` and `formula` (the
+  page's words, for a menu method), `math`, `params`, `outputs`, `code` as `<path>#<symbol>`, and `reference` or
+  `pseudocode`. The builder writes no rule text of its own.
 
 **Versioning.** `version` is `MAJOR.MINOR`: a minor version adds keys, aspects or rules; a major one changes the meaning
 of something an agent already reads. A rule's `@n` rises when its math changes, so a script written against
-`bin.equal_width@1` can tell that the product has moved. The registry is a table in `annzarro/agent/plotspec/`.
+`bin.equal_width@1` can tell that the product has moved. (one-source 11) The registry is
+`static/js/panels/schema/rules.js` (one-source 5.1), not a table in `annzarro/agent/plotspec/`: a rule's `version` is
+written there, and the reference function's `@rule("bin.equal_width", 1)` in `annzarro/agent/plotspec/reference.py`
+must carry the same number (one-source check 5). A change of math is one edit in two places, and the check names the
+second.
 
 ## 4. Aspects and edges
 
 A closed list per panel type. An element is `<panel id>#<aspect>`; `view#subset`, `view#focus.gene` and
 `view#focus.cell` belong to no panel.
+
+(one-source 11) **The home of this table is the descriptors.** Each type's descriptor carries `aspects: {<aspect>:
+[rule ids, or {family}]}`: the aspects of the type, and for each the rules of its steps in the order the code applies
+them (one-source 5.2). A key reaches its aspect through its `role` (a reference, a factor) or through the rule it names
+(`rule`, `param`); an edge through a reference's `via` and a provider's `names` (one-source 4). The builder is generic
+over these attributes. The table below is the design's statement of what the descriptors must say. Where an aspect
+of this table is missing from a descriptor when M3b starts (the aspects another panel reads, `filter`, `score`,
+`stat`, `groups`, `genes`, `column:<key>`, `factor:<i>`, `section:<i>`, are the likely ones), the graph lane adds it
+to the descriptor, never to a table of its own (M3B-PLAN section 3). A step no attribute can express is a function in
+the builder, in one allow-list that a test pins by count, starting at 0.
 
 | Panel type | Aspects others read | Aspects of its own | Reads from other panels through |
 |---|---|---|---|
@@ -173,6 +201,13 @@ order: view#subset, cell-table-a#filter, cell-grouping-b#factor:0, cell-grouping
 - **`reference.py`** imports `numpy` only, so the copy runs anywhere and reads as the definition: one function per rule
   (`subset_rank`, `bin_edges`, `bin_index`, `grid_counts`, `moments`, `gene_score`, `box_summary`, …). Where the
   product's math is Python (`annzarro/core/`), a test holds the two equal; where it is JavaScript, section 7's tests do.
+  (one-source 11) A function's name is its rule's `reference` in `rules.js`, and it is marked
+  `@rule("<id>", <version>)`; the names in this bullet are examples, the registry's are the names. A rule with
+  `pseudocode` has no function. One function may serve several rules (a family's methods), with one marker for each.
+  (M3B-PLAN) `reference.py` is the package `annzarro/agent/plotspec/reference/`, one module per family (`bins`,
+  `stats`, `scores`, …), so that several lanes can write it at once. A module imports numpy and the standard library
+  only (the server's `log` edges need `decimal`) and no other module of the package; the script carries a module
+  whole, so a function may call helpers of its own module. Wherever this design says `reference.py`, read the package.
 - **Which panel gets which.** A node is **code** when every rule it uses has a reference function and nothing it reads
   is pseudocode. Otherwise it is **pseudocode**: its steps as comments with each rule's `math`, and `out[...] = None`.
   The script still runs to its end, and every node computed from it is pseudocode too.
@@ -209,15 +244,22 @@ Other languages are the agent's work: the rules are the contract, and Python is 
 2. **Fail first, on the assertion.** Each case is written before its reference function and fails on the comparison,
    not on an import. Each also names one mutation of that function that must make it fail (`side="left"`, ddof 1, the
    last bin open, the wrong share base), which proves the fixture reaches the edge the rule is about.
-3. **No key is left out.** Every key of every panel type in `panel-schema.json` is, in a table beside the builder, one
-   of `data` (read by a named rule), `look`, or `not_plotted` with a reason. A key in none fails; so a new setting
+3. **No key is left out.** (one-source 11) There is no table beside the builder. Every key says in its descriptor
+   what it does to a plot: `plots: 'data'` with its rule, `'look'`, or `'none'` with `why` (this design's
+   `not_plotted`); most keys get it from their kind. Two checks replace the table: one-source **check 3**
+   (`key-plots-classed`, a Node test of the rules lane: a key in no class fails) and **check 7**
+   (`spec-reads-every-key`, M3b's own, pytest: for each document of the docs corpus and every fixture view the
+   specification builds, and every `data` key present in a configuration was read by the builder). So a new setting
    cannot change a plot without the specification knowing.
 4. **Graph.** The cases of section 5; the property test against `findCycle`; a set of 24 panels orders in well under
    the tool's time; `order` is stable under a reordering of JSON keys.
 5. **Tool.** Off means absent; out of scope, paused and unpaired are refused as for `check_panel_set`; a column name with
    quotes, newlines and code never appears outside a JSON value in either format; the size limits truncate as stated.
-6. **Rule registry.** Every rule's `code` symbol exists; every rule the builder can emit is in the registry; every
-   reference function is named by a rule.
+6. **Rule registry.** (one-source 11) These are one-source **check 4** (`rule-coverage`, Node, the rules lane: every
+   method and every rule a key names is in `rules.js`, every data-decided parameter has an output, `code` resolves)
+   and **check 5** (`rule-reference`, pytest, M3b's own: every rule has a `@rule` function of the same version or
+   says `pseudocode`; every `@rule` function names a rule). M3b adds one assertion of its own: the builder emits no
+   rule id that `facts.rule()` does not know.
 
 7. **(Q27) Three equal numbers.** Test 1 gains a third party: for every case, the node's `numbers` in the
    specification, the export's `--numbers` and the product's number are equal under section 11.5's rule. Written
@@ -225,7 +267,11 @@ Other languages are the agent's work: the rules are the contract, and Python is 
 8. **(Q27) The same request.** For each case with server math a browser test captures the bodies the page sends to
    `data/cell_groups`, `data/gene_score` and `data/subset`, and compares them with the bodies the evaluator builds from
    the same document, key by key (a table sent as a bitset is compared as its row list). Mutations: `edges_from`
-   `'all'` for `'shown'`; the subset left out.
+   `'all'` for `'shown'`; the subset left out. (one-source 7, check 8) The Python builder is a port, so it is also
+   bound by generated vectors: a Node test writes `annzarro/tests/data/request_vectors.json` from the page's own
+   mappers, one configuration for each value of each enumeration they read, and a pytest holds the builder to it and
+   asserts that coverage. The vectors need no browser and run on every L1; the browser capture stays as the proof
+   that the mappers are what the page sends.
 9. **(Q27) No number without the scope.** A fixture whose numbers are unmistakable (a bin of 7,919 cells, a maximum of
    1234.5) is specified in every combination of `agent.values` and the grant's scope. Unless both are on, neither
    number is anywhere in the answer's bytes in either format, every `value` is `null`, and no column is read (the
@@ -243,6 +289,11 @@ Other languages are the agent's work: the rules are the contract, and Python is 
 `pm` = `static/js/panels/plot-utilities/plot-make.js`, `u/` = `static/js/utils/`, `core/` = `annzarro/core/`. S: computed
 on the server; P: in the page. Lines marked * were re-read by me; the others are the surveys' and are "to verify" by
 the implementer before a rule is written from them.
+
+(one-source 11) **This table is a record of the survey, not a source.** Where the math lives is each rule's `code`
+(`<path>#<symbol>`) in `rules.js`, which a check resolves, so a moved function fails a test where a line number here
+would go stale. The table is kept as read at `949b2b42f` and is not maintained; a rule is written from the code, and
+`M3B-PLAN.md` section 2 gives the entry points as re-read at `bcce45b2b`.
 
 | Panel type | Transform | Math | Where |
 |---|---|---|---|
@@ -282,11 +333,13 @@ points and is described as ignoring tails; a density's `scale: 'level'` gives un
 About 12 agent-days (chosen estimates): the element graph, the builder per panel type and test 3's key table, 3; the rule
 registry and `reference.py` (about 30 rules), 3; the export, 1.5; tool, command, function, limits, audit and docs, 1.5; the
 tests of section 7 with their fixtures, 3. **(Q27) The numbers add about 7.5 agent-days** (chosen estimates; section
-11.7), so M3b is about 19.5.
+11.7), so M3b is about 19.5. (one-source 11) The key table of test 3, the skeleton of the registry and the table of
+11.1 are made by the one-source rules lane: about 2 days less, so about 17.5 for M3b itself. `M3B-PLAN.md` splits
+them into lanes and re-estimates each.
 
 If it must be smaller, cut in this order: density to pseudocode, boxes and swarm, Cell Count sets. Never the element
-graph or test 3: without them the specification can be silently wrong, which is worse than absent. Lanes: graph and
-builder first; then rules and export in parallel, each rule with its test.
+graph or test 3 (now one-source checks 3 and 7): without them the specification can be silently wrong, which is
+worse than absent. Lanes: graph and builder first; then rules and export in parallel, each rule with its test.
 
 ## 10. Open questions for the operator (QUESTIONS.md Q25 to Q31)
 
@@ -327,6 +380,7 @@ like) must be in the specification."
 7. **Per-cell arrays are never listed**: a row list, a code or a score per cell is given as its length and a SHA-256,
    so a script can prove it computed the same cells without the tool handing them out.
 8. A number's name is an **output of its rule**, declared where the rule is; there is no second list of numbers (11.6).
+   (one-source 11) The form is settled: `out(kind, {by, at})` in `rules.js` (one-source 5.3).
 
 ### 11.1 Which numbers, and where they are computed today
 
@@ -334,6 +388,11 @@ S: server Python; P: page JavaScript. **Owner** is who gives the number to the s
 `page`. `pm` = `static/js/panels/plot-utilities/plot-make.js`, `u/` = `static/js/utils/`, `core/` = `annzarro/core/`,
 `cpm` = `u/count-plot-model.js`. Lines marked * were re-read by me; the others are the surveys' and are "to verify"
 before a rule's outputs are written from them.
+
+(one-source 11, appendix row P7) This table is the design's statement of which numbers there must be. Its home is the
+rules' `outputs`: a number exists in an answer only as a declared output, and the list an agent can read is generated
+from them. A row here with no output in `rules.js` when the numbers lane starts is that lane's to declare
+(`M3B-PLAN.md` section 4 lists them as found at the rules lane's head).
 
 | Panel type | Number | Computed today | Owner |
 |---|---|---|---|
@@ -373,7 +432,7 @@ before a rule's outputs are written from them.
 |---|---|---|
 | Server numbers | The evaluator walks `order` and gives each node its `numbers`. For math the server already does, it builds the request body the page sends (`shape: "grid"`, `"grouping"`, `"genes"`, `"boxes"`; a signature's recipe; the subset) and runs the function the route runs (not the route: no HTTP, no page session) with the product's caches and cost limits. For page math it calls the reference function of section 6 | reuse: the numbers are then the product's by construction, and the builder that maps configuration to request is the one the specification needs anyway. Test 8 holds the bodies equal to the page's |
 | The page's mappers | `planGrid` (`cpm:512-565`, `:540*`) and `serverRequest` (`u/cell-grouping.js:601-644`) stay the page's. Their Python counterpart is the builder of sections 3 and 4, held to them by test 8 | today only the page maps a stored configuration to a request; the evaluator must not become a second model that drifts |
-| Page numbers | `annzarroHeadless.inspect()` gains a fact `numbers` beside `drawn` (`app/headless-inspect.js:85-109*`), keyed `<panel>#<aspect>` and by the rule's output name. It is in the view upload (`agents/view-upload.js`) and in each plot's facts of a `render` (`renders.FACT_KEYS`, `server/agent/renders.py:696-701*`). The page sends it only while a grant with Values for that dataset is active, and the server gives it only to such a grant | the two channels and the settled state exist; "the server sees nothing it need not" is how `see_view` already works |
+| Page numbers | `annzarroHeadless.inspect()` gains a fact `numbers` beside `drawn` (`app/headless-inspect.js:85-109*`), keyed `<panel>#<aspect>` and by the rule's output name. It is in the view upload (`agents/view-upload.js`) and in each plot's facts of a `render` (`renders.FACT_KEYS`, `server/agent/renders.py:696-701*`). The page sends it only while a grant with Values for that dataset is active, and the server gives it only to such a grant | the two channels and the settled state exist; "the server sees nothing it need not" is how `see_view` already works. (one-source 11; 5.3, appendix row S7) The allowed keys of `numbers` are the outputs with `by: 'page'`: the page reads `rules.js`, the server `facts.page_outputs()`. `renders.FACT_KEYS` and the view cleaner's record keys are the generated `record` of `page-facts.json` (`schema/inspect-record.js`), which gains the fact `numbers`; no list is typed a second time |
 | No page open | Server numbers are whole. A page number is `{"value": null, "why": "needs_page"}`; the agent gets it by `render` (which waits up to 10 minutes for a page) or from the open view | a page number without a page is a guess |
 | Which page | `plot_spec({"view": get_view().view})` attaches the page numbers of the upload whose document hash equals this document's; any other document gets none. A `render`'s page numbers are in its own facts and are not copied into a later `plot_spec` | a page number belongs to one drawing at one window size; the hash says which |
 | Still loading | The view is uploaded only when settled (`view-upload.js:83-112`), so an upload is whole. A panel `pending` in the upload, or an upload older than the document's hash, gives `why: "loading"` for that panel's page numbers. Server numbers do not wait | `settled()` is the page's one readiness verdict (`u/headless-ready.js:51-77`) |
@@ -395,7 +454,7 @@ before a rule's outputs are written from them.
 | Lists | at most 256 entries of a list (levels, groups, edges, an order), in drawn order, then `"total"` and `"truncated": true` (chosen) | one plot's bins and levels fit whole; a column of 2,000 levels does not flood the answer |
 | Arrays | a grid or matrix of at most 1,024 values is listed; a larger one is `{"shape", "sum", "min", "max", "sha256"}` (chosen) | the export computes the whole array where the data is; the hash proves it is the same |
 | Per-cell arrays | never listed: `{"n", "sha256"}` (rows, codes, scores, a draw order, sampled cells) | a value per cell is the dataset, not a number of a plot |
-| Hash | SHA-256 of the array's bytes, little-endian, C order, in the type the node states (`int64` rows, `float32` values); only for the "exact" class | defined so that a script in any language can compute it |
+| Hash | SHA-256 of the array's bytes, little-endian, C order, in the type the node states (`int64` rows, `float32` values); only for the "exact" class. (M3B-PLAN) A per-cell array of the tolerance class (a z-scored score) is `{"n", "min", "max"}` with no hash, and `--check` compares the two ends within 1e-6 | defined so that a script in any language can compute it |
 | Answer size | the 256 KiB of section 2 holds; over it, `numbers` are dropped from the last panels in `order` first, each with `why: "size"` | the graph and the rules are never the part that is cut |
 | Small counts | given as they are (chosen; Q37) | Values is the permission; rounding would break the equality of test 7 |
 | Dataset text | level and group names in `numbers` go through `describe.label`, as everywhere | M2-CONTRACT 3h item 6 |
@@ -412,6 +471,14 @@ before a rule's outputs are written from them.
   "cell-plot-a#draw": {"numbers": {"point.auto_size@1": {"size": {"value": 3.2, "by": "page", "at": {"points": 8090, "area_px2": 219120}}},
                "axis.extent@1": {"x": {"value": null, "why": "needs_page"}}}}}}
 ```
+
+(one-source 11) **The names are the registry's.** A number is keyed by its rule's id and version and by the name of
+the output the rule declares; a parameter the data decides has an output of the same name (one-source 5.3), so the
+`null` in `steps` and the number in `numbers` carry one name. The rule ids and output names in the example above are
+illustrative: where `rules.js` says otherwise (it names the colour bounds `lo` and `hi`, the floor `least_positive`,
+and the dropped points by `points.drop`), the registry's name is the one an answer carries. `"type"` is the output's
+kind; the bounds of 11.3 (256 entries, 1,024 values, per-cell as `{n, sha256}`) follow from the kind (`…[]`, `grid`,
+`cells:<dtype>`) and are applied by one function, never per rule.
 
 `numbers.status`: `ok`, `partial` (time or size), `not_allowed`, `off` (`numbers: false`), `busy`. A number is
 `{"value", "by"}` with `by` `server` or `page`, or `{"value": null, "why"}` with `why` one of `not_allowed`, `time`,
@@ -431,7 +498,14 @@ unchanged and computes its own numbers; with the scope its header carries the sa
 | The tolerance class (density grid summary, z-scored sums over many cells) | float64 | within 1e-6 relative; no hash |
 | Page numbers | as the page reports them, rounded as `inspect` rounds | compared with nothing on the server; test 10 compares them with the drawn plot they came from |
 
-### 11.6 One source of truth (depends on `design-0100-one-source.md`, being written; not designed here)
+### 11.6 One source of truth (settled by `design-0100-one-source.md` 5.3)
+
+(one-source 11) **Settled.** The four points below were this pass's requirements on the one-source design; it answers
+them so: a rule declares `outputs: {name: out(kind, {by, at})}` in `static/js/panels/schema/rules.js`, with `kind`
+one of 11.5's kinds, `by` the owner of 11.1 and `cells:<dtype>` for a value per cell; a data-decided parameter with no
+output of its name fails one-source check 4; the page's `numbers` keys are the outputs with `by: 'page'`, read from
+the same registry by both sides; test 8 is one-source check 8 with its request vectors. "Order of work" is met when
+the rules lane is merged; what may start before that is in `M3B-PLAN.md`.
 
 - **A number is an output of a rule.** Each rule declares its outputs (name, kind of 11.5, owner of 11.1, whether it is
   per cell) where the rule is defined. The table of 11.1 is then generated, and a rule with a data-decided parameter
