@@ -18,13 +18,19 @@ function load(dir) {
 }
 
 test('a stale contract.json beside contract.js does not shadow the repo contract in a source checkout', () => {
-    const stray = path.join(ELECTRON, 'contract.json');
-    assert.ok(!fs.existsSync(stray), 'a stray contract.json is in the electron directory; delete it');
-    fs.writeFileSync(stray, JSON.stringify({ stale: true }));
+    // a copy of the layout in a temporary tree, so that no sibling test ever sees the stray file
+    const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'checkout-'));
     try {
-        assert.deepEqual(load(ELECTRON), JSON.parse(fs.readFileSync(REPO, 'utf8')));
+        const electron = path.join(dir, 'annzarro/desktop/electron');
+        const agents = path.join(dir, 'static/js/agents');
+        fs.mkdirSync(electron, { recursive: true });
+        fs.mkdirSync(agents, { recursive: true });
+        fs.copyFileSync(path.join(ELECTRON, 'contract.js'), path.join(electron, 'contract.js'));
+        fs.copyFileSync(REPO, path.join(agents, 'contract.json'));
+        fs.writeFileSync(path.join(electron, 'contract.json'), JSON.stringify({ stale: true }));
+        assert.deepEqual(load(electron), JSON.parse(fs.readFileSync(REPO, 'utf8')));
     } finally {
-        fs.rmSync(stray);
+        fs.rmSync(dir, { recursive: true });
     }
 });
 
