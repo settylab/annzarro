@@ -1,13 +1,16 @@
-"""Review of the cellgene evaluators (M3b lane 10): an independent check of the numbers, and the cases where the page draws another number.
+"""The cellgene evaluators against the real pipeline (M3b lane 10): an independent check of the numbers, and the cases where the page draws another number.
 
 The expected numbers are made here without the evaluator: the moments from the product's own grouping request with features
 (``core/cell_groups`` ``parse_request``, ``core/group_features`` ``plan`` and ``compute``), the statistics, scalings and one-row steps from the
 product's port ``core/group_statistics``, the colour range by the page's rule (``draw.js colourRange`` with ``options.js styleOf``'s centre) written
 out in numpy. Unlike the lane's tests nothing is stood in: the real ``groups.build`` and ``subset.rank`` evaluators run.
 
-The ``test_page_*`` tests hold the evaluator to what the page draws where the review found that it does not (findings of
-notes/PRIVATE-review-m3b-numbers-cellgene.md): each passes when the evaluator gives the page's number or says why it gives none.
+The ``test_page_*`` tests hold the evaluator to what the page draws where a review found that it did not: each passes when the evaluator gives the
+page's number or says why it gives none. ``MUTATIONS`` at the end: each fix has a change that makes one of these tests fail.
 """
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -205,16 +208,49 @@ def test_page_leaves_out_a_group_the_plot_unticks(path, reader):
     _turned_off(path, reader, "review_plot_unticked", grouping(unticked=()), {"unticked": ["c:group_a"]})
 
 
-def test_page_makes_a_box_per_section_and_group(path, reader):
-    """box-summary.js boxesOf ``group_genes``: one box per section and group. One group and three sections are three boxes, so the
-    registry's scalar outputs have no place for them; the evaluator makes one box over the rows of every section."""
-    one_group = grouping(rest="exclude", unticked=("c:group_b", "c:group_c"))
+def _box_lists(monkeypatch):
+    """The registry as it declares a box's numbers once it gives one entry for each box: a list of each scalar output."""
+    from annzarro.agent.plotspec.evaluators import cellgene
+    real = facts.rules
+
+    def rules():
+        registry = real()
+        for name, out in registry["cellgene.boxes"]["outputs"].items():
+            if name in cellgene._BOX_NUMBERS and not out["kind"].endswith("[]"):
+                out["kind"] += "[]"
+        return registry
+    monkeypatch.setattr(facts, "rules", rules)
+
+
+def _one_group():
+    return grouping(rest="exclude", unticked=("c:group_b", "c:group_c"))
+
+
+def test_page_holds_a_run_of_single_genes_in_one_section(path):
+    """sections.js planFeatures: consecutive single genes are ONE section (``runStart``), so group_genes has one box per group over all three."""
     sections = [{"gene": UP[0]}, {"gene": UP[1]}, {"gene": UP[2]}]
     plots = {"cell-gene-b": plot("cell-gene-b", sections, mode="box", boxes="group_genes", color={"stat": "mean", "layer": "X"})}
-    answer = run(document("review_boxes", plots, one_group), path)
+    answer = run(document("page_boxes_run", plots, _one_group()), path)
+    assert number(answer, "cell-gene-b#boxes", "cellgene.boxes", "n")["value"] == 3
+
+
+def _two_sections():
+    more = {"gene-signature-a": cs.signature("gene-signature-a", UP[:3], ()), "gene-signature-b": cs.signature("gene-signature-b", UP[3:5], ())}
+    sections = [{"source": "gene-signature-a", "rows": "genes"}, {"source": "gene-signature-b", "rows": "genes"}]
+    plots = {"cell-gene-b": plot("cell-gene-b", sections, mode="box", boxes="group_genes", color={"stat": "mean", "layer": "X"})}
+    return document("page_boxes_sections", plots, _one_group(), **more)
+
+
+def test_page_makes_a_box_per_section_and_group(path, monkeypatch):
+    """box-summary.js boxesOf ``group_genes``: one box per section and group. One group and two sections are two boxes (of 3 and 2 values):
+    the registry's scalar outputs have no place for them, a list declaration has one entry each."""
+    answer = run(_two_sections(), path)
     assert number(answer, f"{GROUPING}#groups", "groups.build", "groups")["value"] == ["group_a"]
     out = number(answer, "cell-gene-b#boxes", "cellgene.boxes", "n")
-    assert out["value"] is None, out                                # three boxes of one value each; never one box of n=3
+    assert out["value"] is None and out["why"] == "refused", out          # two boxes of 3 and 2 values; never one box of n=5
+    _box_lists(monkeypatch)
+    out = number(run(_two_sections(), path), "cell-gene-b#boxes", "cellgene.boxes", "n")
+    assert out["value"] == [3, 2], out
 
 
 def test_page_every_declared_output_is_given_or_says_why(path):
@@ -238,3 +274,126 @@ def test_page_every_declared_output_is_given_or_says_why(path):
                 if name not in (made.get(step["rule"]) or {}):
                     missing.append((node_id, rule, name))
     assert not missing, missing[:12]
+
+
+# ------------------------------------------------------------------------------------------------ the page's settings, held to the page
+
+VECTORS = Path(__file__).resolve().parents[2] / "data" / "cell_gene_settings_vectors.json"
+
+
+def test_the_ports_of_the_normaliser_and_the_style_equal_the_page():
+    """``_scaling_of`` and ``_centre_of`` against tests/js/cell-gene-settings-vectors.test.mjs, which writes what ``normalizeCellGene`` and
+    ``barSettings`` make of each configuration."""
+    from annzarro.agent.plotspec.evaluators import cellgene
+    cases = json.loads(VECTORS.read_text())["cases"]
+    assert len(cases) == 240
+    for case in cases:
+        config = case["config"]
+        color = cellgene._statistic(config.get("color"), cellgene.DEFAULT_COLOR)
+        scaling = cellgene._scaling_of(config, color)
+        assert (scaling, cellgene._centre_of(config, color, scaling)) == (case["scale"], case["center"]), config
+
+
+# ------------------------------------------------------------------------------------------------ groups the page does not draw
+
+def _says_why(out):
+    return out.get("value") is None and out.get("why") == "refused" and out.get("reason") == "groups_turned_off"
+
+
+@pytest.mark.parametrize("name, grouping_config, axis", [
+    ("visible, only", grouping(unticked=(), visible={"mode": "only", "keys": [["c:group_b"]]}), None),
+    ("an 0.8.2 entry's off", grouping(unticked=(), groupOverrides=[{"key": ["c:group_a"], "off": True}]), None),
+    ("unticked on the plot", grouping(unticked=()), {"unticked": ["c:group_a"]}),
+    ("fixed on the plot", grouping(unticked=()), {"fixed": True, "ticked": ["c:group_b"]}),
+    ("an older link's levels", grouping(unticked=()), {"levels": ["c:group_b"]}),
+])
+def test_a_group_turned_off_in_any_stored_way_is_refused(path, name, grouping_config, axis):
+    plots = {"cell-gene-o": plot("cell-gene-o", [{"gene": UP[0]}], axis=axis, color={"stat": "mean_vs_rest", "layer": "X"})}
+    answer = run(document("off_" + name.split()[0], plots, grouping_config), path)
+    assert _says_why(number(answer, "cell-gene-o#matrix", "stat.mean_vs_rest", "values")), name
+
+
+def test_a_group_turned_off_in_an_upstream_grouping_is_refused(path):
+    """An inner grouping's level that is off turns off every group of this one that has it (grouping-order.js ``offBy``)."""
+    inner = {"id": "cell-grouping-in", "version": 1, "partitionings": [{"source": POP}], "visible": {"mode": "except", "keys": [["c:group_a"]]}}
+    outer = {"id": GROUPING, "version": 1, "partitionings": [{"source": {"type": "cell-group", "key": "cell-grouping-in"}}]}
+    plots = {"cell-gene-o": plot("cell-gene-o", [{"gene": UP[0]}], color={"stat": "mean", "layer": "X"})}
+    answer = run(document("off_upstream", plots, outer, **{"cell-grouping-in": inner}), path)
+    assert _says_why(number(answer, "cell-gene-o#matrix", "stat.mean", "values"))
+
+
+def test_a_grouping_with_every_group_on_is_not_refused(path):
+    """The refusal is for a group turned off: ``ticked`` alone (the default mode), an empty ``except`` list and the server's own ``unticked`` are on."""
+    axis = {"ticked": ["c:group_a"]}
+    plots = {"cell-gene-o": plot("cell-gene-o", [{"gene": UP[0]}], axis=axis, color={"stat": "mean", "layer": "X"})}
+    answer = run(document("off_none", plots, grouping(visible={"mode": "except", "keys": []})), path)
+    assert number(answer, "cell-gene-o#matrix", "stat.mean", "values")["value"] is not None
+
+
+# ------------------------------------------------------------------------------------------------ the page's scaling and range
+
+def test_a_z_scale_under_zscore_mean_has_no_drawn_number(path):
+    """The page deletes the Scale, so ``scale.z_groups`` says why and the range is that of the unscaled values, centred on 0 (Max 5: -5..5)."""
+    plots = {"cell-gene-zz": plot("cell-gene-zz", [{"gene": g} for g in UP[:3]], color={"stat": "zscore_mean", "layer": "X"}, scale="z_groups",
+                                  limits=[None, 5])}
+    answer = run(document("scale_dropped", plots, grouping()), path)
+    out = number(answer, "cell-gene-zz#matrix", "scale.z_groups", "lo")
+    assert out["value"] is None and out["why"] == "refused" and out["reason"] == "scale_not_drawn", out
+
+
+def test_the_colour_range_holds_the_one_row_sections_on_the_genes_quantity(path):
+    """draw.js colourRange over the rows that share the genes' bar: a one-row section on the same quantity (the share expressing ANY gene, at least
+    each gene's share) sets the top of the range."""
+    sig = {"gene-signature-m": cs.signature("gene-signature-m", UP[:4], ())}
+    plots = {"cell-gene-r": plot("cell-gene-r", [{"source": "gene-signature-m", "rows": "both"}], color={"stat": "fraction_of_cells", "layer": "X"},
+                                 limits=[0, None])}
+    answer = run(document("range_set", plots, grouping(), **sig), path)
+    genes = np.asarray(number(answer, "cell-gene-r#matrix", "stat.fraction_of_cells", "values")["value"])
+    one = np.asarray(number(answer, "cell-gene-r#set", "row.fraction_of_cells", "values")["value"])
+    assert one.max() > genes.max()                                   # the case has a set row above every gene row
+    assert number(answer, "cell-gene-r#range", "cellgene.range", "hi")["value"] == float(np.float32(one.max()))
+
+
+# ------------------------------------------------------------------------------------------------ the mutations: each must fail a test
+
+def _case_names():
+    return ["centre", "z_scale", "groups_off", "boxes", "range_rows", "threshold"]
+
+
+def test_a_mutation_fails_a_test(path, reader, monkeypatch):
+    """Each fix of the family is undone in turn; the named test then fails on its assertion."""
+    from annzarro.agent.plotspec.evaluators import cellgene
+
+    def fails(test, *args):
+        with pytest.raises(AssertionError):
+            test(*args)
+
+    with monkeypatch.context() as mp:                                                  # the stored Center applied as it is
+        mp.setattr(cellgene, "_centre_of", lambda config, color, scaling: config.get("center") if cellgene._is_number(config.get("center")) else None)
+        fails(test_page_centre_is_ignored_on_a_non_diverging_map, path, reader)
+        fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
+    with monkeypatch.context() as mp:                                                  # the raw `scale`, a z Scale under zscore_mean kept
+        mp.setattr(cellgene, "_scaling_of", lambda config, color: config.get("scale") if config.get("scale") in cellgene.stats_ref.SCALINGS else "none")
+        fails(test_a_z_scale_under_zscore_mean_has_no_drawn_number, path)
+        fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
+    with monkeypatch.context() as mp:                                                  # every group of the groups node is drawn
+        mp.setattr(cellgene, "_refuse_groups_off", lambda ctx, config, grouping_panel: None)
+        fails(test_page_leaves_out_a_group_the_grouping_hides, path, reader)
+        fails(test_page_leaves_out_a_group_the_plot_unticks, path, reader)
+        fails(test_a_group_turned_off_in_an_upstream_grouping_is_refused, path)
+    with monkeypatch.context() as mp:                                                  # the cell axis' own choice is not read
+        mp.setattr(cellgene, "_axis_turns_off", lambda axis: False)
+        fails(test_page_leaves_out_a_group_the_plot_unticks, path, reader)
+    with monkeypatch.context() as mp:                                                  # a run of single genes is not one section
+        mp.setattr(cellgene, "_section_of", lambda entries: list(range(len(entries))))
+        fails(test_page_holds_a_run_of_single_genes_in_one_section, path)
+    with monkeypatch.context() as mp:                                                  # one box over every row of every section
+        mp.setattr(cellgene, "_section_of", lambda entries: [0] * len(entries))
+        fails(test_page_makes_a_box_per_section_and_group, path, monkeypatch)
+    with monkeypatch.context() as mp:                                                  # the set rows left out of the range
+        real = cellgene.page_ref.color_range
+        mp.setattr(cellgene.page_ref, "color_range", lambda values, rows=None, *a: real(values, [r for r in (rows or []) if r < 4], *a))
+        fails(test_the_colour_range_holds_the_one_row_sections_on_the_genes_quantity, path)
+    with monkeypatch.context() as mp:                                                  # the grouping's threshold ignored
+        mp.setattr(cellgene, "_threshold_of", lambda fields: 0)
+        fails(test_independent_moments_statistics_z_pooled_and_range, path, reader)
