@@ -1,0 +1,77 @@
+"""What ``tools/list`` and the refusals of ``tools/call`` answer, held byte for byte in ``tests/data``. A change of either is meant to be
+read in the diff: rewrite the files with ``ANNZARRO_WRITE_PINS=1 pytest annzarro/tests/server/test_agent_tool_answers.py``."""
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from annzarro.server.agent import limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+from annzarro.tests.server.agent_helpers import Page, make_world
+from annzarro.tests.server.test_agent_mcp import allowed, call
+from annzarro.tests.server.test_agent_proposals import doc
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+LISTING, ANSWERS = DATA / "agent_tools_list.json", DATA / "agent_tool_answers.json"
+WRITE = os.environ.get("ANNZARRO_WRITE_PINS") == "1"
+#: keys of a property that state a bound; the listing pin leaves them out, ``test_tool_declared.py`` holds them
+BOUNDS = ("minimum", "exclusiveMinimum", "maximum", "maxLength", "minLength", "maxItems", "minItems", "pattern", "enum", "on", "maxLines")
+
+LONG = "x" * 201
+RENDER = {"dataset": "a.zarr", "set": doc(), "reason": "To see."}
+PROPOSE = {"dataset": "a.zarr", "set": doc(), "mode": "replace", "description": "Two.", "reason": "To see."}
+CASES = [
+    ("nope", {}), ("whoami", {"x": 1}), ("pair", {"name": ""}),
+    ("describe_dataset", {}), ("describe_dataset", {"dataset": ""}), ("describe_dataset", {"dataset": 5}),
+    ("describe_dataset", {"dataset": "b.zarr"}), ("describe_dataset", {"dataset": "a.zarr", "stats": "yes"}),
+    ("describe_dataset", {"dataset": "a.zarr", "nope": 1}),
+    ("panel_schema", {"panel_type": 5}), ("panel_schema", {"panel_type": "no-such"}),
+    *[("check_panel_set", {"dataset": "a.zarr", "set": s}) for s in (LONG, "  " + "x" * 200 + "  ", "", 5, "https://example.org/x.json",
+                                                                    "/etc/x", "no-such-set")],
+    ("render", {**RENDER, "dataset": ""}), ("render", {**RENDER, "set": LONG}), ("render", {**RENDER, "set": ""}),
+    *[("render", {**RENDER, **more}) for more in (
+        {"purpose": "x"}, {"purpose": None}, {"formats": []}, {"formats": ["gif"]}, {"formats": ["png"] * 5}, {"formats": "png"},
+        {"formats": ["svg"]}, {"panels": [1]}, {"panels": "x"}, {"panels": ["nothing"]}, {"width": 0}, {"width": -1}, {"width": 8193},
+        {"width": 1.5}, {"height": 0}, {"height": 8193}, {"scale": 0}, {"scale": 9}, {"width": 5000, "scale": 2})],
+    *[(tool, {"id": i}) for tool in ("get_render", "wait_for_render", "cancel_render") for i in ("", "x" * 65, 5, "0" * 16)],
+    ("get_render", {}),
+    *[("propose_view", {**PROPOSE, **more}) for more in (
+        {"mode": "merge"}, {"mode": None}, {"set": ""}, {"set": 5}, {"set": LONG}, {"set": None}, {"render": "zz"}, {"render": "A" * 16},
+        {"description": ""}, {"description": None}, {"description": "\x07 \n "}, {"description": "x" * 2001},
+        {"description": "x" * 8001}, {"description": "a\n" * 21 + "a"}, {"reason": ""}, {"reason": "x" * 501}, {"dataset": ""})],
+    *[(tool, {"proposal": p}) for tool in ("get_proposal", "wait_for_decision", "withdraw_proposal")
+      for p in ("", "x" * 65, 5, "nothing")],
+]
+
+
+def held(path, value):
+    text = json.dumps(value, indent=1, ensure_ascii=False, sort_keys=False) + "\n"
+    if WRITE:
+        path.write_text(text, encoding="utf-8")
+    assert path.read_text(encoding="utf-8") == text, f"{path.name} changed; read the diff, then rewrite it (see this file's top)"
+
+
+def _bare(spec, nested=False):
+    """A property as it was before bounds were declared: bounds left out (a top-level ``enum`` was published, and stays)."""
+    return {k: (_bare(v, True) if k == "items" else v) for k, v in spec.items() if k not in BOUNDS or (k == "enum" and not nested)}
+
+
+def test_the_listing_is_as_pinned():
+    listed = []
+    for tool in tools.listing():
+        properties = {name: _bare(spec) for name, spec in tool["inputSchema"]["properties"].items()}
+        listed.append({**tool, "inputSchema": {**tool["inputSchema"], "properties": properties}})
+    held(LISTING, listed)
+
+
+def test_the_refusals_are_as_pinned(tmp_path, monkeypatch):
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)
+    app = make_world(tmp_path, auth=False)
+    page, client = Page(app, "alice"), app.test_client()
+    token, _ = allowed(page, datasets=("a.zarr",), see_view=True)
+    got = []
+    for name, args in CASES:
+        payload, is_error = call(client, token, name, args)
+        got.append([name, {k: (v if len(str(v)) < 60 else f"{str(v)[:20]}... ({len(str(v))})") for k, v in args.items() if k != "set" or v != doc()},
+                    payload if is_error else "answered"])
+    held(ANSWERS, got)
