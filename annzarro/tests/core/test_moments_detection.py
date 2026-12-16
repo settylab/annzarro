@@ -36,25 +36,63 @@ def kept(path):
     return mc.detection_kept(get_reader(path), path, "X")
 
 
+def build(path):
+    """The moments pass of a z-score of a group (what builds the file on a row-ordered store)."""
+    with mc.open_layer(get_reader(path), path, "X") as layer:
+        mc.drain(mc.ensure(layer))
+
+
+def prime(path):
+    """A score, then the moments pass if the score did not leave the file (a row-ordered store counts directly)."""
+    score(path)
+    if kept(path) is None:
+        build(path)
+
+
 @pytest.fixture(params=["csc", "csr"])
-def store(tmp_path, request):
-    path = make_store(tmp_path / "s.zarr", wide_matrix(), request.param, var_names=wide_names(), stored_zeros=0.3)
+def layout(request):
+    return request.param
+
+
+@pytest.fixture
+def store(tmp_path, layout):
+    path = make_store(tmp_path / "s.zarr", wide_matrix(), layout, var_names=wide_names(), stored_zeros=0.3)
     age(path)
     return path
 
 
-def test_a_second_score_knows_its_controls_at_plan_time_and_reads_nothing_to_bin(store):
-    first, a = score(store)
+def test_a_column_ordered_store_keeps_its_detection_from_the_first_score(tmp_path):
+    path = make_store(tmp_path / "c.zarr", wide_matrix(), "csc", var_names=wide_names(), stored_zeros=0.3)
+    age(path)
+    first, a = score(path)
     assert first.controls is None and first.stat_entries > 0
-    second, b = score(store)
-    assert second.controls is not None and second.stat_entries == 0
-    assert second.entries < first.entries
+    second, b = score(path)
+    assert second.controls is not None and second.stat_entries == 0 and second.entries < first.entries
     assert list(a.controls) == list(b.controls)
     np.testing.assert_array_equal(a.values, b.values)
 
 
+def test_a_row_ordered_store_counts_directly_and_leaves_the_moments_pass_to_those_who_need_moments(tmp_path):
+    path = make_store(tmp_path / "r.zarr", wide_matrix(), "csr", var_names=wide_names(), stored_zeros=0.3)
+    age(path)
+    reads = []
+    mc._on_block_read = reads.append
+    try:
+        first, a = score(path)
+        assert not reads, "a first score built the moments file"
+        assert kept(path) is None and score(path)[0].controls is None
+        build(path)                                       # a z-score of a group
+        assert reads
+        second, b = score(path)
+        assert second.controls is not None and second.stat_entries == 0
+        assert list(a.controls) == list(b.controls)
+        np.testing.assert_array_equal(a.values, b.values)
+    finally:
+        mc._on_block_read = None
+
+
 def test_the_kept_figures_are_the_non_zero_rate(store):
-    score(store)
+    prime(store)
     np.testing.assert_allclose(kept(store), (wide_matrix() != 0).mean(axis=0), rtol=0, atol=1e-12)
 
 
@@ -67,7 +105,7 @@ def test_nan_is_left_out_and_infinity_is_detected(tmp_path):
     for layout in ("csc", "csr"):
         path = make_store(tmp_path / f"{layout}.zarr", x, layout, var_names=wide_names(), stored_zeros=0.2)
         age(path)
-        score(path)
+        prime(path)
         got = kept(path)
         has = ~np.isnan(x)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -77,7 +115,7 @@ def test_nan_is_left_out_and_infinity_is_detected(tmp_path):
 
 
 def test_a_changed_chunk_makes_the_kept_figures_unused(store):
-    score(store)
+    prime(store)
     assert kept(store) is not None
     chunk = next(os.path.join(d, f) for d, _, fs in os.walk(os.path.join(store, "X", "data")) for f in fs if not f.startswith("."))
     os.utime(chunk, (time.time() - 30, time.time() - 30))
@@ -93,11 +131,13 @@ def test_a_store_written_a_moment_ago_is_counted_but_not_kept(tmp_path):
     assert kept(path) is None
 
 
-def test_a_stopped_pass_keeps_nothing(store):
-    reader = get_reader(store)
+def test_a_stopped_pass_keeps_nothing(tmp_path):
+    path = make_store(tmp_path / "c.zarr", wide_matrix(), "csc", var_names=wide_names())
+    age(path)
+    reader = get_reader(path)
     with pytest.raises(gs.ScoreCancelled):
-        mc.detection_counted(reader, store, "X", lambda: None, should_stop=lambda: True)
-    assert mc.detection_kept(reader, store, "X") is None
+        mc.detection_counted(reader, path, "X", lambda: None, should_stop=lambda: True)
+    assert mc.detection_kept(reader, path, "X") is None
 
 
 def test_a_failure_in_the_cache_is_a_miss_not_an_error(store, monkeypatch):
@@ -107,7 +147,7 @@ def test_a_failure_in_the_cache_is_a_miss_not_an_error(store, monkeypatch):
 
 
 def test_the_admin_cache_reset_removes_the_kept_figures(store):
-    score(store)
+    prime(store)
     mc.clear(store)
     assert kept(store) is None
 

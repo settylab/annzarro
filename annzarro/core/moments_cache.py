@@ -1418,12 +1418,17 @@ def detection_kept(reader, dataset_path: str, input_name: str) -> Optional[np.nd
 def detection_counted(reader, dataset_path: str, input_name: str, count: Callable[[], np.ndarray],
                       should_stop=None, pause=None) -> np.ndarray:
     """The detection rates of a sparse matrix from its moments file, made or brought up to date by the one pass that also
-    sums the moments (a z-score of a group needs them: its pass is this one). ``count()`` (a pass of its own) when the
-    matrix cannot have a file (too many genes for the size limit, not canonical, being written) or on any failure of the
+    sums the moments (a z-score of a group needs them: its pass is this one). A column-ordered matrix is counted by that
+    pass (it is also the faster way there); a row-ordered one is counted by ``count()`` unless its file is current already.
+    ``count()`` (a pass of its own) also when the matrix cannot have a file (too many genes for the size limit, not canonical, being written) or on any failure of the
     file: a problem of the cache is never a problem of the score. A stop is a stop."""
     try:
         with open_layer(reader, dataset_path, input_name) as layer:
             if layer.layout == "dense":
+                return count()
+            if layer.layout == "csr" and assess(layer, fresh=True).state != "valid":
+                # A row-ordered matrix is counted in about a quarter of the time the moments pass takes (it reads
+                # ``indices`` and ``data`` and keeps no sums): the moments pass is left to the paths that need moments.
                 return count()
             steps = ensure(layer, should_stop=should_stop, pause=pause)
             while True:
