@@ -147,7 +147,53 @@ def _open(page, server, column, past=None, tag="any"):
 def settle(page, tag="any"):
     """Wait for the plot with its tag: ``tag`` is the tag text, True for any, False for none."""
     want = tag is not False
-    page.wait_for_function(SETTLED, arg=[want, tag if isinstance(tag, str) else None], timeout=90000)
+    try:
+        page.wait_for_function(SETTLED, arg=[want, tag if isinstance(tag, str) else None], timeout=90000)
+    except playwright.TimeoutError as error:
+        raise AssertionError(_why_not_settled(page, tag)) from error
+
+
+WATCH = """() => {
+  const tile = document.querySelector('.tile[data-tile-id="cell-plot-M"]');
+  const g = tile && tile.querySelector('.js-plotly-plot');
+  const tag = tile && tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
+  return { tile: !!tile, traces: g && g.data ? g.data.length : null, large: !!(g && g.__isLarge), tag: tag ? tag.textContent.trim() : null,
+    tags: tile ? [...tile.querySelectorAll('.plot-status .ps-tag')].map(t => t.textContent.trim()) : null,
+    loading: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).map(e => e.className),
+    dialogs: [...document.querySelectorAll('dialog[open], .modal.show')].map(e => (e.id || e.className) + ': ' + e.textContent.trim().slice(0, 160)),
+    canvases: [...document.querySelectorAll('canvas')].map(c => { try { const gl = c.getContext('webgl2') || c.getContext('webgl'); return gl ? (gl.isContextLost() ? 'lost' : 'live') : 'none'; } catch (e) { return 'error'; } }),
+    glLost: window.__glLost || 0, errors: window.__errors || [] };
+}"""
+
+WATCH_INIT = """() => {
+  window.__glLost = 0; window.__errors = [];
+  window.addEventListener('webglcontextlost', () => { window.__glLost++; }, true);
+  window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
+  window.addEventListener('unhandledrejection', (e) => window.__errors.push('rejection: ' + String(e.reason && e.reason.message || e.reason)));
+}"""
+
+
+def watch(page):
+    """What a page that does not settle will have to tell: its console, its failed requests, a lost WebGL context."""
+    page._seen = {"console": [], "failed": []}
+    page.add_init_script("(" + WATCH_INIT + ")()")
+    page.on("console", lambda m: page._seen["console"].append(f"{m.type}: {m.text[:200]}") if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: page._seen["console"].append(f"pageerror: {str(e)[:200]}"))
+    page.on("requestfailed", lambda r: page._seen["failed"].append(f"{r.method} {r.url[:120]} {r.failure}"))
+    page.on("response", lambda r: page._seen["failed"].append(f"{r.status} {r.url[:120]}") if r.status >= 400 else None)
+    return page
+
+
+def _why_not_settled(page, tag):
+    try:
+        state = page.evaluate(STATE)
+        state["groups"] = state["groups"][:4]
+        state["hash"] = len(state["hash"] or "")
+        seen = page.evaluate(WATCH)
+    except Exception as error:   # the page is gone or stuck: say so
+        state, seen = None, f"not readable: {error}"
+    return (f"the plot did not settle with {tag!r} in 90 s\nstate: {state}\npage: {seen}\n"
+            f"console: {getattr(page, '_seen', {}).get('console', [])[-12:]}\nrequests: {getattr(page, '_seen', {}).get('failed', [])[-12:]}")
 
 
 def _open_pop(page):
@@ -166,6 +212,8 @@ def _run(server, check, viewport=None):
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
+            _new = browser.new_page
+            browser.new_page = lambda *a, **k: watch(_new(*a, **k))
             page = browser.new_page(viewport=viewport or {"width": 1500, "height": 1000})
             check(page)
         finally:
