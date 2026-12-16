@@ -557,7 +557,7 @@
   "test_a_code_node_with_no_value_is_named_on_stderr_unless_the_run_is_strict",
   "test_a_node_whose_statistics_no_node_supplies_is_pseudocode_and_not_counted_as_code",
   "test_a_non_finite_number_names_its_key_in_the_refusal",
-  "test_a_score_is_over_the_subset_rows_and_equals_the_products",
+  "test_a_score_is_over_the_subset_rows_and_not_over_every_cell",
   "test_a_stored_subset_part_is_the_part_the_script_reads",
   "test_a_subset_the_script_cannot_make_stops_every_node_that_works_on_its_rows_and_says_so",
   "test_above_the_large_plot_line_a_store_of_a_million_and_one_cells_gives_no_colour_range",

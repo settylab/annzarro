@@ -82,7 +82,7 @@ def test_a_subset_the_script_cannot_make_stops_every_node_that_works_on_its_rows
 
 
 @needs_run
-def test_a_score_is_over_the_subset_rows_and_equals_the_products(tmp_path, store_path):
+def test_a_score_is_over_the_subset_rows_and_not_over_every_cell(tmp_path, store_path):
     document = cm.panel_set("subset", signature_panels(), subset={"n": 2500, "seed": 11})
     spec, numbers, _ = numbers_of(document, tmp_path, store_path, strict=True)
     rows = product_rows({"n": 2500, "seed": 11})
