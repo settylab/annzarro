@@ -69,8 +69,11 @@ def histogram_numeric():
         "cell-count-b": {"id": "cell-count-b", "version": 1, "mode": "histogram",
                          "x": source("measure", method="equal_width", bins=4, zero_bin=True, outside="exclude")},
         # test 9's numbers: the first of four bins holds 7,919 cells and the maximum is 1234.5
-        "cell-count-c": {"id": "cell-count-c", "version": 1, "mode": "histogram", "x": source("weights", method="equal_width", bins=4)}},
-        ["edge_inner", "edge_max", "zeros", "nan", "infinity", "bin_7919", "max_1234_5"])
+        "cell-count-c": {"id": "cell-count-c", "version": 1, "mode": "histogram", "x": source("weights", method="equal_width", bins=4)},
+        # a range inside the data: finite values fall outside it on both sides, and outside: exclude leaves them out
+        "cell-count-d": {"id": "cell-count-d", "version": 1, "mode": "histogram",
+                         "x": source("measure", method="equal_width", bins=4, range=[30, 70], outside="exclude")}},
+        ["edge_inner", "edge_max", "zeros", "nan", "infinity", "bin_7919", "max_1234_5", "outside_range"])
 
 
 def equal_count_and_log():
@@ -98,7 +101,7 @@ def bar_split():
         "cell-count-b": measure("cell-count-b", "mean"), "cell-count-c": measure("cell-count-c", "sd"),
         "cell-count-d": measure("cell-count-d", "fraction_of_cells", above=50),
         "cell-count-e": {"id": "cell-count-e", "version": 1, "mode": "bar", "x": source("levels300")}},
-        ["missing_values", "share_bases", "levels_300"])
+        ["missing_values", "share_bases", "levels_300", "nan", "infinity", "value_at_threshold"])
 
 
 def grouping_mixed():

@@ -200,6 +200,18 @@ def prove_share_bases(data):
                 assert not np.allclose(shares[a], shares[b]), (a, b)
 
 
+def prove_value_at_threshold(data):
+    """Cells exactly at the threshold of the fraction-above measure (50): ``>`` and ``>=`` count different cells."""
+    x = column(data, "measure")
+    assert (x == 50.0).sum() >= 1 and (x > 50.0).sum() != (x >= 50.0).sum()
+
+
+def prove_outside_range(data):
+    """A range inside the data (30 to 70) leaves finite values outside it on both sides."""
+    x = column(data, "measure")
+    assert (x[np.isfinite(x)] < 30.0).sum() > 100 and (x[np.isfinite(x)] > 70.0).sum() > 100 and (x == 30.0).sum() == 0
+
+
 def prove_gene_zeros(data):
     j = data.var_names.index(st.SIGNATURE["up"][0])
     assert (data.counts[:, j] == 0).mean() > 0.2 and (data.counts[:, j] > 0).any()
@@ -325,6 +337,11 @@ def test_d1_is_the_table_that_shows_a_grouping_of_its_own_rows_and_filtered_it_f
     assert any(p["partitionings"][0]["source"]["type"] == "table" for k, p in panels(shown).items() if k.startswith("cell-grouping"))
 
 
+def test_bar_split_claims_the_edges_of_its_measure_panels():
+    assert {"nan", "infinity", "value_at_threshold"} <= set(case_named("bar_split")["exercises"])
+    assert {"outside_range"} <= set(case_named("histogram_numeric")["exercises"])
+
+
 def test_bar_split_has_a_panel_for_each_of_the_six_share_bases():
     bases = sorted(c["value"]["of"] for c in panels(case_named("bar_split")).values() if c.get("value", {}).get("kind") == "share")
     assert bases == sorted(["all", "x", "split", "row", "column", "total"])
@@ -370,7 +387,9 @@ def partition(axis):
 
 
 def panel_of(name, panel_id):
-    return panels(case_named(name))[panel_id]
+    found = panels(case_named(name)).get(panel_id)
+    assert found is not None, f"{name} has no panel {panel_id}"
+    return found
 
 
 def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
@@ -390,6 +409,18 @@ def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
     lower_closed = np.bincount(np.clip(np.searchsorted(axis["edges"], finite, side="left") - 1, 0, 3), minlength=4).tolist()
     assert got != lower_closed                                   # the mutation the case exists for: a value on an edge goes up
     assert got[2] >= (x == 50.0).sum() and got[3] >= (x == 100.0).sum()
+
+
+def test_a_range_inside_the_data_counts_the_finite_values_outside_it_below_and_above(data, path):
+    x = column(data, "measure")
+    panel = panel_of("histogram_numeric", "cell-count-d")
+    head, blocks = grid(path, "1d", [partition(panel["x"])])
+    axis = head["axes"][0]
+    assert axis["edges"] == [30.0, 40.0, 50.0, 60.0, 70.0] and axis["range"] == [30.0, 70.0]
+    finite = x[np.isfinite(x)]
+    assert axis["n_outside"] == [int((finite < 30).sum()), int((finite > 70).sum()) + int(np.isposinf(x).sum())]
+    inside = finite[(finite >= 30) & (finite <= 70)]
+    assert blocks["counts"].tolist()[:4] == np.histogram(inside, bins=axis["edges"])[0].tolist() and head["n_counted"] == inside.size + np.isnan(x).sum()
 
 
 def test_the_zero_bin_variant_takes_the_zeros_apart_and_edges_come_from_the_rest(data, path):

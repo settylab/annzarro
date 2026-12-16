@@ -26,7 +26,7 @@ CHUNK = 4096                          # chosen: a few chunks for each array keep
 #: What the store holds by construction; each name is proved in ``test_cases.py`` and claimed by a case's ``exercises``.
 PROPERTIES = (
     "embedding", "subset",
-    "edge_inner", "edge_max", "zeros", "nan", "infinity",       # obs ``measure``
+    "edge_inner", "edge_max", "zeros", "nan", "infinity", "value_at_threshold", "outside_range",       # obs ``measure``
     "log_nonpositive",                                          # obs ``signed``
     "edges_merge",                                              # obs ``ties``
     "levels_over_palette", "levels_300", "level_one_cell", "missing_values", "share_bases",

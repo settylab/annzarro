@@ -234,6 +234,8 @@
  "annzarro/tests/agent/plotspec/test_cases.py": [
   "test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today",
   "test_a_grid_of_64_by_64_is_one_block_of_4096_counts",
+  "test_a_range_inside_the_data_counts_the_finite_values_outside_it_below_and_above",
+  "test_bar_split_claims_the_edges_of_its_measure_panels",
   "test_bar_split_has_a_panel_for_each_of_the_six_share_bases",
   "test_d1_is_the_table_that_shows_a_grouping_of_its_own_rows_and_filtered_it_filters_on_that_column",
   "test_every_property_has_a_proof_and_a_proof_has_a_property",
