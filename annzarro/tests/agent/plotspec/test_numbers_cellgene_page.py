@@ -307,7 +307,7 @@ def _says_why(out):
 
 @pytest.mark.parametrize("name, grouping_config, axis", [
     ("visible, only", grouping(unticked=(), visible={"mode": "only", "keys": [["c:group_b"]]}), None),
-    ("an 0.8.2 entry's off", grouping(unticked=(), groupOverrides=[{"key": ["c:group_a"], "off": True}]), None),
+    ("an 0.8.2 entry's off", grouping(unticked=(), groupOverrides=[{"name": "A", "key": ["c:group_a"], "off": True}]), None),
     ("unticked on the plot", grouping(unticked=()), {"unticked": ["c:group_a"]}),
     ("fixed on the plot", grouping(unticked=()), {"fixed": True, "ticked": ["c:group_b"]}),
     ("an older link's levels", grouping(unticked=()), {"levels": ["c:group_b"]}),
@@ -332,6 +332,13 @@ def test_a_grouping_with_every_group_on_is_not_refused(path):
     axis = {"ticked": ["c:group_a"]}
     plots = {"cell-gene-o": plot("cell-gene-o", [{"gene": UP[0]}], axis=axis, color={"stat": "mean", "layer": "X"})}
     answer = run(document("off_none", plots, grouping(visible={"mode": "except", "keys": []})), path)
+    assert number(answer, "cell-gene-o#matrix", "stat.mean", "values")["value"] is not None
+
+
+def test_an_off_entry_the_page_ignores_is_not_refused(path):
+    """normalizeGrouping keeps an 0.8.2 ``off`` only on an entry with a name (``groupOverrides`` entries without one are dropped): the page draws every group."""
+    plots = {"cell-gene-o": plot("cell-gene-o", [{"gene": UP[0]}], color={"stat": "mean", "layer": "X"})}
+    answer = run(document("off_nameless", plots, grouping(unticked=(), groupOverrides=[{"key": ["c:group_a"], "off": True}])), path)
     assert number(answer, "cell-gene-o#matrix", "stat.mean", "values")["value"] is not None
 
 
