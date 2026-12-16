@@ -460,3 +460,88 @@ the check that forbids a panel type as a literal in the agent layer. **Meanwhile
 registry with the form of a rule's output (2) land before M3b starts, because the plot specification reads them; the
 other five lanes (9 days) run beside it. M3b saves about 2 of its 19.5 days. **Recommended:** this order. **If answered
 otherwise:** M3b starts now with its own tables, and converting them later costs about the 2 days twice.
+
+### Q48 to Q61 (2026-12-15, design-0100-m5-inventory.md section A.7; text by the design agent) M5: what to simplify, where it lands, and what may leave
+
+The operator's decision of 2026-12-15 asks for a measured inventory before any M5 code change. It is
+`design-0100-m5-inventory.md`, measured at `5c1c5bc92`. In short: there is no large removable mass. Copied code is
+3.6 % of JavaScript and 4.3 % of Python lines, dead code is under 0.3 %, the tests assert almost nothing twice.
+Everything found adds up to about 4,300 product lines (1.9 %), up to 5,700 with the decisions below, and about 2,600 to
+2,900 test lines of support code. Nearly all of it is in modules main owns. Each question has a recommended answer,
+which is the meanwhile for planning; no code is touched on any of them before the laptop has agreed its slices.
+
+**Q48. Where does M5 land?** 716 of 869 product modules exist on main and hold 90 % of the decision points; every
+target of any size is among them. Choices: (a) a slice on main-owned modules is built from main and lands on main, in
+an order the laptop agrees, and the agents branch takes it by its regular merge of main; branch-only slices land on
+the branch (recommended); (b) all of M5 lands on the agents branch. **If answered (b):** each slice becomes a conflict
+between the branch and main's 0.9.x work in main's busiest files, until the branch merges.
+
+**Q49. How much of M5?** The plan has 31 slices in four waves, about 45 agent-days for about 2 % of the product.
+Waves 1 and 2 (deletions, guard fixes, pure twins, test support code) give a third of the product cut and two thirds
+of the test cut in about 13 days at low risk. Wave 3 (nine shared modules, 17.5 days) is medium risk. Wave 4 (14 days)
+is the hottest plot and route code. **Recommended:** waves 1 and 2 now; wave 3 slice by slice as the laptop has room;
+wave 4 only on the laptop's word, each slice after a characterisation test. **If answered "all":** 45 days, most of
+them in files main changes weekly.
+
+**Q50. May a test leave together with the code it alone keeps alive?** 1,212 product lines (102 JavaScript bindings,
+30 Python definitions, among them five `ZarrReader` methods of 257 lines) are reached by tests and by nothing in the
+product. Removing them removes their tests. The M5 rule says a test may change only where it encodes an interface M5
+improves. Choices: (a) yes, item by item, each test named in the commit with the test ratchet's `--lower` output, and
+the 7 true duplicates of section 6.4 the same way (recommended); (b) no test leaves. **If answered (b):** those 1,212
+lines stay, and M5's deletions are the 661 lines nothing reaches.
+
+**Q51. A characterisation test before a simplification?** Several of the best targets are named by no test
+(`buildPlotLayout`, `createPlot`, the two halves of `panel-tracker.js`, `metadata_extraction`). **Recommended:** such a
+slice starts by adding a test that pins today's output, committed green before the change. It adds test lines, which
+M5 otherwise removes. **If answered otherwise:** those slices rest on tests that only reach the code indirectly.
+
+**Q52. Stored forms that no release wrote** (133 lines: `order.keys`, `offered` and `layers`, the statistic ids
+`pct_expressing`, `pct_above` and `detected`, `dotSizes`, a density `style`). Their readers shipped in the same
+release as their panels, so only development builds between releases wrote them. Only the operator knows whether a
+test site served such builds to users between 2026-10-28 and 2026-12-01. **Recommended:** remove them, after
+compatibility corpus entries made from the v0.8.0 and v0.9.0 tags show that no release wrote these forms. **If test
+builds were served to users:** keep them all.
+
+**Q53. The `config.yaml` of the start directory.** Its warning says "stops working in 0.8"; the product is at 0.9.4
+and the configuration reference admits the date has passed. Choices: (a) remove the layer in 0.10.0 with a changelog
+line (11 lines and one test; recommended); (b) keep it and correct the sentence in three places.
+
+**Q54. The zarr 2 library.** At least 72 lines and a required CI lane; the 0.9.1 changelog promises it works.
+**Recommended:** keep through 0.10.0 and decide at 1.0. **If answered "drop":** the lane, `zarr_compat.py` and about 44
+single conditionals go; a server installed with `zarr<3` must upgrade.
+
+**Q55. API that no page uses.** `GET /api/v1/core/datasets` (documented, 9 test files), `dataset_id` as a second name
+of `dataset_path`, `run_export` (no caller, test or documentation line), and the public method
+`ZarrReader.load_progressively` (called by tests only). **Recommended:** keep the documented route and the public
+method; remove `run_export` and the alias (16 lines). **If external tools use them:** keep all four.
+
+**Q56. A stated minimum browser?** 23 lines of fallbacks exist for browsers no document names. **Recommended:** not in
+M5; it is a support statement, not a simplification.
+
+**Q57. One rule for mirrored code.** What repeats in AnnZarro is mostly one thing written for cells and again for
+genes (and obs/var, obsm/varm, obsp/varp), or written out for x, y, z and colour. **Recommended:** a rule for new
+code now (the entity or the axis is a parameter, never a second copy), and the existing pairs converted in the plan's
+order: the small ones first, the two plot panels (`cell-plot.js`, `gene-plot.js`; −500 lines, high risk) last and
+only with the laptop. **If answered otherwise:** pairs are merged case by case with no rule to hold new code to.
+
+**Q58. How a move is counted by the ratchets.** Every front-end ceiling has slack 0, and the idiom ceilings are per
+file: moving a counted idiom from a listed file into a new shared module fails for the new module although the total
+is unchanged. The length ceiling counts comments and blank lines. **Recommended:** a per-file rise is allowed when the
+total does not rise and the commit states both numbers; slices are judged on code lines and decision points, never on
+physical lines. **If answered otherwise:** extractions out of the listed files are blocked, or done by suppressing
+the idiom.
+
+**Q59. Tighten the guards M5 found gaps in?** Tests taken over by `import *` (10 tests) and 9 Node subtests are
+invisible to the test ratchet; an unused function that is not exported is only a lint warning; about 228 waiver
+comments sit on exports that have an importer; 225 names are exported and used only in their own module.
+**Recommended:** yes, as two small slices (1f, 1g); they remove no feature and stop the same growth again.
+
+**Q60. Order against the one-source work and M3b.** M5's first two waves touch other files than the one-source lanes.
+**Recommended:** run them beside the one-source lanes now; a slice that touches a file a one-source lane edits
+(`opened-form.js`, `view-diff.js`, the schema descriptors, `check.py`, the tool modules) waits for that lane; M3b is
+not delayed by M5. **If answered "M5 after everything":** nothing is lost but time; the measurements are rerun then.
+
+**Q61. The wide test-support change.** One import block is repeated in 372 browser test files, one port helper in
+98, one fixture in 40: about 1,700 lines, no assertion touched, but about 400 main-owned test files change by a few
+lines each. **Recommended:** one scripted change on main at a moment the laptop names, rebased by rerunning the
+script. **If answered otherwise:** it is done folder by folder over several slices, each a small conflict risk.
