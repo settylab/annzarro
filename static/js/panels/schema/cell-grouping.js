@@ -41,7 +41,8 @@ export const descriptor = {
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
-    aspects: { groups: ['groups.build'], factor: [{ family: 'binning' }], stat: [{ family: 'group' }] },
+    // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
+    aspects: { factor: [{ family: 'binning' }], groups: ['groups.build'], stat: [{ family: 'group' }], look: ['order.levels'] },
     defaultTitle: 'Grouping 1',
     keys: {
         id: string('The panel id (cell-grouping-<n>); other panels refer to this grouping by it. Kept when a panel is reopened.', { plots: 'none', why: 'the id names the panel; a panel that refers to it holds the reference, which is its own data edge', label: 'Panel id' }),
