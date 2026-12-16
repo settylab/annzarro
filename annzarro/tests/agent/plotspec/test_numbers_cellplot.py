@@ -26,7 +26,7 @@ from annzarro.tests.agent.plotspec import store as st
 
 # the reference functions as they are now: a mutation of the evaluator's module never reaches the expectations
 REF_LOG, REF_DOMAIN, REF_DROP, REF_ORDER, REF_ROWS = page.log_color_values, page.color_domain, page.drawn_points, page.draw_order, ref_rows.table_rows
-REAL_READ = cellplot._read
+REAL_READ = getattr(cellplot, "_read", None)
 
 
 @pytest.fixture(scope="module")
@@ -192,7 +192,7 @@ def test_every_output_the_rules_declare_by_server_is_in_the_answer_or_says_why(n
             assert declared <= set(outs), (rule_at, declared - set(outs))
             for output in declared:
                 got = outs[output]
-                assert got.get("by") == "server" or got.get("why"), (rule_at, output, got)
+                assert got.get("by") == "server" or got.get("why") not in (None, "no_reference"), (rule_at, output, got)
                 checked += 1
     assert checked >= 5
 
@@ -241,6 +241,11 @@ def test_without_remove_the_other_points_are_drawn_grey_and_stay_out_of_the_colo
 
 # ------------------------------------------------------------------------------------------------ what is the page's to decide, and what is not read
 
+def evaluator(rule):
+    assert rule in cellplot.EVALUATORS, f"no evaluator for {rule}"
+    return cellplot.EVALUATORS[rule]
+
+
 def _ctx_of(spec, path, rows=None):
     ctx = ev.Context(spec, {}, lambda: (get_reader(str(path)), str(path)), time.monotonic)
     ctx.rows = rows
@@ -260,7 +265,7 @@ def test_a_colour_that_follows_the_focus_with_no_stored_gene_is_decided_at_open(
                                                                                           "min": None, "max": None}]}}
     ctx = _ctx_of({"nodes": nodes, "order": list(nodes)}, path)
     with pytest.raises(ev.Refused) as e:
-        cellplot.EVALUATORS["points.drop"](ctx, "p#mask", nodes["p#mask"], nodes["p#mask"]["steps"][0])
+        evaluator("points.drop")(ctx, "p#mask", nodes["p#mask"], nodes["p#mask"]["steps"][0])
     assert e.value.reason == "decided_at_open"
 
 
@@ -276,7 +281,7 @@ def test_a_colour_that_is_the_score_of_another_node_is_read_from_its_raw_output(
     score[::50] = np.nan
     ctx = _ctx_of({"nodes": nodes, "order": list(nodes)}, path, rows)
     ctx.raw["sg#score"] = {"score.zscore_mean": {"score": score}}
-    got = cellplot.EVALUATORS["color.domain"](ctx, "p#colorScale", nodes["p#colorScale"], nodes["p#colorScale"]["steps"][0])
+    got = evaluator("color.domain")(ctx, "p#colorScale", nodes["p#colorScale"], nodes["p#colorScale"]["steps"][0])
     c = score.astype(np.float32).astype(np.float64)
     umap = data.obsm["X_umap"][rows]
     keep = REF_DROP(umap[:, 0], umap[:, 1], None, c, "numerical", True, False, None, None)["mask"]
@@ -297,31 +302,34 @@ def test_a_live_search_text_is_refused_not_ignored(path, data):
 # ------------------------------------------------------------------------------------------------ (c) one mutation of each function
 
 def mutate(monkeypatch, name, replacement):
-    monkeypatch.setattr(cellplot.page, name, replacement)
+    monkeypatch.setattr(page, name, replacement)
+
+
+def fails_when_mutated(monkeypatch, case, rule, name, replacement, path, data):
+    """The check holds before the mutation and a number of ``rule`` is wrong after it."""
+    assert mismatches(case, path, data) == []
+    mutate(monkeypatch, name, replacement)
+    assert any(w[1] == rule for w in mismatches(case, path, data))
 
 
 def test_mutation_the_log_floor_ignored_fails_the_check(monkeypatch, path, data):
-    mutate(monkeypatch, "log_color_values", lambda values, floor=None: REF_LOG(values, None))
-    assert any(w[1] == "color.log10" or w[1] == "color.domain" for w in mismatches("embedding_gene", path, data))
+    fails_when_mutated(monkeypatch, "embedding_gene", "color.log10", "log_color_values", lambda values, floor=None: REF_LOG(values, None), path, data)
 
 
 def test_mutation_the_hide_nan_rule_not_given_to_the_mask_fails_the_check(monkeypatch, path, data):
-    mutate(monkeypatch, "drawn_points", lambda *a, **k: REF_DROP(*a, **{**k, "hide_nan": False}))
-    assert any(w[1] == "points.drop" for w in mismatches("embedding_masked", path, data))
+    fails_when_mutated(monkeypatch, "embedding_masked", "points.drop", "drawn_points", lambda *a, **k: REF_DROP(*a, **{**k, "hide_nan": False}), path, data)
 
 
 def test_mutation_the_mask_applied_after_the_domain_fails_the_check(monkeypatch, path, data):
-    mutate(monkeypatch, "color_domain", lambda *a, **k: REF_DOMAIN(*a, **{**k, "keep": None}))
-    assert any(w[1] == "color.domain" for w in mismatches("measure_table", path, data))
+    fails_when_mutated(monkeypatch, "measure_table", "color.domain", "color_domain", lambda *a, **k: REF_DOMAIN(*a, **{**k, "keep": None}), path, data)
 
 
 def test_mutation_the_draw_order_not_sorting_fails_the_check(monkeypatch, path, data):
-    mutate(monkeypatch, "draw_order", lambda colors, *a, **k: REF_ORDER(colors, *a, **{**k, "by_color": False}))
-    assert any(w[1] == "draw.order" for w in mismatches("embedding_gene", path, data))
+    fails_when_mutated(monkeypatch, "embedding_gene", "draw.order", "draw_order",
+                       lambda colors, *a, **k: REF_ORDER(colors, *a, **{**k, "by_color": False}), path, data)
 
 
 def test_mutation_the_rows_not_restricted_to_the_subset_fails_the_check(monkeypatch, path, data):
-    monkeypatch.setattr(cellplot, "_read", lambda ctx, node: ctx.read_source(node["source"], rows=None))
-    assert any(w[1] == "table.filter" for w in mismatches("measure_table", path, data))
-    monkeypatch.setattr(cellplot, "_read", REAL_READ)
     assert mismatches("measure_table", path, data) == []
+    monkeypatch.setattr(cellplot, "_read", lambda ctx, node: ctx.read_source(node["source"], rows=None), raising=False)
+    assert any(w[1] == "table.filter" for w in mismatches("measure_table", path, data))
