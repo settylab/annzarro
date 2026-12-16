@@ -780,6 +780,7 @@
   "test_the_approx_outputs_are_the_score_of_zscore_mean_and_of_control_adjusted",
   "test_the_companions_give_what_they_are_named_for",
   "test_the_outputs_that_have_a_smoke_call_are_all_the_outputs_of_a_function_that_returns_a_dict",
+  "test_the_row_order_of_a_table_and_the_offsets_of_a_swarm_are_per_cell_kinds",
   "test_the_score_reference_returns_float32_per_cell_for_every_method"
  ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [

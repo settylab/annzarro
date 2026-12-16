@@ -2013,7 +2013,7 @@
       "params": {},
       "outputs": {
         "offsets": {
-          "kind": "float64[]",
+          "kind": "cells:float64",
           "by": "page",
           "at": [
             "points",
@@ -2035,7 +2035,7 @@
           "at": []
         },
         "order": {
-          "kind": "int[]",
+          "kind": "cells:int64",
           "by": "page",
           "at": []
         }

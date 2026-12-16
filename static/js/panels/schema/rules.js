@@ -201,9 +201,9 @@ export const RULES = Object.freeze(Object.fromEntries([
     ['cellgene.dots', rule(1, { math: 'the diameter of each dot of a dot plot in px, from the Size statistic, the smallest and largest dot and the cell\'s room',
         params: {}, outputs: { dot_px: out('float64[]', { by: 'page', at: PIXELS }) }, code: 'static/js/panels/cell-gene/draw.js#dotRange', pseudocode: 'depends on the window' })],
     ['cellgene.swarm', rule(1, { math: 'the sideways offset of each point of a swarm, in px, from the box\'s width and the points\' size',
-        params: {}, outputs: { offsets: out('float64[]', { by: 'page', at: PIXELS }) }, code: 'static/js/panels/cell-gene/draw-swarm.js#swarmTraces', pseudocode: 'depends on the window' })],
+        params: {}, outputs: { offsets: out('cells:float64', { by: 'page', at: PIXELS }) }, code: 'static/js/panels/cell-gene/draw-swarm.js#swarmTraces', pseudocode: 'depends on the window' })],
     ['table.view', rule(1, { math: 'the rows a table shows after its live search text (`table.filter` gives the rows its conditions pass) and the order the user sorted them in; DataTables\' own',
-        params: {}, outputs: { searched: out('int', { by: 'page', at: [] }), order: out('int[]', { by: 'page', at: [] }) }, code: 'static/js/panels/table-utilities/table-data.js#initializeDataTable', pseudocode: 'the search text and the sort are DataTables\'; no reference function' })],
+        params: {}, outputs: { searched: out('int', { by: 'page', at: [] }), order: out('cells:int64', { by: 'page', at: [] }) }, code: 'static/js/panels/table-utilities/table-data.js#initializeDataTable', pseudocode: 'the search text and the sort are DataTables\'; no reference function' })],
     ['geneset.counts', rule(1, { math: 'the genes a Gene Set panel sent for its run and the identifiers it could not map; the run\'s result is not captured',
         params: {}, outputs: { count: out('int', { by: 'page', at: [] }), missing_ids: out('int', { by: 'page', at: [] }) }, code: 'static/js/panels/gene-set-utilities/state.js#makeSnapshot', pseudocode: 'the page\'s snapshot of its input; no reference function' })]
 ]));

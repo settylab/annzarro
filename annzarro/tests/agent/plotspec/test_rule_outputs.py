@@ -208,3 +208,12 @@ def test_the_score_reference_returns_float32_per_cell_for_every_method():
         got = scores.gene_score(x, [0, 1], [], method)
         assert got.dtype == np.float32 and got.shape == (20,), method
         assert TABLE[f"score.{method}"]["outputs"]["score"]["kind"] == "cells:float32"
+
+
+# --- (d) a value per row or per point is a per-cell kind, never a listed one ------------------------------------------------------------------
+
+def test_the_row_order_of_a_table_and_the_offsets_of_a_swarm_are_per_cell_kinds():
+    """Q36: the rows of a table are never listed; a sort order has one entry per row, a swarm offset one per point."""
+    assert facts.rule("table.view")["outputs"]["order"]["kind"] == "cells:int64"
+    assert facts.rule("cellgene.swarm")["outputs"]["offsets"]["kind"] == "cells:float64"
+    assert facts.rule("table.view")["outputs"]["order"]["by"] == "page"
