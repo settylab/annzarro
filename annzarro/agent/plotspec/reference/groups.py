@@ -2,11 +2,17 @@
 
 ``cell_grid`` is the rule ``grid.counts`` (and ``count.count``, the Cell Count's value kind ``count``) as
 ``annzarro/core/cell_grid.py`` computes it; ``group_cells`` is the rule ``groups.build`` as ``annzarro/core/cell_groups.py``
-computes it. Both take LEVEL CODES, one per cell and factor, already binned: the binning is the rules ``bin.<method>``
-(``bins.py``) and is not repeated here. A code is the position of the cell's level in that factor's list of level
-names, or -1 where the cell is in no level of the factor. The reserved levels (``@other``, ``@na``, ``@zero``, ``@in``,
-``@out``) are levels like any other, in the list the evaluator passes. Plain arrays and lists; integers and names are
-identical to the product's (design 11.5).
+computes it. Both start from LEVEL CODES, one per cell and factor: they do NOT take the rules' params that make levels
+(``unticked``, ``ticked``, ``fixed``, ``levels``, ``rest``; ``cell_groups.py`` ``_set_categories``). The evaluator makes the
+codes first: for a binned factor with ``bins.py``'s ``bin_index`` (the rules ``bin.<method>``), for a categorical factor
+as the position of the cell's category in the factor's level list. A code is the position of the cell's level in that
+factor's list of level names, or -1 where the cell is in no level of the factor. The hand-off from ``bin_index``, which
+returns ``uint16`` with ``NO_LEVEL`` (65535) for a value that has no level, is ``codes_of_levels``: ``NO_LEVEL`` becomes
+-1 (the factor drops the cell, as under ``rest: "exclude"``), or, for a factor that keeps missing values, the position
+of its ``@na`` level. The level list is what the product's axis lists: ``@na``, ``@other`` and ``@zero`` only when a
+cell is in them, ``@in`` and ``@out`` always (``cell_groups.py`` ``reply``, which ``cell_grid.py`` numbers its grid over).
+The reserved levels are levels like any other, in the list the evaluator passes. Plain arrays and lists; integers and
+names are identical to the product's (design 11.5).
 
 Parameters marked "chosen" are this module's own way to say what the product leaves to its caller:
 
@@ -23,12 +29,25 @@ import numpy as np
 
 from . import rule
 
+#: ``bins.NO_LEVEL``: the ``uint16`` that ``bin_index`` gives a value with no level (not imported: no module imports another).
+NO_LEVEL = 0xFFFF
+
 #: The fewest and most axes of each mode (``cell_grid.AXES``; the most sets is the default limit ``grid_sets``).
 AXES = {"1d": (1, 2), "2d": (2, 3), "categorical": (1, 3), "sets": (2, 16)}
 #: ``cell_groups.SMALL_THRESHOLD``, ``SMALL_MODES`` and ``SMALL_KEY``
 SMALL_THRESHOLD = 10
 SMALL_MODES = ("keep", "collect", "hide")
 SMALL_KEY = "@small"
+
+
+def codes_of_levels(levels, na=-1):
+    """The level codes of ``bin_index``'s ``uint16`` levels: ``NO_LEVEL`` becomes ``na``, every other level stays.
+
+    ``na`` is -1 for a factor that leaves a cell with no level out of its groups (``rest: "exclude"``), or the position
+    of the ``@na`` level in the factor's list for a factor that keeps missing values. Returns ``int64``.
+    """
+    v = np.asarray(levels)
+    return np.where(v == NO_LEVEL, na, v.astype(np.int64))
 
 
 def _shown(codes, mask):
@@ -58,8 +77,9 @@ def _checked(codes, levels, mask):
 def cell_grid(codes, levels, mode="categorical", mask=None):
     """The dense count of the cells shown per combination of levels (``cell_grid.compute``).
 
-    ``codes``: one int array per axis; ``levels``: one list of level names per axis (the levels the axis lists, empty
-    ones included); ``mode`` says how many axes are read (``AXES``). Returns ``counts`` (uint32, one per combination,
+    ``codes``: one int array per axis, made by the evaluator (module docstring: the grid does not bin);
+    ``levels``: one list of level names per axis, the levels the product's axis lists (``@na``, ``@other``, ``@zero``
+    only when a cell is in them, ``@in`` and ``@out`` always); ``mode`` says how many axes are read (``AXES``). Returns ``counts`` (uint32, one per combination,
     mixed radix, the FIRST axis slowest), ``shape`` (the levels per axis), ``cells_counted`` (the cells with a level on
     every axis) and ``cells_shown`` (the cells shown).
     """
@@ -87,7 +107,8 @@ def _is_shown(key, visible):
 def group_cells(codes, levels, small=None, separator=" | ", visible=None, mask=None):
     """The groups of the cells shown, a group being the joint level of the factors in order (``cell_groups.compute``).
 
-    ``codes``, ``levels``, ``mask`` as for ``cell_grid``. ``small``: ``{"threshold": 10, "mode": "keep"}``; a group with
+    Starts from per-factor ``codes`` (module docstring), not from the rule's params ``unticked``, ``ticked``, ``fixed``,
+    ``levels``, ``rest``. ``codes``, ``levels``, ``mask`` as for ``cell_grid``. ``small``: ``{"threshold": 10, "mode": "keep"}``; a group with
     FEWER cells than the threshold is small, and ``collect`` joins the small groups into one, ``@small``, last, ``hide``
     leaves their cells in no group. ``visible``: ``{"mode": "only" | "except", "keys": [[level names]]}``, a display field.
     Groups are the occupied combinations in mixed-radix order, the first factor slowest. Returns ``groups`` (names),

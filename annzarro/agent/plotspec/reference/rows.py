@@ -8,12 +8,22 @@ the saved configuration the way ``utils/search-builder.js`` and the vendored fil
 passes: AND needs every filled criterion and every group to pass; OR needs one filled criterion or filled group to pass, and passes
 when nothing is filled; any other logic passes. The parts, each read from the code and held to the page by vectors:
 
-* a criterion finds its column as the file's ``rebuild`` does (the first column whose title is the criterion's ``data``, or whose key
-  is its ``origData``); a criterion with no column, or whose condition the column's type lacks, is not filled and is skipped;
+* a criterion finds its column as the file's ``rebuild`` does, which the page's own run shows to be: the LAST column whose title is the
+  criterion's ``data``, else the last whose key is its ``origData`` (a title match beats a key match wherever the key's column stands);
+  a criterion with no column, or whose condition the column's type lacks, is not filled and is skipped;
 * the column's type, not the criterion's saved ``type``, picks the conditions: ``num``, ``html-num`` and ``az-num`` the number ones,
   ``num-fmt`` and ``html-num-fmt`` the formatted-number ones, ``date`` the date ones, every other type (``string``, ``html``, ``az-text``
   and any unknown one) the string ones; a type with ``html`` in it has its tags stripped from the cell;
-* a criterion is filled when each value its condition needs is there and not empty (none for ``null``, two for ``between``, else one);
+* a criterion is filled by the vendored ``isInputValid*`` of its condition. A typed box (every condition but Equals and Not of a column
+  that lists its values) is filled when each value it needs is there and not empty (none for ``null``, two for ``between``, else one).
+  Equals and Not of a column with a list (every type but ``az-text`` and ``az-num``) are a list of the column's values (the page's
+  ``fastSelectInit``): the saved value is chosen in it when it is not empty (it is added when no row has it) or is empty and some cell is
+  null or empty (that cell makes the option ``''``); Equals, and Not of a number column, are filled only then, which makes "celltype is
+  empty" a filter; Not of a string column is filled whatever the list shows (``isInputValidInput`` reads inputs only), and tests the
+  saved value, none saved being undefined;
+* a date column's conditions that need a date input (everything but ``null`` and ``!null``) cannot be built: SearchBuilder 1.4.2 makes the
+  input with ``dtDateTime``, which the page does not load, so the whole build throws, ``initializeDataTable`` catches it and makes a
+  plain table, and EVERY row passes, whatever else the configuration asks (a defect of the page, held as the page's answer);
 * a cell reaches the condition as text: ``null`` is ``''``, a number as JavaScript writes it, a boolean column's cell ``Yes`` or ``No``
   (a boolean column is one of booleans and nulls: the page makes it a ``string`` column and translates saved conditions to ``Yes``/``No``),
   a line break a space. A number condition reads text with JavaScript's unary plus, so ``''`` (a null cell) is 0.
@@ -33,7 +43,8 @@ and maximum, the page's only), the population SD, numpy's histogram of the value
 whiskers, lowest first) and not drawn. Over every cell, never a sample. Chosen: ``whisker=1.5``, ``bins=256``, ``extremes=20`` are the
 page's and the core's defaults.
 
-``swarm_sample`` (no rule yet): ``annzarro.core.group_boxes_points.sample``: the positions of ``min(limit, n)`` cells drawn without
+``swarm_sample`` (no rule yet): a LINE-FOR-LINE COPY of ``annzarro.core.group_boxes_points.sample`` (lines 79-83), so its test guards
+against drift between the two and is NOT independent evidence of what the server draws: the positions of ``min(limit, n)`` cells drawn without
 replacement by ``numpy.random.default_rng([seed, crc32(key)])`` (a group no larger than ``limit`` is sent whole, in a seeded random
 order), and their dataset rows.
 """
@@ -164,13 +175,19 @@ def _between_fmt(t, v):
     return (a <= x <= b) if a < b else (b <= x <= a)
 
 
-def _between_date(t, v):
-    t = _date(t)
-    return (v[0] <= t <= v[1]) if v[0] < v[1] else (v[1] <= t <= v[0])
+#: The conditions of a date column that build a date input; SearchBuilder 1.4.2 builds it with ``dtDateTime``, which the page does not load.
+_DATE_INPUT = ("=", "!=", "<", ">", "between", "!between")
 
 
-def _date(t):
-    return t.replace("/", "-").replace(",", "-")
+def _unbuilt(t, v):
+    """The conditions of a date column that need a date input: SearchBuilder 1.4.2 builds it with ``dtDateTime``, which the page does not
+    load, so building the filter throws and no row is tested (``_Criterion.fails``, ``table_rows``). Never called."""
+    raise RuntimeError("the page cannot build a date input: no row is tested against this condition")
+
+
+def _first(v):
+    """``v[0]`` of the saved values: undefined (None) when none is saved."""
+    return v[0] if v else None
 
 
 def _empty(t):
@@ -179,8 +196,8 @@ def _empty(t):
 
 CONDITIONS = {
     "string": {
-        "=": lambda t, v: t == v[0],
-        "!=": lambda t, v: t != v[0],
+        "=": lambda t, v: t == _first(v),
+        "!=": lambda t, v: t != _first(v),
         "starts": lambda t, v: t.lower().startswith(v[0].lower()),
         "!starts": lambda t, v: not t.lower().startswith(v[0].lower()),
         "contains": lambda t, v: v[0].lower() in t.lower(),
@@ -215,12 +232,7 @@ CONDITIONS = {
         "!null": lambda t, v: not _empty(t),
     },
     "date": {
-        "=": lambda t, v: _date(t) == v[0],
-        "!=": lambda t, v: _date(t) != v[0],
-        "<": lambda t, v: _date(t) < v[0],
-        ">": lambda t, v: _date(t) > v[0],
-        "between": lambda t, v: _between_date(t, v),
-        "!between": lambda t, v: not _between_date(t, v),
+        **{key: _unbuilt for key in _DATE_INPUT},
         "null": lambda t, v: _empty(t),
         "!null": lambda t, v: not _empty(t),
     },
@@ -263,26 +275,48 @@ def _translate(node, boolean_keys):
     return {**node, "type": "string", "value": value}
 
 
+#: The column types whose "Equals" and "Not" are a typed box (``utils/search-builder.js`` ``TEXT_ONLY_TYPE``, ``TEXT_ONLY_NUM_TYPE``).
+_TYPED = ("az-text", "az-num")
+
+
+def _has_empty_cell(values):
+    """Whether some cell reads as ``''`` to a value list: null, or the empty text (``fastSelectInit`` makes an option with the key ``''``)."""
+    return any(v is None or (isinstance(v, str) and v == "") for v in values)
+
+
 class _Criterion:
     """One restored criterion: the column, the condition, its values, and whether it is filled."""
 
     def __init__(self, node, columns):
-        self.column, self.filled, self.test, self.values, self.strip = None, False, None, node.get("value"), False
-        for at, column in enumerate(columns):
-            if column["title"] == node.get("data") or (node.get("origData") and column["key"] == node["origData"]):
-                self.column = at
-                break
-        if self.column is None:
+        self.column, self.filled, self.test, self.values, self.strip, self.fails = None, False, None, node.get("value"), False, False
+        # the column as the vendored ``rebuild`` finds it: the LAST column whose title is the criterion's ``data``, else the last whose
+        # key is its ``origData`` (a title match beats a key match wherever the key's column stands; held by vectors, page-run)
+        by_title = [at for at, column in enumerate(columns) if column["title"] == node.get("data")]
+        by_key = [at for at, column in enumerate(columns) if node.get("origData") and column["key"] == node["origData"]]
+        found = by_title or by_key
+        if not found:
             return
+        self.column = found[-1]
         column_type = columns[self.column]["type"]
-        table = CONDITIONS[condition_family(column_type)]
+        family = condition_family(column_type)
+        table = CONDITIONS[family]
         condition = node.get("condition")
         if not isinstance(condition, str) or condition not in table:
             return
         self.test, self.strip = table[condition], "html" in column_type
         needed = 2 if condition in ("between", "!between") else 0 if condition in ("null", "!null") else 1
         given = self.values if isinstance(self.values, list) else []
-        self.filled = all(k < len(given) and given[k] is not None and _js_string(given[k]) != "" for k in range(needed))
+        self.fails = family == "date" and condition in _DATE_INPUT
+        if column_type not in _TYPED and condition in ("=", "!=") and family in ("string", "num", "numfmt"):
+            # "Equals" and "Not" are a list of the column's values (fastSelectInit): the saved value is chosen in it when it is not
+            # empty (it is added to the list if no row has it) or is empty and some cell is (the option ''); the vendored
+            # isInputValidSelect calls the criterion unfilled only when the list shows its title. Not of a string column
+            # (isInputValidInput, which reads inputs only) is filled whatever the list shows.
+            wanted = given[0] if given else None
+            chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[self.column]["values"]))
+            self.filled = True if (family == "string" and condition == "!=") else chosen
+        else:
+            self.filled = all(k < len(given) and given[k] is not None and _js_string(given[k]) != "" for k in range(needed))
         if self.values is None:
             self.values = []
 
@@ -308,6 +342,11 @@ class _Group:
     @property
     def filled(self):
         return any(c.filled for c in self.children)
+
+    @property
+    def fails(self):
+        """Whether building the group throws: a date input in it (SearchBuilder's ``dtDateTime`` is not loaded)."""
+        return any(c.fails for c in self.children)
 
     def passes(self, texts, row):
         logic = self.logic
@@ -338,7 +377,7 @@ def table_rows(n_rows, columns, config):
     ``columns``: a list of ``{"key", "title", "type", "values"}``, one per column the table holds, in order: ``key`` the column's
     data key (a criterion's ``origData``), ``title`` its name, ``type`` the type DataTables gives it (``string``, ``num``,
     ``num-fmt``, ``date``, ``html``, ...: an input here, the page decides it), ``values`` its ``n_rows`` cells (None, bool, number or
-    text). ``config``: the saved builder, ``{"logic": "AND" | "OR", "criteria": [...]}``, a criterion ``{"condition", "data",
+    text; a list-valued Equals reads them for an empty one). ``config``: the saved builder, ``{"logic": "AND" | "OR", "criteria": [...]}``, a criterion ``{"condition", "data",
     "origData", "value": [text, ...]}`` (its ``type`` is not read) and a nested group ``{"logic", "criteria"}``. Nothing is changed.
     """
     boolean_keys = {c["key"] for c in columns if is_boolean_column(c["values"])}
@@ -347,6 +386,9 @@ def table_rows(n_rows, columns, config):
     if boolean_keys:
         criteria = [_translate(c, boolean_keys) for c in criteria]
     top = _Group({"logic": "OR" if isinstance(config, dict) and config.get("logic") == "OR" else "AND", "criteria": criteria}, columns)
+    if top.fails:
+        # initializeDataTable catches the throw and makes a plain table: nothing filters, every row stays
+        return np.arange(n_rows, dtype=np.int64)
     texts = [[filter_text(v, c["key"] in boolean_keys) for v in c["values"]] for c in columns]
     return np.array([r for r in range(n_rows) if top.passes(texts, r)], dtype=np.int64)
 
@@ -424,7 +466,8 @@ def box_summary(values, whisker=1.5, bins=256, extremes=20):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 def swarm_sample(n, key, seed, limit, rows=None):
-    """``(positions, rows)`` of the sampled cells of a group of ``n`` cells named ``key``.
+    """``(positions, rows)`` of the sampled cells of a group of ``n`` cells named ``key``. A copy of ``core/group_boxes_points.py`` 79-83:
+    its test (``test_swarm_sample_equals_the_core``) detects drift from the core, it is not independent evidence.
 
     ``positions``: ``min(limit, n)`` distinct positions among the group's cells, drawn without replacement, in the order drawn (not
     sorted); a group of at most ``limit`` cells is sent whole, in a seeded random order. ``rows``: the dataset row of each (the

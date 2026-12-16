@@ -37,7 +37,11 @@ Where the page is odd and this follows it (recorded, not corrected):
 * ``hideOutliers`` takes its bounds from the colours of ALL points, drawn or not, while the domain is that of the points drawn.
 * An infinite colour is a value to ``hideNaN`` and to the outlier bounds (``isNaN(Infinity)`` is false) but not to the domain's sliders,
   which skip it; the fallback of plot-make.js (used only when no colour is finite) keeps it.
-* A colour of ``None`` (JSON null) in a list is read as NaN here; the page's ``arrayMin`` reads ``null`` as 0.
+* A colour of ``None`` (JSON null) in a list is read as NaN, as the page's sliders and masks do, except in the fallback (a bound still
+  null and nothing finite): there the page's filter keeps a null and ``arrayMin`` compares it as 0, so ``color_domain`` returns ``None`` for
+  the end that comes out null (``[None, None]`` gives ``(None, None)``, ``[None, inf]`` gives ``(None, inf)``). The page's loaders
+  (data-manager.js, plot-make.js:492, 696, 784) turn every null to NaN before a colour reaches the plot, so this is a faithful copy of
+  an unreachable case; with NaN, ``(inf, -inf)``.
 """
 import math
 import re
@@ -96,6 +100,27 @@ def _from_data(v, log, which):
     return None
 
 
+def _outlier_bounds(values, low, high):
+    """The bounds Hide outliers keeps: the typed ``low`` and ``high``, else the min and max of the values that are not NaN
+    (``settings.colorMin ?? arrayMin(...)``, plot-make.js createFilterMask and the table branch of createPlot); with none, ``inf, -inf``."""
+    numeric = values[~np.isnan(values)]
+    return (low if low is not None else (float(numeric.min()) if numeric.size else math.inf),
+            high if high is not None else (float(numeric.max()) if numeric.size else -math.inf))
+
+
+def _js_extreme(items, lowest):
+    """array-stats.js ``arrayMin`` / ``arrayMax`` over a list that may hold None (a JSON null): NaN skipped, None compared as 0 and kept
+    as the element, so ``[None]`` gives None; no element gives ``inf`` (min) or ``-inf`` (max)."""
+    best = math.inf if lowest else -math.inf
+    for x in items:
+        if isinstance(x, float) and math.isnan(x):
+            continue
+        a, b = 0.0 if x is None else x, 0.0 if best is None else best
+        if (a < b) if lowest else (a > b):
+            best = x
+    return best
+
+
 def _larger(a, b):
     """``Math.max`` of two numbers: NaN when either is."""
     return math.nan if math.isnan(a) or math.isnan(b) else max(a, b)
@@ -131,9 +156,7 @@ def color_domain(values, color_min=None, color_max=None, locked=False, center=Fa
         low, high = _from_data(low, True, "min"), _from_data(high, True, "max")
     shown = np.ones(v.shape, dtype=bool) if keep is None else np.asarray(keep, dtype=bool)
     if hide_outliers:
-        numeric = v[~np.isnan(v)]
-        cmin = low if low is not None else (float(numeric.min()) if numeric.size else math.inf)
-        cmax = high if high is not None else (float(numeric.max()) if numeric.size else -math.inf)
+        cmin, cmax = _outlier_bounds(v, low, high)
         shown = shown & (np.isnan(v) | ((v >= cmin) & (v <= cmax)))
     drawn = v[shown]
     finite = drawn[np.isfinite(drawn)]
@@ -154,12 +177,15 @@ def color_domain(values, color_min=None, color_max=None, locked=False, center=Fa
                 if locked:
                     low, high = _drawn_locked(low, high, data_min, data_max, log, center, locked_limits)
     if low is None or high is None:
-        valid = drawn[~np.isnan(drawn)]
+        if isinstance(values, (list, tuple)):      # the page's filter keeps a null (isNaN(null) is false) and arrayMin reads it as 0
+            valid = [x for x, s in zip(values, shown) if s and not (isinstance(x, float) and math.isnan(x))]
+        else:
+            valid = drawn[~np.isnan(drawn)].tolist()
         if low is None:
-            low = float(valid.min()) if valid.size else math.inf
+            low = _js_extreme(valid, True)
         if high is None:
-            high = float(valid.max()) if valid.size else -math.inf
-    return float(low), float(high)
+            high = _js_extreme(valid, False)
+    return None if low is None else float(low), None if high is None else float(high)
 
 
 def _has_axis_value(v):
@@ -200,9 +226,7 @@ def drawn_points(x, y, z=None, color=None, colour_kind="numerical", hide_nan=Fal
             valid = ~np.isnan(c)
             color_nan = int(np.count_nonzero(~valid))
         if hide_outliers:
-            numeric = c[~np.isnan(c)]
-            cmin = color_min if color_min is not None else (float(numeric.min()) if numeric.size else math.inf)
-            cmax = color_max if color_max is not None else (float(numeric.max()) if numeric.size else -math.inf)
+            cmin, cmax = _outlier_bounds(c, color_min, color_max)
             inside = np.isnan(c) | ((c >= cmin) & (c <= cmax))
             color_outliers = int(np.count_nonzero(~inside))
     elif color is not None and colour_kind == "categorical" and hide_nan:

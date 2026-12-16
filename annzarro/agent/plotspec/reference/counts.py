@@ -13,13 +13,19 @@ Unmarked, because no rule owns them, and named so: ``count_table`` (the levels, 
 value and the groups turned off, the pie's @other), ``pie_slices`` (which slices a pie collects), ``bandwidth_of`` (the page's bandwidth from
 sigma and n) and ``density_smooth`` (the Gaussian smoothing of binned counts).
 
-Gaps, said once: a set plot's ``color`` (an UpSet bar coloured by a share or a statistic) is not computed; a set order by name is held for
-names of letters, digits and spaces only (the page's collator is ICU's, which orders punctuation by its own table); the arrangement ``fill``
+Gaps, said once: a set plot's ``color`` (an UpSet bar coloured by a share or a statistic) is not computed; the arrangement ``fill``
 makes the height the share of the x level, which the page leaves to Plotly (``barnorm: 'fraction'``), so no page vector holds it.
+
+The order of sets by name is an INPUT, not computed here. The page orders names with ``Intl.Collator('en', {numeric: true, sensitivity: 'base'})``
+(ICU's collation: it compares character by character, a digit run by value, case and accents ignored, punctuation and spaces by ICU's own table), and
+this module does not imitate it (a first try, digit runs as tuples, ordered ``B2``/``B cells``, ``CD 8``/``CD4 T`` and ``set 1``/``set1`` the
+other way round from the page, which puts the space before the digit). ``name_rank`` is the evaluator's one number per set: ``name_rank[i]`` is the 0-based rank of ``names[i]`` among the
+distinct names the collator tells apart (two names it compares equal, such as ``B`` and ``b``, share a rank; the empty name is the name of a set with
+none). In pseudocode: sort the distinct names by ``collator.compare`` and number the classes 0, 1, 2 ...; an evaluator takes it from the page's
+collator (or from any ICU ``en`` numeric, base-strength collator). The vectors take it from the page's own ``displayOrder``.
 """
 import itertools
 import math
-import unicodedata
 from functools import cmp_to_key
 
 import numpy as np
@@ -34,6 +40,7 @@ MOMENTS = 5
 
 #: The input of the table that each share base holds fixed (the page's BASE_AXIS); `all` and `total` hold none
 _BASE_AXIS = {"x": "x", "column": "x", "split": "split", "row": "y"}
+_SHARE_BASES = ("all", "x", "split", "row", "column", "total")
 _MEASURE_STATS = ("mean", "sum", "fraction_of_cells", "mean_expressing", "fraction_of_total", "sd", "zscore")
 
 #: kde.js: the bandwidth never goes below this many grid steps; the kernel is cut at this many bandwidths
@@ -44,6 +51,9 @@ CUT_SIGMAS = 5
 PIE_MIN_SHARE = 0.005
 SLICE_MIN = (0, 5)
 SLICES_MAX = (2, 200)
+
+#: The modes whose colour scale takes the midpoint-0 fallback of a z-score colour (colour.js ``scaleFallbackOf``; ``3d`` is the config's ``view``)
+_FALLBACK_MODES = ("hist2d", "heatmap", "3d")
 
 #: The modes that draw the groups of a grouping that have no cell shown (count-plot-model.js PAD_MODES)
 _PAD_MODES = ("bar", "heatmap")
@@ -124,19 +134,14 @@ def _group_order(sizes, collected, base, sort_groups):
     return [places[p] for p in out]
 
 
-def _natural_key(text):
-    """The key of a set's shown name: accents and case folded, runs of digits by value (the page's ``Intl.Collator('en', {numeric, base})``)."""
-    folded = "".join(c for c in unicodedata.normalize("NFD", str(text or "")) if not unicodedata.combining(c)).casefold()
-    return [(0, int(run)) if run.isdigit() else (1, run) for run in ("".join(g) for _, g in itertools.groupby(folded, str.isdigit))]
-
-
 def _compare(a, b):
     return (a > b) - (a < b)
 
 
-def _set_order(n, set_order, names, states, sizes):
-    """The sets in display order, as indexes: manual, by cells (most first; a set whose size is not known waits after the others) or by name; reverse
-    turns the rule round, ties keep the array order, a set that is off sorts last. The page's ``displayOrder``."""
+def _set_order(n, set_order, name_rank, states, sizes):
+    """The sets in display order, as indexes: manual, by cells (most first; a set whose size is not known waits after the others) or by name (``name_rank``,
+    see the module docstring; required then); reverse turns the rule round, ties keep the array order, a set that is off sorts last. The page's
+    ``displayOrder``."""
     allsets = list(range(n))
     rule_ = set_order if isinstance(set_order, dict) else {}
     by = rule_.get("by") if rule_.get("by") in ("size", "name") else None
@@ -154,40 +159,47 @@ def _set_order(n, set_order, names, states, sizes):
         size_of = lambda i: sizes[i] if i < len(sizes) else None
         known = sorted((i for i in live if _finite(size_of(i))), key=cmp_to_key(lambda a, b: sign * _compare(size_of(b), size_of(a)) or a - b))
         return known + [i for i in live if not _finite(size_of(i))] + off
-    name_of = lambda i: _natural_key(names[i] if names and i < len(names) else "")
-    live.sort(key=cmp_to_key(lambda a, b: sign * _compare(name_of(a), name_of(b)) or a - b))
+    if not isinstance(name_rank, (list, tuple)) or len(name_rank) != n:
+        raise ValueError("a set order by name needs name_rank, one rank per set (the collator's, see the module docstring)")
+    live.sort(key=cmp_to_key(lambda a, b: sign * _compare(name_rank[a], name_rank[b]) or a - b))
     return live + off
 
 
 @rule("order.levels", 1)
 def level_order(kind, *, levels=None, listed=None, level_of_row=None, values=None, sort=None, reverse=False, sizes=None, collected=None,
-                base=None, sort_groups=False, n=None, set_order=None, names=None, states=None):
-    """The order the levels of a Cell Count axis, the groups of a Cell-Gene plot or the sets of a Venn or UpSet are drawn in, as a list of indexes.
+                base=None, sort_groups=False, n=None, set_order=None, names=None, name_rank=None, states=None):
+    """The order the levels of a Cell Count axis, the groups of a Cell-Gene plot or the sets of a Venn or UpSet are drawn in. Returns ``order``, the
+    indexes in drawing order, and ``levels``, their names in that order (the axis's ``levels``, else ``names``; None when the kind has no names given).
 
     ``kind="axis"`` (the page's ``axisOrder``): ``levels`` the axis's level ids, ``listed`` the grouping's display order (ids, or None), ``level_of_row``
     the level index of each table row, ``values`` the height of each row (or None), ``sort`` ``"height"`` or anything else for the base order, ``reverse``.
     A level's height is its tallest row (a NaN is never taller; a level with no finite row goes last); ties keep the base order.
     ``kind="groups"`` (``createCellGeneOrder`` with nothing clustered): ``sizes`` the cells of each group, ``collected`` a flag per group for the
     collected @small group, ``base`` the grouping's order (a permutation of the groups, else ignored), ``sort_groups`` the Cell-Gene option.
-    ``kind="sets"`` (``displayOrder``): ``n`` sets, ``set_order`` ``{"by": "size"|"name", "reverse": bool}`` or None, ``names``, ``states`` (``"off"``
-    sorts last), ``sizes`` (None where unknown)."""
+    ``kind="sets"`` (``displayOrder``): ``n`` sets, ``set_order`` ``{"by": "size"|"name", "reverse": bool}`` or None, ``names`` (the shown
+    names, for ``levels`` of the result), ``name_rank`` (the collator's rank of each name, required for ``by: name``), ``states`` (``"off"`` sorts
+    last), ``sizes`` (None where unknown). ``kind="groups"`` and ``"sets"`` take their names from ``names``."""
     if kind == "axis":
-        return _axis_order(levels, listed, level_of_row, values, sort, reverse)
-    if kind == "groups":
-        return _group_order(sizes, collected, base, sort_groups)
-    if kind == "sets":
-        return _set_order(n, set_order, names, states, sizes)
-    raise ValueError(f"unknown kind of order {kind}")
+        order = _axis_order(levels, listed, level_of_row, values, sort, reverse)
+        names = levels
+    elif kind == "groups":
+        order = _group_order(sizes, collected, base, sort_groups)
+    elif kind == "sets":
+        order = _set_order(n, set_order, name_rank, states, sizes)
+    else:
+        raise ValueError(f"unknown kind of order {kind}")
+    return {"order": order, "levels": None if names is None else [names[i] for i in order]}
 
 
 # --- the top level of a row ---------------------------------------------------------------------------------------------------------------
 
 @rule("count.top_level", 1)
-def count_top_level(cells, rows, n_levels):
+def count_top_level(cells, rows, n_levels, levels=None):
     """The most frequent level of the summed-away factor in each table row (the page's ``project``). ``cells``: ``(row, factor level, count)`` for each
-    cell of the grid that reaches the table, in the grid's order; ``rows`` the table's rows; ``n_levels`` the factor's levels. A tie goes to the first
-    cell reaching the maximum; a row with no cell has level -1 and share NaN. Returns ``level`` and ``share`` (the most frequent level's cells over the
-    row's) per row, and ``held``: 1 for each factor level with a cell of the table."""
+    cell of the grid that reaches the table, in the grid's order; ``rows`` the table's rows; ``n_levels`` the factor's levels, ``levels`` their names (optional). A tie
+    goes to the first cell reaching the maximum; a row with no cell has level -1 and share NaN. Returns the page's keys: ``levels`` (the names given, or
+    None), ``level`` (the index of the most frequent level, per row), ``share`` (its cells over the row's) and ``held``: 1 for each factor level with a
+    cell above 0 in the table."""
     count = [0.0] * rows
     best = [0.0] * rows
     level = [-1] * rows
@@ -203,14 +215,17 @@ def count_top_level(cells, rows, n_levels):
     for r in range(rows):
         if level[r] >= 0:
             share[r] = best[r] / count[r]
-    return {"level": level, "share": share, "held": held}
+    return {"levels": None if levels is None else list(levels), "level": level, "share": share, "held": held}
 
 
 # --- a bar's height ----------------------------------------------------------------------------------------------------------------------
 
 def _share(counts, axes, base):
     """The page's ``shareValues``: each row's count over its base's total (NaN where the base is empty). A base that holds no input of the table
-    (``all``, ``total``, an unknown name, an input the table lacks) is the table's total."""
+    (``all``, ``total``, an input the table lacks) is the table's total; a name that is no base raises, as ``stats.count_share`` does (the page's
+    bases are closed, so no page vector reaches it)."""
+    if base not in _SHARE_BASES:
+        raise ValueError(f"unknown share base {base}")
     rows = len(counts)
     dims = [int(a["levels"]) for a in axes]
     total = 0.0
@@ -339,12 +354,14 @@ def bar_height(counts, axes, moments=None, pooled=None, *, value=None, measure_s
 # --- the colour scale's range -------------------------------------------------------------------------------------------------------------
 
 @rule("count.range", 1)
-def count_range(minimum=None, maximum=None, center=None, *, diverging=False, data_range=None):
+def count_range(minimum=None, maximum=None, center=None, *, mode, diverging=False, data_range=None):
     """The bounds of the colour scale the page writes (``scaleKeys``'s ``zmin``, ``zmax`` and ``zmid``): ``lo``, ``hi`` and ``mid``, each None where the
     page writes none (the scale is automatic there). A limit that is not a finite number is unset. Plotly takes a limit only when both are given, so
     with one set the other is given the data's end from ``data_range`` (``[smallest, largest]`` finite value, or None); a limit past the data's end takes
     the other with it. Without a finite ``data_range`` a lone limit stands alone. A numeric ``center`` is the midpoint; a ``diverging`` colour (a
-    z-score measure) with no centre has the midpoint 0."""
+    z-score measure) with no centre has the midpoint 0, but only in the modes whose colour scale takes the fallback: ``mode`` ``"hist2d"``, ``"heatmap"`` or
+    ``"3d"`` (a 3D bar plot, the config's ``view``). Every other mode (``"density"``, ``"upset"``, ``"pie"``, a flat bar ...) draws with no fallback, so
+    its midpoint stays unset. The page's ``scaleFallbackOf``."""
     has_min, has_max = _finite(minimum), _finite(maximum)
     lo = minimum if has_min else None
     hi = maximum if has_max else None
@@ -353,7 +370,7 @@ def count_range(minimum=None, maximum=None, center=None, *, diverging=False, dat
             lo = min(data_range[0], maximum)
         else:
             hi = max(data_range[1], minimum)
-    mid = center if _finite(center) else (0 if diverging else None)
+    mid = center if _finite(center) else (0 if diverging and mode in _FALLBACK_MODES else None)
     return {"lo": lo, "hi": hi, "mid": mid}
 
 
@@ -375,15 +392,15 @@ def _compare_regions(sort, sign):
 
 
 @rule("sets.regions", 1)
-def set_regions(counts, axes, shown, *, mode="upset", names=None, states=None, set_order=None, sort=None, top=None, min_size=None, sort_reverse=False):
+def set_regions(counts, axes, shown, *, mode="upset", name_rank=None, states=None, set_order=None, sort=None, top=None, min_size=None, sort_reverse=False):
     """The exclusive regions of a Venn or UpSet and what the UpSet shows of them (the page's ``setPlotModel``, without a bar's colour).
 
     ``counts``: the sets grid's table, one row per combination of the sets' levels, the first axis slowest; ``axes``: ``[{"set": s, "levels": [...]}]``
     in the table's order (an axis names its set; ``@in`` is its member level); ``shown``: the cells shown (the universe of the shares). ``states``: each
     set's row state (``"off"``: left out, the regions summed over it). ``set_order``: ``{"by": ..., "reverse": ...}`` of the sets' display order (the
-    bits of a region's code are the sets in that order). An UpSet's own options: ``sort`` ``size`` (default), ``degree`` or ``sets``, ``top`` (default
+    bits of a region's code are the sets in that order); ``name_rank``: the collator's rank of each set's name, required for ``by: name`` (module docstring). An UpSet's own options: ``sort`` ``size`` (default), ``degree`` or ``sets``, ``top`` (default
     40; at most), ``min_size`` (default 0; at least), ``sort_reverse``.
-    Returns ``universe``, ``in_none`` (cells in no set), ``order`` (the sets in display order), ``set_index`` and ``set_size`` (each set drawn, in that
+    Returns ``universe``, ``in_no_set`` (cells in no set), ``order`` (the sets in display order), ``set_index`` and ``set_size`` (each set drawn, in that
     order), ``regions`` (``key`` a 0/1 per set drawn, ``degree``, ``count``, ``share`` of the universe, in code order), ``shown`` (indexes into ``regions``
     drawn: all in a Venn, else the bars after the minimum size, the sort and the top), ``hidden`` (``regions``, ``cells`` and ``share`` left out) and
     ``region_sizes`` (the counts of the regions shown)."""
@@ -398,7 +415,7 @@ def set_regions(counts, axes, shown, *, mode="upset", names=None, states=None, s
     left_out = k < total
     size = [0.0] * k
     by_code = {}
-    in_none = 0.0
+    in_no_set = 0.0
     for r in range(len(counts)):
         n = counts[r]
         code = 0
@@ -407,7 +424,7 @@ def set_regions(counts, axes, shown, *, mode="upset", names=None, states=None, s
             if (r // stride[a]) % dims[a] == in_level[a]:
                 code |= 1 << j
         if code == 0:
-            in_none += n
+            in_no_set += n
             continue
         for j in range(k):
             if code & (1 << j):
@@ -425,7 +442,7 @@ def set_regions(counts, axes, shown, *, mode="upset", names=None, states=None, s
     size_of_set = [None] * total
     for j, s in enumerate(live):
         size_of_set[s] = size[j]
-    order = _set_order(total, set_order, names, states, size_of_set)
+    order = _set_order(total, set_order, name_rank, states, size_of_set)
     shown_order = [s for s in order if s in live]
     place_of = [shown_order.index(s) for s in live]
 
@@ -445,7 +462,7 @@ def set_regions(counts, axes, shown, *, mode="upset", names=None, states=None, s
     regions.sort(key=lambda r: r["code"])
     sets_drawn = {"set_index": shown_order, "set_size": [size_of_set[s] for s in shown_order]}
     plain = [{k_: r[k_] for k_ in ("key", "degree", "count", "share")} for r in regions]
-    base = {"universe": universe, "in_none": in_none, "order": order, **sets_drawn, "regions": plain}
+    base = {"universe": universe, "in_no_set": in_no_set, "order": order, **sets_drawn, "regions": plain}
     if mode != "upset":
         return {**base, "shown": list(range(len(regions))), "hidden": {"regions": 0, "cells": 0, "share": 0}, "region_sizes": [r["count"] for r in regions]}
     sort = sort if sort in ("size", "degree", "sets") else "size"
@@ -758,8 +775,7 @@ def count_table(mode, inputs, axes, counts, measures=None, *, value_kind=None, r
                 moments[row * MOMENTS + k] += measure[c * MOMENTS + k]
     top = None
     if want_top and factor >= 0:
-        found = count_top_level(top_cells, rows, len(axes[factor]["levels"]))
-        top = {"levels": axes[factor]["levels"], **found}
+        top = count_top_level(top_cells, rows, len(axes[factor]["levels"]), axes[factor]["levels"])
     total = 0.0
     for r in range(rows):
         total += count[r]
