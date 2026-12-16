@@ -465,6 +465,8 @@ NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro:edit-step", "annzarro
                "annzarro:open-agents",   # the desktop menu's DOM event (File > Agents...): nothing is stored under it
                "annzarro:memory-changed", "annzarro:notify", "annzarro:try-3d", "annzarro:panels-changed", "annzarro:table-filtered", "annzarro:themechange", "annzarro_plot", "annzarro-recipe",
                "annzarro-view",   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
+               "annzarro.core.group_statistics:STATISTIC_IDS", "annzarro.core.group_statistics:SCALINGS", "annzarro.core.gene_score:METHODS",
+               "annzarro.core.binning:METHODS",   # the server's lists of the page's methods (utils/definitions.js FAMILY_LINKS): Python names, never storage
                "annzarro-stage", "annzarro-agents"}   # meta marks: the stage frame (M2-CONTRACT 3c) and agents on (admin page)
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps
 STORAGE_USERS = {"static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
