@@ -14,6 +14,11 @@ reads the inputs the page would hold and hands them over:
 * ``color.domain`` over the colours of every shown cell with ``keep`` the points drawn apart from the outlier rule (so the mask comes first).
 * ``draw.order`` over the colours of the points drawn (the trace the page sorts), as positions among those points.
 
+* a grouping that is the colour: the groups its ``visible`` field turns off are not drawn (``group-shown-codes.js hiddenCells``, counted by the
+  page apart from every other reason, so they only lower ``drawn`` and leave the range out); an inner grouping with off levels is refused.
+* a plot above the site's ``large_plot_points`` is drawn by the page's large-plot mode (a colour range over every cell, binned draw order, no
+  table filter): not modelled, refused (``large_plot_mode``).
+
 A colour that follows the focus without a stored gene, or any ``z`` that the page may fill from a third axis of the embedding, is the page's
 decision at open: ``Refused("decided_at_open")``.
 """
@@ -22,9 +27,11 @@ import re
 
 import numpy as np
 
-from annzarro.agent.plotspec.reference import page, rows as ref_rows
+from annzarro.agent.plotspec.reference import groups as ref_groups, page, rows as ref_rows
 
 _MEMO = "cellplot"
+GROUP_COLOURS = 64                         # utils/categories.js: a colour with more categories is drawn in groups (the page may hold ranks)
+LARGE_PLOT_POINTS = 1_000_000              # the built-in ui.defaults.large_plot_points; a site's own is ``ctx.site["large_plot_points"]``
 
 
 def _refused_class():
@@ -179,11 +186,71 @@ class _Plot:
     pass
 
 
+def _large_points(ctx):
+    """The site's ``large_plot_points`` (``ctx.site``, the lines the server serves), else the built-in default."""
+    site = getattr(ctx, "site", None) or {}
+    value = site.get("large_plot_points")
+    return value if isinstance(value, int) and not isinstance(value, bool) else LARGE_PLOT_POINTS
+
+
+def visible_field(raw):
+    """``normalizeVisible`` of the page (utils/group-visible.js): ``{"mode", "keys"}`` of the keys that are valid, or None (every group on).
+
+    A mode that is neither ``only`` nor ``except`` drops the field; a key that is not a non-empty list of non-empty strings, and the collected
+    small group's key, are dropped; ``except`` with no key is the same as absent.
+    """
+    if not isinstance(raw, dict) or raw.get("mode") not in ("except", "only"):
+        return None
+    keys = []
+    for k in raw.get("keys") if isinstance(raw.get("keys"), list) else []:
+        if isinstance(k, list) and k and all(isinstance(i, str) and i != "" for i in k) and k != [ref_groups.SMALL_KEY] and k not in keys:
+            keys.append(list(k))                                          # one entry per key, the first wins
+    if raw["mode"] == "except" and not keys:
+        return None
+    return {"mode": raw["mode"], "keys": keys}
+
+
+def _inner_visible(ctx, config, depth=0):
+    """Whether a grouping that ``config`` uses (nested) has a ``visible`` field: its off levels turn off groups of this one (``offBy``)."""
+    for part in (config or {}).get("partitionings") or []:
+        source = part.get("source") or {}
+        if source.get("type") == "cell-group" and depth < 8:
+            inner = ctx.config(source.get("key"))
+            if visible_field(inner.get("visible")) is not None or _inner_visible(ctx, inner, depth + 1):
+                return True
+    return False
+
+
+def _grouping(ctx, panel):
+    """The product's grouping of the panel over the cells shown (memoised): its group keys are what ``visible`` names."""
+    key = (_MEMO, "grouping", panel)
+    if key not in ctx.columns:
+        from annzarro.agent.plotspec.evaluators import groups
+        ctx.columns[key] = groups._grouping_of(ctx, ctx.config(panel), ctx.rows)
+    return ctx.columns[key]
+
+
+def _group_hidden(ctx, node_id, codes):
+    """The cells of the groups the grouping's ``visible`` turns off, as a mask over the shown cells (None when no group is off)."""
+    panel = _nodes(ctx)[node_id]["panel"]
+    config = ctx.config(panel)
+    visible = visible_field(config.get("visible"))
+    if _inner_visible(ctx, config):
+        raise Refused("groups_off_inner", "A level turned off in a grouping this one uses turns groups off here; not modelled.")
+    if visible is None:
+        return None
+    keys = [g["key"] for g in _grouping(ctx, panel).groups]
+    off = [i for i, key in enumerate(keys) if not ref_groups._is_shown(list(key), visible)]
+    return np.isin(np.asarray(codes), off) if off else None
+
+
 def _colour(ctx, panel, n):
-    """``(values float64 over the shown cells, kind 'numerical'|'categorical'|None, log floor or None, the colour node's step)``."""
+    """``(values over the shown cells, kind 'numerical'|'categorical'|None, log floor or None, the colour node's step, the cells of the
+    groups turned off or None, the number of levels of a stored category)``. A category is held as the page holds it: level text."""
     node_id, node = _aspect(ctx, panel, "color")
     if node is None:
-        return None, None, None, None
+        return None, None, None, None, None, None
+    hidden, levels = None, None
     source = node.get("source")
     step = _step(node, "color.log10")
     values, kind = None, None
@@ -194,7 +261,8 @@ def _colour(ctx, panel, n):
         if column.kind == "number":
             values, kind = np.asarray(column.values, dtype=np.float32).astype(np.float64), "numerical"
         elif column.kind == "category":
-            values, kind = np.where(np.asarray(column.values) < 0, None, np.asarray(column.values)).astype(object), "categorical"
+            categories = list(column.categories)
+            values, kind, levels = np.asarray(_cells_of(column)[0], dtype=object), "categorical", len(categories)
         elif column.kind in ("bool", "text"):
             values, kind = np.asarray([None if v is None else str(v) for v in column.values.tolist()], dtype=object), "categorical"
         else:
@@ -209,7 +277,11 @@ def _colour(ctx, panel, n):
                 if "codes" not in groups:
                     raise Refused("input_not_ok", "The grouping gave no codes.")
                 codes = np.asarray(groups["codes"])
-                values, kind = np.where(codes < 0, None, codes).astype(object), "categorical"
+                names = list(groups.get("groups") or [])
+                if codes.size and int(codes.max()) >= len(names):
+                    raise Refused("input_not_ok", "The grouping's codes name a group it does not list.")
+                values = np.asarray([None if c < 0 else names[int(c)] for c in codes.tolist()], dtype=object)    # group names, as the page holds them
+                kind, hidden = "categorical", _group_hidden(ctx, i, codes)
             elif score is not None:
                 values, kind = np.asarray(score["score"], dtype=np.float32).astype(np.float64), "numerical"
             elif any(s["rule"].startswith(("groups.build", "score.")) for s in (_nodes(ctx).get(i) or {}).get("steps") or []):
@@ -222,13 +294,16 @@ def _colour(ctx, panel, n):
     if step is not None and step.get("on") and kind == "numerical":
         values, floor = page.log_color_values(values, step.get("floor"))
         floor = None if floor is None else float(floor)
-    return values, kind, floor, step
+    return values, kind, floor, step, hidden, levels
 
 
 def _make_plot(ctx, panel):
     m = _Plot()
     m.panel = panel
     m.n = _n_shown(ctx)
+    if m.n > _large_points(ctx):
+        raise Refused("large_plot_mode", f"Above {_large_points(ctx)} cells the page draws in large-plot mode (colour range over every cell, binned order).",
+                      _large_points(ctx))
     ids = {a: _aspect(ctx, panel, a) for a in ("x", "y", "z", "rows", "mask", "colorScale", "draw")}
     for a in ("x", "y"):
         if ids[a][1] is None:
@@ -238,14 +313,16 @@ def _make_plot(ctx, panel):
     for a in m.axes + ([m.z] if m.z is not None else []):
         if len(a) != m.n:
             raise Refused("input_not_ok", "An axis does not cover the shown cells.")
-    m.colour, m.kind, m.floor, m.log_step = _colour(ctx, panel, m.n)
+    m.colour, m.kind, m.floor, m.log_step, m.hidden, m.levels = _colour(ctx, panel, m.n)
     mask_step = _step(ids["mask"][1], "points.drop") or {}
+    if m.kind == "categorical" and m.levels and m.levels > GROUP_COLOURS and mask_step.get("hide_nan"):
+        raise Refused("decided_at_open", "A colour of more than 64 categories may be held by the page as ranks, which Hide NaN does not read.")
     scale_step = _step(ids["colorScale"][1], "color.domain") or {}
     m.mask_step, m.scale_step = mask_step, scale_step
     m.log = m.floor is not None
     m.units = scale_step.get("units")
     # the table: positions among the shown cells that pass, and whether the plot drops the others
-    m.in_table, m.remove = np.ones(m.n, dtype=bool), False
+    m.in_table, m.remove, m.has_table = np.ones(m.n, dtype=bool), False, False
     rows_node = ids["rows"][1]
     if rows_node is not None:
         followed = [i for i in rows_node.get("inputs") or [] if _step(_nodes(ctx).get(i), "table.filter")]
@@ -256,6 +333,7 @@ def _make_plot(ctx, panel):
             m.in_table = np.zeros(m.n, dtype=bool)
             m.in_table[np.asarray(found["rows"], dtype=np.int64)] = True
             m.remove = bool((_step(rows_node, "table.filter") or {}).get("remove"))
+            m.has_table = True
     m.three_d = m.z is not None
     if m.z is None and any(k.get("key") == "z" for k in (ids["draw"][1] or {}).get("decided_at_open") or []):
         m.three_d = _third_axis(ctx, ids["x"][1])
@@ -304,16 +382,18 @@ def _mask(ctx, m, step):
 
     full, apart = run(hide_out), run(False)
     grey = page.drawn_points(m.axes[0][o_idx], m.axes[1][o_idx], _take(m.z, o_idx)) if o_idx.size else None
+    off = m.hidden if m.hidden is not None else np.zeros(m.n, dtype=bool)        # the groups turned off: left out whatever else holds
     m.mask = np.zeros(m.n, dtype=bool)
-    m.mask[t_idx] = full["mask"]
-    m.keep = np.zeros(m.n, dtype=bool)
-    m.keep[t_idx] = apart["mask"]
+    m.mask[t_idx] = full["mask"] & ~off[t_idx]
+    m.keep = np.zeros(m.n, dtype=bool)                              # what the colour range reads: the table's points as drawn, the grey ones
+    m.keep[t_idx] = apart["mask"] & ~off[t_idx]                     # (with no remove the page's range is over all of filteredData)
     m.counts = {k: full[k] for k in ("drawn", "no_xyz", "no_color", "outliers", "color_nan", "color_outliers")}
+    m.counts["drawn"] = int(np.count_nonzero(m.mask))
     if grey is not None:
-        m.counts["drawn"] += grey["drawn"]
+        shown = grey["mask"] & ~off[o_idx]
+        m.keep[o_idx] = shown
+        m.counts["drawn"] += int(np.count_nonzero(shown))
         m.counts["no_xyz"] += grey["no_xyz"]
-        m.mask_grey = np.zeros(m.n, dtype=bool)
-        m.mask_grey[o_idx] = grey["mask"]
 
 
 # ------------------------------------------------------------------------------------------------ the rules
@@ -334,16 +414,21 @@ def points_drop(ctx, node_id, node, step):
     return dict(m.counts)
 
 
+def _domain(m, step):
+    """``(lo, hi)`` of the colour range as the page's slider holds it on first load."""
+    low = step.get("min")
+    if low is not None and m.log and step.get("units") == "data" and low <= 0 and m.floor:
+        low = m.floor                                                  # a Min at or below 0 starts at the floor
+    return page.color_domain(
+        m.colour, color_min=low, color_max=step.get("max"), locked=bool(step.get("locked")), center=bool(step.get("center")),
+        hide_outliers=bool(step.get("hide_outliers")), log=m.log, units=step.get("units") or "drawn", first_load=True, keep=m.keep)
+
+
 def color_domain(ctx, node_id, node, step):
     m = _plot(ctx, node)
     if m.kind != "numerical":
         raise Refused("not_numeric_colour", "The colour range applies to a numerical colour only.")
-    low = step.get("min")
-    if low is not None and m.log and step.get("units") == "data" and low <= 0 and m.floor:
-        low = m.floor                                                  # a Min at or below 0 starts at the floor
-    lo, hi = page.color_domain(
-        m.colour, color_min=low, color_max=step.get("max"), locked=bool(step.get("locked")), center=bool(step.get("center")),
-        hide_outliers=bool(step.get("hide_outliers")), log=m.log, units=step.get("units") or "drawn", first_load=True, keep=m.keep)
+    lo, hi = _domain(m, step)
     return {"lo": lo, "hi": hi}
 
 
@@ -352,6 +437,14 @@ def draw_order(ctx, node_id, node, step):
     if m.kind != "numerical":
         raise Refused("not_numeric_colour", "The draw order sorts by a numerical colour only.")
     drawn = np.flatnonzero(m.mask)
+    if m.has_table and m.mask_step.get("hide_outliers"):
+        # the table branch filters its trace once more against the slider's range (plot-make.js, tableFilteredIndices): a colour that is not
+        # NaN and lies outside it is not in the trace. The mask above keeps an infinite colour (its bounds are those of the whole column)
+        lo, hi = _domain(m, m.scale_step)
+        if lo is None or hi is None or not (math.isfinite(lo) and math.isfinite(hi)):
+            raise Refused("decided_at_open", "The colour range of the table's trace is not finite.")
+        c = m.colour[drawn]
+        drawn = drawn[np.isnan(c) | ((c >= lo) & (c <= hi))]
     scale = ctx.config(node["panel"]).get("colorScale")
     order = page.draw_order(
         m.colour[drawn], scale=scale, centred=bool(m.scale_step.get("center")), color_min=m.drawn_min, color_max=m.drawn_max,
