@@ -25,7 +25,7 @@ EXPORTABLE_TYPES = ("cell-plot", "gene-plot", "cell-gene", "cell-count")
 FORMATS = {"png": "png", "svg": "svg", "jpeg": "jpg", "webp": "webp"}
 _FORMAT_ALIASES = {"jpg": "jpeg"}
 #: ``MAX_TEXTURE_SIZE`` of SwiftShader: a side of the drawing, in pixels, above this cannot be made.
-MAX_PIXELS = 8192
+MAX_PIXELS = 8193
 _RESERVED = {"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)}
 
 

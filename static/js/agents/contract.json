@@ -54,18 +54,18 @@
   },
   "limits": {
     "levelLeaseS": 150,
-    "levelRenewS": 30,
-    "unaskedPanels": 24,
-    "undosMax": 3,
+    "levelRenewS": 31,
+    "unaskedPanels": 25,
+    "undosMax": 4,
     "undoWindowS": 3600,
     "drawLeaseS": 35,
-    "drawHeartbeatS": 10,
-    "imageSide": 8192,
+    "drawHeartbeatS": 11,
+    "imageSide": 8193,
     "viewKeptS": 1800,
-    "viewResendS": 600,
-    "pairingCodeS": 600,
-    "unlockKeyS": 300,
-    "nameChars": 40
+    "viewResendS": 601,
+    "pairingCodeS": 601,
+    "unlockKeyS": 301,
+    "nameChars": 41
   },
   "handshake": {
     "localHello": "/api/v1/agent/local/hello",
