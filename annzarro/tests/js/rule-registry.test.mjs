@@ -288,3 +288,14 @@ test('N1 to N6: family only on enumerations; factor and binning keys walked; cou
     assert.ok(RULES['bin.manual'].params.zero_bin && /len\(t\) \+ 2/.test(RULES['bin.manual'].math));
     assert.deepEqual(RULE_IDS.filter((i) => i.startsWith('score.') && 'down_weight' in RULES[i].params), ['score.zscore_mean', 'score.mean']);
 });
+
+test('R4: a nested scalar says what it does as a top-level key does; stat.count reads no layer and no gene', () => {
+    const nest = (c) => ({ kind: 'object', doc: 'x', plots: 'data', keys: { winsor: { kind: 'number', doc: 'x', ...c } } });
+    assert.equal(nestedProblems('cell-count.measure', nest({ plots: 'data' })).length, 1, "plots 'data' with no rule is refused");
+    assert.equal(nestedProblems('cell-count.measure', nest({ plots: 'none' })).length, 1, "plots 'none' with no why is refused");
+    assert.deepEqual(nestedProblems('cell-count.measure', nest({ plots: 'none', why: 'x' })), []);
+    assert.deepEqual(nestedProblems('cell-count.measure', nest({ plots: 'data', rule: 'stat.mean', param: 'layer' })), []);
+    assert.deepEqual(Object.keys(RULES['stat.count'].params), []);
+    assert.ok(!ruleIdsOf(DESCRIPTORS['cell-gene'].keys.color.keys.layer).includes('stat.count'));
+    assert.ok(DESCRIPTORS['cell-count'].aspects.color.includes('count.range'));
+});

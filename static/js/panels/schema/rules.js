@@ -57,7 +57,8 @@ function methods(family, common, perId) {
 const OUTSIDE = { outside: 'binning.outside' };
 const BIN = { code: 'annzarro/core/binning.py#edges', reference: 'bin_edges' };
 const BIN_EDGES = { edges_from: 'binning.edges_from', edges_within: 'binning.edges_within', zero_bin: 'binning.zero_bin' };
-const STAT = { params: { layer: 'layer', gene: 'gene' }, code: 'annzarro/core/group_statistics.py#value_of', reference: 'group_statistic', outputs: { values: out('float64[]') } };
+const LG = { layer: 'layer', gene: 'gene' };
+const STAT = { code: 'annzarro/core/group_statistics.py#value_of', reference: 'group_statistic', outputs: { values: out('float64[]') } };
 const SCORE = { params: { input: 'input' }, code: 'annzarro/core/gene_score.py#compute', reference: 'gene_score', outputs: { score: out('cells:float32'), genes_found: out('int') } };
 const COUNT = { code: 'static/js/utils/count-plot-model.js#shareValues', reference: 'count_share', outputs: { shares: out('grid') } };
 const SCALE = { code: 'annzarro/core/group_statistics.py#scale', reference: 'group_scaling', outputs: { lo: out('float32'), hi: out('float32') } };
@@ -81,13 +82,13 @@ export const RULES = Object.freeze(Object.fromEntries([
         categories: { math: 'one bin per distinct value, in sorted order; at most 65,534 levels', params: {}, outputs: { levels: out('text[]'), counts: out('int[]') } }
     }),
     ...methods('group', STAT, {
-        zscore_mean: { params: { clip: 'clip' } },
-        mean: {},
-        mean_vs_rest: {},
-        fraction_of_cells: { params: { detect_above: 'detect_above' } },
-        mean_expressing: { params: { detect_above: 'detect_above' } },
-        sum: {},
-        sd: { math: 'population SD (ddof 0) from the sums of the group; 0 for a constant group' },
+        zscore_mean: { params: { ...LG, clip: 'clip' } },
+        mean: { params: LG },
+        mean_vs_rest: { params: LG },
+        fraction_of_cells: { params: { ...LG, detect_above: 'detect_above' } },
+        mean_expressing: { params: { ...LG, detect_above: 'detect_above' } },
+        sum: { params: LG },
+        sd: { params: LG, math: 'population SD (ddof 0) from the sums of the group; 0 for a constant group' },
         count: {}
     }),
     ...methods('score', SCORE, {

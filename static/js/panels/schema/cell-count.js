@@ -49,7 +49,7 @@ export const descriptor = {
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
-    aspects: { factor: [{ family: 'binning' }], counts: ['grid.counts'], values: [{ family: 'count' }, { family: 'group' }], draw: ['bar.height', 'order.levels', 'density.kde', 'sets.regions', 'venn.fit'] },
+    aspects: { factor: [{ family: 'binning' }], counts: ['grid.counts'], color: ['count.range'], values: [{ family: 'count' }, { family: 'group' }], draw: ['bar.height', 'order.levels', 'density.kde', 'sets.regions', 'venn.fit'] },
     defaultTitle: 'Cell Count Plot 1',
     tileMinHeight: 300,
     notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],

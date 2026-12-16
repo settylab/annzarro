@@ -12008,6 +12008,7 @@
   "F8: a key inside a compound data key says what it does (check 3, nested keys)",
   "F9: the Cell Count statistic and shares are tied to their rules, with the parameters they read",
   "N1 to N6: family only on enumerations; factor and binning keys walked; count.range; manual zero_bin; down_weight",
+  "R4: a nested scalar says what it does as a top-level key does; stat.count reads no layer and no gene",
   "a key classed by its kind needs nothing, and says nothing against it",
   "a key with a `family` takes only ids of that family, each with a rule",
   "a type that has rules says which, per part of the plot",

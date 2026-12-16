@@ -421,10 +421,7 @@
       "short": "Number of the group's cells.",
       "formula": "n_cells",
       "notes": "Reads no layer and no gene; every shown cell of the group counts, also one without a value.",
-      "params": {
-        "layer": "layer",
-        "gene": "gene"
-      },
+      "params": {},
       "outputs": {
         "values": {
           "kind": "float64[]",

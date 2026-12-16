@@ -52,7 +52,7 @@ export function plotsProblem(name, spec) {
 
 /**
  * The nested keys of a compound key that no one classed (check 3, nested keys). A scalar inside an object, a list or a factor says `plots`
- * ('look', or 'none' with `why`), or names its `rule` with `param`, or is a method enumeration (`family`), a reference or a factor. Not entered:
+ * ('look', or 'none' with `why`), or names its `rule` with `param` (a method selector, such as the rows of a section or the kind of a value, names its rules without one), or is a method enumeration (`family`), a reference or a factor. Not entered:
  * a key that is `look`, `none`, transient or the user's (its keys are that class), and an object that names a `rule` and a `param` (the whole
  * object is that one parameter of the rule).
  * @param {string} name - `<type>.<key>`
@@ -65,8 +65,11 @@ export function nestedProblems(name, spec) {
     const walk = (s, path) => {
         const kids = [...(s.keys ? Object.entries(s.keys).map(([k, v]) => [`${path}.${k}`, v]) : []), ...(s.items && s.items.keys ? [[`${path}[]`, s.items]] : [])];
         for (const [p, c] of kids) {
-            if (c.transient || c.owner === 'user' || c.plots === 'look' || c.plots === 'none') continue;
+            if (c.transient || c.owner === 'user') continue;
             const own = c.keys || (c.items && c.items.keys);
+            if (!own && c.plots === 'none' && !c.why) { out.push(`${p}: \`plots: 'none'\` needs \`why\`: one sentence that says why no plot changes`); continue; }
+            if (!own && c.plots === 'data' && c.rule === undefined && !BY_KIND.has(c.kind) && !c.family) { out.push(`${p}: \`plots: 'data'\` needs \`rule\` (and \`param\`)`); continue; }
+            if (c.plots === 'look' || c.plots === 'none') continue;
             if (own) { if (!(c.rule !== undefined && c.param !== undefined)) walk(c, p); continue; }
             if (BY_KIND.has(c.kind) || c.family || c.plots || c.rule !== undefined) continue;
             out.push(`${p}: a key inside \`${name.split('.')[0]}.${path.split('.')[0]}\` that changes what is computed says what it does: \`plots\` ('look' or 'none' with \`why\`), or \`rule\` with \`param\``);

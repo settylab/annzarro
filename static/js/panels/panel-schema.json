@@ -4850,8 +4850,7 @@
                   "stat.fraction_of_cells",
                   "stat.mean_expressing",
                   "stat.sum",
-                  "stat.sd",
-                  "stat.count"
+                  "stat.sd"
                 ],
                 "param": "gene"
               }
@@ -4897,8 +4896,7 @@
                 "stat.fraction_of_cells",
                 "stat.mean_expressing",
                 "stat.sum",
-                "stat.sd",
-                "stat.count"
+                "stat.sd"
               ],
               "param": "layer",
               "default": "X"
@@ -4953,8 +4951,7 @@
                 "stat.fraction_of_cells",
                 "stat.mean_expressing",
                 "stat.sum",
-                "stat.sd",
-                "stat.count"
+                "stat.sd"
               ],
               "param": "layer",
               "default": "X"
@@ -5271,8 +5268,7 @@
                 "stat.fraction_of_cells",
                 "stat.mean_expressing",
                 "stat.sum",
-                "stat.sd",
-                "stat.count"
+                "stat.sd"
               ],
               "param": "layer",
               "default": "X"
@@ -7871,6 +7867,9 @@
         ],
         "counts": [
           "grid.counts"
+        ],
+        "color": [
+          "count.range"
         ],
         "values": [
           {
