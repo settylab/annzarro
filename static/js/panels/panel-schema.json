@@ -5218,7 +5218,7 @@
           "plots": "data",
           "rule": "order.levels",
           "param": "sort_groups",
-          "label": "Sort groups",
+          "label": "Order groups by cells",
           "default": false
         },
         "cluster": {
