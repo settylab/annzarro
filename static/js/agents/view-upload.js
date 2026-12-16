@@ -7,7 +7,7 @@
  * would be sent changed, or the server says it holds none (`state.view_held` false, contract 3e item 3), or the last send is old.
  */
 import { collectTileIds } from '../utils/deeplink.js';
-import { pattern, ms, bodyOf, refusal } from './contract.js';
+import { ms, bodyOf, refusal } from './contract.js';
 import { viewSettled, viewEpoch } from '../app/preview-entry.js';
 
 /** Whether the user has let an agent see the view: an allowed, unpaused grant that has the tick, and agents are not paused. */
@@ -48,8 +48,6 @@ export function panelRecords(ids, records) {
     }
     return ids.length ? panels : null;
 }
-
-const PAGE_SHAPE = pattern('page');
 
 /** This page load's id: 16 hex, made once (the server keeps the newest upload of each page, M2-CONTRACT 3h L16). */
 // export-unused-ok: unit-tested on its own
