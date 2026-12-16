@@ -299,7 +299,8 @@ def _run(node_id):
     """The value of a node, None when it is not computed; a node of code with no value says why (``_FAILED``)."""
     value = _compute(node_id)
     node = _NODES[node_id]
-    if value is None and node_id not in _FAILED and not (_aspect_base(node_id) == "draw" and not node.get("steps")):
+    unset = (node.get("source") or {}).get("slot") == "view" or bool(_CTX.get("quiet"))        # no focus set, or a colour scale of a colour that is categories: no value is the answer
+    if value is None and node_id not in _FAILED and not unset and not (_aspect_base(node_id) == "draw" and not node.get("steps")):
         _FAILED[node_id] = "no value"
     return value
 
@@ -319,7 +320,7 @@ def _compute(node_id):
             _FAILED[node_id] = "above the large-plot line"
             return None
     _CTX.clear()
-    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows,
+    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows, quiet=[],
                 aspects=[str(_NODES[name].get("aspect", "")) for name in names],
                 flows=[_flow_of(node_id, name) for name in names])
     try:

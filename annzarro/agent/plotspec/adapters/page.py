@@ -141,7 +141,10 @@ def _mask(function, value, step, inputs, ctx):
 
 def _domain(function, value, step, inputs, ctx):
     im, mask = _find(ctx, inputs, "mask")
-    if not isinstance(mask, dict) or mask.get("color") is None:
+    if not isinstance(mask, dict):
+        return None
+    if mask.get("color") is None:
+        ctx.get("quiet", []).append(True)                 # a categorical colour (or none) has no range: not a stop
         return None
     colour_node = None
     mask_node = _input_node(ctx, im)
