@@ -93,22 +93,32 @@ REGISTERED: Tuple[Tuple[str, str], ...] = (
     ("wait.WAIT_MAX_S", r"{n} seconds"),
     ("proposal_form.EXPIRES_S|/60", r"{n} minutes"),
     ("pairing.TTL_S|/60", r"{n} minutes"),
+    ("pairing.TTL_S|/60|words", r"{n} minutes"),
+    ("pairing.LENGTH", r"{n} letters"),
+    ("pairing.LENGTH|words", r"{n} letters"),
     ("render.DEFAULT_WINDOW", r"{n}"),
 )
 
 
-def bare_numbers(text: str) -> List[Tuple[int, str, str]]:
-    """``(line, number as written, role to use)`` for each place a page writes a registered limit as a bare number.
+def _forms(shown: str) -> List[str]:
+    """The ways a page can write a value: as printed, unformatted (2000 for 2,000), and ``1440 by 900`` for ``1440x900``."""
+    forms = [shown]
+    if re.fullmatch(r"\d{1,3}(,\d{3})+", shown):
+        forms.append(shown.replace(",", ""))
+    if re.fullmatch(r"\d+x\d+", shown):
+        forms.append(shown.replace("x", " by "))
+    return forms
 
-    Fenced code blocks (their lines are commands and outputs) are not read, and neither is the text of a role (``{limit}`...``)."""
+
+def bare_numbers(text: str) -> List[Tuple[int, str, str]]:
+    """``(line, number as printed, role to use)`` for each place a page writes a registered limit as a bare number.
+
+    Fenced code blocks (their lines are commands and outputs) are not read, and neither is the text of a role (``{limit}`...``). A number is
+    found as printed (``2,000``), unformatted (``2000``), as ``1440 by 900`` and spelt (``ten``); one word may stand between it and its unit
+    (``24 open panels``). A ``REGISTERED`` entry that does not resolve raises ``KeyError``: a renamed constant must not drop its check."""
     found = []
     fenced = False
-    values = []
-    for spec, shape in REGISTERED:
-        try:
-            values.append((spec, shape, limit_text(spec)))
-        except (KeyError, ImportError):
-            continue
+    values = [(spec, shape, limit_text(spec)) for spec, shape in REGISTERED]
     for number, line in enumerate(text.splitlines(), 1):
         if line.lstrip().startswith(("```", "~~~")):
             fenced = not fenced
@@ -117,12 +127,14 @@ def bare_numbers(text: str) -> List[Tuple[int, str, str]]:
             continue
         prose = re.sub(r"\{(?:limit|names)\}`[^`]*`", "", line)
         for spec, shape, shown in values:
-            if shown.isdigit() or "," in shown:
-                pattern = shape.replace("{n}", r"(?<![\d,.])" + re.escape(shown) + r"(?![\d,]|\.\d)")
-            else:
-                pattern = shape.replace("{n}", re.escape(shown))
-            if re.search(pattern, prose):
-                found.append((number, shown, spec))
+            gap = "" if "at most" in shape else "(?: [a-z]+)?"
+            for form in _forms(shown):
+                digits = form[:1].isdigit()
+                core = (r"(?<![\d,.])" + re.escape(form) + r"(?![\d,]|\.\d)") if digits else r"\b" + re.escape(form) + r"\b"
+                pattern = shape.replace("{n} ", "{n}" + gap + " ").replace("{n}", core)
+                if re.search(pattern, prose):
+                    found.append((number, shown, spec))
+                    break
     return found
 
 

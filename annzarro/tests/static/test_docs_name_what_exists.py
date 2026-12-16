@@ -329,6 +329,17 @@ def test_the_checker_walks_a_command_span_and_holds_a_single_word_to_the_names(t
     assert problems("y.md")[0] == []
 
 
+def test_a_retyped_number_is_found_in_every_form_the_reviewer_named(monkeypatch):
+    text = ("At most 24 open panels, 2000 characters, a 1440 by 900 window, tokens last 30 days, 2,000 characters, sixteen letters, "
+            "ten minutes, 10 minutes.\n")
+    shown = {n for _, n, _ in one_source.bare_numbers(text)}
+    assert {"24", "2,000", "1440x900", "30", "sixteen", "ten", "10"} <= shown, shown
+    assert len([1 for _, n, _ in one_source.bare_numbers("Cut at 2000 characters.\n") if n == "2,000"]) >= 1
+    monkeypatch.setattr(one_source, "REGISTERED", (("proposal_form.NO_SUCH_LIMIT", r"{n} characters"),))
+    with pytest.raises(KeyError):
+        one_source.bare_numbers("x\n")
+
+
 def sys_modules():
     import sys
     return sys.modules[__name__]
