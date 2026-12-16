@@ -534,8 +534,12 @@ def _pruned(body, roots):
             names = [node.target.id]
         else:
             keep.add(i)
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None and any(isinstance(n, ast.Call) for n in ast.walk(node.value)):
-            keep.add(i)                                      # a call may change what another name holds
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None and any(isinstance(n, (ast.Call, ast.NamedExpr)) for n in ast.walk(node.value)):
+            keep.add(i)                                      # a call (or a walrus) may change what another name holds
+        if isinstance(node, ast.Assign) and any(isinstance(t, (ast.Subscript, ast.Attribute)) for target in node.targets for t in ast.walk(target)):
+            keep.add(i)                                      # an item or attribute assignment may change what an alias of another name holds
+        if isinstance(node, ast.AnnAssign) and not isinstance(node.target, ast.Name):
+            keep.add(i)
         for name in names:
             defined.setdefault(name, []).append(i)
         uses.append({n.id for n in ast.walk(node) if isinstance(n, ast.Name)})

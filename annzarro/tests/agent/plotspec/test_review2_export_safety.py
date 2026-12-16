@@ -163,7 +163,6 @@ def original_and_script(body):
     "CONFIG = {'scale': 1}\nVIEW = CONFIG\nVIEW['scale'] = 2\n\n\ndef used(value, step, inputs):\n    return value * CONFIG['scale']\n",
     "class K:\n    scale = 1\n\n\nALIAS = K\nALIAS.scale = 2\n\n\ndef used(value, step, inputs):\n    return value * K.scale\n",
 ], ids=["walrus", "alias-subscript", "alias-attribute"])
-@pytest.mark.xfail(strict=True, reason="review r2 safety N1: a top-level rebinding without a call, through a walrus or an alias, is pruned silently")
 def test_pruning_keeps_a_rebinding_without_a_call(body):
     original, script = original_and_script(body)
     assert script == original

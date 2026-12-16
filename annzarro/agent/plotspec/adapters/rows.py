@@ -96,7 +96,7 @@ def _column_values(column):
 #: The most distinct values a column lists for Equals (utils/categories.js VALUE_LIST_MAX); more and the page types the value in a box.
 VALUE_LIST_MAX = 10000
 #: The types of a column read from the dataset; any other type of a column key (``<type>_<key>_<column>``) is a source's score column.
-_DATASET_TYPES = ("obs", "var", "obsm", "varm")
+_DATASET_TYPES = ("obs", "var", "obsm", "varm", "obsp", "varp", "layer")
 
 
 def _typed(key, cells, kind):
