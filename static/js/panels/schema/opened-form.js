@@ -18,15 +18,7 @@
  * Pure: no DOM, no fetch, no data manager.
  */
 import { settingsOf } from './settings.js';
-import { descriptor as cellPlot } from './cell-plot.js';
-import { descriptor as genePlot } from './gene-plot.js';
-import { descriptor as cellTable } from './cell-table.js';
-import { descriptor as geneTable } from './gene-table.js';
-import { descriptor as geneSignature } from './gene-signature.js';
-import { descriptor as geneSet } from './gene-set.js';
-import { descriptor as cellGrouping } from './cell-grouping.js';
-import { descriptor as cellGene } from './cell-gene.js';
-import { descriptor as cellCount } from './cell-count.js';
+import { DESCRIPTORS, TYPES, descriptorOf, defaultTitle, keysWith, switchesOf } from './index.js';
 import { defaultOf } from './vocabulary.js';
 import { restoreColorRange } from '../../utils/array-stats.js';
 import { legacyFont } from '../../utils/fonts.js';
@@ -50,27 +42,12 @@ export const CHOSEN = Object.freeze({ chosenWhenItOpens: true });
 /** The keys of a configuration that belong to the tile, not to the panel's settings. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
 
-const DESCRIPTORS = Object.freeze({
-    'cell-plot': cellPlot, 'gene-plot': genePlot, 'cell-table': cellTable, 'gene-table': geneTable, 'gene-signature': geneSignature,
-    'gene-set': geneSet, 'cell-grouping': cellGrouping, 'cell-gene': cellGene, 'cell-count': cellCount
-});
-
 /** The panel types this module opens. */
 // export-unused-ok: held by the Node tests
-export const OPENED_TYPES = Object.freeze(Object.keys(DESCRIPTORS));
+export const OPENED_TYPES = TYPES;
 
-/** The title a panel of each type has when its configuration names none (each panel's own `options.title ||` fallback). */
-const DEFAULT_TITLES = Object.freeze({
-    'cell-plot': 'Cell Plot', 'gene-plot': 'Gene Plot', 'cell-table': 'Cell Table', 'gene-table': 'Gene Table', 'gene-set': 'Gene Set Analysis',
-    'gene-signature': 'Gene Signature', 'cell-grouping': 'Grouping 1', 'cell-gene': 'Cell-Gene Plot 1', 'cell-count': 'Cell Count Plot 1'
-});
-
-/** The title a panel opens with: the one its configuration writes, else its type's default. */
-export const defaultTitle = (type) => DEFAULT_TITLES[type] || null;
-
-/** The descriptor of a type (null for a type that has none). */
-// export-unused-ok: held by the Node tests
-export const descriptorOf = (type) => DESCRIPTORS[type] || null;
+// the descriptors, their default titles and the key attributes are the schema index's (schema/index.js)
+export { defaultTitle, descriptorOf };
 
 const isSet = (v) => v !== undefined && v !== null;
 const without = (config, keys) => Object.fromEntries(Object.entries(config || {}).filter(([k]) => !keys.includes(k)));
@@ -150,7 +127,7 @@ export function openedForm(type, config, env = {}) {
     if (!open) return null;
     const form = open(config && typeof config === 'object' ? config : {}, env || {});
     // a panel that holds its zoom apart from its settings (Cell-Gene, Cell Count) still has it: the card compares it as one row
-    for (const k of ZOOM_KEYS) if (config && config[k] !== undefined && form[k] === undefined) form[k] = config[k];
+    for (const k of keysWith(type, 'zoom')) if (config && config[k] !== undefined && form[k] === undefined) form[k] = config[k];
     if (env && env.card === true && (type === 'cell-plot' || type === 'gene-plot')) markChosen(type, form, config || {}, env || {});
     if (env && Array.isArray(env.sources)) settleTable(type, form, env);
     return form;
@@ -179,13 +156,17 @@ function settleTable(type, form, env) {
  */
 function markChosen(type, form, config, env) {
     const filled = typeof env.fill === 'function' ? env.fill(type, config) : null;
-    for (const k of env.live ? ['x', 'y', 'z'] : ['x', 'y', 'z', 'color']) {
-        const missing = k === 'color' ? (!config.color || config.color.type === 'none' || (config.color.auto && filled === null)) : config[k] === undefined && form[k] === undefined;
-        const typeless = (k === 'x' || k === 'y') && (!form[k] || !form[k].type);
+    const specs = DESCRIPTORS[type].keys;
+    // the references the page fills (`filledAtOpen`): the axes (role `axis`), then the colour (role `any`) unless this is a capture; a required axis (not nullable) is typeless without a type
+    const refs = keysWith(type, 'filledAtOpen').filter((k) => specs[k].kind === 'dataRef' && (specs[k].role === 'axis' || !env.live));
+    const required = (k) => specs[k].nullable === false;
+    for (const k of refs) {
+        const missing = specs[k].role === 'any' ? (!config[k] || config[k].type === 'none' || (config[k].auto && filled === null)) : config[k] === undefined && form[k] === undefined;
+        const typeless = required(k) && (!form[k] || !form[k].type);
         if (!missing && !typeless) continue;
         // with a cells row (the subset will differ) the count may cross the large-plot threshold, so a Cell Plot axis taken from obs is chosen when it opens (design 12.2)
         if (filled && k in filled && !(env.cellsRow && type === 'cell-plot' && filled[k] && filled[k].type === 'obs')) form[k] = filled[k];
-        else if (filled && !(k === 'x' || k === 'y')) { if (k === 'color' && config.color && config.color.auto) delete form.color; }
+        else if (filled && !required(k)) { if (specs[k].role === 'any' && config[k] && config[k].auto) delete form[k]; }
         else form[k] = CHOSEN;       // never unset for an axis: a gap can only read "chosen when it opens"
     }
     if (type === 'cell-plot' && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
@@ -200,14 +181,11 @@ function markChosen(type, form, config, env) {
 // export-unused-ok: held by the Node tests
 export const CLASSES = Object.freeze(['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'K8', 'K9', 'K10', 'K11', 'K12']);
 
-const K3_KEYS = Object.freeze({ pointSize: 'autoPointSize', pointOpacity: 'autoPointOpacity' });
-const K4_KEYS = Object.freeze(['x', 'y', 'z', 'color', 'equalAspect']);
-const K6_KEYS = Object.freeze(['searchBuilderConfig', 'colorMin', 'colorMax', 'colorRangeUnits']);
-const K2_KEYS = Object.freeze(['colorScale', 'categoryPalette']);
-const SWITCHES = Object.freeze(Object.values(K3_KEYS));
-const ZOOM_KEYS = Object.freeze(['viewport2D', 'viewport3D']);
-const K10_KEYS = Object.freeze(['id', 'history', 'filteredCells', 'filteredGenes', 'currentEntries', 'closedSelection', 'colourModel', 'signedColourDefault', 'bare',
-    'tickDensity', 'fontModel', 'colorLockedLimits', 'consent', 'camera']);
+// the key classes come from the descriptors' attributes (`zoom`, `transient`, `followsSwitch`, `filledAtOpen`, `spellings`, kind), schema/index.js;
+// the tile's own `id` and the user's `controlsVisible` strip are the opened form's own (PANEL_KEYS), and the look keys are the Plot Options registry's (STYLE_KEYS)
+
+/** The types whose look keys are the shared Plot Options registry's (the two scatter plots): K7 applies to them. */
+const PLOT_LOOK_TYPES = Object.freeze(TYPES.filter((t) => DESCRIPTORS[t].keys.styleDefault && !DESCRIPTORS[t].keys.styleDefault.transient));
 
 /**
  * The class of one key of one type: the descriptor's attributes where it has them (`transient`, kind `dataRef` / `panelRef`), else the short tables
@@ -215,19 +193,20 @@ const K10_KEYS = Object.freeze(['id', 'history', 'filteredCells', 'filteredGenes
  * @returns {string} 'K1'..'K12'
  */
 export function classOf(type, key) {
-    const descriptor = DESCRIPTORS[type];
+    const descriptor = descriptorOf(type);
     const spec = descriptor && descriptor.keys[key];
     if (!spec) return 'K12';
-    if (ZOOM_KEYS.includes(key)) return 'K9';
+    if (spec.zoom) return 'K9';
     if (key === 'controlsVisible') return 'K11';
-    if (K10_KEYS.includes(key) || spec.transient) return 'K10';
-    if (key in K3_KEYS || SWITCHES.includes(key)) return 'K3';
-    if ((type === 'cell-plot' || type === 'gene-plot') && K4_KEYS.includes(key)) return 'K4';
+    if (key === 'id' || spec.transient) return 'K10';
+    const { follows, switches } = switchesOf(type);
+    if (key in follows || switches.includes(key)) return 'K3';
+    if (spec.filledAtOpen) return 'K4';
     if (spec.kind === 'dataRef' || (spec.kind === 'list' && spec.items && spec.items.kind === 'dataRef')) return 'K5';
-    if (K6_KEYS.includes(key)) return 'K6';
-    if (key === 'styleDefault' || ((type === 'cell-plot' || type === 'gene-plot') && STYLE_KEYS.includes(key))) return 'K7';
+    if (spec.spellings) return 'K6';
+    if (key === 'styleDefault' || (PLOT_LOOK_TYPES.includes(type) && STYLE_KEYS.includes(key))) return 'K7';
     if (spec.kind === 'panelRef') return 'K8';
-    return K2_KEYS.includes(key) ? 'K2' : 'K1';
+    return typeof spec.default === 'function' ? 'K2' : 'K1';
 }
 
 // ---------------------------------------------------------------------------------------------------------------------- the compare
@@ -280,7 +259,7 @@ function valueFor(type, key, cls, form, spec) {
     switch (cls) {
     case 'K3':
         // a size or an opacity the page computes is no setting while its switch is on
-        if (key in K3_KEYS) return form[K3_KEYS[key]] === false ? value : undefined;
+        { const follows = switchesOf(type).follows; if (key in follows) return form[follows[key]] === false ? value : undefined; }
         return value === false ? false : true;
     case 'K4':
     case 'K5':
@@ -307,7 +286,7 @@ function valueFor(type, key, cls, form, spec) {
  * @returns {{keys: string[], chosen: string[], zoom: ?string}} `chosen`: keys whose new side is decided when the page opens
  */
 export function compareOpened(type, live, incoming) {
-    const descriptor = DESCRIPTORS[type];
+    const descriptor = descriptorOf(type);
     const keys = [], chosen = [];
     let zoom = null;
     const names = new Set([...Object.keys(incoming), ...Object.keys(live)]);

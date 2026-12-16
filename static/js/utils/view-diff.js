@@ -33,10 +33,15 @@ import { viewStyleChange } from './session-style.js';
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
 let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
+let labelOf = unregistered, viewKeyLabel = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered;
 
-/** @param {{openedForm: Function, compareOpened: Function, classOf: Function}} api */
+/**
+ * @param {{openedForm: Function, compareOpened: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
+ *   fillKindOf: Function, tableSourceTypes: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
+ *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
+ */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf, defaultTitle } = api);
+    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, fillKindOf, tableSourceTypes } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -98,7 +103,7 @@ function subsetText(subset) {
 /** True when a subset sets a filter (a condition or a balance column). */
 const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array.isArray(subset.where) && subset.where.length > 0) || !!subset.balance);
 
-const FOCUS = [['focusedGene', 'Focused gene'], ['focusedCell', 'Focused cell'], ['taxonomyId', 'Species']];
+const FOCUS = ['focusedGene', 'focusedCell', 'taxonomyId'];
 
 /** The arrangement of a view's layout, `{shape, ids}`: which panels sit in which splits, in order (url-history.js `arrangement`: sizes and the tile selector do not count). */
 function layoutOf(view) {
@@ -117,7 +122,8 @@ function viewChanges(before, after) {
     const out = [];
     const was = (before.view && before.view.constants) || {};
     const will = (after.view && after.view.constants) || {};
-    for (const [key, label] of FOCUS) {
+    for (const key of FOCUS) {
+        const label = viewKeyLabel(key);
         // a row only for a value that is there and differs: null, an empty text or an absent key says nothing (opening does not clear a focus)
         const v = will[key];
         if (v === undefined || v === null || v === '') continue;
@@ -128,7 +134,7 @@ function viewChanges(before, after) {
         const old = subsetText(before.view ? before.view.subset : undefined);
         const now = subsetText(after.view.subset);
         // the same words for two different filters (the same count of cells): say so on the new side (review r2 L7)
-        out.push({ key: 'subset', label: 'Cells shown', old, new: old === now ? `${now} (different cells)` : now });
+        out.push({ key: 'subset', label: viewKeyLabel('subset'), old, new: old === now ? `${now} (different cells)` : now });
     }
     const was2 = layoutOf(before.view);
     const will2 = layoutOf(after.view);
@@ -158,9 +164,6 @@ function summaryChanges(was, will) {
     return out;
 }
 
-/** What a key the page chooses from the dataset is called on the card. */
-const CHOSEN_LABELS = Object.freeze({ x: 'X', y: 'Y', z: 'Z', color: 'Color by', equalAspect: 'Equal aspect', tableFilter: 'Input table' });
-
 /** The words of a key that no summary row accounts for, as "Other settings: a, b and n more". */
 function otherSettings(keys) {
     const named = keys.slice(0, 5).join(', ') + (keys.length > 5 ? ` and ${keys.length - 5} more` : '');
@@ -185,7 +188,7 @@ function changed(was, will, titles, env) {
     const rows = summaryChanges(summarizeConfig(was.type, a, { titleOf: titles.old }), summarizeConfig(will.type, b, { titleOf: titles.new }))
         .filter(r => !r.keys.some(k => chosen.includes(k)));
     out.push(...rows.map(({ label, old, new: now }) => ({ label, old, new: now })));
-    for (const k of chosen) out.push({ label: `${CHOSEN_LABELS[k] || k}: chosen when it opens`, old: null, new: null });
+    for (const k of chosen) out.push({ label: `${labelOf(will.type, k)}: chosen when it opens`, old: null, new: null });
     // every other differing key is named, unless a differing summary row says it (a row without `keys` accounts for nothing: it errs to naming twice)
     const said = new Set(rows.flatMap(r => r.keys));
     const others = found.keys.filter(k => !chosen.includes(k) && !said.has(k) && classOf(will.type, k) !== 'K9');
@@ -194,16 +197,13 @@ function changed(was, will, titles, env) {
     return out;
 }
 
-/** The kind a plot's fill is made for; the other types have none. */
-const FILL_KIND = Object.freeze({ 'cell-plot': 'cells', 'gene-plot': 'genes' });
-
 /** The environment `openedForm` reads for one side: the built-in look, that side's default look table, and (when the page has the dataset) its own fill. */
 function envOf(siteStyle, table, fill) {
     return {
         card: true,
         siteDefaults: siteStyle ? { style: siteStyle } : undefined,
         sessionStyle: (type) => (table && table[type]) || null,
-        fill: typeof fill === 'function' ? (type, config) => (FILL_KIND[type] ? fill(type, config) : {}) : null
+        fill: typeof fill === 'function' ? (type, config) => (fillKindOf(type) ? fill(type, config) : {}) : null
     };
 }
 
@@ -214,9 +214,6 @@ function lookTables(before, after) {
     return { live, incoming: change ? change.styles : live, differs: !!change && JSON.stringify(change.styles) !== JSON.stringify(live) };
 }
 
-/** The panel types a plot or a Gene Set can take its table from. */
-const SOURCE_TYPES = ['cell-table', 'gene-table', 'gene-signature'];
-
 /**
  * The panels there are to follow once the incoming view is open, in the page's registration order (design 12.3): the live panels the view does not name (they
  * survive, closed; `sourceOrder` is the registry's order), then the view's closed entries, then its tiles.
@@ -224,8 +221,8 @@ const SOURCE_TYPES = ['cell-table', 'gene-table', 'gene-signature'];
 function sourcesAfter(was, will, sourceOrder) {
     const named = new Set(will.map(p => p.id));
     const rank = (id) => { const i = Array.isArray(sourceOrder) ? sourceOrder.indexOf(id) : -1; return i < 0 ? Infinity : i; };
-    const survivors = was.filter(p => SOURCE_TYPES.includes(p.type) && !named.has(p.id)).sort((x, y) => rank(x.id) - rank(y.id));
-    const from = (list, open, survivor = false) => list.filter(p => SOURCE_TYPES.includes(p.type)).map(p => ({ id: p.id, type: p.type, open, survivor }));
+    const survivors = was.filter(p => tableSourceTypes().includes(p.type) && !named.has(p.id)).sort((x, y) => rank(x.id) - rank(y.id));
+    const from = (list, open, survivor = false) => list.filter(p => tableSourceTypes().includes(p.type)).map(p => ({ id: p.id, type: p.type, open, survivor }));
     return [...from(survivors, false, true), ...from(will.filter(p => !isOpen(p)), false), ...from(will.filter(isOpen), true)];
 }
 

@@ -12,9 +12,10 @@
 
 import { collectTileIds, panelTypeFromTileId } from './deeplink.js';
 import { referencesWithin } from './panel-references.js';
+import panelTypes from '../panels/panel-types.json' with { type: 'json' };
 
-/** The panels that draw a Plotly graph and have an image export. */
-export const PLOT_TYPES = Object.freeze(['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']); // export-unused-ok: the Node test pins the four plot types
+/** The panels that draw a Plotly graph and have an image export: the registry's `plot: true` (panels/panel-types.json, appendix row J18). */
+export const PLOT_TYPES = Object.freeze(panelTypes.filter((t) => t.plot === true).map((t) => t.type)); // export-unused-ok: the Node test pins the four plot types
 
 /**
  * The title a plot with none saved has when it is opened with the layout: its panel's own default. Registering a closed panel names it
