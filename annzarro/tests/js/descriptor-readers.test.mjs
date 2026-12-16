@@ -1,0 +1,111 @@
+// Each page reader that takes a fact from the panel descriptors follows the descriptor: change the descriptor, and the reader answers
+// differently. A reader that kept a list of its own would not (design-0100-one-source.md section 4, lane B).
+// The descriptors are mutated in place and put back by `with`, which also runs the check when it throws.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { diffViews } from "../../../static/js/utils/view-diff.js";
+import { comparable, viewJson } from "../../../static/js/utils/url-history.js";
+import "../../../static/js/panels/registrations.js";
+import { DESCRIPTORS, TYPES, PLOT_TYPES as INDEX_PLOTS, tableSourceTypes, fillKindOf } from "../../../static/js/panels/schema/index.js";
+import { classOf, defaultTitle, openedForm } from "../../../static/js/panels/schema/opened-form.js";
+import { kindLabel } from "../../../static/js/agents/panel-kinds.js";
+import { plotTileMin, PLOT_TILE_MIN } from "../../../static/js/agents/draw-plan.js";
+import { createPageGuard } from "../../../static/js/agents/draw-guard.js";
+import { PLOT_TYPES } from "../../../static/js/utils/stage-plan.js";
+
+/** Replace `target[name]` for the length of `fn`. */
+function with_(target, name, value, fn) {
+  const had = Object.hasOwn(target, name), old = target[name];
+  target[name] = value;
+  try { return fn(); } finally { if (had) target[name] = old; else delete target[name]; }
+}
+const cellPlot = DESCRIPTORS["cell-plot"];
+const spec = (type, key) => DESCRIPTORS[type].keys[key];
+
+test("classOf follows `zoom`, `followsSwitch`, `filledAtOpen` and `spellings` of the key's spec", () => {
+  assert.equal(classOf("cell-plot", "viewport2D"), "K9");
+  with_(cellPlot.keys, "viewport2D", { ...spec("cell-plot", "viewport2D"), zoom: undefined, transient: false }, () => assert.equal(classOf("cell-plot", "viewport2D"), "K1"));
+  assert.equal(classOf("cell-plot", "pointSize"), "K3");
+  with_(cellPlot.keys, "pointSize", { ...spec("cell-plot", "pointSize"), followsSwitch: undefined }, () => assert.equal(classOf("cell-plot", "pointSize"), "K2", "a size with no switch is a setting whose default the site gives"));
+  assert.equal(classOf("cell-plot", "x"), "K4");
+  with_(cellPlot.keys, "x", { ...spec("cell-plot", "x"), filledAtOpen: undefined }, () => assert.equal(classOf("cell-plot", "x"), "K5"));
+  assert.equal(classOf("cell-plot", "colorMin"), "K6");
+  with_(cellPlot.keys, "colorMin", { ...spec("cell-plot", "colorMin"), spellings: undefined }, () => assert.equal(classOf("cell-plot", "colorMin"), "K1"));
+  // a key the descriptor lacks is K12 whatever its name
+  with_(cellPlot.keys, "hideNaN", undefined, () => { delete cellPlot.keys.hideNaN; assert.equal(classOf("cell-plot", "hideNaN"), "K12"); });
+});
+
+test("a zoom is the keys that say `zoom`: the step comparison and the address text drop them", () => {
+  assert.equal(comparable({ viewport2D: { xrange: [0, 1] }, hideNaN: true }).viewport2D, undefined);
+  // the key is a zoom wherever a descriptor says so: take it from every type that has it
+  const owners = TYPES.filter((t) => spec(t, "viewport2D"));
+  assert.ok(owners.length >= 3);
+  const run = (i) => i === owners.length ? (() => {
+    assert.deepEqual(comparable({ viewport2D: { xrange: [0, 1] } }).viewport2D, { xrange: [0, 1] }, "no longer a zoom: kept");
+    assert.ok(viewJson({ a: { viewport2D: null } }).includes("viewport2D"), "no longer a zoom: a null stays in the text");
+  })() : with_(DESCRIPTORS[owners[i]].keys, "viewport2D", { ...spec(owners[i], "viewport2D"), zoom: undefined }, () => run(i + 1));
+  run(0);
+});
+
+test("a size that follows its switch is the keys that say `followsSwitch`", () => {
+  assert.equal(comparable({ pointSize: 9 }).pointSize, undefined, "the switch is not off: the size is the page's own");
+  assert.equal(comparable({ pointSize: 9, autoPointSize: false }).pointSize, 9);
+  with_(cellPlot.keys, "pointSize", { ...spec("cell-plot", "pointSize"), followsSwitch: undefined }, () => {
+    with_(DESCRIPTORS["gene-plot"].keys, "pointSize", { ...spec("gene-plot", "pointSize"), followsSwitch: undefined }, () => assert.equal(comparable({ pointSize: 9 }).pointSize, 9));
+  });
+});
+
+test("the default title of a type is its descriptor's", () => {
+  for (const t of TYPES) assert.equal(defaultTitle(t), DESCRIPTORS[t].defaultTitle, t);
+  with_(cellPlot, "defaultTitle", "Scatter", () => assert.equal(defaultTitle("cell-plot"), "Scatter"));
+});
+
+test("the kind name of the Agents panel is the descriptor's label", () => {
+  for (const t of TYPES) assert.equal(kindLabel(t), DESCRIPTORS[t].label, t);
+  with_(cellPlot, "label", "Scatter", () => assert.equal(kindLabel("cell-plot"), "Scatter"));
+  assert.equal(kindLabel("mystery"), "Panel");
+});
+
+test("the least plot-tile height is the descriptor's `tileMinHeight`; a plot with none takes the tallest measured", () => {
+  assert.deepEqual({ ...PLOT_TILE_MIN }, { "cell-plot": 337, "cell-count": 300, "cell-gene": 306 });
+  with_(cellPlot, "tileMinHeight", 400, () => assert.equal(plotTileMin("cell-plot-x"), 400));
+  assert.equal(plotTileMin("gene-plot-x"), 337);
+  assert.equal(plotTileMin("mystery-x"), 337);
+});
+
+test("a plot is costed large by the drawing lane only when its type says `largeMode`", async () => {
+  const guard = createPageGuard({ takeTurn: async (p) => p, releaseTurn: () => {}, drawCheck: (p) => { seen.push(p); return { verdict: "ok" }; }, largeAbove: () => 10 });
+  const seen = [];
+  await guard.admit("cell-plot-a", 100);
+  assert.equal(seen.pop().large, true);
+  await guard.admit("gene-plot-a", 100);
+  assert.equal(seen.pop().large, false);
+  await with_(cellPlot, "largeMode", false, async () => { await guard.admit("cell-plot-a", 100); assert.equal(seen.pop().large, false); });
+});
+
+test("the card's words for a chosen key are the key's label", () => {
+  const chooser = { x: { type: "obsm", key: "X_umap", column: "0" }, y: { type: "obsm", key: "X_umap", column: "1" }, z: null };
+  const run = () => diffViews({ dataset: "a.zarr", view: { v: 2, layout: { v: 1, hierarchy: [{ type: "tile", id: "cell-plot-1" }], controlState: {}, panelConfigs: { "cell-plot-1": chooser } } } },
+    { dataset: "a.zarr", view: { v: 2, layout: { v: 1, hierarchy: [{ type: "tile", id: "cell-plot-1" }], controlState: {}, panelConfigs: { "cell-plot-1": { z: null } } } } }).panels[0].changes.map((c) => c.label);
+  assert.ok(run().includes("X: chosen when it opens"), run().join("|"));
+  with_(cellPlot.keys, "x", { ...spec("cell-plot", "x"), label: "Horizontal" }, () => assert.ok(run().includes("Horizontal: chosen when it opens"), run().join("|")));
+});
+
+test("the card's words for the focus and the cells shown are the view grammar's labels", () => {
+  const side = (constants, subset) => ({ dataset: "a.zarr", view: { v: 2, constants, subset, layout: { v: 1, hierarchy: [], controlState: {}, panelConfigs: {} } } });
+  const d = diffViews(side({ focusedGene: "A" }), side({ focusedGene: "B" }, { n: 5 }));
+  assert.deepEqual(d.view.map((r) => r.label), ["Focused gene", "Cells shown"]);
+});
+
+test("the panel types a table filter may name, and the plots, are read from the registry and the descriptors", () => {
+  assert.deepEqual([...tableSourceTypes()].sort(), ["cell-table", "gene-signature", "gene-table"]);
+  assert.deepEqual([...PLOT_TYPES].sort(), [...INDEX_PLOTS].sort());
+  assert.deepEqual([...PLOT_TYPES].sort(), ["cell-count", "cell-gene", "cell-plot", "gene-plot"]);
+  assert.equal(fillKindOf("cell-plot"), "cells");
+  assert.equal(fillKindOf("gene-plot"), "genes");
+  assert.equal(fillKindOf("cell-count"), null);
+});
+
+test("the opened form of a type reads its descriptor: a type the index lacks has none", () => {
+  assert.equal(openedForm("mystery", {}), null);
+});
