@@ -13,12 +13,30 @@ value is None. Each reference module is copied whole into a function of its own 
 define the same top-level name. A script never carries a string of a dataset or of a document in code or in a comment: names travel in
 the ``SPEC`` literal, which ``json.dumps`` writes, and the code reads them by key. What goes into a comment from the
 specification is a version, a hash and the registry's words, cleaned to one printable ASCII line.
+
+The join with the references (M3B-PLAN lane 12). A reference function has its own signature, so a rule is called through an
+adapter: ``script(..., adapters=...)`` takes adapter modules (``{name: source text}``). An adapter module is plain Python (numpy and
+the standard library, no import of the package) that holds ``NEEDS``, a literal dict from a rule id to the tuple of input aspects the rule
+needs, and ``ADAPTERS``, a dict from the same rule ids to ``adapter(function, value, step, inputs, ctx)``. ``function`` is the rule's
+reference function; ``ctx`` holds ``node`` (the node's dict), ``aspects`` and ``flows`` (the aspect and the flow of each input), ``row_input``
+(the index of the input that gives the node's rows, or None), ``rows`` (the rows the node works on, found through its inputs when
+none of them is a row input: an int64 array or None), ``refs`` (every top-level function of the reference module, by name) and
+``spec``. An adapter maps what the node holds to the arguments of the function and the result back; it adds no arithmetic of its own, and it
+returns None where the inputs do not fit (the node's value is then not computed here). A ``NEEDS`` entry that starts with ``@`` is no input
+but what a node with no source starts from: ``"@var_names"`` (the dataset's variable names) or ``"@matrix"`` (its expression matrix, dense, of
+the layer the step's ``input`` names; ``X`` by default); it applies to the first step of the node.
+
+Node status. Only ``ok`` nodes are in ``order``; a node that is ``unresolved``, ``blocked`` or ``cyclic`` is written after them as a stated
+stop (a comment in fixed words and ``out[...] = None``), never as code. The view's own nodes (``view#subset``, ``view#focus.gene``,
+``view#focus.cell``) are in ``order`` but not in ``nodes``: they are made from ``spec["view"]`` and carried in the ``VIRTUAL`` literal.
 """
 import ast
+import functools
+import io
 import json
 import keyword
 import re
-import textwrap
+import tokenize
 
 # Chosen by the design (design-0100-plot-spec.md section 2, the tool's size limits): over this many bytes of text the
 # export is cut, and the tool reports ``truncated``.
@@ -33,7 +51,14 @@ _RULE_ID = re.compile(r"[A-Za-z0-9_.:-]+@[0-9]+")
 _CLASSES = ("exact", "float32", "float", "tolerance")
 _RELATIVE_RULE_IMPORT = re.compile(r"^from \. import rule[ \t]*$", re.MULTILINE)
 # What the script's reader can read from a store (the other slots make a node pseudocode).
-_SLOTS = ("obs", "var", "X", "layer", "obsm")
+_SLOTS = ("obs", "var", "X", "layer", "obsm", "rows", "view")
+# The words of a stop, one for each status that is not ok (fixed words: a document never reaches a comment).
+_STOPS = {"unresolved": "a source of it is missing", "blocked": "it is computed from a node that is not computed",
+          "cyclic": "it lies on a loop of references"}
+# The nodes of the view itself.
+_VIEW_NODES = {"view#subset": "subset", "view#focus.gene": "focus.gene", "view#focus.cell": "focus.cell"}
+_STARTS = ("@var_names", "@matrix")
+_PRODUCT_WORD = re.compile(r"annzarro", re.IGNORECASE)
 
 
 class ExportTooLarge(ValueError):
@@ -77,12 +102,20 @@ def _adata():
 
 
 def _read_source(source):
-    adata = _adata()
     slot, column = source["slot"], source.get("column")
-    if slot == "obs":
-        return np.asarray(adata.obs[column])
-    if slot == "var":
-        return np.asarray(adata.var[column])
+    if slot == "view":
+        return SPEC["view"][source["key"]][column]
+    adata = _adata()
+    if slot == "rows":
+        return np.arange(adata.n_obs)
+    if slot == "var_names":
+        return np.asarray(adata.var_names)
+    if slot == "matrix":
+        matrix = adata.X if column in (None, "X") else adata.layers[column]
+        return np.asarray(matrix.toarray() if hasattr(matrix, "toarray") else matrix)
+    if slot in ("obs", "var"):
+        name = source.get("key") if column is None else column         # the builder names an obs column by ``key``, the toy specifications by ``column``
+        return np.asarray((adata.obs if slot == "obs" else adata.var)[name])
     if slot == "obsm":
         matrix = np.asarray(adata.obsm[source["key"]])
         return matrix if column is None else matrix[:, int(column)]
@@ -97,27 +130,145 @@ def _read_source(source):
     return np.asarray(part).reshape(-1)
 
 
-def _start(node):
+# The aspects whose value is a list of row indices: a source node reads only those rows (the last of its inputs that is one).
+_ROW_ASPECTS = ("subset", "rows", "filter")
+_NODES = dict(SPEC["nodes"], **VIRTUAL)
+_CTX = {}
+_FAILED = {}
+
+
+def _aspect_base(name):
+    return str(_NODES[name].get("aspect", "")).split(":")[0]
+
+
+def _row_input(node):
+    """The index, among the node's inputs, of the one that gives its rows: the last whose aspect holds row indices."""
+    found = [i for i, name in enumerate(node.get("inputs") or []) if _aspect_base(name) in _ROW_ASPECTS]
+    return found[-1] if found else None
+
+
+def _rows_in(node_id):
+    """The rows a node works on: what its row input holds, else what the first of its inputs works on (None when none does)."""
+    node = _NODES[node_id]
+    names = node.get("inputs") or []
+    at = _row_input(node)
+    if at is not None:
+        return out[names[at]]
+    for name in names:
+        rows = out[name] if _aspect_base(name) in _ROW_ASPECTS else _rows_in(name)
+        if rows is not None:
+            return rows
+    return out.get("view#subset") if node_id != "view#subset" else None        # everything a view shows is within its subset
+
+
+def _cut(value, theirs, mine):
+    """``value`` (a per-cell array, or a grouping or factor with ``codes``, over the dataset rows ``theirs``) on the rows ``mine``.
+
+    Unchanged when it is no per-cell value or the rows are the same; a row of ``mine`` that ``theirs`` lacks is an error."""
+    codes = value["codes"] if isinstance(value, dict) and "codes" in value else value
+    if theirs is None or mine is None or not isinstance(codes, np.ndarray) or codes.ndim < 1 or codes.shape[0] != len(theirs):
+        return value
+    theirs, mine = np.asarray(theirs, dtype=np.int64), np.asarray(mine, dtype=np.int64)
+    if theirs.shape == mine.shape and np.array_equal(theirs, mine):
+        return value
+    order = np.argsort(theirs, kind="stable")
+    ranked = theirs[order]
+    at = np.clip(np.searchsorted(ranked, mine), 0, max(ranked.size - 1, 0))
+    if not ranked.size or not np.array_equal(ranked[at], mine):
+        raise ValueError("a row of the node is not among the rows of its input")
+    cut = codes[order[at]]
+    return dict(value, codes=cut) if codes is not value else cut
+
+
+def _aligned(node_id, inputs):
+    """The inputs of a node with every per-cell one on the node's own rows (a plot's x and y are over the subset, its colour over the table's rows)."""
+    names = _NODES[node_id].get("inputs") or []
+    mine = _rows_in(node_id)
+    return [value if _aspect_base(name) in _ROW_ASPECTS else _cut(value, _rows_in(name), mine) for name, value in zip(names, inputs)]
+
+
+def _carry(node_id, inputs):
+    """The value of a node that has no source and no step: its first input that is no row input (inputs are already on its rows).
+
+    A grouping (``groups`` and ``codes``) is carried as a factor (``codes`` and ``levels``)."""
+    node = _NODES[node_id]
+    row_input = _row_input(node)
+    for i, name in enumerate(node.get("inputs") or []):
+        if i == row_input or _aspect_base(name) in _ROW_ASPECTS or inputs[i] is None:
+            continue
+        value = inputs[i]
+        if isinstance(value, dict) and "codes" in value and "groups" in value:
+            value = {"codes": value["codes"], "levels": value["groups"]}
+        return value
+    return None
+
+
+def _flow_of(node_id, name):
+    for start, end, flow in SPEC.get("graph") or []:
+        if start == name and end == node_id:
+            return flow
+    return None
+
+
+def _start(node, inputs, row_input):
     source = node.get("source")
     if not source:
+        steps = node.get("steps") or []
+        token = STARTS.get(steps[0]["rule"]) if steps else None
+        if token == "@var_names":
+            return _read_source({"slot": "var_names"})
+        if token == "@matrix":
+            return _read_source({"slot": "matrix", "column": steps[0].get("input")})
         return None
     if "node" in source:
         return out[source["node"]]
-    return _read_source(source)
-
-
-def _run(node_id):
-    node = SPEC["nodes"][node_id]
-    value = _start(node)
-    inputs = [out[name] for name in node.get("inputs") or []]
-    for step in node.get("steps") or []:
-        value = FUNCTIONS[step["rule"]](value, step, inputs)
+    value = _read_source(source)
+    per_cell = source["slot"] in ("obs", "obsm") or (source["slot"] in ("X", "layer") and source.get("axis") != "var")
+    if row_input is not None and per_cell:
+        rows = inputs[row_input]
+        value = None if rows is None else value[np.asarray(rows, dtype=np.int64)]
     return value
 
 
+def _bind(adapter, refs, name):
+    """FUNCTIONS' entry of a rule with an adapter: ``function(value, step, inputs)`` as the export calls it."""
+    function = refs[name]
+
+    def call(value, step, inputs):
+        return adapter(function, value, step, inputs, dict(_CTX, refs=refs))
+    return call
+
+
+def _run(node_id):
+    node = _NODES[node_id]
+    names = node.get("inputs") or []
+    row_input = _row_input(node)
+    _CTX.clear()
+    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=_rows_in(node_id),
+                aspects=[str(_NODES[name].get("aspect", "")) for name in names],
+                flows=[_flow_of(node_id, name) for name in names])
+    try:
+        inputs = _aligned(node_id, [out[name] for name in names])
+        value = _start(node, inputs, row_input)
+        if not node.get("source") and not node.get("steps"):
+            value = _carry(node_id, inputs)
+        if (node.get("source") or STARTS.get((node.get("steps") or [{}])[0].get("rule"))) and value is None:
+            return None
+        for step in node.get("steps") or []:
+            value = FUNCTIONS[step["rule"]](value, step, inputs)
+            if value is None:
+                return None
+        return value
+    except Exception as error:
+        if _args.strict:
+            raise
+        _FAILED[node_id] = type(error).__name__
+        return None
+
+
 def _figure(node_id):
-    node = SPEC["nodes"][node_id]
-    by_aspect = {SPEC["nodes"][name].get("aspect"): out[name] for name in node.get("inputs") or []}
+    node = _NODES[node_id]
+    by_aspect = {_NODES[name].get("aspect"): out[name] for name in node.get("inputs") or []}
     figure, axes = _pyplot().subplots()
     x, y, color = by_aspect.get("x"), by_aspect.get("y"), by_aspect.get("color")
     if x is not None and y is not None:
@@ -170,7 +321,8 @@ _ARGUMENTS = '''
 
 _parser = argparse.ArgumentParser(description="Recomputes what a plot shows, from the dataset.")
 _parser.add_argument("--dataset", help="path of the dataset (sets DATASET)")
-_parser.add_argument("--numbers", metavar="FILE", help="write every node's value to FILE as JSON")'''
+_parser.add_argument("--numbers", metavar="FILE", help="write every node's value to FILE as JSON")
+_parser.add_argument("--strict", action="store_true", help="stop at the first node that fails instead of leaving its value out")'''
 
 _CHECK_ARGUMENT = '''
 _parser.add_argument("--check", action="store_true", help="compare the values with the numbers of the header and exit 1 on a difference")'''
@@ -182,6 +334,10 @@ if _args.dataset is not None:
 _FIGURES = _args.numbers is None and not {check}
 out = {{}}
 '''
+
+_FAILURES_OUT = '''
+for _name in sorted(_FAILED):
+    print("not computed: " + json.dumps(_name) + " (" + _FAILED[_name] + ")", file=sys.stderr)'''
 
 _NUMBERS_OUT = '''
 if _args.numbers is not None:
@@ -240,12 +396,72 @@ def _blanked_dump(body):
     return ast.dump(tree)
 
 
-def _wrapped(index, body, names):
-    """The module's text as the body of a function that returns the functions asked for, so that it has its own names.
+def _indented(body):
+    """``body`` indented by four spaces, except the lines that begin inside a string over several lines (they hold the string's own text)."""
+    inside, f_open = set(), []
+    for token in tokenize.generate_tokens(io.StringIO(body).readline):
+        if token.type == tokenize.STRING:
+            inside.update(range(token.start[0] + 1, token.end[0] + 1))
+        elif token.type == getattr(tokenize, "FSTRING_START", -1):
+            f_open.append(token.start[0])
+        elif token.type == getattr(tokenize, "FSTRING_END", -1):
+            inside.update(range(f_open.pop() + 1, token.end[0] + 1))
+    lines = body.split("\n")          # not splitlines(): a form feed or U+2028 in a docstring is a line break to it and none to the tokenizer
+    return "\n".join(line if number in inside or not line.strip() else "    " + line for number, line in enumerate(lines, 1))
 
-    Refused when the indent would change what the module says (a string literal over several lines) or when the
-    module binds a script-level name with ``global``."""
-    inner = textwrap.indent(body, "    ")
+
+def _pruned(body, roots):
+    """``body`` without the top-level functions, classes and assignments that nothing reachable from ``roots`` uses.
+
+    Imports and any other statement stay; the module's docstring goes (the functions keep theirs). A module is copied with what its used functions reach, not whole: the whole of the
+    reference package is over the script's size limit (M3B-PLAN section 5 said whole modules so that a function may call its own helpers;
+    it still may). Dropped code leaves the comment lines directly above it with it."""
+    tree = ast.parse(body)
+    stmts = tree.body
+    defined, uses, keep = {}, [], set()
+    for i, node in enumerate(stmts):
+        names = []
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, ast.Assign):
+            names = [n.id for target in node.targets for n in ast.walk(target) if isinstance(n, ast.Name)]
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names = [node.target.id]
+        else:
+            keep.add(i)
+        for name in names:
+            defined.setdefault(name, []).append(i)
+        uses.append({n.id for n in ast.walk(node) if isinstance(n, ast.Name)})
+    first_is_doc = bool(stmts) and isinstance(stmts[0], ast.Expr) and isinstance(stmts[0].value, ast.Constant) and isinstance(stmts[0].value.value, str)
+    keep.discard(0) if first_is_doc else None                       # the module's own docstring: prose for the repository, and size for a script
+    for name in roots:
+        keep.update(defined.get(name, ()))
+    todo = list(keep)
+    while todo:
+        for name in uses[todo.pop()]:
+            for j in defined.get(name, ()):
+                if j not in keep:
+                    keep.add(j)
+                    todo.append(j)
+    lines = body.split("\n")
+    drop = set()
+    for i, node in enumerate(stmts):
+        if i in keep:
+            continue
+        first = min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", [])])
+        while first > 1 and lines[first - 2].lstrip().startswith("#"):
+            first -= 1
+        drop.update(range(first, node.end_lineno + 1))
+    kept = [line for number, line in enumerate(lines, 1) if number not in drop]
+    text = re.sub(r"\n{4,}", "\n\n\n", "\n".join(kept))
+    return text.rstrip("\n") + "\n"
+
+
+def _wrapped(index, body, names):
+    """The module's text as the body of a function that returns the names asked for, so that it has its own names.
+
+    Refused when the indent would change what the module says or when the module binds a script-level name with ``global``."""
+    inner = _indented(body)
     text = "def _module_%d():\n%s\n    return {%s}\n\n\n_MODULE_%d = _module_%d()" % (
         index, inner.rstrip("\n"), ", ".join("%s: %s" % (json.dumps(n), n) for n in names), index, index)
     original = ast.parse(body)
@@ -253,8 +469,22 @@ def _wrapped(index, body, names):
         raise ValueError("A reference module may not use global.")
     wrapped = ast.parse(text).body[0]
     if _blanked_dump(wrapped.body[:-1]) != _blanked_dump(original.body):
-        raise ValueError("A reference module changes when it is indented: no string over several lines.")
+        raise ValueError("A reference module changes when it is indented.")
     return text
+
+
+@functools.lru_cache(maxsize=128)
+def _without_product_word(text):
+    """The text with the product's name taken out of docstrings and comments; refused when code would change."""
+    clean = _PRODUCT_WORD.sub("<product>", text)
+    if clean != text:
+        try:
+            changed = _blanked_dump(ast.parse(clean).body) != _blanked_dump(ast.parse(text).body)
+        except SyntaxError:
+            changed = True
+        if changed:
+            raise ValueError("A reference module names the product in code.")
+    return clean
 
 
 def _checked_modules(modules):
@@ -263,7 +493,7 @@ def _checked_modules(modules):
     for name, (text, rule_ids) in sorted(modules.items()):
         if not (isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)):
             raise ValueError("A reference function name must be an identifier.")
-        body = _RELATIVE_RULE_IMPORT.sub("", text)
+        body = _without_product_word(_RELATIVE_RULE_IMPORT.sub("", text))
         tree = ast.parse(body)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.level:
@@ -277,17 +507,75 @@ def _checked_modules(modules):
     return by_rule, source_of
 
 
-def _classify(spec, by_rule):
-    """The unique ids of ``order``, and for each whether it is code (with the reason when it is not)."""
-    nodes, kind, reason, ids = spec["nodes"], {}, {}, []
+def _top_level_functions(body):
+    return sorted({n.name for n in ast.parse(body).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))})
+
+
+def _checked_adapters(adapters):
+    """(rule id -> (adapter module name, needs), adapter module name -> source) from the adapter modules the caller gives."""
+    by_rule, source_of = {}, {}
+    for name, text in sorted((adapters or {}).items()):
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, (ast.ImportFrom, ast.Import)):
+                names = [node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names]
+                if (isinstance(node, ast.ImportFrom) and node.level) or any(n.split(".")[0] in ("annzarro", "anndata", "matplotlib") for n in names):
+                    raise ValueError("An adapter module imports numpy and the standard library only.")
+        body = _without_product_word(text)
+        tree = ast.parse(body)
+        wanted = {}
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                wanted[node.targets[0].id] = node.value
+        if "NEEDS" not in wanted or "ADAPTERS" not in wanted:
+            raise ValueError("An adapter module holds NEEDS and ADAPTERS.")
+        needs = ast.literal_eval(wanted["NEEDS"])
+        keys = [k.value if isinstance(k, ast.Constant) else None for k in wanted["ADAPTERS"].keys] if isinstance(wanted["ADAPTERS"], ast.Dict) else None
+        if not isinstance(needs, dict) or keys is None or sorted(keys, key=str) != sorted(needs, key=str):
+            raise ValueError("The rules of NEEDS and of ADAPTERS must be the same.")
+        if any(n.startswith("@") and n not in _STARTS for aspects in needs.values() for n in aspects):
+            raise ValueError("An adapter starts from one of: " + ", ".join(_STARTS) + ".")
+        source_of[name] = body.rstrip("\n") + "\n"
+        for rule_id, aspects in needs.items():
+            if by_rule.setdefault(rule_id, (name, tuple(aspects)))[0] != name:
+                raise ValueError("Two adapters serve one rule.")
+    return by_rule, source_of
+
+
+def _virtual(spec, node_id):
+    """A node of the view itself, made from ``spec["view"]``; None for an id that is not one."""
+    view = spec.get("view") or {}
+    kind = _VIEW_NODES.get(node_id)
+    if kind == "subset" and isinstance(view.get("subset"), dict) and isinstance(view["subset"].get("rule"), str):
+        step = dict(view["subset"])
+        return {"aspect": "subset", "status": "ok", "inputs": [], "source": {"slot": "rows"}, "steps": [step]}
+    if kind in ("focus.gene", "focus.cell") and isinstance(view.get("focus"), dict):
+        return {"aspect": kind, "status": "ok", "inputs": [], "source": {"slot": "view", "key": "focus", "column": kind.split(".")[1]}, "steps": []}
+    return None
+
+
+_ROW_ASPECTS = ("subset", "rows", "filter")
+
+
+def _aspect_of(nodes, virtual, name):
+    return str((nodes.get(name) or virtual.get(name) or {}).get("aspect", "")).split(":")[0]
+
+
+def _classify(spec, by_rule, needs=None):
+    """The unique ids of ``order``, whether each is code (with the reason when it is not), the stops, and the virtual nodes.
+
+    ``needs`` maps a rule id to the input aspects its adapter needs; a node whose inputs lack one is pseudocode."""
+    needs = needs or {}
+    nodes, kind, reason, ids, virtual = spec["nodes"], {}, {}, [], {}
     for node_id in spec["order"]:
         if not isinstance(node_id, str):
             raise ValueError("A node id must be a string.")
         if node_id in kind:
             continue
-        if node_id not in nodes:
-            raise ValueError("The order names a node the specification does not have.")
-        node = nodes[node_id]
+        node = nodes.get(node_id)
+        if node is None:
+            node = virtual[node_id] = _virtual(spec, node_id)
+            if node is None:
+                raise ValueError("The order names a node the specification does not have.")
         source = node.get("source") or {}
         reads = list(node.get("inputs") or [])
         if "node" in source:
@@ -295,22 +583,47 @@ def _classify(spec, by_rule):
         for name in reads:
             if name not in kind:
                 raise ValueError("A node reads one that does not come before it in the order.")
+        aspects = {str((nodes.get(name) or virtual.get(name) or {}).get("aspect", "")).split(":")[0] for name in node.get("inputs") or []}
         why = None
-        if any(kind[name] == "pseudocode" for name in reads):
+        if node.get("status", "ok") != "ok":
+            why = "its status is not ok"
+        elif any(kind[name] != "code" for name in reads):
             why = "it reads a pseudocode node"
         elif any(step.get("rule") not in by_rule for step in node.get("steps") or []):
             why = "a rule of it has no reference function"
+        elif any(not {n for n in needs.get(step.get("rule"), ()) if not n.startswith("@")} <= aspects for step in node.get("steps") or []):
+            why = "its inputs lack what a rule needs"
+        elif node.get("sources"):
+            why = "it reads several sources"
+        elif not source and not node.get("steps") and not any(_aspect_of(nodes, virtual, n) not in _ROW_ASPECTS for n in node.get("inputs") or []) and \
+                str(node.get("aspect", "")).split(":")[0] != "draw":
+            why = "it has nothing to compute"
         elif source and "node" not in source and source.get("slot") not in _SLOTS:
             why = "its source cannot be read here"
         kind[node_id] = "code" if why is None else "pseudocode"
         reason[node_id] = why
         ids.append(node_id)
-    return ids, kind, reason
+    stops = sorted(i for i, n in nodes.items() if i not in kind and n.get("status", "ok") != "ok")
+    return ids, kind, reason, stops, virtual
 
 
 def classes_for(spec):
-    """Stub: no class for any node."""
-    return {}
+    """How ``--check`` compares each node's floats, from the registry's words on what the node's last rule gives (``spec["rules"]``).
+
+    ``approx`` on an output (the tolerance class of M3B-PLAN section 5) gives ``tolerance``; a float32 output ``float32``; an output of
+    integers only ``exact``; any other node is left out and so compares as ``float``."""
+    classes = {}
+    for node_id, node in spec["nodes"].items():
+        steps = node.get("steps") or []
+        outputs = ((spec.get("rules") or {}).get(steps[-1].get("rule")) or {}).get("outputs") or {} if steps else {}
+        kinds = [str(o.get("kind", "")) for o in outputs.values() if isinstance(o, dict)]
+        if any(o.get("approx") for o in outputs.values() if isinstance(o, dict)):
+            classes[node_id] = "tolerance"
+        elif any("float32" in k for k in kinds):
+            classes[node_id] = "float32"
+        elif kinds and all(k.split(":")[-1].startswith(("int", "uint")) for k in kinds):
+            classes[node_id] = "exact"
+    return classes
 
 
 def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_SCRIPT_BYTES):
@@ -318,14 +631,19 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_S
 
     ``numbers`` (node id -> value as ``--numbers`` writes it) adds NUMBERS and ``--check``; ``classes`` (node id ->
     one of ``exact``, ``float32``, ``float``, ``tolerance``) says how ``--check`` compares a node's floats, and a
-    node it does not name is ``float``.
+    node it does not name is ``float``. ``adapters`` (``{name: source text}``, see the module's docstring) joins the rules
+    to reference functions that have signatures of their own; without it a function is called as ``function(value, step, inputs)``.
+    ``limit`` is the size (in bytes) over which ``ExportTooLarge`` is raised; the tool's own is ``MAX_SCRIPT_BYTES``.
     """
     classes = {} if classes is None else classes
     if not all(value in _CLASSES for value in classes.values()):
         raise ValueError("A comparison class is one of: " + ", ".join(_CLASSES) + ".")
     by_rule, source_of = _checked_modules(modules)
-    ids, kind, reason = _classify(spec, by_rule)
-    nodes = spec["nodes"]
+    by_adapter, adapter_source = _checked_adapters(adapters)
+    if adapters is not None:
+        by_rule = {rule_id: name for rule_id, name in by_rule.items() if rule_id in by_adapter}
+    ids, kind, reason, stops, virtual = _classify(spec, by_rule, {r: n for r, (_, n) in by_adapter.items()})
+    nodes = dict(spec["nodes"], **virtual)
     version = spec.get("annzarro") if _VERSION.fullmatch(str(spec.get("annzarro"))) else "unknown"
     format_version = spec.get("version") if _VERSION.fullmatch(str(spec.get("version"))) else "unknown"
     sha = spec.get("document_sha256") if _HASH.fullmatch(str(spec.get("document_sha256"))) else "unknown"
@@ -337,26 +655,46 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_S
         "# code nodes: %d" % len(code),
         "# pseudocode nodes: %d" % (len(ids) - len(code)),
     ]
+    if stops:
+        lines.append("# stopped nodes: %d" % len(stops))
     lines += ["# node %d: %s" % (n, kind[i]) for n, i in enumerate(ids, 1)]
+    lines += ["# node %d: stop" % n for n in range(len(ids) + 1, len(ids) + len(stops) + 1)]
     lines += ["# Set DATASET below or pass --dataset PATH; --numbers FILE writes every value as JSON.", ""]
     lines.append(_PREAMBLE)
     lines.append("SPEC = json.loads(%s)" % _literal(spec))
+    lines.append("VIRTUAL = json.loads(%s)" % _literal(virtual))
+    starts = {r: [n for n in a if n.startswith("@")][0] for r, (_, a) in by_adapter.items() if any(n.startswith("@") for n in a)}
+    lines.append("STARTS = json.loads(%s)" % _literal(starts))
     if numbers is not None:
         lines.append("NUMBERS = json.loads(%s)" % _literal(numbers))
         lines.append("CLASSES = json.loads(%s)" % _literal(classes))
     lines.append(_HELPERS)
     used = {step["rule"] for i in code for step in nodes[i].get("steps") or []}
-    needed = {}
+    needed, adapter_names = {}, {}
     for name in sorted(source_of):
         if any(by_rule[r] == name for r in used):
             needed.setdefault(source_of[name], []).append(name)
-    module_of = {}
-    for index, (body, names) in enumerate(needed.items(), 1):
-        lines += ["", "", _wrapped(index, body, names)]
+    for name in sorted({by_adapter[r][0] for r in used if r in by_adapter}):
+        adapter_names[name] = adapter_source[name]
+    module_of, adapter_module_of = {}, {}
+    index = 0
+    named = {c.value for body in adapter_names.values() for c in ast.walk(ast.parse(body)) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    for body, names in needed.items():
+        index += 1
+        body = _pruned(body, set(names) | named)
+        lines += ["", "", _wrapped(index, body, _top_level_functions(body))]
         module_of.update({name: index for name in names})
+    for name, body in adapter_names.items():
+        index += 1
+        lines += ["", "", _wrapped(index, _pruned(body, {"ADAPTERS", "NEEDS"}), ["ADAPTERS"])]
+        adapter_module_of[name] = index
     lines += ["", "", "FUNCTIONS = {"]
-    lines += ["    %s: _MODULE_%d[%s]," % (json.dumps(r), module_of[by_rule[r]], json.dumps(by_rule[r]))
-              for r in sorted(used)]
+    for r in sorted(used):
+        if r in by_adapter:
+            lines.append("    %s: _bind(_MODULE_%d[\"ADAPTERS\"][%s], _MODULE_%d, %s)," % (
+                json.dumps(r), adapter_module_of[by_adapter[r][0]], json.dumps(r), module_of[by_rule[r]], json.dumps(by_rule[r])))
+        else:
+            lines.append("    %s: _MODULE_%d[%s]," % (json.dumps(r), module_of[by_rule[r]], json.dumps(by_rule[r])))
     lines.append("}")
     lines.append(_ARGUMENTS + (_CHECK_ARGUMENT if numbers is not None else ""))
     lines.append(_PARSE.format(check="_args.check" if numbers is not None else "False"))
@@ -372,6 +710,12 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_S
             shown = step.get("rule") if _RULE_ID.fullmatch(str(step.get("rule"))) else "unknown rule"
             lines.append("# " + _comment(shown) + (": " + _comment(math) if math else ""))
         lines.append("out[%s] = None" % literal)
+    for n, node_id in enumerate(stops, len(ids) + 1):
+        status = spec["nodes"][node_id].get("status")
+        lines.append("# node %d: stop" % n)
+        lines.append("# stop: " + _STOPS.get(status, "its status is not ok") + "; it is not computed")
+        lines.append("out[%s] = None" % ascii(node_id))
+    lines.append(_FAILURES_OUT)
     lines += ["", "# one figure for each plot"]
     draws = ["    _figure(%s)" % ascii(i) for i in ids if nodes[i].get("aspect") == "draw"]
     lines += ["if _FIGURES:"] + draws if draws else []
@@ -382,6 +726,6 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=MAX_S
         lines.append(_SHOW)
     text = "\n".join(lines).rstrip("\n") + "\n"
     size = len(text.encode("utf-8"))
-    if size > MAX_SCRIPT_BYTES:
-        raise ExportTooLarge("The script is %d bytes and the limit is %d." % (size, MAX_SCRIPT_BYTES))
+    if size > limit:
+        raise ExportTooLarge("The script is %d bytes and the limit is %d." % (size, limit))
     return text

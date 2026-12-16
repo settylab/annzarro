@@ -1,22 +1,178 @@
-"""Stub of the adapters of the family ``page``: every rule returns its value unchanged (the tests are shown failing on this)."""
+"""Adapters of the page family: what the page does to a colour and to the points of a Cell Plot, and a Cell-Gene colour bar.
+
+What a node's value is, for each rule:
+
+* ``color.log10@1``: the node of a colour (aspect ``color``). It consumes the colour column over the node's rows (a numeric array) and returns
+  the log10 colours (a float64 array, NaN for a missing value); with the step's ``on`` false the column is returned unchanged. The floor the
+  reference also returns is not part of the value (the specification names it an output of the server).
+* ``points.drop@1``: the node of the mask (aspect ``mask``), with no source. It reads its inputs by aspect: ``x`` and ``y`` (and ``z``
+  when present) are the axis columns over the rows, ``color`` (when present) the colour: a numeric array, a text array, or a factor
+  ``{"codes", "levels"}`` (a colour by a grouping; code -1 is missing). The value is the dict ``drawn_points`` returns (``mask``,
+  ``drawn``, ``no_xyz``, ``no_color``, ``outliers``, ``color_nan``, ``color_outliers``) plus, for a numeric colour only, two keys the
+  colour scale reads: ``color`` (the colour values the mask was made from, float64) and ``keep`` (the points drawn apart from the outlier
+  rule: the mask a second call of ``drawn_points`` with ``hide_outliers`` off gives).
+* ``color.domain@1``: the node of the colour scale (aspect ``colorScale``), no source. It reads the input of aspect ``mask`` (the dict
+  above) and returns ``[lo, hi]``, the range ``color_domain`` gives over the colours of the mask's dict. The log flag is that of the
+  ``color.log10`` step of the mask's colour node (found through the specification); a mask with no ``color`` key (a categorical colour,
+  or no colour) gives None. ``first_load`` and ``locked_limits`` are the page's own state, not in the specification: the reference defaults.
+* ``draw.order@1``: the node of the draw order (aspect ``draw``), no source. It reads ``color`` (a numeric array: required; a factor gives the
+  points' own order, a categorical colour is not sorted), ``colorScale`` (``[lo, hi]``, optional: absent or None, the range is the data's)
+  and ``z`` (present: a 3D plot is not sorted). The value is the order, an int64 array of positions in the node's rows, over ALL points
+  of the colour (the mask is not read). ``centred`` is the ``center`` of the ``color.domain`` step of the colour scale; the colour map
+  name is not in the specification, so a diverging map is not recognised here.
+* ``cellgene.range@1``: a colour bar (no node of the specification has it yet). It consumes a matrix of rows by groups (a 2D array) and
+  returns ``[lo, hi]`` over all its rows. ``limits`` is ``[min, max]`` (an entry that is not a number is not set). ``dot_min``, ``dot_max`` and
+  ``height_limits`` are other ranges the reference does not compute.
+
+Plain Python: numpy and the standard library only.
+"""
+import numpy as np
 
 NEEDS = {
-    'color.log10@1': (),
-    'points.drop@1': ('x', 'y'),
-    'color.domain@1': ('mask',),
-    'draw.order@1': ('color',),
-    'cellgene.range@1': (),
+    "color.log10@1": (),
+    "points.drop@1": ("x", "y"),
+    "color.domain@1": ("mask",),
+    "draw.order@1": ("color",),
+    "cellgene.range@1": (),
 }
 
 
-def _stub(function, value, step, inputs, ctx):
+def _base(aspect):
+    return str(aspect).split(":")[0]
+
+
+def _find(ctx, inputs, name):
+    """(position, value) of the first input whose aspect is ``name``; (None, None) when there is none."""
+    for i, aspect in enumerate(ctx.get("aspects") or []):
+        if _base(aspect) == name and i < len(inputs):
+            return i, inputs[i]
+    return None, None
+
+
+def _input_node(ctx, position):
+    """The specification's node behind input ``position`` of this node, or {}."""
+    names = (ctx.get("node") or {}).get("inputs") or []
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    return nodes.get(names[position], {}) if position is not None and position < len(names) else {}
+
+
+def _step_of(node, rule):
+    for step in node.get("steps") or []:
+        if str(step.get("rule", "")).split("@")[0] == rule:
+            return step
+    return None
+
+
+def _is_factor(value):
+    return isinstance(value, dict) and "codes" in value and "levels" in value
+
+
+def _numeric(value):
+    """True for a colour that is numbers: a numeric array (or a list of numbers and None)."""
+    if _is_factor(value):
+        return False
+    array = np.asarray(value)
+    if array.dtype.kind in "fiub":
+        return True
+    return array.dtype.kind == "O" and not any(isinstance(v, str) for v in array.ravel().tolist())
+
+
+def _labels(value):
+    """A factor as the list of its labels, None for the missing; any other value as it is."""
+    if _is_factor(value):
+        levels = list(value["levels"])
+        return [None if c < 0 else levels[c] for c in np.asarray(value["codes"]).tolist()]
     return value
 
 
+def _log10(function, value, step, inputs, ctx):
+    if value is None:
+        return None
+    if step.get("on") is False:
+        return value
+    floor = step.get("floor")
+    logs, used = function(value, floor)
+    return logs
+
+
+def _mask(function, value, step, inputs, ctx):
+    _, x = _find(ctx, inputs, "x")
+    _, y = _find(ctx, inputs, "y")
+    if x is None or y is None:
+        return None
+    iz, z = _find(ctx, inputs, "z")
+    ic, color = _find(ctx, inputs, "color")
+    if iz is not None and z is None:
+        return None
+    if ic is not None and color is None:
+        return None
+    kind = "numerical" if color is None or _numeric(color) else "categorical"
+    colors = _labels(color) if kind == "categorical" else color
+    given = {"hide_nan": bool(step.get("hide_nan")), "hide_outliers": bool(step.get("hide_outliers")),
+             "color_min": step.get("min"), "color_max": step.get("max")}
+    result = function(x, y, z, colors, kind, given["hide_nan"], given["hide_outliers"], given["color_min"], given["color_max"])
+    if color is not None and kind == "numerical":
+        keep = result["mask"]
+        if given["hide_outliers"]:
+            keep = function(x, y, z, colors, kind, given["hide_nan"], False, given["color_min"], given["color_max"])["mask"]
+        result = dict(result, color=np.asarray(color, dtype=np.float64), keep=keep)
+    return result
+
+
+def _domain(function, value, step, inputs, ctx):
+    im, mask = _find(ctx, inputs, "mask")
+    if not isinstance(mask, dict) or mask.get("color") is None:
+        return None
+    colour_node = None
+    mask_node = _input_node(ctx, im)
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    for name in mask_node.get("inputs") or []:
+        if _base((nodes.get(name) or {}).get("aspect", "")) == "color":
+            colour_node = nodes[name]
+    logged = _step_of(colour_node or {}, "color.log10")
+    log = bool(logged is not None and logged.get("on") is not False)
+    options = {"locked": bool(step.get("locked")), "center": bool(step.get("center")), "hide_outliers": bool(step.get("hide_outliers")),
+               "log": log}
+    units = step.get("units")
+    low, high = function(mask["color"], step.get("min"), step.get("max"), options["locked"], options["center"], options["hide_outliers"],
+                         options["log"], "drawn" if units is None else units, False, None, mask["keep"])
+    return [low, high]
+
+
+def _order(function, value, step, inputs, ctx):
+    ic, color = _find(ctx, inputs, "color")
+    if color is None:
+        return None
+    iz, z = _find(ctx, inputs, "z")
+    by_color = step.get("by_color")
+    by_color = True if by_color is None else bool(by_color)
+    if _is_factor(color) or not _numeric(color):
+        count = len(color["codes"]) if _is_factor(color) else len(color)
+        return function(np.zeros(count), None, False, None, None, False, False)
+    iscale, scale = _find(ctx, inputs, "colorScale")
+    low = high = None
+    if scale is not None:
+        low, high = scale[0], scale[1]
+    centred = bool((_step_of(_input_node(ctx, iscale), "color.domain") or {}).get("center"))
+    return function(color, None, centred, low, high, by_color, z is not None)
+
+
+def _range(function, value, step, inputs, ctx):
+    if value is None:
+        return None
+    limits = step.get("limits")
+    low = high = None
+    if isinstance(limits, (list, tuple)):
+        low = limits[0] if len(limits) > 0 and isinstance(limits[0], (int, float)) else None
+        high = limits[1] if len(limits) > 1 and isinstance(limits[1], (int, float)) else None
+    center = step.get("center")
+    return list(function(value, None, low, high, center))
+
+
 ADAPTERS = {
-    'color.log10@1': _stub,
-    'points.drop@1': _stub,
-    'color.domain@1': _stub,
-    'draw.order@1': _stub,
-    'cellgene.range@1': _stub,
+    "color.log10@1": _log10,
+    "points.drop@1": _mask,
+    "color.domain@1": _domain,
+    "draw.order@1": _order,
+    "cellgene.range@1": _range,
 }
