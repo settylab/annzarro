@@ -36,11 +36,12 @@ NOT_ADAPTED = {}
 NOT_READ = {
     "layer": "names the layer the server read to make the moments; the moments handed over are those",
     "gene": "names the gene the server read to make the moments; the moments handed over are those",
-    "clip": "the clip of the z-score is in the moments of zscore_mean; the statistic is the mean of them",
-    "detect_above": "the threshold of n_above and sum_above is in the moments handed over",
     "threshold": "the threshold of n_above and sum_above is in the moments handed over",
     "base": "the rule id names the base (count.share:split); the param repeats it",
 }
+#: params that are in the moments handed over and so never an argument, but that the adapter reads to STOP where the grouping sets one the step does not
+READ_ONLY_TO_STOP = {"clip": "the clip of the z-score is in the moments of zscore_mean; the statistic is the mean of them",
+                     "detect_above": "the threshold of n_above and sum_above is in the moments handed over"}
 NOT_READ_BY_RULE = {"count.fraction_of_total": {"stat"}, "count.zscore": {"stat"}}   # the rule is its own statistic
 
 
@@ -343,6 +344,8 @@ def test_every_param_the_registry_names_is_read_or_listed_with_a_reason():
         assert params <= set(registry[rule]["params"])
     for param in NOT_READ:
         assert param not in constants, f"{param} is read after all: take it off NOT_READ"
+    for param in READ_ONLY_TO_STOP:
+        assert param in constants, f"{param} is no longer read: the stop on the grouping's {param} is gone"
 
 
 def test_the_module_imports_only_numpy_and_the_standard_library_and_never_names_the_product():
@@ -402,6 +405,169 @@ def test_every_step_of_the_family_in_the_cases_runs_through_its_adapter_on_input
             results[node_id] = value
     assert {"count.share:split@1", "count.share:column@1", "count.stat@1", "stat.mean@1", "stat.fraction_of_cells@1", "scale.z_groups@1",
             "scale.z_pooled@1", "row.mean@1", "row.fraction_of_cells@1"} <= seen
+
+
+# --- stops: what the page narrows or deletes and the specification cannot hand over (lane 12 round 2, finding 13) ---------------------------------
+
+def page_spec(visible=None, choice=None, grouping_settings=None, matrix_steps=(), group_step=None):
+    """A specification as far as the Cell-Gene adapters read it: a grouping (``g``), the plot's axis (``c#axis``, its ``choice``), its matrix and its set."""
+    groups = {"panel": "g", "aspect": "groups", "inputs": ["g#factor:0"], "steps": [{"rule": "groups.build@1", "visible": visible, **(group_step or {})}]}
+    axis = {"panel": "c", "aspect": "axis", "inputs": ["g#groups"], "steps": [], **({"choice": choice} if choice else {})}
+    matrix = {"panel": "c", "aspect": "matrix", "inputs": ["c#axis", "c#section:0", "c#section:1", "c#section:2"], "steps": [dict(s) for s in matrix_steps]}
+    nodes = {"g#factor:0": {"panel": "g", "aspect": "factor:0", "inputs": [], "steps": []}, "g#groups": groups,
+             "g#stat": {"panel": "g", "aspect": "stat", "inputs": ["g#groups"], "steps": [], **({"settings": grouping_settings} if grouping_settings else {})},
+             "c#axis": axis, "c#matrix": matrix, "c#set": {"panel": "c", "aspect": "set", "inputs": ["c#matrix"], "steps": []},
+             "c#section:0": {"panel": "c", "aspect": "section:0", "inputs": [], "steps": []}}
+    return nodes
+
+
+def stopped(rule, spec_nodes, node_id="c#matrix", **kw):
+    """The name of the exception the adapter of ``rule`` raises over the specification, or None when it computes (or gives no value)."""
+    spec = {"nodes": spec_nodes}
+    try:
+        run(rule, kw.pop("value", None), kw.pop("step", {}), kw.pop("inputs", HOLDERS), kw.pop("aspects", ASPECTS), node=spec_nodes[node_id], spec=spec)
+    except Exception as error:
+        return type(error).__name__
+    return None
+
+
+def row_inputs():
+    return dict(value=None, inputs=[matrix_of("mean")], aspects=["matrix"], step={"sections": [1]})
+
+
+STAT_STOP_RULES = [r for r in STAT_RULES]
+NARROWING = {
+    "visible except a group": dict(visible={"mode": "except", "keys": [["c:a"]]}),
+    "visible only a group": dict(visible={"mode": "only", "keys": [["c:a"]]}),
+    "visible only none": dict(visible={"mode": "only", "keys": []}),
+}
+
+
+@pytest.mark.parametrize("name", sorted(NARROWING))
+@pytest.mark.parametrize("rule", STAT_STOP_RULES)
+def test_a_statistic_over_a_grouping_that_turns_a_group_off_is_a_stop(rule, name):
+    assert stopped(rule, page_spec(**NARROWING[name])) == "GroupsTurnedOff"
+
+
+@pytest.mark.parametrize("name", sorted(NARROWING))
+@pytest.mark.parametrize("rule", SCALE_RULES)
+def test_a_scaling_over_a_grouping_that_turns_a_group_off_is_a_stop(rule, name):
+    assert stopped(rule, page_spec(**NARROWING[name]), value=matrix_of("mean"), inputs=[], aspects=[]) == "GroupsTurnedOff"
+
+
+@pytest.mark.parametrize("name", sorted(NARROWING))
+@pytest.mark.parametrize("rule", sorted({*COMBINE_RULES, *ONE_ROW_RULES, "row.count"}))
+def test_a_row_rule_over_a_grouping_that_turns_a_group_off_is_a_stop(rule, name):
+    assert stopped(rule, page_spec(**NARROWING[name]), node_id="c#set", **row_inputs()) == "GroupsTurnedOff"
+
+
+@pytest.mark.parametrize("visible", [None, {"mode": "except", "keys": []}, {"mode": "weird", "keys": [["c:a"]]}, "all"])
+def test_a_grouping_that_turns_no_group_off_is_no_stop(visible):
+    nodes = page_spec(visible=visible)
+    assert stopped("stat.mean", nodes) is None
+    assert stopped("scale.z_groups", nodes, value=matrix_of("mean"), inputs=[], aspects=[]) is None
+    assert stopped("row.mean", nodes, node_id="c#set", **row_inputs()) is None
+
+
+def test_the_grouping_reached_through_another_grouping_is_read_too():
+    nodes = page_spec()
+    nodes["g#groups"]["inputs"] = ["h#groups"]
+    nodes["h#groups"] = {"panel": "h", "aspect": "groups", "inputs": [], "steps": [{"rule": "groups.build@1", "visible": {"mode": "only", "keys": [["c:a"]]}}]}
+    assert stopped("stat.mean", nodes) == "GroupsTurnedOff"
+
+
+@pytest.mark.parametrize("choice", [{"unticked": ["c:b"]}, {"ticked": ["c:a"]}, {"fixed": True}, {"levels": ["c:a"]}])
+@pytest.mark.parametrize("rule", ["stat.mean", "stat.count", "scale.group", "row.mean", "row.count"])
+def test_a_level_choice_on_the_plots_cell_axis_is_a_stop(rule, choice):
+    nodes = page_spec(choice=choice)
+    if rule.startswith("stat."):
+        assert stopped(rule, nodes) == "LevelsChosenOnTheAxis"
+    elif rule.startswith("scale."):
+        assert stopped(rule, nodes, value=matrix_of("mean"), inputs=[], aspects=[]) == "LevelsChosenOnTheAxis"
+    else:
+        assert stopped(rule, nodes, node_id="c#set", **row_inputs()) == "LevelsChosenOnTheAxis"
+
+
+def test_a_level_choice_that_keeps_everything_is_no_stop():
+    assert stopped("stat.mean", page_spec(choice=None)) is None
+    assert stopped("stat.mean", page_spec(choice={})) is None
+
+
+@pytest.mark.parametrize("rule", ["scale.z_groups", "scale.z_pooled"])
+def test_a_z_scale_beside_a_z_score_mean_statistic_is_a_stop(rule):
+    nodes = page_spec(matrix_steps=[{"rule": "stat.zscore_mean@1"}, {"rule": "stat.fraction_of_cells@1"}, {"rule": rule + "@1"}])
+    assert stopped(rule, nodes, value=matrix_of("zscore_mean"), inputs=[], aspects=[]) == "ZScaleUnderZScore"
+
+
+@pytest.mark.parametrize("rule", SCALE_RULES)
+def test_a_scale_beside_another_statistic_and_a_scale_that_is_no_z_scale_are_no_stop(rule):
+    other = page_spec(matrix_steps=[{"rule": "stat.mean@1"}, {"rule": rule + "@1"}])
+    assert stopped(rule, other, value=matrix_of("mean"), inputs=[], aspects=[]) is None
+    zscore = page_spec(matrix_steps=[{"rule": "stat.zscore_mean@1"}, {"rule": rule + "@1"}])
+    assert (stopped(rule, zscore, value=matrix_of("zscore_mean"), inputs=[], aspects=[]) == "ZScaleUnderZScore") == (rule in ("scale.z_groups", "scale.z_pooled"))
+
+
+@pytest.mark.parametrize("rule,setting", [("stat.fraction_of_cells", "detect_above"), ("stat.mean_expressing", "detect_above"), ("stat.zscore_mean", "clip")])
+def test_a_threshold_the_grouping_sets_and_the_statistic_does_not_is_a_stop(rule, setting):
+    nodes = page_spec(grouping_settings={setting: 1.0})
+    assert stopped(rule, nodes) == "GroupingThreshold"
+    assert stopped(rule, nodes, step={setting: None}) == "GroupingThreshold"
+    assert stopped(rule, nodes, step={setting: 2.0}) is None                    # the statistic names its own: the moments handed over are of that
+    assert stopped(rule, page_spec(grouping_settings={setting: None})) is None
+    assert stopped(rule, page_spec(grouping_settings={"other": 1.0})) is None
+    assert stopped(rule, page_spec()) is None
+
+
+@pytest.mark.parametrize("rule,setting", [("row.fraction_of_cells", "detect_above"), ("row.mean_expressing", "detect_above"), ("row.zscore_mean", "clip")])
+def test_a_threshold_the_grouping_sets_stops_a_row_rule_unless_the_matrix_step_of_its_statistic_names_one(rule, setting):
+    stat = "stat." + rule.split(".")[1]
+    nodes = page_spec(grouping_settings={setting: 1.0}, matrix_steps=[{"rule": stat + "@1", setting: None}])
+    assert stopped(rule, nodes, node_id="c#set", **row_inputs()) == "GroupingThreshold"
+    own = page_spec(grouping_settings={setting: 1.0}, matrix_steps=[{"rule": stat + "@1", setting: 2.0}])
+    assert stopped(rule, own, node_id="c#set", **row_inputs()) is None
+    assert stopped(rule, page_spec(matrix_steps=[{"rule": stat + "@1", setting: None}]), node_id="c#set", **row_inputs()) is None
+
+
+@pytest.mark.parametrize("rule", ["stat.mean", "stat.sum", "stat.sd", "stat.mean_vs_rest", "stat.count"])
+def test_a_grouping_threshold_stops_no_statistic_that_does_not_read_it(rule):
+    assert stopped(rule, page_spec(grouping_settings={"detect_above": 1.0, "clip": 3.0})) is None
+
+
+def test_mean_vs_rest_over_a_pool_that_turns_a_group_off_is_a_stop_and_the_other_statistics_are_not():
+    off = [{"sizes": SIZES, "counted": [1, 0, 1, 1]}, *HOLDERS[1:]]
+    with pytest.raises(MODULE.RestOverOffGroups):
+        run("stat.mean_vs_rest", None, {}, off, ASPECTS)
+    assert run("stat.mean", None, {}, off, ASPECTS) is not None
+    held = run("stat.mean", None, {}, off, ASPECTS)
+    with pytest.raises(MODULE.RestOverOffGroups):
+        run("row.mean_vs_rest", None, {"sections": [1]}, [held], ["matrix"])
+    assert run("row.mean", None, {"sections": [1]}, [held], ["matrix"]) is not None
+    on = [{"sizes": SIZES, "counted": [1, 1, 1, 1]}, *HOLDERS[1:]]
+    assert run("stat.mean_vs_rest", None, {}, on, ASPECTS) is not None
+    assert run("stat.mean_vs_rest", None, {}, HOLDERS, ASPECTS) is not None
+
+
+def test_a_stop_comes_before_the_missing_moments_that_would_give_none():
+    assert stopped("stat.mean", page_spec(**NARROWING["visible only none"]), inputs=[], aspects=[]) == "GroupsTurnedOff"
+    assert stopped("stat.mean", page_spec(), inputs=[], aspects=[]) is None
+
+
+def test_a_node_the_page_narrows_is_not_computed_in_the_exported_script_and_says_why():
+    """The cases' own Cell-Gene documents, made to narrow in each way, through the builder: every node of the family stops, with the stop's name."""
+    import copy
+    document = copy.deepcopy(next(c for c in CASES if c["name"] == "dots_signature")["document"])
+    configs = document["view"]["layout"]["panelConfigs"]
+    configs["cell-grouping-g"]["visible"] = {"mode": "except", "keys": [["c:group_a"]]}
+    configs["cell-gene-a"]["cellAxis"]["unticked"] = ["c:group_b"]
+    spec = build(document, site=SITE)
+    assert spec["nodes"]["cell-gene-a#axis"]["choice"] == {"unticked": ["c:group_b"]}
+    assert "choice" not in spec["nodes"]["cell-gene-b#axis"]
+    for name in ("cell-gene-a", "cell-gene-b"):
+        node = spec["nodes"][f"{name}#matrix"]
+        ctx = au.make_ctx(S, node=node, aspects=[i.split("#", 1)[1] for i in node["inputs"]], spec=spec)
+        with pytest.raises(Exception) as caught_error:
+            MODULE.ADAPTERS[node["steps"][0]["rule"]](ctx["refs"]["group_statistic"], None, node["steps"][0], [{"sizes": SIZES}, {"moments": [M_A]}, {"moments": [M_C]}], ctx)
+        assert type(caught_error.value).__name__ == ("LevelsChosenOnTheAxis" if name == "cell-gene-a" else "GroupsTurnedOff")
 
 
 # --- mutations of the adapter are caught ---------------------------------------------------------------------------------------
@@ -472,6 +638,52 @@ def check_statistic_of_sd(adapters):
     assert au.same(got["values"], np.concatenate([S.group_statistic("sd", m, SIZES) for m in ROWS]))
 
 
+def must_stop(adapters, name, rule, nodes, node_id="c#matrix", value=None, step=None, inputs=HOLDERS, aspects=ASPECTS):
+    try:
+        call_adapter(adapters, rule, value, step or {}, inputs, aspects, node=nodes[node_id], spec={"nodes": nodes})
+    except Exception as error:
+        assert type(error).__name__ == name, type(error).__name__
+        return
+    raise AssertionError("no stop")
+
+
+def check_stop_visible(adapters):
+    must_stop(adapters, "GroupsTurnedOff", "stat.mean", page_spec(visible={"mode": "except", "keys": [["c:a"]]}))
+
+
+def check_stop_visible_only(adapters):
+    must_stop(adapters, "GroupsTurnedOff", "stat.mean", page_spec(visible={"mode": "only", "keys": []}))
+
+
+def check_stop_choice(adapters):
+    must_stop(adapters, "LevelsChosenOnTheAxis", "row.mean", page_spec(choice={"unticked": ["c:b"]}), node_id="c#set", **{k: v for k, v in row_inputs().items()})
+
+
+def check_stop_z_scale(adapters):
+    nodes = page_spec(matrix_steps=[{"rule": "stat.zscore_mean@1"}, {"rule": "scale.z_pooled@1"}])
+    must_stop(adapters, "ZScaleUnderZScore", "scale.z_pooled", nodes, value=matrix_of("zscore_mean"), inputs=[], aspects=[])
+
+
+def check_stop_threshold(adapters):
+    must_stop(adapters, "GroupingThreshold", "stat.fraction_of_cells", page_spec(grouping_settings={"detect_above": 1.0}))
+
+
+def check_stop_row_threshold(adapters):
+    nodes = page_spec(grouping_settings={"detect_above": 1.0}, matrix_steps=[{"rule": "stat.fraction_of_cells@1", "detect_above": None}])
+    must_stop(adapters, "GroupingThreshold", "row.fraction_of_cells", nodes, node_id="c#set", **row_inputs())
+
+
+def check_stop_rest(adapters):
+    must_stop(adapters, "RestOverOffGroups", "stat.mean_vs_rest", {"n": {}}, node_id="n", inputs=[{"sizes": SIZES, "counted": [1, 0, 1, 1]}, *HOLDERS[1:]])
+
+
+def check_stop_inner_grouping(adapters):
+    nodes = page_spec()
+    nodes["g#groups"]["inputs"] = ["h#groups"]
+    nodes["h#groups"] = {"panel": "h", "aspect": "groups", "inputs": [], "steps": [{"rule": "groups.build@1", "visible": {"mode": "only", "keys": [["c:a"]]}}]}
+    must_stop(adapters, "GroupsTurnedOff", "stat.mean", nodes)
+
+
 MUTATIONS = {
     "a param dropped (the stat of count.stat)": ('(step.get("stat") or "mean")', '"mean"', check_measure),
     "a param dropped (the sections of a row rule)": ('named, sections = step.get("sections"), matrix.get("sections")',
@@ -490,6 +702,14 @@ MUTATIONS = {
                                                       check_one_row),
     "the sizes dropped from the count": ('columns = [function("count", None, sizes)]', 'columns = [function("count", None, None)]', check_count),
     "the statistic named by another rule": ('stat = _STAT[_rule(step)]\n    got = _gather', 'stat = "mean"\n    got = _gather', check_statistic_of_sd),
+    "the grouping's visible not read (except)": ('(visible.get("mode") == "except" and bool(visible.get("keys")))', 'False', check_stop_visible),
+    "the grouping's visible not read (only)": ('visible.get("mode") == "only" or', 'False or', check_stop_visible_only),
+    "the plot's level choice not read": ('if node.get("choice"):\n            raise LevelsChosenOnTheAxis', 'if False:\n            raise LevelsChosenOnTheAxis', check_stop_choice),
+    "the z Scale beside a z-score mean not stopped": ('if scaling in ("z_groups", "z_pooled") and any(', 'if scaling in () and any(', check_stop_z_scale),
+    "the grouping's threshold not stopped": ('setting = _INHERITED.get(_rule(step).split(".")[1])', 'setting = None', check_stop_threshold),
+    "the grouping's threshold not stopped for a row rule": ('return any(s.get(setting) is not None for s in node.get("steps")', 'return not any(s.get(setting) is not None for s in node.get("steps")', check_stop_row_threshold),
+    "the pool of the rest not stopped": ('if counted is not None and any(not c for c in counted):', 'if False:', check_stop_rest),
+    "the groupings behind a grouping not followed": ('new = [n for n in node.get("inputs") or [] if n not in seen]', 'new = []', check_stop_inner_grouping),
     "the rows of every section read as one": ('sections[aspect.split(":", 1)[1]] = list(range(len(rows), len(rows) + len(held)))',
                                               'sections["0"] = list(range(len(rows), len(rows) + len(held)))', check_sections),
 }

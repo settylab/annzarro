@@ -125,7 +125,7 @@ def test_the_score_equals_the_reference_with_every_param_set(rule):
 @pytest.mark.parametrize("rule", RULES[1:])
 def test_a_score_step_that_sets_nothing_equals_the_reference_defaults(rule):
     up, down = sides_for(rule)
-    nothing = {k: None for k in SETTINGS[rule]}
+    nothing = {k: None for k in SETTINGS[rule] if k != "clip"}        # a clip of None is the page's "not clipped" (test_a_clip_of_none_is_not_clipped...), no default
     got = run_score(MODULE, rule, nothing, up, down)
     assert au.same(got, expected(rule, {}, up, down))
     assert got is not None and au.same(got, run_score(MODULE, rule, {}, up, down))
@@ -222,6 +222,112 @@ def test_every_signature_and_score_step_of_the_cases_is_accepted():
                     got = MODULE.ADAPTERS[rule](ctx["refs"]["gene_score"], X, step, [resolved], ctx)
                     assert got is None or got.shape == (N_CELLS,)
     assert {"signature.genes@1", "score.zscore_mean@1", "score.control_adjusted@1"} <= seen
+
+
+# --- the recipe is read as the page reads it (lane 12 round 2, finding 1) ---------------------------------------------------------------------
+
+X_OUT = X.copy()
+X_OUT[7, 0] = 400.0                                  # one cell far out on gene_01 (an up gene): its z-score there is above 10, the default clip
+#: (rule, param, a stored value, the value the page's normaliser gives it): the page's cleanClip, cleanThreshold, seed, cleanWhole and cleanDownWeight
+CLEANED = (
+    [("score.zscore_mean@1", "clip", v, 10.0) for v in (0, -2, -0.5, "abc", float("nan"), float("inf"), float("-inf"), True, [1], {})]
+    + [("score.fraction_of_genes@1", "detect_above", v, 0.0) for v in (-1, -0.25, "x", float("nan"), float("-inf"), None, False)]
+    + [("score.control_adjusted@1", "seed", v, 0) for v in (3.5, -1, "a", True, None, float("nan"), [3])]
+    + [("score.control_adjusted@1", "bins", v, 25) for v in (500, 1, 2.5, "x", True, None, float("nan"))]
+    + [("score.control_adjusted@1", "controls", v, 50) for v in (0, 1001, 2.5, "x", True, None)]
+    + [("score.mean@1", "down_weight", v, "gene") for v in ("weird", "", None, 3, ["side"])]
+)
+#: stored values the page keeps (a whole number as 3.0 is one)
+KEPT = (("score.zscore_mean@1", "clip", 1.5, 1.5), ("score.zscore_mean@1", "clip", 3, 3.0), ("score.fraction_of_genes@1", "detect_above", 0, 0.0),
+        ("score.fraction_of_genes@1", "detect_above", 1.5, 1.5), ("score.control_adjusted@1", "seed", 3.0, 3), ("score.control_adjusted@1", "seed", 0, 0),
+        ("score.control_adjusted@1", "bins", 5.0, 5), ("score.control_adjusted@1", "bins", 2, 2), ("score.control_adjusted@1", "controls", 3, 3),
+        ("score.control_adjusted@1", "controls", 1000, 1000), ("score.mean@1", "down_weight", "side", "side"))
+#: a recipe whose other params change the score, so a param changed by the cleaning shows
+BASE = {"score.control_adjusted@1": {"bins": 5, "controls": 3, "seed": 3}, "score.zscore_mean@1": {}, "score.fraction_of_genes@1": {"detect_above": 1.5},
+        "score.mean@1": {}}
+
+
+def scored_with(module, rule, param, stored, matrix_value=X):
+    up, down = sides_for(rule)
+    return run_score(module, rule, {**BASE[rule], param: stored}, up, down, matrix_value=matrix_value)
+
+
+def expected_on(matrix_value, rule, **options):
+    up, down = sides_for(rule)
+    found, _, _ = REF.resolve_genes(NAMES, up, down)
+    return REF.gene_score(matrix_value, [found[n] for n in up if n in found], [found[n] for n in down if n in found], rule.split("@")[0].split(".")[1], **options)
+
+
+@pytest.mark.parametrize("rule,param,stored,page", CLEANED, ids=lambda v: repr(v)[:24])
+def test_a_stored_value_the_page_cleans_is_passed_as_the_page_cleans_it(rule, param, stored, page):
+    got = scored_with(MODULE, rule, param, stored)
+    assert au.same(got, expected_on(X, rule, **{**BASE[rule], param: page}))
+
+
+@pytest.mark.parametrize("rule,param,stored,page", CLEANED[:1] + CLEANED[10:11] + CLEANED[17:18] + CLEANED[24:25] + CLEANED[31:32] + CLEANED[37:38],
+                         ids=lambda v: repr(v)[:24])
+def test_the_value_the_page_cleans_would_have_changed_the_score_if_passed_as_it_is(rule, param, stored, page):
+    """The cleaned cases are not vacuous: the stored value as it is gives another score (or the reference refuses it)."""
+    raw = {**BASE[rule], param: stored}
+    cleaned = expected_on(X, rule, **{**BASE[rule], param: page})
+    try:
+        as_stored = expected_on(X, rule, **raw)
+    except (ValueError, TypeError, OverflowError):
+        return
+    assert not au.same(as_stored, cleaned), (rule, param, stored)
+
+
+@pytest.mark.parametrize("rule,param,stored,page", KEPT)
+def test_a_stored_value_the_page_keeps_is_passed_as_it_is(rule, param, stored, page):
+    assert au.same(scored_with(MODULE, rule, param, stored), expected_on(X, rule, **{**BASE[rule], param: page}))
+
+
+def test_a_clip_of_none_is_not_clipped_and_differs_from_the_default_clip_of_10():
+    none = scored_with(MODULE, "score.zscore_mean@1", "clip", None, matrix_value=X_OUT)
+    assert au.same(none, expected_on(X_OUT, "score.zscore_mean@1", clip=None))
+    default = expected_on(X_OUT, "score.zscore_mean@1")
+    assert not au.same(none, default)
+    assert float(none[7]) > float(default[7])                       # the outlier is above the clip of 10: unclipped it counts more
+    assert au.same(scored_with(MODULE, "score.zscore_mean@1", "clip", 10, matrix_value=X_OUT), default)
+
+
+def test_a_param_the_step_does_not_hold_is_the_functions_default():
+    up, down = sides_for("score.zscore_mean@1")
+    assert au.same(run_score(MODULE, "score.zscore_mean@1", {}, up, down, matrix_value=X_OUT), expected_on(X_OUT, "score.zscore_mean@1"))
+
+
+def page_checks(module):
+    """The equalities of the page's cleaning, as booleans (the mutation test turns one false)."""
+    out = []
+    for rule, param, stored, page in (CLEANED[0], CLEANED[1], CLEANED[10], CLEANED[17], CLEANED[18], CLEANED[24], CLEANED[31], CLEANED[37], *KEPT[:1], *KEPT[4:5], *KEPT[6:7]):
+        try:
+            out.append(au.same(scored_with(module, rule, param, stored), expected_on(X, rule, **{**BASE[rule], param: page})))
+        except (ValueError, TypeError, OverflowError):
+            out.append(False)
+    out.append(au.same(scored_with(module, "score.zscore_mean@1", "clip", None, matrix_value=X_OUT), expected_on(X_OUT, "score.zscore_mean@1", clip=None)))
+    return out
+
+
+def test_the_page_cleaning_holds_for_the_adapter_and_fails_for_each_mutation_of_it():
+    assert all(page_checks(MODULE))
+    for old, new in (
+        ('"clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),', '"clip": lambda v: 10.0 if v is None else _clean(v, 10.0, 0, above=True),'),
+        ('"clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),', '"clip": lambda v: v,'),
+        ('_clean(v, 10.0, 0, above=True)', '_clean(v, 10.0, 0)'),
+        ('"detect_above": lambda v: _clean(v, 0.0, 0),', '"detect_above": lambda v: v,'),
+        ('"seed": lambda v: _clean(v, 0, 0, whole=True),', '"seed": lambda v: v,'),
+        ('"seed": lambda v: _clean(v, 0, 0, whole=True),', '"seed": lambda v: _clean(v, 0, -1, whole=True),'),
+        ('"bins": lambda v: _clean(v, 25, 2, 200, True),', '"bins": lambda v: v,'),
+        ('"controls": lambda v: _clean(v, 50, 1, 1000, True),', '"controls": lambda v: _clean(v, 50, 0, 1000, True),'),
+        ('"down_weight": lambda v: v if v in ("gene", "side") else "gene",', '"down_weight": lambda v: v,'),
+        ('options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}', 'options = {k: step[k] for k in _PARAMS if step.get(k) is not None}'),
+    ):
+        mutant = mutated(old, new)
+        try:
+            caught_it = not all(page_checks(mutant))
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError):
+            caught_it = True
+        assert caught_it, (old, new)
 
 
 def mutated(old, new):

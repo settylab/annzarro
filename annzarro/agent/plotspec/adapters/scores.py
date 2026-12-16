@@ -17,6 +17,12 @@ up and down names are the ``genes`` and ``down`` of the ``signature.genes`` step
 cells shown are the rows of an input of aspect ``subset``, ``rows`` or ``filter`` when the node has one, else all cells.
 The method is the rule's own name. The step's ``input`` (the layer) is not read: the caller chose the matrix. The result
 is what ``gene_score`` returns: a float32 array with one score for each cell shown, or None.
+
+THE RECIPE is read as the page reads a stored signature (``normalizeOptions`` of signature-options.js), not as stored: a ``clip`` that is
+``None`` stays None (the page's "not clipped", passed to the function as None) and any other ``clip`` that is not a finite number above 0 is
+10; a ``detect_above`` that is not a finite number from 0 up is 0; a ``seed`` that is not a whole number from 0 up is the default seed (not
+passed); ``bins`` outside [2, 200] is 25 and ``controls`` outside [1, 1000] is 50 (a whole number is required); a ``down_weight`` that is not
+``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default).
 """
 
 NEEDS = {
@@ -33,8 +39,25 @@ _ROWS = ("subset", "rows", "filter")
 _PARAMS = ("clip", "down_weight", "bins", "controls", "seed", "detect_above")
 
 
+def _clean(value, fallback, low, high=float("inf"), whole=False, above=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) == float("inf"):
+        return fallback
+    if (whole and value != int(value)) or value > high or value < low or (above and value == low):
+        return fallback
+    return int(value) if whole else float(value)
+
+
+_CLEAN = {
+    "clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),
+    "detect_above": lambda v: _clean(v, 0.0, 0),
+    "seed": lambda v: _clean(v, 0, 0, whole=True),
+    "bins": lambda v: _clean(v, 25, 2, 200, True),
+    "controls": lambda v: _clean(v, 50, 1, 1000, True),
+    "down_weight": lambda v: v if v in ("gene", "side") else "gene",
+}
+
+
 def _input_of(ctx, inputs, names):
-    """The index of the last input whose aspect (before ':') is in ``names``, or None."""
     found = [i for i, aspect in enumerate(ctx["aspects"]) if str(aspect).split(":")[0] in names]
     return found[-1] if found else None
 
@@ -47,7 +70,6 @@ def _genes(function, value, step, inputs, ctx):
 
 
 def _signature_step(ctx, index):
-    """The ``signature.genes`` step of the node that is input ``index``, or None."""
     node = ctx["spec"].get("nodes", {}).get(ctx["node"]["inputs"][index])
     for step in (node or {}).get("steps") or []:
         if str(step.get("rule", "")).startswith("signature.genes@"):
@@ -68,12 +90,12 @@ def _score(function, value, step, inputs, ctx):
     up = [found[n] for n in signature.get("genes") or [] if n in found]
     down = [found[n] for n in signature.get("down") or [] if n in found]
     method = str(step["rule"]).split("@")[0].split(".", 1)[1]
-    options = {k: step[k] for k in _PARAMS if step.get(k) is not None}
+    options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
     rows_at = _input_of(ctx, inputs, _ROWS)
     rows = None if rows_at is None else inputs[rows_at]
     if rows_at is not None and rows is None:
         return None
-    if rows_at is None and ctx.get("rows") is not None:       # the rows its inputs work on
+    if rows_at is None and ctx.get("rows") is not None:
         rows = ctx["rows"]
     return function(value, up, down, method, rows=rows, **options)
 
