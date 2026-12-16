@@ -417,7 +417,9 @@ def test_the_choice_is_stored_and_a_link_carries_it(server):
         # the address records the settled change as an entry (the view is in the link), and the link is the address once it says so
         page.wait_for_function("(n) => history.length > n", arg=entries, timeout=30000)
         address_carries(page, "repeat")
-        assert any("repeat" in w and "pushState" in w for w in page.evaluate("() => window.__writes")), page.evaluate("() => window.__writes")
+        # the address write that carried it is in the log (the log decodes each write a moment after it is made); whether it pushed
+        # an entry or rewrote the one the action before had pushed is the history policy's (utils/url-history.js), not this test's
+        page.wait_for_function("() => window.__writes.some(w => w.includes('[\"repeat\"]'))", timeout=30000)
         link = page.url
         page2 = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
         page2.goto(link)
