@@ -40,7 +40,6 @@ import {
 const FILE = new URL('../data/reference_rows_vectors.json', import.meta.url);
 const ROOT = new URL('../../../', import.meta.url);
 const VENDOR_PATH = 'js/dataTables.searchBuilder.min.js';
-const nums = (a) => Array.from(a, (v) => (Number.isNaN(v) ? null : v));
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // The vendored SearchBuilder behind the stand-in
@@ -273,7 +272,7 @@ const TABLE_CASES = [
 const tableOf = (c) => ({ name: c.name, n_rows: c.n_rows, columns: COLUMNS.map((col) => ({ ...col, values: col.values.slice(0, c.n_rows) })), config: c.config });
 
 const DOUBLES = [0, 1, -1, 0.1, 0.1 + 0.2, 1.5, 100, 123456789012345680000, 1e21, 1.5e21, 1e-6, 1.5e-6, 1e-7, 1.5e-7, 123.456, 5e-324, 1.7976931348623157e308,
-    2 ** 53, 2 ** 60, -(2 ** 70), 4.35, 0.000001234, 1e20, 12345678901234567890, 999999999999999900000, 1 / 3, -1e-7, 1e300];
+    2 ** 53, 2 ** 60, -(2 ** 70), 4.35, 0.000001234, 1e20, 1.2345678901234567e19, 999999999999999900000, 1 / 3, -1e-7, 1e300];
 const SPECIAL_DOUBLES = [NaN, Infinity, -Infinity];
 const TEXTS = ['', ' ', '12', ' 12 ', '\t12\n', ' 12 ', '1e3', '1E3', '1e+3', '1e-3', '1e', '0x1F', '0X1f', '0b11', '0o17', '-0x10', '.5', '5.', '.', '-', '+5', '-5', '--5', 'abc', '1_0',
     'Infinity', '+Infinity', '-Infinity', 'infinity', 'INF', 'NaN', '1,5', '1 2', '12px', '١٢', '1e1000', '-1e1000', '0.0000001', '00012', '0x', '1.2.3', '  7  ', '﻿7'];
