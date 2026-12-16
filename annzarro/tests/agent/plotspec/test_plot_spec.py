@@ -14,7 +14,7 @@ import pytest
 
 from annzarro.agent import NoSuchPanel as ExportedNoSuchPanel
 from annzarro.agent.check import panel_type_of
-from annzarro.agent.describe import label
+from annzarro.agent.describe import escaped, label
 from annzarro.agent.plotspec import answer as answer_module
 from annzarro.agent.plotspec.answer import NUMBERS_BUDGET_S, TEXT_CHARS, NoSuchPanel, plot_spec
 from annzarro.agent.plotspec.build import build
@@ -80,7 +80,7 @@ def cleaned(value, escape=False):
     """``value`` with every string value as ``describe.label`` leaves it (the contract: every string of ``nodes`` is one line of at most TEXT_CHARS);
     under ``steps`` a string is escaped, not collapsed (a separator " | " and two levels that differ by a space stay what they are)."""
     if isinstance(value, str):
-        return answer_module._escaped(value, TEXT_CHARS) if escape else label(value, TEXT_CHARS)
+        return escaped(value, TEXT_CHARS) if escape else label(value, TEXT_CHARS)
     if isinstance(value, dict):
         return {k: cleaned(v, escape or k == "steps") for k, v in value.items()}
     if isinstance(value, list):

@@ -69,6 +69,13 @@ def label(text: Any, limit: int = LABEL_CHARS) -> str:
     return cleaned if len(cleaned) <= limit else cleaned[:limit - 1] + "…"
 
 
+def escaped(text: Any, limit: int = LABEL_CHARS) -> str:
+    """``text`` cut at ``limit`` characters with every control, format and separator character written as ``\\uXXXX``: nothing is collapsed or
+    stripped, so two levels that differ by a space or an invisible character stay two (``label`` makes them one)."""
+    out = "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") else ch for ch in str(text))
+    return out if len(out) <= limit else out[:limit - 1] + "…"
+
+
 def _free(text: Any, limit: int) -> str:
     """Free text: control characters other than newline and tab removed, cut at ``limit`` characters."""
     kept = "".join(ch for ch in str(text) if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))

@@ -398,7 +398,7 @@
   "test_a_list_marks_its_non_finite_entries_by_position",
   "test_a_list_of_256_or_less_has_no_total",
   "test_a_list_of_300_lists_256_with_its_total_and_truncated",
-  "test_a_name_goes_through_the_label_cleaner",
+  "test_a_name_has_its_control_characters_escaped_and_nothing_collapsed",
   "test_a_scalar_is_its_value_and_a_non_finite_one_is_null_with_a_flag",
   "test_a_small_grid_is_listed_with_its_shape",
   "test_a_value_per_cell_is_never_listed_only_its_length_and_hash",

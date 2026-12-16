@@ -22,12 +22,11 @@ import importlib.util
 import json
 import logging
 import os
-import unicodedata
 from typing import Any, Dict, Optional
 
 from annzarro.agent import check as check_module
 from annzarro.agent.check import check_panel_set, panel_type_of
-from annzarro.agent.describe import label
+from annzarro.agent.describe import escaped, label
 from annzarro.headless.errors import InputError
 
 logger = logging.getLogger(__name__)
@@ -46,24 +45,17 @@ class NoSuchPanel(InputError):
     """``panel`` names no panel of the set."""
 
 
-def _escaped(text: str, limit: int) -> str:
-    """``text`` cut at ``limit`` characters with every control, format and separator character written as ``\\uXXXX``: nothing is collapsed, so
-    two levels that differ by a space or by an invisible character stay two."""
-    out = "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") else ch for ch in str(text))
-    return out if len(out) <= limit else out[:limit - 1] + "…"
-
-
 def _clean(value: Any, ids: Optional[Dict[str, str]] = None, limit: int = TEXT_CHARS, escape: bool = False) -> Any:
     """Every string of ``value``, dict keys included, as one cleaned line (``describe.label``): a name from the dataset or the document is
     a value, never markup. ``ids`` maps an element id (and a panel id) to its cleaned form, so an id reads the same wherever it stands.
-    Under ``steps`` (``escape``) a string is escaped, not collapsed (:func:`_escaped`): a spec an agent rebuilds from keeps each level."""
+    Under ``steps`` and ``numbers`` (``escape``) a string is escaped, not collapsed (``describe.escaped``): a spec an agent rebuilds from keeps each level."""
     ids = ids or {}
     if isinstance(value, str):
-        return ids[value] if value in ids else _escaped(value, limit) if escape else label(value, limit)
+        return ids[value] if value in ids else escaped(value, limit) if escape else label(value, limit)
     if isinstance(value, (list, tuple)):
         return [_clean(v, ids, limit, escape) for v in value]
     if isinstance(value, dict):
-        return {(_clean(k, ids, limit, escape) if isinstance(k, str) else k): _clean(v, ids, limit, escape or k == "steps") for k, v in value.items()}
+        return {(_clean(k, ids, limit, escape) if isinstance(k, str) else k): _clean(v, ids, limit, escape or k in ("steps", "numbers")) for k, v in value.items()}
     return value
 
 
