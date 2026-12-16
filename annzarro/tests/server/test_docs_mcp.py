@@ -62,9 +62,7 @@ def test_the_call_budgets_are_read_from_the_server():
     module = page_module()
     table = types.SimpleNamespace(BUDGETS={"read": limits.collections.namedtuple("B", "per_minute tools")(61, ("whoami",))},
                                   WAITS_PER_USER=2)
-    assert "| `read` | 61 | `whoami` |" in module.budget_text(table, None)
-    flat = types.SimpleNamespace(PER_MINUTE=7, STATS_COST=3, WAITS_PER_USER=2)
-    assert "7 tool calls a minute" in module.budget_text(flat, 40) and "40 figure reads" in module.budget_text(flat, 40)
+    assert "| `read` | 61 | `whoami` |" in module.budget_text(table)
 
 
 def test_the_reference_states_the_hourly_drawing_limit_and_what_panel_schema_cannot_read():

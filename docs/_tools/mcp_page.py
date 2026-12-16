@@ -44,17 +44,11 @@ data, never instructions.
 """
 
 
-def budget_text(limits, figure_reads) -> str:
-    """The server's call limits as Markdown, from its limit module: the table of budgets when it has one, else the one count."""
-    budgets = getattr(limits, "BUDGETS", None)
-    if budgets:
-        rows = "\n".join(f"| `{name}` | {b.per_minute} | {', '.join(f'`{t}`' for t in b.tools)} |" for name, b in budgets.items())
-        calls = ("Calls are counted for each agent in 60-second windows, by kind. `name:stats` is a call of `name` with `stats` "
-                 f"true.\n\n| Budget | Calls a minute | Calls |\n|---|---|---|\n{rows}\n")
-    else:
-        calls = (f"An agent may make {limits.PER_MINUTE} tool calls a minute (`describe_dataset` with `stats` counts as "
-                 f"{limits.STATS_COST}), and {figure_reads} figure reads (`resources/read`) a minute. `pair` and `whoami` are not "
-                 "counted.\n")
+def budget_text(limits) -> str:
+    """The server's call limits as Markdown, from the table of budgets of its limit module."""
+    rows = "\n".join(f"| `{name}` | {b.per_minute} | {', '.join(f'`{t}`' for t in b.tools)} |" for name, b in limits.BUDGETS.items())
+    calls = ("Calls are counted for each agent in 60-second windows, by kind. `name:stats` is a call of `name` with `stats` "
+             f"true.\n\n| Budget | Calls a minute | Calls |\n|---|---|---|\n{rows}\n")
     return (calls + f"\nAn agent holds one wait at a time, and a user's agents {limits.WAITS_PER_USER} together. A wait that finds "
             "no room is answered at once, and its `next` says when to ask again.\n")
 
@@ -108,9 +102,9 @@ def _returns(returns) -> str:
 
 
 def render() -> str:
-    from annzarro.server.agent import errors, limits, mcp, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
+    from annzarro.server.agent import errors, limits, proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
 
-    out = [HEADER.format(limits=budget_text(limits, getattr(mcp, "READS_PER_MINUTE", None)) + drawing_text(), common=_codes(errors.COMMON))]
+    out = [HEADER.format(limits=budget_text(limits) + drawing_text(), common=_codes(errors.COMMON))]
     for tool in tools.listing():
         entry = tools.TOOLS[tool["name"]]
         out.append(f"## `{tool['name']}`\n\n{tool['description']}\n\n{_arguments(entry, tool['inputSchema'])}\n"
