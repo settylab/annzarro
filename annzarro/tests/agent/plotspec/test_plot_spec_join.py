@@ -122,14 +122,17 @@ def test_the_holder_of_the_command_line_is_shell(store, seam):
     assert seam[0].kwargs["holder"] == "shell"
 
 
-def test_no_reader_is_opened_and_the_evaluator_is_not_called_without_values(store, seam, monkeypatch):
-    """Mutation: the answer's gate removed (the evaluator's own is then the only one), or `values` passed as the tick alone."""
+def test_no_reader_is_opened_without_values_and_the_evaluator_is_asked_with_both_gates_shut(store, seam, monkeypatch):
+    """Mutation: the answer's gate removed (the evaluator is then given the tick and may read), `values` passed as the tick alone, or the
+    evaluator asked with `numbers` false where the grant has none (the answer then says `off`, not why). Without Values the evaluator is called
+    once, with both flags false, so that every declared output says `not_allowed` (round 4, Minor 3); it returns before any reader."""
     import annzarro.core as core
     opened = []
     monkeypatch.setattr(core, "get_reader", lambda path: opened.append(path))
     plot_spec(store, CASES["linked_panels"]["document"], values=False)
+    assert len(seam) == 1 and (seam[0].kwargs["values_setting"], seam[0].kwargs["grant_tick"], seam[0].kwargs["numbers"]) == (False, False, True)
     plot_spec(store, CASES["linked_panels"]["document"], numbers=False)
-    assert seam == [] and opened == []
+    assert len(seam) == 1 and opened == []
 
 
 def test_the_evaluators_own_gate_stands_when_the_answers_is_passed(store, monkeypatch):
@@ -142,7 +145,7 @@ def test_the_evaluators_own_gate_stands_when_the_answers_is_passed(store, monkey
     monkeypatch.setattr(evaluate_module, "evaluate", watching)
     answer = plot_spec(store, CASES["linked_panels"]["document"], values=True)
     assert seen == [(True, True)] and answer["numbers"]["status"] in ("ok", "partial")
-    assert plot_spec(store, CASES["linked_panels"]["document"], values=False)["numbers"]["status"] == "not_allowed" and len(seen) == 1
+    assert plot_spec(store, CASES["linked_panels"]["document"], values=False)["numbers"]["status"] == "not_allowed" and seen[1:] == [(False, False)]
 
 
 # ------------------------------------------------------------------------------------------------ J3: a panel is narrowed once

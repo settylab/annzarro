@@ -64,8 +64,8 @@ def given_numbers(answer):
 
 
 def audit_says_numbers(answer):
-    """The audit line's test, as server/agent/tools.py:336 writes it ("with their numbers")."""
-    return answer["numbers"]["status"] in ("ok", "partial") and not answer.get("truncated")
+    """The audit line's test, the one ``server/agent/tools.py`` uses for "with their numbers": the answer holds a number."""
+    return answer_module.numbers_given(answer)
 
 
 # ------------------------------------------------------------------------------------------------ F1: cleaning merges distinct dataset text
@@ -127,8 +127,8 @@ def near_alike_columns(n=60):
 
 
 def test_F3_an_answer_the_evaluator_fit_into_its_room_is_not_cut_to_the_graph(store, monkeypatch):
-    """F3 (J5). The evaluator fits the raw spec into `room`; cleaning then grows it ("…" is 3 bytes, "~N" adds 2 to 4), so the answer is over
-    the limit and _fit drops every element although the evaluator answered `ok` without cutting a number."""
+    """F3 (J5). Cleaning grows the specification ("…" is 3 bytes, "~N" adds 2 to 4): the room handed to the evaluator leaves a margin for it,
+    so the evaluator cuts numbers instead and the final answer keeps every element, even where MAX is at the edge of the raw answer."""
     doc = near_alike_columns()
     real, seen = evaluate_module.evaluate, {}
 
@@ -137,14 +137,32 @@ def test_F3_an_answer_the_evaluator_fit_into_its_room_is_not_cut_to_the_graph(st
         seen.update(size=answer_module._size(out), room=kwargs["max_bytes"], status=out["numbers"]["status"])
         return out
     monkeypatch.setattr(evaluate_module, "evaluate", watching)
-    plot_spec(store, doc)
+    whole = plot_spec(store, doc)
+    raw_size = seen["size"]
     given = check_panel_set(store, doc).as_dict()
     order = {"error": 0, "warning": 1, "note": 2}
     rest = answer_module._size({"set": given["set"], "findings": sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))})
-    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", seen["size"] + rest)        # the evaluator's spec fits its room exactly
+    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", raw_size + rest)            # the raw answer fits its room exactly
     answer = plot_spec(store, doc)
-    assert seen["status"] == "ok" and seen["size"] <= seen["room"], seen
-    assert answer["truncated"] is False and answer["nodes"], (answer_module._size(answer), answer_module.MAX_ANSWER_BYTES)
+    assert seen["room"] < raw_size, seen                                       # the evaluator was given less than the raw answer needs
+    assert answer["truncated"] is False and len(answer["nodes"]) == len(whole["nodes"]), (answer_module._size(answer), answer_module.MAX_ANSWER_BYTES)
+    assert answer_module._size(answer) <= answer_module.MAX_ANSWER_BYTES
+
+
+def test_F3b_numbers_that_cleaning_pushes_over_are_dropped_before_the_elements(store, monkeypatch):
+    """F3 (J5), the last guard: whatever the evaluator fit, an answer over the limit loses its numbers first and keeps its elements."""
+    doc = near_alike_columns()
+    whole = plot_spec(store, doc)
+    bare = plot_spec(store, doc, numbers=False)
+    limit = answer_module._size(bare) + 600                                   # room for the header of the numbers and no number
+    assert answer_module.numbers_given(whole) and answer_module._size(whole) > limit
+    real = answer_module._numbers
+    monkeypatch.setattr(answer_module, "_numbers", lambda spec, document, dataset, wanted, allowed, holder, room, site:
+                        real(spec, document, dataset, wanted, allowed, holder, 10 ** 9, site))       # an evaluator that was given too much room
+    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", limit)
+    cut = plot_spec(store, doc)
+    assert cut["truncated"] is False and len(cut["nodes"]) == len(whole["nodes"]) and not answer_module.numbers_given(cut)
+    assert cut["numbers"]["status"] == "partial" and cut["numbers"]["why"] == "size" and answer_module._size(cut) <= limit
 
 
 # ------------------------------------------------------------------------------------------------ F4: the audit's "with their numbers"
@@ -157,25 +175,22 @@ def test_F4a_no_number_given_is_not_logged_as_given(store, monkeypatch):
     assert audit_says_numbers(answer) is False
 
 
-def test_F4b_numbers_left_in_a_cut_answer_are_logged(store, monkeypatch):
-    """F4. _fit drops the elements but keeps `view`: view.subset's numbers (eligible, taken, the rows' hash) are still given, and the audit
-    line does not say so (truncated)."""
+def test_F4b_a_cut_answer_holds_no_number_and_the_audit_does_not_say_so(store, monkeypatch):
+    """F4. A cut answer keeps no number (the numbers go before the elements, with `view.subset`'s: eligible, taken, the rows' hash), so
+    the audit line, which asks the answer, says nothing of numbers; and the status says why."""
     doc = near_alike_columns()
-    real, seen = evaluate_module.evaluate, {}
-
-    def watching(spec, document, open_reader, **kwargs):
-        out = real(spec, document, open_reader, **kwargs)
-        seen["size"] = answer_module._size(out)
-        return out
-    monkeypatch.setattr(evaluate_module, "evaluate", watching)
-    plot_spec(store, doc)
-    given = check_panel_set(store, doc).as_dict()
-    order = {"error": 0, "warning": 1, "note": 2}
-    rest = answer_module._size({"set": given["set"], "findings": sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))})
-    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", seen["size"] + rest)
+    monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", answer_module._size(plot_spec(store, doc, numbers=False)) - 1)
     answer = plot_spec(store, doc)
-    assert answer["truncated"] is True
-    assert bool(given_numbers(answer)) == audit_says_numbers(answer), given_numbers(answer)
+    assert answer["truncated"] is True and answer["numbers"]["status"] == "partial" and answer["numbers"]["why"] == "size"
+    assert given_numbers(answer) == [] and audit_says_numbers(answer) is False
+    assert "numbers" not in answer["view"]["subset"]
+
+
+def test_F4c_an_answer_with_numbers_is_logged_with_them(store):
+    """F4. The audit says "with their numbers" when, and only when, some output of the answer has a value."""
+    answer = plot_spec(store, CASES["linked_panels"]["document"])
+    assert given_numbers(answer) and audit_says_numbers(answer) is True
+    assert audit_says_numbers(plot_spec(store, CASES["linked_panels"]["document"], numbers=False)) is False
 
 
 # ------------------------------------------------------------------------------------------------ F5: Q65 (a), cell names without Values

@@ -672,6 +672,7 @@
   "test_a_panel_over_a_subset_is_computed_on_the_subset",
   "test_an_answer_that_fits_by_the_shared_measure_is_not_cut",
   "test_no_reader_is_opened_and_the_evaluator_is_not_called_without_values",
+  "test_no_reader_is_opened_without_values_and_the_evaluator_is_asked_with_both_gates_shut",
   "test_the_evaluator_is_given_the_raw_specification_and_the_answer_is_cleaned_after",
   "test_the_evaluator_is_given_what_the_rest_of_the_answer_leaves",
   "test_the_evaluators_own_gate_stands_when_the_answers_is_passed",
@@ -680,6 +681,21 @@
   "test_the_seed_of_the_site_decides_the_default_subset",
   "test_the_site_lines_are_handed_to_the_evaluator",
   "test_the_two_sides_measure_one_size"
+ ],
+ "annzarro/tests/agent/plotspec/test_plot_spec_round4.py": [
+  "test_a_condition_on_a_listed_column_keeps_its_values_without_values",
+  "test_a_condition_that_may_name_a_cell_loses_its_values_without_values",
+  "test_a_panel_has_in_a_set_of_many_panels_the_numbers_it_has_in_the_whole",
+  "test_a_search_text_is_withheld_without_values",
+  "test_a_site_that_moves_the_large_plot_line_refuses_the_numbers_of_a_plot_over_it",
+  "test_an_answer_over_the_bound_that_nothing_can_cut_fails_loudly",
+  "test_levels_in_steps_keep_a_space_and_an_invisible_character_as_escapes",
+  "test_site_lines_read_the_flask_keys_and_keep_the_built_in_line_for_what_is_not_a_number",
+  "test_the_bound_holds_for_a_ring_of_groupings_and_names_the_cycles",
+  "test_the_bound_holds_for_a_subset_condition_list_and_names_what_it_left_out",
+  "test_the_command_reads_the_site_lines_of_its_configuration",
+  "test_the_one_site_dict_builds_the_specification_and_computes_the_numbers",
+  "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
@@ -998,6 +1014,26 @@
   "test_mean_side_weighting_exact",
   "test_three_hundred_groups_are_cut_at_256_and_the_codes_hashed",
   "test_two_factors_hidden_small_groups_on_the_subset"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool23_a.py": [
+  "test_F1a_two_levels_that_clean_alike_stay_two_in_the_numbers",
+  "test_F1b_two_ticked_levels_that_clean_alike_stay_two_in_the_steps",
+  "test_F1c_two_panels_whose_ids_clean_alike_keep_two_summary_lines",
+  "test_F2a_a_large_subset_condition_list_still_fits",
+  "test_F2b_a_long_cycle_still_fits",
+  "test_F3_an_answer_the_evaluator_fit_into_its_room_is_not_cut_to_the_graph",
+  "test_F3b_numbers_that_cleaning_pushes_over_are_dropped_before_the_elements",
+  "test_F4a_no_number_given_is_not_logged_as_given",
+  "test_F4b_a_cut_answer_holds_no_number_and_the_audit_does_not_say_so",
+  "test_F4c_an_answer_with_numbers_is_logged_with_them",
+  "test_F5a_an_unlocked_cell_reference_keeps_its_cell_name_without_values",
+  "test_F5b_a_condition_on_cell_ids_keeps_its_cell_names_without_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool23_b.py": [
+  "test_probe_j3_a_criterion_matched_by_its_title_keeps_its_column_when_a_panel_is_asked",
+  "test_probe_j4_a_not_allowed_answer_says_why_on_every_declared_output",
+  "test_probe_j6_a_site_that_moves_the_subset_threshold_gets_that_subset_in_the_answer",
+  "test_probe_the_spec_help_does_not_say_the_numbers_are_unavailable"
  ],
  "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
   "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",

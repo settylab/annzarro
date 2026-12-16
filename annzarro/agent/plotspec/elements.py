@@ -216,6 +216,7 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
             node(aspect)
     items = walk(schema, entry, cfg)
     labels = _column_labels(items)
+    known = {column_key(it["value"]) for it in items if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict)}
     refs, taken, look = [], set(), {}
     look_tops = {opt["key"].split(".")[0] for opt in (entry.get("look") or {}).get("options", [])}
     for key, value in cfg.items():
@@ -244,7 +245,8 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
             if it["present"]:
                 nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
         elif _rules_of(spec):
-            bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
+            bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1],
+                    "value": it["value"] if values else _without_cell_names(it["norm"], it["value"], known),
                     "scope": _scope(it["norm"]), "norm": it["norm"], "toks": it["toks"],
                     "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"}
             bind["multi"] = sum(any(r in listing for listing in h.aspects.values()) for r in bind["rules"]) > 1    # two rules named by their own ids
@@ -267,6 +269,33 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
                if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+
+
+def _without_cell_names(norm, value, known):
+    """``value`` of the key at ``norm`` as a connection without Values may be told (a cell's name is a data value, Q65 (a)): the search text goes,
+    and a table condition that is not on a column this table lists (the cell names are the column ``_index``, found by its key or its title) loses
+    its values. The check withholds the same (``focus_not_checked``)."""
+    if norm == "searchText":
+        return None if isinstance(value, str) and value else value
+    if norm == "searchBuilderConfig" and isinstance(value, dict):
+        return _scrub_group(value, known)
+    return value
+
+
+def _scrub_group(group, known):
+    out = dict(group)
+    if isinstance(group.get("criteria"), list):
+        out["criteria"] = []
+        for c in group["criteria"]:
+            if not isinstance(c, dict):
+                out["criteria"].append(c)
+            elif isinstance(c.get("criteria"), list):
+                out["criteria"].append(_scrub_group(c, known))
+            elif c.get("origData") in known and c.get("origData") != "_index":
+                out["criteria"].append(c)
+            else:
+                out["criteria"].append({k: v for k, v in c.items() if k != "value"})
+    return out
 
 
 def _default_at(entry, path):
@@ -376,7 +405,7 @@ def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
     info = schema["slots"].get(slot) or {}
     record = {"slot": slot, "key": value.get("key"), "axis": info.get("axis")}
     named = info.get("axis") if info.get("axis") in ("cells", "genes") else ("genes" if entity == "cells" else "cells")   # as check's _config_ref_entity
-    withheld = not values and info.get("column") == "name" and named == "cells" and value.get("locked") is True   # a locked cell's name is a value (Q65 (a))
+    withheld = not values and info.get("column") == "name" and named == "cells"       # a cell's name, locked or the last one focused, is a value (Q65 (a))
     if value.get("column") not in (None, "") and not withheld:
         record["column"] = value["column"]
     if info.get("column") == "name" and not value.get("locked"):

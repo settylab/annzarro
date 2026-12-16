@@ -324,17 +324,17 @@ def plot_spec(ctx, args):
     missing = datasets.missing_set(real, source)
     if missing is not None:
         raise ToolError("set_not_found", data={"sets": missing})
-    from annzarro.agent.plotspec.answer import NoSuchPanel, plot_spec as specify
+    from annzarro.agent.plotspec.answer import NoSuchPanel, numbers_given, plot_spec as specify, site_lines
     from annzarro.headless.errors import InputError
     try:
         answer = specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
-                         values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"])
+                         values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"],
+                         site=site_lines(ctx.config))
     except NoSuchPanel:
         raise ToolError("no_such_panel") from None
     except InputError:
         raise ToolError("cannot_check") from None
-    given = answer["numbers"]["status"] in ("ok", "partial") and not answer.get("truncated")
-    _log(ctx, "specified the plots of a panel set of", ctx.dataset, after=" with their numbers" if given else "")
+    _log(ctx, "specified the plots of a panel set of", ctx.dataset, after=" with their numbers" if numbers_given(answer) else "")
     return answer
 
 
@@ -457,9 +457,10 @@ TOOLS = {
                        "graph": "The edges `[from, to, what]` between elements.", "order": "The elements in the order they are computed.",
                        "cycles": "The elements that are computed from each other.", "rules": "Each rule the steps name: its math and where the code is.",
                        "numbers": "`status` of the numbers: `ok`, `partial`, `not_allowed` (no Values permission), `off` (not asked for), "
-                                  "`busy` or `unavailable` (this version computes none).",
+                                  "`busy` or `unavailable` (this build has no numbers).",
                        "findings": "The check's findings, then the specification's, errors first.",
                        "panels": "One line for each panel, only when the answer was cut to fit.",
+                       "left_out": "What a cut answer left out beyond the elements (`graph`, `order`, `panels`, `findings`, `cycles`, `view.subset.where`...).",
                        "truncated": "True when the elements were left out to fit: ask per `panel`."},
                       _SCOPE + ("set_not_found", "source_refused", "cannot_check", "no_such_panel"),
                       "The specification `annzarro panel-sets spec` prints: elements, edges, order, rules, `numbers` and the check's findings."),

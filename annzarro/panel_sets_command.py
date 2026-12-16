@@ -112,8 +112,10 @@ Needs no browser; nothing is drawn.
     annzarro panel-sets spec data.zarr "Figure 2" --panel cell-plot-a
     annzarro panel-sets spec data.zarr story.json --no-numbers
 
-The numbers the data decides (a range, a count) are in `numbers` of each element, unless --no-numbers. This version computes
-none: `numbers.status` says `unavailable`. Text that came from the set or the dataset is only ever a JSON value.
+The numbers the data decides (a range, a count) are in `numbers` of each element, unless --no-numbers; `numbers.status` says
+whether they are all given. The subset lines (when a dataset opens on a subset, its size and seed, and the large-plot line) are
+those of the configuration (--config, else the built-in ones), as the page reads them. Text that came from the set or the
+dataset is only ever a JSON value.
 
 Exit status: 0 printed, 1 the set has errors (the specification is printed too), 2 the dataset, the set or the panel cannot be used."""
 
@@ -128,12 +130,21 @@ def spec_command(args: argparse.Namespace) -> int:
         logging.disable(previous)
 
 
+def _site_of(config_path):
+    """The subset and large-plot lines of the configuration (as ``describe`` reads its limits), else the built-in ones."""
+    from annzarro.agent.plotspec.answer import site_lines
+    from annzarro.cli import load_config
+    config = load_config(config_path=config_path, env="production", exit_on_invalid=False)
+    defaults = (config.get("ui") or {}).get("defaults") or {}
+    return site_lines({f"ui_{key}": value for key, value in defaults.items()})
+
+
 def _spec_command(args: argparse.Namespace) -> int:
     from annzarro.agent.check import EXIT_ERRORS, EXIT_INPUT, EXIT_OK
     from annzarro.agent.plotspec.answer import plot_spec
     from annzarro.headless.errors import ExportError
     try:
-        answer = plot_spec(args.dataset, args.panel_set, panel=args.panel, numbers=not args.no_numbers)
+        answer = plot_spec(args.dataset, args.panel_set, panel=args.panel, numbers=not args.no_numbers, site=_site_of(getattr(args, "config", None)))
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
         return getattr(e, "exit_code", EXIT_INPUT)

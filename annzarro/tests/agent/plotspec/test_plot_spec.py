@@ -76,14 +76,15 @@ def walk_strings(value):
             yield from walk_strings(v)
 
 
-def cleaned(value):
-    """``value`` with every string value as ``describe.label`` leaves it (the contract: every string of ``nodes`` is one line of at most TEXT_CHARS)."""
+def cleaned(value, escape=False):
+    """``value`` with every string value as ``describe.label`` leaves it (the contract: every string of ``nodes`` is one line of at most TEXT_CHARS);
+    under ``steps`` a string is escaped, not collapsed (a separator " | " and two levels that differ by a space stay what they are)."""
     if isinstance(value, str):
-        return label(value, TEXT_CHARS)
+        return answer_module._escaped(value, TEXT_CHARS) if escape else label(value, TEXT_CHARS)
     if isinstance(value, dict):
-        return {k: cleaned(v) for k, v in value.items()}
+        return {k: cleaned(v, escape or k == "steps") for k, v in value.items()}
     if isinstance(value, list):
-        return [cleaned(v) for v in value]
+        return [cleaned(v, escape) for v in value]
     return value
 
 
@@ -153,7 +154,8 @@ def test_without_values_no_number_of_the_data_is_in_the_answer(store):
     assert answer["numbers"]["status"] == "not_allowed" and answer["nodes"]
     for needle in ("7919", "1234.5"):
         assert not re.search(r"(?<![0-9A-Za-z.])%s(?![0-9A-Za-z])" % re.escape(needle), text), needle
-    assert not [n for n, node in answer["nodes"].items() if "numbers" in node]
+    outputs = [o for node in answer["nodes"].values() for step in (node.get("numbers") or {}).values() for o in step.values()]
+    assert outputs and all(o == {"value": None, "why": "not_allowed"} for o in outputs), "every declared output says why it has no value"
 
 
 def test_the_evaluator_is_not_asked_without_numbers_or_without_values(store, evaluator):
@@ -161,10 +163,11 @@ def test_the_evaluator_is_not_asked_without_numbers_or_without_values(store, eva
     document = CASES["histogram_numeric"]["document"]
     plot_spec(store, document, numbers=False, values=True)
     plot_spec(store, document, numbers=False, values=False)
+    assert evaluator.calls == [], "no column is read for an answer that is not asked for numbers"
     plot_spec(store, document, numbers=True, values=False)
-    assert evaluator.calls == [], "no column is read for an answer that may not hold numbers"
+    assert [(c[1]["values_setting"], c[1]["grant_tick"]) for c in evaluator.calls] == [(False, False)], "asked, with both gates shut: it opens no reader"
     plot_spec(store, document, numbers=True, values=True)
-    assert len(evaluator.calls) == 1, "the same seam is called when both gates are open: the spy works"
+    assert len(evaluator.calls) == 2, "the same seam is called when both gates are open: the spy works"
 
 
 def test_the_evaluator_is_called_once_with_the_budget_and_its_header_is_the_answers(store, evaluator):
