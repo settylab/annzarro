@@ -97,7 +97,7 @@ export const RULES = Object.freeze(Object.fromEntries([
         fraction_of_total: {}
     }),
     ...methods('count', COUNT, {
-        none: { code: undefined, reference: undefined, pseudocode: 'nothing is computed: the plot shows the plain count', outputs: {} },
+        none: { math: 'the plot shows the plain count of the grid: grid.counts', code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid', outputs: {} },
         count: { code: 'annzarro/core/cell_grid.py#compute', reference: 'cell_grid', outputs: { counts: out('grid'), cells_counted: out('int') } },
         stat: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } },
         'share:all': {}, 'share:x': {}, 'share:split': {}, 'share:row': {}, 'share:column': {}, 'share:total': {},
@@ -106,11 +106,15 @@ export const RULES = Object.freeze(Object.fromEntries([
         zscore: { code: 'static/js/utils/count-plot-model.js#measureValues', reference: 'count_measure', outputs: { values: out('grid') } }
     }),
     ...methods('scale', SCALE, {
-        none: { code: undefined, reference: undefined, pseudocode: 'the values are drawn as they are', outputs: {} },
+        none: { math: 'the identity: the values are drawn as they are', reference: 'group_scaling', outputs: {} },
         var: {}, group: {}, z_groups: {}, z_pooled: {}
     }),
     ...methods('rowStep', ROW, {
-        mean: {}, mean_vs_rest: {}, zscore_mean: {}, fraction_of_cells: {}, mean_expressing: {}, sum: {}, sd: {}, count: {}, downMean: {}
+        mean: {}, mean_vs_rest: {}, mean_expressing: {}, sum: {}, sd: {},
+        zscore_mean: { math: 'the section shows the group mean of the source\'s score `score.zscore_mean`, not a combination of its rows', reference: 'group_statistic' },
+        fraction_of_cells: { math: 'the section shows the share of cells expressing at least one up gene: the source\'s score `score.fraction_of_genes` at the channel\'s threshold', reference: 'group_statistic' },
+        count: { math: 'the section shows the size of the group, `stat.count`; no gene is read', reference: 'group_statistic' },
+        downMean: { math: 'a source with down genes cannot be combined from its rows: the section shows the group mean of the source\'s score (`score.mean`)', reference: 'group_statistic' }
     }),
     // ---- the other transforms: the keys that switch them name them (`rule` in the descriptors)
     ['subset.rank', rule(1, { math: 'rank key of row r = splitmix64(splitmix64(seed) ^ r); the subset is the n eligible rows (those passing `where`, spread by `balance`) with the smallest keys, in dataset order',

@@ -576,9 +576,11 @@
       "short": "One color for every bar.",
       "formula": "constant",
       "notes": "The bars carry no second quantity.",
+      "math": "the plot shows the plain count of the grid: grid.counts",
       "params": {},
       "outputs": {},
-      "pseudocode": "nothing is computed: the plot shows the plain count"
+      "code": "annzarro/core/cell_grid.py#compute",
+      "reference": "cell_grid"
     },
     "count.count": {
       "version": 1,
@@ -802,9 +804,11 @@
       "short": "The statistic as computed.",
       "formula": "v",
       "notes": "No scaling.",
+      "math": "the identity: the values are drawn as they are",
       "params": {},
       "outputs": {},
-      "pseudocode": "the values are drawn as they are"
+      "code": "annzarro/core/group_statistics.py#scale",
+      "reference": "group_scaling"
     },
     "scale.var": {
       "version": 1,
@@ -936,44 +940,6 @@
       "code": "static/js/utils/cell-gene-model.js#rowRule",
       "reference": "row_step"
     },
-    "row.zscore_mean": {
-      "version": 1,
-      "family": [
-        "rowStep",
-        "zscore_mean"
-      ],
-      "short": "The z-score mean score of the set, averaged over the group's cells.",
-      "formula": "mean over the group of the set's z-score mean",
-      "notes": "Each cell is scored once, then averaged.",
-      "params": {},
-      "outputs": {
-        "values": {
-          "kind": "float64[]",
-          "by": "server"
-        }
-      },
-      "code": "static/js/utils/cell-gene-model.js#rowRule",
-      "reference": "row_step"
-    },
-    "row.fraction_of_cells": {
-      "version": 1,
-      "family": [
-        "rowStep",
-        "fraction_of_cells"
-      ],
-      "short": "The fraction of cells expressing at least one gene.",
-      "formula": "count(any gene x > t) / n",
-      "notes": "Cells in which at least one of the set's genes is above Expressed above.",
-      "params": {},
-      "outputs": {
-        "values": {
-          "kind": "float64[]",
-          "by": "server"
-        }
-      },
-      "code": "static/js/utils/cell-gene-model.js#rowRule",
-      "reference": "row_step"
-    },
     "row.mean_expressing": {
       "version": 1,
       "family": [
@@ -1031,6 +997,46 @@
       "code": "static/js/utils/cell-gene-model.js#rowRule",
       "reference": "row_step"
     },
+    "row.zscore_mean": {
+      "version": 1,
+      "family": [
+        "rowStep",
+        "zscore_mean"
+      ],
+      "short": "The z-score mean score of the set, averaged over the group's cells.",
+      "formula": "mean over the group of the set's z-score mean",
+      "notes": "Each cell is scored once, then averaged.",
+      "math": "the section shows the group mean of the source's score `score.zscore_mean`, not a combination of its rows",
+      "params": {},
+      "outputs": {
+        "values": {
+          "kind": "float64[]",
+          "by": "server"
+        }
+      },
+      "code": "static/js/utils/cell-gene-model.js#rowRule",
+      "reference": "group_statistic"
+    },
+    "row.fraction_of_cells": {
+      "version": 1,
+      "family": [
+        "rowStep",
+        "fraction_of_cells"
+      ],
+      "short": "The fraction of cells expressing at least one gene.",
+      "formula": "count(any gene x > t) / n",
+      "notes": "Cells in which at least one of the set's genes is above Expressed above.",
+      "math": "the section shows the share of cells expressing at least one up gene: the source's score `score.fraction_of_genes` at the channel's threshold",
+      "params": {},
+      "outputs": {
+        "values": {
+          "kind": "float64[]",
+          "by": "server"
+        }
+      },
+      "code": "static/js/utils/cell-gene-model.js#rowRule",
+      "reference": "group_statistic"
+    },
     "row.count": {
       "version": 1,
       "family": [
@@ -1040,6 +1046,7 @@
       "short": "The group's size.",
       "formula": "n_cells",
       "notes": "No genes are read.",
+      "math": "the section shows the size of the group, `stat.count`; no gene is read",
       "params": {},
       "outputs": {
         "values": {
@@ -1048,7 +1055,7 @@
         }
       },
       "code": "static/js/utils/cell-gene-model.js#rowRule",
-      "reference": "row_step"
+      "reference": "group_statistic"
     },
     "row.downMean": {
       "version": 1,
@@ -1059,6 +1066,7 @@
       "short": "The signature's mean score (up minus down).",
       "formula": "mean over the up genes of x - mean over the down genes of x",
       "notes": "A set with down genes cannot be combined from its rows.",
+      "math": "a source with down genes cannot be combined from its rows: the section shows the group mean of the source's score (`score.mean`)",
       "params": {},
       "outputs": {
         "values": {
@@ -1067,7 +1075,7 @@
         }
       },
       "code": "static/js/utils/cell-gene-model.js#rowRule",
-      "reference": "row_step"
+      "reference": "group_statistic"
     },
     "subset.rank": {
       "version": 1,
