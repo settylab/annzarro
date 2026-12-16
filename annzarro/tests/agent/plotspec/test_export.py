@@ -172,7 +172,7 @@ def test_the_script_compiles_and_has_the_fixed_parts_in_order():
     positions = [text.index(marker) for marker in
                  ("import json", "import sys", "import argparse", "import numpy", "import anndata", "import matplotlib",
                   "def rule(", "DATASET = None", "SPEC = json.loads(", "# TOY-MODULE-A-MARKER", "out = {}",
-                  "--numbers")]
+                  "json.dump(")]
     assert positions == sorted(positions), "the parts come in the order of the design"
     assert "NUMBERS" not in text and "--check" not in text, "no numbers given: no NUMBERS and no --check"
 
@@ -311,7 +311,7 @@ def test_pseudocode_steps_are_comments_with_the_rule_id_and_the_registry_math_on
     spec["rules"]["toy.density@1"]["math"] = "d = smooth(grid)\nimport os  # MATHTOKEN\r\x0b x"
     text = export.script(spec, MODULES)
     compile(text, "<export>", "exec")
-    carrying = [line for line in text.split("\n") if "toy.density@1" in line or "MATHTOKEN" in line]
+    carrying = [line for line in outside(text).split("\n") if "toy.density@1" in line or "MATHTOKEN" in line]
     assert carrying and all(line.startswith("#") for line in carrying), carrying
     assert any("d = smooth(grid)" in line for line in carrying)
     assert not any(line.startswith("import os") for line in text.split("\n"))
@@ -362,7 +362,7 @@ def test_the_same_specification_gives_the_same_bytes_twice_and_under_a_reorderin
     assert export.script(copy.deepcopy(spec), dict(MODULES), numbers=dict(numbers)) == first
     assert export.script(reorder(spec), dict(reversed(list(MODULES.items()))), numbers=reorder(numbers)) == first
     swapped = copy.deepcopy(spec)
-    swapped["order"] = list(reversed(swapped["order"]))
+    swapped["order"][0], swapped["order"][1] = swapped["order"][1], swapped["order"][0]
     assert export.script(swapped, MODULES, numbers=numbers) != first, "the order of `order` is not normalised away"
 
 
