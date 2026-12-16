@@ -19,6 +19,7 @@ VIA_FLOW = {"filter": "filter", "section": "genes"}   # what a panel reference r
 LOOK = "look"                                        # the flow and the aspect of a plot restyled by its grouping
 DRAW = "draw"                                        # the aspect every element feeds, last in its type
 COLUMN = "column"                                    # the aspect of a table's shown columns, one element for each
+STEP_TAGS = ("channel", "sections")                  # what a step says besides its rule's parameters: the channel it is for, and the sections it serves
 COLUMNS_KEY = "columns"                              # the table key that lists them
 INSTANCED = ("factor", "column", "section")           # aspects with one element for each occurrence: ``<aspect>:<label>``
 
@@ -160,6 +161,10 @@ def home(h, item):
         found, _ = h.of_rule(_rules_of(item["spec"]))
         if found and found not in INSTANCED:
             return found, None
+    if aspect and aspect not in INSTANCED and _rules_of(item["spec"]) and aspect in h.aspects:
+        found, rid = h.of_rule(_rules_of(item["spec"]))          # a key named like an aspect whose rules are another's (colorMin: the domain, not the log)
+        if found and found != aspect and found not in INSTANCED and rid not in h.aspects[aspect] and not any(isinstance(i, str) and i in _rules_of(item["spec"]) for i in h.aspects[aspect]):
+            return found, None
     if aspect:
         return aspect, (str(toks[0]) if aspect in INSTANCED else None)
     for spec in reversed(chain):
@@ -184,7 +189,7 @@ def is_data_spec(spec):
     return spec.get("plots") == "data" or "rule" in spec or "family" in spec or spec.get("kind") in ("dataRef", "panelRef", "factor")
 
 
-def read_panel(schema, methods, ptype, pid, cfg, reads=None):
+def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
     """One panel's configuration as elements.
 
     Returns ``{"nodes", "refs", "look", "columns", "not_captured", "decided_at_open"}``:
@@ -243,6 +248,8 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
                     "scope": _scope(it["norm"]), "norm": it["norm"], "toks": it["toks"],
                     "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"}
             bind["multi"] = sum(any(r in listing for listing in h.aspects.values()) for r in bind["rules"]) > 1    # two rules named by their own ids
+            if "[]" in it["norm"]:
+                bind["list_len"] = next((len(x["value"]) for x in items if x["toks"] == it["toks"][:1] and isinstance(x["value"], list)), 0)
             if spec.get("follows") and it["present"]:
                 bind["follows"] = _follows(entry, items, it)
             nodes[nid]["binds"].append(bind)
@@ -252,6 +259,8 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
                         nodes[node(other)]["binds"].append(bind)
         elif it["present"] and is_container(spec) and spec.get("plots") == "data":
             taken.add(it["norm"])
+    if registry is not None:
+        _context(h, entry, items, registry, nodes, node)
     if reads is not None:
         reads.update((pid, n) for n in taken)
     columns = {column_key(it["value"]): f"{pid}#column:{labels[it['toks'][1]]}" for it in items
@@ -269,14 +278,54 @@ def _default_at(entry, path):
     return spec.get("default")
 
 
+def _value_of(entry, items, path):
+    """The value of the key at ``path`` (its schema path): the configuration's, else the descriptor's default."""
+    found = next((x["value"] for x in items if x["norm"] == path and x["present"]), None)
+    return found if found is not None else _default_at(entry, path)
+
+
 def _follows(entry, items, it):
-    """What a key that follows another key needs: that key's value (the descriptor's default when absent), its attributes, and the panel its entry names."""
+    """What a key that follows other keys needs: for each channel the page plans, that channel's key value (the descriptor's default when absent),
+    the stand-in rule's attributes, and the panel the key's entry names."""
     rule = it["spec"]["follows"]
-    stat = next((x["value"] for x in items if x["norm"] == rule["key"]), None)
-    if stat is None:
-        stat = _default_at(entry, rule["key"])
+    channels = []
+    for ch in rule["channels"]:
+        when = ch.get("when")
+        if when and _value_of(entry, items, when["key"]) != when["is"]:
+            continue
+        channels.append({"channel": ch["key"].split(".")[0], "stat": _value_of(entry, items, ch["key"])})
     source = next((x["value"] for x in items if x["toks"][:2] == it["toks"][:2] and x["spec"].get("kind") == "panelRef" and x["present"]), None)
-    return {"stat": stat, "standIn": rule.get("standIn"), "source": source}
+    return {"channels": channels, "standIn": rule.get("standIn"), "source": source if isinstance(source, str) else None, "section": it["toks"][1] if len(it["toks"]) > 1 else None}
+
+
+def _specs_of(keys):
+    for spec in keys.values():
+        yield spec
+        yield from _specs_of(spec.get("keys") or {})
+        if isinstance(spec.get("items"), dict):
+            yield spec["items"]
+            yield from _specs_of(spec["items"].get("keys") or {})
+
+
+def _context(h, entry, items, registry, nodes, node):
+    """The parameters of a rule that no key of the type names, filled from the configuration at the key path the registry gives them.
+
+    A rule reads some keys as context that bind it to no one (the colour range's mode, view, value kind and statistic). The element that holds the
+    rule states them, and exists when one of them is set to something other than its default (a z-score heatmap has a midpoint of 0 with no colour key).
+    """
+    bound = {(r, sp["param"]) for sp in _specs_of(entry["keys"]) if sp.get("param") for r in _rules_of(sp)}
+    for aspect, listing in h.aspects.items():
+        for rid in (i for i in listing if isinstance(i, str) and i in registry):
+            for name, path in registry[rid].get("params", {}).items():
+                if path == "@data" or (rid, name) in bound:
+                    continue
+                value = _value_of(entry, items, path)
+                if isinstance(value, (dict, list)) or value is None:
+                    continue
+                nid = node(aspect)
+                nodes[nid].setdefault("context", {}).setdefault(rid, {})[name] = value
+                if value != _default_at(entry, path):
+                    nodes[nid]["forced"] = True
 
 
 def _literal_homes(h, rules):

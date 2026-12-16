@@ -34,10 +34,10 @@
  *   rule    a rule id of panels/schema/rules.js (or a list of them), and `param` the name of the rule's parameter that this key is
  *           (one name for a list of rules); a `look` key may name a rule too, whose numbers the page alone knows (the automatic size)
  *   family  a key whose values are the ids of a method family (utils/definitions.js FAMILIES); each value has the rule `<prefix>.<value>`
- *   follows `{ key, standIn: { rule, for, whenSourceHas } }`: the rule of a method selector is the family-prefixed rule of the value of the key at `key`; `standIn.rule` replaces it when that value is in `standIn.for` and the section's source panel has a non-empty list key `whenSourceHas` (an object, so not in KEY_ATTRIBUTES; rule-params-descriptors.test.mjs holds it to the page)
+ *   follows `{ channels: [{ key, when? }], standIn: { rule, for, whenSourceHas, except } }`: the rule of a method selector is, for each channel, the family-prefixed rule of the value of the channel's `key` (a channel with `when: { key, is }` counts only while that key has that value); `standIn.rule` replaces it when that value is in `standIn.for` and the section's source panel has a non-empty list key `whenSourceHas` after the genes in its list key `except` are taken out (an object, so not in KEY_ATTRIBUTES; rule-params-descriptors.test.mjs holds it to the page)
  *   why     one sentence: why a `none` key changes no plot
  * A type carries `entity`, `defaultTitle`, `tileMinHeight`, `largeMode`, `notCaptured` and `aspects` (see KEY_ATTRIBUTES and TYPE_ATTRIBUTES).
- * `aspects` says which rules make each part of a plot, in the order they apply: `{ colorScale: ['color.log10', 'color.domain'], ...}` (the colour source `color` carries a reference and no rule; the scale follows the mask); an
+ * `aspects` says which rules make each part of a plot, in the order they apply: `{ color: ['color.log10'], mask: [...], colorScale: ['color.domain'], ...}` (the colour source `color` carries the reference and the log scale, the mask reads them, the domain follows the mask); an
  * entry that is a method of the user's choice is `{ family: 'score' }`.
  */
 

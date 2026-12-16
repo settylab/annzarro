@@ -32,7 +32,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
             specification (``partitionings[].binning.bins``); one-source check 7 holds it against the keys the configurations hold.
         max_nodes: Most nodes the answer keeps.
     """
-    schema, methods = panel_schema(), facts.methods()
+    schema, methods, registry = panel_schema(), facts.methods(), facts.rules()
     view = document.get("view") if isinstance(document.get("view"), dict) else {}
     configs, panel_ids = _panels(document)
     findings, panels, unresolved = [], {}, set()
@@ -42,7 +42,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
             findings.append(_finding("warning", "unknown_panel_type", pid, "This panel's type is not one this version describes; it is left out."))
             continue
         cfg = configs[pid] if isinstance(configs[pid], dict) else {}
-        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
+        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads, registry), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
         panels[pid]["named"] = {r for n in panels[pid]["read"]["nodes"].values() for b in n["binds"] if not b["selector"] for r in b["rules"]}
 
     nodes = {}
@@ -77,8 +77,15 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     for a, b, _ in edges:
         inputs.setdefault(b, []).append(a)
     out_nodes, rules_used = {}, {}
-    registry = facts.rules()
-    lookup = lambda pid, key: (panels[pid]["cfg"].get(key) if pid in panels else None)      # a key of another panel's configuration
+    def lookup(pid, key, minus=None):                    # a list key of another panel's configuration, less the entries of ``minus`` (None where the type has no such key)
+        other = panels.get(pid) if isinstance(pid, str) else None
+        if other is None or key not in schema["panelTypes"][other["type"]]["keys"]:
+            return None
+        listed = other["cfg"].get(key)
+        if not isinstance(listed, list):
+            return listed
+        drop = set(other["cfg"].get(minus) or []) if minus else set()
+        return [g for g in dict.fromkeys(listed) if g and g not in drop]
     carrier = {}
     for nid in ids:                                     # the element that holds a panel's look: its draw element, else its last
         carrier[nodes[nid]["panel"]] = nid if nodes[nid]["aspect"] == el.DRAW or nodes[nid]["panel"] not in carrier or not carrier[nodes[nid]["panel"]].endswith("#" + el.DRAW) else carrier[nodes[nid]["panel"]]
@@ -344,7 +351,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             if step["rid"] == rid and step["scope"] == scope:
                 return step
         info = registry[rid]
-        step = {"rid": rid, "scope": scope, "params": {name: None for name in info.get("params", {})}, "set": {}, "entries": {}}
+        step = {"rid": rid, "scope": scope, "params": {name: None for name in info.get("params", {})}, "set": {}, "entries": {}, "sections": [], "tags": {}}
         steps.append(step)
         rules_used[f"{rid}@{info['version']}"] = True
         return step
@@ -396,7 +403,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
     # 1: the steps the aspect lists by id (when a key names them) and the rules the family keys name
     for item in aspect_rules:
         if isinstance(item, str):
-            if item in registry and any(item in b["rules"] and (len(b["rules"]) == 1 or b["multi"]) for b in binds):
+            if item in registry and (any(item in b["rules"] and (len(b["rules"]) == 1 or b["multi"]) for b in binds) or (node.get("context") or {}).get(item)):
                 make(item)
         else:
             for fam in families:
@@ -404,7 +411,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
                 if rid in registry:
                     make(rid, fam["scope"])
                     read.add(fam["norm"])
-                    picked.add((prefix[item["family"]], fam["scope"], rid))
+                    picked.add((registry[rid].get("family", [None])[0], fam["scope"], rid))
     plain = [(i, b) for i, b in enumerate(binds) if not b["selector"] and "follows" not in b]
     # 2: an enumeration that makes the step its value names
     for i, b in enumerate(binds):
@@ -421,21 +428,26 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             make(found[0])
             read.add(b["norm"])
             placed[i] = found[0]
-            picked.add((found[0].split(".", 1)[0], b["scope"], found[0]))
-    # 3: a key that follows another (the rule of a section's one row follows the colour statistic)
+            picked.add((registry[found[0]].get("family", [None])[0], b["scope"], found[0]))
+    # 3: a key that follows other keys (the rule of a section's one row follows each channel's statistic, as the page plans a row for each channel)
     for i, b in enumerate(binds):
         if "follows" not in b:
             continue
         if b["value"] in ("genes", None):
             read.add(b["norm"])                                # the section shows its genes: no row for the set
             continue
-        info = b["follows"]
-        rid = next((r for r in b["rules"] if r in registry and r.split(".", 1)[1] == str(info["stat"])), None)
-        stand = info.get("standIn")
-        if stand and info["stat"] in stand["for"] and lookup(info["source"], stand["whenSourceHas"]):
-            rid = stand["rule"]
-        if rid in registry and home.applicable(rid):
-            make(rid)
+        info, stand = b["follows"], b["follows"].get("standIn")
+        made = False
+        for ch in info["channels"]:
+            rid = next((r for r in b["rules"] if r in registry and r.split(".", 1)[1] == str(ch["stat"])), None)
+            if stand and ch["stat"] in stand["for"] and lookup(info["source"], stand["whenSourceHas"], stand.get("except")):
+                rid = stand["rule"]
+            if rid in registry and home.applicable(rid):
+                step = make(rid, ch["channel"])
+                step["tags"] = {"channel": ch["channel"]}
+                step["sections"].append(info["section"]) if info["section"] not in step["sections"] else None
+                made = True
+        if made:
             read.add(b["norm"])
     # 4: the other keys, on the steps of their rules
     for i, b in plain:
@@ -455,14 +467,14 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             if b["present"]:
                 read.add(b["norm"])
             if by_value:
-                picked.add((targets[0]["rid"].split(".", 1)[0], b["scope"], targets[0]["rid"]))
+                picked.add((registry[targets[0]["rid"]].get("family", [None])[0], b["scope"], targets[0]["rid"]))
     # 5: what is left
     settings, not_applied = {}, {}
     for i, b in enumerate(binds):
         if i in placed or not b["present"] or b["norm"] in read or "follows" in b or b["selector"]:
             continue
         rules = [r for r in b["rules"] if r in registry]
-        sibling = next((r for r in rules for (fam, scope, rid) in picked if r.split(".", 1)[0] == fam and scope == b["scope"] and rid not in rules), None)
+        sibling = next((r for r in rules for (fam, scope, rid) in picked if fam and registry[r].get("family", [None])[0] == fam and scope == b["scope"] and rid not in rules), None)
         if sibling:
             not_applied[b["norm"]] = {"rule": sibling, "value": b["value"]}
             read.add(b["norm"])
@@ -472,11 +484,23 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
         reads.update((pid, n) for n in read)
     order = {item: i for i, item in enumerate(aspect_rules) if isinstance(item, str)}
     order.update({prefix[item["family"]]: i for i, item in enumerate(aspect_rules) if not isinstance(item, str)})
+    lens = {b["param"]: b["list_len"] for b in binds if "list_len" in b}
     out = []
     for step in sorted(steps, key=lambda s: order.get(s["rid"], order.get(s["rid"].split(".", 1)[0], len(order)))):
         info = registry[step["rid"]]
         params = dict(step["params"])
+        for name, value in (node.get("context") or {}).get(step["rid"], {}).items():
+            if name in params and params[name] is None:
+                params[name] = value
         for name, entries in step["entries"].items():
-            params[name] = [entries[k] for k in sorted(entries, key=lambda k: int(k) if str(k).isdigit() else 0)]
-        out.append({"rule": f"{step['rid']}@{info['version']}", **params})
+            keys = sorted(entries, key=lambda k: int(k) if str(k).isdigit() else 0)
+            if all(isinstance(entries[k], dict) for k in keys):          # one entry for each place of the list, empty where the entry has no such key
+                size = max([lens[name]] + [int(k) + 1 for k in keys]) if name in lens else int(keys[-1]) + 1
+                params[name] = [entries.get(k, entries.get(str(k), {})) for k in range(size)]
+            else:
+                params[name] = [entries[k] for k in keys]
+        tags = dict(step["tags"])
+        if tags:
+            tags["sections"] = [int(x) for x in step["sections"]]
+        out.append({"rule": f"{step['rid']}@{info['version']}", **params, **tags})
     return out, settings, not_applied

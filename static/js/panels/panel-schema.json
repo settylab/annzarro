@@ -1354,15 +1354,16 @@
         "rows": [
           "table.filter"
         ],
+        "color": [
+          "color.log10"
+        ],
         "x": [],
         "y": [],
         "z": [],
-        "color": [],
         "mask": [
           "points.drop"
         ],
         "colorScale": [
-          "color.log10",
           "color.domain"
         ],
         "hover": [],
@@ -2568,15 +2569,16 @@
         "rows": [
           "table.filter"
         ],
+        "color": [
+          "color.log10"
+        ],
         "x": [],
         "y": [],
         "z": [],
-        "color": [],
         "mask": [
           "points.drop"
         ],
         "colorScale": [
-          "color.log10",
           "color.domain"
         ],
         "hover": [],
@@ -4868,14 +4870,26 @@
                 ],
                 "plots": "data",
                 "follows": {
-                  "key": "color.stat",
+                  "channels": [
+                    {
+                      "key": "color.stat"
+                    },
+                    {
+                      "key": "size.stat",
+                      "when": {
+                        "key": "mode",
+                        "is": "dots"
+                      }
+                    }
+                  ],
                   "standIn": {
                     "rule": "row.downMean",
                     "for": [
                       "mean",
                       "mean_vs_rest"
                     ],
-                    "whenSourceHas": "down"
+                    "whenSourceHas": "down",
+                    "except": "genes"
                   }
                 },
                 "rule": [
