@@ -33,15 +33,15 @@ import { viewStyleChange } from './session-style.js';
 // utils/ may not import panels/ (panels/schema/opened-form.js).
 const unregistered = () => { throw new Error('view-diff: registerOpenedForm was not called (panels/registrations.js is imported by the page)'); };
 let openedForm = unregistered, compareOpened = unregistered, classOf = unregistered, defaultTitle = unregistered;
-let labelOf = unregistered, viewKeyLabel = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered;
+let labelOf = unregistered, viewKeyLabel = unregistered, focusKeys = unregistered, fillKindOf = unregistered, tableSourceTypes = unregistered;
 
 /**
  * @param {{openedForm: Function, compareOpened: Function, classOf: Function, defaultTitle: Function, labelOf: Function, viewKeyLabel: Function,
- *   fillKindOf: Function, tableSourceTypes: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
+ *   fillKindOf: Function, tableSourceTypes: Function, focusKeys: Function}} api - from the descriptors (panels/schema/index.js): the words of a key, the kind of
  *   fill a type has (`entity` of a type that has `filledAtOpen` keys), and the types a table filter may name (`via: 'filter'`)
  */
 export function registerOpenedForm(api) {
-    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, fillKindOf, tableSourceTypes } = api);
+    ({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes } = api);
 }
 
 /** The words a panel's status is shown with. */
@@ -103,8 +103,6 @@ function subsetText(subset) {
 /** True when a subset sets a filter (a condition or a balance column). */
 const setsFilter = (subset) => !!subset && typeof subset === 'object' && ((Array.isArray(subset.where) && subset.where.length > 0) || !!subset.balance);
 
-const FOCUS = ['focusedGene', 'focusedCell', 'taxonomyId'];
-
 /** The arrangement of a view's layout, `{shape, ids}`: which panels sit in which splits, in order (url-history.js `arrangement`: sizes and the tile selector do not count). */
 function layoutOf(view) {
     const hierarchy = view && view.layout && view.layout.hierarchy;
@@ -122,7 +120,7 @@ function viewChanges(before, after) {
     const out = [];
     const was = (before.view && before.view.constants) || {};
     const will = (after.view && after.view.constants) || {};
-    for (const key of FOCUS) {
+    for (const key of focusKeys()) {
         const label = viewKeyLabel(key);
         // a row only for a value that is there and differs: null, an empty text or an absent key says nothing (opening does not clear a focus)
         const v = will[key];

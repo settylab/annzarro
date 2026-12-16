@@ -106,6 +106,9 @@ export function viewKeyLabel(key) {
     return (found && found.label) || key;
 }
 
+/** The keys of the view's `constants` an author writes (the focus rows of the card), in declaration order. */
+export const focusKeys = () => Object.keys(documentGrammar.view.keys.constants.keys).filter((k) => !documentGrammar.view.keys.constants.keys[k].transient);
+
 /** What the page fills a type's omitted references from ('cells' or 'genes'): the entity of a type with `filledAtOpen` keys, else null. */
 export const fillKindOf = (type) => (keysWith(type, 'filledAtOpen').length ? entityOf(type) : null);
 

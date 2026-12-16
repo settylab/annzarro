@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { diffViews } from "../../../static/js/utils/view-diff.js";
 import { comparable, viewJson } from "../../../static/js/utils/url-history.js";
 import "../../../static/js/panels/registrations.js";
-import { keysWith, DESCRIPTORS, TYPES, PLOT_TYPES as INDEX_PLOTS, tableSourceTypes, fillKindOf } from "../../../static/js/panels/schema/index.js";
+import { keysWith, focusKeys, DESCRIPTORS, TYPES, PLOT_TYPES as INDEX_PLOTS, tableSourceTypes, fillKindOf } from "../../../static/js/panels/schema/index.js";
 import { classOf, defaultTitle, openedForm } from "../../../static/js/panels/schema/opened-form.js";
 import { kindLabel } from "../../../static/js/agents/panel-kinds.js";
 import { plotTileMin, PLOT_TILE_MIN } from "../../../static/js/agents/draw-plan.js";
@@ -95,6 +95,9 @@ test("the card's words for the focus and the cells shown are the view grammar's 
   const side = (constants, subset) => ({ dataset: "a.zarr", view: { v: 2, constants, subset, layout: { v: 1, hierarchy: [], controlState: {}, panelConfigs: {} } } });
   const d = diffViews(side({ focusedGene: "A" }), side({ focusedGene: "B" }, { n: 5 }));
   assert.deepEqual(d.view.map((r) => r.label), ["Focused gene", "Cells shown"]);
+  assert.deepEqual(focusKeys(), ["focusedGene", "focusedCell", "taxonomyId"], "the focus rows are the constants an author writes, none hand-listed in the card");
+  const species = diffViews(side({ taxonomyId: "9606" }), side({ taxonomyId: "10090" }));
+  assert.deepEqual(species.view.map((r) => r.label), ["Species"]);
 });
 
 test("the panel types a table filter may name, and the plots, are read from the registry and the descriptors", () => {
