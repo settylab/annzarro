@@ -6,9 +6,10 @@
 from, and fits the answer to :data:`MAX_ANSWER_BYTES`.
 
 **The numbers** (what the data decides: a range, a count) come from one call into ``annzarro.agent.plotspec.evaluate``, made only when
-the caller asked for them *and* may learn values (``values``: ``agent.values`` and the grant's Values scope). Without either, the answer
-holds the rules alone and no column is read. Where the evaluator is not part of this build, ``numbers.status`` is ``unavailable`` and the
-answer is the specification without numbers; nothing else changes when it arrives (:func:`_evaluator`).
+the caller asked for them. Without Values (``values``: ``agent.values`` and the grant's Values scope) the call is made with both gates shut: it
+opens no reader and says ``{"value": null, "why": "not_allowed"}`` on every output the rules declare. Where the evaluator is not part of this
+build, ``numbers.status`` is ``unavailable`` and the answer is the specification without numbers (:func:`_evaluator`). The specification and the
+numbers are of one ``site`` (:func:`site_lines`): the subset and large-plot lines the page reads.
 
 The order is: build, narrow to ``panel``, evaluate the **raw** specification (the evaluator looks configurations up by the document's own
 ids and reads columns by their own names), then clean the result, numbers included. The evaluator is given no ``panel``: the narrowed
