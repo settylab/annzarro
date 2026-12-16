@@ -88,7 +88,7 @@ export const textOf = (spec, r) => (spec && Number.isFinite(spec.values[r]) ? sp
  * The labels of row `r`'s levels for the hover line: each its own name, except that a name two axes share reads
  * `column=name` for both (SHR-9), since "0 × 0" says nothing. A boolean axis is never qualified.
  */
-export function hoverLevels(table, r, labelAt, inputNames) {
+function hoverLevels(table, r, labelAt, inputNames) {
     const texts = levelsAt(table, r).map(labelAt);
     return texts.map((text, a) => {
         const name = inputNames && inputNames[table.axes[a].input];
