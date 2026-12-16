@@ -38,7 +38,7 @@ export const descriptor = {
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
     // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
-    aspects: { rows: ['table.filter'], x: [], y: [], z: [], mask: ['points.drop'], color: ['color.log10', 'color.domain'], hover: [], draw: ['draw.order', 'point.auto_size', 'point.auto_opacity'] },
+    aspects: { rows: ['table.filter'], x: [], y: [], z: [], color: [], mask: ['points.drop'], colorScale: ['color.log10', 'color.domain'], hover: [], draw: ['draw.order', 'point.auto_size', 'point.auto_opacity'] },
     defaultTitle: 'Cell Plot',
     tileMinHeight: 337,
     largeMode: true,
@@ -70,8 +70,8 @@ export const descriptor = {
         categoryPalette: enumOf('The palette of a categorical color. "uns" takes the dataset\'s own colors (or a grouping\'s) when it has them, '
             + 'else the default palette; "hue" spaces hues evenly. A stored "chroma:<name>" is also drawn but is not listed here.',
         PALETTE_VALUES, { default: 'uns', plots: 'look', label: 'Category palette' }),
-        colorMin: number('Lower bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { spellings: true, nullable: true, default: null, plots: 'data', rule: 'color.domain', param: 'min', label: 'Range minimum' }),
-        colorMax: number('Upper bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { spellings: true, nullable: true, default: null, plots: 'data', rule: 'color.domain', param: 'max', label: 'Range maximum' }),
+        colorMin: number('Lower bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { spellings: true, nullable: true, default: null, plots: 'data', rule: ['color.domain', 'points.drop'], param: 'min', label: 'Range minimum' }),
+        colorMax: number('Upper bound of the color range, in data units when colorRangeUnits is "data". null: automatic.', { spellings: true, nullable: true, default: null, plots: 'data', rule: ['color.domain', 'points.drop'], param: 'max', label: 'Range maximum' }),
         colorRangeUnits: enumOf('Marks colorMin and colorMax as in data units (log colors: the values themselves, not their log10). '
             + 'Write "data" whenever you set a range on a log color; without it a range is read as drawn units, the old format.', [COLOR_RANGE_UNITS], { spellings: true, plots: 'data', rule: 'color.domain', param: 'units', label: 'Range units' }),
         colorReversed: boolean('Reverses the color scale.', { default: false, plots: 'look', label: 'Reverse colors' }),
@@ -81,7 +81,7 @@ export const descriptor = {
         centeringActive: boolean('Centers the color range on zero (symmetric limits), for diverging data.', { default: false, plots: 'data', rule: 'color.domain', param: 'center', label: 'Center on zero' }),
         signedColourDefault: boolean('Set by the panel when it chose a diverging scale and centering for a signed color on its own. Never write it.', { transient: true }),
         hideNaN: boolean('Drops points whose color value is missing (NaN) from the plot.', { default: false, plots: 'data', rule: 'points.drop', param: 'hide_nan', label: 'Hide NaN' }),
-        hideOutliers: boolean('Ignores the extreme tails of the color values when fitting the color range.', { default: false, plots: 'data', rule: 'color.domain', param: 'hide_outliers', label: 'Hide outliers' }),
+        hideOutliers: boolean('Ignores the extreme tails of the color values when fitting the color range.', { default: false, plots: 'data', rule: ['color.domain', 'points.drop'], param: 'hide_outliers', label: 'Hide outliers' }),
         sortByColor: boolean('Draws points in order of their color, strongest on top (2D only). false keeps the data order.', { default: true, plots: 'data', rule: 'draw.order', param: 'by_color', label: 'Sort by color' }),
         hoverInfo: list('Columns shown when hovering a point. Entries are annotation columns {type:"obs", key:<column>} or a grouping {type:"' + cellGroupType() + '", key:<panel id>}; '
             + 'the first entry {type:"obs", key:"_index"} is the cell id.',

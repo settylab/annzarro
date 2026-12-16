@@ -42,7 +42,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
             findings.append(_finding("warning", "unknown_panel_type", pid, "This panel's type is not one this version describes; it is left out."))
             continue
         cfg = configs[pid] if isinstance(configs[pid], dict) else {}
-        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads), "home": el.Home(schema["panelTypes"][ptype], methods)}
+        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
         panels[pid]["named"] = {r for n in panels[pid]["read"]["nodes"].values() for b in n["binds"] if not b["selector"] for r in b["rules"]}
 
     nodes = {}
@@ -52,17 +52,20 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     for pid, p in panels.items():
         _reference_edges(schema, panels, pid, p, edges, unresolved, used_focus, findings, whole)
         _condition_edges(p, edges)
+    for p in panels.values():
+        for ref in p["read"]["refs"]:
+            nodes[ref["to"]]["forced"] = True                                # an element that reads a reference exists, resolved or not
     ref_touched = {n for e in edges for n in e[:2]}
     for pid, p in panels.items():
         _panel_edges(p, nodes, edges, ref_touched)
     for target, to in whole:
         touched = {n for e in edges for n in e[:2]}
         edges += [(n, to, "rows") for n, v in panels[target]["read"]["nodes"].items()
-                  if (_active(v) or n in touched) and n != to and v["aspect"] not in ("column", "draw")]   # a shown column and the drawing are no input
+                  if (_active(v) or n in touched) and n != to and v["aspect"] not in (el.COLUMN, el.DRAW)]   # a shown column and the drawing are no input
     incoming = {to for _, to, _ in edges}
     for nid in list(nodes):
         node = nodes[nid]
-        if nid not in incoming and _active(node) and node["aspect"] != "draw":
+        if nid not in incoming and _active(node) and node["aspect"] != el.DRAW:
             edges.append((SUBSET, nid, "rows"))
     ids = _element_order(panels, nodes, edges)
     names = [SUBSET] + [FOCUS[k] for k in FOCUS if FOCUS[k] in used_focus] + ids
@@ -75,12 +78,13 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
         inputs.setdefault(b, []).append(a)
     out_nodes, rules_used = {}, {}
     registry = facts.rules()
+    lookup = lambda pid, key: (panels[pid]["cfg"].get(key) if pid in panels else None)      # a key of another panel's configuration
     carrier = {}
     for nid in ids:                                     # the element that holds a panel's look: its draw element, else its last
-        carrier[nodes[nid]["panel"]] = nid if nodes[nid]["aspect"] == "draw" or nodes[nid]["panel"] not in carrier or not carrier[nodes[nid]["panel"]].endswith("#draw") else carrier[nodes[nid]["panel"]]
+        carrier[nodes[nid]["panel"]] = nid if nodes[nid]["aspect"] == el.DRAW or nodes[nid]["panel"] not in carrier or not carrier[nodes[nid]["panel"]].endswith("#" + el.DRAW) else carrier[nodes[nid]["panel"]]
     for nid in ids:
         out_nodes[nid] = _node(nid, nodes[nid], panels[nodes[nid]["panel"]], schema, methods, done["status"].get(nid, "ok"), inputs.get(nid, []), rules_used,
-                               carrier[nodes[nid]["panel"]] == nid, registry, reads)
+                               carrier[nodes[nid]["panel"]] == nid, registry, reads, lookup)
     truncated = len(out_nodes) > max_nodes
     if truncated:
         keep = set([n for n in done["order"] if n in out_nodes][:max_nodes]) | {n for n in out_nodes if done["status"].get(n) != "ok"}
@@ -240,7 +244,7 @@ def _panel_edges(p, nodes, edges, ref_touched):
     h = p["home"]
     index = {a: i for i, a in enumerate(h.names)}
     where = lambda n: index.get(nodes[n]["aspect"], len(index))
-    makers = sorted((n for n in mine if h.aspects.get(nodes[n]["aspect"]) and nodes[n]["aspect"] not in ("draw", el.LOOK) and nodes[n]["aspect"] not in el.INSTANCED),
+    makers = sorted((n for n in mine if h.aspects.get(nodes[n]["aspect"]) and nodes[n]["aspect"] not in (el.DRAW, el.LOOK) and nodes[n]["aspect"] not in el.INSTANCED),
                     key=where)
     read_by_others = [where(n) for n in makers if n in ref_touched]
     for n in makers:
@@ -248,15 +252,15 @@ def _panel_edges(p, nodes, edges, ref_touched):
             nodes[n]["forced"] = True
     touched = {n for e in edges for n in e[:2]}
     active = [n for n in mine if _active(nodes[n]) or n in touched]
-    draw = next((n for n in mine if nodes[n]["aspect"] == "draw"), None)
+    draw = next((n for n in mine if nodes[n]["aspect"] == el.DRAW), None)
     chain = [n for n in makers if n in active]
     for before, after in zip(chain, chain[1:]):
         edges.append((before, after, "rows"))
     for n in active:
         aspect = nodes[n]["aspect"]
-        if aspect == "draw":
+        if aspect == el.DRAW:
             continue
-        if (aspect in el.INSTANCED or not h.aspects.get(aspect)) and aspect != "column":
+        if (aspect in el.INSTANCED or not h.aspects.get(aspect)) and aspect != el.COLUMN:
             after = next((m for m in chain if where(m) > where(n)), None)
             if after:
                 edges.append((n, after, "rows"))
@@ -284,18 +288,18 @@ def _element_order(panels, nodes, edges):
     touched = {n for e in edges for n in e[:2]}
     for pid, p in panels.items():
         names = p["home"].names
-        mine = [n for n in p["read"]["nodes"] if _active(nodes[n]) or n in touched or nodes[n]["aspect"] == "draw"]
-        mine.sort(key=lambda n: (nodes[n]["aspect"] == "draw", names.index(nodes[n]["aspect"]) if nodes[n]["aspect"] in names else len(names)))
+        mine = [n for n in p["read"]["nodes"] if _active(nodes[n]) or n in touched or nodes[n]["aspect"] == el.DRAW]
+        mine.sort(key=lambda n: (nodes[n]["aspect"] == el.DRAW, names.index(nodes[n]["aspect"]) if nodes[n]["aspect"] in names else len(names)))
         ids += mine
     return ids
 
 
 # ------------------------------------------------------------------------------------------------ one element
 
-def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries, registry, reads):
+def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries, registry, reads, lookup):
     entry = schema["panelTypes"][panel["type"]]
     aspect_rules = entry["aspects"].get(node["aspect"], [])
-    steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads)
+    steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads, lookup)
     out = {"panel": node["panel"], "aspect": node["aspect"] + (f":{node['label']}" if node["label"] is not None else ""), "status": status, "inputs": inputs}
     if len(node["sources"]) == 1:
         out["source"] = node["sources"][0]
@@ -313,116 +317,166 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     return out
 
 
-def _steps(node, aspect_rules, home, methods, rules_used, registry, reads):
+def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, lookup):
     """The steps of one element, in the order its aspect lists them.
 
-    One step for each rule the aspect lists (a rule named literally, or the rule a family key's value names), carrying every key that names that
-    rule. A key that names several rules sets a parameter of the one its value names (``stat: zscore`` is ``count.zscore``; ``share`` with ``of: row``
-    is ``count.share:row``), else of the one a step already exists for, else of the first rule the type applies. A key of a rule the type applies
-    but this element does not (``clip`` under ``mean``) is ``not_applied``; a key no rule of the type takes is in ``settings`` and is not read.
-    ``reads`` receives ``(panel, schema path)`` of each key that reached a step or ``not_applied``.
+    A step is one rule: a rule the aspect lists by its id, or the rule a family key's value names (``score: zscore_mean`` is ``score.zscore_mean``).
+    It carries only parameters of its rule, each from the key that names it:
+
+    * a key that names several rules sets the parameter of the rule its value names (``stat: zscore`` is ``count.zscore``), else of one a step
+      already exists for, else of the first rule the type applies; a key that every rule it names shares sets all their steps (the colour range
+      of the colour domain and of the point mask);
+    * a key inside a list (a set, a single gene) adds an entry to the parameter, in the order of the list;
+    * an enumeration that names a rule for each value (``share``, ``measure``, ``rows``) makes the step its value names, and is read only then;
+    * a key of a rule that a sibling key of its scope displaced (``clip`` under ``mean``) is ``not_applied``; any other key that reaches no step
+      is in ``settings`` and is not read (one-source check 7 names it).
+
+    ``reads`` receives ``(panel, schema path)`` of each key that reached a step, chose one, or is ``not_applied``.
     """
     prefix = {name: v["prefix"] for name, v in methods.items()}
-    binds, families = node["binds"], node["families"]
-    pid = node["panel"]
+    binds, families, pid = node["binds"], node["families"], node["panel"]
     literal = {item for item in aspect_rules if isinstance(item, str)}
-    steps, settled = [], set()          # a step: {"rid", "scope", "params", "where"}; settled: indexes of binds placed
+    in_list = lambda b: "[]" in b["norm"] and node["label"] is None       # an entry of a list the element holds whole (its sets, its genes)
+    steps, read, placed, picked = [], set(), {}, set()       # picked: (family prefix, scope) of each key whose value chose a rule
 
-    def make(rid, scope):
+    def make(rid, scope=None):
+        for step in steps:
+            if step["rid"] == rid and step["scope"] == scope:
+                return step
         info = registry[rid]
-        step = {"rid": rid, "scope": scope, "params": {name: None for name in info.get("params", {})}, "where": {}}
+        step = {"rid": rid, "scope": scope, "params": {name: None for name in info.get("params", {})}, "set": {}, "entries": {}}
         steps.append(step)
         rules_used[f"{rid}@{info['version']}"] = True
         return step
 
-    def put(step, i):
-        b = binds[i]
-        name = b["param"] if step["where"].get(b["param"], b["norm"]) == b["norm"] else b["norm"]
-        if b["present"] or step["params"].get(name) is None:
-            step["params"][name] = b["value"]
-            step["where"][name] = b["norm"]
-        settled.add(i)
-        if b["present"] and reads is not None:
-            reads.add((pid, b["norm"]))
+    def put(step, b):
+        name = b["param"]
+        if name not in step["params"]:
+            return False
+        if not b["present"]:                                  # a default fills only an unset parameter of the key's own step
+            if step["params"][name] is None and name not in step["set"] and step["scope"] in (None, b["scope"]) and not in_list(b):
+                step["params"][name] = b["value"]
+            return True
+        if in_list(b):
+            index, rest = b["toks"][1], b["toks"][2:]
+            entries = step["entries"].setdefault(name, {})
+            if len(rest) <= 1:
+                entries[index] = b["value"]
+            else:
+                inner = entries.setdefault(index, {})
+                for token in rest[:-1]:
+                    inner = inner.setdefault(token, {})
+                inner[rest[-1]] = b["value"]
+            return True
+        if step["set"].get(name, b["norm"]) != b["norm"]:
+            return False                                      # two keys for one parameter: the first is kept; the other is left unread
+        step["params"][name] = b["value"]
+        step["set"][name] = b["norm"]
+        return True
 
-    def pick(b, scope):
-        """The rule of a key's list that its value names, or None."""
+    def named(b):
+        """The rules of the key's list that its value names (``zscore`` is ``count.zscore``; ``x`` is ``count.share:x``)."""
+        value = str(b["value"])
+        return [r for r in b["rules"] if r in registry and (r.split(".", 1)[1] == value or r.split(".", 1)[1].rsplit(":", 1)[-1] == value)]
+
+    def pick(b):
         rules = [r for r in b["rules"] if r in registry]
-        made = [s for s in steps if s["rid"] in rules]
         if len(rules) == 1:
             return rules[0]
-        value = str(b["value"])
-        named = [r for r in rules if r.split(".", 1)[1].rsplit(":", 1)[-1] == value or r.split(".", 1)[1] == value]
-        if len(named) == 1:
-            return named[0]
-        if made and not (b["selector"] and named):
-            return sorted(made, key=lambda s: s["scope"] != scope)[0]["rid"]
-        if b["selector"]:
-            return None
-        return next((r for r in rules if home.applicable(r)), None)
+        found = named(b)
+        if len(found) == 1:
+            return found[0]
+        made = [s["rid"] for s in sorted(steps, key=lambda s: s["scope"] not in (None, b["scope"])) if s["rid"] in rules]
+        return made[0] if made else next((r for r in rules if home.applicable(r)), None)
 
+    def scoped(b, rid):
+        mine = [s for s in steps if s["rid"] == rid and s["scope"] in (None, b["scope"])]
+        return sorted(mine, key=lambda s: s["scope"] is None)
+
+    # 1: the steps the aspect lists by id (when a key names them) and the rules the family keys name
     for item in aspect_rules:
         if isinstance(item, str):
             if item in registry and any(item in b["rules"] and (len(b["rules"]) == 1 or b["multi"]) for b in binds):
-                make(item, None)
+                make(item)
         else:
             for fam in families:
                 rid = f"{prefix[item['family']]}.{fam['value']}" if fam["family"] == item["family"] else None
                 if rid in registry:
                     make(rid, fam["scope"])
-                    if reads is not None:
-                        reads.add((pid, fam["norm"]))
-    def attach():
-        for i, b in enumerate(binds):                                   # a key of one rule, or of a list whose value names the rule
-            if b["selector"] or i in settled:
-                continue
-            both = [s for s in steps if b["multi"] and s["rid"] in b["rules"] and s["rid"] in literal]
-            if both:                                                    # a key two rules of this element name: each step carries it, once
-                for step in both:
-                    put(step, i)
-                continue
-            rid = pick(b, b["scope"])
-            mine = [s for s in steps if s["rid"] == rid]
-            step = next((s for s in mine if s["scope"] == b["scope"]), mine[0] if mine else None)
-            if step is not None:
-                put(step, i)
-            elif rid and b["present"] and rid in home.listed:           # a rule named by an aspect of its own: this element carries the key
-                put(make(rid, None), i)
-
-    attach()
-    for i, b in enumerate(binds):                                       # an enumeration that picks its rule by value
-        if not b["selector"] or not b["present"]:
+                    read.add(fam["norm"])
+                    picked.add((prefix[item["family"]], fam["scope"], rid))
+    plain = [(i, b) for i, b in enumerate(binds) if not b["selector"] and "follows" not in b]
+    # 2: an enumeration that makes the step its value names
+    for i, b in enumerate(binds):
+        if not b["selector"] or not b["present"] or "follows" in b:
             continue
         rules = [r for r in b["rules"] if r in registry]
-        value = str(b["value"])
-        found = [s["rid"] for s in steps if s["rid"] in rules]
-        named = [r for r in rules if r.split(".", 1)[1] == value or r.split(".", 1)[1].startswith(value + ":")]
-        if len(named) > 1:
-            of = next((str(o["value"]) for o in binds if o is not b and set(o["rules"]) == set(named)), None)
-            named = [r for r in named if r.split(":", 1)[1] == of] or named[:1]
-        wanted = {pick(o, o["scope"]) for j, o in enumerate(binds)           # the rule that other keys naming one of these rules pick by their values
-                  if j not in settled and o["present"] and not o["selector"] and set(o["rules"]) & set(rules)} - {None}
-        rid = found[0] if len(found) == 1 else (named[0] if named else (next(iter(wanted)) if len(wanted) == 1 else None))
-        if rid and not any(s["rid"] == rid for s in steps):
-            make(rid, None)
-        if rid:
-            settled.add(i)
-            if reads is not None:
-                reads.add((pid, b["norm"]))
-    attach()
+        found = named(b) or [r for r in rules if r.split(".", 1)[1].startswith(str(b["value"]) + ":")]
+        if len(found) > 1:                                     # ``share`` and the base another key names
+            of = next((str(o["value"]) for o in binds if o is not b and o["present"] and set(found) <= set(o["rules"])), None)
+            found = [r for r in found if r.split(":", 1)[1] == of] or found[:1]
+        if not found:                                          # the value is the name of a key that holds the rule (``measure``)
+            found = [pick(o) for _, o in plain if o["present"] and o["toks"][0] == b["value"] and o["rules"]][:1]
+        if found and home.applicable(found[0]):
+            make(found[0])
+            read.add(b["norm"])
+            placed[i] = found[0]
+            picked.add((found[0].split(".", 1)[0], b["scope"], found[0]))
+    # 3: a key that follows another (the rule of a section's one row follows the colour statistic)
+    for i, b in enumerate(binds):
+        if "follows" not in b:
+            continue
+        if b["value"] in ("genes", None):
+            read.add(b["norm"])                                # the section shows its genes: no row for the set
+            continue
+        info = b["follows"]
+        rid = next((r for r in b["rules"] if r in registry and r.split(".", 1)[1] == str(info["stat"])), None)
+        stand = info.get("standIn")
+        if stand and info["stat"] in stand["for"] and lookup(info["source"], stand["whenSourceHas"]):
+            rid = stand["rule"]
+        if rid in registry and home.applicable(rid):
+            make(rid)
+            read.add(b["norm"])
+    # 4: the other keys, on the steps of their rules
+    for i, b in plain:
+        rules = [r for r in b["rules"] if r in registry]
+        if b["multi"] or in_list(b):
+            targets = [s for s in steps if s["rid"] in rules]
+            by_value = False
+        else:
+            rid = pick(b)
+            targets = scoped(b, rid)[:1]
+            by_value = len(rules) > 1 and rid in named(b)
+            if not targets and b["present"] and rid and rid in home.listed:
+                targets = [make(rid)]                          # a rule an aspect of its own lists: this element carries the key
+        done = [put(step, b) for step in targets]
+        if targets and (any(done) or by_value):
+            placed[i] = targets[0]["rid"]
+            if b["present"]:
+                read.add(b["norm"])
+            if by_value:
+                picked.add((targets[0]["rid"].split(".", 1)[0], b["scope"], targets[0]["rid"]))
+    # 5: what is left
     settings, not_applied = {}, {}
     for i, b in enumerate(binds):
-        if i in settled or not b["present"]:
+        if i in placed or not b["present"] or b["norm"] in read or "follows" in b or b["selector"]:
             continue
-        rid = next((r for r in b["rules"] if r in registry and home.applicable(r)), None)
-        if rid:
-            not_applied[b["norm"]] = {"rule": rid, "value": b["value"]}
-            if reads is not None:
-                reads.add((pid, b["norm"]))
-        else:
+        rules = [r for r in b["rules"] if r in registry]
+        sibling = next((r for r in rules for (fam, scope, rid) in picked if r.split(".", 1)[0] == fam and scope == b["scope"] and rid not in rules), None)
+        if sibling:
+            not_applied[b["norm"]] = {"rule": sibling, "value": b["value"]}
+            read.add(b["norm"])
+        elif not b["multi"]:
             settings[b["norm"]] = b["value"]
+    if reads is not None:
+        reads.update((pid, n) for n in read)
+    order = {item: i for i, item in enumerate(aspect_rules) if isinstance(item, str)}
+    order.update({prefix[item["family"]]: i for i, item in enumerate(aspect_rules) if not isinstance(item, str)})
     out = []
-    for s in steps:
-        info = registry[s["rid"]]
-        out.append({"rule": f"{s['rid']}@{info['version']}", **s["params"]})
+    for step in sorted(steps, key=lambda s: order.get(s["rid"], order.get(s["rid"].split(".", 1)[0], len(order)))):
+        info = registry[step["rid"]]
+        params = dict(step["params"])
+        for name, entries in step["entries"].items():
+            params[name] = [entries[k] for k in sorted(entries, key=lambda k: int(k) if str(k).isdigit() else 0)]
+        out.append({"rule": f"{step['rid']}@{info['version']}", **params})
     return out, settings, not_applied

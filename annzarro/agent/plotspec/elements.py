@@ -17,6 +17,9 @@ SOURCE_FLOWS = {"groups": ("cells", "categorical"), "filter": ("cells", "categor
 VIA_ASPECT = {"partitioning": "factor", "set": "sets", "section": "section", "measure": "measure", "source": "column", "axis": "axis"}
 VIA_FLOW = {"filter": "filter", "section": "genes"}   # what a panel reference reads, when the class says it
 LOOK = "look"                                        # the flow and the aspect of a plot restyled by its grouping
+DRAW = "draw"                                        # the aspect every element feeds, last in its type
+COLUMN = "column"                                    # the aspect of a table's shown columns, one element for each
+COLUMNS_KEY = "columns"                              # the table key that lists them
 INSTANCED = ("factor", "column", "section")           # aspects with one element for each occurrence: ``<aspect>:<label>``
 
 _SPECIAL = re.compile(r"[.\[\]()\\]")
@@ -144,6 +147,10 @@ def home(h, item):
                 return found, None
             return (aspect, str(toks[1])) if len(toks) > 1 else (None, None)
         if aspect in h.aspects:
+            if not h.aspects[aspect]:                          # an aspect with no rule of its own: the keys that name a rule go where the rule is
+                found, _ = h.of_rule(_rules_of(item["spec"]))
+                if found and found not in INSTANCED:
+                    return found, None
             return aspect, None
     for depth, spec in enumerate(chain):
         if spec.get("kind") == "factor" and "factor" in h.aspects:
@@ -220,7 +227,7 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
         aspect, label = home(h, it)
         if aspect is None:
             continue
-        if aspect == "column":
+        if aspect == COLUMN:
             label = labels.get(it["toks"][1] if len(it["toks"]) > 1 else None)
             if label is None:
                 continue
@@ -233,21 +240,43 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None):
                 nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
         elif _rules_of(spec):
             bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
-                    "scope": _scope(it["norm"]), "norm": it["norm"],
+                    "scope": _scope(it["norm"]), "norm": it["norm"], "toks": it["toks"],
                     "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"}
             bind["multi"] = sum(any(r in listing for listing in h.aspects.values()) for r in bind["rules"]) > 1    # two rules named by their own ids
+            if spec.get("follows") and it["present"]:
+                bind["follows"] = _follows(entry, items, it)
             nodes[nid]["binds"].append(bind)
-            for other in _literal_homes(h, bind["rules"]):             # a key two rules name, listed by two aspects: each element's step carries it
-                if other != aspect:
-                    nodes[node(other)]["binds"].append(bind)
+            if aspect not in INSTANCED:
+                for other in _literal_homes(h, bind["rules"]):         # a key two rules name, listed by two aspects: each element's step carries it
+                    if other != aspect:
+                        nodes[node(other)]["binds"].append(bind)
         elif it["present"] and is_container(spec) and spec.get("plots") == "data":
             taken.add(it["norm"])
     if reads is not None:
         reads.update((pid, n) for n in taken)
     columns = {column_key(it["value"]): f"{pid}#column:{labels[it['toks'][1]]}" for it in items
-               if it["norm"] == "columns[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
+               if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+
+
+def _default_at(entry, path):
+    spec = {"keys": entry["keys"]}
+    for token in path.split("."):
+        spec = (spec.get("keys") or {}).get(token)
+        if spec is None:
+            return None
+    return spec.get("default")
+
+
+def _follows(entry, items, it):
+    """What a key that follows another key needs: that key's value (the descriptor's default when absent), its attributes, and the panel its entry names."""
+    rule = it["spec"]["follows"]
+    stat = next((x["value"] for x in items if x["norm"] == rule["key"]), None)
+    if stat is None:
+        stat = _default_at(entry, rule["key"])
+    source = next((x["value"] for x in items if x["toks"][:2] == it["toks"][:2] and x["spec"].get("kind") == "panelRef" and x["present"]), None)
+    return {"stat": stat, "standIn": rule.get("standIn"), "source": source}
 
 
 def _literal_homes(h, rules):
@@ -265,7 +294,7 @@ def _scope(norm):
 def _column_labels(items):
     """The label of each column of a table, by its index: its source's key, or its column key where two columns share the key."""
     used, labels = {}, {}
-    refs = [it for it in items if it["norm"] == "columns[]" and isinstance(it["value"], dict)]
+    refs = [it for it in items if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict)]
     for it in refs:
         used[str(it["value"].get("key"))] = used.get(str(it["value"].get("key")), 0) + 1
     for it in refs:

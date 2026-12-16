@@ -1010,7 +1010,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "min",
           "label": "Range minimum",
           "default": null
@@ -1021,7 +1024,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "max",
           "label": "Range maximum",
           "default": null
@@ -1091,7 +1097,10 @@
           "kind": "boolean",
           "doc": "Ignores the extreme tails of the color values when fitting the color range.",
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "hide_outliers",
           "label": "Hide outliers",
           "default": false
@@ -1348,10 +1357,11 @@
         "x": [],
         "y": [],
         "z": [],
+        "color": [],
         "mask": [
           "points.drop"
         ],
-        "color": [
+        "colorScale": [
           "color.log10",
           "color.domain"
         ],
@@ -2217,7 +2227,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "min",
           "label": "Range minimum",
           "default": null
@@ -2228,7 +2241,10 @@
           "spellings": true,
           "nullable": true,
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "max",
           "label": "Range maximum",
           "default": null
@@ -2298,7 +2314,10 @@
           "kind": "boolean",
           "doc": "Ignores the extreme tails of the color values when fitting the color range.",
           "plots": "data",
-          "rule": "color.domain",
+          "rule": [
+            "color.domain",
+            "points.drop"
+          ],
           "param": "hide_outliers",
           "label": "Hide outliers",
           "default": false
@@ -2552,10 +2571,11 @@
         "x": [],
         "y": [],
         "z": [],
+        "color": [],
         "mask": [
           "points.drop"
         ],
-        "color": [
+        "colorScale": [
           "color.log10",
           "color.domain"
         ],
@@ -4847,6 +4867,17 @@
                   "both"
                 ],
                 "plots": "data",
+                "follows": {
+                  "key": "color.stat",
+                  "standIn": {
+                    "rule": "row.downMean",
+                    "for": [
+                      "mean",
+                      "mean_vs_rest"
+                    ],
+                    "whenSourceHas": "down"
+                  }
+                },
                 "rule": [
                   "row.mean",
                   "row.mean_vs_rest",
