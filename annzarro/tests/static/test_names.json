@@ -310,6 +310,26 @@
   "test_the_rows_of_a_subset_are_the_products",
   "test_the_subset_is_the_smallest_keys_and_a_larger_n_keeps_every_row"
  ],
+ "annzarro/tests/agent/plotspec/test_reference_scores.py": [
+  "test_a_down_gene_is_refused_by_the_methods_that_have_no_signed_score",
+  "test_a_down_only_score_is_the_negative_of_the_up_only_score_of_the_same_genes",
+  "test_a_gene_named_on_both_sides_counts_as_up",
+  "test_a_mutation_of_the_function_makes_its_case_fail",
+  "test_a_mutation_that_changes_nothing_changes_no_case",
+  "test_detection_rate_counts_the_non_zero_values_and_a_missing_one_as_detected",
+  "test_every_method_has_a_mutation_and_a_case",
+  "test_every_method_of_the_product_has_a_marker",
+  "test_explicit_stored_zeros_give_the_product_other_control_genes_than_the_reference",
+  "test_gene_weight_and_side_weight_differ_with_down_genes_and_not_without",
+  "test_resolve_genes_reads_the_names_as_the_plan_does",
+  "test_the_clip_bites_and_the_fixture_reaches_it",
+  "test_the_control_genes_equal_choose_controls_for_ties_and_missing_figures",
+  "test_the_control_genes_of_the_reference_are_the_products",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_reference_equals_the_product_on_every_layout",
+  "test_the_reference_of_a_gene_is_the_whole_dataset_not_the_cells_shown",
+  "test_two_seeds_draw_different_controls_and_one_seed_the_same"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_stats.py": [
   "test_a_constant_gene_has_no_spread_whatever_its_offset_and_scales_to_zero",
   "test_a_group_of_one_cell_has_a_mean_and_no_spread_and_a_rest",
