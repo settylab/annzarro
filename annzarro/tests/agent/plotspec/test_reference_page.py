@@ -90,11 +90,23 @@ def keep_of(m, c):
 
 def mismatch_domain(m):
     for c in VECTORS["domain"]:
-        lo, hi = m.color_domain(np.asarray(c["values"], dtype=np.float64), color_min=c.get("colorMin"), color_max=c.get("colorMax"),
+        raw = c["values"]
+        lo, hi = m.color_domain(raw if any(v is None for v in raw) else np.asarray(raw, dtype=np.float64), color_min=c.get("colorMin"), color_max=c.get("colorMax"),
                                 locked=bool(c.get("locked")), center=bool(c.get("center")), hide_outliers=bool(c.get("hideOutliers")),
                                 log=bool(c.get("log")), units=c.get("units") or "drawn", first_load=bool(c.get("firstLoad")),
                                 locked_limits=c.get("lockedLimits"), keep=keep_of(m, c))
+        if (lo is None, hi is None) != (c["out"]["lo"] is None, c["out"]["hi"] is None):     # a null is not a NaN: None must be None
+            return f"{c['case']}: null ends {(lo, hi)!r} vs {(c['out']['lo'], c['out']['hi'])!r}"
         why = same_number([lo, hi], [c["out"]["lo"], c["out"]["hi"]])
+        if why:
+            return f"{c['case']}: {why}"
+    return None
+
+
+def mismatch_bounds(m):
+    for c in VECTORS["bounds"]:
+        got = m._outlier_bounds(np.asarray(c["values"], dtype=np.float64), c.get("colorMin"), c.get("colorMax"))
+        why = same_number(list(got), [c["out"]["lo"], c["out"]["hi"]])
         if why:
             return f"{c['case']}: {why}"
     return None
@@ -211,6 +223,12 @@ def test_log_color_values_equal_the_page():
     assert mismatch_log(page) is None
 
 
+def test_the_outlier_bounds_equal_the_table_branch_of_the_page():
+    """``tableBounds`` of the writer is a copy of plot-make.js (writer glue, guarded in the test of the glue); the bounds of
+    ``createFilterMask`` are held through ``drawn_points`` and ``color_domain`` on their own vectors."""
+    assert mismatch_bounds(page) is None
+
+
 def test_color_domain_equals_the_page():
     assert mismatch_domain(page) is None
 
@@ -240,6 +258,17 @@ def test_the_vectors_cover_what_the_rules_are_about():
     assert any(c["out"]["no_xyz"] and c["out"]["no_color"] for c in drawn)
     assert any(c["out"]["outliers"] for c in drawn)
     assert len({c["scale"] for c in VECTORS["order"]}) >= 4 and any(len(c["colors"]) > 1000 for c in VECTORS["order"])
+    cases = lambda key, pred: any(pred(c) for c in VECTORS[key])     # noqa: E731
+    assert cases("domain", lambda c: c.get("log") and c.get("hideOutliers") and c.get("units") == "data")      # Log with hide outliers
+    assert cases("domain", lambda c: c.get("firstLoad") and c.get("center") and not c.get("locked"))            # centred first load
+    assert cases("domain", lambda c: c.get("firstLoad") and c.get("locked") and not c.get("center"))           # locked first load
+    assert cases("domain", lambda c: c.get("firstLoad") and c.get("locked") and c.get("center"))               # both
+    assert cases("domain", lambda c: c["out"]["lo"] is None and c["out"]["hi"] is None)                      # a fallback that is null
+    assert cases("domain", lambda c: c.get("hideOutliers") and math.inf in c["values"] and c.get("colorMin") is not None)
+    assert cases("drawn", lambda c: c.get("hideOutliers") and any(not (isinstance(v, float) and math.isfinite(v)) for v in c["x"]))
+    assert cases("drawn", lambda c: c.get("hideOutliers") and any(abs(v) == math.inf for v in c["color"]))
+    assert cases("order", lambda c: math.inf in c["colors"] and math.inf not in [-v for v in c["colors"]] and -math.inf not in c["colors"])
+    assert cases("order", lambda c: -math.inf in c["colors"] and math.inf not in c["colors"])
     assert any(c["out"]["many"] for c in VECTORS["categorical"]) and any(c["out"]["source"] == "stored" for c in VECTORS["categorical"])
 
 
@@ -291,6 +320,23 @@ MUTATIONS = {
         'return (v.size - 1 - np.argsort(key[::-1], kind="stable")).astype(np.int64)'),
     "color_range: symmetric by the high end only": (
         "color_range", "half = max(abs(high - center), abs(center - low))", "half = abs(high - center)"),
+    # the four survivors of the review (p1 to p4), each held to one new case
+    "p1 color_domain: a centred first load keeps the typed bounds": (
+        "color_domain", "            if not locked:\n                low, high = -top, top",
+        "            if not locked and not first_load:\n                low, high = -top, top"),
+    "p2 drawn_points: the outlier bounds are taken over points with coordinates only": (
+        "drawn_points", "cmin, cmax = _outlier_bounds(c, color_min, color_max)", "cmin, cmax = _outlier_bounds(c[coords], color_min, color_max)"),
+    "p3 color_domain: under Log with data units the outlier rule reads the typed bounds unconverted": (
+        "color_domain", "cmin, cmax = _outlier_bounds(v, low, high)", "cmin, cmax = _outlier_bounds(v, color_min, color_max)"),
+    "p4a draw_order: the range keeps -Infinity": (
+        "draw_order", "low = float(v[finite].min()) if finite.any() else math.inf", "low = float(np.nanmin(v)) if not np.isnan(v).all() else math.inf"),
+    "p4b draw_order: the range keeps +Infinity": (
+        "draw_order", "high = float(v[finite].max()) if finite.any() else -math.inf", "high = float(np.nanmax(v)) if not np.isnan(v).all() else -math.inf"),
+    "color_domain: the fallback reads a null as NaN": (
+        "color_domain", "a, b = 0.0 if x is None else x, 0.0 if best is None else best", "a, b = math.nan if x is None else x, 0.0 if best is None else best"),
+    "color_domain: the fallback gives up on a null (inf, -inf)": (
+        "color_domain", "return None if low is None else float(low), None if high is None else float(high)",
+        "return float(math.inf if low is None else low), float(-math.inf if high is None else high)"),
     "categorical_colours: ties in cells ranked by the later category": (
         "categorical_colours", "key=lambda i: (-cells[i], i)", "key=lambda i: (-cells[i], -i)"),
     "categorical_colours: stored colours that are too few are used": (
@@ -298,11 +344,26 @@ MUTATIONS = {
 }
 
 
+#: the case (a part of its name) each review mutation must fail on, the first failure of the function's vectors
+KILLED_BY = {
+    "p1 color_domain: a centred first load keeps the typed bounds": "centred, first load, typed bounds wider",
+    "p2 drawn_points: the outlier bounds are taken over points with coordinates only": "bound from all colours, also one of a point with no x",
+    "p3 color_domain: under Log with data units the outlier rule reads the typed bounds unconverted": "Log, hide outliers, bounds in data units",
+    "p4a draw_order: the range keeps -Infinity": "a -Infinity among finite values",
+    "p4b draw_order: the range keeps +Infinity": "a +Infinity among finite values",
+    "color_domain: the fallback reads a null as NaN": "null",
+    "color_domain: the fallback gives up on a null (inf, -inf)": "null",
+}
+
+
 @pytest.mark.parametrize("mutation", list(MUTATIONS))
 def test_a_mutation_of_the_function_makes_its_equality_fail(mutation):
     name, old, new = MUTATIONS[mutation]
     assert MISMATCH[name](page) is None                                       # the function as it is passes
-    assert MISMATCH[name](mutant(old, new)) is not None, f"{mutation}: the vectors did not notice"
+    found = MISMATCH[name](mutant(old, new))
+    assert found is not None, f"{mutation}: the vectors did not notice"
+    if mutation in KILLED_BY:                                                 # the failing assertion is on the case written for it
+        assert KILLED_BY[mutation] in found, f"{mutation}: failed on {found!r}, not on {KILLED_BY[mutation]!r}"
 
 
 def test_a_mutation_that_changes_nothing_changes_no_result():

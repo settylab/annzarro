@@ -440,3 +440,159 @@ def test_a_name_the_page_does_not_know_is_refused():
         stats.count_share(np.zeros(2), [{"input": "x", "levels": 2}], "diagonal")
     with pytest.raises(ValueError):
         stats.count_measure(np.zeros((1, 5)), None, "median")
+
+
+# --- the four one-row rules that take group_statistic's arithmetic (N7) ---------------------------------------------------------------------------
+
+ROW_VECTORS = json.loads((DATA / "reference_row_vectors.json").read_text())
+ROW_RULES = ("row.zscore_mean", "row.fraction_of_cells", "row.count", "row.downMean")
+
+#: THE MAPPING the evaluator (lane 10) must apply per rule, held below to the page's own plan (``planFeatures``, ``buildMatrix`` of
+#: static/js/panels/cell-gene/sections.js, run by tests/js/reference-row-vectors.test.mjs). A one-row section's values under a channel are
+#: ``group_statistic(stat, moments, sizes)`` with, per rule:
+#:
+#: * row.zscore_mean:      stat "zscore_mean" (the channel's statistic); moments of the section's z-score mean SCORE feature (score method
+#:                         ``zscore_mean``, its own ``above`` 0); no gene is read one by one.
+#: * row.downMean:         stat "mean" (the channel's statistic) when the section has down genes (down > 0); moments of the score method ``mean``
+#:                         of the source (up minus down), ``above`` 0. Without down genes a mean is the ROWS rule (row_step), not this one.
+#: * row.fraction_of_cells: stat "fraction_of_cells"; moments of the ``fraction_of_genes`` score of the "any gene" recipe (the up genes, the down
+#:                         genes when it has no up ones) whose recipe's ``detect_above`` is the CHANNEL's threshold (the threshold the genes are
+#:                         counted at, 0 when the channel has none); the score's own moments count the cells above 0 (``above`` 0), which is the
+#:                         "threshold 0" the rule's math names. Both statements hold: the genes' threshold is the channel's, the share's is 0.
+#: * row.count:            stat "count"; the group SIZES (the reply's cell counts per group, cells with no value included), never a moments' n;
+#:                         no moments are read.
+#:
+#: A group turned off is in none of the moments or sizes handed over (the page leaves it out before it reads them).
+ROW_FEATURE = {
+    "row.zscore_mean": lambda v: "zscore_mean",
+    "row.downMean": lambda v: "mean",
+    "row.fraction_of_cells": lambda v: f"fraction_of_genes@{json.dumps(v['channel_threshold'])}",
+    "row.count": lambda v: None,
+}
+
+
+def _row_stat(rule):
+    return {"row.zscore_mean": "zscore_mean", "row.downMean": "mean", "row.fraction_of_cells": "fraction_of_cells", "row.count": "count"}[rule]
+
+
+def _row_inputs(v, feature=ROW_FEATURE):
+    """What the evaluator hands group_statistic for this vector's rule: ``(stat, moments or None, sizes)``."""
+    name = feature[v["rule"]](v)
+    m = None if name is None else np.array([[NAN if x is None else x for x in row] for row in v["features"][name]], dtype=np.float64).reshape(-1, 5)
+    return _row_stat(v["rule"]), m, np.array(v["sizes"], dtype=np.float64)
+
+
+def check_row_rule(module, rule, feature=ROW_FEATURE):
+    """None if ``module.group_statistic`` equals every page vector of ``rule`` (NaN in the same places, equal bit for bit), else what differs."""
+    vectors = [v for v in ROW_VECTORS["vectors"] if v["rule"] == rule]
+    if not vectors:
+        return f"{rule}: no vector"
+    for v in vectors:
+        stat, m, sizes = _row_inputs(v, feature)
+        expected = arr(v["values"])
+        # count is also handed a moments table that is not the sizes (the mean feature's), as a count that reads moments would use it
+        decoy = np.array([[NAN if x is None else x for x in row] for row in v["features"]["mean"]], dtype=np.float64).reshape(-1, 5) if stat == "count" else m
+        try:
+            got = module.group_statistic(stat, decoy, sizes)
+        except Exception as e:                                                  # a mutation that raises is not an equality pass
+            return f"{rule} / {v['case']} / {v['channel']} / t={v['channel_threshold']}: raised {e!r}"
+        same = got.shape == expected.shape and np.array_equal(np.isnan(got), np.isnan(expected)) \
+            and np.array_equal(got[~np.isnan(got)], expected[~np.isnan(expected)])
+        if not same:
+            return f"{rule} / {v['case']} / {v['channel']} / t={v['channel_threshold']}: {got.tolist()} vs the page's {expected.tolist()}"
+    return None
+
+
+@pytest.mark.parametrize("rule", ROW_RULES)
+def test_group_statistic_equals_the_pages_one_row_section_for_each_row_rule(rule):
+    """The row of a one-row section under ``rule``, as ``buildMatrix`` computes it over ``planFeatures``' feature, equals ``group_statistic`` on
+    that feature's moments (or the sizes), with the mapping of ROW_FEATURE (see its comment: the evaluator's mapping per rule)."""
+    assert check_row_rule(stats, rule) is None
+
+
+def test_the_mapping_is_the_one_the_page_read_in_every_vector():
+    """The score the page's plan read, its threshold and its step name per rule are the mapping above, vector by vector."""
+    assert tuple(ROW_VECTORS["rules"]) == ROW_RULES
+    for v in ROW_VECTORS["vectors"]:
+        rule, read = v["rule"], v["read"]
+        assert v["stat"] == _row_stat(rule), (rule, v["stat"])
+        if rule == "row.count":
+            assert read is None and v["step"] == "count"
+            continue
+        assert read["kind"] == "score" and read["above"] == 0, (rule, read)
+        if rule == "row.fraction_of_cells":
+            assert (v["step"], read["column"], read["any_gene"], read["recipe_detect_above"]) == ("any", "fraction_of_genes", True, v["channel_threshold"])
+            assert ROW_FEATURE[rule](v) == f"fraction_of_genes@{json.dumps(read['recipe_detect_above'])}"
+        else:
+            assert (v["step"], read["column"], read["any_gene"], read["recipe_detect_above"]) == (_row_stat_method(rule), _row_stat_method(rule), False, None)
+            assert ROW_FEATURE[rule](v) == read["column"]
+        assert v["down"] == (2 if rule == "row.downMean" else 0)
+
+
+def _row_stat_method(rule):
+    return {"row.zscore_mean": "zscore_mean", "row.downMean": "mean"}[rule]
+
+
+def test_a_wrong_feature_or_threshold_for_a_rule_is_not_the_pages_row():
+    """The mapping carries weight: the neighbouring feature (the mean score for the z-score, the z-score for the down mean, the threshold 0
+    feature where the channel's is read, the other way round) gives other numbers than the page's."""
+    wrong = {
+        "row.zscore_mean": {**ROW_FEATURE, "row.zscore_mean": lambda v: "mean"},
+        "row.downMean": {**ROW_FEATURE, "row.downMean": lambda v: "zscore_mean"},
+        "row.fraction_of_cells": {**ROW_FEATURE, "row.fraction_of_cells": lambda v: "fraction_of_genes@0"},
+    }
+    for rule, feature in wrong.items():
+        assert check_row_rule(stats, rule, feature) is not None, f"{rule}: the wrong feature went unnoticed"
+
+
+def test_the_vectors_have_the_channel_threshold_edge_between_the_features_for_the_fraction():
+    """Threshold 0 versus a channel threshold: two different features, and the rule reads the channel's one."""
+    fraction = [v for v in ROW_VECTORS["vectors"] if v["rule"] == "row.fraction_of_cells" and v["channel"] == "color"]
+    by_case = {}
+    for v in fraction:
+        by_case.setdefault(v["case"], {})[v["channel_threshold"]] = v["values"]
+    assert any(t.get(0) != t.get(0.5) for t in by_case.values())
+
+
+# the named mutations, one per rule: the wrong statistic for the rule, and for the count the moments instead of the sizes
+def row_mutant(old, new):
+    """``stats.py`` with ``old`` (found once) replaced by ``new``, run as a module of its own."""
+    from types import SimpleNamespace
+    source = STATS_PY.read_text()
+    assert source.count(old) == 1, f"{old!r} is in stats.py {source.count(old)} times"
+    assert source.count("from . import rule") == 1
+    source = source.replace(old, new).replace("from . import rule", "rule = lambda *a: (lambda f: f)")
+    namespace = {"__name__": "mutant_stats"}
+    exec(compile(source, "mutant_stats.py", "exec"), namespace)
+    return SimpleNamespace(**namespace)
+
+
+#: rule -> (what the mutation does, the text it replaces, the replacement). Each text is unique in stats.py (row_mutant asserts it).
+ROW_MUTATIONS = {
+    "row.zscore_mean": ("a z-score mean read as a sum", 'if stat in ("zscore_mean", "mean"):',
+                        'if stat == "zscore_mean":\n        return float(m[g, SUM])\n    if stat == "mean":'),
+    "row.fraction_of_cells": ("the fraction as the sum of the cells above, per cell", "return float(m[g, N_ABOVE]) / n\n",
+                              "return float(m[g, SUM_ABOVE]) / n\n"),
+    "row.count": ("a count read from the moments' n, not the sizes", "return np.array(sizes, dtype=np.float64)",
+                  "return np.array(sizes if moments is None else _moments(moments)[:, N], dtype=np.float64)"),
+    "row.downMean": ("a mean read as the SD", 'if stat in ("zscore_mean", "mean"):',
+                     'if stat == "mean":\n        return _spread_of(n, float(m[g, SUM]), float(m[g, SUMSQ]))\n    if stat == "zscore_mean":'),
+}
+
+
+@pytest.mark.parametrize("rule", ROW_RULES)
+def test_a_named_mutation_of_each_row_rule_makes_its_equality_fail(rule):
+    what, old, new = ROW_MUTATIONS[rule]
+    assert check_row_rule(stats, rule) is None                                  # the function as it is passes
+    assert check_row_rule(row_mutant(old, new), rule) is not None, f"{rule}: `{what}` went unnoticed"
+
+
+def test_a_row_mutation_that_changes_nothing_changes_no_result():
+    unchanged = row_mutant("FLAT = 1e-12", "FLAT = 1e-12")
+    for rule in ROW_RULES:
+        assert check_row_rule(unchanged, rule) is None
+
+
+def test_every_row_rule_marked_on_group_statistic_has_a_mutation():
+    marked = {k for k, v in REFERENCES.items() if v[1] is stats.group_statistic and k.startswith("row.")}
+    assert marked == set(ROW_MUTATIONS) == set(ROW_RULES)

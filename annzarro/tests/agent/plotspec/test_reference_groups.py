@@ -5,6 +5,13 @@
 ``compute`` generator, without HTTP) over the grouping fixture, hands the reference the per-cell level codes of each
 factor (read from the product's own single-factor grouping, so no binning is re-implemented), and requires the
 same integers, names and order. No tolerance anywhere (design 11.5).
+
+What each step is held to. The grouping and the grid counts equal ``annzarro.core`` run live. The group NAMES and the
+``shown`` flags are the page's (the server does not know them): they are held to hand-written expected values
+(``EXPECTED_NAMES``, ``EXPECTED_SHOWN``), not to a second copy of the join. The module starts from per-factor codes;
+the hand-off from ``bins.py`` (``bin_index``, uint16 with ``NO_LEVEL``, to the codes the module wants) is held to the
+product's grid and groups made from the raw values (``test_the_hand_off_from_bin_index_*``). Writer glue (no oracle
+behind it): ``factor_input`` reads the product's own one-factor grouping to get a categorical factor's codes.
 """
 import ast
 import itertools
@@ -14,6 +21,7 @@ import numpy as np
 import pytest
 
 from annzarro.agent.plotspec import reference as package
+from annzarro.agent.plotspec.reference import bins as B
 from annzarro.agent.plotspec.reference import groups as R
 from annzarro.core import cell_grid as cgr
 from annzarro.core import cell_groups as cg
@@ -97,6 +105,9 @@ GROUP_CASES = {
     "no_group": dict(parts=[TWO_OF_SIX, COND], small={"threshold": 10, "mode": "collect"}),
     "subset": dict(parts=[CT, COND], rows=THIRD, small={"threshold": 20, "mode": "collect"}),
     "empty_selection": dict(parts=[CT, COND], rows=[], small={"threshold": 10, "mode": "collect"}),
+    "second_factor_in_no_level": dict(parts=[COND, TWO_OF_SIX], small={"threshold": 10, "mode": "collect"}),
+    "small_not_trailing_collect": dict(parts=[COND, CT], small={"threshold": 30, "mode": "collect"}),
+    "small_not_trailing_hide": dict(parts=[COND, CT], small={"threshold": 30, "mode": "hide"}),
     "separator": dict(parts=[CT, COND], separator=" / "),
     "visible_only": dict(parts=[CT, COND], small={"threshold": 30, "mode": "collect"},
                          visible={"mode": "only", "keys": [["c:B cell", "c:ctrl"], ["c:T cell", "c:treated"]]}),
@@ -119,17 +130,35 @@ def compare_groups(res, got, names, c):
         "cells_grouped": got["cells_grouped"] == res.n_grouped,
         "codes": got["codes"].dtype == np.int32 and got["codes"].tolist() == product_codes(res).tolist(),
         "n_small": (got["n_small"], got["n_small_cells"]) == (res.small["n_small"], res.small["n_cells"]),
-        "names": got["groups"] == [c.get("separator", " | ").join(k) for k in keys],
-        "shown": got["shown"] == shown_by_hand(keys, c.get("visible")),
+        "names": expected_of(EXPECTED_NAMES, c) in (None, got["groups"]) and len(got["groups"]) == len(keys),
+        "shown": expected_of(EXPECTED_SHOWN, c) in (None, got["shown"]) and len(got["shown"]) == len(keys),
     }
     return next((k for k, ok in checks.items() if not ok), None)
 
 
-def shown_by_hand(keys, visible):
-    if visible is None:
-        return [True] * len(keys)
-    listed = {tuple(k) for k in visible["keys"]}
-    return [k == ["@small"] or ((tuple(k) in listed) == (visible["mode"] == "only")) for k in keys]
+# The names and ``shown`` are the page's, which the core does not compute; the expected values are written by hand
+# (from the fixture's cell types and the page's rule: a name is the level names joined by the separator, the collected
+# group is always shown, a listed key is shown under "only" and hidden under "except"). The levels are the fixture's.
+EXPECTED_NAMES = {
+    "separator": ["c:B cell / c:ctrl", "c:B cell / c:treated", "c:T cell / c:ctrl", "c:T cell / c:treated",
+                  "c:NK cell / c:ctrl", "c:NK cell / c:treated", "c:Monocyte / c:ctrl", "c:Monocyte / c:treated",
+                  "c:Dendritic / c:ctrl", "c:Dendritic / c:treated", "c:Platelet / c:ctrl", "c:Platelet / c:treated"],
+    "collect": ["c:B cell | c:ctrl", "c:B cell | c:treated", "c:T cell | c:ctrl", "c:T cell | c:treated",
+                "c:NK cell | c:ctrl", "c:NK cell | c:treated", "c:Monocyte | c:ctrl", "c:Monocyte | c:treated", "@small"],
+    "small_not_trailing_collect": ["c:ctrl | c:B cell", "c:ctrl | c:T cell", "c:ctrl | c:NK cell", "c:ctrl | c:Monocyte",
+                                   "c:treated | c:B cell", "c:treated | c:T cell", "c:treated | c:NK cell",
+                                   "c:treated | c:Monocyte", "@small"],
+}
+#: key order as the names above (the visible cases list the same 12 and 9 groups as "separator" and "collect")
+EXPECTED_SHOWN = {
+    "visible_only": [True, False, False, True, False, False, False, False, True],       # B/ctrl and T/treated, @small
+    "visible_except": [False] + [True] * 11,                                            # B/ctrl hidden
+}
+
+
+def expected_of(table, c):
+    """The hand-written expected list of the case ``c``, or None where the table has none for it."""
+    return next((table[name] for name, case in GROUP_CASES.items() if case is c and name in table), None)
 
 
 def difference_of_group_case(path, c, module=R):
@@ -162,6 +191,13 @@ def test_the_cases_reach_what_they_name(store):
     assert res("no_group").n_grouped < N                                                 # cells in no group
     assert res("empty_selection").groups == [] and res("empty_selection").codes.size == 0
     assert res("subset").n_shown == len(THIRD)
+    assert res("second_factor_in_no_level").n_grouped < N and len(res("second_factor_in_no_level").groups) == 4
+    keys = [g["key"] for g in res("small_not_trailing_collect").groups]
+    assert keys[-1] == ["@small"] and keys[3] == ["c:ctrl", "c:Monocyte"] and res("small_not_trailing_collect").small["n_small"] == 4
+    # the small groups (Dendritic, Platelet) are the 5th and 6th keys of the uncollected grouping, not its last
+    kept = run_groups(store, [COND, CT], None, {"threshold": 30, "mode": "keep"})
+    assert [g["key"][1] for g in kept.groups if g["n"] < 30] == ["c:Dendritic", "c:Platelet"] * 2
+    assert [i for i, g in enumerate(kept.groups) if g["n"] < 30] == [4, 5, 10, 11]
 
 
 def test_a_mask_selects_the_cells_as_a_shown_subset_does(store):
@@ -217,6 +253,7 @@ GRID_CASES = {
     "other_level": dict(mode="categorical", parts=[obs("cell_type", levels=["c:T cell"], rest="other"), COND]),
     "cells_in_no_level": dict(mode="categorical", parts=[TWO_OF_SIX, COND]),
     "sets": dict(mode="sets", parts=[SET_T, SET_DEPTH, SET_DOUBLET]),
+    "second_axis_in_no_level": dict(mode="categorical", parts=[COND, TWO_OF_SIX]),
     "group_of_one_cell": dict(mode="categorical", parts=[CT, COND], rows=[7]),
     "subset": dict(mode="categorical", parts=[CT, COND], rows=THIRD),
     "empty_selection": dict(mode="categorical", parts=[CT, COND], rows=[]),
@@ -268,6 +305,22 @@ def test_the_grid_cases_reach_what_they_name(store):
     assert head_of("group_of_one_cell")["n_counted"] == 1
     assert head_of("empty_selection")["n_shown"] == 0 and head_of("empty_selection")["n_counted"] == 0
     assert head_of("subset")["n_shown"] == len(THIRD)
+    hole = head_of("second_axis_in_no_level")                              # a cell in no level of the SECOND axis only
+    assert hole["n_counted"] < hole["n_shown"] == N and [len(a["levels"]) for a in hole["axes"]] == [2, 2]
+
+
+def test_a_hand_made_grid_counts_only_cells_with_a_level_on_every_axis():
+    got = R.cell_grid([np.array([0, 1, 1, 0]), np.array([0, -1, 1, 0])], [["a", "b"], ["x", "y"]])
+    assert got["counts"].tolist() == [2, 0, 0, 1] and (got["cells_counted"], got["cells_shown"]) == (3, 4)
+
+
+def test_a_hand_made_collected_group_takes_the_last_place_and_a_cell_in_no_level_of_a_later_factor_is_in_no_group():
+    codes = [np.array([0, 0, 0, 1, 1, 1, 1, 1, 0]), np.array([0, 1, 1, 0, 0, 0, 1, -1, -1])]
+    names = [["u", "v"], ["p", "q"]]
+    got = R.group_cells(codes, names, {"threshold": 2, "mode": "collect"})
+    assert got["keys"] == [["u", "q"], ["v", "p"], ["@small"]] and got["sizes"] == [2, 3, 2] and got["groups"][-1] == "@small"
+    assert got["codes"].tolist() == [2, 0, 0, 1, 1, 1, 2, -1, -1] and got["cells_grouped"] == 7
+    assert (got["n_small"], got["n_small_cells"]) == (2, 2)
 
 
 def test_the_first_axis_is_slowest_in_a_hand_made_grid():
@@ -285,6 +338,118 @@ def test_a_mode_takes_the_axes_the_product_does():
         R.cell_grid([np.array([0])], [["a"]], "2d")
     with pytest.raises(ValueError):
         R.cell_grid([np.array([0])] * 4, [["a"]] * 4, "categorical")
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Which levels an axis lists, and the hand-off from bins.py
+# --------------------------------------------------------------------------------------------------------------
+
+DATA = gs.make_data()                                                      # the store's own data, to read the raw values
+ZERO_BIN_DEPTH = binned("depth", "equal_width", 3, zero_bin=True)
+PSEUDO_EXCLUDE = binned("pseudotime", "equal_width", 4, rest="exclude")
+ALL_CT = obs("cell_type", levels=["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"], rest="other")
+NOT_NAN = [int(i) for i in np.flatnonzero(np.isfinite(DATA.obs["pseudotime"].to_numpy(dtype=float)))]
+NONZERO = [int(i) for i in np.flatnonzero(DATA.obs["depth"].to_numpy(dtype=float) > 0)]
+
+
+def listed_levels(path, part, rows=None):
+    mode = "sets" if part.get("member") else "categorical"
+    parts = [part, SET_T] if mode == "sets" else [part, COND]
+    return run_grid(path, mode, parts, rows).to_reply()[0]["axes"][0]["levels"]
+
+
+@pytest.mark.parametrize("part, rows, expected", [
+    (PSEUDO, None, ["bin:0", "bin:1", "bin:2", "bin:3", "@na"]),                 # @na occupied: listed
+    (PSEUDO, NOT_NAN, ["bin:0", "bin:1", "bin:2", "bin:3"]),                      # @na empty: not listed
+    (ZERO_BIN_DEPTH, None, ["@zero", "bin:0", "bin:1", "bin:2"]),                 # @zero occupied: listed
+    (ZERO_BIN_DEPTH, NONZERO, ["bin:0", "bin:1", "bin:2"]),                       # @zero empty: not listed
+    (KEPT_OTHER, None, ["c:B cell", "c:T cell", "@other"]),                       # @other occupied: listed
+    (ALL_CT, None, ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"]),   # @other empty
+    (SET_T, None, ["@in", "@out"]),
+    (obs("cell_type", member={"levels": ["c:no such level"]}), None, ["@in", "@out"]),   # @in empty: still listed
+    (obs("cell_type", member={"levels": ["c:B cell", "c:T cell", "c:NK cell", "c:Monocyte", "c:Dendritic", "c:Platelet"]}),
+     None, ["@in", "@out"]),                                                                 # @out empty: still listed
+], ids=["na-occupied", "na-empty", "zero-occupied", "zero-empty", "other-occupied", "other-empty", "in-out",
+        "in-empty", "out-empty"])
+def test_an_axis_lists_na_other_and_zero_only_when_occupied_and_in_and_out_always(part, rows, expected, store):
+    assert listed_levels(store, part, rows) == expected
+
+
+def raw_values(key, rows=None):
+    v = DATA.obs[key].to_numpy(dtype=float)
+    return v if rows is None else v[rows]
+
+
+def levels_of(part, values):
+    """``bin_index``'s uint16 levels of the factor's values, edges made as the recipe says (``bin_edges`` of the values shown)."""
+    recipe = part["binning"]
+    return B.bin_index(values, B.bin_edges(values, recipe), recipe)[0]
+
+
+def hand_off(path, part, key, rows=None, keeps_na=True):
+    """The reference's grid and groups for a binned factor, from ``bin_index`` on the raw values, and the product's."""
+    values = raw_values(key, rows)
+    levels = levels_of(part, values)
+    assert levels.dtype == np.uint16 and (levels == B.NO_LEVEL).any()                # the case reaches NO_LEVEL
+    names = listed_levels(path, part, rows)
+    na = names.index("@na") if keeps_na else -1
+    codes = R.codes_of_levels(levels, na=na)
+    cond, cond_names = factor_input(path, COND, rows)
+    grid = R.cell_grid([codes, cond], [names, cond_names])
+    product = grid_inputs(path, dict(mode="categorical", parts=[part, COND], rows=rows))
+    groups = R.group_cells([codes, cond], [names, cond_names], {"threshold": 1, "mode": "keep"})
+    return grid, product, groups, run_groups(path, [part, COND], rows, {"threshold": 1, "mode": "keep"})
+
+
+def test_the_hand_off_from_bin_index_keeping_missing_values_as_the_na_level(store):
+    grid, (res, head, blocks, _, _), groups, product = hand_off(store, PSEUDO, "pseudotime")
+    assert grid["counts"].tolist() == np.asarray(blocks["counts"]).tolist() and grid["shape"] == [5, 2]
+    assert (grid["cells_counted"], grid["cells_shown"]) == (head["n_counted"], head["n_shown"]) == (N, N)
+    assert groups["keys"] == [g["key"] for g in product.groups] and groups["sizes"] == [g["n"] for g in product.groups]
+    assert groups["codes"].tolist() == product_codes(product).tolist() and groups["keys"][-1][0] == "@na"
+
+
+def test_the_hand_off_from_bin_index_leaving_missing_values_out(store):
+    values = raw_values("pseudotime")
+    levels = levels_of(PSEUDO_EXCLUDE, values)
+    names = listed_levels(store, PSEUDO_EXCLUDE)
+    assert names == ["bin:0", "bin:1", "bin:2", "bin:3"]                      # no @na: the product leaves them out
+    codes = R.codes_of_levels(levels)                                          # NO_LEVEL -> -1, as documented
+    assert codes.dtype == np.int64 and (codes == -1).sum() == int(np.isnan(values).sum()) == 20
+    assert codes[codes >= 0].tolist() == levels[levels != B.NO_LEVEL].tolist()
+    cond, cond_names = factor_input(store, COND)
+    grid = R.cell_grid([codes, cond], [names, cond_names])
+    _, head, blocks, _, _ = grid_inputs(store, dict(mode="categorical", parts=[PSEUDO_EXCLUDE, COND]))
+    assert grid["counts"].tolist() == np.asarray(blocks["counts"]).tolist()
+    assert (grid["cells_counted"], grid["cells_shown"]) == (head["n_counted"], head["n_shown"]) == (N - 20, N)
+    got = R.group_cells([codes, cond], [names, cond_names], {"threshold": 1, "mode": "keep"})
+    res = run_groups(store, [PSEUDO_EXCLUDE, COND], None, {"threshold": 1, "mode": "keep"})
+    assert got["keys"] == [g["key"] for g in res.groups] and got["sizes"] == [g["n"] for g in res.groups]
+    assert got["codes"].tolist() == product_codes(res).tolist() and got["cells_grouped"] == res.n_grouped == N - 20
+
+
+def test_the_hand_off_from_bin_index_with_a_zero_bin_and_a_subset(store):
+    rows = THIRD
+    values = raw_values("depth", rows)
+    levels = levels_of(ZERO_BIN_DEPTH, values)
+    names = listed_levels(store, ZERO_BIN_DEPTH, rows)
+    assert names[0] == "@zero" and (levels == 0).any() and not (levels == B.NO_LEVEL).any()
+    codes = R.codes_of_levels(levels)                                          # nothing is NO_LEVEL: the codes are the levels
+    assert codes.tolist() == levels.astype(np.int64).tolist()
+    cond, cond_names = factor_input(store, COND, rows)
+    grid = R.cell_grid([codes, cond], [names, cond_names], mask=None)
+    _, head, blocks, _, _ = grid_inputs(store, dict(mode="categorical", parts=[ZERO_BIN_DEPTH, COND], rows=rows))
+    assert grid["counts"].tolist() == np.asarray(blocks["counts"]).tolist() and grid["cells_shown"] == len(rows)
+
+
+def test_the_na_position_is_a_choice_of_the_evaluator_and_no_level_never_stays_65535():
+    levels = np.array([0, 3, B.NO_LEVEL, 1], dtype=np.uint16)
+    assert R.NO_LEVEL == B.NO_LEVEL == 0xFFFF
+    assert R.codes_of_levels(levels).tolist() == [0, 3, -1, 1]
+    assert R.codes_of_levels(levels, na=4).tolist() == [0, 3, 4, 1]
+    assert R.codes_of_levels(np.array([], dtype=np.uint16)).size == 0
+    with pytest.raises(ValueError):                                            # an unconverted code is refused, not wrapped
+        R.cell_grid([levels], [["a", "b", "c", "d"]])
 
 
 # --------------------------------------------------------------------------------------------------------------
@@ -336,6 +501,19 @@ MUTATIONS = {
                                          "for c, width in zip(axes[::-1], shape[::-1]):"),
     "cell_grid: every cell shown counted": ("cell_grid", "cells_in_no_level", '"cells_counted": int(ok.sum())',
                                             '"cells_counted": n'),
+    "cell_grid: cells counted from the first axis only (review groups-mut-1)": (
+        "cell_grid", "second_axis_in_no_level", '"cells_counted": int(ok.sum())', '"cells_counted": int((axes[0] >= 0).sum())'),
+    "group_cells: @small takes its first member's place (review groups-mut-2)": (
+        "group_cells", "small_not_trailing_collect", """            new_of[is_small] = big.size
+            out_keys.append([SMALL_KEY])
+            sizes.append(int(counts[is_small].sum()))""", """            at = int((~is_small[:int(np.flatnonzero(is_small)[0])]).sum())
+            new_of[big] += new_of[big] >= at
+            new_of[is_small] = at
+            out_keys.insert(at, [SMALL_KEY])
+            sizes.insert(at, int(counts[is_small].sum()))"""),
+    "group_cells: only the first factor leaves a cell out (review groups-mut-3)": (
+        "group_cells", "second_factor_in_no_level", "    joint = np.stack(axes, axis=1)[ok]",
+        "    ok = axes[0] >= 0\n    joint = np.stack(axes, axis=1)[ok]"),
     "group_cells: a small group is at or under the threshold": ("group_cells", "threshold_equal_is_kept",
                                                                 "is_small = counts < threshold", "is_small = counts <= threshold"),
     "group_cells: the collected group is not appended": ("group_cells", "collect", 'if mode == "collect":',
@@ -352,6 +530,14 @@ def difference_with(module, function, case, path):
     if function == "cell_grid":
         return difference_of_grid_case(path, GRID_CASES[case], module)
     return difference_of_group_case(path, GROUP_CASES[case], module)
+
+
+@pytest.mark.parametrize("mutation", list(MUTATIONS))
+def test_the_anchor_of_each_mutation_occurs_exactly_once(mutation):
+    """A mutation whose old text is gone would fail on the anchor, not on an equality case: say so apart."""
+    _, _, old, new = MUTATIONS[mutation]
+    assert GROUPS_PATH.read_text().count(old) == 1, f"{mutation}: the anchor is not in groups.py exactly once"
+    assert new != old
 
 
 @pytest.mark.parametrize("mutation", list(MUTATIONS))

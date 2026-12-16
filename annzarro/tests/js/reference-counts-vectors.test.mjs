@@ -8,9 +8,15 @@
  *   utils/count-plot-model.js (countTable, heightValues, heightChoiceValues, axisOrder, baseOrder),
  *   utils/set-plot-model.js (setPlotModel) and utils/set-order.js (displayOrder),
  *   utils/cell-gene-order.js (createCellGeneOrder, with a clustering stand-in that is never asked: groups are ordered by size, not clustered),
- *   panels/cell-count/colour.js (scaleKeys, scaleFallback), utils/kde.js (bandwidthOf, smooth1, smooth2), utils/pie-slices.js (pieMarks).
- * No stand-in replaces any of them. The one derivation made here, not by the page, is `cells` of a top-level vector: the cells of the
- * grid that reach the table, found by looking each level up in the table's own levels (the page walks them with its level maps).
+ *   panels/cell-count/colour.js (scaleKeys, scaleFallbackOf), utils/kde.js (bandwidthOf, smooth1, smooth2), utils/pie-slices.js (pieMarks).
+ * No stand-in replaces the page's functions that compute a number; the one stand-in is the `never` clustering above, which the code is never
+ * asked. The derivations made here, not by the page (writer glue):
+ *   - `cells` of a top-level vector: the cells of the grid that reach the table, found by looking each level up in the table's own levels
+ *     (the page walks them with its level maps);
+ *   - the rank of a set's name (`name_rank`): the page's own `displayOrder` is asked about each pair of names (forward and reversed) and the
+ *     distinct names are numbered in the order it gives; the collator itself is never reimplemented, in Node it is ICU's, as in the browser;
+ *   - the density axes (`density_axes`): n, the sample SD and the step of the vector's values, the glue that feeds the page's `bandwidthOf`
+ *     (the bandwidth, its floor and Scott's number are the page's).
  * NaN is written as null. Rewrite the file after a deliberate change with
  *   UPDATE_VECTORS=1 node --test annzarro/tests/js/reference-counts-vectors.test.mjs
  *
@@ -24,12 +30,14 @@ import { MEASURE_STATS, SHARE_BASES, readGrid, countTable, heightValues, heightC
 import { setPlotModel } from '../../../static/js/utils/set-plot-model.js';
 import { displayOrder } from '../../../static/js/utils/set-order.js';
 import { createCellGeneOrder } from '../../../static/js/utils/cell-gene-order.js';
-import { scaleKeys, scaleFallback } from '../../../static/js/panels/cell-count/colour.js';
+import { scaleKeys, scaleFallbackOf } from '../../../static/js/panels/cell-count/colour.js';
 import { bandwidthOf, smooth1, smooth2 } from '../../../static/js/utils/kde.js';
 import { pieMarks, pieCollect } from '../../../static/js/utils/pie-slices.js';
 
 const FILE = new URL('../data/reference_counts_vectors.json', import.meta.url);
 const nums = (a) => (a === null || a === undefined ? null : Array.from(a, (v) => (Number.isNaN(v) ? null : v)));
+/** Heights that may be infinite: JSON holds no infinity, so it is written as the string the reader turns back into one. */
+const heights = (a) => (a === null || a === undefined ? null : Array.from(a, (v) => (Number.isNaN(v) ? null : v === Infinity ? 'Infinity' : v === -Infinity ? '-Infinity' : v)));
 const obs = (key, extra = {}) => ({ source: { type: 'obs', key }, ...extra });
 
 // --- the grids ----------------------------------------------------------------------------------------------------------------------
@@ -102,7 +110,15 @@ const TABLES = [
         inputs: [{ input: 'x' }, { input: 'factor' }], axes: [axis(['c:a']), axis(['f:p', 'f:q', 'f:r'])], counts: [2, 2, 2] },
     { name: 'a heatmap with a measure: a level with no moment, the pool counts the cells in no bar', config: { mode: 'heatmap', x: obs('k'), y: obs('c'), value: { kind: 'count' } },
         inputs: [{ input: 'x' }, { input: 'y' }], axes: [axis(['c:a', 'c:b']), binnedAxis(['bin:0', 'bin:1', '@na'])], counts: [2, 3, 1, 4, 4, 2],
-        measures: [mo([1, 2]), mo([3, 4, 5]), mo([2]), mo([2, 2, 3, 5]), mo([0, 9, 1, 1]), E] }
+        measures: [mo([1, 2]), mo([3, 4, 5]), mo([2]), mo([2, 2, 3, 5]), mo([0, 9, 1, 1]), E] },
+    { name: 'top level: a factor level whose cells are all 0 is not held', config: { mode: 'heatmap', x: obs('k'), value: { kind: 'top_level', factor: obs('f') } },
+        inputs: [{ input: 'x' }, { input: 'factor' }], axes: [axis(['c:a', 'c:b']), axis(['f:p', 'f:q', 'f:r'])], counts: [2, 0, 3, 1, 0, 4] },
+    { name: 'a measure of equal values: the pool has SD 0, so every z-score is 0', config: { mode: 'bar', x: obs('k'), value: { kind: 'count' } },
+        inputs: [{ input: 'x' }], axes: [axis(['c:a', 'c:b', 'c:c'])], counts: [3, 2, 0], measures: [mo([2, 2, 2]), mo([2, 2]), E] },
+    { name: 'a measure with some rows with no value above the threshold: mean of those expressing is 0', config: { mode: 'bar', x: obs('k'), value: { kind: 'count' } },
+        inputs: [{ input: 'x' }], axes: [axis(['c:a', 'c:b', 'c:c'])], counts: [2, 2, 0], measures: [mo([0, 0.5]), mo([3, 0.5]), E] },
+    { name: 'a measure with no value above the threshold anywhere', config: { mode: 'bar', x: obs('k'), value: { kind: 'count' } },
+        inputs: [{ input: 'x' }], axes: [axis(['c:a', 'c:b'])], counts: [3, 1], measures: [mo([0, 1, 0.5]), mo([1])] }
 ];
 
 const partitioningOf = (config, input) => (input.input === 'sets' ? { source: config.sets[input.set].source }
@@ -169,7 +185,8 @@ const valueConfigs = (hasMoments) => [
     { label: 'measure without a measure config', config: { mode: 'bar', value: { kind: 'measure' } } },
     ...(hasMoments ? MEASURE_STATS.map((s) => ({ label: `measure:${s}`, config: { mode: 'bar', value: { kind: 'measure' }, measure: { stat: s, above: 1 } } })) : [])
 ];
-const HEIGHT_CHOICES = ['count', 'share:x', 'share:row', 'share:total', 'stat:mean', 'stat:zscore', 'stat:fraction_of_total', 'stat:sd', 'stat:nothing', 'share:nothing', 'volume'];
+/** (`share:nothing` is not here: HEIGHT_CHOICE refuses it, the page's heightChoiceValues would read it as the total, and the reference raises on a base that is no base, as stats.py does.) */
+const HEIGHT_CHOICES = ['count', 'share:x', 'share:row', 'share:total', 'stat:mean', 'stat:zscore', 'stat:fraction_of_total', 'stat:sd', 'stat:nothing', 'volume'];
 
 function heightVectors(table, name) {
     const out = [];
@@ -216,7 +233,7 @@ function orderVectors(name, table) {
 /** A table made only to be ordered: the levels of one axis and a list of rows' heights. */
 function plainOrder(name, levels, info, values, options) {
     const table = { axes: [{ levels, info }], dims: [levels.length], stride: [1], rows: levels.length };
-    return { case: name, axis: 0, levels, listed: Array.isArray(info.order) ? info.order : null, dims: levels.length, stride: 1, rows: levels.length, values_of: 'given', values: nums(values),
+    return { case: name, axis: 0, levels, listed: Array.isArray(info.order) ? info.order : null, dims: levels.length, stride: 1, rows: levels.length, values_of: 'given', values: heights(values),
         sort: options.sort || null, reverse: !!options.reverse, order: Array.from(axisOrder(table, 0, values, options)) };
 }
 
@@ -225,7 +242,10 @@ const PLAIN_ORDERS = [
     ['a tie keeps the grouping\'s order, not the engine\'s', ['c:a', 'c:b', 'c:c', 'c:d'], { order: ['c:d', 'c:c', 'c:b', 'c:a'] }, [3, 5, 5, 3], { sort: 'height' }],
     ['a tie reversed', ['c:a', 'c:b', 'c:c', 'c:d'], {}, [3, 5, 5, 3], { sort: 'height', reverse: true }],
     ['a level with no finite height goes last, those among themselves in order', ['c:a', 'c:b', 'c:c', 'c:d', 'c:e'], {}, [NaN, 2, NaN, 7, NaN], { sort: 'height' }],
-    ['negative heights, an infinite one', ['c:a', 'c:b', 'c:c'], {}, [-3, -1, -2], { sort: 'height' }],
+    ['negative heights', ['c:a', 'c:b', 'c:c'], {}, [-3, -1, -2], { sort: 'height' }],
+    ['negative heights, an infinite one each way', ['c:a', 'c:b', 'c:c', 'c:d'], {}, [-3, Infinity, -2, -Infinity], { sort: 'height' }],
+    ['infinite heights tie with each other, reversed', ['c:a', 'c:b', 'c:c', 'c:d'], {}, [Infinity, 5, Infinity, -Infinity], { sort: 'height', reverse: true }],
+    ['every height is -Infinity (never taller than the start: the base order)', ['c:a', 'c:b', 'c:c'], { order: ['c:c', 'c:b'] }, [-Infinity, -Infinity, -Infinity], { sort: 'height' }],
     ['a sort that is not height leaves the order', ['c:a', 'c:b', 'c:c'], {}, [1, 2, 3], { sort: 'name' }],
     ['no heights given for a height sort', ['c:a', 'c:b', 'c:c'], { order: ['c:c', 'c:a'] }, null, { sort: 'height', reverse: true }]
 ].map(([name, levels, info, values, options]) => plainOrder(name, levels, info, values, options));
@@ -239,7 +259,7 @@ async function groupOrder({ name, sizes, small = false, sortBySize, base }) {
     const input = { values: new Float64Array(sizes.length).fill(0), sections: [{ kind: 'set' }], bars: [{ rows: [0], lo: 0, hi: 1 }], groups, partitionings: 1,
         sortBySize, cluster: { genes: 'off', groups: 'off', linkage: 'average', distance: 'euclidean' }, ...(base ? { base } : {}) };
     const answer = await createCellGeneOrder({ cluster: never }).order(input);
-    return { case: name, sizes, small, sort_groups: sortBySize, base: base || null, order: Array.from(answer.groups) };
+    return { case: name, sizes, small, names: groups.map((g) => g.key[0]), sort_groups: sortBySize, base: base || null, order: Array.from(answer.groups) };
 }
 
 const GROUP_ORDERS = [
@@ -255,8 +275,44 @@ const GROUP_ORDERS = [
     { name: 'no group', sizes: [], sortBySize: true }
 ];
 
-const setOrderOf = (name, n, setOrder, ctx) => ({ case: name, n, set_order: setOrder || null, names: ctx.names || null, states: ctx.states || null, sizes: ctx.sizes || null,
+/** Two names compared by the page's own displayOrder: 1 when the first sorts after the second, -1 before, 0 when the collator tells them apart no further. */
+function compareNames(a, b) {
+    const sets = [{}, {}];
+    if (displayOrder({ sets, setOrder: { by: 'name' } }, { names: [a, b] })[0] === 1) return 1;
+    return displayOrder({ sets, setOrder: { by: 'name', reverse: true } }, { names: [a, b] })[0] === 1 ? -1 : 0;
+}
+
+/** The rank of each name among the distinct names the page's order tells apart (0-based; names it compares equal share a rank). */
+function nameRank(names) {
+    const order = displayOrder({ sets: names.map(() => ({})), setOrder: { by: 'name' } }, { names });
+    const rank = new Array(names.length).fill(0);
+    let r = -1;
+    order.forEach((i, k) => {
+        if (k === 0 || compareNames(names[order[k - 1]], names[i]) !== 0) r++;
+        rank[i] = r;
+    });
+    return rank;
+}
+
+const setOrderOf = (name, n, setOrder, ctx) => ({ case: name, n, set_order: setOrder || null, names: ctx.names || null, name_rank: ctx.names ? nameRank(ctx.names) : null,
+    states: ctx.states || null, sizes: ctx.sizes || null,
     order: displayOrder({ sets: Array.from({ length: n }, () => ({})), ...(setOrder ? { setOrder } : {}) }, ctx) });
+
+/** Name lists whose order the page decides: the pairs the first reference ordered the other way, then digits, case, accents, punctuation, empty names, ties. */
+const NAME_LISTS = [
+    ['B2 against B cells', ['B2', 'B cells']], ['B cells against B2', ['B cells', 'B2']],
+    ['CD4 T against CD 8', ['CD4 T', 'CD 8']], ['set1 against set 1', ['set1', 'set 1']],
+    ['the three pairs among others', ['set1', 'B2', 'CD 8', 'set 1', 'CD4 T', 'B cells', 'a']],
+    ['digit runs by value, leading zeros, equal numbers', ['a10', 'a9', 'a2', 'a02', 'a2', 'a1', 'a100']],
+    ['digits and letters', ['2', '10', '1', 'a', 'A1', 'a1', '1a', '1A', 'a-1']],
+    ['long digit runs', ['x100', 'x20', 'x3', 'X1000', 'x007', 'x7', 'x0']],
+    ['case is no difference, ties keep the array order', ['b', 'B', 'a', 'A', 'c', 'b']],
+    ['accents are no difference', ['\u00e9', 'e', 'f', 'E', '\u00e8', 'd', 'e\u0301']],
+    ['punctuation and spaces', ['a-b', 'a b', 'a_b', 'ab', 'a.b', 'a,b', 'a/b', 'a(b)', '-a', '_a', '.a', ' a']],
+    ['empty names and none', ['', 'a', null, 'B', '', '1']],
+    ['other scripts and symbols', ['\u00e4', 'z', '\u03b1', '\u4e2d', '1', '\u2460', '#', 'A']],
+    ['names that tie by case: reversed ties keep the array order', ['B cells', 'b cells', 'A', 'a', 'B Cells']]
+];
 
 const SET_ORDERS = [
     setOrderOf('manual', 4, null, {}),
@@ -266,7 +322,12 @@ const SET_ORDERS = [
     setOrderOf('by size without sizes is the manual order', 3, { by: 'size' }, {}),
     setOrderOf('by name, natural order, no case', 6, { by: 'name' }, { names: ['T10', 't2', 'B cells', 'a cells', 'T1', 'B cells'] }),
     setOrderOf('by name reversed, a set off last', 5, { by: 'name', reverse: true }, { names: ['c2', 'C10', 'a', 'b', 'c1'], states: ['ok', 'ok', 'ok', 'off', 'ok'] }),
-    setOrderOf('a rule that is not understood is manual', 3, { by: 'colour' }, { names: ['x', 'y', 'z'] })
+    setOrderOf('a rule that is not understood is manual', 3, { by: 'colour' }, { names: ['x', 'y', 'z'] }),
+    ...NAME_LISTS.flatMap(([what, names]) => [
+        setOrderOf(`by name: ${what}`, names.length, { by: 'name' }, { names }),
+        setOrderOf(`by name reversed: ${what}`, names.length, { by: 'name', reverse: true }, { names }),
+        setOrderOf(`by name, the last one off: ${what}`, names.length, { by: 'name', reverse: true }, { names, states: names.map((_, i) => (i === names.length - 1 ? 'off' : 'ok')) })
+    ])
 ];
 
 // --- the regions of a set plot ----------------------------------------------------------------------------------------------------------
@@ -294,6 +355,12 @@ const SET_CASES = [
     setsCase('a set off, a minimum size', 4, { 1: 5, 2: 3, 3: 4, 4: 2, 5: 7, 6: 1, 7: 10, 8: 6, 9: 1, 15: 2 }, { states: ['ok', 'ok', 'off', 'ok'], extra: { minSize: 3 } }),
     setsCase('sets ordered by size reorder the bits of the regions', 3, { 1: 1, 2: 8, 3: 4, 4: 3, 5: 7, 6: 2, 7: 10 }, { extra: { setOrder: { by: 'size' } } }),
     setsCase('sets ordered by name, reversed', 3, { 1: 1, 2: 8, 3: 4, 4: 3, 5: 7, 6: 2, 7: 10 }, { names: ['b', 'c', 'a'], extra: { setOrder: { by: 'name', reverse: true } } }),
+    setsCase('sets ordered by name: B2 and B cells', 3, { 1: 1, 2: 8, 3: 4, 4: 3, 5: 7, 6: 2, 7: 10 }, { names: ['B2', 'B cells', 'a'], extra: { setOrder: { by: 'name' } } }),
+    setsCase('sets ordered by name: CD 8 and CD4 T, reversed', 3, { 1: 1, 2: 8, 3: 4, 4: 3, 5: 7, 6: 2, 7: 10 }, { names: ['CD4 T', 'CD 8', 'cd8'], extra: { setOrder: { by: 'name', reverse: true } } }),
+    setsCase('sets ordered by name: set1, set 1, case ties', 4, { 1: 1, 2: 8, 3: 4, 4: 3, 5: 7, 6: 2, 7: 10, 8: 9, 12: 5 }, { names: ['set1', 'Set 1', 'SET1', 'set 1'], extra: { setOrder: { by: 'name' }, sort: 'sets' } }),
+    setsCase('a degree sort with the top 2 and a minimum size of 4: the minimum size first', 3, { 1: 5, 2: 3, 3: 4, 4: 2, 5: 7, 6: 0, 7: 10 }, { extra: { sort: 'degree', top: 2, minSize: 4 } }),
+    setsCase('the default sort with the top 3 and a minimum size of 5', 3, { 1: 5, 2: 3, 3: 4, 4: 2, 5: 7, 6: 6, 7: 10 }, { extra: { top: 3, minSize: 5 } }),
+    setsCase('a sets sort with the top 2 and a minimum size of 3, reversed', 3, { 1: 5, 2: 3, 3: 1, 4: 2, 5: 7, 6: 6, 7: 10 }, { extra: { sort: 'sets', sortReverse: true, top: 2, minSize: 3 } }),
     setsCase('sets ordered by size and one off', 4, { 1: 1, 2: 8, 3: 4, 4: 3, 5: 7, 6: 2, 7: 10, 8: 3, 9: 5 }, { states: ['ok', 'ok', 'ok', 'off'], extra: { setOrder: { by: 'size' }, sort: 'sets' } }),
     setsCase('a Venn lists every region, those with no cell too', 3, { 1: 5, 3: 4, 7: 2 }, { mode: 'venn' }),
     setsCase('a Venn with a set off', 3, { 1: 5, 3: 4, 7: 2, 4: 1 }, { mode: 'venn', states: ['ok', 'ok', 'off'] }),
@@ -320,10 +387,10 @@ function setVector(c) {
     const table = countTable(config, grid, inputs);
     const plot = setPlotModel(config, table, { names: c.names, ...(c.states ? { states: c.states } : {}) });
     return {
-        name: c.name, mode: c.mode, extra: c.extra, names: c.names, states: c.states || null, n_sets: k,
+        name: c.name, mode: c.mode, extra: c.extra, names: c.names, name_rank: nameRank(c.names), states: c.states || null, n_sets: k,
         table: { counts: nums(table.count), axes: table.axes.map((a) => ({ set: a.set, levels: a.levels })), shown: table.shown },
         plot: {
-            universe: plot.universe, in_none: plot.inNone, order: plot.order, set_index: plot.sets.map((s) => s.index), set_size: plot.sets.map((s) => s.size),
+            universe: plot.universe, in_no_set: plot.inNone, order: plot.order, set_index: plot.sets.map((s) => s.index), set_size: plot.sets.map((s) => s.size),
             regions: plot.regions.map((r) => ({ key: Array.from(r.key), degree: r.degree, count: r.count, share: r.share })), shown: plot.shown, hidden: plot.hidden,
             region_sizes: plot.shown.map((i) => plot.regions[i].count)
         }
@@ -331,6 +398,9 @@ function setVector(c) {
 }
 
 // --- a colour scale's range ------------------------------------------------------------------------------------------------------------------
+
+/** The configs of each drawing a colour scale belongs to: `scaleFallbackOf` reads `mode` and `view` (a 3D bar plot is `view: '3d'`). */
+const RANGE_MODES = { heatmap: { mode: 'heatmap' }, hist2d: { mode: 'hist2d' }, '3d': { mode: 'bar', view: '3d' }, density: { mode: 'density' }, upset: { mode: 'upset' }, pie: { mode: 'pie' }, bar: { mode: 'bar' } };
 
 const RANGES = [
     ['unset: the scale is automatic', {}, null, null],
@@ -357,12 +427,20 @@ const RANGES = [
     ['a z-score colour with limits', { min: -1, max: 4 }, [-2, 3], 'zscore'],
     ['a z-score colour with a lone max', { max: 1 }, [-2, 3], 'zscore'],
     ['a z-score colour with a non-finite centre falls back to 0', { center: Number.NaN }, [-2, 3], 'zscore'],
-    ['a measure that is not a z-score has no fallback', {}, [-2, 3], 'mean']
-].map(([name, colour, range, stat]) => {
-    const config = stat ? { value: { kind: 'measure' }, measure: { stat } } : {};
-    const keys = scaleKeys({ colour }, 'z', scaleFallback(config), range);
+    ['a measure that is not a z-score has no fallback', {}, [-2, 3], 'mean'],
+    // the mode gate (scaleFallbackOf): a 2D histogram, a heatmap and 3D bars take the fallback; a density, an UpSet, a pie and a flat bar draw none
+    ...['heatmap', 'hist2d', '3d', 'density', 'upset', 'pie', 'bar'].flatMap((m) => [
+        [`a z-score colour in ${m}: the midpoint 0 only where the mode takes the fallback`, {}, [-2, 3], 'zscore', m],
+        [`a z-score colour in ${m} with a centre keeps it`, { center: 0.5 }, [-2, 3], 'zscore', m],
+        [`a z-score colour in ${m} with a lone max`, { max: 1 }, [-2, 3], 'zscore', m]
+    ]),
+    ['a mean colour in a heatmap has no fallback', {}, [-2, 3], 'mean', 'heatmap'],
+    ['a count colour in 3D bars has no fallback', {}, [0, 3], null, '3d']
+].map(([name, colour, range, stat, modeName = 'heatmap']) => {
+    const config = { ...RANGE_MODES[modeName], ...(stat ? { value: { kind: 'measure' }, measure: { stat } } : {}) };
+    const keys = scaleKeys({ colour }, 'z', scaleFallbackOf(config), range);
     const given = (v) => (Number.isFinite(v) ? v : null);
-    return { name, min: given(colour.min), max: given(colour.max), center: given(colour.center), diverging: stat === 'zscore', range: range ? range.map(given) : null,
+    return { name, mode: modeName, min: given(colour.min), max: given(colour.max), center: given(colour.center), diverging: stat === 'zscore', range: range ? range.map(given) : null,
         lo: keys.zmin === undefined ? null : keys.zmin, hi: keys.zmax === undefined ? null : keys.zmax, mid: keys.zmid === undefined ? null : keys.zmid };
 });
 
@@ -378,6 +456,33 @@ const BANDWIDTHS = [
 
 const lcg = (seed) => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
 const randomCounts = (n, seed, hole = 0.3) => { const r = lcg(seed); return Array.from({ length: n }, () => (r() < hole ? 0 : Math.floor(r() * 50))); };
+
+/**
+ * Density axes the page's bandwidth is asked about, with an adjust other than 1. The values and the stored range are given; the glue made here is n,
+ * the sample SD (ddof 1, plain loops) and the step `(hi - lo) / bins` (a stored range, so no quantile is computed here); `bandwidth`, `scott` and
+ * `floored` are the page's `bandwidthOf` of those.
+ */
+const DENSITY_AXES = [
+    { name: 'adjust 0.5, 1D', seed: 21, n: 300, dims: 1, adjust: 0.5, bins: 64, range: [0, 6] },
+    { name: 'adjust 3, 1D', seed: 22, n: 300, dims: 1, adjust: 3, bins: 64, range: [0, 6] },
+    { name: 'adjust 1.7, 2D', seed: 23, n: 500, dims: 2, adjust: 1.7, bins: 32, range: [-1, 7] },
+    { name: 'adjust 0.2, 2D', seed: 24, n: 500, dims: 2, adjust: 0.2, bins: 32, range: [-1, 7] },
+    { name: 'adjust 0.01: the floor of 1.5 steps bites', seed: 25, n: 300, dims: 1, adjust: 0.01, bins: 64, range: [0, 6] },
+    { name: 'adjust 1 for contrast', seed: 26, n: 300, dims: 1, adjust: 1, bins: 64, range: [0, 6] },
+    { name: 'adjust 2.5 on few values', seed: 27, n: 7, dims: 1, adjust: 2.5, bins: 16, range: [0, 6] }
+].map((c) => {
+    const r = lcg(c.seed);
+    const values = Array.from({ length: c.n }, () => (r() + r() + r()) * 2);
+    let mean = 0;
+    for (const v of values) mean += v;
+    mean /= values.length;
+    let ss = 0;
+    for (const v of values) ss += (v - mean) * (v - mean);
+    const sigma = Math.sqrt(ss / (values.length - 1));
+    const step = (c.range[1] - c.range[0]) / c.bins;
+    const page = bandwidthOf({ sigma, n: values.length, dims: c.dims, adjust: c.adjust, step });
+    return { name: c.name, values, dims: c.dims, adjust: c.adjust, bins: c.bins, stored_range: c.range, n: values.length, sigma, scott: page.scott, step, bandwidth: page.h, floored: page.floored };
+});
 
 const SMOOTH1 = [
     { name: 'a narrow kernel (direct)', counts: randomCounts(40, 1), step: 0.1, h: 0.15 },
@@ -444,7 +549,7 @@ async function compute() {
         _comment: 'Written by annzarro/tests/js/reference-counts-vectors.test.mjs from the page\'s own code; do not edit.',
         share_bases: [...SHARE_BASES], measure_stats: [...MEASURE_STATS],
         tables, heights, axis_orders: axisOrders, group_orders: await Promise.all(GROUP_ORDERS.map(groupOrder)), set_orders: SET_ORDERS,
-        sets: SET_CASES.map(setVector), ranges: RANGES, bandwidths: BANDWIDTHS, smooth1: SMOOTH1, smooth2: SMOOTH2, pies: PIES, arrangements
+        sets: SET_CASES.map(setVector), ranges: RANGES, bandwidths: BANDWIDTHS, density_axes: DENSITY_AXES, smooth1: SMOOTH1, smooth2: SMOOTH2, pies: PIES, arrangements
     };
 }
 
@@ -492,14 +597,24 @@ test('the vectors reach the edges the rules are about', async () => {
     assert.ok(now.set_orders.some((o) => o.set_order && o.set_order.by === 'name'), 'sets by name');
     assert.ok(now.set_orders.some((o) => o.states && o.states.includes('off')), 'a set off');
     assert.ok(now.sets.some((s) => s.plot.hidden.regions > 0), 'regions hidden by top or minSize');
-    assert.ok(now.sets.some((s) => s.plot.in_none > 0), 'cells in no set');
+    assert.ok(now.sets.some((s) => s.plot.in_no_set > 0), 'cells in no set');
     assert.ok(now.sets.some((s) => s.plot.set_size.includes(0)), 'a set with no cell');
     assert.ok(now.sets.some((s) => s.mode === 'venn' && s.plot.regions.some((r) => r.count === 0)), 'a Venn region with no cell');
     assert.ok(now.sets.some((s) => s.n_sets === 4 && s.states && s.states.includes('off')), 'a set off among four');
+    for (const m of ['hist2d', 'heatmap', '3d']) assert.ok(now.ranges.some((r) => r.mode === m && r.diverging && r.mid === 0), `a z-score colour in ${m} has the midpoint 0`);
+    for (const m of ['density', 'upset', 'pie', 'bar']) assert.ok(now.ranges.some((r) => r.mode === m && r.diverging && r.mid === null), `a z-score colour in ${m} has none`);
+    const pairs = (a, b) => now.set_orders.some((o) => o.case.startsWith('by name: ') && o.names.join() === [a, b].join() && o.order[0] === 1);
+    assert.ok(pairs('B2', 'B cells') && now.set_orders.find((o) => o.case === 'by name: CD4 T against CD 8').order[0] === 1 && now.set_orders.find((o) => o.case === 'by name: set1 against set 1').order[0] === 1, 'the pairs the first reference ordered the wrong way');
+    assert.ok(now.set_orders.some((o) => o.name_rank && new Set(o.name_rank).size < o.name_rank.length), 'names the collator ties');
+    assert.ok(now.axis_orders.some((o) => o.values && o.values.includes('Infinity')) && now.axis_orders.some((o) => o.values && o.values.includes('-Infinity')), 'an infinite height each way');
+    const held = now.tables.find((t) => t.name.startsWith('top level: a factor level whose')).table.top.held;
+    assert.deepEqual(held, [1, 0, 1], 'a factor level of cells all 0 is not held');
+    assert.ok(now.sets.some((s) => s.extra.top && s.extra.minSize && s.plot.hidden.regions > 0), 'top with a minimum size');
     assert.ok(now.ranges.some((r) => r.lo !== null && r.hi === null), 'a lone limit written alone');
     assert.ok(now.ranges.some((r) => r.name.includes('past') && r.hi === 15), 'a lone limit past the data\'s end');
     assert.ok(now.ranges.some((r) => r.diverging && r.mid === 0), 'a z-score colour with the midpoint 0');
     assert.ok(now.ranges.some((r) => r.lo === null && r.hi === null && r.mid === null), 'automatic');
+    assert.ok(now.density_axes.some((d) => d.adjust !== 1 && d.floored) && now.density_axes.some((d) => d.adjust !== 1 && !d.floored), 'an adjust other than 1, the floor biting and not');
     assert.ok(now.bandwidths.some((b) => b.result.floored) && now.bandwidths.some((b) => !b.result.floored), 'the floor bites and does not');
     assert.ok(now.smooth1.some((s) => s.method === null && s.counts.length > 100), 'a kernel by transform');
     assert.ok(now.pies.some((p) => p.marks.runs.length) && now.pies.some((p) => p.marks.other.length), 'runs of bins and collected levels');

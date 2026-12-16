@@ -799,6 +799,239 @@
     "color_nan": 0,
     "color_outliers": 0
    }
+  },
+  {
+   "case": "hide outliers, bound from all colours, also one of a point with no x: no outlier",
+   "x": [
+    0,
+    "__nan__",
+    2,
+    3
+   ],
+   "y": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "color": [
+    1,
+    100,
+    3,
+    4
+   ],
+   "hideOutliers": true,
+   "out": {
+    "mask": [
+     true,
+     false,
+     true,
+     true
+    ],
+    "drawn": 3,
+    "no_xyz": 1,
+    "no_color": 0,
+    "outliers": 0,
+    "color_nan": 0,
+    "color_outliers": 0
+   }
+  },
+  {
+   "case": "hide outliers, Min typed, Max from all colours, also one of a point with no x",
+   "x": [
+    0,
+    "__nan__",
+    2,
+    3
+   ],
+   "y": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "color": [
+    1,
+    100,
+    3,
+    4
+   ],
+   "hideOutliers": true,
+   "colorMin": 2,
+   "out": {
+    "mask": [
+     false,
+     false,
+     true,
+     true
+    ],
+    "drawn": 2,
+    "no_xyz": 1,
+    "no_color": 0,
+    "outliers": 1,
+    "color_nan": 0,
+    "color_outliers": 1
+   }
+  },
+  {
+   "case": "hide outliers, no bound, the extreme is on a point with no y and no z",
+   "x": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "y": [
+    0,
+    1,
+    "__nan__",
+    3
+   ],
+   "z": [
+    1,
+    1,
+    1,
+    "__nan__"
+   ],
+   "color": [
+    1,
+    2,
+    -90,
+    90
+   ],
+   "hideOutliers": true,
+   "out": {
+    "mask": [
+     true,
+     true,
+     false,
+     false
+    ],
+    "drawn": 2,
+    "no_xyz": 2,
+    "no_color": 0,
+    "outliers": 0,
+    "color_nan": 0,
+    "color_outliers": 0
+   }
+  },
+  {
+   "case": "hide outliers with typed bounds: infinite colours are outside them",
+   "x": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "y": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "color": [
+    "__inf__",
+    "__-inf__",
+    3,
+    "__nan__"
+   ],
+   "hideOutliers": true,
+   "colorMin": 0,
+   "colorMax": 5,
+   "out": {
+    "mask": [
+     false,
+     false,
+     true,
+     true
+    ],
+    "drawn": 2,
+    "no_xyz": 0,
+    "no_color": 0,
+    "outliers": 2,
+    "color_nan": 0,
+    "color_outliers": 2
+   }
+  },
+  {
+   "case": "hide outliers, only Max typed, an infinite colour below it",
+   "x": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "y": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "color": [
+    "__-inf__",
+    1,
+    9,
+    2
+   ],
+   "hideOutliers": true,
+   "colorMax": 5,
+   "out": {
+    "mask": [
+     true,
+     true,
+     false,
+     true
+    ],
+    "drawn": 3,
+    "no_xyz": 0,
+    "no_color": 0,
+    "outliers": 1,
+    "color_nan": 0,
+    "color_outliers": 1
+   }
+  },
+  {
+   "case": "hide outliers, hide NaN, infinite colours and a missing colour",
+   "x": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "y": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "color": [
+    "__inf__",
+    "__-inf__",
+    "__nan__",
+    4,
+    20
+   ],
+   "hideOutliers": true,
+   "hideNaN": true,
+   "colorMin": 0,
+   "colorMax": 10,
+   "out": {
+    "mask": [
+     false,
+     false,
+     false,
+     true,
+     false
+    ],
+    "drawn": 1,
+    "no_xyz": 0,
+    "no_color": 1,
+    "outliers": 3,
+    "color_nan": 1,
+    "color_outliers": 3
+   }
   }
  ],
  "domain": [
@@ -1372,6 +1605,732 @@
     "lo": 0,
     "hi": 8
    }
+  },
+  {
+   "case": "centred, first load, typed bounds wider than the data: the data's symmetric range, the bounds are not kept",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "colorMin": -5,
+   "colorMax": 5,
+   "center": true,
+   "firstLoad": true,
+   "out": {
+    "lo": -3,
+    "hi": 3
+   }
+  },
+  {
+   "case": "centred, first load, typed bounds narrower than the data",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "colorMin": -1,
+   "colorMax": 1,
+   "center": true,
+   "firstLoad": true,
+   "out": {
+    "lo": -3,
+    "hi": 3
+   }
+  },
+  {
+   "case": "centred, first load, no bound",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "center": true,
+   "firstLoad": true,
+   "out": {
+    "lo": -3,
+    "hi": 3
+   }
+  },
+  {
+   "case": "locked, first load, both bounds typed",
+   "values": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "colorMin": 0.5,
+   "colorMax": 8,
+   "locked": true,
+   "firstLoad": true,
+   "out": {
+    "lo": 0.5,
+    "hi": 8
+   }
+  },
+  {
+   "case": "locked, first load, only Max typed",
+   "values": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "colorMax": 8,
+   "locked": true,
+   "firstLoad": true,
+   "out": {
+    "lo": 0,
+    "hi": 8
+   }
+  },
+  {
+   "case": "locked, first load, no bound",
+   "values": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "locked": true,
+   "firstLoad": true,
+   "out": {
+    "lo": 0,
+    "hi": 3
+   }
+  },
+  {
+   "case": "locked, first load, kept limits and Center off",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "colorMin": -5,
+   "colorMax": 5,
+   "locked": true,
+   "firstLoad": true,
+   "lockedLimits": [
+    -1,
+    4
+   ],
+   "out": {
+    "lo": -1,
+    "hi": 4
+   }
+  },
+  {
+   "case": "centred and locked, first load, both bounds typed",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "colorMin": -1,
+   "colorMax": 5,
+   "locked": true,
+   "center": true,
+   "firstLoad": true,
+   "out": {
+    "lo": -5,
+    "hi": 5
+   }
+  },
+  {
+   "case": "centred and locked, first load, only Min typed",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "colorMin": -4,
+   "locked": true,
+   "center": true,
+   "firstLoad": true,
+   "out": {
+    "lo": -4,
+    "hi": 4
+   }
+  },
+  {
+   "case": "centred and locked, first load, no bound",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "locked": true,
+   "center": true,
+   "firstLoad": true,
+   "out": {
+    "lo": -3,
+    "hi": 3
+   }
+  },
+  {
+   "case": "centred and locked, first load, kept limits",
+   "values": [
+    -3,
+    1,
+    2
+   ],
+   "colorMin": -2,
+   "colorMax": 2,
+   "locked": true,
+   "center": true,
+   "firstLoad": true,
+   "lockedLimits": [
+    -1,
+    4
+   ],
+   "out": {
+    "lo": -4,
+    "hi": 4
+   }
+  },
+  {
+   "case": "centred, locked, first load, hide outliers",
+   "values": [
+    -5,
+    1,
+    2,
+    50
+   ],
+   "colorMin": -1,
+   "colorMax": 3,
+   "locked": true,
+   "center": true,
+   "firstLoad": true,
+   "hideOutliers": true,
+   "out": {
+    "lo": -3,
+    "hi": 3
+   }
+  },
+  {
+   "case": "first load, unlocked, hide outliers, typed bounds: bounds kept, outliers not drawn",
+   "values": [
+    -5,
+    1,
+    2,
+    50
+   ],
+   "colorMin": 0,
+   "colorMax": 10,
+   "firstLoad": true,
+   "hideOutliers": true,
+   "out": {
+    "lo": 0,
+    "hi": 10
+   }
+  },
+  {
+   "case": "Log, hide outliers, bounds in data units: the rule reads log10 of them, not the typed numbers",
+   "values": [
+    0.2,
+    0.5,
+    1,
+    3,
+    3.5,
+    5
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 2,
+   "colorMax": 4000,
+   "hideOutliers": true,
+   "out": {
+    "lo": 0.5,
+    "hi": 3.5
+   }
+  },
+  {
+   "case": "Log, hide outliers, bounds in data units, locked",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 10,
+   "colorMax": 1000,
+   "locked": true,
+   "hideOutliers": true,
+   "out": {
+    "lo": 1,
+    "hi": 3
+   }
+  },
+  {
+   "case": "Log, hide outliers, bounds in data units, first load",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 10,
+   "colorMax": 1000,
+   "firstLoad": true,
+   "hideOutliers": true,
+   "out": {
+    "lo": 1,
+    "hi": 3
+   }
+  },
+  {
+   "case": "Log, hide outliers, bounds in drawn units",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "log": true,
+   "colorMin": 1,
+   "colorMax": 3,
+   "hideOutliers": true,
+   "out": {
+    "lo": 1,
+    "hi": 3
+   }
+  },
+  {
+   "case": "Log, hide outliers, a Min of 0 has no log: the data's low end",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 0,
+   "colorMax": 100,
+   "hideOutliers": true,
+   "out": {
+    "lo": 0,
+    "hi": 2
+   }
+  },
+  {
+   "case": "Log, hide outliers, a Max below 0 is refused: the data's high end",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 10,
+   "colorMax": -3,
+   "hideOutliers": true,
+   "out": {
+    "lo": 1,
+    "hi": 4
+   }
+  },
+  {
+   "case": "Log, hide outliers, no bound",
+   "values": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "log": true,
+   "units": "data",
+   "hideOutliers": true,
+   "out": {
+    "lo": 0,
+    "hi": 4
+   }
+  },
+  {
+   "case": "Log, hide outliers, centred and locked, data units",
+   "values": [
+    -1,
+    1,
+    2,
+    5
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 0.1,
+   "colorMax": 100,
+   "locked": true,
+   "center": true,
+   "hideOutliers": true,
+   "out": {
+    "lo": -2,
+    "hi": 2
+   }
+  },
+  {
+   "case": "hide outliers, typed bounds, an infinity is outside them",
+   "values": [
+    -5,
+    1,
+    "__inf__",
+    50,
+    "__-inf__"
+   ],
+   "colorMin": 0,
+   "colorMax": 10,
+   "hideOutliers": true,
+   "out": {
+    "lo": 1,
+    "hi": 1
+   }
+  },
+  {
+   "case": "hide outliers, no bound, an infinity: the bound is infinite, nothing is dropped, the domain skips it",
+   "values": [
+    -5,
+    1,
+    "__inf__",
+    50
+   ],
+   "hideOutliers": true,
+   "out": {
+    "lo": -5,
+    "hi": 50
+   }
+  },
+  {
+   "case": "hide outliers, only Min typed, an infinite colour",
+   "values": [
+    -5,
+    1,
+    "__inf__",
+    50
+   ],
+   "colorMin": 0,
+   "hideOutliers": true,
+   "out": {
+    "lo": 1,
+    "hi": 50
+   }
+  },
+  {
+   "case": "locked with infinities: bounds typed",
+   "values": [
+    "__inf__",
+    "__-inf__",
+    1,
+    2
+   ],
+   "colorMin": 0,
+   "colorMax": 5,
+   "locked": true,
+   "out": {
+    "lo": 0,
+    "hi": 5
+   }
+  },
+  {
+   "case": "locked with infinities: no bound",
+   "values": [
+    "__inf__",
+    "__-inf__",
+    1,
+    2
+   ],
+   "locked": true,
+   "out": {
+    "lo": 1,
+    "hi": 2
+   }
+  },
+  {
+   "case": "first load with an infinity, one bound typed",
+   "values": [
+    "__inf__",
+    1,
+    2
+   ],
+   "colorMin": 0,
+   "firstLoad": true,
+   "out": {
+    "lo": 0,
+    "hi": 2
+   }
+  },
+  {
+   "case": "centred, locked, an infinity among finite values",
+   "values": [
+    -1,
+    2,
+    "__inf__"
+   ],
+   "colorMin": -3,
+   "colorMax": 4,
+   "locked": true,
+   "center": true,
+   "out": {
+    "lo": -4,
+    "hi": 4
+   }
+  },
+  {
+   "case": "Log, locked, an infinity among finite values",
+   "values": [
+    0,
+    1,
+    "__inf__"
+   ],
+   "log": true,
+   "units": "data",
+   "colorMin": 1,
+   "colorMax": 100,
+   "locked": true,
+   "out": {
+    "lo": 0,
+    "hi": 2
+   }
+  },
+  {
+   "case": "Log, centred, an infinity",
+   "values": [
+    -1,
+    1,
+    "__inf__"
+   ],
+   "log": true,
+   "center": true,
+   "out": {
+    "lo": -1,
+    "hi": 1
+   }
+  },
+  {
+   "case": "hide NaN with infinite colours: infinities stay, the domain skips them",
+   "values": [
+    "__inf__",
+    "__nan__",
+    "__-inf__",
+    2,
+    3
+   ],
+   "hideNaN": true,
+   "out": {
+    "lo": 2,
+    "hi": 3
+   }
+  },
+  {
+   "case": "only infinities, locked and one bound typed",
+   "values": [
+    "__inf__",
+    "__-inf__"
+   ],
+   "colorMin": 1,
+   "locked": true,
+   "out": {
+    "lo": 1,
+    "hi": "__inf__"
+   }
+  },
+  {
+   "case": "only infinities, hide outliers: the bounds are infinite",
+   "values": [
+    "__inf__",
+    "__inf__"
+   ],
+   "hideOutliers": true,
+   "out": {
+    "lo": "__inf__",
+    "hi": "__inf__"
+   }
+  },
+  {
+   "case": "null among numbers: the sliders skip it",
+   "values": [
+    null,
+    3,
+    -2
+   ],
+   "out": {
+    "lo": -2,
+    "hi": 3
+   }
+  },
+  {
+   "case": "null only: the fallback returns null",
+   "values": [
+    null,
+    null
+   ],
+   "out": {
+    "lo": null,
+    "hi": null
+   }
+  },
+  {
+   "case": "null and NaN: the fallback keeps the null",
+   "values": [
+    null,
+    "__nan__"
+   ],
+   "out": {
+    "lo": null,
+    "hi": null
+   }
+  },
+  {
+   "case": "null and an infinity: min is the null (as 0), max is the infinity",
+   "values": [
+    null,
+    "__inf__"
+   ],
+   "out": {
+    "lo": null,
+    "hi": "__inf__"
+   }
+  },
+  {
+   "case": "null and -Infinity: -Infinity is below 0",
+   "values": [
+    null,
+    "__-inf__"
+   ],
+   "out": {
+    "lo": "__-inf__",
+    "hi": null
+   }
+  },
+  {
+   "case": "null only, Min typed",
+   "values": [
+    null,
+    null
+   ],
+   "colorMin": 2,
+   "out": {
+    "lo": 2,
+    "hi": null
+   }
+  },
+  {
+   "case": "null only, Max typed",
+   "values": [
+    null
+   ],
+   "colorMax": -2,
+   "out": {
+    "lo": null,
+    "hi": -2
+   }
+  }
+ ],
+ "bounds": [
+  {
+   "case": "no bound typed: the min and max of what is not NaN",
+   "values": [
+    3,
+    -1,
+    "__nan__",
+    5
+   ],
+   "out": {
+    "lo": -1,
+    "hi": 5
+   }
+  },
+  {
+   "case": "both typed",
+   "values": [
+    3,
+    -1,
+    5
+   ],
+   "colorMin": 0,
+   "colorMax": 2,
+   "out": {
+    "lo": 0,
+    "hi": 2
+   }
+  },
+  {
+   "case": "Min typed as 0 is typed",
+   "values": [
+    3,
+    -1,
+    5
+   ],
+   "colorMin": 0,
+   "out": {
+    "lo": 0,
+    "hi": 5
+   }
+  },
+  {
+   "case": "only Max typed",
+   "values": [
+    3,
+    -1,
+    5
+   ],
+   "colorMax": 4,
+   "out": {
+    "lo": -1,
+    "hi": 4
+   }
+  },
+  {
+   "case": "nothing but NaN: Infinity and -Infinity",
+   "values": [
+    "__nan__",
+    "__nan__"
+   ],
+   "out": {
+    "lo": "__inf__",
+    "hi": "__-inf__"
+   }
+  },
+  {
+   "case": "infinities are values",
+   "values": [
+    "__-inf__",
+    2,
+    "__inf__"
+   ],
+   "out": {
+    "lo": "__-inf__",
+    "hi": "__inf__"
+   }
+  },
+  {
+   "case": "float32 values",
+   "values": [
+    0.10000000149011612,
+    0.699999988079071,
+    -0.30000001192092896
+   ],
+   "out": {
+    "lo": -0.30000001192092896,
+    "hi": 0.699999988079071
+   }
+  },
+  {
+   "case": "no value",
+   "values": [],
+   "out": {
+    "lo": "__inf__",
+    "hi": "__-inf__"
+   }
   }
  ],
  "order": [
@@ -1736,6 +2695,95 @@
     0,
     1,
     2
+   ]
+  },
+  {
+   "case": "a +Infinity among finite values: not in the range, so the range stays finite and it comes first",
+   "colors": [
+    -5,
+    1,
+    2,
+    "__inf__"
+   ],
+   "scale": "Viridis",
+   "out": [
+    3,
+    0,
+    1,
+    2
+   ]
+  },
+  {
+   "case": "a -Infinity among finite values",
+   "colors": [
+    -5,
+    1,
+    2,
+    "__-inf__"
+   ],
+   "scale": "Viridis",
+   "out": [
+    3,
+    0,
+    1,
+    2
+   ]
+  },
+  {
+   "case": "both infinities and NaN among finite values",
+   "colors": [
+    "__inf__",
+    4,
+    "__-inf__",
+    "__nan__",
+    0,
+    2
+   ],
+   "scale": "Viridis",
+   "out": [
+    0,
+    2,
+    3,
+    4,
+    5,
+    1
+   ]
+  },
+  {
+   "case": "an infinity with Min and Max typed",
+   "colors": [
+    -5,
+    1,
+    2,
+    "__inf__"
+   ],
+   "scale": "Viridis",
+   "colorMin": 0,
+   "colorMax": 4,
+   "out": [
+    3,
+    0,
+    1,
+    2
+   ]
+  },
+  {
+   "case": "an infinity, centred",
+   "colors": [
+    -5,
+    1,
+    2,
+    "__inf__",
+    -2
+   ],
+   "scale": "Viridis",
+   "centred": true,
+   "out": [
+    3,
+    1,
+    2,
+    4,
+    0
    ]
   },
   {

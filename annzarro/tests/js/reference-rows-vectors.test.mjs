@@ -5,205 +5,70 @@
  *
  * Boxes: utils/box-summary.js summarize and outliersOf, imported as they are.
  *
- * Table conditions: the page does not evaluate them; DataTables SearchBuilder 1.4.2 (static/vendor, pinned in
- * scripts/vendor-assets.json) does, and it needs jQuery and a DOM to build. This test therefore runs the vendored file itself
- * (its Criteria conditions and Group.search, which decide a row) behind a STAND-IN for what it cannot build here:
- *   - jQuery and DataTables are Proxies that accept every call (the file only registers itself on them);
- *   - the object graph a restored filter builds (Group and Criteria instances with their `s` state) is made by hand from the
- *     saved configuration, following Criteria.rebuild / _populateCondition / _populateValue / Group.rebuild of the same file: the
- *     column is the first whose title or origData the criterion names, the type is the COLUMN's (the saved `type` is not read), the
- *     condition must be one of that type's, and `filled` is the vendored isInputValid run on stand-in inputs;
- *   - a row's data is the string DataTables hands a condition (null -> '', a number as String(n), a boolean column as the page's own
- *     renderBoolean 'Yes'/'No'); DataTables' own decoding of '&' entities and its type detection are not run.
- * The page's own code runs for real: searchBuilderPreDefined (the boolean translation), criteriaSearch (installed on Criteria),
- * fastSelectConditions / textOnlyConditions / textOnlyNumConditions (the condition tables), isBooleanColumn and renderBoolean.
+ * Table conditions: the page does not evaluate them in plain JavaScript; DataTables SearchBuilder 1.4.2 does, in a DOM, under
+ * jQuery and DataTables. The ROWS are therefore not computed here. This file holds the INPUTS (the columns, the cases) and checks
+ * them against the committed file; the answers (rows, the type the page gave each column, the condition keys of each type, the
+ * readings of formatted numbers) are written by annzarro/tests/browser/test_reference_rows_page.py, which runs the page's own
+ * initializeDataTable (table-data.js, headless, as table-background.js calls it) with the vendored jQuery, DataTables and SearchBuilder
+ * in headless Chromium (see its header for what runs, and for its WRITER GLUE: the two column definitions of loadTableData and the
+ * `list_max` / `force_type` inputs). No stand-in decides a row or a column, a filled criterion, a type or a cell text: the earlier
+ * hand-built stand-in of this file is gone, and with it the reading it shared with rows.py (an empty Equals value is a FILLED
+ * criterion on the page).
  *
- * The vendored file is not in git: it is read from static/vendor/js, or from the file named by SEARCHBUILDER_JS, and its sha256 is
- * checked against scripts/vendor-assets.json. Without it the vectors are not recomputed (the tests that need it skip) and the file is
- * only checked for what it covers.
+ * Without a browser, every test here still runs: they read the committed answers.
  *
- * Rewrite the file after a deliberate change with `UPDATE_VECTORS=1 node --test annzarro/tests/js/reference-rows-vectors.test.mjs`.
+ * Rewrite the file after a deliberate change in TWO steps:
+ *   UPDATE_VECTORS=1 node --test annzarro/tests/js/reference-rows-vectors.test.mjs     (inputs, boxes and numbers; the answers are cleared)
+ *   python annzarro/tests/browser/test_reference_rows_page.py --write                    (the page's answers; see that file for the environment)
  * Run:  node --test annzarro/tests/js/reference-rows-vectors.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 
 import { summarize, outliersOf } from '../../../static/js/utils/box-summary.js';
-import {
-    isBooleanColumn, renderBoolean, searchBuilderPreDefined, installCriteriaSearch, fastSelectConditions,
-    textOnlyConditions, textOnlyNumConditions, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE
-} from '../../../static/js/utils/search-builder.js';
 
 const FILE = new URL('../data/reference_rows_vectors.json', import.meta.url);
-const ROOT = new URL('../../../', import.meta.url);
-const VENDOR_PATH = 'js/dataTables.searchBuilder.min.js';
+const TABLE_DATA = new URL('../../../static/js/panels/table-utilities/table-data.js', import.meta.url);
+const CRITERIA_TEXT_ONLY = 'az-num';
+
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// The vendored SearchBuilder behind the stand-in
-// ---------------------------------------------------------------------------------------------------------------------------
-
-function vendorFile() {
-    const manifest = JSON.parse(fs.readFileSync(new URL('scripts/vendor-assets.json', ROOT), 'utf8'));
-    const entry = findFile(manifest, VENDOR_PATH);
-    assert.ok(entry, `scripts/vendor-assets.json pins no ${VENDOR_PATH}`);
-    for (const candidate of [process.env.SEARCHBUILDER_JS, fileURLToPath(new URL(`static/vendor/${VENDOR_PATH}`, ROOT))]) {
-        if (!candidate || !fs.existsSync(candidate)) continue;
-        const bytes = fs.readFileSync(candidate);
-        const sha = crypto.createHash('sha256').update(bytes).digest('hex');
-        assert.equal(sha, entry.sha256, `${candidate} is not the pinned SearchBuilder ${VENDOR_PATH}`);
-        return { text: bytes.toString('utf8'), path: candidate };
-    }
-    return null;
-}
-
-function findFile(node, path) {
-    if (Array.isArray(node)) { for (const n of node) { const f = findFile(n, path); if (f) return f; } return undefined; }
-    if (node && typeof node === 'object') {
-        if (node.path === path && node.sha256) return node;
-        for (const v of Object.values(node)) { const f = findFile(v, path); if (f) return f; }
-    }
-    return undefined;
-}
-
-/** jQuery's extend, enough for the file: a leading `true` is deep; plain objects merge, everything else is replaced. */
-function extend(...args) {
-    const deep = args[0] === true;
-    const [target, ...sources] = deep ? args.slice(1) : args;
-    for (const s of sources) {
-        for (const [k, v] of Object.entries(s || {})) {
-            const plain = v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
-            target[k] = deep && plain ? extend(true, target[k] && typeof target[k] === 'object' ? target[k] : {}, v) : v;
-        }
-    }
-    return target;
-}
-
-function loadSearchBuilder(text) {
-    const tolerant = (base) => new Proxy(base, { get: (t, k) => (k in t ? t[k] : (t[k] = {})) });
-    const dt = function () {};
-    dt.ext = tolerant({ search: [], feature: [], features: { register() {} }, buttons: {}, type: {} });
-    dt.Api = { register() {} };
-    dt.versionCheck = () => true;
-    const any = new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? undefined : any), apply: () => any });
-    const $ = new Proxy(function () {}, { get: (t, k) => (k === 'fn' ? { dataTable: dt } : k === 'extend' ? extend : any), apply: () => any });
-    new Function('jQuery', 'window', 'document', text)($, {}, {});
-    assert.ok(dt.Criteria && dt.Group, 'the vendored file registered Criteria and Group');
-    assert.equal(typeof dt.Group.prototype.search, 'function');
-    return { Criteria: dt.Criteria, Group: dt.Group };
-}
-
-/** The stand-in table of the page: the file's conditions with the page's own on top, and the page's criteriaSearch installed. */
-function engine(text) {
-    const { Criteria: C, Group: G } = loadSearchBuilder(text);
-    installCriteriaSearch(C);
-    const dollar = new Proxy(function () {}, { get: () => dollar, apply: () => dollar });   // fastSelectConditions only closes over it
-    const conditions = extend(true, {}, G.defaults.conditions, {
-        ...fastSelectConditions(C, dollar),
-        [TEXT_ONLY_TYPE]: textOnlyConditions(C),
-        [TEXT_ONLY_NUM_TYPE]: textOnlyNumConditions(C)
-    });
-    // Criteria._populateCondition: the type's conditions, else the string ones (no moment or luxon here)
-    const conditionsOf = (type) => {
-        assert.ok(!type.includes('moment') && !type.includes('luxon'), `${type}: the page does not load moment or luxon`);
-        return conditions[type] !== undefined ? conditions[type] : conditions.string;
-    };
-    const dt = { settings: () => [{ oLanguage: { sDecimal: '', sThousands: '' } }] };
-
-    // the inputs a restored condition has, as isInputValid reads them
-    const fakeInput = (v) => ({ is: (k) => k === 'input', val: () => (v === undefined || v === null ? '' : String(v)) });
-    const title = {};
-    const option = {};
-    const fakeSelect = (chosen) => ({
-        is: (k) => k === 'select',
-        children: (q) => (q === 'option:selected' ? [chosen ? option : title] : q === 'option' ? [title, option]
-            : q === `option.${C.classes.notItalic}` ? [option] : [])
-    });
-    const inputsOf = (key, condition, value) => {
-        if (condition.isInputValid === C.isInputValidSelect) {
-            const wanted = value ? value[0] : undefined;
-            return [fakeSelect(wanted !== undefined && wanted !== null && wanted !== '')];
-        }
-        const n = key === 'between' || key === '!between' ? 2 : key === 'null' || key === '!null' ? 0 : 1;
-        return Array.from({ length: n }, (_, k) => fakeInput(value ? value[k] : undefined));
-    };
-
-    function criterion(node, columns) {
-        const c = Object.create(C.prototype);
-        c.c = { orthogonal: { display: 'display', search: 'filter' } };
-        c.s = { condition: undefined, conditions: {}, dataIdx: -1, type: '', value: [], filled: false, dt };
-        // Criteria.rebuild: the first column whose title, or whose origData, the criterion names
-        const at = columns.findIndex((col) => col.title === node.data || (node.origData && col.key === node.origData));
-        if (at < 0) return c;
-        c.s.dataIdx = at;
-        c.s.type = columns[at].type;
-        c.s.conditions = { ...conditionsOf(c.s.type) };
-        const key = typeof node.condition === 'string' && Object.hasOwn(c.s.conditions, node.condition) ? node.condition : undefined;
-        c.s.condition = key;
-        if (key === undefined) return c;
-        if (node.value !== undefined) c.s.value = node.value;
-        c.s.filled = c.s.conditions[key].isInputValid(inputsOf(key, c.s.conditions[key], node.value), c);
-        return c;
-    }
-
-    function group(node, columns) {
-        const g = Object.create(G.prototype);
-        g.s = { criteria: [], logic: undefined };
-        // Group.rebuild: nothing is built for no criteria
-        if (node.criteria === undefined || node.criteria === null || (Array.isArray(node.criteria) && node.criteria.length === 0)) return g;
-        g.s.logic = node.logic;
-        if (Array.isArray(node.criteria)) {
-            node.criteria.forEach((n, index) => g.s.criteria.push({ index, criteria: n.logic !== undefined ? group(n, columns) : criterion(n, columns) }));
-        }
-        return g;
-    }
-
-    const booleanKeys = (columns) => columns.filter((col) => isBooleanColumn(col.values)).map((col) => col.key);
-    const typed = (columns) => {
-        const boolean = new Set(booleanKeys(columns));
-        return columns.map((col) => ({ ...col, type: boolean.has(col.key) ? 'string' : col.type, boolean: boolean.has(col.key) }));
-    };
-    const filterText = (col, v) => (col.boolean ? renderBoolean(v, 'filter') : v === null || v === undefined ? '' : typeof v === 'string' ? v : String(v));
-
-    return {
-        conditionKeys: (type) => Object.keys(conditionsOf(type)),
-        rows(table) {
-            const columns = typed(table.columns);
-            const top = group(searchBuilderPreDefined(table.config, booleanKeys(table.columns)), columns);
-            const out = [];
-            for (let r = 0; r < table.n_rows; r++) {
-                const rowData = columns.map((col) => filterText(col, col.values[r]));
-                if (G.prototype.search.call(top, rowData, r)) out.push(r);
-            }
-            return out;
-        }
-    };
-}
-
-// ---------------------------------------------------------------------------------------------------------------------------
-// The cases
+// The inputs of the table cases
 // ---------------------------------------------------------------------------------------------------------------------------
 
 const NUMBERS = [0, 1.5, -2, 10, 7, null, 3, 1e21, 1e-7, 100];
-/** Columns of ten rows. `type` is what DataTables detects for it (an input here); a boolean column is made 'string' by the page. */
+/**
+ * Columns of ten rows. `force_type` is passed to DataTables as the column's type where it would not detect it (the writer glue named in
+ * test_reference_rows_page.py); a column without one gets the type DataTables detects, and `list_max` lowers VALUE_LIST_MAX for the page's
+ * manyValuesType so that ten rows reach it. A boolean column is made a string column by the page. The file written by the browser step
+ * holds the type each column was given as `type`.
+ */
 const COLUMNS = [
-    { key: 'obs_celltype', title: 'celltype', type: 'string', values: ['B', 'T', 'T', 'NK', 'B', null, '', 'Mono', 't cell', 'T'] },
-    { key: 'obs_n', title: 'n_counts', type: 'num', values: NUMBERS },
-    { key: 'obs_n_text', title: 'n_text', type: 'string', values: NUMBERS },
-    { key: 'obs_flag', title: 'is_flag', type: 'num', values: [true, false, null, true, true, false, null, true, false, false] },
-    { key: 'obs_date', title: 'day', type: 'date', values: ['2020-01-05', '2020/02/10', '2021-03-01', null, '2019-12-31', '2020,06,15', '2020-01-05', '', '2022-01-01', '2020-02-10'] },
-    { key: 'obs_price', title: 'price', type: 'num-fmt', values: ['$1,200', '€ 3.50', '-$4', '12%', 'n/a', '', '1,000.5', '0', '(5)', '-'] },
-    { key: 'obs_html', title: 'markup', type: 'html', values: ['<b>Bold</b>', 'plain', '<a href="x">link</a>', null, 'x<br>y', 'Bold', '<i></i>', 'a\nb', 'x', 'B'] },
-    { key: 'obs_hnum', title: 'markup_n', type: 'html-num', values: ['<i>5</i>', '7', '<b>12</b>', null, '0', '3.5', '', '-1', '<b></b>', '5'] },
-    { key: 'obs_const', title: 'const', type: 'string', values: Array(10).fill('same') },
-    { key: 'obs_many', title: 'many', type: TEXT_ONLY_NUM_TYPE, values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+    { key: 'obs_celltype', title: 'celltype', values: ['B', 'T', 'T', 'NK', 'B', null, '', 'Mono', 't cell', 'T'] },
+    { key: 'obs_n', title: 'n_counts', values: NUMBERS },
+    { key: 'obs_n_text', title: 'n_text', force_type: 'string', values: NUMBERS },
+    { key: 'obs_flag', title: 'is_flag', values: [true, false, null, true, true, false, null, true, false, false] },
+    { key: 'obs_date', title: 'day', force_type: 'date', values: ['2020-01-05', '2020/02/10', '2021-03-01', null, '2019-12-31', '2020,06,15', '2020-01-05', '', '2022-01-01', '2020-02-10'] },
+    { key: 'obs_price', title: 'price', force_type: 'num-fmt', values: ['$1,200', '€ 3.50', '-$4', '12%', 'n/a', '', '1,000.5', '0', '(5)', '-'] },
+    { key: 'obs_html', title: 'markup', values: ['<b>Bold</b>', 'plain', '<a href="x">link</a>', null, 'x<br>y', 'Bold', '<i></i>', 'a\nb', 'x', 'B'] },
+    { key: 'obs_hnum', title: 'markup_n', values: ['<i>5</i>', '7', '<b>12</b>', null, '0', '3.5', '', '-1', '<b></b>', '5'] },
+    { key: 'obs_const', title: 'const', values: Array(10).fill('same') },
+    { key: 'obs_many', title: 'many', list_max: 5, values: [1, 2, 3, 4, 5, 6, 7, 8, 9, null] },
+    { key: 'obs_isodate', title: 'iso_day', values: ['2020-01-05', '2020-02-10', '2021-03-01', '2019-12-31', '2020-06-15', '2020-01-05', '2021-12-01', '2022-01-01', '2020-02-10', '2018-07-04'] },
+    { key: 'obs_dup1', title: 'dup', values: ['p', 'q', 'p', 'q', 'p', 'q', 'p', 'q', 'p', 'q'] },
+    { key: 'obs_dup2', title: 'dup2', values: ['q', 'q', 'q', 'q', 'q', 'p', 'p', 'p', 'p', 'p'] },
+    { key: 'obs_dup3', title: 'dup', values: ['p', 'p', 'p', 'p', 'p', 'q', 'q', 'q', 'q', 'q'] },
+    { key: 'obs_weird', title: 'weird', force_type: 'weird', values: ['Ab', 'ab', 'AB', null, 'b', '', 'a', 'ba', 'x', 'abc'] },
+    { key: 'obs_int', title: 'int', values: [3, 1, 4, 1, 5, 9, 2, 6, 5, 3] },
+    { key: 'obs_blank', title: 'blank', values: ['a', '', 'b', 'c', '', 'a', 'b', 'c', 'a', 'b'] }
 ];
 
+/** The type a criterion saves for a column (never read on restore: the column's decides). */
+const SAVED_TYPE = { obs_n: 'num', obs_hnum: 'html-num', obs_html: 'html', obs_many: CRITERIA_TEXT_ONLY, obs_isodate: 'date', obs_int: 'num', obs_flag: 'num' };
 const crit = (key, condition, value) => {
     const col = COLUMNS.find((c) => c.key === key);
-    return { condition, data: col.title, origData: key, type: col.type, value };
+    return { condition, data: col.title, origData: key, type: col.force_type || SAVED_TYPE[key] || 'string', value };
 };
 
 /** One criterion for each condition of each type the page can give a column, on a column that reaches its edge. */
@@ -214,13 +79,20 @@ const SINGLES = {
     date: ['obs_date', { '=': ['2020-02-10'], '!=': ['2020-02-10'], '<': ['2020-01-06'], '>': ['2020-01-06'], between: ['2020-01-01', '2020-12-31'], '!between': ['2020-01-01', '2020-12-31'], null: [], '!null': [] }],
     html: ['obs_html', { contains: ['bold'], '=': ['Bold'], ends: ['y'], null: [], '!null': [] }],
     'html-num': ['obs_hnum', { '>': ['4'], '=': ['5'], between: ['0', '6'], null: [] }],
-    [TEXT_ONLY_NUM_TYPE]: ['obs_many', { '=': ['3'], '!=': ['3'], '>': ['8'], between: ['9', '2'], '!between': ['9', '2'] }]
+    [CRITERIA_TEXT_ONLY]: ['obs_many', { '=': ['3'], '!=': ['3'], '>': ['8'], between: ['9', '2'], '!between': ['9', '2'] }]
 };
 
 const TABLE_CASES = [
     ...Object.entries(SINGLES).flatMap(([type, [key, conditions]]) => Object.entries(conditions).map(([condition, value]) => ({
         name: `${type}: ${condition}`, config: { logic: 'AND', criteria: [crit(key, condition, value)] }
     }))),
+    // a column DataTables detects as a date (the page's own type; a forced one is the 'date' cases above)
+    ...Object.entries({ '=': ['2020-02-10'], '<': ['2020-01-06'], between: ['2020-01-01', '2020-12-31'], null: [], '!null': [] }).map(([condition, value]) => ({
+        name: `a detected date column: ${condition}`, config: { logic: 'AND', criteria: [crit('obs_isodate', condition, value)] }
+    })),
+    { name: 'a date condition that needs a date input stops the builder: every row stays, whatever else is asked', config: { logic: 'AND', criteria: [crit('obs_isodate', '=', ['2020-02-10']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a date condition inside a nested group stops the builder too', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_date', '>', ['2020-01-06'])] }] } },
+    { name: 'a date column with null and !null alone builds (no date input)', config: { logic: 'OR', criteria: [crit('obs_isodate', '!null', []), crit('obs_celltype', '=', ['NK'])] } },
     { name: 'a null cell is "" and a number condition reads "" as 0: = 0 and < 1', config: { logic: 'OR', criteria: [crit('obs_n', '=', ['0']), crit('obs_n', '<', ['-1.5'])] } },
     { name: 'a null cell passes "< 1" on a number column', config: { logic: 'AND', criteria: [crit('obs_n', '<', ['1'])] } },
     { name: 'a number column as text: 1e21 and 1e-7 as JavaScript writes them', config: { logic: 'AND', criteria: [crit('obs_n_text', 'contains', ['e'])] } },
@@ -236,20 +108,64 @@ const TABLE_CASES = [
     { name: 'OR with an AND inside', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T']), crit('obs_n', '<', ['0'])] }] } },
     { name: 'three deep', config: { logic: 'AND', criteria: [{ logic: 'OR', criteria: [crit('obs_celltype', '=', ['B']), { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T']), crit('obs_n', '>=', ['1.5'])] }] }, crit('obs_n', '!null', [])] } },
     { name: 'the filter text is case folded by contains and starts but not by equals', config: { logic: 'OR', criteria: [crit('obs_celltype', 'starts', ['T']), crit('obs_celltype', '=', ['t cell'])] } },
-    { name: 'an unfilled criterion (empty value) is skipped under AND', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', ['5'])] } },
-    { name: 'an unfilled criterion is skipped under OR, the filled one decides', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', ['5'])] } },
-    { name: 'every criterion unfilled under OR: all rows', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', [])] } },
+    // An empty value. A typed box (starts, contains, >, between, a typed Equals) with nothing in it is UNFILLED and skipped. Equals and Not
+    // of a column are a list of its values: a saved '' is the option "" (the page's fastSelectInit makes one from a null or empty cell)
+    // and is a FILLED criterion, "celltype is empty".
+    { name: 'an unfilled criterion (a typed box with an empty value) is skipped under AND', config: { logic: 'AND', criteria: [crit('obs_n', '<', ['']), crit('obs_n', '>', ['5'])] } },
+    { name: 'an unfilled criterion is skipped under OR, the filled one decides', config: { logic: 'OR', criteria: [crit('obs_n', '<', ['']), crit('obs_n', '>', ['5'])] } },
+    { name: 'every criterion unfilled under OR: all rows', config: { logic: 'OR', criteria: [crit('obs_n', '<', ['']), crit('obs_n', '>', [])] } },
+    { name: 'Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', ['5'])] } },
+    { name: 'Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under OR', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['']), crit('obs_n', '>', ['5'])] } },
+    { name: 'Equals with an empty value, alone', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', [''])] } },
+    { name: 'Equals with an empty value on a column with no null and no empty cell is unfilled and skipped', config: { logic: 'AND', criteria: [crit('obs_const', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Equals with an empty value on a column with no empty cell, alone: nothing is asked, every row stays', config: { logic: 'AND', criteria: [crit('obs_const', '=', [''])] } },
+    { name: 'Equals with no value at all is unfilled', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', []), crit('obs_n', '>', ['5'])] } },
+    { name: 'Equals with a value no row has is filled and passes nothing', config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['zzz'])] } },
+    { name: 'Not of a text column with an empty value is filled: celltype is not empty', config: { logic: 'AND', criteria: [crit('obs_celltype', '!=', [''])] } },
+    { name: 'Not of a text column with no value is filled and passes every row, under OR', config: { logic: 'OR', criteria: [crit('obs_celltype', '!=', []), crit('obs_n', '>', ['50'])] } },
+    { name: 'Equals with an empty value on a column whose only empty cells are empty texts (no null) is filled', config: { logic: 'AND', criteria: [crit('obs_blank', '=', [''])] } },
+    { name: 'Not of a text column with an empty value and no empty cell is filled and passes every row', config: { logic: 'AND', criteria: [crit('obs_const', '!=', ['']), crit('obs_n', '>', ['5'])] } },
+    { name: 'Not of a text column with no value is filled and passes every row', config: { logic: 'AND', criteria: [crit('obs_celltype', '!=', []), crit('obs_n', '>', ['5'])] } },
+    { name: 'Not of a number column with an empty value is a list too: filled where a cell is null', config: { logic: 'AND', criteria: [crit('obs_n', '!=', [''])] } },
+    { name: 'Equals of a number column with an empty value: filled where a cell is null, "" reads as 0', config: { logic: 'AND', criteria: [crit('obs_n', '=', [''])] } },
+    { name: 'Equals of a number column with an empty value and no null cell is unfilled', config: { logic: 'AND', criteria: [crit('obs_int', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Not of a number column with an empty value and no null cell is unfilled', config: { logic: 'AND', criteria: [crit('obs_int', '!=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Equals of a typed number column (many values) with an empty value is a box: unfilled', config: { logic: 'AND', criteria: [crit('obs_many', '=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'Not of a typed number column with an empty value is a box: unfilled', config: { logic: 'AND', criteria: [crit('obs_many', '!=', ['']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a boolean column: Equals with an empty value is the null cells', config: { logic: 'AND', criteria: [{ condition: '=', data: 'is_flag', origData: 'obs_flag', type: 'num', value: [''] }] } },
+    { name: 'a markup column: Equals with an empty value is filled (a null and an empty cell)', config: { logic: 'AND', criteria: [crit('obs_hnum', '=', [''])] } },
     { name: 'between with one bound missing is unfilled', config: { logic: 'AND', criteria: [crit('obs_n', 'between', ['3']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'between with an empty bound is unfilled', config: { logic: 'AND', criteria: [crit('obs_n', 'between', ['', '5']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'a criterion on a column the table lacks is skipped', config: { logic: 'AND', criteria: [{ condition: '=', data: 'gone', origData: 'obs_gone', type: 'string', value: ['x'] }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'a condition the column type has no key for is skipped', config: { logic: 'AND', criteria: [crit('obs_n', 'contains', ['1']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'the column is found by title when origData differs, and by origData when the title differs', config: { logic: 'OR', criteria: [
         { condition: '=', data: 'celltype', origData: 'elsewhere', type: 'string', value: ['NK'] },
         { condition: '=', data: 'renamed', origData: 'obs_celltype', type: 'string', value: ['Mono'] }] } },
+    // The column of a criterion on the page (Criteria.rebuild, run for real): the LAST column whose title is the criterion's `data`;
+    // with no title match, the last whose key is its `origData`. A title match beats a key match wherever the key's column stands.
+    { name: 'two columns have the criterion\'s title: the last of them is the column', config: { logic: 'AND', criteria: [
+        { condition: '=', data: 'dup', origData: 'nothing', type: 'string', value: ['p'] }] } },
+    { name: 'a title match beats a key match, though the key\'s column is the later', config: { logic: 'AND', criteria: [
+        { condition: '=', data: 'dup', origData: 'obs_dup2', type: 'string', value: ['p'] }] } },
+    { name: 'the title of an earlier column beats the key of a later one', config: { logic: 'AND', criteria: [
+        { condition: '=', data: 'dup2', origData: 'obs_dup3', type: 'string', value: ['p'] }] } },
+    { name: 'the title of a later column beats the key of an earlier one', config: { logic: 'AND', criteria: [
+        { condition: '=', data: 'dup2', origData: 'obs_dup1', type: 'string', value: ['p'] }] } },
+    { name: 'only a key matches: that column', config: { logic: 'AND', criteria: [
+        { condition: '=', data: 'nothing', origData: 'obs_dup1', type: 'string', value: ['p'] }] } },
+    { name: 'only the key of a later column matches: it is found', config: { logic: 'AND', criteria: [
+        { condition: '=', data: 'nothing', origData: 'obs_dup2', type: 'string', value: ['p'] }] } },
     { name: 'the saved type is not read: the column decides (a num criterion on a string column)', config: { logic: 'AND', criteria: [{ condition: '=', data: 'celltype', origData: 'obs_celltype', type: 'num', value: ['B'] }] } },
+    { name: 'a column of a type with no conditions of its own takes the string ones: contains', config: { logic: 'AND', criteria: [crit('obs_weird', 'contains', ['a'])] } },
+    { name: 'a column of a type with no conditions of its own takes the string ones: Equals and case', config: { logic: 'OR', criteria: [crit('obs_weird', '=', ['ab']), crit('obs_weird', '=', ['x'])] } },
+    { name: 'a column of a type with no conditions of its own: a number condition is not there and is skipped', config: { logic: 'AND', criteria: [crit('obs_weird', '>', ['1']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a column of a type with no conditions of its own: Equals with an empty value', config: { logic: 'AND', criteria: [crit('obs_weird', '=', [''])] } },
     { name: 'a nested group of an unknown logic passes every row', config: { logic: 'AND', criteria: [{ logic: 'XOR', criteria: [crit('obs_celltype', '=', ['B'])] }, crit('obs_n', '>', ['5'])] } },
     { name: 'an empty nested group under AND', config: { logic: 'AND', criteria: [{ logic: 'OR', criteria: [] }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'an empty nested group under OR is not counted', config: { logic: 'OR', criteria: [{ logic: 'AND', criteria: [] }, crit('obs_celltype', '=', ['B'])] } },
-    { name: 'a nested group with nothing filled under OR is not counted', config: { logic: 'OR', criteria: [{ logic: 'AND', criteria: [crit('obs_celltype', '=', [''])] }, crit('obs_celltype', '=', ['NK'])] } },
+    { name: 'a nested group with no criteria key under AND', config: { logic: 'AND', criteria: [{ logic: 'OR' }, crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a nested group with nothing filled under OR is not counted', config: { logic: 'OR', criteria: [{ logic: 'AND', criteria: [crit('obs_celltype', 'contains', [''])] }, crit('obs_celltype', '=', ['NK'])] } },
+    { name: 'a nested group with an empty Equals under OR is filled and counted', config: { logic: 'OR', criteria: [{ logic: 'AND', criteria: [crit('obs_celltype', '=', [''])] }, crit('obs_celltype', '=', ['NK'])] } },
     { name: 'a top-level OR with nothing in it', config: { logic: 'OR', criteria: [] } },
     { name: 'no criteria', config: { logic: 'AND', criteria: [] } },
     { name: 'no logic is AND', config: { criteria: [crit('obs_celltype', '=', ['B']), crit('obs_n', '>', ['5'])] } },
@@ -268,8 +184,11 @@ const TABLE_CASES = [
     { name: 'no row', n_rows: 0, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T'])] } }
 ].map((c) => ({ n_rows: 10, ...c }));
 
-/** Some of the cases above on fewer rows: the columns cut to n_rows. */
+/** The inputs of a case: the columns cut to n_rows. The answers (`rows`, each column's `type`) are the page's, written by the browser step. */
 const tableOf = (c) => ({ name: c.name, n_rows: c.n_rows, columns: COLUMNS.map((col) => ({ ...col, values: col.values.slice(0, c.n_rows) })), config: c.config });
+/** What the browser step may change in a committed table: its answers. */
+const inputsOf = (t) => ({ name: t.name, n_rows: t.n_rows, config: t.config,
+    columns: t.columns.map((c) => ({ key: c.key, title: c.title, values: c.values, ...(c.force_type ? { force_type: c.force_type } : {}), ...(c.list_max ? { list_max: c.list_max } : {}) })) });
 
 const DOUBLES = [0, 1, -1, 0.1, 0.1 + 0.2, 1.5, 100, 123456789012345680000, 1e21, 1.5e21, 1e-6, 1.5e-6, 1e-7, 1.5e-7, 123.456, 5e-324, 1.7976931348623157e308,
     2 ** 53, 2 ** 60, -(2 ** 70), 4.35, 0.000001234, 1e20, 1.2345678901234567e19, 999999999999999900000, 1 / 3, -1e-7, 1e300];
@@ -279,7 +198,7 @@ const TEXTS = ['', ' ', '12', ' 12 ', '\t12\n', ' 12 ', '1e3', '1E3', '1e+3', 
 const PARSE_NUM_FMT = ['$1,200', '€ 3.50', '-$4', '12%', 'n/a', '', '1,000.5', '(5)', '-', '--5', '5-', '1.2.3', '-1.5e3', ' -2 ', '$-3'];
 
 const jsonNumber = (v) => (Number.isNaN(v) ? 'NaN' : v === Infinity ? 'Infinity' : v === -Infinity ? '-Infinity' : v);
-/** `+text` and `parseNumFmt` as the file defines it, run on the vendored function when it is loaded. */
+/** `+text`: JavaScript's own reading of a text as a number. */
 const toNumber = (text) => jsonNumber(+text);
 
 const BOX_VALUES = (a) => a.map((v) => (v === 'NaN' ? NaN : v === 'Infinity' ? Infinity : v === '-Infinity' ? -Infinity : v));
@@ -297,6 +216,9 @@ const BOX_CASES = [
     { name: 'outliers on both sides', values: [-60, 1, 2, 3, 4, 5, 6, 7, 8, 9, 70], options: { bins: 16, extremes: 4 } },
     { name: 'more outliers than the extremes kept: some are not drawn', values: [...ramp(60, (i) => i + 1), 500, 501, 502, 503, 504, -400, -401, -402, -403], options: { bins: 16, extremes: 3 } },
     { name: 'a value exactly on the fence is inside', values: [0, 4, 4, 4, 4, 8, 8, 8, 8, 14], options: { bins: 16, extremes: 4 } },
+    { name: 'a value exactly on the LOW fence is inside: the whisker is the value at the fence, not the next above it', values: [-2, 4, 4, 4, 4, 8, 8, 8, 8, 10], options: { bins: 16, extremes: 4 } },
+    { name: 'the low whisker never lies inside the box: the lowest value above the fence is above Q1, so Q1 is the end', values: [2, 34, 35, 36], options: { bins: 16, extremes: 4 } },
+    { name: 'the high whisker never lies inside the box: the highest value below the fence is below Q3, so Q3 is the end', values: [-36, -35, -34, -2], options: { bins: 16, extremes: 4 } },
     { name: 'whisker 1.0', values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, -6], options: { whisker: 1, bins: 16, extremes: 4 } },
     { name: 'whisker 3', values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, -6, 40], options: { whisker: 3, bins: 16, extremes: 4 } },
     { name: 'whisker range: min to max, no outliers', values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 15, -6, 40], options: { whisker: 'range', bins: 16, extremes: 4 } },
@@ -333,78 +255,105 @@ function computeBoxes() {
     return BOX_CASES.map((c) => ({ name: c.name, values: c.values.map((v) => (typeof v === 'number' && Object.is(v, -0) ? 0 : v)), options: c.options, record: clean(record(c.values, c.options)) }));
 }
 
-function computeTables(eng) {
-    return TABLE_CASES.map(tableOf).map((t) => ({ ...t, rows: eng.rows(t) }));
+
+function computeTables() {
+    return TABLE_CASES.map(tableOf).map((t) => ({ ...t, rows: null }));
 }
 
-const conditionKeys = (eng) => Object.fromEntries([...new Set(COLUMNS.map((c) => c.type).concat(['num', 'string']))].sort().map((type) => [type, eng.conditionKeys(type)]));
+/** The types the table gives a column, and each condition list, are the page's: the browser step fills them in. */
+const CONDITION_TYPES = [...new Set(Object.keys(SINGLES).concat(['num', 'string', 'az-text', 'weird']))].sort();
 
-function compute(eng) {
+function compute() {
     return {
-        _comment: 'Written by annzarro/tests/js/reference-rows-vectors.test.mjs from the page\'s box-summary.js (summarize, outliersOf) and, for the table, the vendored SearchBuilder behind a stand-in (see that file); do not edit.',
-        searchbuilder: eng ? 'DataTables SearchBuilder 1.4.2' : undefined,
-        condition_keys: eng ? conditionKeys(eng) : undefined,
-        tables: eng ? computeTables(eng) : undefined,
+        _comment: 'The inputs are written by annzarro/tests/js/reference-rows-vectors.test.mjs; the page\'s answers (rows, the type of each column, condition_keys, parse_num_fmt values) by annzarro/tests/browser/test_reference_rows_page.py from the real initializeDataTable and the vendored SearchBuilder in headless Chromium; the box records from the page\'s box-summary.js; do not edit.',
+        searchbuilder: 'DataTables SearchBuilder 1.4.2',
+        condition_keys: Object.fromEntries(CONDITION_TYPES.map((t) => [t, null])),
+        tables: computeTables(),
         number_strings: [...DOUBLES.map((v) => ({ value: v, special: null, text: String(v) })), ...SPECIAL_DOUBLES.map((v) => ({ value: null, special: jsonNumber(v), text: String(v) }))],
         to_number: TEXTS.map((text) => ({ text, value: toNumber(text) })),
-        boxes: computeBoxes()
+        boxes: computeBoxes(),
+        parse_num_fmt: PARSE_NUM_FMT.map((text) => ({ text, value: null }))
     };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
 
-const vendor = vendorFile();
-const eng = vendor ? engine(vendor.text) : null;
+const held = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
 
-/** parseNumFmt is a static of the vendored file; its vectors need the file. */
-function parseNumFmtVectors() {
-    return PARSE_NUM_FMT.map((text) => ({ text, value: jsonNumber(+text.replace(/(?!^-)[^0-9.]/g, '')) }));
-}
-
-test('the table rows, the box records and the number readings are what the page computes', { skip: eng ? false : 'SearchBuilder is not in static/vendor (set SEARCHBUILDER_JS); the vectors are not recomputed' }, () => {
-    const now = { ...compute(eng), parse_num_fmt: parseNumFmtVectors() };
+test('the inputs, the box records and the number readings are what this file computes', () => {
+    const now = compute();
     if (process.env.UPDATE_VECTORS) fs.writeFileSync(FILE, JSON.stringify(now, null, 1) + '\n');
-    assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), JSON.parse(JSON.stringify(now)));
+    const file = held();
+    assert.deepEqual(file.tables.map((t) => inputsOf(t)), JSON.parse(JSON.stringify(now.tables.map((t) => inputsOf(t)))),
+        'the table inputs differ from the committed file: UPDATE_VECTORS=1, then the browser step');
+    assert.deepEqual(file.boxes, JSON.parse(JSON.stringify(now.boxes)));
+    assert.deepEqual(file.number_strings, JSON.parse(JSON.stringify(now.number_strings)));
+    assert.deepEqual(file.to_number, JSON.parse(JSON.stringify(now.to_number)));
+    assert.deepEqual(Object.keys(file.condition_keys), Object.keys(now.condition_keys));
+    assert.deepEqual(file.parse_num_fmt.map((v) => v.text), PARSE_NUM_FMT);
 });
 
-test('the box vectors are what the page computes (no vendor needed)', () => {
-    const now = computeBoxes();
-    assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')).boxes, JSON.parse(JSON.stringify(now)));
-});
-
-test('the number vectors are what JavaScript computes (no vendor needed)', () => {
-    const held = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    const now = compute(null);
-    assert.deepEqual(held.number_strings, JSON.parse(JSON.stringify(now.number_strings)));
-    assert.deepEqual(held.to_number, JSON.parse(JSON.stringify(now.to_number)));
-    assert.deepEqual(held.parse_num_fmt, JSON.parse(JSON.stringify(parseNumFmtVectors())));
-});
-
-test('every condition of every type the table gives a column has a case, and the stand-in agrees with the file', { skip: eng ? false : 'no vendored SearchBuilder' }, () => {
-    const tables = computeTables(eng);
-    const held = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-    assert.deepEqual(held.condition_keys, JSON.parse(JSON.stringify(conditionKeys(eng))));
-    for (const [type, [, conditions]] of Object.entries(SINGLES)) {
-        const keys = eng.conditionKeys(type);
-        for (const k of Object.keys(conditions)) assert.ok(keys.includes(k), `${type} has no ${k}`);
-        if (type === 'string' || type === 'num' || type === 'num-fmt' || type === 'date') assert.deepEqual(Object.keys(conditions).sort(), [...keys].sort(), `${type}: a case for every condition`);
+test('the page has answered every table, column and condition list (the browser step has been run)', () => {
+    const file = held();
+    for (const t of file.tables) {
+        assert.ok(Array.isArray(t.rows), `${t.name}: no rows from the page (run annzarro/tests/browser/test_reference_rows_page.py --write)`);
+        assert.ok(t.rows.every((r, k) => Number.isInteger(r) && r >= 0 && r < t.n_rows && (k === 0 || r > t.rows[k - 1])), `${t.name}: rows ascending and in range`);
+        for (const c of t.columns) assert.equal(typeof c.type, 'string', `${t.name}: the type the page gave ${c.key}`);
     }
-    assert.ok(tables.some((t) => t.rows.length === 0 && t.n_rows > 1), 'a filter that passes no row');
-    assert.ok(tables.some((t) => t.rows.length === t.n_rows && t.n_rows > 1), 'a filter that passes every row');
-    assert.ok(tables.some((t) => t.n_rows === 1), 'a one-row table');
-    assert.ok(tables.some((t) => t.n_rows === 0), 'a table with no row');
+    for (const [type, keys] of Object.entries(file.condition_keys)) assert.ok(Array.isArray(keys) && keys.length > 0, `${type}: condition keys from the page`);
+    for (const v of file.parse_num_fmt) assert.notEqual(v.value, null, `parseNumFmt of ${v.text}`);
 });
 
-test('the edges the rules are about are reached', { skip: eng ? false : 'no vendored SearchBuilder' }, () => {
-    const by = Object.fromEntries(computeTables(eng).map((t) => [t.name, t.rows]));
+test('the writer glue of the browser step is still what table-data.js does', () => {
+    const source = fs.readFileSync(TABLE_DATA, 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
+    const need = [
+        "isBooleanColumn(columnData)", "booleanColumns.push(columnKey);", "searchBuilderTitle: displayName, data: columnKey, className: 'dt-center', type: 'string', render: renderBoolean",
+        "searchBuilderTitle: displayName, data: columnKey, className: 'dt-center', render: function(data, type, row) { if (type === 'display') {", "} return data; } });",
+        "const type = manyValuesType(values, VALUE_LIST_MAX); if (type) def.searchBuilderType = type;"
+    ];
+    for (const s of need) assert.equal(source.split(s).length - 1, 1, `table-data.js no longer says (once): ${s}`);
+});
+
+test('every condition of every type the table gives a column has a case', () => {
+    const file = held();
+    for (const [type, [key, conditions]] of Object.entries(SINGLES)) {
+        const keys = file.condition_keys[type];
+        assert.ok(keys, `the page listed no conditions for ${type}`);
+        for (const k of Object.keys(conditions)) assert.ok(keys.includes(k), `${type} has no ${k}`);
+        if (['string', 'num', 'num-fmt', 'date'].includes(type)) assert.deepEqual(Object.keys(conditions).sort(), [...keys].sort(), `${type}: a case for every condition`);
+        const detected = file.tables.find((t) => t.name === `${type}: ${Object.keys(conditions)[0]}`).columns.find((c) => c.key === key).type;
+        assert.equal(detected, type, `${key} is a ${type} column on the page (${detected})`);
+    }
+    assert.ok(file.tables.some((t) => t.rows.length === 0 && t.n_rows > 1), 'a filter that passes no row');
+    assert.ok(file.tables.some((t) => t.rows.length === t.n_rows && t.n_rows > 1), 'a filter that passes every row');
+    assert.ok(file.tables.some((t) => t.n_rows === 1), 'a one-row table');
+    assert.ok(file.tables.some((t) => t.n_rows === 0), 'a table with no row');
+});
+
+test('the edges the rules are about are reached (the page\'s answers)', () => {
+    const by = Object.fromEntries(held().tables.map((t) => [t.name, t.rows]));
+    const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     assert.deepEqual(by['a null cell passes "< 1" on a number column'], [0, 2, 5, 8], 'a null cell reads as 0 in a number condition');
     assert.ok(by['AND of two'].length > 0 && by['OR of two'].length > by['AND of two'].length, 'AND narrows and OR widens');
     assert.equal(by['no criteria'].length, 10);
     assert.deepEqual(by['a nested group of an unknown logic passes every row'], [3, 4, 7, 9], 'an unknown logic is true: the other criterion decides');
     assert.ok(by['a boolean column saved the old way (num, "true") is Yes'].length > 0, 'the old boolean condition is translated');
-    assert.deepEqual(by['an unfilled criterion is skipped under OR, the filled one decides'], by['an unfilled criterion (empty value) is skipped under AND'], 'an unfilled criterion is out of both logics');
+    assert.deepEqual(by['an unfilled criterion is skipped under OR, the filled one decides'], by['an unfilled criterion (a typed box with an empty value) is skipped under AND'], 'an unfilled criterion is out of both logics');
     assert.equal(by['every criterion unfilled under OR: all rows'].length, 10);
     assert.deepEqual(by['a criterion on a column the table lacks is skipped'], [0, 4], 'the missing column is skipped, the other decides');
+    // finding 2: the page treats an empty Equals value as a filled criterion
+    assert.deepEqual(by['Equals with an empty value, alone'], [5, 6], 'celltype is empty: the null cell and the empty one');
+    assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND'], [], 'the filled criterion is not skipped under AND');
+    assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under OR'], [3, 4, 5, 6, 7, 9]);
+    assert.deepEqual(by['Equals with an empty value on a column with no empty cell, alone: nothing is asked, every row stays'], all);
+    // the column lookup: the last column of the title, else the last of the key
+    assert.deepEqual(by['two columns have the criterion\'s title: the last of them is the column'], [0, 1, 2, 3, 4], 'dup3, the last of the two titled dup');
+    assert.deepEqual(by['a title match beats a key match, though the key\'s column is the later'], [0, 1, 2, 3, 4], 'the title, not obs_dup2');
+    assert.deepEqual(by['the title of a later column beats the key of an earlier one'], [5, 6, 7, 8, 9]);
+    assert.deepEqual(by['the title of an earlier column beats the key of a later one'], [5, 6, 7, 8, 9], 'dup2, not the later obs_dup3');
+    assert.deepEqual(by['only a key matches: that column'], [0, 2, 4, 6, 8]);
+    assert.deepEqual(by['only the key of a later column matches: it is found'], [5, 6, 7, 8, 9]);
+    assert.deepEqual(by['a date condition that needs a date input stops the builder: every row stays, whatever else is asked'], all);
 });
 
 test('the box vectors reach the edges the rule is about', () => {
@@ -421,4 +370,9 @@ test('the box vectors reach the edges the rule is about', () => {
     assert.ok(r('a value exactly on the fence is inside').n_above === 0 && r('a value exactly on the fence is inside').upper === 14, 'the fence value stays');
     assert.ok(r('whisker range: min to max, no outliers').n_above === 0);
     assert.notEqual(r('odd n = 7, no outliers').median, r('even n = 8').median);
+    assert.equal(r('a value exactly on the LOW fence is inside: the whisker is the value at the fence, not the next above it').lower, -2);
+    const inside = r('the low whisker never lies inside the box: the lowest value above the fence is above Q1, so Q1 is the end');
+    assert.ok(inside.lower === inside.q1 && inside.q1 === 26, 'Q1 is the end, not the 34 above it');
+    const insideHigh = r('the high whisker never lies inside the box: the highest value below the fence is below Q3, so Q3 is the end');
+    assert.ok(insideHigh.upper === insideHigh.q3, 'Q3 is the end');
 });

@@ -3,20 +3,28 @@
 
 Witnesses, none of them the function's own code:
 
-* the page's vectors, ``tests/data/reference_rows_vectors.json``, written by ``tests/js/reference-rows-vectors.test.mjs``: the rows a
-  filter builder passes (the vendored DataTables SearchBuilder behind a named stand-in, with the page's own ``searchBuilderPreDefined``,
-  ``criteriaSearch`` and condition tables) and the record of a box (``utils/box-summary.js`` ``summarize`` and ``outliersOf``). Equal
-  means (11.5): integers, row lists, histograms and counts identical; float64 within 1e-9 relative (chosen);
+* the page's vectors, ``tests/data/reference_rows_vectors.json``. The table's rows, the type the page gave each column, and the condition
+  lists are the REAL page's: ``tests/browser/test_reference_rows_page.py`` runs ``initializeDataTable`` (table-data.js, headless) with
+  the vendored jQuery, DataTables and SearchBuilder in headless Chromium and reads the rows back (its header names the WRITER GLUE,
+  the only steps it makes itself: the two column definitions of ``loadTableData``, and the ``force_type`` / ``list_max`` inputs). No
+  stand-in decides the column lookup, the type fallback, filledness, ``Group.rebuild``, the boolean columns or the cell text. The
+  boxes are ``utils/box-summary.js`` ``summarize`` and ``outliersOf``, imported as they are (``tests/js/reference-rows-vectors.test.mjs``
+  writes the inputs and the boxes). Equal means (11.5): integers, row lists, histograms and counts identical; float64 within 1e-9
+  relative (chosen);
 * ``annzarro.core.group_boxes.summarize`` on plain arrays, for the box: the five order statistics and the whisker ends identical, the
   counts, histogram and extremes identical, the mean and SD within 1e-9 relative;
-* ``annzarro.core.group_boxes_points.sample`` on plain input, for the swarm: identical position and row lists.
+* ``annzarro.core.group_boxes_points.sample`` on plain input, for the swarm: identical position and row lists. NOT independent evidence:
+  ``swarm_sample`` is a line-for-line copy of ``core/group_boxes_points.py`` 79-83, so its test guards against DRIFT between the two,
+  not against a wrong reading both share.
 
 Each function also names mutations that must make its equality fail (a ``>`` made ``>=``, the whisker multiple, the quantile method,
 sampling with replacement): they prove the fixtures reach the edge each rule is about.
 
 Findings in the comparisons are named in the tests: the page and the core agree on every box here; the core takes no ``range`` whisker
 (the page does) and refuses a non-positive one; the filter's search text is not in the reference (it is DataTables'); a stored
-criterion's ``type`` is never read on restore (the column's is).
+criterion's ``type`` is never read on restore (the column's is); an empty value of Equals is a FILLED criterion on the page (the list of
+a column's values has an option ''), not an unfilled one; the column of a criterion is the LAST whose title matches, else the last whose
+key does; a date condition that needs a date input throws in the builder (``dtDateTime`` is not loaded), so every row stays.
 """
 import ast
 import json
@@ -196,7 +204,31 @@ def test_every_condition_of_the_reference_is_run_by_some_vector_on_a_filled_crit
             monkeypatch.setitem(table, key, (lambda f, fam, k: lambda *a: (seen.add((fam, k)), f(*a))[1])(function, family, key))
     for t in TABLES.values():
         ref.table_rows(t["n_rows"], t["columns"], t["config"])
-    assert seen == {(family, key) for family, table in ref.CONDITIONS.items() for key in table}
+    # the date conditions that need a date input are never run: the page cannot build them (named in the next test)
+    unbuilt = {("date", key) for key in ref._DATE_INPUT}
+    assert seen == {(family, key) for family, table in ref.CONDITIONS.items() for key in table} - unbuilt
+
+
+def test_a_date_condition_that_needs_a_date_input_stops_the_builder_and_every_row_stays():
+    """SearchBuilder 1.4.2 builds the input with ``dtDateTime``, which the page does not load: ``initializeDataTable`` catches the throw
+    and makes a plain table. The page's own run is the vector (``builder_error``); the function never calls such a condition."""
+    flagged = [t for t in TABLES.values() if t.get("builder_error")]
+    assert flagged and all(t["rows"] == list(range(t["n_rows"])) for t in flagged)
+    assert {c["condition"] for t in flagged for c in t["config"]["criteria"] if "condition" in c} >= {"=", "<", "between"}
+    for key in ref._DATE_INPUT:
+        with pytest.raises(RuntimeError):
+            ref.CONDITIONS["date"][key]("2020-01-01", ["2020-01-01"])
+    assert VECTORS["condition_keys"]["date"] == ["=", "!=", "<", ">", "between", "!between", "null", "!null"]
+
+
+def test_an_empty_value_of_equals_is_a_filled_criterion_the_page_applies():
+    """The page's own answer (finding 2 of the review): celltype is empty is a filter, filled; AND with another filled criterion gives
+    [], OR gives the union. A typed box with an empty value is unfilled and skipped."""
+    celltype = TABLES["Equals with an empty value, alone"]
+    assert celltype["rows"] == [5, 6]
+    assert TABLES["Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND"]["rows"] == []
+    assert TABLES["Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under OR"]["rows"] == [3, 4, 5, 6, 7, 9]
+    assert TABLES["an unfilled criterion (a typed box with an empty value) is skipped under AND"]["rows"] == [3, 4, 7, 9]
 
 
 def test_the_numbers_are_written_as_javascript_writes_them():
@@ -321,6 +353,8 @@ def test_outliers_beyond_the_kept_extremes_are_counted_not_drawn():
 
 @pytest.mark.parametrize("name", list(SWARMS))
 def test_swarm_sample_equals_the_core(name):
+    """A guard against DRIFT only: ``swarm_sample`` is a line-for-line copy of ``core/group_boxes_points.py`` 79-83, so equality with the
+    core is not independent evidence that either is right."""
     assert swarm_diff(ref, SWARMS[name]) is None
 
 
@@ -354,8 +388,44 @@ def mutant(old, new):
 MUTATIONS = {
     "table_rows: > as >=": ("table_rows", "num: >", table_diff, '">": lambda t, v: _num(t) > _num(v[0]),', '">": lambda t, v: _num(t) >= _num(v[0]),'),
     "table_rows: OR as AND": ("table_rows", "OR of two", table_diff, 'if logic == "OR":', 'if logic == "AND":'),
-    "table_rows: an unfilled criterion is not skipped": ("table_rows", "an unfilled criterion (empty value) is skipped under AND", table_diff,
+    "table_rows: an unfilled criterion is not skipped": ("table_rows", "an unfilled criterion (a typed box with an empty value) is skipped under AND", table_diff,
                                                         "if isinstance(node, _Criterion) and not node.filled:", "if False:"),
+    # finding 2: the earlier reading, an empty value of Equals is never filled
+    "table_rows: an empty value of Equals is unfilled (the earlier reading of finding 2)": (
+        "table_rows", "Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND", table_diff,
+        'chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[self.column]["values"]))',
+        'chosen = wanted is not None and _js_string(wanted) != ""'),
+    "table_rows: an empty value of Equals is filled even where no cell is empty": (
+        "table_rows", "Equals with an empty value on a column with no null and no empty cell is unfilled and skipped", table_diff,
+        'or _has_empty_cell(columns[self.column]["values"]))', 'or True)'),
+    "table_rows: a null cell does not make the option ''": (
+        "table_rows", "Equals of a number column with an empty value: filled where a cell is null, \"\" reads as 0", table_diff,
+        "return any(v is None or (isinstance(v, str) and v == \"\") for v in values)", "return any(isinstance(v, str) and v == \"\" for v in values)"),
+    "table_rows: an empty text does not make the option ''": (
+        "table_rows", "Equals with an empty value on a column whose only empty cells are empty texts (no null) is filled", table_diff,
+        "return any(v is None or (isinstance(v, str) and v == \"\") for v in values)", "return any(v is None for v in values)"),
+    "table_rows: Not of a text column is unfilled like Equals": (
+        "table_rows", "Not of a text column with no value is filled and passes every row, under OR", table_diff,
+        'self.filled = True if (family == "string" and condition == "!=") else chosen', "self.filled = chosen"),
+    "table_rows: a typed Equals is a list too": (
+        "table_rows", "Equals of a typed number column (many values) with an empty value is a box: unfilled", table_diff,
+        '_TYPED = ("az-text", "az-num")', "_TYPED = ()"),
+    "table_rows: a date input does not stop the builder (no row passes)": (
+        "table_rows", "a detected date column: =", table_diff,
+        "return np.arange(n_rows, dtype=np.int64)", "return np.array([], dtype=np.int64)"),
+    "table_rows: an unknown column type takes the number conditions": (
+        "table_rows", "a column of a type with no conditions of its own takes the string ones: contains", table_diff,
+        '    if column_type == "date":\n        return "date"\n    return "string"', '    if column_type == "date":\n        return "date"\n    return "num"'),
+    # review/rows-mut-1 (the last matching column wins, whichever of title or key) and the opposite reading (the first of a title)
+    "table_rows (review r1): the last column matching the title or the key wins": (
+        "table_rows", "the title of an earlier column beats the key of a later one", table_diff,
+        "found = by_title or by_key", "found = sorted(by_title + by_key)"),
+    "table_rows: the first column of a title wins": (
+        "table_rows", "two columns have the criterion's title: the last of them is the column", table_diff,
+        "self.column = found[-1]", "self.column = found[0]"),
+    "table_rows: the key before the title": (
+        "table_rows", "the title of a later column beats the key of an earlier one", table_diff,
+        "found = by_title or by_key", "found = by_key or by_title"),
     "table_rows: a null cell is not 0 in a number condition": ("table_rows", "a null cell passes \"< 1\" on a number column", table_diff,
                                                               'if t == "":\n        return 0.0', 'if t == "":\n        return math.nan'),
     "box_summary: the quantile at n * p": ("box_summary", "odd n = 7, no outliers", box_diff,
@@ -366,6 +436,16 @@ MUTATIONS = {
                                                               "np.searchsorted(x, high_fence, side=\"right\")", "np.searchsorted(x, high_fence, side=\"left\")"),
     "box_summary: SD with n - 1": ("box_summary", "a box of two cells", box_diff,
                                    "sd = math.sqrt(squares / n)", "sd = math.sqrt(squares / max(n - 1, 1))"),
+    # review/rows-mut-2 and rows-mut-3: each also fails against the core (run_check)
+    "box_summary (review r2): the low whisker is the lowest value strictly above the fence": (
+        "box_summary", "a value exactly on the LOW fence is inside: the whisker is the value at the fence, not the next above it", box_diff,
+        'a = int(np.searchsorted(x, low_fence, side="left"))', 'a = int(np.searchsorted(x, low_fence, side="right"))'),
+    "box_summary (review r3): the low whisker may lie inside the box": (
+        "box_summary", "the low whisker never lies inside the box: the lowest value above the fence is above Q1, so Q1 is the end", box_diff,
+        "lower = sorted_values[a] if a < n and sorted_values[a] <= q1 else q1", "lower = sorted_values[a] if a < n else q1"),
+    "box_summary: the high whisker may lie inside the box": (
+        "box_summary", "the high whisker never lies inside the box: the highest value below the fence is below Q3, so Q3 is the end", box_diff,
+        "upper = sorted_values[b] if b >= 0 and sorted_values[b] >= q3 else q3", "upper = sorted_values[b] if b >= 0 else q3"),
     "swarm_sample: with replacement": ("swarm_sample", "a sample of 3 of 10", None,
                                        "replace=False", "replace=True"),
     "swarm_sample: the key before the seed": ("swarm_sample", "another seed", None,

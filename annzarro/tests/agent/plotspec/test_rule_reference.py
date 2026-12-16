@@ -5,8 +5,10 @@ whose name is the rule's ``reference``, or says ``pseudocode`` and has none; and
 check; the live test runs it on the registry and on the package, and the others run it on a copy that one mutation has broken, so each
 branch of the check is shown to fire.
 """
+import ast
 import importlib
 import pkgutil
+from pathlib import Path
 
 import pytest
 
@@ -34,6 +36,9 @@ def problems(rules, references):
     """
     found = []
     for rule_id, entry in rules.items():
+        if "version" not in entry:
+            found.append(f"{rule_id} has no version in rules.js: give it one with rule(<version>, {{…}})")
+            continue
         marked = references.get(rule_id)
         name, why = entry.get("reference"), entry.get("pseudocode")
         if bool(name) == bool(why):
@@ -101,6 +106,8 @@ def mutated(mutation):
         del rules["bin.log"]["reference"]
     elif mutation == "neither reference nor pseudocode":
         del rules["bin.log"]["reference"]
+    elif mutation == "rule without a version":
+        del rules["bin.log"]["version"]
     elif mutation == "both reference and pseudocode":
         rules["point.auto_size"]["reference"] = "auto_size"
     return [p for p in problems(rules, references) if p not in before]
@@ -114,6 +121,7 @@ EXPECTED = {
     "marker names no rule": "bins.py marks `bin_edges` as the reference of bin.quantile_log, which rules.js does not have",
     "pseudocode with a function": "bin.log says pseudocode in rules.js and bins.py marks `bin_edges` for it",
     "neither reference nor pseudocode": "bin.log names its reference function or says why it has none, not both and not neither",
+    "rule without a version": "bin.log has no version in rules.js",
     "both reference and pseudocode": "point.auto_size names its reference function or says why it has none, not both and not neither",
 }
 
@@ -128,3 +136,20 @@ def test_a_broken_registry_or_package_is_named_by_the_check(mutation):
 def test_the_check_reports_the_registry_as_it_is_when_nothing_is_broken():
     """The negative control of the mutations: the copy the harness makes is clean until a mutation touches it."""
     assert mutated("none") == []
+
+
+def test_every_module_of_the_package_imports_numpy_and_the_standard_library_only():
+    """Package-wide purity (the exported script carries a module whole): a new module is guarded here without its own test."""
+    allowed = {"numpy", "math", "typing", "__future__", "decimal", "collections", "itertools", "functools", "hashlib", "struct", "re", "zlib", "unicodedata", "fractions", "bisect", "operator", "numbers"}
+    modules = [m.name for m in pkgutil.iter_modules(package.__path__)]
+    assert modules
+    for name in modules:
+        tree = ast.parse((Path(package.__path__[0]) / f"{name}.py").read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                assert all(a.name.split(".")[0] in allowed for a in node.names), f"{name}.py: {ast.dump(node)}"
+            elif isinstance(node, ast.ImportFrom):
+                if node.level:
+                    assert node.module is None and [a.name for a in node.names] == ["rule"], f"{name}.py may import only `from . import rule`: {ast.dump(node)}"
+                else:
+                    assert node.module.split(".")[0] in allowed, f"{name}.py: {ast.dump(node)}"

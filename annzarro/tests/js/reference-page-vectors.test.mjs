@@ -6,11 +6,18 @@
  * categorical colour column's colours (`processCategories`). Every number is written by the page's own code.
  * annzarro/tests/agent/plotspec/test_reference_page.py holds the reference to annzarro/tests/data/reference_page_vectors.json.
  *
- * Stand-ins, all named: (1) jQuery and the colour controls are an empty fake (no control is found, so only the
- * settings are written, which is what the domain is read from); (2) plot-make.js fills a bound left null from the drawn
- * colours inside `createPlot`, a function that needs a page; `FALLBACK` copies those lines, and a test asserts the
- * lines are still in the source; (3) `colourRange` of draw.js is not exported: it is read through `colourBars`, which
- * calls it.
+ * Stand-ins, all named. WRITER GLUE (copied or rebuilt here, not the page's own code): (1) jQuery and the colour controls
+ * are an empty fake (no control is found, so only the settings are written, which is what the domain is read from);
+ * (2) the colour domain's sequence in `domainOf`: `restoreColorRange` (called by cell-plot.js and gene-plot.js before the
+ * plot), `createFilterMask`, `applyFilterMask` (which `createPlot` skips when the mask drops nothing: the same data comes
+ * out) and `updateColorSliderUI`, which `createPlot` runs in this order; (3) plot-make.js fills a bound left null from the
+ * drawn colours inside `createPlot`, a function that needs a page: `domainOf` copies those lines (the fallback), and
+ * `tableBounds` copies the outlier bounds of the table branch (`createPlot`, `settings.colorMin ?? arrayMin(...)`); the
+ * test 'the glue is still what plot-make.js does' asserts each copied form occurs in the source exactly once, with the
+ * calls in this order; (4) `colourRange` of draw.js is not exported: it is read through `colourBars`, which calls it.
+ * Everything else is the page's own function, called.
+ * `null` as a colour is the one input the page never sees (its loaders turn it to NaN): its cases record what the
+ * page's fallback does with it, so the reference equals the page code and not only the page's data.
  *
  * NaN is written as "__nan__", infinities as "__inf__" and "__-inf__" (a JSON file has neither).
  * Rewrite the file after a deliberate change with `UPDATE_VECTORS=1 node --test annzarro/tests/js/reference-page-vectors.test.mjs`.
@@ -107,7 +114,13 @@ const DRAWN_CASES = [
     { case: 'a colour column that is not a list draws every point', x: [0, 1], y: [0, 1], color: null, hideNaN: true, hideOutliers: true },
     { case: 'categorical colour: hide NaN drops null, NaN, empty text and "nan" in any case', kind: 'categorical', x: [0, 1, 2, 3, 4, 5, 6], y: [0, 1, 2, 3, 4, 5, 6], color: ['a', null, NAN, '', 'nan', 'NaN', 'b'], hideNaN: true },
     { case: 'categorical colour: hide outliers does nothing', kind: 'categorical', x: [0, 1, 2], y: [0, 1, 2], color: ['a', 'b', null], hideOutliers: true, colorMin: 0, colorMax: 1 },
-    { case: 'no point at all', x: [], y: [], color: [] }
+    { case: 'no point at all', x: [], y: [], color: [] },
+    { case: 'hide outliers, bound from all colours, also one of a point with no x: no outlier', x: [0, NAN, 2, 3], y: [0, 1, 2, 3], color: [1, 100, 3, 4], hideOutliers: true },
+    { case: 'hide outliers, Min typed, Max from all colours, also one of a point with no x', x: [0, NAN, 2, 3], y: [0, 1, 2, 3], color: [1, 100, 3, 4], hideOutliers: true, colorMin: 2 },
+    { case: 'hide outliers, no bound, the extreme is on a point with no y and no z', x: [0, 1, 2, 3], y: [0, 1, NAN, 3], z: [1, 1, 1, NAN], color: [1, 2, -90, 90], hideOutliers: true },
+    { case: 'hide outliers with typed bounds: infinite colours are outside them', x: [0, 1, 2, 3], y: [0, 1, 2, 3], color: [INF, -INF, 3, NAN], hideOutliers: true, colorMin: 0, colorMax: 5 },
+    { case: 'hide outliers, only Max typed, an infinite colour below it', x: [0, 1, 2, 3], y: [0, 1, 2, 3], color: [-INF, 1, 9, 2], hideOutliers: true, colorMax: 5 },
+    { case: 'hide outliers, hide NaN, infinite colours and a missing colour', x: [0, 1, 2, 3, 4], y: [0, 1, 2, 3, 4], color: [INF, -INF, NAN, 4, 20], hideOutliers: true, hideNaN: true, colorMin: 0, colorMax: 10 }
 ];
 const drawnVectors = () => DRAWN_CASES.map((c) => {
     const r = drawnRun(c);
@@ -118,12 +131,37 @@ const drawnVectors = () => DRAWN_CASES.map((c) => {
 
 // ---- the colour domain: updateColorSliderUI, with the masks before it and the fallback after it --------------------------------
 
-/** plot-make.js, createPlot: a bound still null after updateColorSliderUI is the min or max of the drawn colours that are not NaN. */
-const FALLBACK = [
-    'const validValues = filteredData.color.filter(v => !isNaN(v));',
-    'cmin = arrayMin(validValues);',
-    'cmax = arrayMax(validValues);'
+/**
+ * WRITER GLUE. plot-make.js, createPlot: a bound still null after updateColorSliderUI is the min or max of the drawn colours
+ * that are not NaN. The page has this block twice (the table branch, then the plain numerical branch); `domainOf` below
+ * copies it, and each form is guarded below as ONE string with what follows it, which makes each occur once.
+ */
+const FALLBACK_BLOCK = 'updateColorSliderUI(container, filteredData, settings, id, isFirstLoad); '
+    + 'let cmin = settings.colorMin; let cmax = settings.colorMax; '
+    + '// If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one. '
+    + 'if (cmin == null || cmax == null) { const validValues = filteredData.color.filter(v => !isNaN(v)); '
+    + 'if (cmin == null) { cmin = arrayMin(validValues); } if (cmax == null) { cmax = arrayMax(validValues); } } ';
+const FALLBACK_FORMS = [FALLBACK_BLOCK + '// Common colorbar settings for table entities', FALLBACK_BLOCK + 'baseTrace.marker.cmin = cmin;'];
+/** WRITER GLUE. The table branch's outlier bounds (createPlot), over the colours that are not NaN. */
+const TABLE_BOUNDS = 'const cmin = settings.colorMin ?? arrayMin(filteredData.color.filter(v => !isNaN(v))); '
+    + 'const cmax = settings.colorMax ?? arrayMax(filteredData.color.filter(v => !isNaN(v))); if (colorVal < cmin || colorVal > cmax) {';
+const tableBounds = (c) => {
+    const color = c.values, settings = { colorMin: c.colorMin ?? null, colorMax: c.colorMax ?? null };
+    const cmin = settings.colorMin ?? arrayMin(color.filter(v => !isNaN(v)));
+    const cmax = settings.colorMax ?? arrayMax(color.filter(v => !isNaN(v)));
+    return { lo: cmin, hi: cmax };
+};
+const BOUNDS_CASES = [
+    { case: 'no bound typed: the min and max of what is not NaN', values: [3, -1, NAN, 5] },
+    { case: 'both typed', values: [3, -1, 5], colorMin: 0, colorMax: 2 },
+    { case: 'Min typed as 0 is typed', values: [3, -1, 5], colorMin: 0 },
+    { case: 'only Max typed', values: [3, -1, 5], colorMax: 4 },
+    { case: 'nothing but NaN: Infinity and -Infinity', values: [NAN, NAN] },
+    { case: 'infinities are values', values: [-INF, 2, INF] },
+    { case: 'float32 values', values: f32([0.1, 0.7, -0.3]) },
+    { case: 'no value', values: [] }
 ];
+const boundsVectors = () => BOUNDS_CASES.map((c) => ({ ...c, out: tableBounds(c) }));
 const domainOf = (c) => {
     const n = c.values.length;
     const x = c.x ?? Array.from({ length: n }, (_, i) => i), y = c.y ?? x;
@@ -182,7 +220,51 @@ const DOMAIN_CASES = [
     { case: 'hide outliers, centred and locked', values: [-5, 1, 2, 50], colorMin: -1, colorMax: 3, locked: true, center: true, hideOutliers: true },
     { case: 'a point with no x is not drawn, so its colour is not in the domain', values: [1, 100, 3], x: [0, NAN, 2] },
     { case: 'hide NaN leaves the domain as it is (NaN is not in it)', values: [1, NAN, 3], hideNaN: true },
-    { case: 'a drawn point with no y and the outlier rule: bounds from all colours', values: [1, 9, 3, -40], y: [0, 1, NAN, 3], colorMin: 0, colorMax: 8, locked: true, hideOutliers: true }
+    { case: 'a drawn point with no y and the outlier rule: bounds from all colours', values: [1, 9, 3, -40], y: [0, 1, NAN, 3], colorMin: 0, colorMax: 8, locked: true, hideOutliers: true },
+    // centred and locked domains on a first load, each alone and together
+    { case: 'centred, first load, typed bounds wider than the data: the data\'s symmetric range, the bounds are not kept', values: [-3, 1, 2], colorMin: -5, colorMax: 5, center: true, firstLoad: true },
+    { case: 'centred, first load, typed bounds narrower than the data', values: [-3, 1, 2], colorMin: -1, colorMax: 1, center: true, firstLoad: true },
+    { case: 'centred, first load, no bound', values: [-3, 1, 2], center: true, firstLoad: true },
+    { case: 'locked, first load, both bounds typed', values: [0, 1, 2, 3], colorMin: 0.5, colorMax: 8, locked: true, firstLoad: true },
+    { case: 'locked, first load, only Max typed', values: [0, 1, 2, 3], colorMax: 8, locked: true, firstLoad: true },
+    { case: 'locked, first load, no bound', values: [0, 1, 2, 3], locked: true, firstLoad: true },
+    { case: 'locked, first load, kept limits and Center off', values: [-3, 1, 2], colorMin: -5, colorMax: 5, locked: true, firstLoad: true, lockedLimits: [-1, 4] },
+    { case: 'centred and locked, first load, both bounds typed', values: [-3, 1, 2], colorMin: -1, colorMax: 5, locked: true, center: true, firstLoad: true },
+    { case: 'centred and locked, first load, only Min typed', values: [-3, 1, 2], colorMin: -4, locked: true, center: true, firstLoad: true },
+    { case: 'centred and locked, first load, no bound', values: [-3, 1, 2], locked: true, center: true, firstLoad: true },
+    { case: 'centred and locked, first load, kept limits', values: [-3, 1, 2], colorMin: -2, colorMax: 2, locked: true, center: true, firstLoad: true, lockedLimits: [-1, 4] },
+    { case: 'centred, locked, first load, hide outliers', values: [-5, 1, 2, 50], colorMin: -1, colorMax: 3, locked: true, center: true, firstLoad: true, hideOutliers: true },
+    { case: 'first load, unlocked, hide outliers, typed bounds: bounds kept, outliers not drawn', values: [-5, 1, 2, 50], colorMin: 0, colorMax: 10, firstLoad: true, hideOutliers: true },
+    // Log colour with hide outliers: the outlier rule reads the bounds as the plot draws them (log10 of data units)
+    { case: 'Log, hide outliers, bounds in data units: the rule reads log10 of them, not the typed numbers', values: [0.2, 0.5, 1, 3, 3.5, 5], log: true, units: 'data', colorMin: 2, colorMax: 4000, hideOutliers: true },
+    { case: 'Log, hide outliers, bounds in data units, locked', values: [0, 1, 2, 3, 4], log: true, units: 'data', colorMin: 10, colorMax: 1000, locked: true, hideOutliers: true },
+    { case: 'Log, hide outliers, bounds in data units, first load', values: [0, 1, 2, 3, 4], log: true, units: 'data', colorMin: 10, colorMax: 1000, firstLoad: true, hideOutliers: true },
+    { case: 'Log, hide outliers, bounds in drawn units', values: [0, 1, 2, 3, 4], log: true, colorMin: 1, colorMax: 3, hideOutliers: true },
+    { case: 'Log, hide outliers, a Min of 0 has no log: the data\'s low end', values: [0, 1, 2, 3, 4], log: true, units: 'data', colorMin: 0, colorMax: 100, hideOutliers: true },
+    { case: 'Log, hide outliers, a Max below 0 is refused: the data\'s high end', values: [0, 1, 2, 3, 4], log: true, units: 'data', colorMin: 10, colorMax: -3, hideOutliers: true },
+    { case: 'Log, hide outliers, no bound', values: [0, 1, 2, 3, 4], log: true, units: 'data', hideOutliers: true },
+    { case: 'Log, hide outliers, centred and locked, data units', values: [-1, 1, 2, 5], log: true, units: 'data', colorMin: 0.1, colorMax: 100, locked: true, center: true, hideOutliers: true },
+    // a real infinity where the page and the reference might differ
+    { case: 'hide outliers, typed bounds, an infinity is outside them', values: [-5, 1, INF, 50, -INF], colorMin: 0, colorMax: 10, hideOutliers: true },
+    { case: 'hide outliers, no bound, an infinity: the bound is infinite, nothing is dropped, the domain skips it', values: [-5, 1, INF, 50], hideOutliers: true },
+    { case: 'hide outliers, only Min typed, an infinite colour', values: [-5, 1, INF, 50], colorMin: 0, hideOutliers: true },
+    { case: 'locked with infinities: bounds typed', values: [INF, -INF, 1, 2], colorMin: 0, colorMax: 5, locked: true },
+    { case: 'locked with infinities: no bound', values: [INF, -INF, 1, 2], locked: true },
+    { case: 'first load with an infinity, one bound typed', values: [INF, 1, 2], colorMin: 0, firstLoad: true },
+    { case: 'centred, locked, an infinity among finite values', values: [-1, 2, INF], colorMin: -3, colorMax: 4, locked: true, center: true },
+    { case: 'Log, locked, an infinity among finite values', values: [0, 1, INF], log: true, units: 'data', colorMin: 1, colorMax: 100, locked: true },
+    { case: 'Log, centred, an infinity', values: [-1, 1, INF], log: true, center: true },
+    { case: 'hide NaN with infinite colours: infinities stay, the domain skips them', values: [INF, NAN, -INF, 2, 3], hideNaN: true },
+    { case: 'only infinities, locked and one bound typed', values: [INF, -INF], colorMin: 1, locked: true },
+    { case: 'only infinities, hide outliers: the bounds are infinite', values: [INF, INF], hideOutliers: true },
+    // a JSON null (the page\'s loaders never leave one): the sliders read it as NaN, the fallback compares it as 0
+    { case: 'null among numbers: the sliders skip it', values: [null, 3, -2] },
+    { case: 'null only: the fallback returns null', values: [null, null] },
+    { case: 'null and NaN: the fallback keeps the null', values: [null, NAN] },
+    { case: 'null and an infinity: min is the null (as 0), max is the infinity', values: [null, INF] },
+    { case: 'null and -Infinity: -Infinity is below 0', values: [null, -INF] },
+    { case: 'null only, Min typed', values: [null, null], colorMin: 2 },
+    { case: 'null only, Max typed', values: [null], colorMax: -2 }
 ];
 const domainVectors = () => DOMAIN_CASES.map((c) => ({ ...c, out: domainOf(c) }));
 
@@ -212,6 +294,11 @@ const ORDER_CASES = [
     { case: 'negative values on a sequential map: the normalised value, not |v|', colors: [-5, -1, -3, 0, -2], scale: 'Viridis' },
     { case: 'float32 values', colors: f32([0.1, 0.3, 0.2, 0.3, 0.1, 0.7]), scale: 'Viridis', colorMin: 0.2 },
     { case: 'all missing', colors: [NAN, INF, NAN], scale: 'Viridis' },
+    { case: 'a +Infinity among finite values: not in the range, so the range stays finite and it comes first', colors: [-5, 1, 2, INF], scale: 'Viridis' },
+    { case: 'a -Infinity among finite values', colors: [-5, 1, 2, -INF], scale: 'Viridis' },
+    { case: 'both infinities and NaN among finite values', colors: [INF, 4, -INF, NAN, 0, 2], scale: 'Viridis' },
+    { case: 'an infinity with Min and Max typed', colors: [-5, 1, 2, INF], scale: 'Viridis', colorMin: 0, colorMax: 4 },
+    { case: 'an infinity, centred', colors: [-5, 1, 2, INF, -2], scale: 'Viridis', centred: true },
     { case: 'Strong on top off: the order is the points\'', colors: [3, 1, 2], scale: 'Viridis', byColor: false },
     { case: 'in 3D the sort is skipped', colors: [3, 1, 2], scale: 'Viridis', threeD: true },
     { case: 'no point', colors: [], scale: 'Viridis' },
@@ -307,7 +394,7 @@ const catVectors = () => CAT_CASES.map((c) => ({ ...c, out: catOf(c) }));
 const compute = () => enc({
     _comment: 'Written by annzarro/tests/js/reference-page-vectors.test.mjs from the page\'s own code; do not edit. NaN is "__nan__", infinities "__inf__" and "__-inf__".',
     diverging_scales: [...DIVERGING_SCALES], group_colours: GROUP_COLOURS,
-    log: logVectors(), drawn: drawnVectors(), domain: domainVectors(),
+    log: logVectors(), drawn: drawnVectors(), domain: domainVectors(), bounds: boundsVectors(),
     order: orderVectors(), range: rangeVectors(), categorical: catVectors()
 });
 
@@ -317,9 +404,21 @@ test('the page vectors are what the page computes', () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(FILE, 'utf8')), JSON.parse(JSON.stringify(now)));
 });
 
-test('the fallback stand-in is still what plot-make.js does', () => {
-    const source = fs.readFileSync(SOURCE, 'utf8');
-    for (const line of FALLBACK) assert.ok(source.includes(line), `plot-make.js no longer has: ${line}`);
+test('the glue is still what plot-make.js does', () => {
+    const squash = (t) => t.replace(/\s+/g, ' ');
+    const source = squash(fs.readFileSync(SOURCE, 'utf8'));
+    const times = (needle) => source.split(squash(needle)).length - 1;
+    // each guarded block is ONE string and occurs exactly once (the two forms differ in what follows them)
+    for (const form of FALLBACK_FORMS) assert.equal(times(form), 1, `plot-make.js no longer has exactly one: ${form.slice(-60)}`);
+    assert.equal(times(TABLE_BOUNDS), 1, 'plot-make.js no longer has exactly one table-branch outlier bound');
+    // the calls of createPlot, in the order domainOf runs them
+    const plot = source.slice(source.indexOf('export async function createPlot('));
+    const at = ['createFilterMask(data, settings)', 'applyFilterMask(data, indexMask)', 'updateColorSliderUI(container, filteredData, settings, id, isFirstLoad)'].map((t) => plot.indexOf(t));
+    assert.ok(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2], `createPlot no longer calls the mask, the filter and the sliders in this order: ${at}`);
+    // restoreColorRange is called by the panels before the plot; both panels still do
+    for (const f of ['cell-plot.js', 'gene-plot.js']) {
+        assert.ok(fs.readFileSync(new URL(`../../../static/js/panels/${f}`, import.meta.url), 'utf8').includes('config = restoreColorRange(config);'), f);
+    }
 });
 
 test('the vectors reach the edges the rules are about', () => {
