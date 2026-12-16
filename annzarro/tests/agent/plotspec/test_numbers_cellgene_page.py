@@ -387,7 +387,9 @@ def test_a_mutation_fails_a_test(path, reader, monkeypatch):
         fails(test_the_ports_of_the_normaliser_and_the_style_equal_the_page)
     with monkeypatch.context() as mp:                                                  # the raw `scale`, a z Scale under zscore_mean kept
         mp.setattr(cellgene, "_scaling_of", lambda config: config.get("scale") if config.get("scale") in cellgene.stats_ref.SCALINGS else "none")
-        mp.setattr(evaluate._normalize, "config_of", lambda panel, stored: stored)           # the page's normaliser (it deletes that scale) not run
+        real = evaluate._normalize.config_of
+        mp.setattr(evaluate._normalize, "config_of",                                       # the page's normaliser deletes that scale: put it back
+                   lambda panel, stored: {**real(panel, stored), **({"scale": stored["scale"]} if "scale" in (stored or {}) else {})})
         fails(test_a_z_scale_under_zscore_mean_has_no_drawn_number, path)
     with monkeypatch.context() as mp:                                                  # Bluered not a diverging map
         mp.setattr(cellgene, "_DIVERGING", ("RdBu", "Picnic"))

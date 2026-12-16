@@ -59,7 +59,7 @@ def _cell_gene_problem(vector):
     for key in raw:
         if key not in PORTED and got.get(key, _GONE) != raw[key]:
             return f"{key} is not as stored"
-    scaling = cellgene._scaling_of(got, got["color"])
+    scaling = cellgene._scaling_of(got)
     if scaling != vector["scale"]:
         return f"scale {scaling} != {vector['scale']}"
     centre = cellgene._centre_of(got, got["color"], scaling)
