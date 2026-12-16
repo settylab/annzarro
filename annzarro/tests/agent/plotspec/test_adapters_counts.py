@@ -263,11 +263,26 @@ def test_the_colour_range_with_every_param_set_differs_from_the_default():
 
 
 def test_the_colour_range_of_a_node_with_no_data_input_is_the_reference_with_no_data_range():
-    # a fixed range needs no data; a lone limit stands alone, as the reference says (so no input is "needed": NEEDS is empty)
+    # a fixed range needs no data; a lone limit stands alone when the node has no data input at all, as the reference says (so no input is "needed": NEEDS is empty)
     assert load("counts").NEEDS["count.range@1"] == ()
     step = RANGE_OFF | {"min": 3, "mode": "bar"}
-    for inputs, aspects in (([None], ["values"]), ([], [])):
-        assert same(invoke(load("counts"), "count.range@1", None, step, inputs, aspects), ref.count_range(3, None, None, mode="bar"))
+    assert same(invoke(load("counts"), "count.range@1", None, step, [], []), ref.count_range(3, None, None, mode="bar"))
+
+
+def test_the_colour_range_with_a_data_input_that_is_not_computed_is_not_known_when_a_limit_needs_the_data():
+    module = load("counts")
+    for lone in ({"min": 3}, {"max": 3}):
+        step = RANGE_OFF | lone | {"mode": "bar"}
+        assert invoke(module, "count.range@1", None, step, [None], ["values"]) is None, lone
+        assert invoke(module, "count.range@1", None, step, [None, GRID], ["values", "counts"]) is None, "the counts are not the data of a measure's values"
+        assert invoke(module, "count.range@1", None, step, [None], ["counts"]) is None
+        assert invoke(module, "count.range@1", None, step, [VALUES], ["values"]) is not None
+    # what needs no data is a number whatever the input holds: both limits, a fixed range, or no limit (automatic)
+    for done in (RANGE_OFF | {"min": 3, "max": 7, "mode": "bar"}, RANGE_OFF | {"min": 3, "lo": 1, "hi": 9, "mode": "bar"}, RANGE_OFF | {"mode": "bar"}):
+        assert invoke(module, "count.range@1", None, done, [None], ["values"]) is not None, done
+    # a data input with no finite number in it is a known "no data": the lone limit stands alone, as the reference says
+    nothing = invoke(module, "count.range@1", None, RANGE_OFF | {"min": 3, "mode": "bar"}, [np.array([np.nan])], ["values"])
+    assert same(nothing, ref.count_range(3, None, None, mode="bar"))
 
 
 # --- sets.regions ----------------------------------------------------------------------------------------------------------------------------

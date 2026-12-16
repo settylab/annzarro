@@ -18,7 +18,8 @@ What a node's value is, by rule:
 * ``order.levels``: returns ``{"order": [index], "levels": [names] or None}``. Its running ``value`` is the heights of the table rows when the
   previous step made them. It reads the x axis of a plot, the groups of a Cell-Gene plot (input with ``sizes``) or the sets of a set plot.
 * ``count.range``: returns ``{"lo", "hi", "mid"}`` (None where the scale is automatic); the data's range is the finite smallest and largest of
-  the ``values`` (else the ``counts``) input.
+  the ``values`` (else the ``counts``) input. When one limit only is set and that input is there but has no value (not computed), the range is not
+  known and the result is None.
 * ``sets.regions``: returns the reference's dict (``universe``, ``in_no_set``, ``order``, ``regions``, ``shown``, ``hidden``, ``region_sizes``...);
   every axis must hold a member level ``@in``, else the node is no set plot and the result is None. The sort, its reverse and the set order are
   read from the node's ``order.levels`` step.
@@ -241,10 +242,15 @@ def order_levels_adapter(function, value, step, inputs, ctx):
 # --- count.range --------------------------------------------------------------------------------------------------------------------------------
 
 def count_range_adapter(function, value, step, inputs, ctx):
-    data = _first(ctx, inputs, "values")
-    if data is None:
+    values_in = _inputs_of(ctx, inputs, "values")
+    if values_in:
+        data = values_in[0][2]
+    else:
         grid = _grid(_first(ctx, inputs, "counts"))
         data = None if grid is None else grid["counts"]
+    lone = (step.get("min") is None) != (step.get("max") is None)
+    if data is None and lone and (step.get("lo") is None or step.get("hi") is None) and (values_in or _inputs_of(ctx, inputs, "counts")):
+        return None
     data_range = None
     if step.get("lo") is not None and step.get("hi") is not None:
         data_range = [step["lo"], step["hi"]]

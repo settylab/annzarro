@@ -101,6 +101,13 @@ def _adata():
     return _STORE[0]
 
 
+class _Tagged(np.ndarray):
+    categories = None
+
+    def __array_finalize__(self, obj):
+        self.categories = getattr(obj, "categories", None)
+
+
 def _read_source(source):
     slot, column = source["slot"], source.get("column")
     if slot == "view":
@@ -115,7 +122,13 @@ def _read_source(source):
         return np.asarray(matrix.toarray() if hasattr(matrix, "toarray") else matrix)
     if slot in ("obs", "var"):
         name = source.get("key") if column is None else column         # the builder names an obs column by ``key``, the toy specifications by ``column``
-        return np.asarray((adata.obs if slot == "obs" else adata.var)[name])
+        column = (adata.obs if slot == "obs" else adata.var)[name]
+        cats = getattr(getattr(column, "cat", None), "categories", None)
+        if cats is None:
+            return np.asarray(column)
+        tagged = np.asarray(column).view(_Tagged)
+        tagged.categories = cats.tolist()
+        return tagged
     if slot == "obsm":
         matrix = np.asarray(adata.obsm[source["key"]])
         return matrix if column is None else matrix[:, int(column)]
@@ -214,7 +227,7 @@ def _carry(node_id, inputs):
             continue
         value = inputs[i]
         if isinstance(value, dict) and "codes" in value and "groups" in value:
-            value = {"codes": value["codes"], "levels": value["groups"]}
+            value = {"codes": value["codes"], "levels": value["groups"], "shown": value.get("shown")}
         return value
     return None
 

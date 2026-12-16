@@ -131,6 +131,43 @@ def test_the_levels_are_one_label_for_each_code():
             assert int(got["codes"].max()) < len(got["levels"])
 
 
+def product_ids(method, values, **recipe):
+    """The level ids the product gives a binning of ``values`` (``core/binning.py``: ``@zero``, ``bin:<i>``)."""
+    from annzarro.core import binning as product
+    found = product.edges(lambda: iter([np.asarray(values, dtype=np.float64)]), product.parse({"method": method, **recipe}, numeric=True))
+    return product.level_ids(found)
+
+
+@pytest.mark.parametrize("rule,recipe", [("bin.equal_width@1", dict(bins=4)), ("bin.equal_width@1", dict(bins=4, zero_bin=True)),
+                                         ("bin.equal_count@1", dict(bins=3)), ("bin.log@1", dict(bins=5, zero_bin=True)),
+                                         ("bin.manual@1", dict(thresholds=[1.0, 5.0, 40.0])), ("bin.manual@1", dict(thresholds=[2.0], zero_bin=True))])
+def test_the_levels_are_the_products_level_ids(rule, recipe):
+    method = rule.split("@")[0].split(".")[1]
+    got = run_bin(rule, POSITIVE if method != "manual" else VALUES, bin_step(rule, **recipe))
+    assert got["levels"] == product_ids(method, POSITIVE if method != "manual" else VALUES, **recipe)
+    assert all(re.fullmatch(r"@zero|bin:[0-9]+", x) for x in got["levels"]) and got["levels"][-1] != "@na"
+
+
+def test_a_degenerate_column_has_the_one_level_bin_0():
+    got = run_bin("bin.equal_width@1", np.full(10, 4.0), bin_step("bin.equal_width@1", bins=3))
+    assert got["levels"] == ["bin:0"] == product_ids("equal_width", np.full(10, 4.0), bins=3)
+    zero = run_bin("bin.equal_width@1", np.full(10, 4.0), bin_step("bin.equal_width@1", bins=3, zero_bin=True))
+    assert zero["levels"] == ["@zero", "bin:0"]
+
+
+def test_a_number_split_by_its_values_has_the_level_id_of_each_value():
+    from annzarro.core.cell_groups import canonical_label
+    whole = run_bin("bin.categories@1", np.array([3.0, 1.0, 10.0, 3.0, np.nan]), bin_step("bin.categories@1"))
+    assert whole["levels"] == ["c:1", "c:3", "c:10"] == [canonical_label(v) for v in (1, 3, 10)]
+    fractions = np.array([0.5, 2.25, 0.5, 0.001, 123456789.0])
+    got = run_bin("bin.categories@1", fractions, bin_step("bin.categories@1"))
+    assert got["levels"] == [canonical_label(float(v)) for v in sorted(set(fractions.tolist()))] == ["c:0.001", "c:0.5", "c:2.25", "c:123456789"]
+    ints = run_bin("bin.categories@1", np.array([7, 2, 7], dtype=np.int32), bin_step("bin.categories@1"))
+    assert ints["levels"] == ["c:2", "c:7"]
+    small = np.array([0.1, 0.25, 0.1], dtype=np.float32)
+    assert run_bin("bin.categories@1", small, bin_step("bin.categories@1"))["levels"] == [canonical_label(np.float32(v)) for v in (0.1, 0.25)] == ["c:0.1", "c:0.25"]
+
+
 def test_a_cell_with_no_value_is_marked_missing_and_a_cell_the_rule_leaves_out_is_not():
     values = np.array([1.0, np.nan, 2.0, 50.0, 3.0, np.nan])
     got = run_bin("bin.equal_width@1", values, bin_step("bin.equal_width@1", bins=3, range=[0.0, 3.0], outside="exclude"))
@@ -202,6 +239,17 @@ def test_a_subset_with_every_param_set_equals_the_reference():
     assert not same(got, R.subset_rows(N_OBS, 60, 3, mask, part=0, balance=BATCH))
     assert not same(got, R.subset_rows(N_OBS, 60, 3, mask, part=1))
     assert not same(got, R.subset_rows(N_OBS, 60, 3, None, part=1, balance=BATCH))
+
+
+def test_a_stored_part_is_the_part_of_the_subset_and_a_part_that_does_not_exist_is_an_error():
+    for part in (0, 1, 2):
+        got = run_subset(subset_step(n=120, seed=7, part=part))
+        assert same(got, R.subset_rows(N_OBS, 120, 7, None, part=part))
+    parts = [run_subset(subset_step(n=120, seed=7, part=part)) for part in (0, 1, 2)]
+    assert not same(parts[0], parts[1]) and not same(parts[1], parts[2]) and not same(parts[0], parts[2])
+    assert same(run_subset(subset_step(n=120, seed=7, part=None)), parts[0]) and same(run_subset(subset_step(n=120, seed=7)), parts[0])
+    with pytest.raises(ValueError, match="does not exist"):
+        run_subset(subset_step(n=120, seed=7, part=5))
 
 
 def test_a_subset_that_sets_nothing_is_every_row():

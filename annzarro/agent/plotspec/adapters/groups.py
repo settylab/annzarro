@@ -1,37 +1,20 @@
 """Adapters of the grid and of the grouping: ``count.count@1``, ``grid.counts@1`` and ``groups.build@1``.
 
-A factor (the input aspect ``factor:*``) is read in either form of the shared format: the raw column (an array of
-numbers or text), which this module factorizes (levels are the distinct non-missing values in sorted order, numbers
-numerically and text by code point; codes are the positions; ``None``, NaN and the empty text are missing, code -1), or
-``{"codes": int64 array, -1 missing, "levels": [labels]}`` as a ``bin.*`` step returns it (an ``"edges"`` key is not read).
-Only inputs whose aspect is ``factor`` are read, in the order of the node's inputs: the first is the first axis (the slowest of
-the grid, the first of a group's key). The values are already the cells of the node's rows (the factor nodes carry the rows),
-so no mask is passed to the reference: a ``rows``, ``subset`` or ``mask`` input is not read, and a factor that is shorter or
-longer than the others is the reference's own error. An input that is None, or a factor with no codes, gives None.
+A factor (input aspect ``factor:*``) is the raw column of a category, boolean or text source, or ``{"codes", "levels"}`` as a ``bin.*`` step returns
+it. Levels are the product's LEVEL IDS (``c:<value>``, ``bin:<i>``, ``@zero``, ``@na``), which a stored ``visible`` names. A column tagged with
+``categories`` has a level per category in that order, an empty one kept; a boolean ``c:false``, ``c:true``; text its values in code point order;
+None, NaN and "" are missing. A number no ``bin.*`` step cut gives None (the product's default binning is not modelled). A dict with ``shown`` has
+no level for an off group. Only ``factor`` inputs are read, in order, on the node's rows. ``_factor``: ``with_na`` puts a cell with no value in
+``@na``, last, when any is (a cell a bin rule left out by ``outside`` stays -1); ``grouping``: every cell with no level has no value.
 
-``grid.counts`` and ``count.count``: the node ``counts`` takes the factors as axes and returns exactly what ``cell_grid``
-returns (``counts``, ``shape``, ``cells_counted``, ``cells_shown``), which the families that read counts consume. The
-step's ``mode`` is the page's (``bar``, ``pie``, ``heatmap``, ``histogram``, ``density``, ``hist2d``, ``density2d``) or the
-grid's own name (``categorical``, ``1d``, ``2d``, ``sets``); the page's name is turned into the grid's with the table the
-page uses (``wire``). The mode only says how many axes are allowed, so a count with a wrong number of axes raises the
-reference's error; a step with no mode (``count.count`` has none) takes the reference's default. The step's ``unticked``,
-``ticked``, ``fixed``, ``levels`` and ``rest`` are not read: the grid does not make levels, the factor nodes do. A ``sets``
-mode needs set inputs, not factors, which this module does not read: such a node is None.
+``grid.counts``, ``count.count``: ``counts`` over the factors as axes (``cell_grid``); ``mode`` is the page's or the grid's name, ``sets`` is None;
+``unticked``, ``ticked``, ``fixed``, ``levels`` and ``rest`` are the factor nodes'.
 
-``groups.build``: on a node of aspect ``groups`` (inputs ``factor:*``, no source) the value is exactly what ``group_cells``
-returns (``groups``, ``keys``, ``sizes``, ``cells_grouped``, ``codes`` int32 with -1 in no group, ``shown``, ``n_small``,
-``n_small_cells``); the labels of the factors are turned into text for the names (the names join them with ``separator``).
-The step's ``separator``, ``small`` and ``visible`` are passed on. Its ``partitionings`` is not read (the factor inputs are
-the partitionings), nor are ``unticked``, ``ticked``, ``fixed``, ``levels`` and ``rest`` on this node: they are None here, the
-factor nodes carry them.
-
-The same rule can follow the bin step of a ``factor:*`` node (a source and no factor input): the value is then the factor
-itself, ``{"codes", "levels"}`` (an ``edges`` key of the value is kept), made from the raw column when it has no bin step.
-The reference starts from codes and does NOT take ``unticked``, ``ticked``, ``levels`` (the levels the user listed), nor
-``fixed`` and ``rest`` (what becomes of the cells that are not listed): a step that sets ``unticked``, ``ticked`` or
-``levels`` therefore gives None, because the factor would carry a level list the product does not have. A step with only
-``fixed`` or ``rest`` leaves the factor as it is: with no level listed, there is no cell for ``rest`` to move (``exclude``
-is what the bin step's codes already say, -1).
+``groups.build`` on a ``groups`` node: ``group_cells`` of the factors (labels as text), with ``separator``, ``small``, ``visible``. On a ``factor:*``
+node (a source, no factor input) the value is the factor, ``{"codes", "levels"}``: the default ``rest`` puts a cell with no value in ``@na`` (last),
+``exclude`` in none; a factor node with its own ``groups.build`` step has decided that, any other has the default. ``unticked``, ``ticked``,
+``levels`` or a ``bin.*`` step with ``outside: exclude`` (refused by the product) give None. A float category is written as the product writes a
+number except under 1e-4 in size (Python's ``repr``, not ECMAScript's, differs there; chosen).
 """
 import numpy as np
 
@@ -66,30 +49,57 @@ def _missing(a):
     return np.zeros(a.shape, dtype=bool)
 
 
+def _level_id(v):
+    v = _plain(v)
+    if v is None or v != v:
+        return "@na"
+    if isinstance(v, bool):
+        return "c:" + str(v).lower()
+    if isinstance(v, float):
+        return "c:" + (str(int(v)) if v == int(v) and abs(v) < 1e21 else repr(v) if abs(v) != float("inf") else "Infinity" if v > 0 else "-Infinity")
+    return "c:" + str(v)
+
+
 def _factorize(column):
-    """``(codes, levels, missing)`` of a raw column: sorted distinct non-missing values, positions, -1 where missing."""
     a = np.asarray(column)
+    cats = getattr(column, "categories", None)
+    if cats is not None:
+        ids = [_level_id(c) for c in cats]
+        if len(set(ids)) != len(ids):
+            return None
+        index = {_plain(c): i for i, c in reversed(list(enumerate(cats)))}
+        codes = np.array([index.get(_plain(v), -1) for v in a.ravel().tolist()], dtype=np.int64).reshape(a.shape)
+        return codes, ids, codes < 0
     gone = _missing(a)
-    levels, inverse = np.unique(a[~gone], return_inverse=True)
+    present = [_plain(v) for v in a[~gone].ravel().tolist()]
     codes = np.full(a.shape, -1, dtype=np.int64)
+    if a.dtype.kind == "b":
+        codes[~gone] = [int(v) for v in present]
+        return codes, ["c:false", "c:true"], gone
+    if a.dtype.kind not in "USO" or not all(isinstance(v, str) for v in present):
+        return None
+    levels, inverse = np.unique(np.asarray(present, dtype=str), return_inverse=True)
     codes[~gone] = np.asarray(inverse).reshape(-1)
-    return codes, [_plain(v) for v in levels.tolist()], gone
+    return codes, ["c:" + str(v) for v in levels.tolist()], gone
 
 
-def _factor(value, text=False, with_na=False):
-    """``(codes, levels)`` of a factor value in either form, or None; ``text`` turns the labels into text.
-
-    ``with_na``: a cell with no value (``missing`` of a ``bin.*`` factor, or a missing value of a raw column) is in the level ``@na``,
-    placed last, when any cell is (the grid counts it; a cell that a bin rule left out, ``outside``, stays -1)."""
+def _factor(value, text=False, with_na=False, grouping=False):
     if value is None:
         return None
     if isinstance(value, dict):
         if value.get("codes") is None or value.get("levels") is None:
             return None
         codes, levels = np.asarray(value["codes"], dtype=np.int64), [_plain(v) for v in value["levels"]]
-        gone = np.asarray(value["missing"], dtype=bool) if value.get("missing") is not None else np.zeros(codes.shape, dtype=bool)
+        gone = codes < 0 if grouping else np.asarray(value["missing"] if value.get("missing") is not None else np.zeros(codes.shape), dtype=bool)
+        shown = value.get("shown")
+        if shown is not None and len(shown) == len(levels) and not all(shown):
+            codes = np.append(np.where(shown, np.cumsum(shown) - 1, -1), -1)[codes]
+            levels = [v for v, on in zip(levels, shown) if on]
     else:
-        codes, levels, gone = _factorize(value)
+        made = _factorize(value)
+        if made is None:
+            return None
+        codes, levels, gone = made
     if with_na and gone.any():
         codes, levels = np.where(gone, len(levels), codes), levels + ["@na"]
     return codes, ([str(v) for v in levels] if text else levels)
@@ -122,26 +132,38 @@ def grid_counts(function, value, step, inputs, ctx):
     return function(axes[0], axes[1], **kwargs)
 
 
+def _steps_of_input(ctx, i):
+    names = (ctx.get("node") or {}).get("inputs") or []
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    return ((nodes.get(names[i]) or {}).get("steps") or []) if i < len(names) else []
+
+
+def _kinds(steps):
+    rules = [str(s.get("rule")) for s in steps]
+    return any(r.startswith("groups.build") for r in rules), not any(r.startswith("bin.") and s.get("outside") == "exclude" for r, s in zip(rules, steps))
+
+
 def groups_build(function, value, step, inputs, ctx):
-    axes = _axes(inputs, ctx, text=True)
-    if axes is None:
-        if value is None or any(step.get(k) for k in ("unticked", "ticked", "levels")):
+    picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor"]
+    if not picked:
+        if value is None or any(step.get(k) for k in ("unticked", "ticked", "levels")) or not _kinds((ctx.get("node") or {}).get("steps") or [])[1]:
             return None
-        made = _factor(value)
+        made = _factor(value, with_na=step.get("rest") != "exclude", grouping=True)
         if made is None:
             return None
         out = {"codes": made[0], "levels": made[1]}
         if isinstance(value, dict) and value.get("edges") is not None:
             out["edges"] = value["edges"]
         return out
-    kwargs = {}
-    if step.get("separator") is not None:
-        kwargs["separator"] = step["separator"]
-    if step.get("small") is not None:
-        kwargs["small"] = step["small"]
-    if step.get("visible") is not None:
-        kwargs["visible"] = step["visible"]
-    return function(axes[0], axes[1], **kwargs)
+    codes, levels = [], []
+    for i in picked:
+        resolved, clamps = _kinds(_steps_of_input(ctx, i))
+        made = _factor(inputs[i], True, with_na=not resolved, grouping=True) if clamps else None
+        if made is None:
+            return None
+        codes.append(made[0])
+        levels.append(made[1])
+    return function(codes, levels, **{k: step[k] for k in ("separator", "small", "visible") if step.get(k) is not None})
 
 
 ADAPTERS = {
