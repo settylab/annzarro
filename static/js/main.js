@@ -31,6 +31,7 @@ import { planView, viewMessage, describeTarget, applyPlan } from './utils/view-d
 import { installPanelTarget } from './utils/panel-target.js';
 import { noticeDuration, planReplacement, joinNotices, focusOutsideSubsetNotice, fingerprintPendingNotice } from './utils/notice-rules.js';
 import { installSessionExpiryHandler } from './utils/session-expiry.js';
+import { installBuildWatch } from './utils/build-watch.js';
 import { appRoot } from './utils/app-url.js';
 import { clearSiteStorage, clearSiteStorageNow, bareUrl } from './utils/site-storage.js';
 import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last-sessions.js';
@@ -166,11 +167,11 @@ const App = (function() {
 
             // When the login expires mid-session, go to the login page and
             // come back to this dataset and view (utils/session-expiry.js)
-            installSessionExpiryHandler({
-                root: appRoot(),
-                currentViewUrl: () => ((_lastLoadedDatasetPath || DataManager.getCurrentDataset())
-                    ? _buildShareView() : window.location.href)
-            });
+            const currentViewUrl = () => ((_lastLoadedDatasetPath || DataManager.getCurrentDataset())
+                ? _buildShareView() : window.location.href);
+            installSessionExpiryHandler({ root: appRoot(), currentViewUrl });
+            // When the server is updated under this tab, say so and offer a reload that keeps the view (utils/build-watch.js)
+            installBuildWatch({ root: appRoot(), currentViewUrl });
 
             // Make SessionManager and PanelManager accessible globally
             window.sessionManager = SessionManager;
