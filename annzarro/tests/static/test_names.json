@@ -342,6 +342,95 @@
   "test_the_rows_of_a_subset_are_the_products",
   "test_the_subset_is_the_smallest_keys_and_a_larger_n_keeps_every_row"
  ],
+ "annzarro/tests/agent/plotspec/test_reference_counts.py": [
+  "test_a_flat_bar_in_the_arrangement_fill_is_the_share_of_its_x_level",
+  "test_a_mutation_of_density_bandwidth_makes_the_servers_comparison_fail",
+  "test_a_mutation_of_the_function_makes_its_equality_test_fail",
+  "test_a_mutation_that_changes_nothing_changes_no_result",
+  "test_bandwidth_of_equals_the_pages",
+  "test_bar_height_equals_the_page_for_every_value_and_height_choice",
+  "test_count_range_equals_the_pages_colour_keys",
+  "test_count_table_equals_the_pages_tables",
+  "test_count_top_level_equals_the_page_for_the_cells_that_reach_the_table",
+  "test_density_bandwidth_equals_the_servers_pre_pass",
+  "test_density_smooth_equals_the_page_within_the_tolerance_class",
+  "test_every_function_of_the_module_has_a_mutation",
+  "test_every_rule_of_this_module_is_marked_at_version_1_on_its_function",
+  "test_level_order_equals_the_page_for_an_axis_the_groups_and_the_sets",
+  "test_pie_slices_equals_the_page",
+  "test_set_regions_equals_the_page_set_plot",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_page_density_is_a_density_a_unit_mass_less_what_the_edges_lose",
+  "test_the_server_sigma_is_the_sample_sd_with_ddof_1",
+  "test_the_vectors_name_every_share_base_and_statistic_the_page_has",
+  "test_the_vectors_reach_the_levels_the_table_pads_and_collects"
+ ],
+ "annzarro/tests/agent/plotspec/test_reference_groups.py": [
+  "test_a_mask_selects_the_cells_as_a_shown_subset_does",
+  "test_a_mode_takes_the_axes_the_product_does",
+  "test_a_mutation_of_the_function_makes_its_case_fail",
+  "test_a_mutation_that_changes_nothing_changes_no_case",
+  "test_a_name_is_the_level_names_joined_by_the_separator_and_a_listed_key_is_shown_or_not",
+  "test_cell_grid_equals_the_product",
+  "test_codes_are_int32_and_sizes_are_python_integers_that_add_up",
+  "test_every_function_has_a_mutation",
+  "test_group_cells_equals_the_product",
+  "test_the_cases_reach_what_they_name",
+  "test_the_first_axis_is_slowest_in_a_hand_made_grid",
+  "test_the_grid_cases_reach_what_they_name",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_rule_set_of_the_module_is_the_named_functions_at_version_1"
+ ],
+ "annzarro/tests/agent/plotspec/test_reference_page.py": [
+  "test_a_log_colour_is_log10_of_the_value_above_the_floor_and_of_the_floor_at_or_below_it",
+  "test_a_mutation_of_the_function_makes_its_equality_fail",
+  "test_a_mutation_that_changes_nothing_changes_no_result",
+  "test_categorical_colours_equal_the_page",
+  "test_color_domain_equals_the_page",
+  "test_color_range_equals_the_page",
+  "test_draw_order_equals_the_page",
+  "test_drawn_points_equal_the_page",
+  "test_every_function_has_a_mutation",
+  "test_every_rule_of_this_module_is_marked_at_version_1_on_its_function",
+  "test_log_color_values_equal_the_page",
+  "test_the_categorical_colours_function_is_unmarked_because_no_rule_names_it",
+  "test_the_constants_are_the_pages",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_page_accepts_numpy_arrays_and_lists_alike",
+  "test_the_rules_name_these_functions_in_the_registry",
+  "test_the_vectors_cover_what_the_rules_are_about"
+ ],
+ "annzarro/tests/agent/plotspec/test_reference_rows.py": [
+  "test_a_boolean_column_is_one_of_booleans_and_nulls_with_at_least_one_boolean",
+  "test_a_box_of_one_cell_has_the_value_everywhere_and_no_spread",
+  "test_a_box_with_no_value_has_counts_and_no_numbers",
+  "test_a_formatted_number_is_read_as_the_vendored_file_reads_it",
+  "test_a_mutation_of_the_function_makes_its_case_fail",
+  "test_a_mutation_that_changes_nothing_changes_no_case",
+  "test_a_null_cell_reads_as_zero_in_a_number_condition",
+  "test_a_quantile_is_numpys_linear_one",
+  "test_a_sample_has_no_repeat_and_is_not_sorted",
+  "test_a_text_reads_as_a_number_as_javascript_reads_it",
+  "test_box_summary_equals_the_core_on_random_columns_with_ties_and_missing_values",
+  "test_box_summary_equals_the_core_on_the_pages_cases",
+  "test_box_summary_equals_the_pages_record",
+  "test_every_condition_of_the_reference_is_run_by_some_vector_on_a_filled_criterion",
+  "test_every_function_has_a_mutation_and_a_case",
+  "test_outliers_beyond_the_kept_extremes_are_counted_not_drawn",
+  "test_swarm_sample_equals_the_core",
+  "test_table_rows_equal_the_pages",
+  "test_the_core_has_no_range_whisker_and_refuses_a_non_positive_one_where_the_page_takes_both",
+  "test_the_input_is_not_changed",
+  "test_the_module_imports_numpy_and_the_standard_library_only",
+  "test_the_numbers_are_written_as_javascript_writes_them",
+  "test_the_rules_of_this_module_are_the_two_named_at_version_1",
+  "test_the_search_text_is_not_a_parameter",
+  "test_the_seed_and_the_key_each_change_the_sample",
+  "test_the_stored_type_of_a_criterion_is_not_read_the_columns_is",
+  "test_the_swarm_sample_has_no_marker_because_no_rule_exists",
+  "test_the_vectors_cover_every_condition_of_every_type_and_the_functions_know_the_same_keys",
+  "test_the_whisker_ends_are_values_of_the_box_never_inside_the_quartiles"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_scores.py": [
   "test_a_down_gene_is_refused_by_the_methods_that_have_no_signed_score",
   "test_a_down_only_score_is_the_negative_of_the_up_only_score_of_the_same_genes",
@@ -395,6 +484,13 @@
   "test_the_statistic_ids_are_the_pages",
   "test_the_statistics_are_those_of_the_cells_with_the_population_sd",
   "test_the_vectors_and_the_module_name_the_same_bases_and_statistics"
+ ],
+ "annzarro/tests/agent/plotspec/test_rule_reference.py": [
+  "test_a_broken_registry_or_package_is_named_by_the_check",
+  "test_a_rule_that_is_pseudocode_has_a_reason_and_no_function",
+  "test_every_rule_has_its_reference_function_or_says_pseudocode_and_every_marker_names_a_rule",
+  "test_the_check_reports_the_registry_as_it_is_when_nothing_is_broken",
+  "test_the_registry_and_the_package_are_not_empty_and_the_check_reads_both"
  ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
@@ -11935,11 +12031,28 @@
   "D2: a gene table that only shows the statistic of a grouping made from its score is no loop; filtered on it, it is one",
   "the listing of a saved set still names the shown column as a use of the grouping, though it is no edge"
  ],
+ "annzarro/tests/js/reference-counts-vectors.test.mjs": [
+  "the Cell Count reference vectors are what the page computes",
+  "the vectors reach the edges the rules are about"
+ ],
  "annzarro/tests/js/reference-cycle-vectors.test.mjs": [
   "D1 and D2 of section 5, shown and filtered, are what the page says of them (reference-chains.test.mjs, verbatim)",
   "the cycle vectors are what the page computes",
   "the generator covers every way a panel is named, every source type, a shown and a filtered column, and loops",
   "what the generator wrote is what the page reads: each tagged reference is an edge unless it is a shown column or a remembered source"
+ ],
+ "annzarro/tests/js/reference-page-vectors.test.mjs": [
+  "the fallback stand-in is still what plot-make.js does",
+  "the page vectors are what the page computes",
+  "the vectors reach the edges the rules are about"
+ ],
+ "annzarro/tests/js/reference-rows-vectors.test.mjs": [
+  "every condition of every type the table gives a column has a case, and the stand-in agrees with the file",
+  "the box vectors are what the page computes (no vendor needed)",
+  "the box vectors reach the edges the rule is about",
+  "the edges the rules are about are reached",
+  "the number vectors are what JavaScript computes (no vendor needed)",
+  "the table rows, the box records and the number readings are what the page computes"
  ],
  "annzarro/tests/js/render-queue.test.mjs": [
   "a burst while idle runs once, with the newest arguments",
