@@ -373,6 +373,47 @@
   "test_the_two_fixed_chains_of_section_5",
   "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
+ "annzarro/tests/agent/plotspec/test_numbers_bounds.py": [
+  "test_a_float32_is_written_as_the_float32_it_is",
+  "test_a_grid_of_64_by_64_is_a_summary_with_its_hash",
+  "test_a_kind_the_registry_does_not_have_is_refused",
+  "test_a_list_marks_its_non_finite_entries_by_position",
+  "test_a_list_of_256_or_less_has_no_total",
+  "test_a_list_of_300_lists_256_with_its_total_and_truncated",
+  "test_a_name_goes_through_the_label_cleaner",
+  "test_a_scalar_is_its_value_and_a_non_finite_one_is_null_with_a_flag",
+  "test_a_small_grid_is_listed_with_its_shape",
+  "test_a_value_per_cell_is_never_listed_only_its_length_and_hash",
+  "test_a_value_per_cell_of_the_tolerance_class_has_no_hash_but_its_two_ends",
+  "test_every_kind_the_registry_declares_is_one_the_bounds_know",
+  "test_the_density_grid_is_a_summary_without_a_hash",
+  "test_the_hash_is_over_little_endian_c_order_bytes_in_the_stated_type"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_gate.py": [
+  "test_a_gate_checked_after_the_computation_fails_this_test",
+  "test_every_combination_is_tried",
+  "test_unless_both_are_on_the_answer_holds_no_number_and_nothing_is_read",
+  "test_with_both_on_the_unmistakable_numbers_are_in_the_answer",
+  "test_with_numbers_off_the_answer_is_the_rules_alone_and_nothing_is_read"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_walk.py": [
+  "test_a_clock_moved_past_the_budget_before_the_first_element_gives_time_everywhere",
+  "test_a_failure_that_is_no_refusal_is_refused_as_failed_unless_strict",
+  "test_a_function_that_returns_what_the_rule_does_not_declare_fails_loudly",
+  "test_a_refusal_is_the_products_reason_and_limit",
+  "test_a_rule_with_no_function_says_so_for_every_output",
+  "test_a_second_call_while_one_runs_is_busy_and_spends_nothing",
+  "test_a_server_output_is_the_value_the_function_returned_with_its_owner_and_kind",
+  "test_a_value_per_cell_is_its_length_and_hash_never_the_values",
+  "test_an_answer_over_its_size_loses_the_numbers_of_the_last_elements_first",
+  "test_an_element_that_is_not_ok_has_no_number_but_its_status",
+  "test_an_output_the_page_owns_says_it_needs_a_page_and_the_page_number_is_taken_when_given",
+  "test_one_panel_computes_what_it_reads_and_shows_only_its_own",
+  "test_the_lock_is_released_when_an_evaluator_raises",
+  "test_the_specification_given_is_not_changed",
+  "test_the_time_budget_leaves_the_rest_with_why_time_and_the_status_partial",
+  "test_without_numbers_the_answer_holds_the_rules_alone_and_nothing_is_read"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",

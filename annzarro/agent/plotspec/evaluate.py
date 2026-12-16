@@ -164,6 +164,9 @@ def evaluate(spec, document, open_reader, *, values_setting, grant_tick, numbers
         wanted = _wanted(answer, panel)
         todo = [n for n in answer.get("order", []) if n in wanted]
         status, subset_key = "ok", None
+        for node_id in answer["nodes"]:                                    # an element `order` leaves out (cyclic, blocked, unresolved) has no number but why
+            if node_id not in set(answer.get("order", [])) and node_id in wanted_all(answer, panel):
+                _node(ctx, answer, registry, node_id, {}, strict, _shown(node_id, panel, answer))
         for index, node_id in enumerate(todo):
             if clock() - started > budget_s:                               # spent in ``order``: the rest is not reached
                 _fill_why(answer, registry, "time", [n for n in todo[index:] if _shown(n, panel, answer)])
@@ -196,6 +199,13 @@ class _one_at_a_time:
         if self.free:
             with _RUNNING_LOCK:
                 _RUNNING.pop(self.holder, None)
+
+
+def wanted_all(answer, panel):
+    """Every element id that may hold numbers: all, or those of ``panel`` and everything they read."""
+    if panel is None:
+        return set(answer["nodes"]) | set(answer.get("order", []))
+    return _wanted(answer, panel)
 
 
 def _wanted(answer, panel):
@@ -256,6 +266,8 @@ def _fill_why(answer, registry, why, node_ids):
 def _node(ctx, answer, registry, node_id, page_numbers, strict, shown):
     """Evaluate one element: its steps in order, then write the numbers when it is shown. Returns the subset's key for the subset."""
     holder = _holder_of(answer, node_id)
+    if holder is None:                                                         # ``view#focus.*`` holds no number: it is only a name an element reads
+        return None
     node = holder if node_id != SUBSET else {"steps": _steps_of(answer, node_id), "status": "ok", "inputs": []}
     written = {}
     status = node.get("status", "ok")
