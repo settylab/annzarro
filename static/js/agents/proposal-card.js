@@ -13,10 +13,13 @@ import { savedSummaries } from '../utils/panel-summary.js';
 import { referencesWithin } from '../utils/panel-references.js';
 import { STATUS_WORDS } from '../ui/change-card.js';
 import { enums, limits, wordsFor } from './contract.js';
+import { named } from './enum-names.js';
+import { MAX_PANELS } from '../app/open-view.js';
 
-/** A proposal with more tiles than this opens with its panels closed (the link's own rule, app/open-view.js). */
+/** A proposal with more tiles than this opens with its panels closed (the link's own rule, app/open-view.js, which the server's unaskedPanels limit is held equal to by a test). */
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
-export const MANY = limits.unaskedPanels;
+export const MANY = MAX_PANELS;
+const MODE = named(enums.proposalModes);
 const INSECURE = 'This page cannot check proposals over an unprotected connection. Open AnnZarro over HTTPS.';
 const NOT_INTACT = 'This proposal did not arrive intact and cannot be opened.';
 const NOT_FETCHED = 'This proposal could not be read. It may have ended.';
@@ -52,7 +55,7 @@ function body(proposal, got, ctx) {
     const { page, document: doc } = got;
     const plan = panelSetToView(doc);
     const out = h('div');
-    if (proposal.mode === 'add') {
+    if (proposal.mode === MODE.add) {
         const panels = closePlanPanels(plan).closedPanels;      // every panel of the set, the open ones first
         out.append(h('p', { class: 'mb-1', text: `Adds ${panels.length} panel${panels.length === 1 ? '' : 's'} to Current panels, closed. Nothing on screen changes.` }),
             savedSetPanels(savedSummaries(panels, referencesWithin(panels))));
@@ -66,7 +69,7 @@ function body(proposal, got, ctx) {
     }
     if (page.findings && page.findings.length) out.append(h('ul', { class: 'agents-proposal-findings small', attrs: { 'aria-label': 'Check notes' } }, ...page.findings.map(findingRow)));
     if (proposal.render) out.append(picture(ctx.api, proposal));
-    if (proposal.mode !== 'add' && proposal.panels.length > MANY) {
+    if (proposal.mode !== MODE.add && proposal.panels.length > MANY) {
         out.append(h('p', { class: 'small', text: `It has ${proposal.panels.length} panels, so they are listed closed; reopen the ones you want.` }));
     }
     return out;
@@ -93,8 +96,8 @@ export function proposalCard(proposal, ctx) {
     const host = h('div', { class: 'agents-proposal-body' });
     const problem = h('p', { class: 'small text-danger agents-proposal-problem', attrs: { role: 'status', hidden: true } });
     const buttons = [];
-    if (proposal.mode !== 'add') buttons.push(button('Preview', () => proposals.preview(proposal), { focusKey: `preview-${proposal.id}` }));
-    buttons.push(button(proposal.mode === 'add' ? 'Add' : 'Accept', () => proposals.accept(proposal), { kind: 'primary', focusKey: `accept-${proposal.id}` }));
+    if (proposal.mode !== MODE.add) buttons.push(button('Preview', () => proposals.preview(proposal), { focusKey: `preview-${proposal.id}` }));
+    buttons.push(button(proposal.mode === MODE.add ? 'Add' : 'Accept', () => proposals.accept(proposal), { kind: 'primary', focusKey: `accept-${proposal.id}` }));
     for (const b of buttons) b.disabled = true;      // until the document is here and its hash checks
     card.append(host, problem, h('div', { class: 'd-flex gap-2 mt-1' }, ...buttons, decline));
 

@@ -7162,12 +7162,30 @@
   "the claim header is the contract\\'s",
   "the phases the heartbeat sends are exactly drawPhases"
  ],
+ "annzarro/tests/js/agents-contract-enums.test.mjs": [
+  "claimKind answers only members of enums.claimKinds, and every member",
+  "claimable takes exactly the statuses of enums.renderClaimable",
+  "each module that reads an enumeration imports it from the contract",
+  "no module types a member word of an enumeration of the contract in its code",
+  "the link rule and the server limit are one number (MAX_PANELS = limits.unaskedPanels)",
+  "the proposal card takes MANY from open-view.js, not from the server limit",
+  "the status rows show exactly the phases of enums.drawPhases"
+ ],
  "annzarro/tests/js/agents-contract-levels.test.mjs": [
+  "${file} reads the contract",
   "${file} reads the contract and does not retype its values",
   "J15: ENDED_WORDS names the five endings of the server, the words as before",
   "S13: RANK is the order of the server levels, CHOICES names each, ELSEWHERE and QUESTION name each level above ask",
   "S14/J17: the unasked panels, the modes, the undo window and count, and the name cut are the contract\\'s",
   "S19: the lease renewal of the page is levelRenewS of the server"
+ ],
+ "annzarro/tests/js/agents-contract-scan.test.mjs": [
+  "F8b: a dormant count over the maximum says the range it must be in",
+  "every allowance still matches something",
+  "minutes() says whole minutes: a lifetime between two minutes is floored, never 1.5",
+  "no module of the page retypes a value of the contract",
+  "the scanner reports a retyped value however it is spelled, and not a comment",
+  "value"
  ],
  "annzarro/tests/js/agents-contract.test.mjs": [
   "a pattern is read as the server reads it, and a limit in seconds becomes milliseconds",
@@ -9366,12 +9384,14 @@
  ],
  "annzarro/tests/js/desktop-contract.test.mjs": [
   "agents-logic.js does not retype what the contract holds",
+  "agents-logic.js reads the contract (its values are held by agents-contract-scan.test.mjs)",
   "contract.js resolves to the contract",
   "the API prefix and the document paths are the contract\\'s",
   "the handshake paths, labels and separator are the contract\\'s",
   "the id patterns are the contract\\'s",
   "the owner header is the contract\\'s",
-  "the packaging ships and copies the contract"
+  "the packaging ships and copies the contract",
+  "the packaging ships the contract from its one source"
  ],
  "annzarro/tests/js/desktop-dataset-open.test.mjs": [
   "File > Agents... is there only when agents are on (M3-CONTRACT 10.4)",
@@ -9401,6 +9421,11 @@
   "macOS: traffic lights above the title, no title bar",
   "only macOS and Windows lose the native frame",
   "the page may only send #rgb / #rrggbb colours for the overlay"
+ ],
+ "annzarro/tests/js/desktop-packaged-files.test.mjs": [
+  "every file the main process requires is packaged",
+  "no build path depends on the build script for the contract",
+  "the packaged file list holds contract.json"
  ],
  "annzarro/tests/js/desktop-state.test.mjs": [
   "CLI commands carry the same locations as the server",
@@ -14398,6 +14423,7 @@
  "annzarro/tests/server/test_agent_route_bodies.py": [
   "test_a_json_nested_too_deep_is_bad_request",
   "test_a_page_id_or_hash_with_a_trailing_newline_is_accepted_by_every_pattern",
+  "test_a_page_id_or_hash_with_a_trailing_newline_is_refused_by_every_pattern",
   "test_accept_a_body_that_is_not_an_object_is_bad_body",
   "test_accept_a_well_formed_hash_that_is_not_the_proposals_is_hash_mismatch",
   "test_accept_auto_true_at_level_ask_is_refused_by_the_level",
@@ -14448,6 +14474,7 @@
   "test_level_of_a_grant_not_yet_allowed_is_refused_after_the_body_passes",
   "test_level_page_id_is_exactly_16_lowercase_hex",
   "test_level_page_with_a_trailing_newline_is_accepted_and_stored",
+  "test_level_page_with_a_trailing_newline_is_bad_level",
   "test_level_refuses_every_malformed_body_with_one_code",
   "test_level_renew_true_and_false_are_both_bools",
   "test_level_takes_every_level_of_the_ladder",
@@ -16856,19 +16883,26 @@
  "annzarro/tests/static/test_agent_contract.py": [
   "test_a_bool_is_no_integer_and_a_null_is_a_value",
   "test_a_closed_shape_refuses_an_unknown_key_and_names_none",
+  "test_a_pattern_ends_where_the_text_ends_in_a_route_and_in_a_tool_argument",
+  "test_a_pattern_that_is_not_anchored_at_its_end_is_still_a_search",
   "test_a_refusal_names_the_first_key_in_order_and_a_missing_required_one",
   "test_a_required_key_must_have_a_property",
+  "test_a_route_that_takes_one_of_several_bodies_publishes_each_form",
   "test_a_route_with_a_body_publishes_its_shape",
   "test_clean_fills_defaults_and_drops_the_rest",
   "test_contract_json_is_current",
   "test_each_command_the_page_prints_parses",
   "test_every_page_route_is_one_the_contract_lists",
+  "test_every_status_a_drawing_is_shown_with_is_published",
   "test_shape_vectors_are_current",
   "test_shapes_use_only_the_vocabulary_of_the_tool_table",
   "test_the_bounds_hold_at_the_edge_and_one_past",
   "test_the_contract_lists_each_route_once",
+  "test_the_levels_are_the_registry_s_and_not_a_second_list",
   "test_the_page_runs_what_the_limits_say_about_each_other",
-  "test_the_vectors_reach_every_key_and_both_verdicts"
+  "test_the_shape_and_the_tool_gate_are_one_validator",
+  "test_the_vectors_reach_every_key_and_both_verdicts",
+  "test_violation_names_the_bound_a_value_breaks"
  ],
  "annzarro/tests/static/test_agents_user_guide.py": [
   "test_the_colour_theme_reference_lands_on_the_colour_theme_section",

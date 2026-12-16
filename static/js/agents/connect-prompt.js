@@ -25,7 +25,10 @@ export const INSTANCE_SHAPE = pattern('instance'); // export-unused-ok: held to 
 export const PIN_SHAPE = pattern('sha256'); // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 
 /** A lifetime of the contract, in words ("10 minutes"). */
-export const minutes = (seconds) => `${seconds / 60} minute${seconds / 60 === 1 ? '' : 's'}`;
+export const minutes = (seconds) => {
+    const whole = Math.floor(seconds / 60);     // the contract's lifetimes are whole minutes; one that is not never prints as "1.5 minutes"
+    return `${whole} minute${whole === 1 ? '' : 's'}`;
+};
 const LOCAL_COMMAND = `${commands.connect} --local`;
 const PREFIX_SHAPE = /^(?:\/[A-Za-z0-9._~-]+)*$/;
 const MACHINE_SHAPE = /^[A-Za-z0-9._-]{1,100}$/;

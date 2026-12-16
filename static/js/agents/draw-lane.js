@@ -20,6 +20,7 @@ import { createPageGuard } from './draw-guard.js';
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 import { takeTurn, releaseTurn, drawCheck } from '../utils/memory-guard-ui.js';
 import { Config } from '../config.js';
+import { headers } from './contract.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { appUrl } from '../utils/app-url.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -34,7 +35,7 @@ const LOOK_MS = 1000;
  */
 export function startDrawLane({ state, owner }, deps = {}) {
     const api = deps.api || createDrawApi({ getOwner: () => owner });
-    const host = deps.host || createStageHost({ appUrl, headers: () => (owner ? { 'X-AnnZarro-Owner': owner } : {}) });
+    const host = deps.host || createStageHost({ appUrl, headers: () => (owner ? { [headers.owner]: owner } : {}) });
     const guard = deps.guard || createPageGuard({ takeTurn: (p) => takeTurn(p.id, p), releaseTurn, drawCheck, largeAbove: () => largeThreshold(Config.DEFAULTS) });
     const gate = deps.gate || createIdleGate({ target: window, loads: loadsInFlight });
     const visible = deps.visible || (() => document.visibilityState === 'visible');

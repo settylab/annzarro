@@ -2,11 +2,12 @@
  * Text an agent wrote (a name, a description, a reason) is shown only as text, in a framed block labelled with the agent's name, in a
  * style no AnnZarro message uses, with no links and no markup (amendment 1, "The button and the panel").
  */
+import { limits } from './contract.js';
 import { h, framed, quoted } from './dom.js';
 import { oneLine, cleanBlock } from './connect-prompt.js';
 
 /** The caption of a frame: the name through the one framing helper, then AnnZarro's word; `label` may be parts (strings and nodes). */
-const caption = (name, label) => (label ? [].concat(label) : [framed(name || 'An agent', 40), ' wrote']);
+const caption = (name, label) => (label ? [].concat(label) : [framed(name || 'An agent', limits.nameChars), ' wrote']);
 /** The same as one string, for the aria label: the name is quoted there. */
 const captionText = (name, label) => (label ? [].concat(label).map((p) => (typeof p === 'string' ? p : p.textContent)).join('') : `Written by the agent ${quoted(name || 'An agent')}`);
 
@@ -38,5 +39,5 @@ export function agentRequest(agentName, { why = '', lines = [], label } = {}) {
 
 /** An agent's name as a frame of its own (the name is agent text too): the one framing helper of dom.js. */
 export function agentName(name) {
-    return framed(name || 'An agent', 40);
+    return framed(name || 'An agent', limits.nameChars);
 }

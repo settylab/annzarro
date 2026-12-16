@@ -5,6 +5,7 @@
  */
 import { quoted } from './dom.js';
 import { enums, wordsFor } from './contract.js';
+import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
@@ -14,6 +15,9 @@ import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
 import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
+
+const PHASE = named(enums.proposalPhases);
+const MODE = named(enums.proposalModes);
 
 /** How long the page is given to draw before its result is sent as it stands (chosen). */
 const SETTLE_MS = 60000;
@@ -86,7 +90,7 @@ export function createProposals(env) {
         const under = preview ? preview.dataset : openingOn;
         if (switching || !under || sameDatasetPath(path, under)) return null;
         switching = true;       // the step back may open datasets of its own: those are not the user's switch
-        return settled().then((late) => (late ? leave() : discard({ tell: false, then: 'discarded' }))).finally(() => { switching = false; });
+        return settled().then((late) => (late ? leave() : discard({ tell: false, then: PHASE.discarded }))).finally(() => { switching = false; });
     });
 
     /** Resolves false once the step under way has ended, true where it waits on the server for longer than a switch does. */
@@ -134,7 +138,7 @@ export function createProposals(env) {
         let records = null;
         try { records = await pageRecords(); } catch (error) { console.warn('The panels could not be inspected:', error); }
         // a preview ended meanwhile is not reported as one still looked at
-        if (phase === 'preview' && !(preview && preview.proposal.id === proposal.id)) return;
+        if (phase === PHASE.preview && !(preview && preview.proposal.id === proposal.id)) return;
         await send(proposal, phase, subset, records);
     };
 
@@ -179,7 +183,7 @@ export function createProposals(env) {
             stopStep = host().onStep(() => left());
             env.closePanel();
             env.changed();
-            sendSettled(proposal, 'preview', done.subset);
+            sendSettled(proposal, PHASE.preview, done.subset);
         } finally {
             openingOn = null;
             busy = false;
@@ -193,7 +197,7 @@ export function createProposals(env) {
         if (!gone) return;
         const { proposal } = clear();
         endPreview();
-        send(proposal, 'discarded', null, null);
+        send(proposal, PHASE.discarded, null, null);
     }
 
     async function discard({ say: sentence = null, tell = true, then = null } = {}) {
@@ -203,7 +207,7 @@ export function createProposals(env) {
             const { proposal, position, before } = clear();
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
             try { await host().back(position, before); } finally { previewSettled(); }
-            if (tell) await ask(send(proposal, 'discarded', null, null));
+            if (tell) await ask(send(proposal, PHASE.discarded, null, null));
             if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);
         } finally {
@@ -221,7 +225,7 @@ export function createProposals(env) {
         try {
             await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page }));
         } catch (error) {
-            if (!(error && error.code === 'not_pending' && error.data && error.data.status === 'accepted')) {
+            if (!(error && error.code === 'not_pending' && error.data && error.data.status === PHASE.accepted)) {
                 busy = false;
                 if (preview !== held) { env.changed(); return; }       // a switch took it off the screen already
                 await discard({ say: ENDED_WORDS[error && error.data && error.data.status] || CLOSED_WORDS });
@@ -239,7 +243,7 @@ export function createProposals(env) {
         clear();
         await host().keep(position, pruned);
         acceptedNotice(proposal);
-        await ask(sendSettled(proposal, 'accepted', subset));
+        await ask(sendSettled(proposal, PHASE.accepted, subset));
     }
 
     /** The server has the acceptance and nothing was opened: the user is told, then the agent, panel by panel. */
@@ -248,7 +252,7 @@ export function createProposals(env) {
         const plan = panelSetToView(document);
         const ids = [...new Set([...panelIdsOf(plan.view), ...(plan.closedPanels || []).map((p) => p.id)])].filter(Boolean);
         const records = Object.fromEntries(ids.map((id) => [id, { panel: id, state: 'error', message: 'Accepted, but the page did not open it.' }]));
-        await send(proposal, 'accepted', null, records);
+        await send(proposal, PHASE.accepted, null, records);
     }
 
     async function accept(proposal, { auto = false } = {}) {
@@ -270,10 +274,10 @@ export function createProposals(env) {
                 await notOpened(proposal, got.document);
                 return { status: 'other_dataset' };
             }
-            if (proposal.mode === 'add') {
+            if (proposal.mode === MODE.add) {
                 await host().addPanels(got.document, `from ${from(proposal)}`);
-                await send(proposal, 'accepted', null, null);
-                return { status: 'accepted', position: null };
+                await send(proposal, PHASE.accepted, null, null);
+                return { status: PHASE.accepted, position: null };
             }
             const done = await host().open(got.document);
             if (done.status !== 'ok') {
@@ -282,8 +286,8 @@ export function createProposals(env) {
             }
             await host().keep(done.position, done.pruned);
             if (!auto) acceptedNotice(proposal, done.losses);
-            sendSettled(proposal, 'accepted', done.subset);
-            return { status: 'accepted', position: done.position };
+            sendSettled(proposal, PHASE.accepted, done.subset);
+            return { status: PHASE.accepted, position: done.position };
         } finally {
             busy = false;
             env.changed();

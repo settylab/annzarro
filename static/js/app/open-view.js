@@ -16,7 +16,8 @@ import { lossSentences, noticeContext } from '../utils/subset-carry.js';
 import { subsetRecord } from '../utils/subset-record.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
-const MAX_PANELS = 24;
+// export-unused-ok: the proposal card's threshold is this rule (agents/proposal-card.js)
+export const MAX_PANELS = 24;
 
 /**
  * @param {{history: Object, labelOf: Function, locateStore: Function, applyView: Function, requestKeptSize: Function, linkSeed: Function,

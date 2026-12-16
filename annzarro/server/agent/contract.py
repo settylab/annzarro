@@ -39,6 +39,8 @@ def _routes() -> dict:
     for module in (page_routes, proposal_routes, render_routes):
         for route in module.ROUTES:
             out[route.endpoint] = {"method": route.method, "path": route.path, "body": route.body.published() if route.body else None}
+            if route.forms:
+                out[route.endpoint]["forms"] = {name: shape.published() for name, shape in route.forms.items()}
     return out
 
 
@@ -58,6 +60,8 @@ def build() -> dict:
             "proposalEnded": list(proposal_form.ENDED),
             "drawPhases": list(renders.PHASES),
             "renderFinal": list(renders.FINAL),
+            "renderActive": list(renders.ACTIVE),
+            "renderClaimable": list(renders.CLAIMABLE),
         },
         "limits": {
             "levelLeaseS": levels.LEASE_S,
@@ -77,7 +81,7 @@ def build() -> dict:
         "handshake": {"localHello": wire.LOCAL_HELLO_PATH, "localUnlock": wire.LOCAL_UNLOCK_PATH, "owner": f"{API_ROOT}/owner",
                       "fieldSep": wire.FIELD_SEP, "labelServer": wire.LABEL_SERVER, "labelClient": wire.LABEL_CLIENT,
                       "purposeUnlock": wire.PURPOSE_UNLOCK},
-        "documents": [stage.ROUTE, desktop.ROUTE],
+        "documents": {"stage": stage.ROUTE, "lane": desktop.ROUTE},
         "commands": {**COMMANDS, "pairTool": PAIR_TOOL, "mcp": MCP_COMMAND},
         "routes": _routes(),
     }

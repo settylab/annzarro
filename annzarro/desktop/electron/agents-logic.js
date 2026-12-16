@@ -18,7 +18,7 @@ const contract = require('./contract');
 const { handshake } = contract;
 const HEADER = contract.headers.owner;
 const API = `${contract.api}/`;
-const DOCUMENTS = contract.documents;
+const DOCUMENTS = Object.values(contract.documents);
 const HEX32 = new RegExp(contract.patterns.instance);
 const HEX64 = new RegExp(contract.patterns.sha256);
 /** The handshake's paths and MAC labels, as the server's contract names them. */

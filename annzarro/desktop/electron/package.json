@@ -51,13 +51,19 @@
       "agents-logic.js",
       "agents-main.js",
       "contract.js",
-      "contract.json",
       "server-env.json",
       "preload.js",
       "loading.html",
       "error.html",
       "icons/**/*",
-      "package.json"
+      "package.json",
+      {
+        "from": "../../../static/js/agents",
+        "to": ".",
+        "filter": [
+          "contract.json"
+        ]
+      }
     ],
     "fileAssociations": [
       {

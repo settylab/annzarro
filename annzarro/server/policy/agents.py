@@ -26,6 +26,9 @@ YAML = "agent.connections"
 
 _GUIDE = "deployment/admin.html"
 
+#: The levels an agent can hold, lowest first: each includes the ones before it (the server's ladder, ``server/agent/levels.py``, and the page read this)
+LEVELS = ("ask", "add", "change")
+
 
 def _declare(name, type_, default, label, description):
     declare(Key(name=name, type=type_, default=default, scope="config", restart=True, area="features", config_path=name, client=False,
@@ -43,7 +46,7 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
 _declare("agent.values", Bool(), False, "Values for agents",
          "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
          "Off by default and then not offered to users.")
-_declare("agent.max_level", Enum(["ask", "add", "change"]), lambda config: "ask" if config.get("auth_enabled", False) else "change",
+_declare("agent.max_level", Enum(list(LEVELS)), lambda config: "ask" if config.get("auth_enabled", False) else "change",
          "Highest level for agents",
          "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
          "arrive closed in the open tab; change: it may also replace the view there, as one step Undo takes back. Default ask with "

@@ -21,7 +21,7 @@ from . import activity, grants, owner, store
 from .files import cached
 
 FILE = "levels.json"
-LEVELS = ("ask", "add", "change")      # ordered: each includes the ones before it
+LEVELS = settings.LEVELS               # ordered: each includes the ones before it
 LEASE_S = 150                          # chosen (contract 8.1)
 RENEW_S = 30                           # chosen: how often the page keeps a lease; a lease outlives several missed renewals
 #: The page's own rule, which nothing here enforces: after this many Undos of the user within ``UNDO_WINDOW_S`` the page stops applying

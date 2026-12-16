@@ -50,6 +50,17 @@
       "cancelled",
       "expired",
       "failed"
+    ],
+    "renderActive": [
+      "queued",
+      "waiting_for_user",
+      "waiting_for_browser",
+      "waiting_idle",
+      "drawing"
+    ],
+    "renderClaimable": [
+      "queued",
+      "waiting_for_browser"
     ]
   },
   "limits": {
@@ -76,10 +87,10 @@
     "labelClient": "client",
     "purposeUnlock": "unlock"
   },
-  "documents": [
-    "/agent/stage",
-    "/agent/lane"
-  ],
+  "documents": {
+    "stage": "/agent/stage",
+    "lane": "/agent/lane"
+  },
   "commands": {
     "connect": "annzarro agent connect",
     "check": "annzarro agent check",
@@ -152,20 +163,54 @@
     "grant_scope": {
       "method": "POST",
       "path": "grants/<gid>/scope",
-      "body": {
-        "type": "object",
-        "properties": {
-          "dataset": {
-            "type": "string"
+      "body": null,
+      "forms": {
+        "add": {
+          "type": "object",
+          "properties": {
+            "dataset": {
+              "type": "string"
+            },
+            "add": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
           },
-          "images": {},
-          "values": {}
+          "required": [
+            "dataset",
+            "add"
+          ],
+          "additionalProperties": false,
+          "about": "add this dataset to an allowed grant"
         },
-        "required": [
-          "dataset"
-        ],
-        "additionalProperties": true,
-        "about": "what one dataset of a grant may hand out"
+        "see_view": {
+          "type": "object",
+          "properties": {
+            "see_view": {}
+          },
+          "required": [
+            "see_view"
+          ],
+          "additionalProperties": false,
+          "about": "the row's tick after Allow"
+        },
+        "images": {
+          "type": "object",
+          "properties": {
+            "dataset": {
+              "type": "string"
+            },
+            "images": {},
+            "values": {}
+          },
+          "required": [
+            "dataset"
+          ],
+          "additionalProperties": true,
+          "about": "what one dataset of a grant may hand out"
+        }
       }
     },
     "grant_level": {

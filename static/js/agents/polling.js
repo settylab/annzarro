@@ -11,9 +11,10 @@
  * `cadence` is pure. `createPoller` is the loop around it, with the clock, the timers and the request passed in so a test drives it.
  */
 import { isActive } from './button-state.js';
+import { enums } from './contract.js';
 
 /** A drawing of this user that is not over (contract C8: queued or claimed). */
-const BUSY = new Set(['queued', 'waiting_for_browser', 'waiting_for_user', 'waiting_idle', 'drawing']);
+const BUSY = new Set(enums.renderActive);
 const FAST_MS = 2000;
 const SLOW_MS = 20000;
 const BACKOFF_MAX_MS = 60000;

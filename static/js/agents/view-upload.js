@@ -34,7 +34,7 @@ export function viewBody(view, ids, records, dormant, page, dataset) {
 const REFUSED = {
     page: 'the page id is 16 hex characters',
     dataset: 'the dataset is the open dataset\'s path',
-    dormant: 'the dormant count is a whole number',
+    dormant: `the dormant count is a whole number from 0 to ${bodyOf('view_put').properties.dormant.maximum}`,
 };
 
 /** The panel records a body carries (`PUT view`, a proposal's result): for each tile what `inspect()` says of it, null when it says nothing. */

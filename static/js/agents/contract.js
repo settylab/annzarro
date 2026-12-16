@@ -10,7 +10,7 @@ import CONTRACT from './contract.json' with { type: 'json' };
 
 // export-unused-ok: the whole contract, for the tests that hold the page to it (agents-contract.test.mjs)
 export const contract = CONTRACT;
-export const { headers, patterns, enums, limits, commands, routes } = CONTRACT;
+export const { api, headers, patterns, enums, limits, commands, routes, documents } = CONTRACT;
 
 /** A pattern of the contract as a RegExp (the server reads the same text with `re.search`). */
 export const pattern = (name) => new RegExp(patterns[name]);
@@ -79,9 +79,10 @@ export function refusal(shape, body) {
     return null;
 }
 
-/** The published body of a route, by the server's endpoint name (`view_put`, `grant_level`, ...). */
-export function bodyOf(endpoint) {
+/** The published body of a route, by the server's endpoint name (`view_put`, `grant_level`, ...); a route with several bodies names the form. */
+export function bodyOf(endpoint, form = null) {
     const route = routes[endpoint];
-    if (!route || !route.body) throw new Error(`the contract has no body for ${endpoint}`);
-    return route.body;
+    const body = route && (form ? route.forms && route.forms[form] : route.body);
+    if (!body) throw new Error(`the contract has no body for ${endpoint}${form ? `/${form}` : ''}`);
+    return body;
 }

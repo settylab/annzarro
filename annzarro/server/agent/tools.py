@@ -8,7 +8,6 @@ every label); a failure is answered with a fixed sentence, never with what a rea
 from __future__ import annotations
 
 import logging
-import math
 import os
 import re
 from typing import Any, Callable, NamedTuple, Optional
@@ -19,6 +18,7 @@ from annzarro.utils.host_words import hw
 
 from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
 from . import errors as codes
+from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
 
 logger = logging.getLogger(__name__)
@@ -119,7 +119,6 @@ def _in_scope(ctx, args):
     return datasets.resolve(ctx.config, ctx.user_name, given)
 
 
-_TYPES = {"string": str, "boolean": bool, "integer": int, "number": (int, float), "array": list, "object": dict}
 #: keys of a property that only the server reads: they are not part of the published ``inputSchema``
 PRIVATE = ("on", "maxLines")
 MAX_ID = 64
@@ -136,37 +135,36 @@ def _refusal(key, spec, bound, fallback):
 
 
 def _fits(key, spec, value, item=False):
-    """``value`` against everything its property declares, or the refusal. An unknown key of the spec is no bound (so a typo in a spec
-    is a failure of ``test_tool_declared``, which tries every bound it finds)."""
-    kind, what = spec.get("type"), (f"{key} must hold items of type" if item else f"{key} must be of type")
-    if kind and (not isinstance(value, _TYPES[kind]) or (isinstance(value, bool) and kind != "boolean")):
-        raise _refusal(key, spec, "type", f"{what} {kind}.")
-    if "enum" in spec and value not in spec["enum"]:
-        raise _refusal(key, spec, "enum", f"{key} must be one of: {', '.join(map(str, spec['enum']))}.")
-    if isinstance(value, str):
-        if len(value) < spec.get("minLength", 0):
-            raise _refusal(key, spec, "minLength", f"{key} must have at least {spec['minLength']} characters.")
-        if len(value) > spec.get("maxLength", math.inf):
-            raise _refusal(key, spec, "maxLength", f"{key} must have at most {spec['maxLength']} characters.")
-        if "maxLines" in spec and value.strip("\n").count("\n") + 1 > spec["maxLines"]:          # the lines of the text as the handler counts them
-            raise _refusal(key, spec, "maxLines", f"{key} must have at most {spec['maxLines']} lines.")
-        if "pattern" in spec and not re.search(spec["pattern"], value):
-            raise _refusal(key, spec, "pattern", f"{key} is not of the form {spec['pattern']}.")
-    elif isinstance(value, (int, float)) and not isinstance(value, bool):
-        # written so that a NaN fails every bound
-        if "exclusiveMinimum" in spec and not value > spec["exclusiveMinimum"]:
-            raise _refusal(key, spec, "exclusiveMinimum", f"{key} must be above {spec['exclusiveMinimum']}.")
-        if "minimum" in spec and not value >= spec["minimum"]:
-            raise _refusal(key, spec, "minimum", f"{key} must be at least {spec['minimum']}.")
-        if "maximum" in spec and not value <= spec["maximum"]:
-            raise _refusal(key, spec, "maximum", f"{key} must be at most {spec['maximum']}.")
-    elif isinstance(value, list):
-        if len(value) < spec.get("minItems", 0):
-            raise _refusal(key, spec, "minItems", f"{key} must have at least {spec['minItems']} items.")
-        if len(value) > spec.get("maxItems", math.inf):
-            raise _refusal(key, spec, "maxItems", f"{key} must have at most {spec['maxItems']} items.")
-        for element in value if "items" in spec else ():
+    """``value`` against everything its property declares, or the refusal. The bound is read by ``shape.violation`` (the one reading of the
+    vocabulary, shared with the page routes' bodies); this adds the tool's sentence and its ``on`` code. An unknown key of the spec is no
+    bound (so a typo in a spec is a failure of ``test_tool_declared``, which tries every bound it finds)."""
+    bound = violation(spec, value)
+    if bound is None:
+        return
+    if bound == "items":
+        for element in value:
             _fits(key, spec["items"], element, item=True)
+        return
+    kinds = spec.get("type")
+    kinds = " or ".join(kinds) if isinstance(kinds, (list, tuple)) else kinds
+    fallback = (f"{key} must hold items of type {kinds}." if item else f"{key} must be of type {kinds}.") if bound == "type" \
+        else _SENTENCES[bound](key, spec)
+    raise _refusal(key, spec, bound, fallback)
+
+
+#: what a refused bound says when the tool names no sentence of its own
+_SENTENCES = {
+    "enum": lambda key, spec: f"{key} must be one of: {', '.join(map(str, spec['enum']))}.",
+    "minLength": lambda key, spec: f"{key} must have at least {spec['minLength']} characters.",
+    "maxLength": lambda key, spec: f"{key} must have at most {spec['maxLength']} characters.",
+    "maxLines": lambda key, spec: f"{key} must have at most {spec['maxLines']} lines.",
+    "pattern": lambda key, spec: f"{key} is not of the form {spec['pattern']}.",
+    "exclusiveMinimum": lambda key, spec: f"{key} must be above {spec['exclusiveMinimum']}.",
+    "minimum": lambda key, spec: f"{key} must be at least {spec['minimum']}.",
+    "maximum": lambda key, spec: f"{key} must be at most {spec['maximum']}.",
+    "minItems": lambda key, spec: f"{key} must have at least {spec['minItems']} items.",
+    "maxItems": lambda key, spec: f"{key} must have at most {spec['maxItems']} items.",
+}
 
 
 def _shape(name, entry, args):

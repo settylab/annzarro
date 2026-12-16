@@ -10,6 +10,12 @@ import { kindLabel } from './panel-kinds.js';
 import { agentHook } from './hooks.js';
 import { fromWords, howWords, transportWords, ALLOW_ONLY_AFTER } from './allow-facts.js';
 import { datasetElement } from './dataset-name.js';
+import { enums } from './contract.js';
+
+import { named } from './enum-names.js';
+
+const PHASE = named(enums.drawPhases);
+const STATUS = named(enums.renderActive);
 
 /** `Cell Plot “UMAP by cell type”`: the kind is AnnZarro's word for the type (never the raw id), the title is the agent's (cleaned, cut to 100). */
 const panelWords = (p, max = 100) => `${kindLabel(p.type)} ${quoted(p.title, max)}`;
@@ -42,7 +48,7 @@ function pendingCard(grant, ctx) {
 
 /** The status of a drawing in progress, with Cancel, at the top of the panel. */
 export function drawingSection(state, ctx) {
-    const drawing = (state.renders || []).filter((r) => r.status === 'drawing' || r.status === 'waiting_idle');
+    const drawing = (state.renders || []).filter((r) => enums.drawPhases.includes(r.status));
     if (!drawing.length) return [];
     const mount = h('div', { class: 'agents-drawing', attrs: { role: 'status' } });
     // the desktop app draws in a window of its own, so what a tab would be told about itself does not apply (M3-CONTRACT 10.3)
@@ -53,7 +59,7 @@ export function drawingSection(state, ctx) {
         const total = Math.max(1, Number(r.total) || 1);
         const where = r.current ? ` ${panelWords({ type: r.current.type || ((r.panels || []).find((x) => x.id === r.current.panel) || {}).type, title: r.current.title }, 40)} (${Math.min(total, Math.max(1, Number(r.current.index) || 1))} of ${total})` : '';
         mount.append(h('div', { class: 'd-flex align-items-center gap-2' },
-            h('span', { class: 'flex-grow-1 small' }, ...(r.status === 'waiting_idle' ? [`${total} plot${total === 1 ? '' : 's'} for `, framed(r.agent), ' will be drawn when you pause.'] : ['Drawing for ', framed(r.agent), `…${where}`])),
+            h('span', { class: 'flex-grow-1 small' }, ...(r.status === PHASE.waiting_idle ? [`${total} plot${total === 1 ? '' : 's'} for `, framed(r.agent), ' will be drawn when you pause.'] : ['Drawing for ', framed(r.agent), `…${where}`])),
             button('Cancel', () => ctx.cancel(r), { focusKey: `cancel-${r.id}` })));
     }
     return [mount, ...inTheApp];
@@ -61,7 +67,7 @@ export function drawingSection(state, ctx) {
 
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
-    const consent = (state.renders || []).filter((r) => r.status === 'waiting_for_user');
+    const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
     const cards = [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),

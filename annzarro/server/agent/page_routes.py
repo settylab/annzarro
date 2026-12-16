@@ -331,7 +331,7 @@ ROUTES = (
     Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
     Route("grant_pause", "POST", "grants/<gid>/pause", pause),
     Route("grant_resume", "POST", "grants/<gid>/resume", resume),
-    Route("grant_scope", "POST", "grants/<gid>/scope", scope, SCOPE_SET_BODY),
+    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
     Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
     Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),
     Route("revoke_all", "POST", "revoke-all", revoke_all),

@@ -1,4 +1,5 @@
 /** The Activity section (amendment 1 item 4): the user's own records, newest first, filtered by agent, "Show all" pages back. Record text is shown as text. */
+import { limits } from './contract.js';
 import { h, button, clock, repaint, framed, quoted } from './dom.js';
 import { oneLine } from './connect-prompt.js';
 import { datasetElement } from './dataset-name.js';
@@ -29,7 +30,7 @@ export function activityParts(record, { names, full = false } = {}) {
         const clean = oneLine(chunk, 200);
         const spaced = `${chunk.match(/^\s/) ? ' ' : ''}${clean.replace(edge, '')}${chunk.match(/\s$/) ? ' ' : ''}`;
         spaced.split(/"([^"]*)"/).forEach((piece, i) => {
-            if (i % 2 && record.agent && piece === oneLine(record.agent, 40)) carried = true;
+            if (i % 2 && record.agent && piece === oneLine(record.agent, limits.nameChars)) carried = true;
             if (piece !== '') nodes.push(i % 2 ? framed(piece) : piece);
         });
     });

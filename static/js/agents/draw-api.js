@@ -6,7 +6,7 @@ import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { OWNER_HEADER } from './owner.js';
-import { headers as contractHeaders } from './contract.js';
+import { headers as contractHeaders, contract } from './contract.js';
 
 const CLAIM_HEADER = contractHeaders.claim;
 const ID = /^[A-Za-z0-9_.-]{1,80}$/;
@@ -26,7 +26,7 @@ export function createDrawApi({ getOwner = () => null, fetchImpl = (...a) => glo
     const headers = (extra = {}) => ({ Accept: 'application/json', ...(getOwner() ? { [OWNER_HEADER]: getOwner() } : {}), ...extra });
     const path = (render, tail = '') => {
         if (!ID.test(String(render))) throw new Error('render id has an unexpected form');
-        return url(`/api/v1/agent/renders/${encodeURIComponent(render)}${tail}`);
+        return url(`${contract.api}/renders/${encodeURIComponent(render)}${tail}`);
     };
 
     async function send(method, target, body, claim) {

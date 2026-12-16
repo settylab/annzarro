@@ -6,15 +6,18 @@ A route that takes a body declares a :class:`Shape` beside itself, in the proper
 route reads :meth:`Shape.refusal` and :meth:`Shape.clean`; ``python -m annzarro.server.agent.contract`` publishes :meth:`Shape.published`
 to the page, which checks its own upload against the same description.
 
-Two differences from the tool table, both on purpose: a key that is present and ``null`` is a value (refused unless its ``type`` lists
-``"null"``), where a tool treats it as absent; and a refusal names the key, because a route answers each key with a code of its own.
+Two differences from a tool's arguments, both the caller's: a key that is present and ``null`` is a value (refused unless its ``type`` lists
+``"null"``), where the tool gate treats it as absent before it asks; and a refusal names the key, because a route answers each key with a
+code of its own.
 
-The validator is pure: it reads nothing but its argument and the shape, and raises nothing.
+The validator is pure: it reads nothing but its argument and the shape, and raises nothing. It is ``violation``, which the tool table's gate
+(``tools._fits``) calls too: a bound is read in one place.
 """
 from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 from typing import Any, Mapping, NamedTuple, Optional
 
 from annzarro.agent import wire
@@ -41,24 +44,49 @@ def _is(value, kind) -> bool:
     return isinstance(value, _TYPES[kind])
 
 
-def fits(spec: Mapping[str, Any], value) -> bool:
-    """Whether ``value`` is inside everything the property ``spec`` declares. A spec with no ``type`` takes any value."""
+@lru_cache(maxsize=256)
+def _compiled(pattern: str):
+    """A pattern as every reader of a schema takes it: searched, but ``$`` at its end is the end of the text. Python's ``$`` would also
+    stop before a final newline, so ``PAGE + "\\n"`` would be an id; ECMAScript's, JSON Schema's and the page's does not."""
+    body = pattern[:-1]
+    if pattern.endswith("$") and (len(body) - len(body.rstrip("\\"))) % 2 == 0:          # not an escaped dollar: an even run of backslashes
+        pattern = body + r"\Z"
+    return re.compile(pattern)
+
+
+def violation(spec: Mapping[str, Any], value) -> Optional[str]:
+    """The name of the first bound of the property ``spec`` that ``value`` breaks, or None: ``type``, ``enum``, ``minLength``,
+    ``maxLength``, ``maxLines``, ``pattern``, ``exclusiveMinimum``, ``minimum``, ``maximum``, ``minItems``, ``maxItems``, ``items``. A spec
+    with no ``type`` takes any value; an unknown key of the spec is no bound. The one reading of the vocabulary: ``Shape.refusal`` (a page
+    route's body) and the tool table's gate (``tools._fits``) both ask it, and the page's ``fits`` is its one port (held by vectors)."""
     kinds = _kinds(spec)
     if kinds and not any(_is(value, kind) for kind in kinds):
-        return False
+        return "type"
     if "enum" in spec and value not in spec["enum"]:
-        return False
+        return "enum"
     if isinstance(value, str):
-        return (spec.get("minLength", 0) <= len(value) <= spec.get("maxLength", math.inf)
-                and ("pattern" not in spec or re.search(spec["pattern"], value) is not None))
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if len(value) < spec.get("minLength", 0):
+            return "minLength"
+        if len(value) > spec.get("maxLength", math.inf):
+            return "maxLength"
+        if "maxLines" in spec and value.strip("\n").count("\n") + 1 > spec["maxLines"]:          # the lines of the text as a handler counts them
+            return "maxLines"
+        if "pattern" in spec and not _compiled(spec["pattern"]).search(value):
+            return "pattern"
+    elif isinstance(value, (int, float)) and not isinstance(value, bool):
         # written so that a NaN fails every bound
-        return ("exclusiveMinimum" not in spec or value > spec["exclusiveMinimum"]) and (
-            "minimum" not in spec or value >= spec["minimum"]) and ("maximum" not in spec or value <= spec["maximum"])
-    if isinstance(value, list):
-        return (spec.get("minItems", 0) <= len(value) <= spec.get("maxItems", math.inf)
-                and all(fits(spec["items"], element) for element in value if "items" in spec))
-    return True
+        for bound, holds in (("exclusiveMinimum", lambda: value > spec["exclusiveMinimum"]), ("minimum", lambda: value >= spec["minimum"]),
+                             ("maximum", lambda: value <= spec["maximum"])):
+            if bound in spec and not holds():
+                return bound
+    elif isinstance(value, list):
+        if len(value) < spec.get("minItems", 0):
+            return "minItems"
+        if len(value) > spec.get("maxItems", math.inf):
+            return "maxItems"
+        if "items" in spec and any(violation(spec["items"], element) for element in value):
+            return "items"
+    return None
 
 
 class Route(NamedTuple):
@@ -69,6 +97,8 @@ class Route(NamedTuple):
     path: str
     view: Any
     body: Optional["Shape"] = None
+    #: a route that takes one of several bodies, chosen by its keys: ``{form name: Shape}`` (and no ``body``)
+    forms: Optional[Mapping[str, "Shape"]] = None
 
 
 class Shape:
@@ -95,7 +125,7 @@ class Shape:
             if key not in body:
                 if key in self.required:
                     return key
-            elif not fits(spec, body[key]):
+            elif violation(spec, body[key]) is not None:
                 return key
         return None
 

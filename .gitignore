@@ -184,7 +184,6 @@ annzarro/desktop/downloads/
 annzarro/desktop/build/
 annzarro/desktop/electron/server/
 annzarro/desktop/electron/dist/
-annzarro/desktop/electron/contract.json
 !annzarro/desktop/electron/package-lock.json
 
 # Docs sources live under docs/; only top-level data dirs are local data.
