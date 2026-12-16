@@ -51,7 +51,7 @@ def test_a_clean_set_prints_its_specification_as_json_and_exits_0(store, files, 
     answer = json.loads(out)
     assert rc == 0 and err == ""
     assert answer["spec"] == "annzarro.plot-spec" and len(answer["nodes"]) > 3 and answer["graph"] and answer["order"]
-    assert answer["numbers"]["status"] == "unavailable"
+    assert answer["numbers"]["status"] == "ok", "the shell user owns the data: numbers are given, as the holder `shell`"
     assert not [f for f in answer["findings"] if f["level"] == "error"]
 
 
