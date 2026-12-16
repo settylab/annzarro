@@ -140,3 +140,16 @@ def test_a_seed_the_page_rounds_to_2_63_is_refused(path):
     """The page reads 2^63 - 1 as 2^63 and the route answers bad_seed: no number."""
     got = outputs(nh.run(ca_doc(2 ** 63 - 1), path), "gene-signature-s#score", "score.control_adjusted")["score"]
     assert got.get("value") is None and got.get("why") == "refused", got
+
+
+def test_a_score_factor_is_scored_on_the_layer_the_source_names(path):
+    """``scoreUpstream``: ``input: source.layer || base.input``; a signature stored on X, grouped on counts, is the one stored on counts."""
+    def doc(stored_input):
+        part = {"source": {"type": "gene-score", "key": "gene-signature-q", "column": "sum", "layer": "counts"},
+                "binning": {"method": "equal_count", "bins": 5}}
+        sig = cs.signature("gene-signature-q", st.GENES[20:24], method="mean", input=stored_input)
+        return grouping_doc([part], {"threshold": 10, "mode": "keep"}, extra={"gene-signature-q": sig})
+    on_x = outputs(nh.run(doc("X"), path, strict=False), "cell-grouping-q#groups", "groups.build")
+    on_counts = outputs(nh.run(doc("counts"), path, strict=False), "cell-grouping-q#groups", "groups.build")
+    assert on_counts["codes"]["by"] == "server"
+    assert on_x == on_counts
