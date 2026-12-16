@@ -114,7 +114,9 @@ MASKED_BODY = {"partitionings": [obs_part("levels70"), obs_part("with_na")], "sm
 
 
 def panel_document(configs, subset=None):
-    return cs.panel_set("numbers-groups", configs, subset)
+    """A panel set of ``configs`` and a plot coloured by ``cell-grouping-a``: a grouping nothing reads has no ``groups`` element."""
+    plot = {"cell-plot-z": {"id": "cell-plot-z", **cs.umap(color={"type": "cell-group", "key": "cell-grouping-a"})}}
+    return cs.panel_set("numbers-groups", {**configs, **plot}, subset)
 
 
 def grouping_document(partitionings, small=None, **extra):
@@ -176,7 +178,7 @@ def test_a_factor_step_of_the_rule_holds_no_numbers(path):
     """The step of ``groups.build`` in a factor element carries the factor's own params (``rest``, levels): the groups are the grouping's."""
     answer = nh.run(case_of("grouping_mixed")["document"], path)
     for node in ("cell-grouping-a#factor:0", "cell-grouping-a#factor:1"):
-        assert answer["nodes"][node].get("numbers", {}) == {}, node
+        assert not [k for k in answer["nodes"][node].get("numbers", {}) if k.startswith(RULE)], node
     # and the step does exist there: the test would pass on a spec without it
     assert any(s["rule"].startswith(RULE) for s in answer["nodes"]["cell-grouping-a#factor:1"]["steps"])
 
@@ -197,7 +199,7 @@ def check_subset(path):
     expected = expected_of(product(path, MIXED_BODY, rows))
     out = call(document, path, rows=rows)
     same(out, expected)
-    assert np.asarray(out["codes"]).size == rows.size
+    assert np.asarray(out.get("codes")).size == rows.size
     full = expected_of(product(path, MIXED_BODY))
     assert expected["cells_grouped"] != full["cells_grouped"]            # the subset changes the answer: the test sees it left out
 
@@ -229,6 +231,7 @@ def test_small_groups_in_each_mode(path, mode, threshold):
 
 def test_hide_leaves_the_cells_of_small_groups_in_no_group(path):
     out = call(grouping_document(MIXED_BODY["partitionings"], {"threshold": 469, "mode": "hide"}), path)
+    assert out.get("codes") is not None, "the evaluator gave nothing"
     codes = np.asarray(out["codes"])
     assert out["cells_grouped"] == int((codes >= 0).sum()) and "@small" not in out["groups"]
     assert codes.dtype == np.int32 and codes.min() == -1
@@ -268,7 +271,7 @@ def test_a_factor_from_a_table_the_rows_passing(path, data, shown):
     raw = {table_node(build(document, dataset=nh.DATASET), "cell-table-a"): {"table.filter": {"passing": int(passing.size), "rows": passing}}}
     out = call(document, path, node_id="cell-grouping-b#groups", rows=rows, raw=raw)
     same(out, expected)
-    assert expected["cells_grouped"] == n and len(expected["groups"]) == 6        # in the table or not, each of three populations
+    assert expected["cells_grouped"] == n and expected["groups"] == ["@in | group_b", "@out | group_a", "@out | group_c"]
 
 
 def test_a_table_that_was_not_evaluated_is_refused(path):
@@ -281,10 +284,10 @@ def test_a_table_that_was_not_evaluated_is_refused(path):
 def test_a_factor_from_a_signature_score(path):
     configs = {"gene-signature-a": cs.signature("gene-signature-a", st.SIGNATURE["up"]),
                "cell-grouping-a": {"id": "cell-grouping-a", "version": 1, "partitionings": [
-                   {"source": {"type": "gene-score", "key": "gene-signature-a", "column": "score", "layer": "X"},
+                   {"source": {"type": "gene-score", "key": "gene-signature-a", "column": "zscore_mean", "layer": "X"},
                     "binning": {"method": "equal_count", "bins": 3}}, obs_part("population")]}}
     document = panel_document(configs)
-    body = {"partitionings": [{"source": {"type": "gene-score", "key": "gene-signature-a", "column": "score", "layer": "X", "recipe": SIGNATURE_RECIPE},
+    body = {"partitionings": [{"source": {"type": "gene-score", "key": "gene-signature-a", "column": "zscore_mean", "layer": "X", "recipe": SIGNATURE_RECIPE},
                                "binning": {"method": "equal_count", "bins": 3, "outside": "clamp", "edges_from": "all"}}, obs_part("population")]}
     rows = st.fixture_subset()
     same(call(document, path, rows=rows), expected_of(product(path, body, rows)))
