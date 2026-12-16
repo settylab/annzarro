@@ -8,21 +8,21 @@ import { string, number, boolean, object, list, dataRef } from './vocabulary.js'
 export function tableKeys(columnSlots) {
     return {
         columns: list('The extra columns after the index, each a data reference (a provider column such as a score or a grouping also fits).',
-            dataRef('One column.', columnSlots, { role: 'any' }), { default: [] }),
-        searchBuilderEnabled: boolean('Whether the filter builder is on; always on.', { default: true }),
-        responsive: boolean('Whether the table is responsive; off: it uses the panel\'s size.', { default: false }),
-        fixedHeader: boolean('Whether the header stays while scrolling; always on.', { default: true }),
+            dataRef('One column.', columnSlots, { role: 'any' }), { default: [], label: 'Extra columns' }),
+        searchBuilderEnabled: boolean('Whether the filter builder is on; always on.', { default: true, label: 'Filter builder' }),
+        responsive: boolean('Whether the table is responsive; off: it uses the panel\'s size.', { default: false, label: 'Responsive layout' }),
+        fixedHeader: boolean('Whether the header stays while scrolling; always on.', { default: true, label: 'Fixed header' }),
         searchBuilderConfig: object('The filter, as the DataTables SearchBuilder writes it: `{logic: "AND" | "OR", criteria: [{condition, data, origData, type, value}, ...]}`; `data` is the column title, `origData` its key; a criterion with its own `criteria` is a group.', {
             logic: string('How the criteria join: AND or OR.'),
             criteria: list('The conditions and groups.', object('One condition or group.', {}, { open: true }))
-        }, { default: () => ({ criteria: [] }), defaultNote: 'no filter' }),
-        searchText: string('The search box\'s text.', { default: '' }),
-        searchRegex: boolean('The search box reads its text as a regular expression.', { default: false }),
-        searchSmart: boolean('The search box matches words in any order.', { default: true }),
-        searchCaseInsensitive: boolean('The search box ignores case.', { default: true }),
-        pageLength: number('Rows per page; the panel shows 25 when absent.', { integer: true, min: 1 }),
-        currentEntries: list('The rows passing the filter, read by the panel when saved; written by the app.', string('A row name.'), { default: [], transient: true }),
-        closedSelection: object('The selection a closed table keeps; written by the app.', {}, { open: true, transient: true })
+        }, { spellings: true, default: () => ({ criteria: [] }), defaultNote: 'no filter', label: 'Filter' }),
+        searchText: string('The search box\'s text.', { default: '', label: 'Search text' }),
+        searchRegex: boolean('The search box reads its text as a regular expression.', { default: false, label: 'Regex search' }),
+        searchSmart: boolean('The search box matches words in any order.', { default: true, label: 'Smart search' }),
+        searchCaseInsensitive: boolean('The search box ignores case.', { default: true, label: 'Ignore case' }),
+        pageLength: number('Rows per page; the panel shows 25 when absent.', { integer: true, min: 1, label: 'Rows per page' }),
+        currentEntries: list('The rows passing the filter, read by the panel when saved; written by the app.', string('A row name.'), { default: [], transient: true, holds: 'names' }),
+        closedSelection: object('The selection a closed table keeps; written by the app.', {}, { open: true, transient: true, holds: 'names' })
     };
 }
 
@@ -30,4 +30,4 @@ export function tableKeys(columnSlots) {
 export const METHODS_SPEC = object('Methods ▾: the parameters of the statistics over the table\'s cells, present only when not at their default.', {
     detect_above: number('A gene counts as expressed in a cell above this value (above 0).', { min: 0 }),
     clip: number('Clip z-scores at plus and minus this value (above 0); null: not clipped.', { min: 0, nullable: true })
-}, { transient: false });
+}, { transient: false, label: 'Methods' });

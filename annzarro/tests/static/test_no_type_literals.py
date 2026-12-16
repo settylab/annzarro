@@ -161,10 +161,10 @@ def test_every_provider_registered_is_a_provider_type_read():
 
 
 def test_the_plot_types_of_the_registry_are_the_stage_plan_s():
+    """No second list: the stage plan filters panel-types.json on ``plot: true`` (the Node test holds the four types it yields)."""
     text = (ROOT / "static/js/utils/stage-plan.js").read_text(encoding="utf-8")
-    staged = set(re.findall(r"'([a-z-]+)'", re.search(r"PLOT_TYPES = Object\.freeze\(\[([^\]]*)\]", text).group(1)))
-    entries = json.loads((ROOT / "static/js/panels/panel-types.json").read_text(encoding="utf-8"))
-    assert staged == {e["type"] for e in entries if e.get("plot") is True}
+    assert "panel-types.json" in text and re.search(r"PLOT_TYPES = Object\.freeze\(panelTypes\.filter\(\(t\) => t\.plot === true\)", text)
+    assert not re.search(r"PLOT_TYPES = Object\.freeze\(\[", text)
 
 
 def test_the_scanner_sees_a_literal_in_each_language():

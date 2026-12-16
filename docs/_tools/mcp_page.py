@@ -85,7 +85,7 @@ TOOL_NOTES = {
     "describe_dataset": (("dataset", "format", "n_obs", "n_vars", "X", "raw", "layers", "obs", "var", "obsm", "varm", "obsp", "varp",
                           "uns", "panel_sets", "about_present", "free_text", "caps", "capped", "limits", "stats"),
                          "The document `annzarro store describe --json` prints, without any path.", _SCOPE + ("cannot_read",)),
-    "panel_schema": (("panelTypes", "commonKeys", "vocabulary", "dataRef", "document", "tileIds", "limits", "schema", "_comment"),
+    "panel_schema": (("panelTypes", "commonKeys", "vocabulary", "dataRef", "document", "tileIds", "limits", "schema", "slots", "sources", "reservedTypes", "_comment"),
                      "The document `annzarro panel-sets schema [TYPE] --json` prints.", ("unknown_panel_type", "cannot_read")),
     "list_panel_sets": (("sets",), "One entry for each set stored in the dataset.", _SCOPE + ("cannot_read",)),
     "check_panel_set": (("ok", "strict", "counts", "set", "tiers", "findings", "dataset"),

@@ -77,11 +77,11 @@ test('pruning scales the sizes of what is left and collapses a split of one', ()
 });
 
 test('a plot knows whether the set gave it a title, and the open titles cover the four plot types', async () => {
-    const { OPEN_TITLES } = await import('../../../static/js/utils/stage-plan.js');
+    const { defaultTitle } = await import('../../../static/js/panels/schema/index.js');
     const { plots } = stagePlan(panelSetToView(set([split([tile('cell-plot-1'), tile('gene-plot-1')])], {
         'cell-plot-1': { id: 'cell-plot-1', title: 'Mine' }, 'gene-plot-1': { id: 'gene-plot-1' } })));
     assert.deepEqual(plots.map((p) => [p.id, p.titled]), [['cell-plot-1', true], ['gene-plot-1', false]]);
-    assert.deepEqual(Object.keys(OPEN_TITLES).sort(), [...PLOT_TYPES].sort());
+    for (const t of PLOT_TYPES) assert.ok(defaultTitle(t), t);
 });
 
 test('each plot carries a copy of its saved settings, to put it back on the closed list as the set applied it', () => {

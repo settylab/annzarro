@@ -1,4 +1,5 @@
 import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js';
+import { TYPES, tileMinHeightOf } from '../panels/schema/index.js';
 
 /**
  * Where each plot of a panel set sits, from the set's own layout and without drawing anything (review M3, M2-CONTRACT 3f): a `check` request needs
@@ -17,16 +18,17 @@ import { savedLayout, defaultRowHeight, MIN_ROW } from '../utils/layout-tree.js'
 // export-unused-ok: the browser test of the tile sizes reads it
 export const CHECK_ROOM = [1440, 790];
 /**
- * The least height of a plot tile, px, by the kind of plot (the tile id without its last dash segment), MEASURED (M2-CONTRACT 3g item 2; held by the browser test):
+ * The least height of a plot tile, px, by the kind of plot (the tile id without its last dash segment): the descriptor's `tileMinHeight`, MEASURED (M2-CONTRACT 3g item 2; held by the browser test):
  * a Cell Plot's is 337 (tile header 51, the plot's 260, status line 24, borders 2), Cell Count's 300, Cell-Gene's (type `cell-gene`) 306, laid out in the browser test (no status line of that height). It comes from
  * the stylesheet and laid-out chrome, so the page's code cannot give it. A kind not listed has the Cell Plot's; a table tile has no floor (its minimum is its content's).
  */
 // export-unused-ok: the Node tests read it
-export const PLOT_TILE_MIN = { 'cell-plot': 337, 'cell-count': 300, 'cell-gene': 306 };
-const DEFAULT_TILE_MIN = 337;
+export const PLOT_TILE_MIN = Object.freeze(Object.fromEntries(TYPES.filter((t) => tileMinHeightOf(t)).map((t) => [t, tileMinHeightOf(t)])));
+/** A plot kind with no measured floor takes the tallest measured one (the Cell Plot's), never less than a measured plot has. */
+const DEFAULT_TILE_MIN = Object.values(PLOT_TILE_MIN).reduce((a, b) => Math.max(a, b), 0);
 /** The floor of a plot tile by its id. */
 // export-unused-ok: the browser test holds each measured value
-export const plotTileMin = (id) => PLOT_TILE_MIN[String(id).split('-').slice(0, -1).join('-')] || DEFAULT_TILE_MIN;
+export const plotTileMin = (id) => tileMinHeightOf(String(id).split('-').slice(0, -1).join('-')) || DEFAULT_TILE_MIN;
 /** A row taller than this is drawn at this (the upload's limit). */
 // export-unused-ok: the Node tests read it
 export const MAX_SIDE = 8192;
