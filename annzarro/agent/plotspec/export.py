@@ -722,6 +722,8 @@ def _classify(spec, by_rule, needs=None, unfed=()):
             why = "an input it needs is supplied by no node here"
         elif node.get("sources"):
             why = "it reads several sources"
+        elif not source and not node.get("steps") and str(node.get("aspect", "")).split(":")[0] == "score":
+            why = "its method names no scoring rule"
         elif not source and not node.get("steps") and not any(_aspect_of(nodes, virtual, n) not in _ROW_ASPECTS for n in node.get("inputs") or []) and \
                 str(node.get("aspect", "")).split(":")[0] != "draw":
             why = "it has nothing to compute"
