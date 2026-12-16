@@ -251,7 +251,30 @@ def mutated(old, new):
 
 
 def grey_mask(adapters, rows, **step):
-    return run(adapters, "points.drop@1", None, {"rule": "points.drop@1", **step}, [COLOR, X, Y, rows], ["color", "x", "y", "rows"])
+    """The mask beside a table's rows; None when the adapter stops with its named stop (GreyPointWouldBeHidden)."""
+    try:
+        return run(adapters, "points.drop@1", None, {"rule": "points.drop@1", **step}, [COLOR, X, Y, rows], ["color", "x", "y", "rows"])
+    except Exception as error:
+        if type(error).__name__ != "GreyPointWouldBeHidden":
+            raise
+        return None
+
+
+def test_a_table_filter_that_is_not_computed_stops_a_mask_that_hides_points_with_a_named_stop():
+    """Review r2 N1: a rows input that is None (the table's filter is a stop) is no 'no grey points': Hide NaN or Hide outliers stop the mask."""
+    for step in ({"hide_nan": True}, {"hide_outliers": True, "min": 0.5, "max": 50.0}):
+        with pytest.raises(Exception) as caught:
+            run(module, "points.drop@1", None, {"rule": "points.drop@1", **step}, [COLOR, X, Y, None], ["color", "x", "y", "rows"])
+        assert type(caught.value).__name__ == "TableFilterNotComputed"
+    plain = run(module, "points.drop@1", None, {"rule": "points.drop@1"}, [COLOR, X, Y, None], ["color", "x", "y", "rows"])
+    assert plain is not None and plain["drawn"] == PAGE.drawn_points(X, Y, None, COLOR, "numerical")["drawn"]
+
+
+def test_a_grey_point_the_page_would_hide_is_a_named_stop():
+    with pytest.raises(Exception) as caught:
+        run(module, "points.drop@1", None, {"rule": "points.drop@1", "hide_outliers": True, "min": 0.5, "max": 50.0},
+            [COLOR, X, Y, np.arange(4)], ["color", "x", "y", "rows"])
+    assert type(caught.value).__name__ == "GreyPointWouldBeHidden"
 
 
 def check_grey_outliers(adapters):

@@ -85,6 +85,11 @@ def _labels(value):
     return value
 
 
+#: The stops of a mask, named (the script prints the class name): a table filter that is not computed, and a table that keeps the other points
+#: while the page would hide a grey one.
+TableFilterNotComputed, GreyPointWouldBeHidden = (type(name, (Exception,), {}) for name in ("TableFilterNotComputed", "GreyPointWouldBeHidden"))
+
+
 def _log10(function, value, step, inputs, ctx):
     if value is None:
         return None
@@ -102,7 +107,7 @@ def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
     drawn grey. The reference has no such rule, so it is applied as it stands only when it drops no point outside the table."""
     _, rows = _find(ctx, inputs, "rows")
     if rows is None:
-        return False
+        return False                    # the caller has stopped on a rows input that is not computed (it is no "no table")
     count = len(x)
     mine = ctx.get("rows")
     positions = np.arange(count, dtype=np.int64) if mine is None else np.asarray(mine, dtype=np.int64)
@@ -124,6 +129,9 @@ def _mask(function, value, step, inputs, ctx):
         return None
     if ic is not None and color is None:
         return None
+    ir, rows = _find(ctx, inputs, "rows")
+    if ir is not None and rows is None and (step.get("hide_nan") or step.get("hide_outliers")):
+        raise TableFilterNotComputed("the table's points are not known, so which grey points the page hides is not")
     kind = "numerical" if color is None or _numeric(color) else "categorical"
     colors = _labels(color) if kind == "categorical" else color
     given = {"hide_nan": bool(step.get("hide_nan")), "hide_outliers": bool(step.get("hide_outliers")),
@@ -135,7 +143,7 @@ def _mask(function, value, step, inputs, ctx):
             keep = function(x, y, z, colors, kind, given["hide_nan"], False, given["color_min"], given["color_max"])["mask"]
         result = dict(result, color=np.asarray(color, dtype=np.float64), keep=keep)
     if _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
-        return None
+        raise GreyPointWouldBeHidden("the page hides a missing or outlying colour on the table's points only; the reference drops it everywhere")
     return result
 
 

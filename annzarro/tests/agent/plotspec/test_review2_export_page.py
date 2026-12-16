@@ -64,8 +64,9 @@ def test_finding_a_table_filter_not_computed_beside_a_plot_that_keeps_the_other_
     document = cm.panel_set("grey_unset", {"cell-grouping-b": grouping(),
                                            "cell-table-a": table(config, [{"type": "cell-group", "key": "cell-grouping-b", "label": "grouping"}]),
                                            "cell-plot-a": plot({"type": "obs", "key": "measure"}, tableFilter="cell-table-a", hideNaN=True)})
-    _, numbers, _ = numbers_of(document, tmp_path, store_path)
+    _, numbers, done = numbers_of(document, tmp_path, store_path)
     assert numbers["cell-table-a#filter"] is None and numbers["cell-plot-a#rows"] is None
+    assert 'not computed: "cell-plot-a#mask" (TableFilterNotComputed)' in done.stderr
     nan = np.isnan(data.obs["measure"].to_numpy())
     page_drawn = st.N_OBS - int((nan & (data.obs["population"].astype(str).to_numpy() == "group_b")).sum())
     mask = numbers["cell-plot-a#mask"]
@@ -126,7 +127,7 @@ def test_check_categorical_hide_nan_beside_a_table_that_keeps_the_other_points(t
         return cm.panel_set("cat", {"cell-table-a": table(cm.rows_where("population", "group_b")),
                                     "cell-plot-a": plot({"type": "obs", "key": "with_na"}, tableFilter="cell-table-a", **more)})
     _, numbers, done = numbers_of(document(hideNaN=True), tmp_path / "a", store_path)
-    assert numbers["cell-plot-a#mask"] is None and 'not computed: "cell-plot-a#mask"' in done.stderr
+    assert numbers["cell-plot-a#mask"] is None and 'not computed: "cell-plot-a#mask" (GreyPointWouldBeHidden)' in done.stderr
     _, numbers, _ = numbers_of(document(), tmp_path / "b", store_path)
     assert numbers["cell-plot-a#mask"]["drawn"] == st.N_OBS
 
