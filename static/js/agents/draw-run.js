@@ -10,6 +10,7 @@ import { planCheck } from './draw-plan.js';
 import * as heldRequests from './draw-held.js';
 import { ms } from './contract.js';
 
+// export-unused-ok: held to the contract by agents-contract-draw.test.mjs
 export const HEARTBEAT_MS = ms('drawHeartbeatS');
 
 /**

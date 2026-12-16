@@ -8,6 +8,7 @@
  */
 import CONTRACT from './contract.json' with { type: 'json' };
 
+// export-unused-ok: the whole contract, for the tests that hold the page to it (agents-contract.test.mjs)
 export const contract = CONTRACT;
 export const { headers, patterns, enums, limits, commands, routes } = CONTRACT;
 
@@ -42,6 +43,7 @@ const KINDS = {
 };
 
 /** Whether `value` is inside everything the property `spec` declares (the server's `fits`). A spec with no `type` takes any value. */
+// export-unused-ok: the property check, held to the server's by the vectors (agents-contract.test.mjs)
 export function fits(spec, value) {
     const kinds = spec.type === undefined ? [] : [].concat(spec.type);
     if (kinds.length && !kinds.some((k) => KINDS[k](value))) return false;
