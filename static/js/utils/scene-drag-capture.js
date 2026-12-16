@@ -63,3 +63,6 @@ export function captureSceneDrags() {
         canvas.addEventListener('lostpointercapture', onLost);
     }, true);
 }
+
+// Installed on import: every module that draws a plot reaches this file through plot-make-helper.js, so no draw path has to ask.
+captureSceneDrags();
