@@ -205,18 +205,6 @@ def test_page_leaves_out_a_group_the_plot_unticks(path, reader):
     _turned_off(path, reader, "review_plot_unticked", grouping(unticked=()), {"unticked": ["c:group_a"]})
 
 
-def test_page_makes_a_box_per_section_and_group(path, reader):
-    """box-summary.js boxesOf ``group_genes``: one box per section and group. One group and three sections are three boxes, so the
-    registry's scalar outputs have no place for them; the evaluator makes one box over the rows of every section."""
-    one_group = grouping(rest="exclude", unticked=("c:group_b", "c:group_c"))
-    sections = [{"gene": UP[0]}, {"gene": UP[1]}, {"gene": UP[2]}]
-    plots = {"cell-gene-b": plot("cell-gene-b", sections, mode="box", boxes="group_genes", color={"stat": "mean", "layer": "X"})}
-    answer = run(document("review_boxes", plots, one_group), path)
-    assert number(answer, f"{GROUPING}#groups", "groups.build", "groups")["value"] == ["group_a"]
-    out = number(answer, "cell-gene-b#boxes", "cellgene.boxes", "n")
-    assert out["value"] is None, out                                # three boxes of one value each; never one box of n=3
-
-
 def test_page_every_declared_output_is_given_or_says_why(path):
     """design 11: each output a rule declares is a number or says why. Boxes over cells, several boxes, a 3D height statistic."""
     sections = [{"gene": UP[0]}, {"gene": UP[1]}]

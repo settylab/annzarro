@@ -109,13 +109,11 @@ def _threshold_of(fields):
     return v if _is_number(v) and v >= 0 else 0
 
 
-def _statistic(raw, fallback):
-    """cleanStatistic: a stored ``{stat, layer?, detect_above?}`` or the default."""
-    if not isinstance(raw, dict) or raw.get("stat") not in stats_ref.STATISTIC_IDS:
-        return dict(fallback)
+def _statistic(raw):
+    """A channel of the normalised configuration (``_normalize``: an old id is its current one, an invalid one the default) as ``{stat, layer?, detect_above?}``."""
     out = {"stat": raw["stat"]}
     if raw["stat"] != "count":
-        out["layer"] = raw.get("layer") if isinstance(raw.get("layer"), str) and raw.get("layer") else DEFAULT_LAYER
+        out["layer"] = raw["layer"]
     if _is_number(raw.get("detect_above")):
         out["detect_above"] = raw["detect_above"]
     return out
@@ -136,14 +134,9 @@ _Z_SCALINGS = ("z_groups", "z_pooled")
 _SIGNED_STATISTICS = ("zscore_mean", "mean_vs_rest")
 
 
-def _scaling_of(config, color):
-    """sections.js ``normalizeCellGene``'s scale: a known scaling but none, and not a z Scale under z-score mean (the page deletes that one)."""
-    scale = config.get("scale")
-    if scale not in stats_ref.SCALINGS or scale == "none":
-        return "none"
-    if color["stat"] == ZSCORE and scale in _Z_SCALINGS:
-        return "none"
-    return scale
+def _scaling_of(config):
+    """The normalised scale (``_normalize`` drops an unknown one, ``none`` and a z Scale under z-score mean: the page deletes those)."""
+    return config.get("scale", "none")
 
 
 def _centre_of(config, color, scaling):
@@ -168,8 +161,6 @@ def _grouping_turns_off(ctx, panel, depth=0):
     config = ctx.config(panel)
     if _stored_off(config.get("visible")):
         return True
-    if any(isinstance(o, dict) and o.get("off") is True for o in config.get("groupOverrides") or []):
-        return True
     if depth > 8:
         return True
     for part in config.get("partitionings") or []:
@@ -183,8 +174,7 @@ def _grouping_turns_off(ctx, panel, depth=0):
 def _axis_turns_off(axis):
     """plot-levels.js ``choice``: the cell axis' own ``unticked`` list, a ``fixed`` list, or an older link's ``levels``."""
     axis = axis if isinstance(axis, dict) else {}
-    legacy = axis.get("ticked") is None and axis.get("levels") is not None
-    return bool(axis.get("unticked")) or axis.get("fixed") is True or legacy
+    return bool(axis.get("unticked")) or axis.get("fixed") is True or bool(axis.get("levels"))   # normalised: ``levels`` stays only with no ``ticked``
 
 
 def _refuse_groups_off(ctx, config, grouping_panel):
@@ -487,11 +477,11 @@ def _make(ctx, panel):
     grouping = ctx.config(grouping_panel)
     threshold, clip = _threshold_of(grouping), _clip_of(grouping)
     mode = config.get("mode") if config.get("mode") in ("dots", "heatmap", "box", "violin", "swarm") else "dots"
-    color = _with_grouping_threshold(_statistic(config.get("color"), DEFAULT_COLOR), threshold)
-    size = _with_grouping_threshold(_statistic(config.get("size"), DEFAULT_SIZE), threshold) if mode == "dots" else None
+    color = _with_grouping_threshold(_statistic(config["color"]), threshold)
+    size = _with_grouping_threshold(_statistic(config["size"]), threshold) if mode == "dots" else None
     height = None
     if config.get("view") == "3d" and isinstance(config.get("height"), dict):
-        height = _with_grouping_threshold(_statistic(config["height"], DEFAULT_COLOR), threshold)
+        height = _with_grouping_threshold(_statistic(config["height"]), threshold)
 
     def fits(source):
         return not height and all(_row_rule(s["stat"], source["down"])["plan"] in ("count", "score", "any") for s in (color, size) if s)
@@ -503,7 +493,7 @@ def _make(ctx, panel):
     out = _Panel()
     out.config, out.mode, out.color, out.size, out.height = config, mode, color, size, height
     out.entries, out.features, out.rows, out.k, out.sizes = entries, features, rows, k, sizes
-    out.scaling = _scaling_of(config, color)
+    out.scaling = _scaling_of(config)
     out.centre = _centre_of(config, color, out.scaling)
     out.matrix = _build_matrix(rows, lambda key: held.get(key) if key else None, sizes, color, size, out.scaling)
     return out
@@ -585,9 +575,13 @@ def _range(ctx, node_id, node, step):
     panel = _panel(ctx, node)
     m = panel.matrix
     values, _ = _scaled(panel, panel.scaling)
-    main = [r for r, info in enumerate(m.rows)
-            if info["kind"] == "gene" or (info["kind"] == "set" and (panel.scaling != "none" or info["own"]["color"] == _id_of(
-                panel.color["stat"], panel.color.get("layer"), panel.color.get("detect_above") or 0)))]
+    colour_id = _id_of(panel.color["stat"], panel.color.get("layer"), panel.color.get("detect_above") or 0)
+    own = [r for r, info in enumerate(m.rows) if info["kind"] == "set" and panel.scaling == "none" and info["own"]["color"] != colour_id]
+    main = [r for r in range(len(m.rows)) if r not in own]
+    if not main:
+        # drawnColourRange reads ``bars[0]``, the first section's own bar when no row is on the genes' bar: its min..max, no Min, Max or Center
+        low, high = page_ref.color_range(np.asarray(values).reshape(m.shape), [own[0]], None, None, None)
+        return {"lo": low, "hi": high}
     stored = panel.config.get("limits") is not None             # the page drops the limits an old statistic id stored (``_normalize``)
     limits = step.get("limits") if stored and isinstance(step.get("limits"), (list, tuple)) else (None, None)
     low, high = page_ref.color_range(np.asarray(values).reshape(m.shape), main, *(limits[:2] if len(limits) >= 2 else (None, None)),

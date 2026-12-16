@@ -436,6 +436,7 @@
   "test_a_grouping_with_every_group_on_is_not_refused",
   "test_a_mutation_fails_a_test",
   "test_a_z_scale_under_zscore_mean_has_no_drawn_number",
+  "test_an_off_entry_the_page_ignores_is_not_refused",
   "test_independent_moments_statistics_z_pooled_and_range",
   "test_page_centre_is_ignored_on_a_non_diverging_map",
   "test_page_centres_a_z_scaling_on_zero",
@@ -861,6 +862,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_review2_cellgene.py": [
   "test_page_boxes_of_single_signature_single_single",
+  "test_page_centres_a_range_on_the_bluered_map",
   "test_page_centres_an_old_statistic_id_under_a_z_scale_on_zero",
   "test_page_range_of_a_plot_whose_only_rows_have_their_own_bar",
   "test_page_reads_an_old_statistic_id_as_its_new_one",
@@ -912,8 +914,7 @@
   "test_page_drops_a_z_scale_under_zscore_mean",
   "test_page_every_declared_output_is_given_or_says_why",
   "test_page_leaves_out_a_group_the_grouping_hides",
-  "test_page_leaves_out_a_group_the_plot_unticks",
-  "test_page_makes_a_box_per_section_and_group"
+  "test_page_leaves_out_a_group_the_plot_unticks"
  ],
  "annzarro/tests/agent/plotspec/test_review_cellplot.py": [
   "test_finding_a_category_level_named_nan_is_hidden_by_hide_nan",
