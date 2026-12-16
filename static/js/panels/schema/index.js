@@ -40,7 +40,7 @@ export const descriptorOf = (type) => (Object.hasOwn(DESCRIPTORS, type) ? DESCRI
 // export-unused-ok: the Node tests hold it to the registry
 export const PLOT_TYPES = Object.freeze(panelTypes.filter((t) => t.plot === true).map((t) => t.type));
 
-/** What the rows of a type are ('cells' or 'genes'), or null. */
+/** The `entity` of a type, or null: which axis of the dataset the panel works along: 'cells' (what it draws, lists, counts, groups or scores is cells, so a layer reference's `column` names a gene) or 'genes' (the reverse: `column` names a cell). */
 // export-unused-ok: the schema tests read it
 export const entityOf = (type) => (descriptorOf(type) || {}).entity || null;
 
