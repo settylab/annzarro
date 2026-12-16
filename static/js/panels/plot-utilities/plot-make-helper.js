@@ -14,7 +14,9 @@ import { isProviderType, settingTitle } from '../../utils/source-registry.js';
 import { axisOrder } from './grouping-look.js';
 import { axisKind, fitKeys, fitExtents, sceneExtents, drawnSceneExtents, sceneFlatKeys, sceneAspectKeys, sceneAnchors, applySceneFlat, pendingBounds, loneRangeKeys, exportBounds } from './axis-fit.js';
 export { axisKind };
-import { grouped, frequencyRanks, groupOf, groupLegendName, colourGroupKey } from '../../utils/categories.js';
+import { grouped, frequencyRanks } from '../../utils/categories.js';
+import { entryTableFor, entriesStatusTag } from '../../utils/colour-entries-table.js';
+import { entryTraces } from './colour-entry-traces.js';
 import { takeAt, isList } from '../../utils/take-at.js';
 /**
  * Generates a Plotly layout configuration based on the provided settings.
@@ -1106,10 +1108,9 @@ export function keptViewRanges(settings) {
     }
 
     if (many) {
-      // Each category's rank over the WHOLE column (data.colorRankOf, from
-      // the server's cached ranking) decides its colour, rank mod
-      // GROUP_COLOURS: the same in every panel, subset, part and filter.
-      // Without it (an older server) the points here are ranked instead.
+      // Each category's rank over the WHOLE column (data.colorRankOf, from the server's cached ranking) decides its colour
+      // entry (utils/colour-entries-table.js): the same in every panel, subset, part and filter. Without it (an older
+      // server) the points here are ranked instead.
       const ranked = !!data.colorRanked;
       const global = data.colorRankOf instanceof Map ? data.colorRankOf : null;
       const local = ranked || global ? null : frequencyRanks(Uint32Array.from(bySlot, s => s.length));
@@ -1119,41 +1120,18 @@ export function keptViewRanges(settings) {
         const r = global.get(categories[i]);
         return r === undefined ? -1 : r;
       };
-      // per colour: its categories on this plot, by rank (the legend names
-      // the largest present ones first)
-      const present = selectedPalette.map(() => []);
-      const byColour = selectedPalette.map(() => []);
-      let unranked = categories.length;
-      bySlot.forEach((indices, i) => {
-        if (indices.length === 0) return;
-        let r = rankOfSlot(i);
-        if (r < 0) r = unranked++;     // a value the ranking does not know: after every ranked one
-        const g = groupOf(r);
-        present[g].push([r, i]);
-        for (const idx of indices) byColour[g].push(idx);
-      });
-      byColour.forEach((indices, g) => {
-        if (indices.length === 0) return;
-        const members = present[g].sort((p, q) => p[0] - q[0]);
-        // ranked: no labels were read; the legend's names came with the ranks
-        const name = ranked ? (data.colorGroupNames && data.colorGroupNames[g]) || ''
-          : groupLegendName(members.map(([, i]) => categories[i]));
-        const trace = makeTrace(indices, name, selectedPalette[g], null);
-        if (ranked) {
-          // no label to show: no hover box (a template would override hoverinfo)
-          trace.hoverinfo = 'none';
-          trace.hovertemplate = '';
-        } else {
-          trace._azLabels = indices.map(idx => String(categories[slotOf[idx]]));
-          trace.hovertext = trace._azLabels.map(label => `<br>${plotlyText(label)}`);
-          trace.hovertemplate = trace.hovertemplate.replace('<extra></extra>', '%{hovertext}<extra></extra>');
-        }
-        trace.legendrank = g + 1;
-        // its identity: the name lists the categories drawn, which a filter changes
-        trace.legendgroup = colourGroupKey(g);
-        traces.push(trace);
-      });
-      return withLegendProxies(traces, settings);
+      const info = data.colorRankInfo || null;
+      const table = entryTableFor(info, categories.length, { past: settings.colorsPast, palette: settings.categoryPalette, stored: customColors });
+      traces.push(...entryTraces({ table, labels: info && info.labels, categories, slotOf, bySlot, rankOfSlot, ranked,
+        groupNames: data.colorGroupNames, makeTrace }));
+      const out = withLegendProxies(traces, settings);
+      if (table.bare) return out;
+      const drawn = categoricalColours({ palette: settings.categoryPalette, n: table.nCategories, stored: customColors, many, entries: table });
+      out.categoryCount = table.nCategories;   // the stored colours' note counts the column's categories
+      out.paletteSource = drawn.source;
+      out.paletteColours = drawn.available;
+      out.entriesTag = entriesStatusTag(table);
+      return out;
     }
 
     // Drawing order follows the grouping's order (operator, 0.8.2: "yes", to "the cell plot traces also follow this plotting

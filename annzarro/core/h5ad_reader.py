@@ -749,7 +749,8 @@ class h5adReader(CacheSettings):
             return np.asarray(codes), categories
 
     def get_category_labels(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
-                            column_name: Optional[str] = None, ranks=(), with_ids: bool = False):
+                            column_name: Optional[str] = None, ranks=(), with_ids: bool = False,
+                            with_stats: bool = False):
         """Labels at ``ranks`` of a column's whole-column ranking, as
         ZarrReader.get_category_labels."""
         with _open(dataset_path) as f:
@@ -769,7 +770,7 @@ class h5adReader(CacheSettings):
             ranking = category_rules.column_ranking(dataset_path, entity, column_name,
                                                     int(_length(categories_ds)), lambda: codes_ds[()])
             return category_rules.labels_of_ranks(ranking, ranks, lambda positions: _values(categories_ds, positions),
-                                                  with_ids)
+                                                  with_ids, with_stats)
 
     @cached_method
     def get_obs_var_numeric(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
