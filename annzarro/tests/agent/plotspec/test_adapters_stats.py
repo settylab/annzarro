@@ -772,3 +772,64 @@ def test_a_mutated_adapter_fails_the_equality_check(name):
     original = types.SimpleNamespace(**{"ADAPTERS": MODULE.ADAPTERS})
     assert not caught(original.ADAPTERS, body), "the check must pass on the real adapter"
     assert caught(mutated(old, new), body), f"the mutation `{name}` went unnoticed"
+
+
+# --- the groups an 0.8.2 link switched off, and the rules the script cannot feed (review round 2, stats N3, N6) ------------------------------------------
+
+def override(entry):
+    nodes = page_spec()
+    nodes["g#stat"]["look"] = {"groupOverrides": [entry]}
+    return nodes
+
+
+@pytest.mark.parametrize("rule", STAT_STOP_RULES)
+def test_a_statistic_over_a_group_an_older_override_switched_off_is_a_stop(rule):
+    assert stopped(rule, override({"key": ["c:group_a"], "off": True})) == "GroupsTurnedOff"
+
+
+@pytest.mark.parametrize("rule", SCALE_RULES)
+def test_a_scaling_over_a_group_an_older_override_switched_off_is_a_stop(rule):
+    assert stopped(rule, override({"key": ["c:group_a"], "off": True}), value=matrix_of("mean"), inputs=[], aspects=[]) == "GroupsTurnedOff"
+
+
+def test_a_row_rule_over_a_group_an_older_override_switched_off_is_a_stop():
+    assert stopped("row.mean", override({"key": ["c:group_a"], "off": True}), node_id="c#set", **row_inputs()) == "GroupsTurnedOff"
+
+
+@pytest.mark.parametrize("entry", [{"key": ["c:group_a"], "off": False}, {"key": ["c:group_a"]}, {"off": True}, {"key": [], "off": True}, "off", None])
+def test_an_override_that_switches_nothing_off_is_no_stop(entry):
+    assert stopped("stat.mean", override(entry)) is None
+    assert stopped("scale.z_groups", override(entry), value=matrix_of("mean"), inputs=[], aspects=[]) is None
+
+
+def test_an_override_of_another_panels_grouping_is_no_stop():
+    nodes = page_spec()
+    nodes["other#stat"] = {"panel": "other", "aspect": "stat", "inputs": [], "steps": [], "look": {"groupOverrides": [{"key": ["c:group_a"], "off": True}]}}
+    assert stopped("stat.mean", nodes) is None
+
+
+#: a rule of each family whose input no node of a built specification supplies; its node is pseudocode (adapters/__init__.py UNFED)
+UNFED_RULES = ["stat.mean@1", "scale.z_groups@1", "row.mean@1", "count.stat@1", "count.fraction_of_total@1", "count.zscore@1", "cellgene.range@1"]
+
+
+@pytest.mark.parametrize("rule", UNFED_RULES)
+def test_every_rule_the_script_cannot_feed_is_in_the_unfed_list(rule):
+    from annzarro.agent.plotspec import adapters
+    assert rule.startswith(adapters.UNFED), rule
+
+
+def test_a_built_node_of_a_count_measure_or_a_colour_range_is_pseudocode_in_the_script():
+    import re
+    from annzarro.agent.plotspec import adapters
+    from annzarro.tests.agent.plotspec import test_spec_reads_every_key as check7
+    seen = set()
+    for name, document in check7.corpus():
+        spec = build(document, site=SITE)
+        fed = {i for i, n in spec["nodes"].items() if any(str(st.get("rule", "")).startswith(("count.zscore@", "count.fraction_of_total@", "cellgene.range@")) for st in n.get("steps") or [])}
+        if not fed:
+            continue
+        text = adapters.full_script(spec, limit=10 ** 9)
+        code = {eval(x) for x in re.findall(r"^out\[(.*?)\] = _run\(", text, re.M)}
+        assert not fed & code, (name, sorted(fed & code))
+        seen |= {st["rule"] for i in fed for st in spec["nodes"][i]["steps"]}
+    assert "cellgene.range@1" in seen, seen

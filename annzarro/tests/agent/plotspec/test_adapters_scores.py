@@ -49,7 +49,7 @@ def spec_for(up, down):
     return {"nodes": {GENES_NODE: {"steps": [{"rule": "signature.genes@1", "genes": up, "down": down}]}}}
 
 
-def run_score(module, rule, step_params, up=UP, down=DOWN, rows=None, matrix_value=X, genes=True, with_rows=False):
+def run_score(module, rule, step_params, up=UP, down=DOWN, rows=None, matrix_value=X, genes=True, with_rows=False, settings=None):
     """What the script does for the score node: its value the matrix, its inputs the genes (and the rows) of the signature."""
     resolved = REF.resolve_genes(NAMES, up, down)
     inputs, aspects, names = [resolved if genes else None], ["genes"], [GENES_NODE]
@@ -58,7 +58,7 @@ def run_score(module, rule, step_params, up=UP, down=DOWN, rows=None, matrix_val
         aspects.append("subset")
         names.append(ROWS_NODE)
     step = {"rule": rule, **step_params}
-    node = {"inputs": names, "steps": [step]}
+    node = {"inputs": names, "steps": [step], **({"settings": settings} if settings else {})}
     ctx = au.make_ctx(REF, node=node, aspects=aspects, flows=[None] * len(inputs), row_input=1 if with_rows else None, spec=spec_for(up, down))
     return module.ADAPTERS[rule](ctx["refs"]["gene_score"], matrix_value, step, inputs, ctx)
 
@@ -387,3 +387,57 @@ def test_the_equalities_hold_for_the_adapter_and_fail_for_a_mutated_one():
     assert fails(mutated('index = _input_of(ctx, inputs, ("genes",))', 'index = _input_of(ctx, inputs, ("subset",))'))
     assert fails(mutated("rows = None if rows_at is None else inputs[rows_at]", "rows = None"))
     assert fails(mutated('down = [found[n] for n in signature.get("down") or [] if n in found]', "down = []"))
+
+
+# --- the method of an older link, the layer of a stored score, and the seed of a method that reads none (review round 2, stats N1, N5) ---------------------
+
+def stop_of(rule, params, settings):
+    try:
+        run_score(MODULE, rule, params, *sides_for(rule), settings=settings)
+    except Exception as error:
+        return type(error).__name__
+    return None
+
+
+@pytest.mark.parametrize("offered", [["sum", "fraction_of_total"], ["fraction_of_total"], ["sum", "mean"]])
+def test_an_older_links_offered_list_that_gives_the_page_another_method_is_a_stop(offered):
+    assert stop_of("score.mean@1", {}, {"offered": offered}) == "OfferedNamesAnotherMethod"
+
+
+@pytest.mark.parametrize("offered", [["mean"], ["zscore_mean", "mean", "sum"][1:2], ["nonsense", "mean"], [], ["detected"]])
+def test_an_offered_list_that_gives_the_page_the_steps_method_is_no_stop(offered):
+    assert stop_of("score.mean@1", {}, {"offered": offered}) is None
+    assert stop_of("score.mean@1", {}, None) is None
+
+
+def test_the_offered_stop_reads_the_page_menu_order_not_the_stored_order():
+    assert stop_of("score.mean@1", {}, {"offered": ["sum", "mean"]}) == "OfferedNamesAnotherMethod"
+    assert stop_of("score.sum@1", {}, {"offered": ["sum", "mean"]}) == "OfferedNamesAnotherMethod"
+    assert stop_of("score.mean@1", {}, {"offered": ["fraction_of_total", "mean"]}) is None
+
+
+@pytest.mark.parametrize("rule", [r for r in RULES[1:] if r != CONTROL])
+def test_a_seed_beyond_a_double_is_no_stop_for_a_method_that_reads_no_seed(rule):
+    assert stop_of(rule, {"seed": 2 ** 53 + 1}, None) is None
+
+
+def spec_of_signature(**stored):
+    from annzarro.tests.agent.plotspec import cases as cm
+    config = cm.signature("gene-signature-s", NAMES[:3], **stored)
+    for key in [k for k, v in stored.items() if v == "drop"]:
+        config.pop(key)
+    return build(cm.panel_set("r", {"gene-signature-s": config}), dataset={"name": "d", "n_obs": 100, "n_var": 10})["nodes"]["gene-signature-s#score"]
+
+
+def test_the_builder_reads_the_layer_of_a_stored_score_as_the_page_does():
+    layer = lambda **stored: [s.get("input") for s in spec_of_signature(**stored)["steps"]]
+    assert layer(method="mean", input="drop", layers=["counts"]) == ["counts"]
+    assert layer(method="mean", input="", layers=["", "counts", "other"]) == ["counts"]
+    assert layer(method="mean", input="", layers=[]) == ["X"]
+    assert layer(method="mean", input="lognorm", layers=["counts"]) == ["lognorm"]
+    assert layer(method="mean", input="X") == ["X"]
+
+
+def test_the_builder_keeps_an_older_links_offered_list_in_the_settings_and_nothing_else_of_it():
+    assert spec_of_signature(method="mean", offered=["sum"])["settings"] == {"offered": ["sum"]}
+    assert "offered" not in (spec_of_signature(method="mean").get("settings") or {})
