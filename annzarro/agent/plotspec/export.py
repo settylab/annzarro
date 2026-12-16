@@ -9,7 +9,8 @@ and the list of its inputs' values.
 
 A node is code when every rule of its steps has a function, its source can be read and nothing it reads is
 pseudocode; otherwise it is pseudocode: its steps become comments (each rule's id and the registry's ``math``) and its
-value is None. A script never carries a string of a dataset or of a document in code or in a comment: names travel in
+value is None. Each reference module is copied whole into a function of its own in the script, so two modules may
+define the same top-level name. A script never carries a string of a dataset or of a document in code or in a comment: names travel in
 the ``SPEC`` literal, which ``json.dumps`` writes, and the code reads them by key. What goes into a comment from the
 specification is a version, a hash and the registry's words, cleaned to one printable ASCII line.
 """
@@ -17,6 +18,7 @@ import ast
 import json
 import keyword
 import re
+import textwrap
 
 # Chosen by the design (design-0100-plot-spec.md section 2, the tool's size limits): over this many bytes of text the
 # export is cut, and the tool reports ``truncated``.
@@ -24,6 +26,11 @@ MAX_SCRIPT_BYTES = 128 * 1024
 
 _VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,31}")
 _HASH = re.compile(r"[0-9a-f]{1,128}")
+# The shape of a rule id (``color.log10@1``); anything else is not copied into a comment.
+_RULE_ID = re.compile(r"[A-Za-z0-9_.:-]+@[0-9]+")
+# How --check compares a floating-point number (design-0100-plot-spec.md 11.5, M3B-PLAN 5): exactly, after rounding to
+# float32, within a relative 1e-9 (the default, chosen by the design), or within 1e-6 (the tolerance class).
+_CLASSES = ("exact", "float32", "float", "tolerance")
 _RELATIVE_RULE_IMPORT = re.compile(r"^from \. import rule[ \t]*$", re.MULTILINE)
 # What the script's reader can read from a store (the other slots make a node pseudocode).
 _SLOTS = ("obs", "var", "X", "layer", "obsm")
@@ -38,8 +45,12 @@ import sys
 import argparse
 import numpy as np
 import anndata
-import matplotlib
-import matplotlib.pyplot as plt
+
+
+def _pyplot():
+    """matplotlib is imported only where a figure is drawn, so the numbers path runs without it."""
+    import matplotlib.pyplot as plt
+    return plt
 
 
 def rule(rule_id, version):
@@ -107,7 +118,7 @@ def _run(node_id):
 def _figure(node_id):
     node = SPEC["nodes"][node_id]
     by_aspect = {SPEC["nodes"][name].get("aspect"): out[name] for name in node.get("inputs") or []}
-    figure, axes = plt.subplots()
+    figure, axes = _pyplot().subplots()
     x, y, color = by_aspect.get("x"), by_aspect.get("y"), by_aspect.get("color")
     if x is not None and y is not None:
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
@@ -137,18 +148,22 @@ def _encode(value):
     raise TypeError("A value of type " + type(value).__name__ + " has no JSON form.")
 
 
-def _equal(a, b):
-    """Integers, text and structure exactly; floats within a relative 1e-9 (chosen, as the design's 11.5)."""
+def _equal(a, b, kind):
+    """Integers, text and structure exactly; a float by its class: exact, float32, float (1e-9) or tolerance (1e-6)."""
     if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_equal(a[key], b[key]) for key in a)
+        return a.keys() == b.keys() and all(_equal(a[key], b[key], kind) for key in a)
     if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(_equal(p, q) for p, q in zip(a, b))
+        return len(a) == len(b) and all(_equal(p, q, kind) for p, q in zip(a, b))
     if isinstance(a, bool) or isinstance(b, bool):
         return a is b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if isinstance(a, int) and isinstance(b, int):
             return a == b
-        return abs(a - b) <= 1e-9 * max(abs(a), abs(b))
+        if kind == "exact":
+            return a == b
+        if kind == "float32":
+            return np.float32(a) == np.float32(b)
+        return abs(a - b) <= (1e-6 if kind == "tolerance" else 1e-9) * max(abs(a), abs(b))
     return a == b'''
 
 _ARGUMENTS = '''
@@ -164,8 +179,7 @@ _PARSE = '''
 _args = _parser.parse_args()
 if _args.dataset is not None:
     DATASET = _args.dataset
-if _args.numbers is not None or {check}:
-    matplotlib.use("Agg")
+_FIGURES = _args.numbers is None and not {check}
 out = {{}}
 '''
 
@@ -178,15 +192,29 @@ if _args.numbers is not None:
 _CHECK_OUT = '''
 if _args.check:
     _mine = {name: _encode(value) for name, value in out.items()}
-    _differ = [name for name in sorted(NUMBERS) if name not in out
-               or (out[name] is not None and not _equal(_mine[name], NUMBERS[name]))]
+    _compared, _skipped, _differ = 0, 0, []
+    for _name in sorted(NUMBERS):
+        if _name not in out:
+            _differ.append(_name)
+        elif out[_name] is None:
+            _skipped += 1
+        else:
+            _compared += 1
+            if not _equal(_mine[_name], NUMBERS[_name], CLASSES.get(_name, "float")):
+                _differ.append(_name)
     for _name in _differ:
         print("differs: " + json.dumps(_name), file=sys.stderr)
-    sys.exit(1 if _differ else 0)'''
+    print("compared %d, not computed here %d, differing %d" % (_compared, _skipped, len(_differ)), file=sys.stderr)
+    if _differ:
+        sys.exit(1)
+    if _compared == 0:
+        print("Nothing was compared.", file=sys.stderr)
+        sys.exit(3)
+    sys.exit(0)'''
 
 _SHOW = '''
-if _args.numbers is None{no_check}:
-    plt.show()'''
+if _FIGURES:
+    _pyplot().show()'''
 
 
 def _literal(value):
@@ -199,6 +227,34 @@ def _comment(text):
     """One printable ASCII line of any text: whitespace and line breaks of every kind become one space."""
     text = " ".join(str(text).split()).encode("ascii", "backslashreplace").decode("ascii")
     return "".join(ch for ch in text if " " <= ch <= "~")
+
+
+def _blanked_dump(body):
+    """The tree of statements as text, with every docstring emptied (indenting changes a docstring's lines)."""
+    tree = ast.Module(body=body, type_ignores=[])
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                first.value.value = ""
+    return ast.dump(tree)
+
+
+def _wrapped(index, body, names):
+    """The module's text as the body of a function that returns the functions asked for, so that it has its own names.
+
+    Refused when the indent would change what the module says (a string literal over several lines) or when the
+    module binds a script-level name with ``global``."""
+    inner = textwrap.indent(body, "    ")
+    text = "def _module_%d():\n%s\n    return {%s}\n\n\n_MODULE_%d = _module_%d()" % (
+        index, inner.rstrip("\n"), ", ".join("%s: %s" % (json.dumps(n), n) for n in names), index, index)
+    original = ast.parse(body)
+    if any(isinstance(node, ast.Global) for node in ast.walk(original)):
+        raise ValueError("A reference module may not use global.")
+    wrapped = ast.parse(text).body[0]
+    if _blanked_dump(wrapped.body[:-1]) != _blanked_dump(original.body):
+        raise ValueError("A reference module changes when it is indented: no string over several lines.")
+    return text
 
 
 def _checked_modules(modules):
@@ -225,6 +281,8 @@ def _classify(spec, by_rule):
     """The unique ids of ``order``, and for each whether it is code (with the reason when it is not)."""
     nodes, kind, reason, ids = spec["nodes"], {}, {}, []
     for node_id in spec["order"]:
+        if not isinstance(node_id, str):
+            raise ValueError("A node id must be a string.")
         if node_id in kind:
             continue
         if node_id not in nodes:
@@ -250,8 +308,16 @@ def _classify(spec, by_rule):
     return ids, kind, reason
 
 
-def script(spec, modules, numbers=None):
-    """The text of the script for ``spec``; ``numbers`` (node id -> encoded value) adds NUMBERS and ``--check``."""
+def script(spec, modules, numbers=None, classes=None):
+    """The text of the script for ``spec``.
+
+    ``numbers`` (node id -> value as ``--numbers`` writes it) adds NUMBERS and ``--check``; ``classes`` (node id ->
+    one of ``exact``, ``float32``, ``float``, ``tolerance``) says how ``--check`` compares a node's floats, and a
+    node it does not name is ``float``.
+    """
+    classes = {} if classes is None else classes
+    if not all(value in _CLASSES for value in classes.values()):
+        raise ValueError("A comparison class is one of: " + ", ".join(_CLASSES) + ".")
     by_rule, source_of = _checked_modules(modules)
     ids, kind, reason = _classify(spec, by_rule)
     nodes = spec["nodes"]
@@ -272,22 +338,25 @@ def script(spec, modules, numbers=None):
     lines.append("SPEC = json.loads(%s)" % _literal(spec))
     if numbers is not None:
         lines.append("NUMBERS = json.loads(%s)" % _literal(numbers))
+        lines.append("CLASSES = json.loads(%s)" % _literal(classes))
     lines.append(_HELPERS)
     used = {step["rule"] for i in code for step in nodes[i].get("steps") or []}
-    emitted, seen = [], set()
+    needed = {}
     for name in sorted(source_of):
-        if source_of[name] not in seen and any(by_rule[r] == name for r in used):
-            seen.add(source_of[name])
-            emitted.append(source_of[name])
-    for text in emitted:
-        lines += ["", "", text.rstrip("\n")]
+        if any(by_rule[r] == name for r in used):
+            needed.setdefault(source_of[name], []).append(name)
+    module_of = {}
+    for index, (body, names) in enumerate(needed.items(), 1):
+        lines += ["", "", _wrapped(index, body, names)]
+        module_of.update({name: index for name in names})
     lines += ["", "", "FUNCTIONS = {"]
-    lines += ["    %s: %s," % (json.dumps(r), by_rule[r]) for r in sorted(used)]
+    lines += ["    %s: _MODULE_%d[%s]," % (json.dumps(r), module_of[by_rule[r]], json.dumps(by_rule[r]))
+              for r in sorted(used)]
     lines.append("}")
     lines.append(_ARGUMENTS + (_CHECK_ARGUMENT if numbers is not None else ""))
     lines.append(_PARSE.format(check="_args.check" if numbers is not None else "False"))
     for n, node_id in enumerate(ids, 1):
-        literal = json.dumps(node_id)
+        literal = ascii(node_id)
         lines.append("# node %d: %s" % (n, kind[node_id]))
         if kind[node_id] == "code":
             lines.append("out[%s] = _run(%s)" % (literal, literal))
@@ -295,14 +364,17 @@ def script(spec, modules, numbers=None):
         lines.append("# pseudocode: " + reason[node_id])
         for step in nodes[node_id].get("steps") or []:
             math = (spec.get("rules") or {}).get(step.get("rule"), {}).get("math")
-            lines.append("# " + _comment(step.get("rule")) + (": " + _comment(math) if math else ""))
+            shown = step.get("rule") if _RULE_ID.fullmatch(str(step.get("rule"))) else "unknown rule"
+            lines.append("# " + _comment(shown) + (": " + _comment(math) if math else ""))
         lines.append("out[%s] = None" % literal)
     lines += ["", "# one figure for each plot"]
-    lines += ["_figure(%s)" % json.dumps(i) for i in ids if nodes[i].get("aspect") == "draw"]
+    draws = ["    _figure(%s)" % ascii(i) for i in ids if nodes[i].get("aspect") == "draw"]
+    lines += ["if _FIGURES:"] + draws if draws else []
     lines.append(_NUMBERS_OUT)
     if numbers is not None:
         lines.append(_CHECK_OUT)
-    lines.append(_SHOW.format(no_check="" if numbers is None else " and not _args.check"))
+    if draws:
+        lines.append(_SHOW)
     text = "\n".join(lines).rstrip("\n") + "\n"
     size = len(text.encode("utf-8"))
     if size > MAX_SCRIPT_BYTES:
