@@ -15118,7 +15118,6 @@
   "test_the_setting_off_means_not_allowed_even_with_the_tick",
   "test_the_tool_is_listed_after_check_panel_set_with_its_arguments_and_absent_with_agents_off",
   "test_two_views_of_one_set_by_panel",
-  "test_with_the_tick_and_the_setting_numbers_are_unavailable_until_the_evaluator_is_built",
   "test_with_the_tick_and_the_setting_numbers_are_unavailable_where_the_build_has_no_evaluator",
   "test_without_the_values_tick_numbers_are_not_allowed_whatever_the_agent_asks"
  ],
