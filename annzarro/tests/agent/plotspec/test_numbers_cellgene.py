@@ -420,8 +420,8 @@ def _ignores_the_other_channel(panel, stat, step):
 
 def _keeps_cells_of_no_group(original):
     def groups_of(ctx, panel):
-        codes, k = original(ctx, panel)
-        return codes, k + 1                                      # the cells in no group become a group: they are pooled
+        codes, k, grouping_panel = original(ctx, panel)
+        return codes, k + 1, grouping_panel                      # the cells in no group become a group: they are pooled
     return groups_of
 
 

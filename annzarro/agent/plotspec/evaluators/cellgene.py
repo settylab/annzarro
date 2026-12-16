@@ -275,7 +275,7 @@ def _plan(entries, color, size, height, threshold, clip):
 # ------------------------------------------------------------------------------------------------ the moments
 
 def _groups_of(ctx, panel):
-    """``(codes, k)``: one code per shown cell in ``0..k-1``, ``k`` for a cell in no group; from the groups node of the cell axis."""
+    """``(codes, k, grouping panel)``: one code per shown cell in ``0..k-1``, ``k`` for a cell in no group; from the groups node of the cell axis."""
     axis = ctx.spec["nodes"].get(f"{panel}#axis") or {}
     for name in axis.get("inputs") or []:
         made = ctx.result(name, "groups.build")
@@ -283,7 +283,7 @@ def _groups_of(ctx, panel):
             k = len(made["groups"])
             codes = np.asarray(made["codes"]).astype(np.int64)
             codes[(codes < 0) | (codes >= k)] = k
-            return codes, k
+            return codes, k, ctx.spec["nodes"][name]["panel"]
     raise _refused("input_not_ok", "The cell axis has no groups: its grouping gave none.")
 
 
@@ -411,9 +411,8 @@ def _panel(ctx, node):
 def _make(ctx, panel):
     config = ctx.config(panel)
     names = set(ctx.reader.get_cell_gene_names(ctx.path, "genes"))
-    codes, k = _groups_of(ctx, panel)
-    cell_axis = config.get("cellAxis") if isinstance(config.get("cellAxis"), dict) else {}
-    grouping = ctx.config(cell_axis["key"]) if cell_axis.get("type") == "cell-group" else {}
+    codes, k, grouping_panel = _groups_of(ctx, panel)
+    grouping = ctx.config(grouping_panel)
     threshold, clip = _threshold_of(grouping), _clip_of(grouping)
     mode = config.get("mode") if config.get("mode") in ("dots", "heatmap", "box", "violin", "swarm") else "dots"
     color = _with_grouping_threshold(_statistic(config.get("color"), DEFAULT_COLOR), threshold)
