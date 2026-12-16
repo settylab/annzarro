@@ -41,10 +41,16 @@ def _large_plot_panels(spec):
     return {n["panel"] for n in spec["nodes"].values() if isinstance(n.get("panel"), str) and panel_type_of(n["panel"]) in types}
 
 
-def full_script(spec, numbers=None, classes=None, limit=None):
-    """The export of ``spec`` with every reference function and adapter this version has."""
+def full_script(spec, numbers=None, classes=None, limit=None, site=None):
+    """The export of ``spec`` with every reference function and adapter this version has.
+
+    ``site`` is the one ``build`` took (``{"subset_threshold", "subset_size", "large_plot_points"}``): its ``large_plot_points`` is the line the page
+    draws a Cell Plot in large-plot mode above; None, or no such number in it, reads the built-in line."""
     from annzarro.agent.check import site_defaults
     rules = {step["rule"] for node in spec["nodes"].values() for step in node.get("steps") or [] if isinstance(step.get("rule"), str)}
     unfed = {r for r in rules if r.startswith(UNFED)}
+    line = (site or {}).get("large_plot_points")
+    if not isinstance(line, int) or isinstance(line, bool):
+        line = site_defaults()["large_plot_points"]
     return export.script(spec, reference_modules(), numbers=numbers, classes=classes, adapters=adapter_modules(), limit=limit, unfed=unfed,
-                         large=(site_defaults()["large_plot_points"], _large_plot_panels(spec)))
+                         large=(line, _large_plot_panels(spec)))

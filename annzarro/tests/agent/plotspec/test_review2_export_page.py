@@ -114,8 +114,10 @@ def test_finding_the_export_reads_no_site_line():
     """build() takes the site; full_script has no site and writes the built-in line, whatever the site the specification was built for."""
     site = {"subset_threshold": 200_000, "subset_size": 100_000, "large_plot_points": 5000}
     spec = build(cm.panel_set("site", {"cell-plot-a": plot({"type": "obs", "key": "signed"})}), dataset=DATASET, site=site)
-    line = [x for x in adapters.full_script(spec).split("\n") if x.startswith("LARGE = json.loads(")][0]
+    line = [x for x in adapters.full_script(spec, site=site).split("\n") if x.startswith("LARGE = json.loads(")][0]
     assert '\\"points\\":5000' in line, line
+    line = [x for x in adapters.full_script(spec).split("\n") if x.startswith("LARGE = json.loads(")][0]
+    assert '\\"points\\":1000000' in line, line            # no site: the built-in line
 
 
 # --- checks -------------------------------------------------------------------------------------------------------------------------------
