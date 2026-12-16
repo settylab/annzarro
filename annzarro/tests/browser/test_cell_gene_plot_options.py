@@ -180,18 +180,24 @@ def test_the_point_size_acts_goes_auto_again_and_is_undone(page, served, which):
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().autoPointSize === true", pid)
 
 
+@pytest.mark.parametrize("viewport", [(1600, 1000), (700, 500)], ids=["wide", "small"])
 @pytest.mark.parametrize("which", WHICH)
-def test_a_size_being_typed_survives_the_automatic_size_following_the_plot(page, served, which):
+def test_a_size_being_typed_survives_the_automatic_size_following_the_plot(page, served, which, viewport):
     # While the size is automatic the box also shows what the plot works out, and that follows every draw and settle of the plot
     # (a resize here). A value typed meanwhile is not overwritten: a programmatic write to the box also drops its pending `change`, so
     # the Tab would commit nothing and the typed size would be lost (seen once in CI, the first wait of the test above)
+    page.set_viewport_size({"width": viewport[0], "height": viewport[1]})
     pid = _open(page, served, which)
     box = f"#point-size-input-{pid}"
-    auto = _settings(page, pid)["pointSize"]
+    before = _settings(page, pid)
+    assert before["autoPointSize"] is True
+    auto = before["pointSize"]
     page.fill(box, "7")
-    # what a resize runs before it fits the axes (plot-make.js __azPreFit): the automatic size for the area the plot is about to have
-    page.evaluate("(id) => { const p = document.getElementById('plot-container-' + id); const s = p._fullLayout._size; p.__azPreFit(s.l + s.r + 120, s.t + s.b + 90); }", pid)
-    until(page, "([id, v]) => window.PanelManager.getPanel(id).getConfig().pointSize !== v", [pid, auto])
+    # what a resize runs before it fits the axes (plot-make.js __azPreFit): the automatic size for the points and area the plot is about to
+    # have. Here five million points in the area it has: the automatic size falls to the smallest the curve gives, below any size a
+    # few hundred points draw whatever the viewport or the number of genes (a resize of a small plot can land on the same size)
+    page.evaluate("(id) => { const p = document.getElementById('plot-container-' + id); const s = p._fullLayout._size; p._drawnCount = 5000000; p.__azPreFit(s.l + s.r + s.w, s.t + s.b + s.h); }", pid)
+    until(page, "([id, v]) => window.PanelManager.getPanel(id).getConfig().pointSize < v - 1", [pid, auto])
     assert page.input_value(box) == "7", "the automatic size followed the plot, the box being typed in did not"
     page.press(box, "Tab")
     until(page, "(id) => { const s = window.PanelManager.getPanel(id).getConfig(); return s.autoPointSize === false && Math.abs(s.pointSize - 7) < 0.4; }", pid)
