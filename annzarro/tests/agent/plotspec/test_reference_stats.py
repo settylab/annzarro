@@ -82,6 +82,8 @@ EXPECTED_RULES = {
     **{f"stat.{i}": "group_statistic" for i in ("zscore_mean", "mean", "mean_vs_rest", "fraction_of_cells", "mean_expressing", "sum", "sd", "count")},
     **{f"scale.{i}": "group_scaling" for i in ("none", "var", "group", "z_groups", "z_pooled")},
     **{f"row.{i}": "row_step" for i in ("mean", "mean_vs_rest", "mean_expressing", "sum", "sd")},
+    # a one-row section under these four takes the arithmetic of group_statistic on a score's moments, or on the sizes (N7)
+    **{f"row.{i}": "group_statistic" for i in ("zscore_mean", "fraction_of_cells", "count", "downMean")},
     **{f"count.share:{i}": "count_share" for i in ("all", "x", "split", "row", "column", "total")},
     **{f"count.{i}": "count_measure" for i in ("stat", "fraction_of_total", "zscore")},
 }
