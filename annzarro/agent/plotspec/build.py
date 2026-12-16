@@ -69,6 +69,8 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
         node = nodes[nid]
         if nid not in incoming and _active(node) and node["aspect"] != el.DRAW:
             edges.append((SUBSET, nid, "rows"))
+        elif node["aspect"] == "score" and _active(node):                  # a score reaches its rows through the genes only, which the page's score does not
+            edges.append((SUBSET, nid, "rows"))
     ids = _element_order(panels, nodes, edges)
     names = [SUBSET] + [FOCUS[k] for k in FOCUS if FOCUS[k] in used_focus] + ids
     edges = _unique(edges)
@@ -153,8 +155,11 @@ def _subset(given, named, dataset, site):
     if named and given is None:
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        return {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
-                "default": False}
+        out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
+               "default": False}
+        if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it
+            out["part"] = given["part"]
+        return out
     if site is None:
         from annzarro.agent.check import site_defaults
         site = site_defaults()

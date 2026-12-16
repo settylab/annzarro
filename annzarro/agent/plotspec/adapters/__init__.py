@@ -28,6 +28,23 @@ def adapter_modules():
     return {path.stem: path.read_text(encoding="utf-8") for path in sorted(Path(__file__).parent.glob("*.py")) if path.stem != "__init__"}
 
 
+#: The rules whose input no node of a built specification supplies: the statistics need the per-group moments, which the page and the server
+#: compute and no node holds, and the colour bar of a Cell-Gene panel needs a matrix of them. Their nodes are pseudocode (a prefix ends at ``@``).
+UNFED = ("stat.", "scale.", "row.", "count.stat@", "count.fraction_of_total@", "count.zscore@", "cellgene.range@")
+
+
+def _large_plot_panels(spec):
+    """The panels of the specification of a type that the page draws in large-plot mode (a Cell Plot)."""
+    from annzarro.agent.check import panel_type_of
+    from annzarro.agent.schema import panel_schema
+    types = {t for t, entry in panel_schema()["panelTypes"].items() if entry.get("largeMode")}
+    return {n["panel"] for n in spec["nodes"].values() if isinstance(n.get("panel"), str) and panel_type_of(n["panel"]) in types}
+
+
 def full_script(spec, numbers=None, classes=None, limit=None):
     """The export of ``spec`` with every reference function and adapter this version has."""
-    return export.script(spec, reference_modules(), numbers=numbers, classes=classes, adapters=adapter_modules(), limit=limit)
+    from annzarro.agent.check import site_defaults
+    rules = {step["rule"] for node in spec["nodes"].values() for step in node.get("steps") or [] if isinstance(step.get("rule"), str)}
+    unfed = {r for r in rules if r.startswith(UNFED)}
+    return export.script(spec, reference_modules(), numbers=numbers, classes=classes, adapters=adapter_modules(), limit=limit, unfed=unfed,
+                         large=(site_defaults()["large_plot_points"], _large_plot_panels(spec)))
