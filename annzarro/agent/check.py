@@ -166,6 +166,10 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
 NEWLY_READ: Dict[str, str] = {
     "wrong_type": "null for a key that is not nullable; the `pad` of a margin; a data reference's own `logFloor`, `layer`, `stat`, `label`; a factor's `locked`",
     "out_of_range": "a data reference's `logFloor` below 0; the `bins` of a Cell Count input above the grouping's bound (the page allows more)",
+    "value_not_allowed": "a key of a data reference or a factor that is read for the first time and holds an enumeration",
+    "not_integer": "a key of a data reference or a factor that is read for the first time and holds a whole number",
+    "key_required": "a key of a data reference or a factor that is read for the first time and needs another key",
+    "bad_format": "a key of a data reference or a factor that is read for the first time and holds text in a format",
     "field_missing": "the `layer` named by the `height` of a Cell-Gene Plot, a key whose spec says `names: layer` (Color and Size were looked up before)",
     "name_missing": "a key whose spec says `names: var` or `names: obs`, other than the sections of a Cell-Gene Plot",
     "reference_missing": "a data reference of type `table-stat` or `group-stat` that names a panel the set does not hold",
@@ -486,6 +490,8 @@ class _Walker:
 
     def say(self, level: str, code: str, message: str, *parts: Any, hint: str = "", allowed: Optional[Sequence[Any]] = None,
             value: Any = None, has_value: bool = False) -> None:
+        if level == "error" and self.soft(code, parts, value, allowed):       # a key read for the first time that the page does not refuse (Q44)
+            level = "warning"
         self.add(finding(level, code, message, panel=self.panel_id, path=self.at(*parts), hint=hint, allowed=allowed, value=value,
                          has_value=has_value))
 
@@ -494,16 +500,10 @@ class _Walker:
         return self._soft is not None and bool(self._soft(code, parts, value, allowed))
 
     def wrong_type(self, message: str, *parts: Any, hint: str = "", value: Any = None, has_value: bool = False) -> None:
-        if self.soft("wrong_type", parts, value):
-            self.say("warning", "wrong_type", message, *parts, hint=hint, value=value, has_value=has_value)
-        else:
-            self.say("error", "wrong_type", message, *parts, hint=hint, value=value, has_value=has_value)
+        self.say("error", "wrong_type", message, *parts, hint=hint, value=value, has_value=has_value)
 
     def out_of_range(self, message: str, *parts: Any, hint: str, allowed: Sequence[Any], value: Any) -> None:
-        if self.soft("out_of_range", parts, value, allowed):
-            self.say("warning", "out_of_range", message, *parts, hint=hint, allowed=allowed, value=value)
-        else:
-            self.say("error", "out_of_range", message, *parts, hint=hint, allowed=allowed, value=value)
+        self.say("error", "out_of_range", message, *parts, hint=hint, allowed=allowed, value=value)
 
     # -- the configuration
     def config(self, cfg: Dict[str, Any]) -> None:
@@ -670,11 +670,11 @@ class _Walker:
                 if k == "source":
                     self.data_ref(spec, inner, parts + ("source",), factor=True)
                 elif k in keys:
-                    self._soft = self._factor_soft
+                    outer, self._soft = self._soft, self._factor_soft
                     try:
                         self.value(keys[k], inner, parts + (k,), value)
                     finally:
-                        self._soft = None
+                        self._soft = outer
                 elif keys:
                     near = _nearest(k, keys)
                     self.say("warning", "unknown_key", f"{self.label} has no such key here; the panel ignores it.", *(parts + (k,)),
@@ -725,16 +725,16 @@ class _Walker:
             if ds is None or sub in ("type", "key") or ds.get("transient"):
                 continue
             first_time = sub not in _READ_BEFORE["ref_keys"] and not (factor and sub in _PAGE_REFUSES_IN_FACTOR)
-            self._soft = (lambda code, p, v, a: True) if first_time else None
+            outer, self._soft = self._soft, ((lambda code, p, v, a: True) if first_time else None)
             try:
                 self.value(ds, inner, parts + (sub,), ref)
             finally:
-                self._soft = None
+                self._soft = outer
         self.refs.append({"parts": parts, "ref": ref, "factor": factor, "role": spec.get("role"), "spec": spec})
         source = self.schema["sources"].get(kind)
         if source is not None and isinstance(ref.get("key"), str) and ref["key"]:
             self.panel_refs.append({"parts": parts + ("key",), "target": ref["key"], "types": list(source["panelTypes"]),
-                                    "new": kind not in _READ_BEFORE["sources"]})
+                                    "new": kind not in _READ_BEFORE["sources"], "reads_closed": bool(source.get("readsClosed"))})
 
 
 def _json_type(value: Any) -> str:
@@ -879,12 +879,19 @@ def _is_table_slot(entry: Dict[str, Any]) -> bool:
     return entry["column"] == "none" and entry["axis"] in ("cells", "genes")
 
 
+def _entity_of(schema: Dict[str, Any], slot: Any) -> Optional[str]:
+    """What a slot of the dataset indexes, ``cells`` or ``genes``, from the slot table (``None`` for a slot of both: a layer, or for no slot)."""
+    axis = (schema["slots"].get(slot) or {}).get("axis") if isinstance(slot, str) else None
+    return axis if axis in ("cells", "genes") else None
+
+
 def _check_names(walker: _Walker, facts: DatasetFacts, values: bool) -> None:
     """The strings the schema says name something in the dataset (the ``names`` of their spec): a layer, a gene, a cell. The Cell-Gene Plot's
     Color and Size statistics read a layer (absent is the implicit one; "count" reads none) and its sections name genes one by one; the
     descriptor holds them as plain strings, so tier 1 cannot know they are names (review M4)."""
-    genes = facts.names("genes") if "var" in walker.name_kinds else None
-    cells = facts.names("cells") if "obs" in walker.name_kinds and values else None
+    entities = {_entity_of(walker.schema, k) for k in walker.name_kinds}
+    genes = facts.names("genes") if "genes" in entities else None
+    cells = facts.names("cells") if "cells" in entities and values else None
     for item in walker.named:
         parts, kind, name, owner = item["parts"], item["kind"], item["value"], item["owner"]
         before = (walker.ptype, parts[0]) in _READ_BEFORE["named"]
@@ -899,12 +906,12 @@ def _check_names(walker: _Walker, facts: DatasetFacts, values: bool) -> None:
                 walker.say("error", "field_missing", f"This dataset has no such `{kind}` entry.", *parts, **where)
             else:
                 walker.say("warning", "field_missing", f"This dataset has no such `{kind}` entry.", *parts, **where)
-        elif kind == "var" and genes is not None and name and name not in genes:
+        elif _entity_of(walker.schema, kind) == "genes" and genes is not None and name and name not in genes:
             if before:
                 walker.say("error", "name_missing", "A section names a gene this dataset does not have.", *parts, value=name, has_value=True)
             else:
                 walker.say("warning", "name_missing", "This key names a gene this dataset does not have.", *parts, value=name, has_value=True)
-        elif kind == "obs" and name:
+        elif _entity_of(walker.schema, kind) == "cells" and name:
             if not values:
                 walker.say("note", "focus_not_checked", "A cell named here was not looked up: this connection does not read data values.", *parts,
                            hint="The panels will say whether it is there when the set is opened.")
@@ -1022,7 +1029,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
         _check_equal_aspect(walker, cfg)
     constants = doc_view.get("constants") if isinstance(doc_view.get("constants"), dict) else {}
     constant_specs = schema["document"]["view"]["keys"]["constants"].get("keys") or {}
-    for key, entity in ((k, {"var": "genes", "obs": "cells"}[sp["names"]]) for k, sp in constant_specs.items() if sp.get("names") in ("var", "obs")):
+    for key, entity in ((k, _entity_of(schema, sp.get("names"))) for k, sp in constant_specs.items() if _entity_of(schema, sp.get("names"))):
         name = constants.get(key)
         if isinstance(name, str) and name and entity == "cells" and not values:
             # with data values off a cell's name is neither confirmed nor denied: cell names are often sample or patient ids (Q15 (a), L24)
@@ -1318,7 +1325,7 @@ def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any
                 result.add(finding("warning", "reference_wrong_type", text, **said) if ref.get("new")
                            else finding("error", "reference_wrong_type", text, **said))
                 continue
-            if target not in open_ids:
+            if target not in open_ids and not ref.get("reads_closed"):     # a provider that reads what a closed panel kept needs it open for nothing
                 result.add(finding("warning", "reference_closed", "The panel it points at is closed; the page says the filter is not applied until it is reopened.",
                                    panel=pid, path=where, value=target, has_value=True))
             if not ref.get("new"):      # a source that was not looked up before 0.10.0 is no edge of the loop test (its findings are pinned: test_check_reference_chains.py)

@@ -481,7 +481,8 @@ def test_C7_a_factor_is_walked_by_its_keys_binning_included(patched):
 # ================================================================================================ part 3: the new findings
 
 def test_every_code_raised_at_another_level_than_its_table_is_registered_as_newly_read():
-    assert {"wrong_type", "out_of_range", "field_missing", "name_missing", "reference_missing", "reference_wrong_type"} >= set(ck.NEWLY_READ)
+    assert {"wrong_type", "out_of_range", "field_missing", "name_missing", "reference_missing", "reference_wrong_type",
+            "value_not_allowed", "not_integer", "key_required", "bad_format"} >= set(ck.NEWLY_READ)
     assert ck.NEWLY_READ, "this lane reads keys the walker did not read: its warnings are registered"
     for code, example in ck.NEWLY_READ.items():
         assert ck.level_of(code) == "error" and example

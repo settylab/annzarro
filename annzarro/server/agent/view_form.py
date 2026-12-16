@@ -60,7 +60,7 @@ def panel_type(panel_id):
     if not isinstance(panel_id, str) or not panel_id:
         return None
     spec = _id_spec()
-    if len(panel_id) > spec["maxLength"] or not re.match(spec["pattern"], panel_id):
+    if len(panel_id) > spec["maxLength"] or not re.fullmatch(spec["pattern"], panel_id):
         return None
     ptype = panel_type_of(panel_id)
     return ptype if ptype in panel_schema()["panelTypes"] else None

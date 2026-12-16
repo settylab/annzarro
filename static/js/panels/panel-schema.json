@@ -619,7 +619,8 @@
       ],
       "panelTypes": [
         "cell-grouping"
-      ]
+      ],
+      "readsClosed": true
     },
     "table": {
       "entity": "cells",
@@ -639,7 +640,8 @@
       ],
       "panelTypes": [
         "cell-table"
-      ]
+      ],
+      "readsClosed": true
     }
   },
   "reservedTypes": [

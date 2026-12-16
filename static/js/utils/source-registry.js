@@ -37,6 +37,8 @@
  *   layered           optional: a setting keeps a `layer` of its own (another source drops it)
  *   settingAfter      optional, with `aggregate` (a provider of statistics of a group): (setting, touched: 'column'|'stat'|'layer', value) => the fields to write
  *                     into the setting (`undefined` removes one) and `say`, the move of the other select said once
+ *   readsClosed       optional: the panel its `key` names may be closed: the provider reads what a closed panel kept (the schema states it,
+ *                     and `check` then says nothing of a closed panel)
  *   readsCellSubset   optional: a setting of it is made over the cells shown, so a change of the cell subset changes it
  *                     (a Gene Plot's colour is otherwise read along the genes)
  *   layerMenu         optional, with `layered` (setting) => {options, chosen}|null: a fourth select, the layer, after
