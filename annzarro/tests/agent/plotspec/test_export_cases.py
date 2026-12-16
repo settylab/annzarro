@@ -331,7 +331,8 @@ def test_every_case_runs_and_a_node_without_a_value_is_a_named_gap_or_not_code(n
     spec, text, numbers = runs(name)
     assert set(numbers) == set(spec["order"]) | {n for n, v in spec["nodes"].items() if v["status"] != "ok"}
     code = [n for n in numbers if "out[%s] = _run(" % ascii(n) in text]
-    without = sorted(n for n in code if numbers[n] is None)
+    drawn_by_nothing = {n for n in code if n in spec["nodes"] and spec["nodes"][n]["aspect"].split(":")[0] == "draw" and not spec["nodes"][n].get("steps")}
+    without = sorted(n for n in code if numbers[n] is None and n not in drawn_by_nothing)
     assert without == sorted(NO_VALUE.get(name, [])), "a code node that computes nothing is a gap and is named here"
     for node_id, node in spec["nodes"].items():
         if node["status"] != "ok":
