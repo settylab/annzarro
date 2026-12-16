@@ -145,7 +145,8 @@ class Grid:
     counts: np.ndarray                            # uint32, in the shape of the axes
     moments: Optional[np.ndarray] = None          # float64 (cells, 5) or None
     pooled: Optional[tuple] = None
-    table_axes: List[Dict[str, Any]] = field(default_factory=list)   # ``[{"input": "x", "levels": 3}]``, what the reference functions take
+    table_axes: List[Dict[str, Any]] = field(default_factory=list)   # ``[{"input": "x", "levels": 3}]``, the grid's own axes
+    table: Optional[Dict[str, Any]] = None        # ``reference.counts.count_table``'s answer, made on first use
 
 
 def _pool(moments):
@@ -207,3 +208,46 @@ def _compute(ctx, panel):
     return Grid(panel=panel, config=config, body=body, inputs=inputs, result=result, n_shown=int(result.n_shown), axes=list(result.axes), shape=shape,
                 counts=np.asarray(result.counts).reshape(shape), moments=moments, pooled=None if moments is None else _pool(moments),
                 table_axes=[{"input": n, "levels": k} for n, k in zip(inputs, shape)])
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the table the page draws
+
+def _input_of(config, name, i):
+    """What ``count_table`` takes of one axis: its input, its set (sets) and the configuration's own choice of its levels."""
+    if name == "sets":
+        sets = config.get("sets") or []
+        order = sets_order(config)
+        return {"input": "sets", "set": order[i], "partitioning": sets[order[i]]}
+    part = (config.get("value") or {}).get("factor") if name == "factor" else config.get(name)
+    return {"input": name, "partitioning": part or {}}
+
+
+def _value_kind(config):
+    return (config.get("value") or {}).get("kind")
+
+
+def table_of(g):
+    """The table of the page for the grid (``count_table``): the levels it draws, the padding, the cells with no value and the pie's @other taken out.
+
+    The reply's ``off`` (groups a grouping has turned off) and ``absent`` levels are page state and are not given; ``order`` is a grouping's order
+    the page attaches, which a stored configuration does not hold.
+    """
+    from annzarro.agent.plotspec.reference import counts as rc
+    if g.table is None:
+        config = g.config
+        rings = ((config.get("rings") or {}).get("by") == "factors") if isinstance(config.get("rings"), dict) else False
+        inputs = [_input_of(config, name, i) for i, name in enumerate(g.inputs)]
+        g.table = rc.count_table(config["mode"], inputs, g.axes, g.counts.reshape(-1).tolist(), None if g.moments is None else g.moments.reshape(-1).tolist(),
+                                 value_kind=_value_kind(config), rings=rings, slice_min=config.get("sliceMin"),
+                                 slices_max=config.get("slicesMax"), counted=g.result.n_counted)
+    return g.table
+
+
+def table_axes(table):
+    """The axes as the share, height and region functions take them: each input with the number of levels the table draws."""
+    return [{"input": a["input"], "levels": d} for a, d in zip(table["axes"], table["dims"])]
+
+
+def table_pool(table):
+    pool = table["pooled"]
+    return None if pool is None else (pool["n"], pool["sum"], pool["sumsq"])

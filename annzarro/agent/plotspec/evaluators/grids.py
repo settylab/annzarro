@@ -54,8 +54,8 @@ def _wire_binning(ctx, node, step, method):
     return recipe, bn.BINS_MAX
 
 
-def _bin(method, declared):
-    """The function of ``bin.<method>``: ``declared`` names the outputs the rule has."""
+def _bin(method):
+    """The function of ``bin.<method>``: it gives what the registry declares of the rule."""
     def evaluate(ctx, node_id, node, step):
         recipe, limit = _wire_binning(ctx, node, step, method)
         if recipe.get("edges_within") == "kept":
@@ -75,30 +75,40 @@ def _bin(method, declared):
             raise _refused(e.reason, e.message) from e
         except ValueError as e:
             raise _refused("bad_binning", str(e)) from e
-        made = {"edges": edges.edges, "outside": counters.n_below + counters.n_above}
+        made = {"edges": edges.edges, "bins_made": edges.n_bins, "edges_n": edges.edges_n, "n_zero": edges.n_zero, "n_no_value": edges.n_no_value,
+                "n_below": counters.n_below, "n_above": counters.n_above, "n_not_positive": counters.n_not_positive, "n_unmatched": counters.n_unmatched}
         if edges.range_used is not None:
+            made["range"] = list(edges.range_used)
             made["lo"], made["hi"] = edges.range_used
-        if method == "log":
-            made["not_positive"] = counters.n_not_positive
-        if method == "equal_count":
-            made["bins_made"] = edges.n_bins
-        if method == "categories":
-            made = {"levels": [RB.value_text(v) for v in edges.edges],
-                    "counts": np.bincount(levels[levels != bn.NO_LEVEL], minlength=edges.n_levels)}
-        return {k: v for k, v in made.items() if k in declared}
+        if edges.degenerate and edges.degenerate_value is not None:
+            made["value"] = edges.degenerate_value
+        return {k: v for k, v in made.items() if k in _declared(f"bin.{method}")}
     return evaluate
 
 
 # ------------------------------------------------------------------------------------------------------------------------ the grid
 
+def _grid_outputs(g, declared):
+    made = {"counts": g.counts, "shape": list(g.shape), "cells_counted": g.result.n_counted, "cells_shown": g.n_shown}
+    return {k: v for k, v in made.items() if k in declared}
+
+
 def grid_counts(ctx, node_id, node, step):
-    g = gc.grid_of(ctx, node["panel"])
-    return {"counts": g.counts, "cells_counted": g.result.n_counted, "cells_shown": g.n_shown}
+    return _grid_outputs(gc.grid_of(ctx, node["panel"]), _declared("grid.counts"))
 
 
 def count_count(ctx, node_id, node, step):
+    return _grid_outputs(gc.grid_of(ctx, node["panel"]), _declared("count.count"))
+
+
+def _declared(rule_id):
+    from annzarro.agent import facts
+    return tuple(facts.rules()[rule_id]["outputs"])
+
+
+def _table(ctx, node):
     g = gc.grid_of(ctx, node["panel"])
-    return {"counts": g.counts, "cells_counted": g.result.n_counted}
+    return g, gc.table_of(g)
 
 
 def _measure_stat(step):
@@ -106,11 +116,11 @@ def _measure_stat(step):
 
 
 def count_measure(ctx, node_id, node, step):
-    g = gc.grid_of(ctx, node["panel"])
-    if g.moments is None:
+    g, table = _table(ctx, node)
+    if table["moments"] is None:
         raise _refused("no_measure", "The grid has no measure.")
-    values = RS.count_measure(g.moments, g.pooled, _measure_stat(step))
-    return {"values": np.asarray(values, dtype=np.float64).reshape(g.shape)}
+    values = RS.count_measure(table["moments"], gc.table_pool(table), _measure_stat(step))
+    return {"values": np.asarray(values, dtype=np.float64).reshape(table["dims"])}
 
 
 def _share_base(step):
@@ -118,41 +128,51 @@ def _share_base(step):
 
 
 def count_share(ctx, node_id, node, step):
-    g = gc.grid_of(ctx, node["panel"])
-    return {"shares": RS.count_share(g.counts.reshape(-1), g.table_axes, _share_base(step)).reshape(g.shape)}
-
-
-def _factor_table(counts, n_levels):
-    """The grid as rows by levels of the factor (the factor is the last axis)."""
-    return counts.reshape(-1, n_levels)
+    g, table = _table(ctx, node)
+    return {"shares": RS.count_share(table["count"], gc.table_axes(table), _share_base(step)).reshape(table["dims"])}
 
 
 def count_top_level(ctx, node_id, node, step):
+    g, table = _table(ctx, node)
+    if table["top"] is None:
+        raise _refused("not_applicable", "The plot has no factor to sum away.")
+    top = table["top"]
+    return {k: top[k] for k in ("levels", "level", "share", "held")}
+
+
+def count_table(ctx, node_id, node, step):
+    g, table = _table(ctx, node)
+    moments = None if table["moments"] is None else np.asarray(table["moments"], dtype=np.float64).reshape(-1, 5)
+    made = {"rows": table["rows"], "dims": table["dims"], "stride": table["stride"], "count": np.asarray(table["count"]).reshape(table["dims"]),
+            "total": table["total"], "counted": table["counted"]}
+    if moments is not None:
+        made["moments"] = moments
+    return made
+
+
+def pie_slices(ctx, node_id, node, step):
     g = gc.grid_of(ctx, node["panel"])
-    if not g.inputs or g.inputs[-1] != "factor":
-        raise _refused("not_applicable", "The grid has no factor to sum away.")
-    levels = list(g.axes[-1]["levels"])
-    table = _factor_table(g.counts, len(levels))
-    cells = [(r, f, int(table[r, f])) for r in range(table.shape[0]) for f in range(table.shape[1])]
-    made = RC.count_top_level(cells, table.shape[0], len(levels), levels)
-    return {k: made[k] for k in ("levels", "level", "share", "held")}
+    config = g.config
+    if config["mode"] != "pie":
+        return {}
+    levels = list(g.axes[0]["levels"])
+    bins = RC._slices_are_bins(config.get("x") or {}, levels)
+    made = RC.pie_slices(levels, [int(c) for c in g.counts.reshape(-1)], config.get("sliceMin"), config.get("slicesMax"), bins)
+    return {"total": made["total"], "other": made["other"]}
 
 
 # ------------------------------------------------------------------------------------------------------------------------ the colour range
 
 def _drawn_values(ctx, node):
-    """The values the colour scale is drawn over: what the nodes this one reads made (a statistic or a share), else the counts."""
+    """The values the colour scale is drawn over: what the nodes this one reads made (a statistic or a share), else the table's counts."""
     for source in node.get("inputs") or []:
         made = ctx.raw.get(source) or {}
         for outputs in made.values():
             for name in ("values", "shares"):
                 if outputs.get(name) is not None:
                     return np.asarray(outputs[name], dtype=np.float64)
-    for source in node.get("inputs") or []:
-        counts = (ctx.raw.get(source) or {}).get("grid.counts", {}).get("counts")
-        if counts is not None:
-            return np.asarray(counts, dtype=np.float64)
-    return None
+    table = gc.table_of(gc.grid_of(ctx, node["panel"]))
+    return np.asarray(table["count"], dtype=np.float64)
 
 
 def _diverging(step):
@@ -162,12 +182,11 @@ def _diverging(step):
 
 def count_range(ctx, node_id, node, step):
     values = _drawn_values(ctx, node)
-    finite = None if values is None else values[np.isfinite(values)]
-    data_range = None if finite is None or not finite.size else [float(finite.min()), float(finite.max())]
-    diverging = _diverging(step)
+    finite = values[np.isfinite(values)]
+    data_range = None if not finite.size else [float(finite.min()), float(finite.max())]
     mode = "3d" if step.get("view") == "3d" else step.get("mode")
-    made = RC.count_range(step.get("min"), step.get("max"), step.get("center"), mode=mode, diverging=diverging, data_range=data_range)
-    return made                        # a bound the page writes none for is null: the scale is automatic there
+    # a bound the page writes none for is null: the scale is automatic there
+    return RC.count_range(step.get("min"), step.get("max"), step.get("center"), mode=mode, diverging=_diverging(step), data_range=data_range)
 
 
 # ------------------------------------------------------------------------------------------------------------------------ bars, order, regions
@@ -177,14 +196,13 @@ def _arrangement(step):
 
 
 def bar_height(ctx, node_id, node, step):
-    g = gc.grid_of(ctx, node["panel"])
+    g, table = _table(ctx, node)
     config = g.config
     measure = config.get("measure")
     height = step.get("height") if config.get("view") == "3d" else None
-    values = RC.bar_height(g.counts.reshape(-1), g.table_axes, None if g.moments is None else g.moments.reshape(-1), g.pooled,
-                           value=config.get("value"), measure_stat=measure.get("stat") if measure else None, height=height,
-                           arrangement=_arrangement(step), mode=config["mode"])
-    return {} if values is None else {"values": np.asarray(values, dtype=np.float64).reshape(g.shape)}
+    values = RC.bar_height(table["count"], gc.table_axes(table), table["moments"], gc.table_pool(table), value=config.get("value"),
+                           measure_stat=measure.get("stat") if measure else None, height=height, arrangement=_arrangement(step), mode=config["mode"])
+    return {} if values is None else {"values": np.asarray(values, dtype=np.float64).reshape(table["dims"])}
 
 
 def _is_sets(config):
@@ -204,7 +222,7 @@ def _group_order(ctx, node, step):
             names, sizes = list(built["groups"]), [int(n) for n in built["sizes"]]
             collected = [name == "@small" for name in names]
             made = RC.level_order("groups", sizes=sizes, collected=collected, base=None, sort_groups=bool(step.get("sort_groups")), names=names)
-            return {"levels": made["levels"]}
+            return {"order": made["order"], "levels": made["levels"]}
     raise _refused("input_not_ok", "The grouping this plot reads made no groups.")
 
 
@@ -215,20 +233,21 @@ def _reverse(step):
 def level_order(ctx, node_id, node, step):
     if ctx.config(node.get("panel")).get("mode") not in rq._MODES:
         return _group_order(ctx, node, step)
-    g = gc.grid_of(ctx, node["panel"])
+    g, table = _table(ctx, node)
     config = g.config
     if _is_sets(config):
         by = (_set_order_of(config) or {}).get("by")
         if by == "name":
             raise _refused("needs_page", "The order of sets by name is the page's collator.")
         raise _refused("needs_page", "A set plot's set names are labels the page makes.")
-    levels = list(g.axes[0]["levels"])
-    stride = int(np.prod(g.shape[1:], dtype=np.int64))
-    level_of_row = [(r // stride) % len(levels) for r in range(int(np.prod(g.shape, dtype=np.int64)))]
+    levels = list(table["axes"][0]["levels"])
+    stride, dims = table["stride"][0], table["dims"][0]
+    level_of_row = [(r // stride) % dims for r in range(table["rows"])]
     heights = (ctx.raw.get(node_id) or {}).get("bar.height", {}).get("values")
-    values = np.asarray(heights if heights is not None else g.counts, dtype=np.float64).reshape(-1).tolist()
-    made = RC.level_order("axis", levels=levels, listed=None, level_of_row=level_of_row, values=values, sort=step.get("sort"), reverse=_reverse(step))
-    return {"levels": made["levels"]}
+    values = np.asarray(heights if heights is not None else table["count"], dtype=np.float64).reshape(-1).tolist()
+    listed = g.axes[0].get("order") if isinstance(g.axes[0].get("order"), list) else None
+    made = RC.level_order("axis", levels=levels, listed=listed, level_of_row=level_of_row, values=values, sort=step.get("sort"), reverse=_reverse(step))
+    return {"order": made["order"], "levels": made["levels"]}
 
 
 def _sets_mode(config):
@@ -236,17 +255,16 @@ def _sets_mode(config):
 
 
 def set_regions(ctx, node_id, node, step):
-    g = gc.grid_of(ctx, node["panel"])
+    g, table = _table(ctx, node)
     config = g.config
     if not _is_sets(config):
         return {}
     if (_set_order_of(config) or {}).get("by") == "name":
         raise _refused("needs_page", "The order of sets by name is the page's collator.")
-    order = gc.sets_order(config)
-    axes = [{"set": order[i], "levels": list(a["levels"])} for i, a in enumerate(g.axes)]
-    made = RC.set_regions(g.counts.reshape(-1).tolist(), axes, g.n_shown, mode=_sets_mode(config), set_order=_set_order_of(config), sort=config.get("sort"),
+    axes = [{"set": a["set"], "levels": list(a["levels"])} for a in table["axes"]]
+    made = RC.set_regions(table["count"], axes, g.n_shown, mode=_sets_mode(config), set_order=_set_order_of(config), sort=config.get("sort"),
                           top=step.get("top"), min_size=step.get("min_size"), sort_reverse=config.get("sortReverse") is True)
-    return {"region_sizes": made["region_sizes"], "in_no_set": made["in_no_set"]}
+    return {k: made[k] for k in ("universe", "in_no_set", "order", "set_index", "set_size", "shown", "region_sizes")}
 
 
 def _adjust(step):
@@ -254,7 +272,7 @@ def _adjust(step):
 
 
 def density_kde(ctx, node_id, node, step):
-    g = gc.grid_of(ctx, node["panel"])
+    g, table = _table(ctx, node)
     config = g.config
     if config["mode"] not in ("density", "density2d"):
         return {}
@@ -267,11 +285,12 @@ def density_kde(ctx, node_id, node, step):
         return {}
     lo, hi = pre["range"]
     step_size = (hi - lo) / int(info["bins_made"])
-    adjust = _adjust(step)
-    h = RC.bandwidth_of(pre["sigma"], pre["n"], 1, adjust, step_size)["h"]
-    made = {"n": pre["n"], "sigma": pre["sigma"], "bandwidth": h}
+    h = RC.bandwidth_of(pre["sigma"], pre["n"], 1, _adjust(step), step_size)["h"]
+    made = {"n": pre["n"], "sigma": pre["sigma"], "scott": pre["bandwidth"], "quantiles": pre["quantiles"], "range": pre["range"], "step": step_size,
+            "bandwidth": h}
     if not info.get("degenerate"):
-        along = np.moveaxis(g.counts, ix, -1)
+        names = [a["input"] for a in table["axes"]]
+        along = np.moveaxis(np.asarray(table["count"], dtype=np.float64).reshape(table["dims"]), names.index("x"), -1)
         lines = along.reshape(-1, along.shape[-1])
         sizes = [float(line.sum()) for line in lines]
         everyone = sum(sizes)
@@ -283,11 +302,7 @@ def density_kde(ctx, node_id, node, step):
 
 
 EVALUATORS = {
-    "bin.equal_width": _bin("equal_width", ("edges", "lo", "hi", "outside")),
-    "bin.equal_count": _bin("equal_count", ("edges", "bins_made", "outside")),
-    "bin.log": _bin("log", ("edges", "lo", "hi", "not_positive", "outside")),
-    "bin.manual": _bin("manual", ("edges",)),
-    "bin.categories": _bin("categories", ("levels", "counts")),
+    **{f"bin.{method}": _bin(method) for method in ("equal_width", "equal_count", "log", "manual", "categories")},
     "grid.counts": grid_counts,
     "count.count": count_count,
     "count.stat": count_measure,
@@ -295,6 +310,8 @@ EVALUATORS = {
     "count.zscore": count_measure,
     **{f"count.share:{base}": count_share for base in RS.SHARE_BASES},
     "count.top_level": count_top_level,
+    "count.table": count_table,
+    "pie.slices": pie_slices,
     "count.range": count_range,
     "bar.height": bar_height,
     "order.levels": level_order,

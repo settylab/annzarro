@@ -86,6 +86,9 @@ def binned(key, **recipe):
 
 # ------------------------------------------------------------------------------------------------------------------------ binning
 
+REFERENCE_FACTS = {}
+
+
 def product_edges(values, recipe, max_bins=2000):
     return B.edges(lambda: [np.asarray(values, dtype=np.float64)], B.parse(recipe, numeric=True, max_bins=max_bins, edges_default="shown"))
 
@@ -99,15 +102,30 @@ def expected_bins(values, recipe, seen=None, max_bins=2000):
     B.assign(np.asarray(values if seen is None else seen, dtype=np.float64), e, counters)
     _levels, ref_counters = R.bin_index(np.asarray(values if seen is None else seen, dtype=np.float64), ref, e.binning.to_dict(), max_bins)
     assert (counters.n_below, counters.n_above, counters.n_not_positive) == (ref_counters["n_below"], ref_counters["n_above"], ref_counters["n_not_positive"])
+    for name, theirs in (("bins_made", e.n_bins), ("edges_n", e.edges_n), ("n_zero", e.n_zero), ("n_no_value", e.n_no_value)):
+        assert ref[name] == theirs, name
+    REFERENCE_FACTS[id(e)] = ref                     # the edges object is frozen: the reference's facts are kept beside it
     return e, counters
 
 
-def check_bin(answered, element, rule, e, counters, *, ranged=True, extra=None):
-    assert number(answered, element, rule, "edges") == held("float64[]", e.edges)
-    if ranged and e.range_used is not None:
-        assert number(answered, element, rule, "lo") == held("float64", e.range_used[0])
-        assert number(answered, element, rule, "hi") == held("float64", e.range_used[1])
-    assert number(answered, element, rule, "outside") == held("int", counters.n_below + counters.n_above)
+def check_bin(answered, element, rule, e, counters, *, extra=None):
+    """Every output the registry declares of the rule, against the product's edges, the reference's facts and the counters of ``assign``."""
+    from annzarro.agent import facts
+    ref = REFERENCE_FACTS[id(e)]
+    expected = {"edges": ("float64[]", e.edges), "bins_made": ("int", e.n_bins), "edges_n": ("int", e.edges_n), "n_zero": ("int", e.n_zero),
+                "n_no_value": ("int", e.n_no_value), "n_below": ("int", counters.n_below), "n_above": ("int", counters.n_above),
+                "n_not_positive": ("int", counters.n_not_positive), "n_unmatched": ("int", counters.n_unmatched)}
+    if e.range_used is not None:
+        expected.update(range=("float64[]", list(e.range_used)), lo=("float64", e.range_used[0]), hi=("float64", e.range_used[1]))
+        assert list(ref["range"]) == list(e.range_used)
+    if e.degenerate and e.degenerate_value is not None:
+        expected["value"] = ("float64", e.degenerate_value)
+    declared = facts.rules()[rule]["outputs"]
+    for name in declared:
+        if name in expected:
+            assert number(answered, element, rule, name) == held(*expected[name]), name
+        else:
+            assert name in ("value", "range", "lo", "hi"), f"{rule} declares {name}, which nothing here explains"
     for name, value in (extra or {}).items():
         assert number(answered, element, rule, name) == value
 
@@ -147,12 +165,13 @@ def test_equal_count_merges_equal_edges_and_log_leaves_the_values_at_or_below_ze
     ties = column(data, "ties")
     e, counters = expected_bins(ties, {"method": "equal_count", "bins": 4, "outside": "exclude", "edges_from": "shown"})
     assert e.n_bins < 4
-    check_bin(answered, "cell-count-a#factor:x", "bin.equal_count", e, counters, ranged=False, extra={"bins_made": held("int", e.n_bins)})
+    check_bin(answered, "cell-count-a#factor:x", "bin.equal_count", e, counters)
     signed = column(data, "signed")
     e, counters = expected_bins(signed, {"method": "log", "bins": 4, "outside": "exclude", "edges_from": "shown"})
     not_positive = int(np.count_nonzero(signed <= 0))
     assert not_positive > 100
-    check_bin(answered, "cell-count-b#factor:x", "bin.log", e, counters, extra={"not_positive": held("int", not_positive)})
+    check_bin(answered, "cell-count-b#factor:x", "bin.log", e, counters)
+    assert counters.n_not_positive == not_positive
 
 
 def test_manual_thresholds_are_the_edges_and_a_finite_value_is_never_outside(path):
@@ -160,14 +179,20 @@ def test_manual_thresholds_are_the_edges_and_a_finite_value_is_never_outside(pat
                                                                             "binning": {"method": "manual", "thresholds": [40, 10, 10, 70]}})}
     answered = answer(path, configs)
     assert number(answered, "cell-count-a#factor:x", "bin.manual", "edges") == held("float64[]", [10, 40, 70])
+    assert number(answered, "cell-count-a#factor:x", "bin.manual", "bins_made") == held("int", 4)
 
 
-def test_categories_are_the_sorted_distinct_values_and_the_cells_of_each(path, data):
+def test_categories_are_the_sorted_distinct_values_and_the_cells_with_none(path, data):
     configs = {"cell-count-a": panel("cell-count-a", mode="bar", x={"source": {"type": "obs", "key": "ties"}, "binning": {"method": "categories"}})}
     answered = answer(path, configs)
-    values, counts = np.unique(column(data, "ties")[np.isfinite(column(data, "ties"))], return_counts=True)
-    assert number(answered, "cell-count-a#factor:x", "bin.categories", "levels") == held("text[]", [R.value_text(v) for v in values])
-    assert number(answered, "cell-count-a#factor:x", "bin.categories", "counts") == held("int[]", counts)
+    x = column(data, "ties")
+    values = np.unique(x[np.isfinite(x)])
+    element = "cell-count-a#factor:x"
+    assert number(answered, element, "bin.categories", "edges") == held("float64[]", values)
+    assert number(answered, element, "bin.categories", "bins_made") == held("int", values.size)
+    assert number(answered, element, "bin.categories", "edges_n") == held("int", int(np.isfinite(x).sum()))
+    assert number(answered, element, "bin.categories", "n_no_value") == held("int", int(np.count_nonzero(~np.isfinite(x))))
+    assert number(answered, element, "bin.categories", "n_unmatched") == held("int", 0)
 
 
 @pytest.mark.parametrize("edges_from", ["all", "shown"])
@@ -193,6 +218,7 @@ def test_a_histogram_counts_the_cells_of_each_bin_and_the_cells_it_counted(path,
     product = product_grid(path, body)
     assert number(answered, "cell-count-a#counts", "grid.counts", "counts") == held("grid", product.counts)
     assert number(answered, "cell-count-a#counts", "grid.counts", "cells_counted") == held("int", product.n_counted)
+    assert number(answered, "cell-count-a#counts", "grid.counts", "shape") == held("int[]", [5])
     assert number(answered, "cell-count-a#counts", "grid.counts", "cells_shown") == held("int", st.N_OBS)
     x = column(data, "measure")                                           # the numeric bins again, from the reference's levels
     levels, _ = R.bin_index(x, R.bin_edges(x, {"method": "equal_width", "bins": 4, "outside": "exclude"}), {"method": "equal_width", "bins": 4, "outside": "exclude"})
@@ -370,8 +396,9 @@ def test_levels_by_height_are_the_references_order_and_reversed_on_request(path)
     ids = list(product.axes[0]["levels"])
     counts = [float(c) for c in product.counts]
     for panel_id, kw in (("a", dict(sort="height")), ("b", dict(sort="height", reverse=True)), ("c", {})):
-        expected = RC.level_order("axis", levels=ids, listed=None, level_of_row=list(range(len(ids))), values=counts, **kw)["levels"]
-        assert number(answered, f"cell-count-{panel_id}#draw", "order.levels", "levels") == held("text[]", expected)
+        made = RC.level_order("axis", levels=ids, listed=None, level_of_row=list(range(len(ids))), values=counts, **kw)
+        assert number(answered, f"cell-count-{panel_id}#draw", "order.levels", "levels") == held("text[]", made["levels"])
+        assert number(answered, f"cell-count-{panel_id}#draw", "order.levels", "order") == held("int[]", made["order"])
     assert number(answered, "cell-count-b#draw", "order.levels", "levels")["value"] == number(answered, "cell-count-a#draw", "order.levels", "levels")["value"][::-1]
 
 
@@ -398,6 +425,11 @@ def test_the_regions_of_a_set_plot_and_the_cells_in_no_set(path, data, mode):
     # the bits of a region are the sets as the plot lists them: a Venn gives every region by code, an UpSet the bars by cells
     want = [only_a, only_b, both] if mode == "venn" else sorted([only_a, only_b, both], reverse=True)
     assert number(answered, "cell-count-a#draw", "sets.regions", "region_sizes") == held("int[]", want)
+    assert number(answered, "cell-count-a#draw", "sets.regions", "universe") == held("int", st.N_OBS)
+    assert number(answered, "cell-count-a#draw", "sets.regions", "order") == held("int[]", [0, 1])
+    assert number(answered, "cell-count-a#draw", "sets.regions", "set_index") == held("int[]", [0, 1])
+    assert number(answered, "cell-count-a#draw", "sets.regions", "set_size") == held("int[]", [only_a + both, only_b + both])
+    assert number(answered, "cell-count-a#draw", "sets.regions", "shown") == held("int[]", list(range(3)) if mode == "venn" else [int(i) for i in np.argsort([-v for v in (only_a, only_b, both)], kind="stable")])
 
 
 def test_a_density_has_the_sample_sd_the_cells_counted_and_the_bandwidth_of_the_page(path, data):
@@ -410,6 +442,11 @@ def test_a_density_has_the_sample_sd_the_cells_counted_and_the_bandwidth_of_the_
     assert number(answered, "cell-count-a#draw", "density.kde", "n") == held("int", ref["n"])
     assert number(answered, "cell-count-a#draw", "density.kde", "sigma") == held("float64", ref["sigma"])
     assert number(answered, "cell-count-a#draw", "density.kde", "bandwidth") == held("float64", ref["bandwidth"])
+    for name in ("scott", "step"):
+        assert number(answered, "cell-count-a#draw", "density.kde", name) == held("float64", ref[name])
+    for name in ("quantiles", "range"):
+        assert number(answered, "cell-count-a#draw", "density.kde", name) == held("float64[]", ref[name])
+    assert ref["bandwidth"] >= RC.FLOOR_STEPS * ref["step"] or ref["bandwidth"] > 0
     summary = number(answered, "cell-count-a#draw", "density.kde", "density")
     assert summary["type"] == "approx" and summary["value"]["shape"][-1] == 512 and summary["value"]["min"] >= 0
     split = number(answered, "cell-count-b#draw", "density.kde", "density")
@@ -472,8 +509,8 @@ def test_the_groups_of_a_cell_gene_plot_are_ordered_by_their_size_with_the_colle
     ctx = SimpleNamespace(config=lambda panel: {"id": panel}, raw={"g#groups": {"groups.build": {"groups": ["a", "b", "c", "@small"], "sizes": [5, 50, 20, 3]}}})
     node = {"panel": "cell-gene-a", "inputs": ["g#groups"]}
     ordered = grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": True})
-    assert ordered == {"levels": ["b", "c", "a", "@small"]}
-    assert grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": False}) == {"levels": ["a", "b", "c", "@small"]}
+    assert ordered == {"order": [1, 2, 0, 3], "levels": ["b", "c", "a", "@small"]}
+    assert grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": False}) == {"order": [0, 1, 2, 3], "levels": ["a", "b", "c", "@small"]}
     assert RC.level_order("groups", sizes=[5, 50, 20, 3], collected=[False, False, False, True], sort_groups=True, names=["a", "b", "c", "@small"])["levels"] == ordered["levels"]
 
 
@@ -511,9 +548,9 @@ def test_mutation_the_wrong_share_base_is_caught(path, monkeypatch, panel_id, ba
     _fails(test_a_share_is_each_count_over_the_total_of_its_base, path, panel_id, base)
 
 
-def test_mutation_a_table_read_the_wrong_way_round_is_caught(path, monkeypatch):
-    from annzarro.agent.plotspec.evaluators import grids
-    monkeypatch.setattr(grids, "_factor_table", lambda counts, n: counts.reshape(n, -1).T)
+def test_mutation_a_plot_that_never_sums_the_factor_away_is_caught(path, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import _grids_context as gc
+    monkeypatch.setattr(gc, "_value_kind", lambda config: "count")
     _fails(test_the_most_frequent_level_of_the_factor_in_each_row, path, None)
 
 
@@ -560,3 +597,52 @@ def test_the_count_of_a_count_plot_is_the_grids_counts_and_the_cells_it_counted(
     got = grids.EVALUATORS["count.count"](ctx, "cell-count-a#counts", spec["nodes"]["cell-count-a#counts"], {"rule": "count.count@1"})
     product = product_grid(path, grid_body("categorical", [obs("population")]))
     assert list(got["counts"]) == list(product.counts) and got["cells_counted"] == product.n_counted == st.N_OBS
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the table the page draws
+
+def test_the_cells_with_no_value_are_no_bar_of_a_histogram_so_a_share_and_a_height_leave_them_out(path):
+    configs = {"cell-count-a": panel("cell-count-a", mode="histogram", x={"source": {"type": "obs", "key": "measure"}, "binning": {"method": "equal_width", "bins": 4, "outside": "exclude"}},
+                                      value={"kind": "share", "of": "all"})}
+    answered = answer(path, configs)
+    product = product_grid(path, grid_body("1d", [binned("measure", method="equal_width", bins=4, outside="exclude", edges_from="shown")]))
+    assert len(product.counts) == 5 and product.axes[0]["levels"][-1] == "@na"           # the grid has the level of the cells with no value
+    bars = np.asarray(product.counts[:4], dtype=np.float64)
+    assert number(answered, "cell-count-a#values", "count.share:all", "shares") == held("grid", bars / bars.sum())
+    assert number(answered, "cell-count-a#draw", "bar.height", "values") == held("grid", bars / bars.sum())
+
+
+def test_the_colour_range_of_a_count_is_over_the_bars_drawn(path):
+    configs = {"cell-count-a": panel("cell-count-a", mode="hist2d", x={"source": {"type": "obs", "key": "ties"}, "binning": {"method": "equal_width", "bins": 5}},
+                                      y={"source": {"type": "obs", "key": "signed"}, "binning": {"method": "equal_width", "bins": 5}}, color={"max": 1e9})}
+    answered = answer(path, configs)
+    body = grid_body("2d", [binned("ties", method="equal_width", bins=5, outside="exclude", edges_from="shown"),
+                            binned("signed", method="equal_width", bins=5, outside="exclude", edges_from="shown")])
+    product = product_grid(path, body)
+    levels = [len(a["levels"]) for a in product.axes]
+    grid = np.asarray(product.counts).reshape(levels)
+    bars = grid[:5, :5]                                                    # @na is no level of a binned input
+    assert levels == [5, 5] or grid.size > bars.size
+    assert number(answered, "cell-count-a#color", "count.range", "lo") == held("float64", float(bars.min()))
+
+
+def test_the_table_of_a_plot_is_the_references_over_the_grid_and_a_pie_collects_its_thin_slices(path):
+    import time
+    from annzarro.agent.plotspec.build import build
+    from annzarro.agent.plotspec.evaluators import grids
+    from annzarro.tests.agent.plotspec.numbers_helpers import DATASET
+    document = cs.panel_set("grids", {"cell-count-a": panel("cell-count-a", mode="pie", x=obs("levels70"), sliceMin=2),
+                                       "cell-count-b": panel("cell-count-b", mode="bar", x=obs("population"), value={"kind": "measure"},
+                                                              measure={"source": {"type": "obs", "key": "measure"}, "stat": "mean"})})
+    spec = build(document, dataset=DATASET)
+    ctx = ev.Context(spec, document, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    node = spec["nodes"]["cell-count-b#counts"]
+    got = grids.EVALUATORS["count.table"](ctx, "cell-count-b#counts", node, {"rule": "count.table@1"})
+    product = product_grid(path, grid_body("categorical", [obs("population")], measures=[{"id": "m0", "source": {"type": "obs", "key": "measure"}}]))
+    assert list(got["dims"]) == [3] and got["rows"] == 3 and list(got["stride"]) == [1] and list(np.ravel(got["count"])) == list(product.counts)
+    assert np.array_equal(got["moments"], np.asarray(product.moments).reshape(3, 5)) and got["total"] == product.n_counted == got["counted"]
+    # a pie of 70 levels of 128 cells each: every slice is 1/70 = 1.4% of the pie, so a smallest slice of 2% collects them all but the rule keeps one
+    pie = grids.EVALUATORS["pie.slices"](ctx, "cell-count-a#counts", spec["nodes"]["cell-count-a#counts"], {"rule": "pie.slices@1"})
+    reply = product_grid(path, grid_body("categorical", [obs("levels70")]))
+    expected = RC.pie_slices(list(reply.axes[0]["levels"]), [int(c) for c in reply.counts], 2, None, False)
+    assert pie == {"total": expected["total"], "other": expected["other"]} and pie["total"] == st.N_OBS
