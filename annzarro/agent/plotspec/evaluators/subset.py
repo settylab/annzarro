@@ -49,7 +49,8 @@ def auto_rows(ctx):
     from annzarro.core import subset as cell_subset
     config = None
     if ctx.site:
-        config = {"ui_subset_threshold": ctx.site.get("subset_threshold"), "ui_subset_size": ctx.site.get("subset_size")}
+        config = {"ui_subset_threshold": ctx.site.get("subset_threshold"), "ui_subset_size": ctx.site.get("subset_size"),
+                  "ui_subset_seed": ctx.site.get("subset_seed")}
     try:
         resolved = cell_subset.resolve(ctx.reader, ctx.path, "auto", config, client=None, low=False)
     except cell_subset.SubsetError as e:

@@ -17,6 +17,7 @@ What this module owns, and nothing else does:
 import copy
 import hashlib
 import json
+import math
 import logging
 import threading
 import time
@@ -70,7 +71,7 @@ class Context:
 
     def __init__(self, spec, document, open_reader, clock, site=None):
         self.spec, self.document, self.clock = spec, document, clock
-        self.site = site                       # {"subset_threshold", "subset_size"} of the server, or None for the built-in lines
+        self.site = site                       # {"subset_threshold", "subset_size", "subset_seed", "large_plot_points"} of the server, or None for the built-in lines
         self._open, self._opened = open_reader, None
         self._rows = _UNSET                    # the cells shown: sorted dataset rows, None for every cell, unset until ``view#subset`` has run
         self.raw = {}                          # node id -> {rule id: what its function returned}
@@ -160,8 +161,10 @@ def evaluate(spec, document, open_reader, *, values_setting, grant_tick, numbers
         clock: A monotonic clock in seconds (tests move it). budget_s: the time budget. max_bytes: the answer's size limit.
         page_numbers: ``{node id: {rule id@version: {output: {"value", "by": "page", "at"}}}}`` of the page's upload whose document hash equals this one.
         strict: Raise what an evaluator raises that is not a refusal (tests); otherwise it is ``refused`` with the reason ``failed``.
-        site: ``{"subset_threshold", "subset_size"}``, the server's lines for the default subset (None: the built-in ones). A subset that is
-            refused or fails is replaced by the default, as the page does, and ``view.subset.fallback`` says so.
+        site: ``{"subset_threshold", "subset_size", "subset_seed", "large_plot_points"}``, the server's lines (``agent.check.site_defaults()``
+            gives the built-in or configured ones; None: the built-in ones). The first three decide the default subset, the last the plot size
+            above which the page draws in large-plot mode (a plot over it gets no number from a Cell Plot). A subset that is refused or
+            fails is replaced by the default, as the page does, and ``view.subset.fallback`` says so.
 
     Returns:
         The specification with ``numbers: {"status", "seconds", ...}`` and, where numbers are given, ``numbers`` on its nodes and on ``view.subset``.
@@ -349,7 +352,7 @@ def _run_step(ctx, registry, node_id, node, step, rule, page_numbers):
         if out.get("by") == "page":
             given = (page_numbers.get(node_id) or {}).get(rule_at, {}).get(name)
             if isinstance(given, dict) and given.get("value") is not None:      # the page's number is bounded and cleaned as a server's is
-                mine[name] = {**bounds.present(out["kind"], given["value"], approx=approx), "by": "page", "at": given.get("at")}
+                mine[name] = {**bounds.present(out["kind"], given["value"], approx=approx), "by": "page", "at": _clean_at(given.get("at"))}
             else:
                 mine[name] = {"value": None, "why": "needs_page"}
         elif name in raw:
@@ -359,6 +362,29 @@ def _run_step(ctx, registry, node_id, node, step, rule, page_numbers):
         else:                                                                   # the function ran and gave no value for a name it declares
             mine[name] = {"value": None, "why": "not_computed"}
     return mine
+
+
+AT_KEYS, AT_TEXT = 16, 128                  # what a page number's ``at`` may hold (chosen): that many keys, text of at most that many characters
+
+
+def _clean_at(at):
+    """What the page measured a number at (``{"points": 8090, ...}``): finite numbers and short text under short keys, at most ``AT_KEYS`` of them; else None."""
+    if not isinstance(at, dict):
+        return None
+    out = {}
+    for key, value in at.items():
+        if len(out) >= AT_KEYS:
+            break
+        if not isinstance(key, str) or len(key) > AT_TEXT:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+            continue
+        if isinstance(value, float) and not math.isfinite(value):
+            continue
+        if isinstance(value, str) and len(value) > AT_TEXT:
+            continue
+        out[key] = value
+    return out or None
 
 
 def _fall_back_to_auto(ctx, answer, strict):

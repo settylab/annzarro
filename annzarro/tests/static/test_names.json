@@ -843,6 +843,60 @@
   "test_the_vectors_cover_the_groupings",
   "test_the_vectors_hold_each_kind_of_request"
  ],
+ "annzarro/tests/agent/plotspec/test_review2_cellgene.py": [
+  "test_page_boxes_of_single_signature_single_single",
+  "test_page_centres_an_old_statistic_id_under_a_z_scale_on_zero",
+  "test_page_range_of_a_plot_whose_only_rows_have_their_own_bar",
+  "test_page_reads_an_old_statistic_id_as_its_new_one",
+  "test_page_reads_levels_when_the_ticked_list_is_empty"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_cellplot.py": [
+  "test_a_group_turned_off_hides_its_grey_points_too",
+  "test_centred_grey_case_counts",
+  "test_finding_a_legacy_off_entry_turns_its_group_off",
+  "test_finding_centred_range_holds_the_grey_points_past_the_outlier_bounds",
+  "test_the_page_moves_a_legacy_off_entry_into_visible",
+  "test_the_table_trace_keeps_a_nan_colour_under_hide_outliers"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_core.py": [
+  "test_a_page_numbers_at_is_cleaned",
+  "test_a_site_seed_is_carried_into_the_fallback",
+  "test_an_exception_text_never_reaches_the_answer",
+  "test_fallback_numbers_equal_the_explicit_auto_spec",
+  "test_fallback_rows_equal_the_products_auto",
+  "test_gate_opens_no_reader_with_a_refused_subset_and_a_site",
+  "test_refused_auto_under_strict_is_an_answer_not_a_crash",
+  "test_subset_last_in_order_never_gives_every_cell",
+  "test_the_default_subset_of_a_spec_takes_the_sites_seed"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_grids.py": [
+  "test_a_group_with_no_cell_shown_is_a_zero_bar_last_in_the_default_order",
+  "test_an_old_links_entry_off_is_a_group_the_page_leaves_out",
+  "test_an_unknown_order_rule_with_reverse_keeps_the_default_order",
+  "test_only_with_no_keys_draws_no_bar",
+  "test_the_cells_with_no_value_of_a_histogram_with_infinities_are_its_na_level",
+  "test_the_groupings_threshold_as_the_page_sends_it",
+  "test_the_port_on_a_raw_stored_config_gives_what_the_page_gives_or_refuses",
+  "test_two_factors_by_size_with_two_groups_off_order_and_shares_over_the_groups_drawn"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_groups.py": [
+  "test_a_dirty_signature_factor_groups_as_its_clean_form",
+  "test_a_dirty_signature_scores_as_its_clean_form",
+  "test_a_score_factor_is_scored_on_the_layer_the_source_names",
+  "test_a_seed_past_2_53_is_the_one_the_page_reads",
+  "test_a_seed_the_page_rounds_to_2_63_is_refused",
+  "test_small_counts_equal_pandas"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_cellgene.py": [
+  "test_independent_moments_statistics_z_pooled_and_range",
+  "test_page_centre_is_ignored_on_a_non_diverging_map",
+  "test_page_centres_a_z_scaling_on_zero",
+  "test_page_drops_a_z_scale_under_zscore_mean",
+  "test_page_every_declared_output_is_given_or_says_why",
+  "test_page_leaves_out_a_group_the_grouping_hides",
+  "test_page_leaves_out_a_group_the_plot_unticks",
+  "test_page_makes_a_box_per_section_and_group"
+ ],
  "annzarro/tests/agent/plotspec/test_review_cellplot.py": [
   "test_finding_a_category_level_named_nan_is_hidden_by_hide_nan",
   "test_finding_grey_points_are_in_the_colour_range",
@@ -850,6 +904,12 @@
   "test_finding_large_mode_colour_range_is_over_all_cells",
   "test_grey_points_counts_and_table_rows",
   "test_subset_where_balance_feeds_a_log_colour_with_both_hide_rules"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_core.py": [
+  "test_probe_a_refused_subset_leaves_later_numbers_given_by_server_over_every_cell",
+  "test_probe_a_spec_narrowed_as_lane_11_narrows_then_asked_by_panel_skips_the_subset",
+  "test_probe_an_int_output_that_is_nan_raises_outside_the_refusal_path",
+  "test_probe_the_page_falls_back_to_auto_which_is_not_every_cell_on_a_large_store"
  ],
  "annzarro/tests/agent/plotspec/test_review_grids.py": [
   "test_a_count_over_a_grouping_that_orders_by_name_is_refused_not_given_in_the_engines_order",

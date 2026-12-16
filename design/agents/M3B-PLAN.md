@@ -119,7 +119,7 @@ the rows of `design-0100-plot-spec.md` 11.1.
 |---|---|---|
 | `subset.rank` | `eligible`, `taken`, `rows` | parts, the quota per balance group, the defaults in force |
 | `points.drop` | `drawn`, `no_xyz`, `no_color` | shown; dropped as outliers, by the table filter, by a group turned off, as not in the subset |
-| `bin.*` | `edges`, `lo`, `hi`, `n_below`, `n_above`, `bins_made` (`equal_count`), `n_not_positive` (`log`) | the range used, bins asked, the degenerate value, zeros, negatives, the zero-bin default, cells without a value, clamped; `outside` as below and above (the server reports `n_outside = [below, above]`, `annzarro/core/binning.py:652-664`) |
+| `bin.*` | `edges`, `lo`, `hi`, `n_below`, `n_above`, `bins_made` (`equal_count`), `n_not_positive` (`log`) | the range used, bins asked, the degenerate value, zeros, negatives, the zero-bin default, cells without a value, clamped; `outside`: cells below and above the range (the server reports `n_outside = [below, above]`, `annzarro/core/binning.py:652-664`) |
 | `grid.counts` | `counts`, `cells_counted`, `cells_shown` | the levels per axis in order |
 | `density.kde` | `n`, `sigma`, `bandwidth`, `density` | the two quantiles, the range, and the bandwidth the page draws with under a second name (11.7) |
 | `groups.build` | `groups`, `sizes`, `cells_grouped`, `codes` | small groups: threshold, mode, how many, their cells |

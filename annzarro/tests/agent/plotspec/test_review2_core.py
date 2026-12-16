@@ -55,17 +55,27 @@ def test_fallback_rows_equal_the_products_auto(path):
     assert nh.number(explicit, "view#subset", "subset.rank", "rows") == nh.held("cells:int64", want)
 
 
-def test_a_site_seed_is_not_carried_into_the_fallback(path):
-    """A site that moves ui.defaults.subset_seed opens on other cells; `site` has no seed, so the fallback uses seed 0. (Probe: does it differ?)"""
+def test_a_site_seed_is_carried_into_the_fallback(path):
+    """A site that moves ui.defaults.subset_seed opens on other cells: the fallback uses that seed, as the page does."""
     config = {"ui_subset_threshold": 4000, "ui_subset_size": 2600, "ui_subset_seed": 5}
     seeded = np.sort(np.asarray(cell_subset.resolve(get_reader(str(path)), str(path), "auto", config).indices, dtype=np.int64))
     fell = nh.run(doc_of("embedding_gene", dict(PART_BAD)), path, site={**SITE, "subset_seed": 5})
     explicit5 = nh.run(doc_of("embedding_gene", {"n": 2600, "seed": 5}), path)
     explicit0 = nh.run(doc_of("embedding_gene", {"n": 2600, "seed": 0}), path)
     assert nh.number(explicit5, "view#subset", "subset.rank", "rows") == nh.held("cells:int64", seeded)
-    # what the page shows on that site is seed 5; record what the evaluator gives
-    assert numbers_of(fell) == numbers_of(explicit0)
-    assert numbers_of(fell) != numbers_of(explicit5)
+    assert numbers_of(fell) == numbers_of(explicit5)
+    assert numbers_of(fell) != numbers_of(explicit0)
+
+
+def test_the_default_subset_of_a_spec_takes_the_sites_seed():
+    """The builder writes the default subset with the site's seed (n only above the threshold)."""
+    doc = cs.CASES[0]["document"]
+    doc = {**doc, "view": {k: v for k, v in doc["view"].items() if k != "subset"}}
+    big = dict(nh.DATASET, n_obs=9000)
+    spec = build(doc, dataset=big, site={"subset_threshold": 4000, "subset_size": 2600, "subset_seed": 5})
+    assert (spec["view"]["subset"]["n"], spec["view"]["subset"]["seed"]) == (2600, 5)
+    small = build(doc, dataset=big, site={"subset_threshold": 40000, "subset_size": 2600, "subset_seed": 5})
+    assert small["view"]["subset"]["n"] is None
 
 
 def test_subset_last_in_order_never_gives_every_cell(path):
@@ -123,3 +133,15 @@ def test_refused_auto_under_strict_is_an_answer_not_a_crash(path, monkeypatch):
     answer = nh.run(doc_of("grouping_mixed", dict(PART_BAD)), path, strict=False)
     nums = [o for n in answer["nodes"].values() for outs in (n.get("numbers") or {}).values() for o in outs.values()]
     assert nums and all(o.get("by") != "server" for o in nums if o.get("value") is not None)
+
+
+@pytest.mark.parametrize("at, kept", [
+    ({"points": 3000, "area_px2": 12.5}, {"points": 3000, "area_px2": 12.5}),
+    ({"points": float("inf"), "ok": 1}, {"ok": 1}),
+    ({"flag": True, "nested": {"a": 1}, "list": [1], "none": None, "text": "x"}, {"text": "x"}),
+    ({"t": "y" * 129, "k" * 129: 1, "fine": 2}, {"fine": 2}),
+    ({f"k{i}": i for i in range(40)}, {f"k{i}": i for i in range(16)}),
+    ({}, None), ("points", None), ([1], None), (None, None),
+])
+def test_a_page_numbers_at_is_cleaned(at, kept):
+    assert ev._clean_at(at) == kept

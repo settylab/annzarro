@@ -1069,10 +1069,10 @@ _SITE: Optional[Dict[str, int]] = None
 
 
 def site_defaults() -> Dict[str, int]:
-    """The built-in lines (a site may move them): the subset threshold and size, and the large-plot points."""
+    """The built-in lines (a site may move them): the subset threshold, size and seed, and the large-plot points."""
     global _SITE
     if _SITE is None:
-        out = {"subset_threshold": 200_000, "subset_size": 100_000, "large_plot_points": 1_000_000}
+        out = {"subset_threshold": 200_000, "subset_size": 100_000, "subset_seed": 0, "large_plot_points": 1_000_000}
         try:
             import yaml
             from annzarro.utils import paths
