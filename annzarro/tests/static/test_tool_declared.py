@@ -113,22 +113,25 @@ def undeclared_or_unenforced(table):
             failures.append(f"{name}: `{key}` {value if not isinstance(value, (str, list)) or len(value) < 12 else str(type(value).__name__) + ' of ' + str(len(value))!r} "
                             f"reached the handler: put `{bound}` on the property")
     for name, entry in table.items():
-        for key, spec in entry.arguments.items():
-            for unknown in sorted(set(spec) - KNOWN):
-                failures.append(f"{name}: `{key}` has the key `{unknown}`, which is no bound `_shape` knows (a typo?)")
-            for bound in (b for b in BOUNDS if b in spec):
-                value = _bad(spec, bound)
-                refusal = _refused(name, entry, key, value)
-                if refusal is None:
-                    failures.append(f"{name}: `{key}` declares `{bound}` and `_shape` let {value!r:.40} through")
-                    continue
-                named = (spec.get("on") or {}).get(bound)
-                code = named[0] if isinstance(named, tuple) else (named or "bad_arguments")
-                if refusal.code != code:
-                    failures.append(f"{name}: `{key}` `{bound}` is refused as `{refusal.code}`, its `on` says `{code}`")
-            for bound in spec.get("on") or {}:
-                if bound not in spec and bound != "type":
-                    failures.append(f"{name}: `{key}` names a refusal for `{bound}` and declares no such bound")
+        for key, top in entry.arguments.items():
+            # the property itself, and what it declares for the items of an array (a typo there is as silent as one at the top)
+            for spec, wrap in ((top, lambda v: v), *(((top["items"], lambda v: [v]),) if isinstance(top.get("items"), dict) else ())):
+                where = f"`{key}`" if spec is top else f"`{key}` items"
+                for unknown in sorted(set(spec) - KNOWN):
+                    failures.append(f"{name}: {where} has the key `{unknown}`, which is no bound `_shape` knows (a typo?)")
+                for bound in (b for b in BOUNDS if b in spec):
+                    value = wrap(_bad(spec, bound))
+                    refusal = _refused(name, entry, key, value)
+                    if refusal is None:
+                        failures.append(f"{name}: {where} declares `{bound}` and `_shape` let {value!r:.40} through")
+                        continue
+                    named = (spec.get("on") or {}).get(bound)
+                    code = named[0] if isinstance(named, tuple) else (named or "bad_arguments")
+                    if refusal.code != code:
+                        failures.append(f"{name}: {where} `{bound}` is refused as `{refusal.code}`, its `on` says `{code}`")
+                for bound in spec.get("on") or {}:
+                    if bound not in spec and bound != "type":
+                        failures.append(f"{name}: {where} names a refusal for `{bound}` and declares no such bound")
     return failures
 
 
@@ -170,9 +173,73 @@ def _literal_codes(tree, in_functions=None):
             continue
         for node in ast.walk(fn):
             if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in (
-                    "ToolError", "ToolRefusal", "FormError", "RenderError") and node.args:
+                    "ToolError", "ToolRefusal", "FormError", "RenderError", "ProposalError") and node.args:
                 found.extend((node.lineno, code) for code in strings(node.args[0]))
     return sorted(set(found))
+
+
+HANDLERS = {"pair": ("tools", "pair"), "whoami": ("tools", "whoami"), "describe_dataset": ("tools", "describe_dataset"),
+            "panel_schema": ("tools", "panel_schema"), "list_panel_sets": ("tools", "list_panel_sets"), "check_panel_set": ("tools", "check_panel_set"),
+            "get_view": ("tools", "get_view"), "render": ("tools", "_render"), "get_render": ("tools", "_get_render"),
+            "wait_for_render": ("tools", "_wait_for_render"), "cancel_render": ("tools", "_cancel_render"),
+            "propose_view": ("proposal_tools", "propose_view"), "get_proposal": ("proposal_tools", "get_proposal"),
+            "wait_for_decision": ("proposal_tools", "wait_for_decision"), "withdraw_proposal": ("proposal_tools", "withdraw_proposal")}
+#: a call on a parameter of this name goes to this module (``tools._drawing`` hands the drawing module to its functions as ``module``)
+PARAMETER_MODULES = {"module": "render_tools"}
+RAISES = ("ToolError", "ToolRefusal", "FormError", "RenderError", "ProposalError")
+#: ``(tool, code)`` a handler reaches and never tells the agent as such, with why
+CAUGHT = {("propose_view", "not_found"): "``renders.find`` is caught by ``_render_failed``, which tells it as ``render_mismatch``"}
+
+
+def _functions(root):
+    """``{(module, function): (the literal codes it raises, the (module, function) it calls)}`` over every module of the agent package."""
+    table, trees = {}, {}
+    for path in sorted(root.glob("*.py")):
+        trees[path.stem] = ast.parse(path.read_text(encoding="utf-8"))
+    for module, tree in trees.items():
+        aliases = {}
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module is None:
+                aliases.update({(a.asname or a.name): a.name for a in node.names if a.name in trees})
+        for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
+            codes, calls = set(), set()
+            for node in ast.walk(fn):
+                if not isinstance(node, ast.Call):
+                    continue
+                func = node.func
+                if getattr(func, "attr", getattr(func, "id", "")) in RAISES and node.args:
+                    codes.update(code for _, code in _literal_codes(ast.Module([ast.Expr(node)], []), None))
+                elif isinstance(func, ast.Name):
+                    calls.add((module, func.id))
+                elif isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+                    target = aliases.get(func.value.id) or PARAMETER_MODULES.get(func.value.id)
+                    if target:
+                        calls.add((target, func.attr))
+            table[(module, fn.name)] = (codes, calls)
+    return table
+
+
+def raised_under_handlers(table, root=AGENT):
+    """Part 4: every literal code raised in what a tool's handler reaches (by name, through the package's own functions) is in that tool's
+    ``errors`` or ``errors.COMMON``: the page lists what an agent can be told."""
+    functions = _functions(root)
+    failures = []
+    for name, entry in table.items():
+        if name not in HANDLERS:
+            continue
+        seen, todo, found = set(), [HANDLERS[name]], {}
+        while todo:
+            key = todo.pop()
+            if key in seen or key not in functions:
+                continue
+            seen.add(key)
+            codes, calls = functions[key]
+            found.update({code: key for code in codes})
+            todo.extend(calls)
+        for code, where in sorted(found.items()):
+            if code not in set(entry.errors) | set(errors.COMMON) and (name, code) not in CAUGHT:
+                failures.append(f"{name}: raises `{code}` (in {where[0]}.{where[1]}) and its `errors` does not list it: add it to the entry")
+    return failures
 
 
 RAISED_IN = {"tools.py": None, "render_tools.py": None, "proposal_tools.py": None, "proposal_form.py": None,
@@ -211,6 +278,10 @@ def test_every_limit_a_handler_enforces_is_declared_and_refused_before_the_handl
 def test_every_tool_says_its_budget_and_every_code_is_registered():
     assert budgets_and_codes(tools.TOOLS) == []
     assert raised_codes() == []
+
+
+def test_every_code_a_handler_raises_is_listed_by_its_tool():
+    assert raised_under_handlers(tools.TOOLS) == []
 
 
 def test_the_budgets_are_what_the_entries_say():
@@ -273,3 +344,16 @@ def test_control_a_raised_code_that_is_not_registered_is_found(tmp_path):
         (tmp_path / module).write_text("def create():\n    raise ToolError('made_up_code')\n", encoding="utf-8")
     found = raised_codes(tmp_path)
     assert len(found) == len(RAISED_IN) and all("raises `made_up_code`" in line for line in found)
+
+
+def test_control_a_code_a_tool_raises_and_does_not_list_is_found():
+    entry = tools.TOOLS["propose_view"]
+    table = {**tools.TOOLS, "propose_view": entry._replace(errors=tuple(c for c in entry.errors if c != "store_full"))}
+    assert any("propose_view: raises `store_full`" in line for line in raised_under_handlers(table))
+
+
+def test_control_a_typo_inside_items_is_found():
+    entry = tools.TOOLS["render"]
+    items = {**entry.arguments["formats"]["items"], "maxLenght": 3}
+    table = {**tools.TOOLS, "render": entry._replace(arguments={**entry.arguments, "formats": {**entry.arguments["formats"], "items": items}})}
+    assert any("`formats` items has the key `maxLenght`" in line for line in undeclared_or_unenforced(table))
