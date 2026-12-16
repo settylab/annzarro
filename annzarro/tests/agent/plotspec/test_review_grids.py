@@ -84,10 +84,10 @@ def test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown(
     assert number(answered, node, rule, "range") == held("float64[]", axis["range"])
     for name, value in (("bins_made", axis["bins_made"]), ("edges_n", axis["edges_n"]), ("n_zero", axis["n_zero"]), ("n_no_value", axis["n_no_value"]),
                         ("n_below", axis["n_outside"][0]), ("n_above", axis["n_outside"][1])):
-        if name == "n_above":
-            # the product's grid counts a +inf both in n_no_value and above the range (cell_groups: assign gives it no level, then x > hi);
-            # core.binning, the rule's code, counts it once, as no value: the answer is core.binning's (review finding 4)
-            value -= int(np.isposinf(np.asarray(data_measure(shown)) ).sum())
+        if name == "n_no_value":
+            # the product's reply counts a +inf both in n_no_value and above the range; the answer's no value is the grid's @na level (round 3):
+            # the NaN cells, so the +inf cells of the cells shown leave it, and they stay in n_above
+            value -= int(np.isposinf(np.asarray(data_measure(shown))).sum())
         assert number(answered, node, rule, name) == held("int", value), name
 
 

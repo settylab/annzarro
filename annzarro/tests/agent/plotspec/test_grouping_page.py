@@ -61,8 +61,14 @@ def test_an_entry_or_label_for_a_group_the_data_has_is_no_reason_to_refuse():
 
 
 def test_an_unset_or_malformed_visible_turns_nothing_off():
-    for visible in (None, {"mode": "weird", "keys": [["c:a"]]}, {"mode": "only"}, "all"):
+    for visible in (None, {"mode": "weird", "keys": [["c:a"]]}, "all"):
         assert gp.page_of(_plain(visible=visible), _GROUPS, _PARTS)["off"] == []
+
+
+def test_only_with_no_key_list_turns_every_group_off():
+    """normalizeVisible makes {mode: only} into {mode: only, keys: []}: every group is off (this test asserted 'nothing off' before round 3)."""
+    for visible in ({"mode": "only"}, {"mode": "only", "keys": "x"}):
+        assert gp.page_of(_plain(visible=visible), _GROUPS, _PARTS)["off"] == ['g:["c:a"]', 'g:["c:b"]']
 
 
 def test_the_collected_small_group_is_never_off():
