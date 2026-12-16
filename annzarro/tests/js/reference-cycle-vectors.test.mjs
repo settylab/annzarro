@@ -213,7 +213,7 @@ function build() {
 }
 
 const now = build();
-const vectors = now.map(({ tags, ...entry }) => entry);
+const vectors = now.map(({ name, panels, depends, cyclic }) => ({ name, panels, depends, cyclic }));   // the generator's tags stay out of the file
 
 // ---------------------------------------------------------------------------------------------------------- tests
 

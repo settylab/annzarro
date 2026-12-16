@@ -231,6 +231,26 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/plotspec/test_graph.py": [
+  "test_24_panels_of_8_aspects_order_in_under_50_ms",
+  "test_a_cycle_is_one_entry_not_one_per_member",
+  "test_a_descendant_of_a_cycle_is_blocked_and_a_sibling_is_ok",
+  "test_a_node_in_a_cycle_that_is_also_unresolved_stays_cyclic",
+  "test_a_self_edge_is_a_cycle_of_one",
+  "test_an_edge_or_an_unresolved_node_the_nodes_do_not_hold_is_an_error",
+  "test_an_unresolved_node_blocks_its_descendants_only",
+  "test_blocked_by_names_the_nearest_ancestors_only",
+  "test_d1_filtered_is_a_cycle_through_the_table_twice",
+  "test_d1_shown_orders_with_the_table_twice",
+  "test_d2_filtered_is_a_true_loop",
+  "test_d2_shown_orders",
+  "test_every_vector_is_cyclic_exactly_where_the_page_says",
+  "test_the_same_input_in_another_order_gives_the_same_answer",
+  "test_the_status_and_the_blocked_map_follow_the_order_of_nodes",
+  "test_the_vectors_are_not_vacuous",
+  "test_ties_are_broken_by_position_not_by_name",
+  "test_two_separate_cycles_are_two_entries_each_in_the_order_of_nodes"
+ ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
   "test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_written_value_does_not",
@@ -11726,6 +11746,12 @@
   "D1: a table that only shows a grouping made from its rows is no loop (the table passes through the chain twice)",
   "D2: a gene table that only shows the statistic of a grouping made from its score is no loop; filtered on it, it is one",
   "the listing of a saved set still names the shown column as a use of the grouping, though it is no edge"
+ ],
+ "annzarro/tests/js/reference-cycle-vectors.test.mjs": [
+  "D1 and D2 of section 5, shown and filtered, are what the page says of them (reference-chains.test.mjs, verbatim)",
+  "the cycle vectors are what the page computes",
+  "the generator covers every way a panel is named, every source type, a shown and a filtered column, and loops",
+  "what the generator wrote is what the page reads: each tagged reference is an edge unless it is a shown column"
  ],
  "annzarro/tests/js/render-queue.test.mjs": [
   "a burst while idle runs once, with the newest arguments",
