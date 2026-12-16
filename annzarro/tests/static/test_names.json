@@ -11300,6 +11300,7 @@
   "every panelRef in the generated schema names its types as one non-empty list, `panelTypes`, and nothing else (review M3)",
   "settingsOf returns a fresh object each time (nothing shared with the descriptor)",
   "the Cell Plot, Gene Plot and the two tables start from their descriptors: the same settings as before",
+  "the committed page-facts.json is what the generator writes now (check 1, generated-current)",
   "the committed panel-schema.json is what the generator writes now (run: node scripts/gen-panel-schema.mjs)",
   "the corpus: 73 panel sets (5 of them the agents page stories) and 118 views of the docs hold no key the schema does not declare",
   "the corpus: the view-level keys are declared too",
@@ -11810,6 +11811,23 @@
   "a click reveals the open ring pie of the grouping, or opens a new one beside the panel",
   "the button is offered with two factors or more and says why it is not otherwise",
   "the config is a ring pie of the grouping, the groups ring included, and nothing else"
+ ],
+ "annzarro/tests/js/rule-registry.test.mjs": [
+  "a key classed by its kind needs nothing, and says nothing against it",
+  "a key with a `family` takes only ids of that family, each with a rule",
+  "a type that has rules says which, per part of the plot",
+  "every `code` of a rule is a file and a symbol the repository has",
+  "every family has a prefix and a server list, or says why it has none",
+  "every id of every family has a rule (check 4, rule-coverage)",
+  "every key of the record has a sentence",
+  "every parameter the data decides has an output of the same name",
+  "every rule a key or an aspect names is in the registry, and every `param` is one of its parameters",
+  "every rule of a method belongs to an id its family offers, and every rule is named by a family, a key or an aspect",
+  "every top-level key of every panel descriptor says what it does to a plot (check 3, key-plots-classed)",
+  "the failure text of check 3 says what to write",
+  "the form of a rule: a version, words or math, one of reference and pseudocode, outputs of known kinds",
+  "the inspect record lists the end states of a tile as the page decides them",
+  "the keys of the drawn and subset facts are what the page makes"
  ],
  "annzarro/tests/js/safe-markdown.test.mjs": [
   "a long table and a long code block say how much was cut",
@@ -16591,6 +16609,13 @@
  ],
  "annzarro/tests/static/test_md_build_incremental.py": [
   "test_llms_full_keeps_its_pages_after_an_incremental_build"
+ ],
+ "annzarro/tests/static/test_method_parity.py": [
+  "test_facts_reader",
+  "test_method_parity",
+  "test_python_form",
+  "test_record_keys_match_the_server",
+  "test_states_match_the_python_side"
  ],
  "annzarro/tests/static/test_new_modules.py": [
   "test_base_list_names_real_modules",
