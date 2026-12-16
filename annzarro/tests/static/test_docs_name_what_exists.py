@@ -314,7 +314,7 @@ def test_the_checker_catches_a_name_that_does_not_exist(tmp_path, monkeypatch):
     monkeypatch.setattr(sys_modules(), "DOCS", tmp_path)
     (tmp_path / "x.md").write_text("Run `panel-sets check --nonesuch` with `--nonesuch` and `agent.no_such` and `frobnicate_widget`.\n", encoding="utf-8")
     bad, _ = problems("x.md")
-    assert [s for _, s, _ in bad] == ["--nonesuch", "agent.no_such", "frobnicate_widget"]
+    assert [s for _, s, _ in bad] == ["panel-sets check --nonesuch", "--nonesuch", "agent.no_such", "frobnicate_widget"]
     assert one_source.bare_numbers("The name is at most 100 characters.\n") != []
     assert one_source.bare_numbers("```\n100 characters\n```\n") == []
 
