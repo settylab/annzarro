@@ -1192,9 +1192,12 @@
     },
     "points.drop": {
       "version": 1,
-      "math": "a point is not drawn when its x, y or z is missing, or when hide_nan is on and its colour value is missing",
+      "math": "a point is not drawn when its x, y or z is missing, or when hide_nan is on and its colour value is missing, or when hide_outliers is on and its colour value lies below min or above max (the colour domain's bounds)",
       "params": {
-        "hide_nan": "hideNaN"
+        "hide_nan": "hideNaN",
+        "hide_outliers": "hideOutliers",
+        "min": "colorMin",
+        "max": "colorMax"
       },
       "outputs": {
         "drawn": {
