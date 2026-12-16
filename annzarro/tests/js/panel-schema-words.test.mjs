@@ -109,14 +109,14 @@ test('--confirm-attribute confirms only the entries whose shape differs by exact
     const base = readSchema();
     const broken = structuredClone(base);
     const keys = broken.panelTypes['cell-plot'].keys;
-    keys.colorMin.plots = 'look';                      // only the attribute
-    keys.pointSize.plots = 'look'; keys.pointSize.max = 12345; // the attribute and a bound
+    keys.colorMin.probeAttribute = 1;                    // only the attribute
+    keys.pointSize.probeAttribute = 1; keys.pointSize.max = 12345; // the attribute and a bound
     keys.title.maxLength += 1;                         // a bound alone
     const now = currentOf(broken);
     const kept = updated(currentOf(base), now);
     assert.deepEqual(problems(kept, now).drift.sort(), ['cell-plot.colorMin', 'cell-plot.pointSize', 'cell-plot.title']);
     assert.equal(typeof W.confirmedAttributes, 'function', 'confirmedAttributes(snapshot, schema, attributes) does not exist');
-    const { snapshot, confirmed: done } = W.confirmedAttributes(kept, broken, ['plots']);
+    const { snapshot, confirmed: done } = W.confirmedAttributes(kept, broken, ['probeAttribute']);
     assert.deepEqual(done, ['cell-plot.colorMin']);
     assert.deepEqual(problems(snapshot, now).drift.sort(), ['cell-plot.pointSize', 'cell-plot.title']);
 });
