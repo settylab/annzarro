@@ -100,7 +100,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
     Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
     Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
         "a panel reference points at nothing, at the wrong type, or in a circle", "fix the id"),
-    Row(("reference_closed",), ("warning",), "the panel it points at is not open", "open that panel (give it a tile)"),
+    Row(("reference_closed",), ("warning",), "a table it points at is not open: the page builds a closed table in the background when the set opens, and asks first "
+        "or refuses when it is large (a closed grouping or signature is read as it was, and says nothing)", "open the table (give it a tile)"),
     Row(("asks_first", "large_plot_mode"), ("warning",), "more cells would open than the \"Load all?\" line allows (the user is asked first), or than "
         "the large-plot line allows (Cell Plots then take no table filter and no extra hover columns)", "choose a smaller subset (`value` is the number of cells)"),
     Row(("subset_not_in_dataset",), ("warning",), "a condition or the `balance` of the set's `subset` names a column this dataset lacks. Opened as a "
@@ -490,7 +491,7 @@ class _Walker:
 
     def say(self, level: str, code: str, message: str, *parts: Any, hint: str = "", allowed: Optional[Sequence[Any]] = None,
             value: Any = None, has_value: bool = False) -> None:
-        if level == "error" and self.soft(code, parts, value, allowed):       # a key read for the first time that the page does not refuse (Q44)
+        if level == "error" and code in NEWLY_READ and self.soft(code, parts, value, allowed):       # a key read for the first time that the page does not refuse (Q44)
             level = "warning"
         self.add(finding(level, code, message, panel=self.panel_id, path=self.at(*parts), hint=hint, allowed=allowed, value=value,
                          has_value=has_value))
@@ -696,7 +697,7 @@ class _Walker:
         if not isinstance(value, str):
             self.wrong(spec, value, parts, "a panel id")
         elif value not in ("", spec.get("noneValue", "none")):       # the empty text, and the value the spec writes for "no panel", mean none
-            self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or []), "new": False})
+            self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or []), "new": False, "reads_closed": True})
 
     def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
         self.wrong_type(f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
@@ -1309,6 +1310,7 @@ def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, A
 
 def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any], _Walker]], open_ids: Set[str], schema: Dict[str, Any]) -> None:
     ids = {pid: ptype for pid, ptype, _, _ in walkers}
+    tables = {name for name, entry in schema["panelTypes"].items() if any(k.get("holds") == "names" for k in entry["keys"].values())}   # the types that keep rows
     graph: Dict[str, Set[str]] = {}
     for pid, ptype, _, w in walkers:
         for ref in w.panel_refs:
@@ -1325,9 +1327,14 @@ def _references(result: CheckResult, walkers: List[Tuple[str, str, Dict[str, Any
                 result.add(finding("warning", "reference_wrong_type", text, **said) if ref.get("new")
                            else finding("error", "reference_wrong_type", text, **said))
                 continue
-            if target not in open_ids and not ref.get("reads_closed"):     # a provider that reads what a closed panel kept needs it open for nothing
-                result.add(finding("warning", "reference_closed", "The panel it points at is closed; the page says the filter is not applied until it is reopened.",
-                                   panel=pid, path=where, value=target, has_value=True))
+            if target not in open_ids:
+                if not ref.get("reads_closed"):        # a provider that does not read a closed panel: its source is not applied until it is reopened
+                    result.add(finding("warning", "reference_closed", "The panel it points at is closed; the page says the filter is not applied until it is reopened.",
+                                       panel=pid, path=where, value=target, has_value=True))
+                elif ids[target] in tables:            # the page reads every closed panel, but a closed table keeps no rows in a set (closed-table.js)
+                    result.add(finding("warning", "reference_closed", "The table it points at is closed: the page builds it in the background when the set opens, "
+                                       "and asks first or refuses when it is large.", panel=pid, path=where, value=target, has_value=True,
+                                       hint="Give the table a tile to have it read when the set opens."))
             if not ref.get("new"):      # a source that was not looked up before 0.10.0 is no edge of the loop test (its findings are pinned: test_check_reference_chains.py)
                 graph.setdefault(pid, set()).add(target)
     # a loop: depth-first with the path on the stack

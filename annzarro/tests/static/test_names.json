@@ -300,17 +300,24 @@
   "test_the_window_and_timeout_reach_the_render"
  ],
  "annzarro/tests/agent/test_check_review_r1.py": [
+  "test_a_closed_table_is_one_finding_through_every_way_to_read_it",
   "test_a_data_reference_inside_a_soft_context_leaves_it_as_it_was",
+  "test_a_factor_inside_a_soft_context_leaves_it_as_it_was",
   "test_a_filter_or_group_of_a_closed_panel_is_still_a_closed_reference",
   "test_a_name_of_a_names_key_is_looked_up_where_its_slot_indexes",
   "test_a_new_enumeration_key_of_a_data_reference_is_a_warning",
   "test_a_new_whole_number_key_of_a_data_reference_is_a_warning",
+  "test_a_source_that_does_not_read_closed_panels_keeps_the_old_sentence",
   "test_a_statistic_of_a_closed_grouping_or_table_is_not_a_closed_reference",
+  "test_an_open_table_is_no_finding",
+  "test_only_a_code_registered_as_newly_read_is_softened",
   "test_reads_closed_of_the_schema_decides",
   "test_the_allow_list_reasons_of_check_py_name_what_holds_them",
   "test_the_docs_tutorials_that_keep_a_grouping_closed_raise_no_closed_reference",
   "test_the_entity_a_focused_name_is_looked_up_in_is_the_slot_table_s",
-  "test_the_sources_that_read_closed_panels_are_the_schema_s"
+  "test_the_page_reads_a_closed_grouping_or_signature_through_every_provider_so_nothing_is_said",
+  "test_the_sources_that_read_closed_panels_are_the_schema_s",
+  "test_the_types_that_are_tables_are_the_ones_whose_keys_hold_row_names"
  ],
  "annzarro/tests/agent/test_check_tier0_schema.py": [
   "test_a_removed_node_kind_is_unknown",
