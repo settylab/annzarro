@@ -12,16 +12,10 @@
 
 import { collectTileIds, panelTypeFromTileId } from './deeplink.js';
 import { referencesWithin } from './panel-references.js';
+import panelTypes from '../panels/panel-types.json' with { type: 'json' };
 
-/** The panels that draw a Plotly graph and have an image export. */
-export const PLOT_TYPES = Object.freeze(['cell-plot', 'gene-plot', 'cell-gene', 'cell-count']); // export-unused-ok: the Node test pins the four plot types
-
-/**
- * The title a plot with none saved has when it is opened with the layout: its panel's own default. Registering a closed panel names it
- * differently ("Cell Plot 1", the closed list's unique name), and the title is in the recipe, so a staged plot is given the one the open
- * path gives it (a test compares the two for the plot types).
- */
-export const OPEN_TITLES = Object.freeze({ 'cell-plot': 'Cell Plot', 'gene-plot': 'Gene Plot', 'cell-gene': 'Cell-Gene Plot 1', 'cell-count': 'Cell Count Plot 1' }); // export-unused-ok: app/headless.js stage reads it
+/** The panels that draw a Plotly graph and have an image export: the registry's `plot: true` (panels/panel-types.json, appendix row J18). */
+export const PLOT_TYPES = Object.freeze(panelTypes.filter((t) => t.plot === true).map((t) => t.type)); // export-unused-ok: the Node test pins the four plot types
 
 /**
  * `hierarchy` without the tiles in `drop`: an emptied split goes, a split left with one child is that child, the sizes of the

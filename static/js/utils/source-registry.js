@@ -15,6 +15,7 @@
  * The plots' menus, loads, titles, view copy, Hover picker and large-plot mode ask the provider; none of them names a type.
  * A provider declares:
  *   type
+ *   names             optional: the panel types its `key` names (a source whose key is a panel's id); the schema's `sources` states them
  *   valueType         'numerical' | 'categorical': what its series is (the memory guard prices a colour by it)
  *   entity            'cells' | 'genes': what one value belongs to (a grouping gives cells)
  *   consumers         the panel types that accept it, e.g. ['cell-plot']
@@ -114,6 +115,9 @@ export function paletteLabelOf(type) {
 export function registerSource(provider) {
     _providers.set(provider.type, provider);
 }
+
+/** Every registered provider (the schema generator states them: `names` is the panel types a provider's `key` may name). */
+export const allSources = () => [..._providers.values()];
 
 export function getSource(type) {
     return _providers.get(type) || null;

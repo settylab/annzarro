@@ -81,7 +81,9 @@ LOCKED_COUNT = {"mode": "bar", "x": {"source": LOCKED_SOURCE, "locked": True}, "
 def test_the_lock_of_a_count_input_and_of_the_measure_is_declared():
     keys = panel_schema("cell-count")["panelTypes"]["cell-count"]["keys"]
     assert keys["measure"]["keys"]["locked"]["kind"] == "boolean"
-    assert all("locked?" in keys[k]["doc"] for k in ("x", "y", "split")) and "locked?" in keys["value"]["keys"]["factor"]["doc"]
+    # the structure of an input is declared (its keys), no longer described in a sentence
+    assert all(keys[k]["keys"]["locked"]["kind"] == "boolean" for k in ("x", "y", "split"))
+    assert keys["value"]["keys"]["factor"]["keys"]["locked"]["kind"] == "boolean"
 
 
 def test_the_view_an_agent_reads_keeps_the_lock_of_every_count_input():
