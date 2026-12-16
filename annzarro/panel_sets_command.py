@@ -43,8 +43,9 @@ def add_parser(subparsers, overrides) -> None:
     form.add_argument("--json", action="store_true", help="Print JSON (the default)")
     form.add_argument("--markdown", action="store_true", help="Print compact Markdown, for a model's context")
     schema.set_defaults(func=schema_command)
+    from annzarro.agent.render import DEFAULT_TIMEOUT_S
     check = sub.add_parser("check", help="Check a panel set against the schema and a dataset, without drawing it",
-                           description=CHECK_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+                           description=check_help(), formatter_class=argparse.RawDescriptionHelpFormatter)
     check.add_argument("dataset", metavar="DATASET", help="The dataset (a zarr store or an .h5ad file)")
     check.add_argument("panel_set", metavar="SET", help="A set's name in the dataset, a file, an https:// address, a share link or a figure's recipe")
     check.add_argument("--json", action="store_true", help="Print the findings as JSON")
@@ -54,7 +55,7 @@ def add_parser(subparsers, overrides) -> None:
     check.add_argument("--window", metavar="WxH", help="With --render: the browser window in pixels (default 1440x900)")
     check.add_argument("--yes", action="store_true", help='With --render: answer yes to "Load all N cells?" (nothing else is ever answered)')
     check.add_argument("--timeout", metavar="SECONDS", type=float, default=None,
-                       help="With --render: seconds the page may take to apply the set and to settle (default 600)")
+                       help=f"With --render: seconds the page may take to apply the set and to settle (default {DEFAULT_TIMEOUT_S})")
     check.set_defaults(func=check_command)
     from annzarro.agent import handoff
     handoff.add_parsers(sub)
@@ -87,12 +88,17 @@ installed (only when the checks above found no error; otherwise no browser start
     annzarro panel-sets check data.zarr story.json --render out/ --window 1440x900 --json
 
 It writes DIR/layout.png and DIR/<panel id>.png and adds, for each tile, its end state and the app's own words, what it
-shows (coverage, notices, points drawn) and derived findings (empty_plot, mostly_hidden, too_many_levels, asks_first,
-not_in_view, single_colour). A tile that did not end ready is an error (panel_not_ready). Nothing is answered for the
+shows (coverage, notices, points drawn) and derived findings (@FINDINGS@). A tile that did not end ready is an error (panel_not_ready). Nothing is answered for the
 user: a "Load all N cells?" question is reported as asked, unless you pass --yes.
 
 Exit status: 0 no error (with --strict, no warning either), 1 errors or, with --render, a tile that did not end ready,
 2 the dataset or set cannot be used, 3 no browser, 4 a deadline passed."""
+
+
+def check_help() -> str:
+    """``CHECK_HELP`` with the render check's findings named from its table (annzarro.agent.render.FINDINGS)."""
+    from annzarro.agent import render
+    return CHECK_HELP.replace("@FINDINGS@", ", ".join(render.FINDINGS))
 
 
 def check_command(args: argparse.Namespace) -> int:

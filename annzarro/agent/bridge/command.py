@@ -84,14 +84,14 @@ def add_parsers(subparsers) -> None:
     sub = agent.add_subparsers(dest="agent_command", required=True)
 
     chk = sub.add_parser("check", help="Say which hop to an AnnZarro fails (sends no code and no secret)")
-    chk.add_argument("url")
-    chk.add_argument("--instance", required=True, help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
+    chk.add_argument("url", metavar="URL")
+    chk.add_argument("--instance", metavar="ID", required=True, help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     _tls_args(chk)
     chk.set_defaults(func=cmd_check)
 
     con = sub.add_parser("connect", help="Pair with an AnnZarro and save the token (mode 0600)")
-    con.add_argument("url", nargs="?")
-    con.add_argument("--instance", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
+    con.add_argument("url", nargs="?", metavar="URL")
+    con.add_argument("--instance", metavar="ID", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     code = con.add_mutually_exclusive_group()
     code.add_argument("--code-file", action="store_true",
                       help="Read the one-time pairing code from a private file: run once to make it, write the code, run again")
@@ -108,7 +108,7 @@ def add_parsers(subparsers) -> None:
     con.set_defaults(func=cmd_connect)
 
     unl = sub.add_parser("unlock", help="Print a one-time key that unlocks the Agents panel in a page of the AnnZarro you started")
-    unl.add_argument("--instance", help="Which running AnnZarro: its instance id or the first 8 or more characters")
+    unl.add_argument("--instance", metavar="ID", help="Which running AnnZarro: its instance id or the first 8 or more characters")
     _where_args(unl)
     unl.set_defaults(func=cmd_unlock)
 
@@ -116,7 +116,7 @@ def add_parsers(subparsers) -> None:
     mcp.add_argument("--connect", required=True, nargs="?", const=None, metavar="URL",
                      help="The address saved by `annzarro agent connect`; or give --app instead")
     mcp.add_argument("--app", action="store_true", help="The AnnZarro desktop app running on this computer")
-    mcp.add_argument("--instance", help="Which saved connection, if more than one has this address")
+    mcp.add_argument("--instance", metavar="ID", help="Which saved connection, if more than one has this address")
     mcp.add_argument("--proxy", help="Proxy to reach the server through. " + EXTRA_HELP)
     _where_args(mcp)
     mcp.set_defaults(func=cmd_mcp)
