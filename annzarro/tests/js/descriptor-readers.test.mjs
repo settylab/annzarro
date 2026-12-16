@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { diffViews } from "../../../static/js/utils/view-diff.js";
 import { comparable, viewJson } from "../../../static/js/utils/url-history.js";
 import "../../../static/js/panels/registrations.js";
-import { DESCRIPTORS, TYPES, PLOT_TYPES as INDEX_PLOTS, tableSourceTypes, fillKindOf } from "../../../static/js/panels/schema/index.js";
+import { keysWith, DESCRIPTORS, TYPES, PLOT_TYPES as INDEX_PLOTS, tableSourceTypes, fillKindOf } from "../../../static/js/panels/schema/index.js";
 import { classOf, defaultTitle, openedForm } from "../../../static/js/panels/schema/opened-form.js";
 import { kindLabel } from "../../../static/js/agents/panel-kinds.js";
 import { plotTileMin, PLOT_TILE_MIN } from "../../../static/js/agents/draw-plan.js";
@@ -108,4 +108,13 @@ test("the panel types a table filter may name, and the plots, are read from the 
 
 test("the opened form of a type reads its descriptor: a type the index lacks has none", () => {
   assert.equal(openedForm("mystery", {}), null);
+});
+
+test("Equal aspect is filled at open for a Cell Plot only: the descriptor says so and the opened form reads it", () => {
+  assert.deepEqual(keysWith("gene-plot", "filledAtOpen"), ["x", "y", "z", "color"]);
+  assert.deepEqual(keysWith("cell-plot", "filledAtOpen"), ["x", "y", "z", "color", "equalAspect"]);
+  assert.equal(classOf("gene-plot", "equalAspect"), "K1", "a setting with a default, as the page fills nothing for it");
+  const card = () => openedForm("cell-plot", { z: null }, { card: true }).equalAspect;
+  assert.deepEqual(card(), { chosenWhenItOpens: true });
+  with_(cellPlot.keys, "equalAspect", { ...spec("cell-plot", "equalAspect"), filledAtOpen: undefined }, () => assert.equal(card(), undefined, "the gate is the attribute"));
 });
