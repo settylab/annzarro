@@ -791,6 +791,18 @@
         "levels": {
           "kind": "text[]",
           "by": "server"
+        },
+        "level": {
+          "kind": "int[]",
+          "by": "server"
+        },
+        "share": {
+          "kind": "float64[]",
+          "by": "server"
+        },
+        "held": {
+          "kind": "int[]",
+          "by": "server"
         }
       },
       "code": "static/js/utils/count-plot-model.js#project",
@@ -1149,14 +1161,13 @@
     },
     "color.log10": {
       "version": 1,
-      "math": "v > f ? log10(v) : log10(f), f = the floor, else the least positive value",
+      "math": "v > f ? log10(v) : log10(f); f = the floor when one is given and above 0 (a floor of 0 or less is ignored), else the least positive value, leaving +Infinity out; with no positive value every colour is missing. The output `floor` is the f used: the given floor when one is set, else the least positive value",
       "params": {
         "on": "log",
-        "floor": "logFloor",
-        "least_positive": "@data"
+        "floor": "logFloor"
       },
       "outputs": {
-        "least_positive": {
+        "floor": {
           "kind": "float32",
           "by": "server"
         }
@@ -1166,7 +1177,7 @@
     },
     "color.domain": {
       "version": 1,
-      "math": "lo = colorMin ?? min, hi = colorMax ?? max over the finite values of the drawn points (in large mode over all cells); centred: lo, hi = -m, m with m = max(abs(v)); `units: data` reads a bound in data units, not as log10; hide_outliers drops values below lo or above hi",
+      "math": "the colour range drawn. Unlocked: the least and greatest finite value of the drawn points (in large mode over all cells), and typed bounds are overwritten, except on the first load, where a typed bound is kept and only a missing one is filled; centred and unlocked: -m, m with m = max(abs(v)). Locked: the typed bounds, a missing end filled from the data (centred: plus and minus the larger absolute limit). `units: data` reads a bound in data units, not as log10. A bound still null after that is the least or greatest value that is not NaN (an infinity is kept; inf, -inf when none). hide_outliers drops points outside the typed bounds, else outside the least and greatest value over ALL points, drawn or not; the range also comes from restoreColorRange and createFilterMask",
       "params": {
         "min": "colorMin",
         "max": "colorMax",
@@ -1192,9 +1203,12 @@
     },
     "points.drop": {
       "version": 1,
-      "math": "a point is not drawn when its x, y or z is missing, or when hide_nan is on and its colour value is missing",
+      "math": "a point is not drawn when its x, y or z is missing (z only when a z axis is set), when hide_nan is on and its colour is missing, or, with hide_outliers, when a numerical colour is below colorMin or above colorMax (else the least and greatest over all points; a NaN colour is never an outlier). The counts are exclusive: each hidden point is counted once, under its first reason in that order (the page also keeps non-exclusive counts, which count a point hidden for another reason too)",
       "params": {
-        "hide_nan": "hideNaN"
+        "hide_nan": "hideNaN",
+        "hide_outliers": "hideOutliers",
+        "min": "colorMin",
+        "max": "colorMax"
       },
       "outputs": {
         "drawn": {
@@ -1208,6 +1222,10 @@
         "no_color": {
           "kind": "int",
           "by": "server"
+        },
+        "outliers": {
+          "kind": "int",
+          "by": "server"
         }
       },
       "code": "static/js/panels/plot-utilities/plot-make.js#createFilterMask",
@@ -1215,7 +1233,7 @@
     },
     "draw.order": {
       "version": 1,
-      "math": "a stable ascending sort of the points by abs(v) (centred) or by the clamped normalised value, missing values first, so the strongest colour lies on top",
+      "math": "a stable ascending sort of the points by abs(v) when centred, when the colour map is RdBu, Picnic or Bluered, or when the range is empty or not finite; otherwise by the value normalised to [min, max] and clamped to 0 and 1 (the range is colorMin, colorMax, else the finite least and greatest); a non-finite value first; ties keep point order; a 3D plot is not sorted. The strongest colour lies on top",
       "params": {
         "by_color": "sortByColor"
       },
@@ -1230,7 +1248,7 @@
     },
     "table.filter": {
       "version": 1,
-      "math": "a row passes when it meets the filter builder's conditions (AND or OR over the criteria) and the search text (a regular expression, smart word match, case folded, as set); a plot draws the passing rows in full and the others grey, or leaves them out under `remove`",
+      "math": "a row passes when the filter builder's group passes it: AND needs every filled criterion and every group to pass; OR needs one filled criterion or group to pass, and passes when nothing is filled; a nested group of another logic passes every row. A criterion's type column (its conditions, tag strip and the value list of Equals) is the first column whose title is its data or whose key is its origData, and the cells tested are the last column whose title is its data (the type column itself when no title matches); a criterion on an unknown column, or a condition the column's type lacks, is skipped without a word. A cell is read as text (a null is the empty text) and a number condition reads the empty text as 0. An empty value is unfilled only for a typed box (starts, contains, greater than, between, a typed Equals); Equals and Not on a list of the column's values treat a saved empty value as filled: it means \"is empty\". A date condition that needs a date input throws in the page (dtDateTime is not loaded) and then every row passes. The live search text (`search`, `regex`, `smart`, `case_insensitive`: regular expression, smart word match, case folding) is DataTables' own and is NOT computed by the reference (design section 6: pseudocode); the reference gives the rows the conditions pass. A plot draws the passing rows in full and the others grey, or leaves them out under `remove`",
       "params": {
         "conditions": "searchBuilderConfig",
         "search": "searchText",
@@ -1294,7 +1312,7 @@
     },
     "groups.build": {
       "version": 1,
-      "math": "the group of a cell is the joint level of the factors, in order (a key of one level id per factor), named by the level names joined with `separator`; groups with fewer cells than `small.threshold` become @other or are left out (`small.mode`); `visible` lists the groups shown",
+      "math": "the group of a cell is the joint level of the factors, in order (a key of one level id per factor, the first factor slowest), named by the level names joined with `separator`; a group with fewer cells than `small.threshold` is small: `small.mode` keep leaves it, collect joins the small groups in one group `@small` placed last, hide leaves their cells in no group (`@small` is a group key; the level `@other` is a different thing, the factor's own level for categories not listed under `rest`); `visible` lists the groups shown. The reference starts from per-factor level codes, which the evaluator makes (a bin index for a binned factor, the position in the level list for a categorical one); `codes` is int32 with -1 for a cell in no group, where the product returns uint8 (255) or uint16 (65535)",
       "params": {
         "partitionings": "partitionings",
         "separator": "separator",
@@ -1403,11 +1421,15 @@
     },
     "count.range": {
       "version": 1,
-      "math": "the colour scale's bounds: a fixed Min and Max are the limits; a lone limit takes the other end from the data's range (a limit past the data's end takes the other with it); a numeric Center is the scale's midpoint (Plotly zmid); a z-score colour with no Center has the midpoint 0; unset: the scale is automatic over the drawn values",
+      "math": "the colour scale's bounds: a fixed Min and Max are the limits; a lone limit takes the other end from the data's range (a limit past the data's end takes the other with it); a numeric Center is the scale's midpoint (Plotly zmid); a z-score colour (`value.kind` measure AND `measure.stat` zscore: the reference's `diverging`; a count colour is not diverging even where a 3D height reads the measure) with no Center has the midpoint 0 in a heatmap, a 2D histogram and 3D bars only (`mode` hist2d or heatmap, or `view` 3d; density, UpSet and pie pass no fallback); unset: the scale is automatic over the drawn values",
       "params": {
         "min": "color.min",
         "max": "color.max",
         "center": "color.center",
+        "mode": "mode",
+        "view": "view",
+        "kind": "value.kind",
+        "stat": "measure.stat",
         "lo": "@data",
         "hi": "@data"
       },
@@ -1430,7 +1452,7 @@
     },
     "density.kde": {
       "version": 1,
-      "math": "range from the 0.001 and 0.999 quantiles padded by 3h; h = adjust × sigma × n^(-1/(d+4)) (Scott), at least 1.5 grid steps; a Gaussian product kernel over the counts",
+      "math": "sigma is a sample SD (ddof 1) of the values. The product's core computes a range that runs from the 0.001 to the 0.999 quantile padded by 3 times the raw Scott bandwidth sigma × n^(-1/(d+4)), with no adjust and no floor. The page smooths with h = adjust × that bandwidth, at least 1.5 grid steps, a Gaussian product kernel over the counts; `bandwidth` is the page's h",
       "params": {
         "adjust": "adjust",
         "scale": "scale",
@@ -1525,7 +1547,7 @@
     },
     "cellgene.range": {
       "version": 1,
-      "math": "the colour, size or height range: the data's over the groups drawn, Min and Max where set, symmetric about Center where set, never empty",
+      "math": "the colour range of the genes' bar: the least and greatest value that is not NaN over the rows drawn, Min and Max where set, symmetric about Center where set, 0 and 1 when an end is not finite, never empty (lo - 0.5, lo + 0.5); Min, Max and Center apply to the genes' bar only, a section's own bar takes none. The size and height keys (`dot_min`, `dot_max`, `height_limits`) set the dot and bar ranges in the same way; the reference function computes the colour range only and does not take them",
       "params": {
         "limits": "limits",
         "center": "center",
@@ -1566,23 +1588,91 @@
     },
     "cellgene.boxes": {
       "version": 1,
-      "math": "one box per gene or group over its groups or cells (`boxes`, `cells`): quartiles, whiskers, a histogram and the outliers; `mode` box, violin or swarm draws them",
+      "math": "one box per gene or group over its groups or cells (`boxes`, `cells`): linear quantiles, whiskers at 1.5 IQR (or the range under `look.whiskers`), a histogram and the outliers drawn and not drawn (the page asks for max(rows, groups, 20) extremes); `mode` box, violin or swarm draws them. The page's oracle is box-summary.js; annzarro/core/group_boxes.py computes the same",
       "params": {
         "mode": "mode",
         "boxes": "boxes",
         "cells": "cells"
       },
       "outputs": {
-        "quartiles": {
+        "n": {
+          "kind": "int",
+          "by": "server"
+        },
+        "n_no_value": {
+          "kind": "int",
+          "by": "server"
+        },
+        "n_zero": {
+          "kind": "int",
+          "by": "server"
+        },
+        "n_below": {
+          "kind": "int",
+          "by": "server"
+        },
+        "n_above": {
+          "kind": "int",
+          "by": "server"
+        },
+        "min": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "lower": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "q1": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "median": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "q3": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "upper": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "max": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "mean": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "sd": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "hist": {
+          "kind": "int[]",
+          "by": "server"
+        },
+        "low": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "high": {
+          "kind": "float64",
+          "by": "server"
+        },
+        "outliers": {
           "kind": "float64[]",
           "by": "server"
         },
-        "n": {
+        "not_drawn": {
           "kind": "int",
           "by": "server"
         }
       },
-      "code": "annzarro/core/group_boxes.py#summarize",
+      "code": "static/js/utils/box-summary.js#summarize",
       "reference": "box_summary"
     }
   },

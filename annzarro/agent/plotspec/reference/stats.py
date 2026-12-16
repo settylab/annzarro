@@ -95,6 +95,10 @@ def _moments(moments):
 @rule("stat.sum", 1)
 @rule("stat.sd", 1)
 @rule("stat.count", 1)
+@rule("row.zscore_mean", 1)
+@rule("row.fraction_of_cells", 1)
+@rule("row.count", 1)
+@rule("row.downMean", 1)
 def group_statistic(stat, moments, sizes=None):
     """One statistic of one gene in every group, a float64 array; NaN where a group has no value. ``count`` reads ``sizes`` (the groups' cell
     counts) and no moments. ``mean_vs_rest`` takes the rest over the groups given. The page's ``statisticColumn``."""
