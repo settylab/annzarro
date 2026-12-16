@@ -243,3 +243,19 @@ def test_a_subset_with_a_where_stops_the_score_and_its_colour_and_not_the_gene_l
         assert numbers[f"gene-signature-{letter}#score"] is None
         assert f'not computed: "gene-signature-{letter}#score" (rows not computed)' in done.stderr
         assert numbers[f"gene-signature-{letter}#genes"] is not None
+
+
+@needs_run
+def test_a_colour_over_a_table_that_keeps_every_point_stops_when_the_subset_is_not_computed(tmp_path, store_path):
+    """The colour's only input is the table's rows (removeNonTableEntries off), so its rows are the subset's through the fallback of _rows_in."""
+    table = {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}], "searchBuilderEnabled": True,
+             "searchBuilderConfig": case_module.rows_where("population", "group_b")}
+    document = case_module.panel_set("t", {"cell-table-a": table, "cell-plot-c": {"id": "cell-plot-c", **case_module.umap(color={"type": "obs", "key": "signed"}),
+                                                                                    "tableFilter": "cell-table-a"}},
+                                     subset={"n": 2000, "seed": 3, "where": [{"col": "signed", "op": ">", "value": 0}]})
+    spec = build(document, dataset=DS)
+    assert spec["nodes"]["cell-plot-c#color"]["inputs"] == ["cell-plot-c#rows"]
+    done, numbers, _ = run(adapters.full_script(spec, limit=10 ** 8), tmp_path, "--numbers", "x", store=store_path)
+    assert done.returncode == 0, done.stderr[-1500:]
+    assert numbers["cell-plot-c#color"] is None, "a colour over every cell where the page shows the subset"
+    assert 'not computed: "cell-plot-c#color" (rows not computed)' in done.stderr
