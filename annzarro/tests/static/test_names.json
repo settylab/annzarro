@@ -495,16 +495,21 @@
   "test_the_function_of_a_factor_gives_nothing",
   "test_the_groups_of_the_cells_shown",
   "test_the_reference_equals_the_product_on_the_fixture_store",
+  "test_the_small_group_counts_swapped_or_left_out_fail",
+  "test_the_small_groups_are_counted_in_every_mode_and_equal_the_reference",
   "test_the_subset_left_out_fails"
  ],
  "annzarro/tests/agent/plotspec/test_numbers_scores.py": [
+  "test_a_score_that_needs_a_confirmation_is_refused_with_the_products_word",
   "test_a_score_whose_genes_were_not_made_is_not_ok",
   "test_a_signature_that_cannot_be_scored_is_refused",
   "test_every_declared_server_output_is_held",
   "test_genes_found_and_controls_used",
   "test_genes_found_missing_duplicated",
+  "test_genes_missing_counts_the_down_names_too",
   "test_genes_on_both_sides_count_as_up",
   "test_mutation_a_parameter_not_mapped",
+  "test_mutation_missing_counted_on_up_names_only_is_seen",
   "test_mutation_of_the_math_is_seen",
   "test_mutation_the_subset_left_out",
   "test_mutation_the_wrong_signature_read",
@@ -771,6 +776,16 @@
   "test_the_vectors_cover_the_groupings",
   "test_the_vectors_hold_each_kind_of_request"
  ],
+ "annzarro/tests/agent/plotspec/test_review_groups.py": [
+  "test_a_signature_of_absent_genes_is_refused_with_the_product_reason",
+  "test_control_adjusted_with_down_genes_seed_11_on_the_subset",
+  "test_every_declared_output_of_groups_build_has_a_value_or_a_why",
+  "test_fraction_of_total_on_x_with_a_non_finite_gene_is_exact",
+  "test_genes_counts_with_a_repeated_name",
+  "test_mean_side_weighting_exact",
+  "test_three_hundred_groups_are_cut_at_256_and_the_codes_hashed",
+  "test_two_factors_hidden_small_groups_on_the_subset"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
   "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",
   "test_a_rule_with_no_reference_gives_its_numbers_by_page",
@@ -789,6 +804,14 @@
   "test_every_rule_has_its_reference_function_or_says_pseudocode_and_every_marker_names_a_rule",
   "test_the_check_reports_the_registry_as_it_is_when_nothing_is_broken",
   "test_the_registry_and_the_package_are_not_empty_and_the_check_reads_both"
+ ],
+ "annzarro/tests/agent/plotspec/test_signature_recipe.py": [
+  "test_a_configuration_the_port_does_not_derive_is_refused",
+  "test_a_mutation_that_sends_the_raw_value_is_seen",
+  "test_a_signature_factor_is_sent_with_the_page_cleaned_recipe",
+  "test_a_signature_factor_with_values_the_page_would_clean_groups_as_the_cleaned_one_does",
+  "test_the_recipe_is_what_the_page_sends",
+  "test_the_vectors_have_a_case_for_every_cleaning_rule"
  ],
  "annzarro/tests/agent/plotspec/test_spec_reads_every_key.py": [
   "test_a_key_the_builder_cannot_place_is_named",
@@ -12918,6 +12941,9 @@
   "the option fields are one schema: the same keys in a signature recipe and in the options a table stores",
   "the share of values above a threshold is read from the sample and follows the threshold",
   "what a layer looks like has one word, and use is said in words"
+ ],
+ "annzarro/tests/js/signature-recipe.test.mjs": [
+  "what the page makes of a stored configuration is the vectors Python reads"
  ],
  "annzarro/tests/js/signed-colour.test.mjs": [
   "a map the user picked, a locked range or a centre already set is never touched",

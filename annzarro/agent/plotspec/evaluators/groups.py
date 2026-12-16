@@ -15,7 +15,7 @@ Chosen, because the server does not name a group (it keys a group by level ids):
 """
 import numpy as np
 
-from annzarro.agent.plotspec import requests
+from annzarro.agent.plotspec import page_recipe, requests
 from annzarro.core import cell_sources
 
 SEPARATOR = " | "
@@ -70,10 +70,10 @@ def _table_rows(ctx, panel, n_shown):
     return rows
 
 
-def _recipe_of(config):
-    """The recipe a signature panel's stored configuration carries to the score route (its genes and how to score them)."""
-    from annzarro.core import gene_score
-    return {k: config[k] for k in gene_score._FIELDS if k in config and k != "title"}
+def _recipe_of(config, source):
+    """The recipe the page sends for a signature used as a factor: its stored configuration cleaned as the page does, scored by the source's
+    ``column`` (the method) and ``layer`` where it names them (``utils/group-host.js`` ``scoreUpstream``)."""
+    return page_recipe.page_recipe(config, source.get("column") or None, layer=source.get("layer") or None)
 
 
 def _collect(ctx, config, n_shown, tables, inline, depth):
@@ -89,7 +89,7 @@ def _collect(ctx, config, n_shown, tables, inline, depth):
             panel = ctx.config(source.get("key"))
             if not panel:
                 raise _refused("input_not_ok", f"The signature {source.get('key')!r} has no stored configuration.")
-            inline[sid] = {"recipe": _recipe_of(panel)}
+            inline[sid] = {"recipe": _recipe_of(panel, source)}
         elif kind == _GROUP:
             inner = ctx.config(source.get("key"))
             if not inner:
