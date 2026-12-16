@@ -148,6 +148,8 @@ def _fits(key, spec, value, item=False):
             raise _refusal(key, spec, "minLength", f"{key} must have at least {spec['minLength']} characters.")
         if len(value) > spec.get("maxLength", math.inf):
             raise _refusal(key, spec, "maxLength", f"{key} must have at most {spec['maxLength']} characters.")
+        if "maxLines" in spec and value.strip("\n").count("\n") + 1 > spec["maxLines"]:          # the lines of the text as the handler counts them
+            raise _refusal(key, spec, "maxLines", f"{key} must have at most {spec['maxLines']} lines.")
         if "pattern" in spec and not re.search(spec["pattern"], value):
             raise _refusal(key, spec, "pattern", f"{key} is not of the form {spec['pattern']}.")
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -170,7 +172,7 @@ def _fits(key, spec, value, item=False):
 def _shape(name, entry, args):
     """The one gate of a call's arguments, before any handler runs and before any lookup: an object, no unknown argument, the required
     ones present and each one inside everything its property declares (type, ``enum``, ``minimum``, ``maximum``, ``minLength``,
-    ``maxLength``, ``pattern``, ``minItems``, ``maxItems``, ``items``). ``pair`` says what is missing in its own words."""
+    ``maxLength``, ``maxLines``, ``pattern``, ``minItems``, ``maxItems``, ``items``). ``pair`` says what is missing in its own words."""
     properties, required = entry.arguments, entry.required
     if not isinstance(args, dict):
         raise ToolError("bad_arguments", "arguments must be an object.")

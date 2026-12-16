@@ -21,7 +21,7 @@ from annzarro.tests.server.test_docs_mcp import walk_every_tool
 AGENT = Path(tools.__file__).parent
 KNOWN = {"type", "description", "enum", "minimum", "exclusiveMinimum", "maximum", "minLength", "maxLength", "maxLines", "pattern", "minItems",
          "maxItems", "items", "on"}
-BOUNDS = ("enum", "minimum", "exclusiveMinimum", "maximum", "minLength", "maxLength", "pattern", "minItems", "maxItems")
+BOUNDS = ("enum", "minimum", "exclusiveMinimum", "maximum", "minLength", "maxLength", "maxLines", "pattern", "minItems", "maxItems")
 
 #: Every limit a handler or a store enforces on an argument, as a value just past it: ``(tool, argument, value, the bound that refuses it)``.
 #: These numbers come from the constants the handlers use, so a limit that changes there and is not declared fails here.
@@ -40,6 +40,7 @@ HANDLER_LIMITS = [
     ("propose_view", "mode", "merge", "enum"), ("propose_view", "render", "zz", "pattern"),
     ("propose_view", "description", "x" * (proposal_form.DESCRIPTION_CHARS + 1), "maxLength"),
     ("propose_view", "reason", "x" * (proposal_form.REASON_CHARS + 1), "maxLength"),
+    ("propose_view", "description", "a\n" * proposal_form.DESCRIPTION_LINES + "a", "maxLines"),
     ("propose_view", "description", "", "minLength"), ("propose_view", "reason", "", "minLength"),
     ("describe_dataset", "dataset", "", "minLength"), ("list_panel_sets", "dataset", "", "minLength"),
     ("check_panel_set", "dataset", "", "minLength"),
@@ -68,6 +69,8 @@ def _bad(spec, bound):
         return "x" * (spec["maxLength"] + 1)
     if bound == "minLength":
         return "x" * (spec["minLength"] - 1)
+    if bound == "maxLines":
+        return "\n".join("x" * (spec["maxLines"] + 1))          # one line more than allowed
     if bound == "maxItems":
         return [(spec.get("items") or {}).get("enum", ["x"])[0]] * (spec["maxItems"] + 1)
     if bound == "minItems":
