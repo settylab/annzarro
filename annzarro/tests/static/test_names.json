@@ -926,9 +926,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_review_core.py": [
   "test_probe_a_refused_subset_leaves_later_numbers_given_by_server_over_every_cell",
-  "test_probe_a_spec_narrowed_as_lane_11_narrows_then_asked_by_panel_skips_the_subset",
-  "test_probe_an_int_output_that_is_nan_raises_outside_the_refusal_path",
-  "test_probe_the_page_falls_back_to_auto_which_is_not_every_cell_on_a_large_store"
+  "test_probe_an_int_output_that_is_nan_raises_outside_the_refusal_path"
  ],
  "annzarro/tests/agent/plotspec/test_review_grids.py": [
   "test_a_count_over_a_grouping_that_orders_by_name_is_refused_not_given_in_the_engines_order",
