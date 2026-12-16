@@ -165,7 +165,7 @@ def test_finding_a_category_level_named_nan_is_hidden_by_hide_nan(path, data, mo
             return ev.Column(col.values, "category", ["group_a", "nan", "group_c"])          # the level group_b written as the text nan
         return col
     monkeypatch.setattr(ctx, "read_source", read)
-    made = cellplot.EVALUATORS["points.drop"](ctx, "p#mask", nodes["p#mask"], nodes["p#mask"]["steps"][0])
+    made = ev.EVALUATORS["points.drop"](ctx, "p#mask", nodes["p#mask"], nodes["p#mask"]["steps"][0])
     n_nan = int(np.count_nonzero(data.obs["population"].astype(str).to_numpy() == "group_b"))
     assert made["no_color"] == n_nan and made["drawn"] == st.N_OBS - n_nan, made
 
@@ -186,7 +186,7 @@ def test_finding_large_mode_colour_range_is_over_all_cells(path, monkeypatch):
     columns = {"0": x, "1": y, None: colour}
     monkeypatch.setattr(ctx, "read_source", lambda source, rows="shown": ev.Column(columns[source.get("column")], "number", []))
     try:
-        made = cellplot.EVALUATORS["color.domain"](ctx, "p#colorScale", nodes["p#colorScale"], nodes["p#colorScale"]["steps"][0])
+        made = ev.EVALUATORS["color.domain"](ctx, "p#colorScale", nodes["p#colorScale"], nodes["p#colorScale"]["steps"][0])
     except ev.Refused:
         return                                                                    # refusing is a right answer too
     assert made["hi"] == float(colour.max()), made
