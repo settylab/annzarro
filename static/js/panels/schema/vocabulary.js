@@ -27,8 +27,17 @@
  *   spellings    true: one meaning has several spellings (an empty filter), so the card compares the settled form
  *   zoom         true: the saved zoom or camera of a plot (one row, "Zoom", on the card; a relayout, not a rebuild)
  *   via          how a panel reference is named (the page's own list, utils/panel-references.js VIAS)
- * A type carries `entity`, `defaultTitle`, `tileMinHeight`, `largeMode` and `notCaptured` (see KEY_ATTRIBUTES and TYPE_ATTRIBUTES).
- * The rule attributes of a key (`plots`, `rule`, `why`, `aspects`) are the rules lane's (design 5.2): nothing here reads them.
+ * The attributes that say what a key does to a plot (design 5.2; panels/schema/plots.js reads them, rules.js is where the rules are):
+ *   plots   'data' | 'look' | 'none': the key changes what is computed, only how it is drawn, or neither. A reference, a factor, a
+ *           `transient` key, an `owner: 'user'` key and an enumeration with a `family` are classed by their kind and say nothing; any
+ *           other key must say it ('none' with `why`, 'data' with `rule`, or a data reference, a family or a factor inside it)
+ *   rule    a rule id of panels/schema/rules.js (or a list of them), and `param` the name of the rule's parameter that this key is
+ *           (one name for a list of rules); a `look` key may name a rule too, whose numbers the page alone knows (the automatic size)
+ *   family  a key whose values are the ids of a method family (utils/definitions.js FAMILIES); each value has the rule `<prefix>.<value>`
+ *   why     one sentence: why a `none` key changes no plot
+ * A type carries `entity`, `defaultTitle`, `tileMinHeight`, `largeMode`, `notCaptured` and `aspects` (see KEY_ATTRIBUTES and TYPE_ATTRIBUTES).
+ * `aspects` says which rules make each part of a plot, in the order they apply: `{ color: ['color.log10', 'color.domain'], ...}`; an
+ * entry that is a method of the user's choice is `{ family: 'score' }`.
  */
 
 // export-unused-ok: scripts/gen-panel-schema.mjs and panel-schema.test.mjs read it
@@ -55,12 +64,13 @@ export const KEY_ATTRIBUTES = Object.freeze({
     holds: ['names'],
     filledAtOpen: [true],
     spellings: [true],
-    zoom: [true]
+    zoom: [true],
+    plots: ['data', 'look', 'none']
 });
 
 /** The attributes a panel type's descriptor may carry besides `type`, `label`, `summary`, `look`, `keys` (see the index, schema/index.js). */
 // export-unused-ok: the Node tests read it
-export const TYPE_ATTRIBUTES = Object.freeze(['entity', 'defaultTitle', 'tileMinHeight', 'largeMode', 'notCaptured']);
+export const TYPE_ATTRIBUTES = Object.freeze(['entity', 'defaultTitle', 'tileMinHeight', 'largeMode', 'notCaptured', 'aspects']);
 
 /**
  * The data slots of the dataset a data reference's `type` may name, one row each (the one table; the page's source registry holds the
@@ -117,8 +127,8 @@ export const DATA_REF_KEYS = Object.freeze({
     key: string('The key in that slot, e.g. `X_umap`, a column name, a layer name; `_index` is the index.'),
     column: string('obsm and varm: the dimension (0, 1, 2); obsp, varp and layer: the cell or gene name (the focused one when `locked` is false); a score or grouping: its sub-key. A number is accepted.', { accepts: ['number'] }),
     locked: boolean('true pins `column`: the axis keeps that cell or gene instead of following the focus.'),
-    log: boolean('Draw the values on a log scale (obsp, varp).'),
-    logFloor: number('The value zeros are drawn at on a log scale.', { min: 0 }),
+    log: boolean('Draw the values on a log scale (obsp, varp).', { rule: 'color.log10', param: 'on' }),
+    logFloor: number('The value zeros are drawn at on a log scale.', { min: 0, rule: 'color.log10', param: 'floor' }),
     layer: string('A provider\'s layer.'),
     stat: string('A group statistic\'s name.'),
     label: string('A provider\'s label.'),

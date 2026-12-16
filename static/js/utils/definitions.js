@@ -45,6 +45,22 @@ export const FAMILIES = Object.freeze({
     binning: () => [...BINNING_METHODS]
 });
 
+/**
+ * How each family meets the rules and the server (design-0100-one-source.md 5.4): `prefix` is the first part of its rules' ids
+ * (`bin.equal_width`, in static/js/panels/schema/rules.js); `python` is the server's constant for the same list
+ * (`'<module>:<name>'`), or null with `why` where the server does not list it. The facts generator copies both into page-facts.json,
+ * and a test holds each `python` list to the family's ids.
+ * @type {Object<string, {prefix: string, python: (string|null), why?: string}>}
+ */
+export const FAMILY_LINKS = Object.freeze({
+    group: Object.freeze({ prefix: 'stat', python: 'annzarro.core.group_statistics:STATISTIC_IDS' }),
+    score: Object.freeze({ prefix: 'score', python: 'annzarro.core.gene_score:METHODS' }),
+    count: Object.freeze({ prefix: 'count', python: null, why: 'the server counts cells over a grid; the plot\'s values and shares are made in the page' }),
+    scale: Object.freeze({ prefix: 'scale', python: 'annzarro.core.group_statistics:SCALINGS' }),
+    rowStep: Object.freeze({ prefix: 'row', python: null, why: 'the server\'s ROW_STEPS name how rows combine, not what a section shows under a statistic' }),
+    binning: Object.freeze({ prefix: 'bin', python: 'annzarro.core.binning:METHODS' })
+});
+
 const DEFAULT_CTX = Object.freeze({ cells: CELLS.group, t: null, clip: null });
 
 const resolve = (field, ctx) => (typeof field === 'function' ? field(ctx) : field);
