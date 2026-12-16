@@ -40,12 +40,16 @@ def _finite_number(v, what):
     return float(v)
 
 
-def _recipe(recipe):
+def _recipe(recipe, max_bins=BINS_MAX):
     """The recipe as the arithmetic reads it: a method, its bins, thresholds, range, zero bin and ``outside``.
 
-    A recipe the rule refuses raises ``ValueError("<reason>: ...")``: ``bad_binning``, ``unknown_field``, ``bad_method``,
+    ``max_bins`` is the most bins the consumer takes: 1000 for a grouping, 2000 on a 1-D count axis, 512 on a 2-D one;
+    a manual binning takes one fewer thresholds. A recipe of None is the empty recipe (the defaults). A recipe the
+    rule refuses raises ``ValueError("<reason>: ...")``: ``bad_binning``, ``unknown_field``, ``bad_method``,
     ``bad_outside``, ``bad_edges_from``, ``bad_edges_within``, ``bad_zero_bin``, ``bad_bins``, ``bad_range``,
     ``bad_number`` and ``bad_thresholds``. A field that does not belong to the method is not read."""
+    if recipe is None:
+        recipe = {}
     if not hasattr(recipe, "get"):
         raise ValueError("bad_binning: a binning must be an object")
     unknown = sorted(str(k) for k in recipe if k not in _FIELDS)
@@ -70,8 +74,8 @@ def _recipe(recipe):
         bins = recipe.get("bins")
         if bins is None:
             bins = DEFAULT_BINS[method]
-        elif not _is_number(bins) or float(bins) != int(bins) or not BINS_MIN <= int(bins) <= BINS_MAX:
-            raise ValueError(f"bad_bins: the number of bins must be a whole number from {BINS_MIN} to {BINS_MAX}")
+        elif not _is_number(bins) or float(bins) != int(bins) or not BINS_MIN <= int(bins) <= max_bins:
+            raise ValueError(f"bad_bins: the number of bins must be a whole number from {BINS_MIN} to {max_bins}")
         bins = int(bins)
     thresholds = None
     if method == "manual":
@@ -79,8 +83,8 @@ def _recipe(recipe):
         if not isinstance(given, (list, tuple)) or not given:
             raise ValueError("bad_thresholds: manual thresholds need at least one value")
         thresholds = sorted({_finite_number(t, "thresholds") for t in given})
-        if len(thresholds) > BINS_MAX - 1:
-            raise ValueError(f"bad_thresholds: at most {BINS_MAX - 1} thresholds")
+        if len(thresholds) > max_bins - 1:
+            raise ValueError(f"bad_thresholds: at most {max_bins - 1} thresholds")
     stored = None
     if method in ("equal_width", "log") and recipe.get("range") is not None:
         given = recipe["range"]
@@ -128,10 +132,11 @@ def _span_fits(low, high, ratio):
 @rule("bin.log", 1)
 @rule("bin.manual", 1)
 @rule("bin.categories", 1)
-def bin_edges(values, recipe):
+def bin_edges(values, recipe, max_bins=BINS_MAX):
     """The edges of ``recipe`` over ``values``, and what was found on the way.
 
-    Values are compared as float64; a value that is not finite has no value and takes no part. Returns a dict:
+    ``max_bins`` is the most bins the consumer takes: 1000 for a grouping (the default), 2000 on a 1-D count axis,
+    512 on a 2-D one. Values are compared as float64; a value that is not finite has no value and takes no part. Returns a dict:
     ``edges`` (float64: ``bins + 1`` boundaries of the data-derived methods, the thresholds of ``manual``, the distinct
     values of ``categories``, two equal values or none for degenerate data), ``bins_made`` (without the zero bin),
     ``degenerate`` and its ``value``, ``range`` (the low and high edge used, or None), ``edges_n`` (finite values),
@@ -149,7 +154,7 @@ def bin_edges(values, recipe):
     equal, is a degenerate column. A recipe the arithmetic cannot use raises ``ValueError`` whose text starts with
     the reason: ``zero_bin_negative``, ``bad_range``, ``range_too_wide``, ``too_many_levels``.
     """
-    r = _recipe(recipe)
+    r = _recipe(recipe, max_bins)
     method = r["method"]
     out = {"edges": np.empty(0, dtype=np.float64), "bins_made": 0, "degenerate": False, "value": None, "range": None,
            "edges_n": 0, "n_zero": 0, "n_no_value": 0, "has_negative": False}
@@ -222,7 +227,7 @@ def bin_edges(values, recipe):
     return out
 
 
-def bin_index(values, edges, recipe):
+def bin_index(values, edges, recipe, max_bins=BINS_MAX):
     """The level of each value, and the counters of what was left out or moved.
 
     ``edges`` is what :func:`bin_edges` returned (or its ``edges`` array alone). Returns ``(levels, counters)``:
@@ -239,7 +244,7 @@ def bin_index(values, edges, recipe):
       ``n_not_positive`` as well as ``n_no_value``, and give them no level.
     * A degenerate column has the one bin.
     """
-    r = _recipe(recipe)
+    r = _recipe(recipe, max_bins)
     method, log = r["method"], r["method"] == "log"
     if isinstance(edges, dict):
         ed, degenerate = np.asarray(edges["edges"], dtype=np.float64), bool(edges["degenerate"])
@@ -385,7 +390,9 @@ def subset_rows(n_obs, n, seed, eligible, part=0, balance=None):
         low = part * want
         return np.sort(rows[by_key[low:low + min(want, rows.size - low)]])
     labels = np.empty(rows.size, dtype=object)
-    labels[:] = [MISSING_GROUP if _is_missing(v) else value_text(v) for v in np.asarray(balance, dtype=object)[rows].tolist()]
+    # a numeric array is read as Python numbers; any other column as its own elements (a datetime64 keeps its type)
+    column = balance.tolist() if isinstance(balance, np.ndarray) and balance.dtype.kind in "iuf" else balance
+    labels[:] = [MISSING_GROUP if _is_missing(v) else value_text(v) for v in (column[i] for i in rows.tolist())]
     groups, of_row = np.unique(labels, return_inverse=True)       # the group names sorted, as text
     of_row = of_row.reshape(-1)
     sizes = np.bincount(of_row, minlength=len(groups))
