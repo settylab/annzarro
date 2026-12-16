@@ -61,7 +61,7 @@ def values_of(answer):
         if isinstance(node, dict):
             for key, item in node.items():
                 walk(item, inside or key == "numbers")
-            if inside and "value" in node:
+            if inside and "value" in node and ("why" in node or "by" in node):
                 found.append(node["value"])
         elif isinstance(node, list):
             for item in node:

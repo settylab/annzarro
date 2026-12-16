@@ -16,10 +16,12 @@ Chosen, because the server does not name a group (it keys a group by level ids):
 import numpy as np
 
 from annzarro.agent.plotspec import requests
+from annzarro.core import cell_sources
 
 SEPARATOR = " | "
 _GROUPS_ASPECT = "groups"
-_TABLE, _SCORE, _GROUP = "table", "gene-score", "cell-group"
+_TABLE, _GROUP = requests._TABLE, requests._GROUP          # read from the server's own lists, as the request builder does
+_SCORE = next(t for t in cell_sources.NOT_STORED if t != _GROUP)
 
 
 def _refused(reason, message=None, limit=None):

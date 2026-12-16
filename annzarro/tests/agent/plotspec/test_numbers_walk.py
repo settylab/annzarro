@@ -30,6 +30,12 @@ def walk(name, evaluators, **kw):
     return evaluate.evaluate(spec, doc, never_opened, **kw)
 
 
+@pytest.fixture(autouse=True)
+def bare(monkeypatch):
+    """No rule has a function but the ones a test gives: the families' functions are tested in their own files."""
+    monkeypatch.setattr(evaluate, "EVALUATORS", {})
+
+
 @pytest.fixture
 def small(monkeypatch):
     """Rules whose functions return a fixed number each; they open no reader."""
@@ -87,7 +93,7 @@ def test_a_failure_that_is_no_refusal_is_refused_as_failed_unless_strict(monkeyp
     assert shown == {"value": None, "why": "refused", "reason": "failed"}
 
 
-def test_an_element_that_is_not_ok_has_no_number_but_its_status():
+def test_an_element_that_is_not_ok_has_no_number_but_its_status(small):
     answer = walk("d1_filtered", None)
     assert answer["nodes"]["cell-grouping-b#groups"]["numbers"]["groups.build@1"]["groups"] == {"value": None, "why": "cyclic"}
     assert answer["nodes"]["cell-table-a#filter"]["numbers"]["table.filter@1"]["passing"]["why"] == "cyclic"
