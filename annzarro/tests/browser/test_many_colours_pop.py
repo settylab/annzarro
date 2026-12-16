@@ -162,7 +162,7 @@ WATCH = """() => {
     loading: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).map(e => e.className),
     dialogs: [...document.querySelectorAll('dialog[open], .modal.show')].map(e => (e.id || e.className) + ': ' + e.textContent.trim().slice(0, 160)),
     canvases: [...document.querySelectorAll('canvas')].map(c => { try { const gl = c.getContext('webgl2') || c.getContext('webgl'); return gl ? (gl.isContextLost() ? 'lost' : 'live') : 'none'; } catch (e) { return 'error'; } }),
-    glLost: window.__glLost || 0, errors: window.__errors || [], timeline: window.__timeline || [] };
+    glLost: window.__glLost || 0, errors: window.__errors || [], timeline: window.__timeline || [], writes: window.__writes || [] };
 }"""
 
 # the choice the link carried when the page opened, and the one in the address now (null: none)
@@ -182,6 +182,22 @@ WATCH_INIT = """() => {
   window.addEventListener('webglcontextlost', () => { window.__glLost++; }, true);
   window.addEventListener('error', (e) => window.__errors.push(String(e.message)));
   window.addEventListener('unhandledrejection', (e) => window.__errors.push('rejection: ' + String(e.reason && e.reason.message || e.reason)));
+  // every write of the address, with the colour choice it carries (null: none), for the test that takes a link from it
+  window.__writes = [];
+  for (const m of ['pushState', 'replaceState']) {
+    const was = history[m].bind(history);
+    history[m] = (state, title, url) => {
+      const at = (performance.now() | 0) + ' ' + m;
+      const payload = new URLSearchParams(String(url).split('#')[1] || '').get('view');
+      const result = was(state, title, url);
+      const length = history.length;
+      if (!payload) window.__writes.push(at + ' no view, entries ' + length);
+      else import('/static/js/utils/deeplink.js').then((D) => D.decodeViewPayload(payload))
+        .then((v) => window.__writes.push(at + ' ' + JSON.stringify(Object.values((v.layout || {}).panelConfigs || {}).map(c => c.colorsPast ?? null)) + ', entries ' + length),
+              (e) => window.__writes.push(at + ' unreadable, entries ' + length));
+      return result;
+    };
+  }
   // when the colour choice, the tag and the address changed, from the first script on: where a choice in the link got lost
   window.__bootHash = location.hash; window.__timeline = [];
   let last = '';
@@ -206,6 +222,23 @@ def watch(page):
     page.on("requestfailed", lambda r: page._seen["failed"].append(f"{r.method} {r.url[:120]} {r.failure}"))
     page.on("response", lambda r: page._seen["failed"].append(f"{r.status} {r.url[:120]}") if r.status >= 400 else None)
     return page
+
+
+ADDRESS_CARRIES = """async (want) => {
+  const D = await import('/static/js/utils/deeplink.js');
+  const payload = new URLSearchParams(location.hash.replace(/^#/, '')).get('view');
+  if (!payload) return false;
+  try { const view = await D.decodeViewPayload(payload); return Object.values((view.layout || {}).panelConfigs || {}).some(c => c.colorsPast === want); }
+  catch (e) { return false; }
+}"""
+
+
+def address_carries(page, choice):
+    """Wait until the address decodes to a view that holds the choice: the link a page hands over is what its address says."""
+    try:
+        page.wait_for_function(ADDRESS_CARRIES, arg=choice, timeout=60000)
+    except playwright.TimeoutError as error:
+        raise AssertionError(f"the address never carried colorsPast={choice!r}\n" + _why_not_settled(page, choice)) from error
 
 
 def _why_not_settled(page, tag):
@@ -373,8 +406,10 @@ def test_the_choice_is_stored_and_a_link_carries_it(server):
         _open_pop(page)
         page.click('.ps-pop[data-pop="colour-entries"] .ps-choice[data-ps-action="colours-past:repeat"]')
         settle(page, "Colors repeat: 79 categories in 64 colors")
-        # the address records the settled change as an entry (the view is in the link)
+        # the address records the settled change as an entry (the view is in the link), and the link is the address once it says so
         page.wait_for_function("(n) => history.length > n", arg=entries, timeout=30000)
+        address_carries(page, "repeat")
+        assert any("repeat" in w and "pushState" in w for w in page.evaluate("() => window.__writes")), page.evaluate("() => window.__writes")
         link = page.url
         page2 = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
         page2.goto(link)
