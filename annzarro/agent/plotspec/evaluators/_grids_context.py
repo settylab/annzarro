@@ -1,0 +1,209 @@
+"""What the evaluators of the Cell Count share: the request context of a panel, the grid the product computes for it, and the axes of its table.
+
+The grid is the product's own: the body is made by ``plotspec.requests.grid_request`` from the stored configuration and a context built here
+from the store and the earlier nodes (the module docstring of ``requests`` lists its keys), then ``cell_grid.parse_request``, ``plan`` and
+``compute`` run in process as ``server/routes/cell_groups.py`` runs them, over the cells shown. One grid is computed for a panel and kept on the
+evaluation's context, whichever rule of the panel asks first.
+
+Left out, and said: the groups a grouping has turned off (``off``) and a measure's threshold taken from a grouping axis (``thresholds``) are
+state of the page, not of a stored configuration, so a request with them is the page's request only where a grouping has none turned off.
+"""
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+
+from annzarro.agent.plotspec import requests as rq
+from annzarro.core import cell_grid, gene_score
+
+_STATE = "_grids_state"
+_NOT_STORED_TYPES = ("cell-group", "table", "gene-score")
+
+
+def refused(reason, message=None, limit=None):
+    """``evaluate.Refused`` (imported late: ``evaluate`` imports the evaluators)."""
+    from annzarro.agent.plotspec.evaluate import Refused
+    return Refused(reason, message, limit)
+
+
+def config_of(ctx, panel):
+    config = ctx.config(panel)
+    if not config or "mode" not in config:
+        config = {**config, "mode": config.get("mode") or "bar"}
+    return config
+
+
+def inputs_of(config):
+    """The names of the table's inputs in the order the page sends them (``planGrid``): x, y, split, then the factor of a most-frequent-level colour."""
+    spec = rq._MODES[config["mode"]]
+    if spec.get("sets"):
+        return ["sets"] * len(config.get("sets") or [])
+    names = [i for i in rq._INPUTS if spec.get(i) and config.get(i) and not (i == "split" and not rq._split_used(config))]
+    value = config.get("value")
+    if value and value["kind"] == "top_level" and config["mode"] in rq._TOP_LEVEL:
+        names.append("factor")
+    return names
+
+
+def sets_order(config):
+    """For each axis of a set plot's table, the position of its set in the configuration (the page sends the sets in a canonical order)."""
+    sets = config.get("sets") or []
+    members = [rq._member_on_wire(s) for s in sets]
+    import json
+    wire = [json.dumps([s["source"], members[i]], sort_keys=True, separators=(",", ":"), ensure_ascii=False) for i, s in enumerate(sets)]
+    return sorted(range(len(sets)), key=lambda i: (wire[i], i))
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the request context
+
+def _typed(source):
+    return {"slot": source.get("type"), "key": source.get("key"), "column": source.get("column")}
+
+
+def _sources(config):
+    """Every source a configuration reads, in the page's order: the inputs, the sets, the factor, the measure."""
+    found = []
+    spec = rq._MODES[config["mode"]]
+    for name in rq._INPUTS:
+        if spec.get(name) and config.get(name):
+            found.append(config[name]["source"])
+    for s in config.get("sets") or []:
+        found.append(s["source"])
+    value = config.get("value") or {}
+    if value.get("kind") == "top_level" and value.get("factor"):
+        found.append(value["factor"]["source"])
+    if config.get("measure"):
+        found.append(config["measure"]["source"])
+    return found
+
+
+def _table_cells(ctx, key):
+    """A table panel's passing cells as the request wants them, ``{length, rows}`` over the cells shown."""
+    for node_id, node in ctx.spec["nodes"].items():
+        if node.get("panel") == key:
+            made = ctx.result(node_id, "table.filter")
+            if made is not None and made.get("rows") is not None:
+                length = ctx.spec["dataset"]["n_obs"] if ctx.rows is None else int(np.asarray(ctx.rows).size)
+                return {"length": int(length), "rows": np.asarray(made["rows"], dtype=np.int64)}
+    raise refused("input_not_ok", f"The table {key} has no rows to give.")
+
+
+def _level_count(column):
+    if column.kind == "category":
+        return len(column.categories)
+    if column.kind == "bool":
+        return 2
+    return int(len(np.unique(column.values))) if column.values.size else 0
+
+
+def request_context(ctx, config):
+    """The context of ``requests.grid_request`` for ``config``: what the page's own functions would answer about each source."""
+    out: Dict[str, Any] = {"subset": None, "numeric": [], "levels": {}, "source_levels": {}, "tables": {}, "inline": {}, "off": {}, "thresholds": {}}
+    queue = list(_sources(config))
+    seen = set()
+    while queue:
+        source = queue.pop(0)
+        sid = rq.source_id(source)
+        if sid in seen:
+            continue
+        seen.add(sid)
+        kind = source.get("type")
+        if kind == "table":
+            out["tables"][sid] = _table_cells(ctx, source["key"])
+        elif kind == "cell-group":
+            grouping = ctx.config(source["key"])
+            if not grouping or "partitionings" not in grouping:
+                raise refused("input_not_ok", f"The grouping {source['key']} is not in the document.")
+            out["inline"][sid] = {"grouping": grouping}
+            queue.extend(p["source"] for p in grouping["partitionings"])
+        elif kind == "gene-score":
+            out["numeric"].append(sid)
+            recipe = {k: v for k, v in ctx.config(source["key"]).items() if k not in ("id", "title")}
+            out["inline"][sid] = {"recipe": recipe}
+        else:
+            column = ctx.read_source(_typed(source))
+            if column.kind == "number":
+                out["numeric"].append(sid)
+            else:
+                out["levels"][sid] = out["source_levels"][sid] = _level_count(column)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------------------------------ the grid
+
+@dataclass
+class Grid:
+    """The product's grid for one panel: the request it was made from, its reply and the arrays the rules read."""
+    panel: str
+    config: Dict[str, Any]
+    body: Dict[str, Any]
+    inputs: List[str]
+    result: Any
+    n_shown: int
+    axes: List[Dict[str, Any]]                    # each axis's reply (``levels``, ``edges``, ...)
+    shape: tuple
+    counts: np.ndarray                            # uint32, in the shape of the axes
+    moments: Optional[np.ndarray] = None          # float64 (cells, 5) or None
+    pooled: Optional[tuple] = None
+    table_axes: List[Dict[str, Any]] = field(default_factory=list)   # ``[{"input": "x", "levels": 3}]``, what the reference functions take
+
+
+def _pool(moments):
+    """``(n, sum, sumsq)`` of every cell the grid counts, summed in grid order as the page does."""
+    n = s = ss = 0.0
+    for row in moments:
+        n += float(row[0])
+        s += float(row[1])
+        ss += float(row[2])
+    return n, s, ss
+
+
+def _check_tier(plan):
+    if plan.tier == "refused":
+        raise refused("groups_too_expensive", "The grid would take longer than the product allows.", gene_score.confirm_max_s())
+    if plan.tier == "confirm":
+        raise refused("confirm_needed", "The grid would take long enough that the page asks first.")
+
+
+def _rows_of(ctx):
+    """The cells shown, as the route resolves its subset (None: every cell)."""
+    return ctx.rows
+
+
+def grid_of(ctx, panel):
+    """The grid of ``panel`` over the cells shown, computed once.
+
+    Raises:
+        Refused: The page sends no request for this configuration (``NoRequest``), or the product refuses it (a limit, a source, its cost).
+    """
+    cache = ctx.__dict__.setdefault(_STATE, {})
+    if panel not in cache:
+        cache[panel] = _compute(ctx, panel)
+    return cache[panel]
+
+
+def _compute(ctx, panel):
+    config = config_of(ctx, panel)
+    try:
+        body = rq.grid_request(config, request_context(ctx, config))
+    except rq.NoRequest as e:
+        raise refused(e.reason or e.state, str(e)) from e
+    try:
+        parsed = cell_grid.parse_request(body)
+        plan = cell_grid.plan(ctx.reader, ctx.path, parsed)
+        _check_tier(plan)
+        result = None
+        for _kind, payload in cell_grid.compute(plan, _rows_of(ctx)):
+            result = payload
+    except gene_score.ScoreError as e:
+        raise refused(e.reason, e.message, e.extra.get("limit")) from e
+    if result.refused is not None:
+        raise refused(result.refused.get("reason", "refused"), None, result.refused.get("limit"))
+    shape = tuple(len(a["levels"]) for a in result.axes)
+    inputs = inputs_of(config)
+    if len(inputs) != len(result.axes):
+        raise refused("failed", f"The grid has {len(result.axes)} axes for the inputs {inputs}.")
+    moments = None if result.moments is None else np.asarray(result.moments, dtype=np.float64).reshape(-1, 5)
+    return Grid(panel=panel, config=config, body=body, inputs=inputs, result=result, n_shown=int(result.n_shown), axes=list(result.axes), shape=shape,
+                counts=np.asarray(result.counts).reshape(shape), moments=moments, pooled=None if moments is None else _pool(moments),
+                table_axes=[{"input": n, "levels": k} for n, k in zip(inputs, shape)])

@@ -282,7 +282,8 @@ def test_a_share_is_each_count_over_the_total_of_its_base(path, panel_id, base):
     if base in ("row", "column", "total"):
         body, names = grid_body("categorical", [obs("population"), obs("with_na")]), ("x", "y")
     else:
-        body, names = grid_body("categorical", [{"source": {"type": "obs", "key": "with_na"}, "levels": ["c:group_a"]}, obs("population")]), ("x", "split")
+        # the case writes ``levels`` and ``rest`` inside the source, where the page reads none: it sends every level (cases.py: to report)
+        body, names = grid_body("categorical", [obs("with_na"), obs("population")]), ("x", "split")
     product = product_grid(path, body)
     counts = np.asarray(product.counts)
     axes = [{"input": n, "levels": len(a["levels"])} for n, a in zip(names, product.axes)]
@@ -291,7 +292,7 @@ def test_a_share_is_each_count_over_the_total_of_its_base(path, panel_id, base):
     got = number(answered, f"cell-count-{panel_id}#values", f"count.share:{base}", "shares")
     assert got == held("grid", expected)
     table = counts.reshape(expected.shape).astype(np.float64)
-    along = {"split": 0, "x": 1, "row": 1, "column": 0}.get(base)
+    along = {"split": 0, "x": 1, "row": 0, "column": 1}.get(base)
     plain = table / (table.sum() if along is None else table.sum(axis=along, keepdims=True))
     assert np.allclose(expected, plain, equal_nan=True)
 
@@ -331,7 +332,7 @@ def test_the_colour_range_is_the_references_over_the_range_of_the_values_drawn(p
         expected = RC.count_range(**args)
         for name in ("lo", "hi", "mid"):
             got = number(answered, f"cell-count-{panel_id}#color", "count.range", name)
-            want = held("float64", expected[name]) if expected[name] is not None else {"value": None}
+            want = held("float64", expected[name])
             assert got == want, (panel_id, name, got, want)
     assert number(answered, "cell-count-c#color", "count.range", "mid")["value"] == 0                  # a z-score heatmap is centred on 0
     assert number(answered, "cell-count-d#color", "count.range", "mid")["value"] is None             # a flat bar has no fallback
@@ -371,7 +372,7 @@ def test_levels_by_height_are_the_references_order_and_reversed_on_request(path)
     for panel_id, kw in (("a", dict(sort="height")), ("b", dict(sort="height", reverse=True)), ("c", {})):
         expected = RC.level_order("axis", levels=ids, listed=None, level_of_row=list(range(len(ids))), values=counts, **kw)["levels"]
         assert number(answered, f"cell-count-{panel_id}#draw", "order.levels", "levels") == held("text[]", expected)
-    assert number(answered, "cell-count-a#draw", "order.levels", "levels")["value"] != number(answered, "cell-count-c#draw", "order.levels", "levels")["value"]
+    assert number(answered, "cell-count-b#draw", "order.levels", "levels")["value"] == number(answered, "cell-count-a#draw", "order.levels", "levels")["value"][::-1]
 
 
 def test_a_set_order_by_name_needs_the_pages_collator(path):
@@ -448,3 +449,114 @@ def test_a_table_source_is_the_rows_the_table_passes(path, data, monkeypatch):
     product = product_grid(path, body)
     assert number(answered, "cell-count-b#counts", "grid.counts", "counts") == held("grid", product.counts)
     assert int(np.sum(product.counts)) == st.N_OBS and rows.size in list(product.counts)
+
+
+def test_a_grouping_made_from_a_table_is_a_source_with_the_tables_rows_inside_its_recipe(path, data, monkeypatch):
+    rows = np.flatnonzero(category_codes(data, "population") == 1).astype(np.int64)
+    monkeypatch.setitem(ev.EVALUATORS, "table.filter", lambda ctx, node_id, node, step: {"passing": int(rows.size), "rows": rows})
+    configs = cs.linked_panels()["document"]["view"]["layout"]["panelConfigs"]
+    answered = answer(path, {k: configs[k] for k in ("cell-table-a", "cell-grouping-b", "cell-count-d")})
+    got = number(answered, "cell-count-d#counts", "grid.counts", "counts")
+    in_table = np.zeros(st.N_OBS, dtype=bool)
+    in_table[rows] = True
+    crossed = np.zeros((2, 3), dtype=int)
+    np.add.at(crossed, (in_table.astype(int), category_codes(data, "population")), 1)
+    by_hand = sorted(int(n) for n in crossed.reshape(-1) if n)
+    assert sorted(int(n) for n in got["value"] if n) == by_hand == [2000, 3000, 4000]
+    assert got["shape"] == [len(got["value"])]
+
+
+def test_the_groups_of_a_cell_gene_plot_are_ordered_by_their_size_with_the_collected_group_last():
+    from types import SimpleNamespace
+    from annzarro.agent.plotspec.evaluators import grids
+    ctx = SimpleNamespace(config=lambda panel: {"id": panel}, raw={"g#groups": {"groups.build": {"groups": ["a", "b", "c", "@small"], "sizes": [5, 50, 20, 3]}}})
+    node = {"panel": "cell-gene-a", "inputs": ["g#groups"]}
+    ordered = grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": True})
+    assert ordered == {"levels": ["b", "c", "a", "@small"]}
+    assert grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": False}) == {"levels": ["a", "b", "c", "@small"]}
+    assert RC.level_order("groups", sizes=[5, 50, 20, 3], collected=[False, False, False, True], sort_groups=True, names=["a", "b", "c", "@small"])["levels"] == ordered["levels"]
+
+
+# ------------------------------------------------------------------------------------------------------------------------ one mutation for each function
+
+def _fails(test, *args):
+    with pytest.raises(AssertionError):
+        test(*args)
+
+
+def test_mutation_binning_that_takes_the_edges_from_the_other_cells_than_the_binning_says_is_caught(path, data, shown, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_edges_rows", lambda edges_from: None if edges_from == "shown" else "shown")
+    _fails(test_edges_come_from_all_cells_or_from_the_cells_shown_as_the_binning_says, path, data, None, "shown")
+    _fails(test_edges_come_from_all_cells_or_from_the_cells_shown_as_the_binning_says, path, data, None, "all")
+
+
+def test_mutation_a_grid_over_every_cell_instead_of_the_cells_shown_is_caught(path, data, shown, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import _grids_context as gc
+    monkeypatch.setattr(gc, "_rows_of", lambda ctx: None)
+    _fails(test_the_counts_of_a_grid_are_over_the_cells_shown, path, data, None)
+
+
+def test_mutation_the_wrong_measure_statistic_is_caught(path, data, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_measure_stat", lambda step: "mean")
+    _fails(test_a_statistic_of_the_measure_is_the_references_over_the_products_moments, path, data, "cell-count-c", "sd", None)
+    _fails(test_the_z_score_and_the_share_of_the_total_use_the_pool_of_every_cell_the_grid_counts, path, "zscore", "count.zscore")
+
+
+@pytest.mark.parametrize("panel_id,base", [("h", "row"), ("g", "x"), ("a", "split")])
+def test_mutation_the_wrong_share_base_is_caught(path, monkeypatch, panel_id, base):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_share_base", lambda step: "total")
+    _fails(test_a_share_is_each_count_over_the_total_of_its_base, path, panel_id, base)
+
+
+def test_mutation_a_table_read_the_wrong_way_round_is_caught(path, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_factor_table", lambda counts, n: counts.reshape(n, -1).T)
+    _fails(test_the_most_frequent_level_of_the_factor_in_each_row, path, None)
+
+
+def test_mutation_a_colour_that_is_never_diverging_is_caught(path, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_diverging", lambda step: False)
+    _fails(test_the_colour_range_is_the_references_over_the_range_of_the_values_drawn, path)
+
+
+def test_mutation_an_arrangement_that_is_never_fill_is_caught(path, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_arrangement", lambda step: "stack")
+    _fails(test_a_bar_that_fills_its_x_level_is_the_share_of_the_level, path)
+
+
+def test_mutation_an_order_that_is_never_reversed_is_caught(path, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_reverse", lambda step: False)
+    _fails(test_levels_by_height_are_the_references_order_and_reversed_on_request, path)
+
+
+@pytest.mark.parametrize("mode", ["upset", "venn"])
+def test_mutation_a_set_plot_read_in_the_other_mode_is_caught(path, data, monkeypatch, mode):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_sets_mode", lambda config: "venn" if config["mode"] == "upset" else "upset")
+    _fails(test_the_regions_of_a_set_plot_and_the_cells_in_no_set, path, data, mode)
+
+
+def test_mutation_a_density_that_ignores_the_adjust_is_caught(path, data, monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    monkeypatch.setattr(grids, "_adjust", lambda step: 1.0)
+    _fails(test_a_density_has_the_sample_sd_the_cells_counted_and_the_bandwidth_of_the_page, path, data)
+
+
+def test_the_count_of_a_count_plot_is_the_grids_counts_and_the_cells_it_counted(path):
+    """No builder step names ``count.count`` today (a stored Count always has a statistic or a share), so the function is called as the walk would."""
+    import time
+    from annzarro.agent.plotspec.build import build
+    from annzarro.agent.plotspec.evaluators import grids
+    from annzarro.tests.agent.plotspec.numbers_helpers import DATASET
+    document = cs.panel_set("grids", {"cell-count-a": panel("cell-count-a", mode="bar", x=obs("population"))})
+    spec = build(document, dataset=DATASET)
+    ctx = ev.Context(spec, document, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    got = grids.EVALUATORS["count.count"](ctx, "cell-count-a#counts", spec["nodes"]["cell-count-a#counts"], {"rule": "count.count@1"})
+    product = product_grid(path, grid_body("categorical", [obs("population")]))
+    assert list(got["counts"]) == list(product.counts) and got["cells_counted"] == product.n_counted == st.N_OBS
