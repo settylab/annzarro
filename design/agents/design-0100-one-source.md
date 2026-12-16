@@ -94,7 +94,7 @@ Each row retires the hand lists named in the appendix. An attribute is optional 
 | On | Attribute | Meaning | Retires (appendix rows) |
 |---|---|---|---|
 | a type | `plot: true` | it draws a graph with an image export | S1, J1, J18 |
-| a type | `entity: 'cells' \| 'genes'` | what its rows are | C3, J8 |
+| a type | `entity: 'cells' \| 'genes'` | which axis of the dataset the panel works along: 'cells' (what it draws, lists, counts, groups or scores is cells, so a layer reference's `column` names a gene) or 'genes' (the reverse: `column` names a cell) | C3, J8 |
 | a type | `defaultTitle`, `tileMinHeight`, `largeMode`, `notCaptured: [{what, why}]` | as named | J4, J1, C22, P6 |
 | a key | `label` (required unless `transient`) | two or three words for a card and a table heading | J7 |
 | a key | `plots: 'data' \| 'look' \| 'none'`, with `rule` or `why` (section 5.2) | what the key does to a plot | P3 |
