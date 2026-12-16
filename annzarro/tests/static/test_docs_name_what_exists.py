@@ -349,11 +349,10 @@ def test_the_timeout_default_is_one_constant_and_the_parser_is_built_not_run():
     assert cli.build_parser().prog == "annzarro" or cli.build_parser().prog
 
 
-def test_the_names_cap_is_not_floored_and_the_reserved_names_are_joined_with_and(monkeypatch):
+def test_the_names_cap_reads_whole_and_the_reserved_names_are_joined_with_and():
     from annzarro.agent import check
-    monkeypatch.setattr(check, "NAMES_CAP", 2_500_000)
     assert one_source.names_text("reserved-types") == ["gene-count", "group-stat"]
-    assert "3 million" in one_source.finding_table_md("check") or "million" in one_source.finding_table_md("check")
+    assert f"({check.NAMES_CAP / 1_000_000:g} million)" in one_source.finding_table_md("check")
 
 
 def sys_modules():
