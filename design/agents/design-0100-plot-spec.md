@@ -98,6 +98,11 @@ element graph. `format` is `"spec"` (default) or `"python"`.
   opened form: the configuration with the schema's defaults filled (`panel-schema.json`), so an omitted key is as
   explicit as a written one. A parameter the data decides is `null` in `steps` and the rule says how it is decided;
   its number is in the node's `numbers` (Q27, section 11.4), so `steps` is the same with and without the Values scope.
+- **`choice`** (on a node that reads a grouping through a source): the levels the plot itself keeps of that grouping, as
+  `{ticked, unticked, fixed, levels}` (only the keys the document sets). The page narrows the groups to them; the values
+  are level ids, which are document content.
+- **`settings`** (on a node): the configuration values of the node that no step reads, keyed by their normalised name. A
+  statistic the builder could not match to a step (for example Cell-Gene `color.stat`) is kept here, so it is not lost.
 - **Encodings** are the aspects themselves: `x`, `y`, `z`, `color`, `size`, `facet` (`split`), `order` (levels, bars,
   draw order), each a node, joined by the panel's `draw` node, which lists them.
 - **Colour scales** give domain (the rule, or the locked bounds in data units), range (the palette by name plus its

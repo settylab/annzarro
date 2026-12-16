@@ -179,23 +179,30 @@ def _keeps_every_point(name):
                for step in node.get("steps") or [])
 
 
+def _row_inputs(node):
+    """The indexes, among the node's inputs, of those that give its rows: the ones whose aspect holds row indices."""
+    return [i for i, name in enumerate(node.get("inputs") or [])
+            if _aspect_base(name) in _ROW_ASPECTS and not _keeps_every_point(name)]
+
+
 def _row_input(node):
-    """The index, among the node's inputs, of the one that gives its rows: the last whose aspect holds row indices."""
-    found = [i for i, name in enumerate(node.get("inputs") or [])
-             if _aspect_base(name) in _ROW_ASPECTS and not _keeps_every_point(name)]
+    """The index of the input that gives the node's rows: the last of its row inputs."""
+    found = _row_inputs(node)
     return found[-1] if found else None
 
 
 def _rows_in(node_id):
     """The rows a node works on: what its row input holds, else what the first of its inputs works on, else the view's subset.
 
-    None when no row applies (every cell); ``_UNSET`` when they are not computed (a row input, or the subset, that has no value)."""
+    None when no row applies (every cell); ``_UNSET`` when they are not computed (a row input, or the subset, that has no value;
+    with several row inputs, any one of them without a value)."""
     node = _NODES[node_id]
     names = node.get("inputs") or []
     at = _row_input(node)
     if at is not None:
-        rows = out[names[at]]
-        return _UNSET if rows is None else rows
+        if any(out[names[i]] is None for i in _row_inputs(node)):
+            return _UNSET
+        return out[names[at]]
     for name in names:
         if _keeps_every_point(name):
             continue
@@ -462,7 +469,7 @@ def _non_finite(value, path=""):
         return path or "/"
     if isinstance(value, dict):
         for key in sorted(value, key=str):
-            found = _non_finite(value[key], path + "/" + str(key))
+            found = _non_finite(value[key], path + "/" + str(key).replace("~", "~0").replace("/", "~1"))
             if found:
                 return found
     elif isinstance(value, (list, tuple)):
@@ -542,8 +549,12 @@ def _pruned(body, roots):
             names = [node.target.id]
         else:
             keep.add(i)
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None and any(isinstance(n, ast.Call) for n in ast.walk(node.value)):
-            keep.add(i)                                      # a call may change what another name holds
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None and any(isinstance(n, (ast.Call, ast.NamedExpr)) for n in ast.walk(node.value)):
+            keep.add(i)                                      # a call (or a walrus) may change what another name holds
+        if isinstance(node, ast.Assign) and any(isinstance(t, (ast.Subscript, ast.Attribute)) for target in node.targets for t in ast.walk(target)):
+            keep.add(i)                                      # an item or attribute assignment may change what an alias of another name holds
+        if isinstance(node, ast.AnnAssign) and not isinstance(node.target, ast.Name):
+            keep.add(i)
         for name in names:
             defined.setdefault(name, []).append(i)
         uses.append({n.id for n in ast.walk(node) if isinstance(n, ast.Name)})
@@ -590,6 +601,21 @@ def _wrapped(index, body, names):
     return text
 
 
+_DOC_READERS = {"getdoc", "getcomments", "getsource", "getsourcelines", "getmodule", "__dict__"}
+
+
+def _reads_docs_by_library(node):
+    """True for a node through which a module may read a docstring without the name ``__doc__``: the inspect or pydoc modules, their readers, or getattr with a computed name."""
+    if isinstance(node, ast.Import):
+        return any(a.name.split(".")[0] in ("inspect", "pydoc") for a in node.names)
+    if isinstance(node, ast.ImportFrom):
+        return (node.module or "").split(".")[0] in ("inspect", "pydoc")
+    if isinstance(node, ast.Attribute) and node.attr in _DOC_READERS or isinstance(node, ast.Name) and node.id in _DOC_READERS:
+        return True
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "vars", "__import__") and not (
+        node.func.id == "getattr" and len(node.args) > 1 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str))
+
+
 @functools.lru_cache(maxsize=128)
 def _without_product_word(text):
     """The text with the product's name taken out of docstrings and comments; refused when code would change."""
@@ -602,7 +628,7 @@ def _without_product_word(text):
         if changed:
             raise ValueError("A reference module names the product in code.")
         if any((isinstance(n, ast.Name) and n.id == "__doc__") or (isinstance(n, ast.Attribute) and n.attr == "__doc__") or
-               (isinstance(n, ast.Constant) and n.value == "__doc__") for n in ast.walk(ast.parse(text))):
+               (isinstance(n, ast.Constant) and n.value == "__doc__") or _reads_docs_by_library(n) for n in ast.walk(ast.parse(text))):
             raise ValueError("A reference module reads a docstring and names the product in it.")
     return clean
 

@@ -163,7 +163,6 @@ def original_and_script(body):
     "CONFIG = {'scale': 1}\nVIEW = CONFIG\nVIEW['scale'] = 2\n\n\ndef used(value, step, inputs):\n    return value * CONFIG['scale']\n",
     "class K:\n    scale = 1\n\n\nALIAS = K\nALIAS.scale = 2\n\n\ndef used(value, step, inputs):\n    return value * K.scale\n",
 ], ids=["walrus", "alias-subscript", "alias-attribute"])
-@pytest.mark.xfail(strict=True, reason="review r2 safety N1: a top-level rebinding without a call, through a walrus or an alias, is pruned silently")
 def test_pruning_keeps_a_rebinding_without_a_call(body):
     original, script = original_and_script(body)
     assert script == original
@@ -180,7 +179,6 @@ def test_pruning_keeps_the_shapes_round_two_fixed():
     'import inspect\n\n\ndef used(value, step, inputs):\n    """annzarro"""\n    return inspect.getdoc(used)\n',
     'import pydoc\n\n\ndef used(value, step, inputs):\n    """annzarro"""\n    return pydoc.getdoc(used)\n',
 ], ids=["inspect.getdoc", "pydoc.getdoc"])
-@pytest.mark.xfail(strict=True, reason="review r2 safety N2: a docstring read without the name __doc__ is changed silently")
 def test_a_docstring_read_through_a_library_is_not_altered_silently(body):
     with pytest.raises(ValueError):
         export._without_product_word(body)
@@ -259,3 +257,40 @@ def test_a_colour_over_a_table_that_keeps_every_point_stops_when_the_subset_is_n
     assert done.returncode == 0, done.stderr[-1500:]
     assert numbers["cell-plot-c#color"] is None, "a colour over every cell where the page shows the subset"
     assert 'not computed: "cell-plot-c#color" (rows not computed)' in done.stderr
+
+
+# --- round 3: the NOTEs ------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_refused_key_that_holds_a_slash_is_one_unambiguous_path():
+    spec = build(doc("embedding_gene"), dataset=DS)
+    spec["nodes"]["cell-plot-a#color"]["steps"][0]["a/b"] = float("nan")
+    spec["nodes"]["cell-plot-a#color"]["steps"][0]["a"] = {"b": 1.0}
+    with pytest.raises(export.ExportRefused) as refused:
+        adapters.full_script(spec, limit=10 ** 8)
+    assert refused.value.key == "/nodes/cell-plot-a#color/steps/0/a~1b"
+
+
+@pytest.mark.parametrize("key", ["layer_X_CD3E", "obsp_connectivities_3", "varp_corr_2"])
+def test_a_layer_or_pairwise_column_is_a_dataset_column_for_the_table_filter(key):
+    from annzarro.agent.plotspec.adapters import rows
+    assert rows._typed(key, ["a", "b"], "string") == "string"
+
+
+def rows_in_of(nodes, out):
+    """``_rows_in`` of the generated script, run on ``nodes`` and the values ``out``: the template's own text between its markers."""
+    import inspect
+    text = inspect.getsource(export)
+    code = text[text.index("_ROW_ASPECTS = "):text.index("def _cut(")]
+    code = code.replace("_NODES = dict(SPEC[\"nodes\"], **VIRTUAL)", "_NODES = NODES")
+    space = {"NODES": nodes, "SPEC": {"nodes": nodes}, "VIRTUAL": {}, "out": out, "np": __import__("numpy")}
+    exec(compile(code, "template", "exec"), space)
+    return space["_rows_in"], space["_UNSET"]
+
+
+def test_with_two_row_inputs_an_earlier_one_with_no_value_stops_the_node():
+    nodes = {"a#rows": {"aspect": "rows", "inputs": []}, "b#rows": {"aspect": "rows", "inputs": []}, "c#x": {"aspect": "x", "inputs": ["a#rows", "b#rows"]}}
+    rows_in, unset = rows_in_of(nodes, {"a#rows": None, "b#rows": [1, 2, 3]})
+    assert rows_in("c#x") is unset
+    rows_in, unset = rows_in_of(nodes, {"a#rows": [0, 1], "b#rows": [1, 2, 3]})
+    assert rows_in("c#x") == [1, 2, 3]
