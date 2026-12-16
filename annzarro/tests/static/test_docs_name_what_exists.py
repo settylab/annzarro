@@ -365,6 +365,29 @@ def test_a_spelt_number_is_found_in_capital_letters_too():
     assert "ten" in {n for _, n, _ in one_source.bare_numbers("Ten minutes later.\n")}
 
 
+def test_an_unknown_command_written_after_annzarro_is_caught(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys_modules(), "DOCS", tmp_path)
+    (tmp_path / "x.md").write_text("Run `annzarro frobnicate`, `annzarro serv --port 1` or `annzarro frobnicate --start`.\n", encoding="utf-8")
+    assert [s for _, s, _ in problems("x.md")[0]] == ["annzarro frobnicate", "annzarro serv --port 1", "annzarro frobnicate --start"]
+    (tmp_path / "y.md").write_text("Run `annzarro --version`, `annzarro serve --port 1` or `annzarro store describe data.zarr`.\n", encoding="utf-8")
+    assert problems("y.md")[0] == []
+
+
+def test_the_column_kinds_the_page_names_are_the_ones_the_store_reports():
+    """`numeric` was on the page and is no kind: `store describe` says categorical, integer, float, bool, string, datetime or other."""
+    source = ast.parse((ROOT / "annzarro/core/store_details.py").read_text(encoding="utf-8"))
+    kinds = {"categorical"}
+    for node in ast.walk(source):
+        if isinstance(node, ast.FunctionDef) and node.name in ("_kind_of_dtype", "_kind_of"):
+            kinds |= {r.value.value for r in ast.walk(node) if isinstance(r, ast.Return) and isinstance(r.value, ast.Constant)}
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "_NULLABLE" for t in node.targets):
+            kinds |= {v.value for v in node.value.values if isinstance(v, ast.Constant)}
+    sentence = re.search(r"with their kind \(([^)]*)\)", (DOCS / "agents.md").read_text(encoding="utf-8"))
+    assert sentence, "docs/agents.md no longer names the column kinds"
+    assert set(re.findall(r"`([a-z]+)`", sentence.group(1))) == kinds
+    assert "numeric" not in _allowed()
+
+
 def sys_modules():
     import sys
     return sys.modules[__name__]
