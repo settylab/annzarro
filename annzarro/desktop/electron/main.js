@@ -115,11 +115,11 @@ function serverCommand() {
         return { command: process.env.ANNZARRO_SERVER_BINARY, args: [] };
     }
     if (app.isPackaged) {
-        return { command: path.join(process.resourcesPath, 'server', exe), args: [] };
+        return { command: path.join(process.resourcesPath, 'server', exe), args: [] }; // contract-value-ok: the directory of the bundled server, not the handshake label
     }
     // Source checkout: a server frozen by scripts/build_server.py, if any,
     // else the checkout's own Python package.
-    const frozen = path.join(__dirname, 'server', 'annzarro-server', exe);
+    const frozen = path.join(__dirname, 'server', 'annzarro-server', exe); // contract-value-ok: the directory of the bundled server, not the handshake label
     if (fs.existsSync(frozen)) {
         return { command: frozen, args: [] };
     }
@@ -174,7 +174,7 @@ function waitForServer(url, proc, instanceId) {
         const attempt = async () => {
             if (done) return;
             try {
-                const response = await fetch(`${url}/api/v1/datasets`,
+                const response = await fetch(`${url}/api/v1/datasets`, // contract-value-ok: the datasets route the app waits for, not the agent interface
                     { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
                 // Only our own server: another AnnZarro that took the same
                 // port a moment earlier answers without our token.
@@ -184,7 +184,7 @@ function waitForServer(url, proc, instanceId) {
             } catch (err) {
                 // not listening yet, or a probe that timed out
             }
-            if (!done) setTimeout(attempt, 300);
+            if (!done) setTimeout(attempt, 300); // contract-value-ok: milliseconds between two probes of the server, not limits.unlockKeyS
         };
         attempt();
     });
@@ -283,7 +283,7 @@ async function startServerOn(port, dataDir) {
  */
 async function applyRefreshSetting(url) {
     try {
-        const response = await fetch(`${url}/api/v1/auth/me`);
+        const response = await fetch(`${url}/api/v1/auth/me`); // contract-value-ok: the sign-in route, not the agent interface
         if (!response.ok) return;
         const me = await response.json();
         if (opener) opener.setCanRefresh(me.can_refresh !== false);
@@ -469,10 +469,10 @@ async function smokeCheck() {
     const hasPlotly = await mainWindow.webContents.executeJavaScript(
         'new Promise(r => { const t = Date.now(); (function w() { if (window.Plotly) r(true); ' +
         'else if (Date.now() - t > 30000) r(false); else setTimeout(w, 200); })(); })');
-    const response = await fetch(`${serverUrl}/api/v1/datasets`);
+    const response = await fetch(`${serverUrl}/api/v1/datasets`); // contract-value-ok: the datasets route of the smoke check, not the agent interface
     const datasets = await response.json();
     if (!hasPlotly || !response.ok) {
-        throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`);
+        throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`); // contract-value-ok: the datasets route named in the smoke check message, not the agent interface
     }
     // The preload marks <html> for the frame this platform has (no frame flag on Linux)
     const frame = await mainWindow.webContents.executeJavaScript(
@@ -494,7 +494,7 @@ function createWindow() {
         width: 1200,
         height: 800,
         minWidth: 800,
-        minHeight: 600,
+        minHeight: 600, // contract-value-ok: a window height in pixels, not limits.viewResendS
         show: !SMOKE,
         // No white flash before the page paints. nativeTheme.themeSource stays "system":
         // the page follows the OS through prefers-color-scheme (static/css/theme.css)

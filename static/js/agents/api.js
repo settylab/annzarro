@@ -68,7 +68,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
         async me() {
             try {
-                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } }); // contract-value-ok: the sign-in route, not the agent interface
                 return response.ok ? await readJson(response) : null;
             } catch { return null; }
         },

@@ -33,7 +33,7 @@ const NOT_THE_SERVER = 'This is not the AnnZarro that wrote the run file.';
 /** One request of the handshake, ms (chosen: the server is on this computer). */
 const REQUEST_MS = 5000;
 /** The hidden window is made again after its renderer stopped at most this often, ms (M3-CONTRACT 10.3, chosen there). */
-const REMAKE_MS = 10000;
+const REMAKE_MS = 10000; // contract-value-ok: how often the hidden window is remade (M3-CONTRACT 10.3), not the heartbeat
 /** The longest wait a Node timer takes. */
 const MAX_DELAY = 2 ** 31 - 1;
 

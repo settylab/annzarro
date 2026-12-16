@@ -13,8 +13,8 @@
 import { isActive } from './button-state.js';
 import { enums } from './contract.js';
 
-/** A drawing of this user that is not over (contract C8: queued or claimed). */
-const BUSY = new Set(enums.renderActive);
+/** A drawing of this user that is not over (contract C8: queued or claimed) is one whose status is not a final one. */
+const OVER = new Set(enums.renderFinal);
 const FAST_MS = 2000;
 const SLOW_MS = 20000;
 const BACKOFF_MAX_MS = 60000;
@@ -24,7 +24,7 @@ const BACKOFF_MAX_MS = 60000;
 export function cadence(state, now, { panelOpen = false, previewing = false } = {}) {
     const grants = ((state && state.grants) || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
     const pairing = state && state.pairing && Date.parse(state.pairing.expires) > now;
-    const busy = ((state && state.renders) || []).some((r) => BUSY.has(r.status));
+    const busy = ((state && state.renders) || []).some((r) => !OVER.has(r.status));
     if (panelOpen || previewing || pairing || busy || grants.some((g) => isActive(g, now))) return FAST_MS;
     // login off and unlocked: the page asks even with no grant yet, or an agent that paired with `--local` would never show up (contract C8)
     return grants.length || (state && state.login === false) ? SLOW_MS : null;

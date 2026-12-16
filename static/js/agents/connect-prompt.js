@@ -53,7 +53,7 @@ export function oneLine(text, max = 100) {
 }
 
 /** Text that is not ours, kept as lines (a reason, a description): control and direction characters out, at most `max` characters. */
-export function cleanBlock(text, max = 300) {
+export function cleanBlock(text, max = 300) { // contract-value-ok: a character count for text the agent sends, not limits.unlockKeyS seconds
     const clean = String(text ?? '').replace(/(?!\n)[\p{C}\u2028\u2029]/gu, ' ').trim();
     return clean.length > max ? `${clean.slice(0, max - 1)}\u2026` : clean;
 }
@@ -71,7 +71,7 @@ function isPrivateHost(hostname) {
     const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(h);
     if (v4) {
         const [a, b] = [Number(v4[1]), Number(v4[2])];
-        return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+        return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254); // contract-value-ok: the first octet of the 10.0.0.0/8 private range
     }
     if (h.includes(':')) return /^f[cd]/.test(h) || h.startsWith('fe80');
     return !h.includes('.') || h.endsWith('.local') || h.endsWith('.internal');
@@ -102,7 +102,7 @@ export function validateProxy(input) {
     if (/@/.test(text) || /^[a-z0-9+.-]+:\/\/[^/]*:[^/]*@/i.test(text)) return { ok: false, message: PROXY_CREDENTIALS_MESSAGE };
     const found = PROXY_SHAPE.exec(text);
     if (!found) return { ok: false, message: PROXY_SHAPE_MESSAGE };
-    if (found[3] && Number(found[3].slice(1)) > 65535) return { ok: false, message: PROXY_SHAPE_MESSAGE };
+    if (found[3] && Number(found[3].slice(1)) > 65535) return { ok: false, message: PROXY_SHAPE_MESSAGE }; // contract-value-ok: the third capture group of the proxy pattern (the port), not limits.undosMax
     return { ok: true, value: text };
 }
 
@@ -224,7 +224,7 @@ export function composePrompt({ facts, answers = {}, dataset, code, docsUrl, pro
     const name = oneLine(dataset || 'my data', 100);
     const intro = `Connect to my AnnZarro to help me with “${name}”.`;
     const machine = facts.machine && MACHINE_SHAPE.test(facts.machine) ? facts.machine : null;
-    const note = facts.reachNote ? oneLine(facts.reachNote, 300) : '';
+    const note = facts.reachNote ? oneLine(facts.reachNote, 300) : ''; // contract-value-ok: a character count for text the agent sends, not limits.unlockKeyS seconds
     const closing = [
         'I will be asked in AnnZarro to allow you. If the check fails, tell me what it said; do not work around it.',
         `Read ${checked(docsUrl, /^https:\/\/[A-Za-z0-9./_-]+$/, 'the docs address')} first.`,

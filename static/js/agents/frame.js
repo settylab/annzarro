@@ -17,7 +17,7 @@ const captionText = (name, label) => (label ? [].concat(label).map((p) => (typeo
  * @param {{max?: number, label?: string}} [opts] `label` replaces the "<name> wrote" caption
  * @returns {HTMLElement}
  */
-export function agentText(agentName, text, { max = 300, label } = {}) {
+export function agentText(agentName, text, { max = 300, label } = {}) { // contract-value-ok: a character count for an agent text, not limits.unlockKeyS seconds
     const cut = cleanBlock(text, max);
     return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': captionText(agentName, label) } },
         h('figcaption', { class: 'agents-frame-label' }, ...caption(agentName, label)),
@@ -33,7 +33,7 @@ export function agentText(agentName, text, { max = 300, label } = {}) {
 export function agentRequest(agentName, { why = '', lines = [], label } = {}) {
     return h('figure', { class: 'agents-frame', attrs: { role: 'group', 'aria-label': captionText(agentName, label) } },
         h('figcaption', { class: 'agents-frame-label' }, ...caption(agentName, label)),
-        why ? h('div', { class: 'agents-frame-text', text: cleanBlock(why, 300) }) : null,
+        why ? h('div', { class: 'agents-frame-text', text: cleanBlock(why, 300) }) : null, // contract-value-ok: a character count for an agent text, not limits.unlockKeyS seconds
         lines.length ? h('ul', { class: 'agents-frame-list small mb-0' }, ...lines.map((line) => h('li', { text: oneLine(line, 160) }))) : null);
 }
 

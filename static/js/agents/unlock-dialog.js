@@ -53,7 +53,7 @@ export function openUnlockDialog(unlock, note = null) {
         }
     };
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), button('Unlock', go, { kind: 'primary', focusKey: 'unlock' }));
+    dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), button('Unlock', go, { kind: 'primary', focusKey: 'unlock' })); // contract-value-ok: the focus key of the Unlock button, a name for the page, not the handshake purpose
     dialog.el.addEventListener('shown.bs.modal', () => field.focus());
     dialog.show();
     return dialog;

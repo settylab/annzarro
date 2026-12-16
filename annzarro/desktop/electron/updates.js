@@ -21,7 +21,7 @@ const path = require('path');
 const logic = require('./update-logic');
 
 const FIRST_CHECK_DELAY_MS = 15 * 1000;
-const TICK_MS = 60 * 60 * 1000;
+const TICK_MS = 60 * 60 * 1000; // contract-value-ok: how often the updater checks, one hour; not limits.undoWindowS
 const FETCH_TIMEOUT_MS = 20 * 1000;
 
 /**
@@ -112,7 +112,7 @@ function createUpdater(deps) {
                 defaultId: 0,
                 cancelId: 1,
             });
-            if (response === 3) {
+            if (response === 3) { // contract-value-ok: the index of a dialog button, not limits.undosMax
                 shell.openExternal(logic.releaseUrl(version));
                 continue;
             }

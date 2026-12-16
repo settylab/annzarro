@@ -8,6 +8,10 @@
  * connected (a grant used in the last 5 minutes), allowed but none active, none connected.
  */
 import { quoted } from './dom.js';
+import { enums } from './contract.js';
+import { named } from './enum-names.js';
+
+const RENDER = named(enums.renderActive);
 
 const ACTIVE_MS = 5 * 60 * 1000;
 
@@ -33,8 +37,8 @@ export function buttonState(state, now, acted = null) {
     const allowed = grants.filter((g) => g.status === 'allowed');
     const pending = grants.filter((g) => g.status === 'pending');
     const renders = (state && state.renders) || [];
-    const consent = renders.filter((r) => r.status === 'waiting_for_user');
-    const drawing = renders.filter((r) => r.status === 'drawing');
+    const consent = renders.filter((r) => r.status === RENDER.waiting_for_user);
+    const drawing = renders.filter((r) => r.status === RENDER.drawing);
     const proposals = ((state && state.proposals) || []).filter((p) => p.status === 'pending');
     const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}`, badge: null, dot: 'none', ring: null, announce: `Agents: ${label}`, ...extra });
 
@@ -55,7 +59,7 @@ export function buttonState(state, now, acted = null) {
         const total = Math.max(1, Number(r.total) || 1);
         const done = Math.min(total, Math.max(0, Number(r.done) || 0));
         const at = Math.min(total, Math.max(1, Number(r.current && r.current.index) || done + 1));
-        return result('drawing', `drawing ${at} of ${total} plot${total === 1 ? '' : 's'} for ${agentLabel(r.agent)}`, { ring: done / total });
+        return result('drawing', `drawing ${at} of ${total} plot${total === 1 ? '' : 's'} for ${agentLabel(r.agent)}`, { ring: done / total }); // enum-scan-ok: 'drawing' is the button's own state name, not a render status
     }
     const active = allowed.filter((g) => isActive(g, now));
     if (active.length) {

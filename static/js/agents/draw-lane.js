@@ -48,7 +48,7 @@ export function startDrawLane({ state, owner }, deps = {}) {
     let timer = null;
 
     const draw = createDrawer({ api, host, gate, guard, visible, openDataset, openCells, version, isStopped: () => stopped, isRefusal: (e) => e instanceof DrawApiError,
-        onRefused: (render, error) => { held.set(render.id, Date.now() + 1000 * (error.retryAfter || 3)); } });
+        onRefused: (render, error) => { held.set(render.id, Date.now() + 1000 * (error.retryAfter || 3)); } }); // contract-value-ok: seconds to wait when a refusal gives no retry time, not limits.undosMax
 
     async function look() {
         timer = null;

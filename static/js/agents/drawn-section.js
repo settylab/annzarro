@@ -37,7 +37,7 @@ function plotRow(api, drawn, panel, note) {
         try {
             const detail = await api.get(drawn.id);
             const entry = closedEntry(detail.panels_detail.find((p) => p.panel === panel.id).panel_set.document, panel);
-            if (!entry || !PanelManager.restoreClosedPanels([entry]).length) throw new Error('add');
+            if (!entry || !PanelManager.restoreClosedPanels([entry]).length) throw new Error('add'); // enum-scan-ok: an error message word, not a proposal mode
             note('Added to Current panels, closed.');
         } catch { note('That plot could not be added.'); }
     };

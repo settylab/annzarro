@@ -7,13 +7,16 @@ import { oneLine } from './connect-prompt.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
 import { enums, wordsFor } from './contract.js';
+import { named } from './enum-names.js';
+
+const LEVEL = named(enums.levels);
 
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const RANK = Object.freeze(Object.fromEntries(enums.levels.map((level, i) => [level, i])));
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const CHOICES = wordsFor(enums.levels, { ask: 'Ask every time', add: 'Add panels without asking', change: 'Change this view without asking' });
 // the levels that need a word of their own: every one above the lowest, which is what Ask means
-const ABOVE_ASK = enums.levels.filter((level) => level !== 'ask');
+const ABOVE_ASK = enums.levels.filter((level) => level !== LEVEL.ask);
 // export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
 export const ELSEWHERE = wordsFor(ABOVE_ASK, { add: 'adds panels without asking, in another tab', change: 'changes the view without asking, in another tab' });
 const TAIL = 'It applies only in this tab, only while the tab is visible, and you can undo each change. It ends when you close the tab.';
@@ -25,14 +28,14 @@ const opened = new Set();
 
 /** A menu of the levels under the cap: a disclosure of buttons, the one in force in this tab pressed. */
 function levelMenu(grant, ctx, card) {
-    const mine = grant.level_page === ctx.pageId ? grant.level : 'ask';
+    const mine = grant.level_page === ctx.pageId ? grant.level : LEVEL.ask;
     const off = !!(grant.paused || ctx.allPaused);
     const choices = Object.keys(CHOICES).filter((level) => RANK[level] <= RANK[grant.max_level]).map((level) => {
         const item = button(CHOICES[level], async () => {
             opened.delete(grant.id);
             menu.removeAttribute('open');
             if (level === mine) return;
-            if (level !== 'ask' && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) return;
+            if (level !== LEVEL.ask && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) return;
             await ctx.chooseLevel(grant, level, card);
         }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(level === mine) } });
         item.dataset.level = level;
@@ -51,9 +54,9 @@ function levelMenu(grant, ctx, card) {
 export function levelLines(grant, ctx, card) {
     const lines = [];
     if ((RANK[grant.max_level] || 0) > 0) lines.push(levelMenu(grant, ctx, card));
-    if (grant.level !== 'ask' && grant.level_page !== ctx.pageId && ELSEWHERE[grant.level]) {
+    if (grant.level !== LEVEL.ask && grant.level_page !== ctx.pageId && ELSEWHERE[grant.level]) {
         lines.push(h('div', { class: 'small fw-semibold agents-level-elsewhere' }, `${ELSEWHERE[grant.level]} `,
-            button('Stop', () => ctx.chooseLevel(grant, 'ask', card), { focusKey: `stop-${grant.id}` })));
+            button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask, card), { focusKey: `stop-${grant.id}` })));
     }
     const open = ctx.openPath;
     if (open && !(grant.datasets || []).some((d) => sameDatasetPath(d, open))) {

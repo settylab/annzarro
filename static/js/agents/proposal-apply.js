@@ -17,6 +17,7 @@ import { SessionManager } from '../session-manager.js';
 import { DatasetState } from '../utils/dataset-state.js';
 
 const PHASE = named(enums.proposalPhases);
+const ENDED = named(enums.proposalEnded);
 const MODE = named(enums.proposalModes);
 
 /** How long the page is given to draw before its result is sent as it stands (chosen). */
@@ -225,7 +226,7 @@ export function createProposals(env) {
         try {
             await ask(api.acceptProposal(proposal.id, { sha256: proposal.sha256, page }));
         } catch (error) {
-            if (!(error && error.code === 'not_pending' && error.data && error.data.status === PHASE.accepted)) {
+            if (!(error && error.code === 'not_pending' && error.data && error.data.status === ENDED.accepted)) {
                 busy = false;
                 if (preview !== held) { env.changed(); return; }       // a switch took it off the screen already
                 await discard({ say: ENDED_WORDS[error && error.data && error.data.status] || CLOSED_WORDS });
