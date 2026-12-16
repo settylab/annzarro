@@ -167,7 +167,23 @@ def _known():
     codes = {c for row in check.FINDING_ROWS for c in row.codes} | set(check.OTHER_FINDINGS) | {r.code for r in render.FINDING_TABLE}
     settings = {agents.KEY, *agents.SETTINGS}
     types = set(schema["panelTypes"])
-    return {"tool": tool_names | {"resources/read"}, "arg": args, "code": codes, "setting": settings, "type": types, "key": keys}
+    values = set(check.LEVELS)
+
+    def collect(spec):
+        values.update(v for v in spec.get("values", []) if isinstance(v, str))
+        for sub in (spec.get("keys") or {}).values():
+            collect(sub)
+        if isinstance(spec.get("items"), dict):
+            collect(spec["items"])
+    for entry in schema["panelTypes"].values():
+        collect({"keys": entry["keys"]})
+        values.update(v for o in (entry.get("look") or {}).get("options", []) for v in o.get("values", []) if isinstance(v, str))
+    collect({"keys": schema["document"]["view"]["keys"]})
+    values.update(v for t in tools.listing() for p in t["inputSchema"]["properties"].values() for v in p.get("enum", []) if isinstance(v, str))
+    from annzarro.server.agent import limits
+    values.update(schema["dataRef"]["builtInSlots"])
+    values.update(limits.BUDGETS)
+    return {"tool": tool_names | {"resources/read"}, "arg": args, "code": codes, "setting": settings, "type": types, "key": keys, "value": values}
 
 
 def _spans(text):
@@ -186,29 +202,84 @@ def _spans(text):
 
 SNAKE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 CAMEL = re.compile(r"[a-z]+[A-Z][A-Za-z0-9]*")
+WORD = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+FLAG = re.compile(r"--[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def _subparsers(parser):
+    for action in parser._actions:
+        if hasattr(action, "choices") and type(action).__name__ == "_SubParsersAction":
+            return action.choices
+    return {}
+
+
+def _words_of_the_cli():
+    words = set()
+
+    def walk(parser):
+        for name, child in _subparsers(parser).items():
+            words.add(name)
+            walk(child)
+    walk(one_source.cli_parser())
+    return words
+
+
+def _command_problem(tokens):
+    """Why a span that starts with a command of ``annzarro`` is wrong, or None. Walks the parser through the span's command words, then
+    holds every ``--flag`` of the span to the options of the parser it ended at."""
+    parser, i = one_source.cli_parser(), 0
+    path = ["annzarro"]
+    while i < len(tokens):
+        choices = _subparsers(parser)
+        if not choices or tokens[i].startswith(("-", "[", "<")):
+            break
+        if tokens[i] not in choices:
+            if i == 0 or tokens[i][:1].islower() and WORD.fullmatch(tokens[i]):
+                return f"`{tokens[i]}` is no command of `{' '.join(path)}` (it has {', '.join(sorted(choices))}): take it from `{' '.join(path)} --help`"
+            break                                   # an argument (a file, a placeholder), not a command word
+        parser = choices[tokens[i]]
+        path.append(tokens[i])
+        i += 1
+    options = {s for action in parser._actions for s in action.option_strings}
+    for token in tokens[i:]:
+        for flag in FLAG.findall(token):
+            if flag not in options:
+                return f"`{flag}` is no option of `{' '.join(path)}` (it has {', '.join(sorted(o for o in options if o.startswith('--')))})"
+    return None
 
 
 def problems(rel):
     """What a page names that no code owns: ``[(line, span, why)]``."""
     known, options, words = _known(), one_source.all_options(), _allowed()
     flat = set().union(*known.values())
+    commands = _words_of_the_cli()
+    tops = set(_subparsers(one_source.cli_parser()))
     bad, used = [], set()
     for number, span in _spans((DOCS / rel).read_text(encoding="utf-8")):
-        head = span.split()[0]
-        if head.startswith("--"):
+        tokens = span.replace("\\|", "|").split()
+        if tokens and tokens[0] == "annzarro":
+            tokens = tokens[1:]
+        if not tokens:
+            continue
+        head = tokens[0]
+        if head in tops and (len(tokens) > 1 or span.startswith("annzarro")):
+            why = _command_problem(tokens)
+            if why:
+                bad.append((number, span, f"is a command that does not exist as written: {why}"))
+        elif head.startswith("--"):
             flag = head.split("=")[0]
             if flag not in options:
                 bad.append((number, span, f"`{flag}` is no flag of any `annzarro` command: take it from `annzarro <command> --help`"))
         elif re.fullmatch(r"agent\.[a-z_]+", span):
             if span not in known["setting"]:
                 bad.append((number, span, "is no `agent.*` setting of the policy registry (annzarro/server/policy/agents.py)"))
-        elif SNAKE.fullmatch(span) or CAMEL.fullmatch(span):
-            if span in flat:
-                continue
+        elif SNAKE.fullmatch(span) or CAMEL.fullmatch(span) or (len(tokens) == 1 and WORD.fullmatch(span)):
+            if span in flat or span in commands or span in tops or any(span.startswith(t + "-") for t in known["type"]):
+                continue                                # a panel id (`cell-plot-a`) is a type and a suffix of the author's
             if span in words:
                 used.add(span)
             else:
-                bad.append((number, span, "is no tool, argument, finding code, setting or panel key: fix the name, or add it to "
+                bad.append((number, span, "is no tool, argument, finding code, setting, command or panel key: fix the name, or add it to "
                             f"{ALLOW.name} with where it is defined"))
     return bad, used
 
@@ -246,6 +317,16 @@ def test_the_checker_catches_a_name_that_does_not_exist(tmp_path, monkeypatch):
     assert [s for _, s, _ in bad] == ["--nonesuch", "agent.no_such", "frobnicate_widget"]
     assert one_source.bare_numbers("The name is at most 100 characters.\n") != []
     assert one_source.bare_numbers("```\n100 characters\n```\n") == []
+
+
+def test_the_checker_walks_a_command_span_and_holds_a_single_word_to_the_names(tmp_path, monkeypatch):
+    """The reviewer's reproduction: a command that is none, a flag of another command, a tool and a keyword misspelt."""
+    monkeypatch.setattr(sys_modules(), "DOCS", tmp_path)
+    (tmp_path / "x.md").write_text("Run `annzarro panel-sets frobnicate`, `panel-sets check --app`, the `rendr` tool, set `binnning`.\n", encoding="utf-8")
+    assert [s for _, s, _ in problems("x.md")[0]] == ["annzarro panel-sets frobnicate", "panel-sets check --app", "rendr", "binnning"]
+    (tmp_path / "y.md").write_text("Run `annzarro mcp --connect --app`, `panel-sets open DATASET SET [--start]`, `agent connect --local`; the `render` and `pair` tools.\n",
+                                   encoding="utf-8")
+    assert problems("y.md")[0] == []
 
 
 def sys_modules():
