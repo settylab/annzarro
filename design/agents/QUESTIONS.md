@@ -545,3 +545,24 @@ not delayed by M5. **If answered "M5 after everything":** nothing is lost but ti
 98, one fixture in 40: about 1,700 lines, no assertion touched, but about 400 main-owned test files change by a few
 lines each. **Recommended:** one scripted change on main at a moment the laptop names, rebased by rerunning the
 script. **If answered otherwise:** it is done folder by folder over several slices, each a small conflict risk.
+
+### Q62 and Q63 (2026-12-15, integrator; from the reviews of the M3b preparation lanes)
+
+**Q62. Control genes on a store with stored zeros: what counts as "detected"?** The product chooses the control genes of a
+control-adjusted signature score by detection rate. Its sparse paths count stored entries
+(`annzarro/core/gene_score.py:958` CSC, `:883` CSR), but its dense path counts non-zero values (`:1550`). On a sparse
+store that keeps explicit zeros, which is common after thresholding without `eliminate_zeros`, the same data gets other
+controls and other scores than it would as dense. In one reproduction every one of 200 cells differed, by up to 14.4
+relative. The plot specification's Python reference reads dense values and so cannot follow the stored-entries rule.
+Choices: (a) the product counts non-zero values on every layout, which costs one read of `data` on CSC (recommended);
+(b) stored entries stay the rule, and the export of a control-adjusted score is marked as not reproducible from a
+dense read. **Meanwhile:** the reference keeps (a), and a strict xfail test records the difference. The fix is in
+main-owned code, so it goes through the laptop (the backports reply of 2026-12-16 names it, with a second, rarer
+defect: CSR row totals lose cells to cancellation at extreme dynamic range).
+
+**Q63. matplotlib for the exported script's figures?** The plot specification's export (M3b lane 7) draws a figure
+only when asked. Its numbers and `--check` paths run without matplotlib and are tested in every gate. The figure code
+is untested, because matplotlib is in no test environment and in no extra of `pyproject.toml`. Choices: (a) add
+matplotlib, pinned, to the `test` extra and `constraints/test-toolchain.txt`, so one test draws a real figure in CI
+(recommended; a test dependency only, never imported by the package); (b) leave the figure code untested, with a
+visible skip. **Meanwhile:** (b).

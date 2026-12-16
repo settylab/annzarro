@@ -171,7 +171,8 @@ def panel_types_table_md() -> str:
 
 
 def budgets_table_md() -> str:
-    from annzarro.server.agent import limits
+    # each tool says its own budget when its module is imported: the table is whole only after the modules that register tools are
+    from annzarro.server.agent import limits, proposal_tools, tools  # noqa: F401
     rows = [f"| `{name}` | {b.per_minute} | {', '.join('`' + t.replace(':stats', ' with stats') + '`' for t in b.tools)} |"
             for name, b in limits.BUDGETS.items()]
     return "| Budget | A minute | Calls |\n|---|---|---|\n" + "\n".join(rows) + "\n"

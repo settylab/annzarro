@@ -555,7 +555,8 @@ def test_tool_calls_are_activity_and_audit_records_with_the_agent_as_actor_and_n
 def test_register_lets_the_drawing_lane_add_a_tool_and_it_gets_the_same_checks(world):
     app, page, client = world
     token, gid = allowed(page)
-    tools.register("probe_tool", lambda ctx, args: {"user": ctx.user_name, "n": len(args)}, "A probe.", {"a": {"type": "string"}})
+    tools.register("probe_tool", lambda ctx, args: {"user": ctx.user_name, "n": len(args)}, "A probe.", {"a": {"type": "string"}},
+                   budget=None, returns={"user": "Who.", "n": "How many."})
     try:
         assert "probe_tool" in [t["name"] for t in rpc(client, "tools/list").get_json()["result"]["tools"]]
         assert call(client, None, "probe_tool", {}).status_code == 401, "the token check is not the tool's to remember"
@@ -567,7 +568,7 @@ def test_register_lets_the_drawing_lane_add_a_tool_and_it_gets_the_same_checks(w
 def test_a_tool_that_raises_is_an_error_without_the_message(world, monkeypatch):
     app, page, client = world
     token, gid = allowed(page)
-    monkeypatch.setitem(tools.TOOLS, "boom", (lambda ctx, args: 1 / 0, "x", {}, ()))
+    monkeypatch.setitem(tools.TOOLS, "boom", tools.Tool(lambda ctx, args: 1 / 0, "x", {}, (), None, {}, (), ""))
     payload, is_error = call(client, token, "boom")
     assert is_error and payload["error"] == "failed" and "division" not in json.dumps(payload) and "ZeroDivisionError" in payload["message"]
 
