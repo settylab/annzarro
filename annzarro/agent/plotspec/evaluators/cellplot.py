@@ -187,18 +187,33 @@ class _Plot:
     pass
 
 
+def _js_number(v):
+    """``Number(v)`` of a JSON value: true 1, false 0, "" and blanks 0, hex with its prefix, a one-element array the number of its element."""
+    if isinstance(v, bool):
+        return 1.0 if v else 0.0
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str):
+        return ref_rows.js_to_number(v)
+    if v is None:
+        return 0.0
+    if isinstance(v, list):                                           # String([x]) is String(x): "" for none, NaN beyond one element
+        if len(v) > 1:
+            return math.nan
+        return 0.0 if not v else _js_number(v[0])
+    return math.nan                                                   # an object is "[object Object]"
+
+
 def _large_points(ctx):
-    """The site's ``large_plot_points`` (``ctx.site``, the lines the server serves), else the built-in default."""
-    site = getattr(ctx, "site", None) or {}
-    value = site.get("large_plot_points")                              # the page reads Number(value): an int, a float, a numeric string
-    if isinstance(value, (int, float, str)) and not isinstance(value, bool):
-        try:
-            number = float(value)
-        except ValueError:
-            return LARGE_PLOT_POINTS
-        if math.isfinite(number):
-            return int(number) if number == int(number) else number
-    return LARGE_PLOT_POINTS
+    """The site's ``large_plot_points`` (``ctx.site``, the lines the server serves) as the page reads it (config.js: ``v !== null && v >= 0``, then
+    ``Number(v)``; large-plot-controls.js ``largeThreshold``), else the built-in default. Chosen: follow ``Number()`` exactly rather than refuse."""
+    value = (getattr(ctx, "site", None) or {}).get("large_plot_points")
+    if value is None:
+        return LARGE_PLOT_POINTS
+    number = _js_number(value)
+    if not number >= 0:                                              # a negative or NaN line is not taken
+        return LARGE_PLOT_POINTS
+    return int(number) if math.isfinite(number) and number == int(number) else number
 
 
 def _inner_visible(ctx, config, depth=0):
@@ -288,6 +303,23 @@ def _colour(ctx, panel, n):
     return values, kind, floor, step, hidden, levels
 
 
+def _locked_limits(config, log):
+    """The stored ``colorLockedLimits`` ([min, max] in data units, kept while the range is locked; panel-ui-update.js drawLockedRange), or None.
+
+    A form the page cannot have written (not two bounds, a bound that is not a number) is refused. Under Log a bound at or below 0 is drawn from the
+    data's floor by the page, which the reference does not hold, so it is refused too.
+    """
+    limits = config.get("colorLockedLimits")
+    if limits is None:
+        return None
+    if not (isinstance(limits, list) and len(limits) == 2 and all(
+            b is None or (isinstance(b, (int, float)) and not isinstance(b, bool) and math.isfinite(b)) for b in limits)):
+        raise Refused("decided_at_open", "The stored locked limits are not two numbers: the page's reading of them is not computed.")
+    if log and any(b is not None and b <= 0 for b in limits):
+        raise Refused("decided_at_open", "A stored locked limit at or below 0 under a log scale is drawn from the data's floor by the page.")
+    return [None if b is None else float(b) for b in limits]
+
+
 def _make_plot(ctx, panel):
     m = _Plot()
     m.panel = panel
@@ -312,6 +344,7 @@ def _make_plot(ctx, panel):
     m.mask_step, m.scale_step = mask_step, scale_step
     m.log = m.floor is not None
     m.units = scale_step.get("units")
+    m.locked_limits = _locked_limits(ctx.config(panel), m.log) if scale_step.get("locked") else None       # the page drops them when unlocked
     # the table: positions among the shown cells that pass, and whether the plot drops the others
     m.in_table, m.remove, m.has_table = np.ones(m.n, dtype=bool), False, False
     rows_node = ids["rows"][1]
@@ -413,7 +446,8 @@ def _domain(m, step):
     high, keep = step.get("max"), m.keep
     if step.get("hide_outliers"):
         # the page masks outliers on the table's entities only (plot-make.js createFilterMask); the grey points stay in the range it reads
-        if step.get("locked") and m.has_table and not m.remove:
+        both_typed = None not in (m.locked_limits or [low, high])
+        if step.get("locked") and m.has_table and not m.remove and not (both_typed and not m.log):       # two typed bounds do not read the data
             raise Refused("decided_at_open", "A locked colour range reads the limits of all points, grey ones past the outlier bounds included.")
         v = page._floats(m.colour)
         b_low, b_high = (page._from_data(low, True, "min"), page._from_data(high, True, "max")) if step.get("units") == "data" and m.log else (low, high)
@@ -421,7 +455,8 @@ def _domain(m, step):
         keep = keep & ~(m.in_table & ~(np.isnan(v) | ((v >= cmin) & (v <= cmax))))
     return page.color_domain(
         m.colour, color_min=low, color_max=high, locked=bool(step.get("locked")), center=bool(step.get("center")),
-        hide_outliers=False, log=m.log, units=step.get("units") or "drawn", first_load=True, keep=keep)
+        hide_outliers=False, log=m.log, units=step.get("units") or "drawn", first_load=True, keep=keep,
+        locked_limits=m.locked_limits if step.get("locked") else None)
 
 
 def color_domain(ctx, node_id, node, step):

@@ -471,7 +471,7 @@
   "test_a_level_named_nan_is_drawn_without_hide_nan",
   "test_a_level_the_page_reads_as_missing_is_hidden_by_hide_nan",
   "test_a_level_turned_off_in_a_grouping_this_one_uses_is_refused",
-  "test_a_locked_centred_range_with_hidden_outliers_and_grey_points_is_refused",
+  "test_a_locked_centred_range_with_two_typed_bounds_is_computed_under_hidden_outliers_and_grey_points",
   "test_a_plot_above_the_sites_large_plot_points_is_refused_and_one_at_the_line_is_not",
   "test_groups_turned_off_by_except_are_not_drawn",
   "test_mutation_a_category_read_as_codes_fails",
@@ -966,6 +966,55 @@
   "test_a_seed_past_2_53_is_the_one_the_page_reads",
   "test_a_seed_the_page_rounds_to_2_63_is_refused",
   "test_small_counts_equal_pandas"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_cellgene.py": [
+  "test_a_named_off_entry_is_refused_or_drawn_without_the_group",
+  "test_an_off_entry_with_no_usable_name_draws_every_group",
+  "test_b3_control_the_current_id_keeps_limits_and_centre",
+  "test_b3_old_id_drops_both_limits_and_a_centre_on_a_diverging_map",
+  "test_b3_old_id_on_bluered_with_a_centre_has_no_centre",
+  "test_b3_old_id_on_size_only_keeps_the_colour_limits",
+  "test_b4_a_rows_mean_set_row_shares_the_genes_bar",
+  "test_b4_an_empty_section_first_makes_a_genes_bar",
+  "test_b4_two_own_bars_the_first_drawn_one",
+  "test_b4_z_scaled_set_rows_are_on_one_bar",
+  "test_b5_levels_as_the_page_reads_them"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_cellplot.py": [
+  "test_b1_a_legacy_off_entry_gives_the_number_by_the_server",
+  "test_b1_a_legacy_off_entry_in_an_inner_grouping_is_not_a_number",
+  "test_b1_a_legacy_off_entry_under_only_leaves_the_list",
+  "test_b1_two_legacy_off_entries_and_one_on",
+  "test_b2_a_locked_typed_range_under_hide_outliers_and_grey_points_is_derivable",
+  "test_b2_centred_hide_outliers_and_nan_with_grey_nan_and_inf",
+  "test_b2_centred_hide_outliers_with_remove",
+  "test_b2_centred_hide_outliers_without_a_table",
+  "test_b2_centred_measure_no_typed_bounds",
+  "test_b2_centred_measure_typed_bounds_table_grey_inf_nan",
+  "test_b2_centred_without_hide_outliers_with_a_table",
+  "test_b2_log_data_units_centred_hide_outliers_with_remove",
+  "test_b2_uncentred_first_load_fills_the_untyped_max_from_grey_points",
+  "test_finding_m1_the_site_line_where_the_page_draws_large_the_evaluator_does_not_compute",
+  "test_finding_stored_locked_limits_are_read",
+  "test_round4_a_locked_range_with_one_bound_untyped_under_hide_outliers_is_still_refused",
+  "test_round4_malformed_locked_limits_are_refused_not_guessed",
+  "test_round4_stored_locked_limits_are_dropped_by_the_page_when_unlocked",
+  "test_round4_stored_locked_limits_without_centering_are_the_range"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_core.py": [
+  "test_narrowed_spec_asked_by_panel_keeps_the_subset",
+  "test_refused_subset_on_a_large_store_falls_back_to_auto_not_every_cell"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_grids_groups.py": [
+  "test_a_count_axis_that_clamps_holds_the_infinities_in_its_na_level",
+  "test_a_count_axis_that_excludes_leaves_the_infinities_out_above",
+  "test_a_grouping_of_a_column_with_infinities_holds_them_in_its_na_group",
+  "test_the_raw_entry_and_the_context_path_read_a_grouping_alike"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_norm.py": [
+  "test_context_config_of_an_empty_cell_gene_configuration_is_not_the_pages_defaults",
+  "test_the_port_of_normalize_cell_gene_is_the_pages_on_a_raw_stored_plot",
+  "test_the_port_of_normalize_grouping_is_the_pages_on_a_raw_stored_grouping"
  ],
  "annzarro/tests/agent/plotspec/test_review_cellgene.py": [
   "test_independent_moments_statistics_z_pooled_and_range",

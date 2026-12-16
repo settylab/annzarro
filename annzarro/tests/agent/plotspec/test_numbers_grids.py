@@ -106,12 +106,14 @@ def expected_bins(values, recipe, seen=None, max_bins=2000):
     for name, theirs in (("bins_made", e.n_bins), ("edges_n", e.edges_n), ("n_zero", e.n_zero), ("n_no_value", e.n_no_value)):
         assert ref[name] == theirs, name
     REFERENCE_FACTS[id(e)] = ref                     # the edges object is frozen: the reference's facts are kept beside it
-    # the grid sends an infinite value beyond the range (above for +inf), not to @na: the answer's no value is the NaN cells (a log's non-positive ones too)
-    shown_values = np.asarray(values if seen is None else seen, dtype=np.float64)
-    up, down = int(np.isposinf(shown_values).sum()), int(np.isneginf(shown_values).sum())
-    counters.n_no_value -= up + (0 if recipe["method"] == "log" else down)
-    counters.n_above += up
-    counters.n_below += 0 if recipe["method"] == "log" else down
+    # an infinite value is left out above/below the range only where the engine drops cells (a count plot's axis, `outside: exclude`, a derived method, edges that
+    # are not degenerate: cell_groups.py `drop`); every caller here is a count plot's axis. Otherwise it has no level and is in @na with the NaN cells.
+    if recipe.get("outside") == "exclude" and recipe["method"] in B.DEFAULT_BINS and not e.degenerate:
+        shown_values = np.asarray(values if seen is None else seen, dtype=np.float64)
+        up, down = int(np.isposinf(shown_values).sum()), int(np.isneginf(shown_values).sum())
+        counters.n_no_value -= up + (0 if recipe["method"] == "log" else down)
+        counters.n_above += up
+        counters.n_below += 0 if recipe["method"] == "log" else down
     return e, counters
 
 

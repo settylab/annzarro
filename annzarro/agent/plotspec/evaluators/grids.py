@@ -35,7 +35,7 @@ def _edges_rows(edges_from):
 
 
 def _wire_binning(ctx, node, step, method):
-    """The recipe as the product receives it, and the axis limit of its bins.
+    """The recipe as the product receives it, the axis limit of its bins, and whether it is a count plot's axis (the only one that can leave cells out).
 
     A Count panel's recipe is the one ``planGrid`` sends for that input (the density's own bins, the count plot's default bins); any other panel's is
     the step's, with what the step leaves unset left to the product's defaults.
@@ -50,9 +50,9 @@ def _wire_binning(ctx, node, step, method):
             limit = cell_grid._axis_limit(rq._MODES[config["mode"]]["wire"], inputs.index(name)) or gf.grid_cells()
             stored = {**(part.get("binning") or {}), "method": method}
             prepared = rq._prepared({**part, "binning": stored}, config["mode"], name, True)
-            return rq._effective_binning(prepared["binning"], "shown"), limit
+            return rq._effective_binning(prepared["binning"], "shown"), limit, True
     recipe = {"method": method, **{k: step[k] for k in _RULE_FIELDS if step.get(k) is not None}}
-    return recipe, bn.BINS_MAX
+    return recipe, bn.BINS_MAX, False
 
 
 def _bin(method):
@@ -60,7 +60,7 @@ def _bin(method):
     def evaluate(ctx, node_id, node, step):
         if not node.get("source"):
             raise _refused("not_supported", "A binning of a gene score is not computed here: its element has no column source.")
-        recipe, limit = _wire_binning(ctx, node, step, method)
+        recipe, limit, count_axis = _wire_binning(ctx, node, step, method)
         if recipe.get("edges_within") == "kept":
             raise _refused("not_supported", "edges_within kept reads the factors above this one.")
         try:
@@ -74,11 +74,13 @@ def _bin(method):
             shown = np.asarray(ctx.read_source(source).values, dtype=np.float64)
             counters = bn.Counts()
             levels = bn.assign(shown, edges, counters)
-            # the grid sends an infinite value beyond the range, not to @na: `no value` is the NaN cells (and a log's non-positive ones)
-            n_up, n_down = int(np.isposinf(shown).sum()), int(np.isneginf(shown).sum())
-            counters.n_no_value -= n_up + (0 if method == "log" else n_down)
-            counters.n_above += n_up
-            counters.n_below += 0 if method == "log" else n_down
+            # An infinite value is counted beyond the range only where the engine leaves a cell out (cell_groups.py `drop`: a count plot's axis, `outside: exclude`,
+            # a derived method, edges that are not degenerate). Everywhere else it has no level and is in @na with the NaN cells, so `n_no_value` keeps it.
+            if count_axis and recipe.get("outside") == "exclude" and method in bn.DEFAULT_BINS and not edges.degenerate:
+                n_up, n_down = int(np.isposinf(shown).sum()), int(np.isneginf(shown).sum())
+                counters.n_no_value -= n_up + (0 if method == "log" else n_down)       # under log, -inf is not positive: no value
+                counters.n_above += n_up
+                counters.n_below += 0 if method == "log" else n_down
         except bn.BinningError as e:
             raise _refused(e.reason, e.message) from e
         except ValueError as e:

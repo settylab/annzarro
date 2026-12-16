@@ -271,7 +271,9 @@ def test_mutation_color_outliers_reported_as_zero_fails(monkeypatch, path, data)
 
 def test_the_site_line_is_read_as_the_page_reads_a_number(path):
     ctx, _ = _plot_ctx(path, st.N_OBS)
-    for given, line in ((500000.0, 500000), (250000.5, 250000.5), ("300000", 300000), (None, 1_000_000), (float("nan"), 1_000_000), (True, 1_000_000)):
+    for given, line in ((500000.0, 500000), (250000.5, 250000.5), ("300000", 300000), (None, 1_000_000), (float("nan"), 1_000_000),
+                        (True, 1), (False, 0), ("", 0), (" ", 0), ("0x10", 16), ([5], 5), ("-5", 1_000_000), ("abc", 1_000_000), ([1, 2], 1_000_000),
+                        ("Infinity", float("inf"))):                     # Number(v) as the page reads it, every form the review named
         ctx.site = {"large_plot_points": given}
         assert cellplot._large_points(ctx) == line, given
     ctx.site = {}
@@ -285,12 +287,14 @@ def test_a_float_line_of_the_site_refuses_a_plot_above_it(path):
     assert e.value.reason == "large_plot_mode"
 
 
-def test_a_locked_centred_range_with_hidden_outliers_and_grey_points_is_refused(path):
+def test_a_locked_centred_range_with_two_typed_bounds_is_computed_under_hidden_outliers_and_grey_points(path):
+    """Round 4 (NOTE 2): the round-3 test asserted a refusal; locked + centred [-1, 1] draws -1..1 whatever the grey points hold (lockedColorRange),
+    so it is computed. A range with an untyped bound reads the data and stays refused (test_review3_cellplot, round 4)."""
     configs = dict(review2.centred_grey_doc()["view"]["layout"]["panelConfigs"])
     configs["cell-plot-g"] = {**configs["cell-plot-g"], "lockColorRange": True}
     answer = nh.run(cs.panel_set("r3_locked_grey", configs), path)
-    made = nh.number(answer, "cell-plot-g#colorScale", "color.domain", "hi")
-    assert made.get("by") != "server", made
+    assert nh.number(answer, "cell-plot-g#colorScale", "color.domain", "lo") == nh.held("float32", -1.0)
+    assert nh.number(answer, "cell-plot-g#colorScale", "color.domain", "hi") == nh.held("float32", 1.0)
     assert nh.number(answer, "cell-plot-g#mask", "points.drop", "drawn")["by"] == "server"
 
 
