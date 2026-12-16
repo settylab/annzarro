@@ -101,7 +101,8 @@ def expected_bins(values, recipe, seen=None, max_bins=2000):
     counters = B.Counts()
     B.assign(np.asarray(values if seen is None else seen, dtype=np.float64), e, counters)
     _levels, ref_counters = R.bin_index(np.asarray(values if seen is None else seen, dtype=np.float64), ref, e.binning.to_dict(), max_bins)
-    assert (counters.n_below, counters.n_above, counters.n_not_positive) == (ref_counters["n_below"], ref_counters["n_above"], ref_counters["n_not_positive"])
+    assert (counters.n_below, counters.n_above, counters.n_not_positive, counters.n_no_value) == (
+        ref_counters["n_below"], ref_counters["n_above"], ref_counters["n_not_positive"], ref_counters["n_no_value"])
     for name, theirs in (("bins_made", e.n_bins), ("edges_n", e.edges_n), ("n_zero", e.n_zero), ("n_no_value", e.n_no_value)):
         assert ref[name] == theirs, name
     REFERENCE_FACTS[id(e)] = ref                     # the edges object is frozen: the reference's facts are kept beside it
@@ -113,7 +114,7 @@ def check_bin(answered, element, rule, e, counters, *, extra=None):
     from annzarro.agent import facts
     ref = REFERENCE_FACTS[id(e)]
     expected = {"edges": ("float64[]", e.edges), "bins_made": ("int", e.n_bins), "edges_n": ("int", e.edges_n), "n_zero": ("int", e.n_zero),
-                "n_no_value": ("int", e.n_no_value), "n_below": ("int", counters.n_below), "n_above": ("int", counters.n_above),
+                "n_no_value": ("int", counters.n_no_value), "n_below": ("int", counters.n_below), "n_above": ("int", counters.n_above),
                 "n_not_positive": ("int", counters.n_not_positive), "n_unmatched": ("int", counters.n_unmatched)}
     if e.range_used is not None:
         expected.update(range=("float64[]", list(e.range_used)), lo=("float64", e.range_used[0]), hi=("float64", e.range_used[1]))
@@ -503,15 +504,39 @@ def test_a_grouping_made_from_a_table_is_a_source_with_the_tables_rows_inside_it
     assert got["shape"] == [len(got["value"])]
 
 
-def test_the_groups_of_a_cell_gene_plot_are_ordered_by_their_size_with_the_collected_group_last():
+def _cell_gene_ctx(page, monkeypatch):
     from types import SimpleNamespace
+    from annzarro.agent.plotspec.evaluators import _grouping_page
+    monkeypatch.setattr(_grouping_page, "page_grouping", lambda ctx, panel: page)
+    return SimpleNamespace(config=lambda panel: {"id": panel}, spec={"nodes": {"g#groups": {"panel": "cell-grouping-g"}}},
+                           raw={"g#groups": {"groups.build": {"groups": ["a", "b", "c", "@small"], "sizes": [5, 50, 20, 3]}}})
+
+
+def test_the_groups_of_a_cell_gene_plot_are_ordered_by_their_size_with_the_collected_group_last(monkeypatch):
     from annzarro.agent.plotspec.evaluators import grids
-    ctx = SimpleNamespace(config=lambda panel: {"id": panel}, raw={"g#groups": {"groups.build": {"groups": ["a", "b", "c", "@small"], "sizes": [5, 50, 20, 3]}}})
+    ctx = _cell_gene_ctx({"order": [], "off": [], "groups": [0, 1, 2, 3]}, monkeypatch)
     node = {"panel": "cell-gene-a", "inputs": ["g#groups"]}
     ordered = grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": True})
     assert ordered == {"order": [1, 2, 0, 3], "levels": ["b", "c", "a", "@small"]}
     assert grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": False}) == {"order": [0, 1, 2, 3], "levels": ["a", "b", "c", "@small"]}
     assert RC.level_order("groups", sizes=[5, 50, 20, 3], collected=[False, False, False, True], sort_groups=True, names=["a", "b", "c", "@small"])["levels"] == ordered["levels"]
+
+
+def test_the_groups_of_a_cell_gene_plot_follow_the_groupings_display_order_as_a_base(monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    ctx = _cell_gene_ctx({"order": [], "off": [], "groups": [2, 0, 1, 3]}, monkeypatch)
+    node = {"panel": "cell-gene-a", "inputs": ["g#groups"]}
+    assert grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": False}) == {"order": [2, 0, 1, 3], "levels": ["c", "a", "b", "@small"]}
+    by_size = grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", node, {"sort_groups": True})
+    assert by_size == {"order": [1, 2, 0, 3], "levels": ["b", "c", "a", "@small"]}
+
+
+def test_a_cell_gene_plot_whose_grouping_has_groups_turned_off_is_refused_not_ordered_as_if_they_were_drawn(monkeypatch):
+    from annzarro.agent.plotspec.evaluators import grids
+    ctx = _cell_gene_ctx({"order": [], "off": ['g:["b"]'], "groups": [0, 1, 2, 3]}, monkeypatch)
+    with pytest.raises(ev.Refused) as caught:
+        grids.EVALUATORS["order.levels"](ctx, "cell-gene-a#order", {"panel": "cell-gene-a", "inputs": ["g#groups"]}, {"sort_groups": False})
+    assert caught.value.reason == "needs_page"
 
 
 # ------------------------------------------------------------------------------------------------------------------------ one mutation for each function

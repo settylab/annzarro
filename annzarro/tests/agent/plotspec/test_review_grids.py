@@ -212,3 +212,41 @@ def test_finding_a_count_axis_that_is_a_grouping_comes_in_the_groupings_order(pa
     # sizes 4000, 3000, 2000: by size reversed is the smallest first (grouping-order.js ruleSequence), and the page's axisOrder lists the groups so
     got = number(answered, "cell-count-c#draw", "order.levels", "order")
     assert got["by"] == "server" and got["value"] == [2, 1, 0], got
+
+
+# ------------------------------------------------------------------------------------------------------------------------ round 2
+
+def test_the_cells_with_no_value_of_a_log_binning_are_the_cells_of_the_na_bar(path, shown):
+    """``n_no_value`` is the product's reply's: the cells shown with no bin, the values that are not positive included (finding 12)."""
+    from annzarro.agent.plotspec import evaluate as ev  # noqa: F401  (the fixture patched it)
+    answered = answer(path, {"cell-count-a": panel("cell-count-a", mode="histogram", x={"source": cs.obs("signed"), "binning": {"method": "log", "bins": 5}})})
+    body = {"shape": "grid", "mode": "1d", "subset": None, "partitionings": [{"source": cs.obs("signed"), "binning": {"method": "log", "bins": 5, "edges_from": "shown"}}]}
+    axis = reply(path, body, shown).axes[0]
+    node = "cell-count-a#factor:x"
+    assert axis["n_not_positive"] > 0 and axis["n_no_value"] >= axis["n_not_positive"]
+    got = number(answered, node, "bin.log", "n_no_value")
+    assert got == held("int", axis["n_no_value"]), (got, axis["n_no_value"])
+    grid = number(answered, "cell-count-a#counts", "grid.counts", "counts")
+    assert got["value"] == grid["value"][-1]                                                 # the @na bar of the same panel
+
+
+def test_a_count_over_a_grouping_that_orders_by_name_is_refused_not_given_in_the_engines_order(path):
+    answered = answer(path, {"cell-grouping-g": _grouping(order={"by": "name"}),
+                             "cell-count-c": panel("cell-count-c", mode="bar", x={"source": {"type": "cell-group", "key": "cell-grouping-g"}})})
+    got = number(answered, "cell-count-c#draw", "order.levels", "order")
+    assert got["value"] is None and got.get("by") != "server" and got["why"] == "refused" and got["reason"] == "needs_page", got
+
+
+def test_the_bars_of_a_count_over_a_grouping_with_a_group_off_are_the_groups_drawn(path, data):
+    answered = answer(path, {"cell-grouping-g": _grouping(visible={"mode": "except", "keys": [["c:group_a"]]}),
+                             "cell-count-c": panel("cell-count-c", mode="bar", x={"source": {"type": "cell-group", "key": "cell-grouping-g"}})})
+    p = data.obs["population"].cat.codes.to_numpy()
+    got = number(answered, "cell-count-c#draw", "bar.height", "values")
+    assert got["by"] == "server" and got["value"] == [int(np.sum(p == k)) for k in (1, 2)], got
+
+
+def test_the_levels_of_a_grouping_with_a_group_off_are_ordered_over_the_groups_drawn(path):
+    answered = answer(path, {"cell-grouping-g": _grouping(order={"by": "size"}, visible={"mode": "except", "keys": [["c:group_a"]]}),
+                             "cell-count-c": panel("cell-count-c", mode="bar", x={"source": {"type": "cell-group", "key": "cell-grouping-g"}})})
+    got = number(answered, "cell-count-c#draw", "order.levels", "levels")
+    assert got["by"] == "server" and len(got["value"]) == 2 and not any("group_a" in v for v in got["value"]), got
