@@ -220,13 +220,13 @@ def _locked_page(limits, data_min, data_max, centred):
 
 def test_b2_a_locked_typed_range_under_hide_outliers_and_grey_points_is_derivable(path, data):
     """Locked + centred, typed [-1, 1], hide outliers, table without remove. drawLockedRange: no colorLockedLimits stored, centred ->
-    limits [colorMin, colorMax] -> lockedColorRange -> -1, 1 whatever the data. The evaluator refuses it (a NOTE: a number was derivable)."""
+    limits [colorMin, colorMax] -> lockedColorRange -> -1, 1 whatever the data. Round 3 refused it (a NOTE: a number was derivable); round 4 computes it."""
     c = _col(data, "signed")
     assert _locked_page([-1.0, 1.0], float(np.nanmin(c)), float(np.nanmax(c)), True) == [-1, 1]
     answer = nh.run(_range_doc("signed", hideOutliers=True, centeringActive=True, lockColorRange=True, colorMin=-1.0, colorMax=1.0), path,
                     strict=False)
     lo, hi = _range(answer)
-    assert hi.get("by") != "server" and lo.get("by") != "server"          # refused (over-cautious), never a different number
+    assert (lo, hi) == (nh.held("float32", -1.0), nh.held("float32", 1.0)), (lo, hi)          # round 4: two typed bounds do not read the data, so it is computed
 
 
 def test_finding_stored_locked_limits_are_read(path, data):
@@ -266,3 +266,37 @@ def test_finding_m1_the_site_line_where_the_page_draws_large_the_evaluator_does_
         site = {"large_plot_points": value}
     mine = cellplot._large_points(Ctx())
     assert not (page < mine), (value, page, mine)
+
+
+# ------------------------------------------------------------------------------------------------ round 4: the stored locked limits, and the narrowed refusal
+
+def test_round4_stored_locked_limits_without_centering_are_the_range(path, data):
+    """Not centred: drawLockedRange still runs lockedColorRange over a stored colorLockedLimits ([-2, 0.5] is drawn as typed, whatever colorMin/Max say)."""
+    c = _col(data, "signed")
+    assert _locked_page([-2.0, 0.5], float(np.nanmin(c)), float(np.nanmax(c)), False) == [-2, 0.5]
+    answer = nh.run(_range_doc("signed", table=False, lockColorRange=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits=[-2.0, 0.5]), path, strict=False)
+    assert _range(answer) == (nh.held("float32", -2.0), nh.held("float32", 0.5))
+
+
+def test_round4_stored_locked_limits_are_dropped_by_the_page_when_unlocked(path, data):
+    """The page deletes colorLockedLimits when the lock is off (listeners.js): a leftover value, even a malformed one, changes nothing."""
+    answer = nh.run(_range_doc("signed", table=False, centeringActive=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits="x"), path, strict=False)
+    c = _col(data, "signed")
+    f = c[np.isfinite(c)]
+    top = float(np.abs(f).max())
+    assert _range(answer) == (nh.held("float32", -top), nh.held("float32", top))
+
+
+@pytest.mark.parametrize("limits", [[1.0], "x", [1.0, "a"], [1.0, True], [1, 2, 3]])
+def test_round4_malformed_locked_limits_are_refused_not_guessed(path, limits):
+    answer = nh.run(_range_doc("signed", table=False, centeringActive=True, lockColorRange=True, colorMin=-1.0, colorMax=1.0, colorLockedLimits=limits),
+                    path, strict=False)
+    lo, hi = _range(answer)
+    assert lo.get("by") != "server" and hi.get("by") != "server"
+
+
+def test_round4_a_locked_range_with_one_bound_untyped_under_hide_outliers_is_still_refused(path):
+    """Narrowed refusal (NOTE 2): only a range that reads the data stays refused; a missing bound is the data's."""
+    answer = nh.run(_range_doc("signed", hideOutliers=True, lockColorRange=True, colorMin=-1.0), path, strict=False)
+    lo, hi = _range(answer)
+    assert hi.get("by") != "server" and lo.get("by") != "server"

@@ -221,6 +221,13 @@ def _off_without_key(original):
     return overrides
 
 
+def _off_as_a_number(original):
+    def overrides(raw, off_keys):
+        given = [({**e, "off": True} if isinstance(e, dict) and e.get("off") == 1 else e) for e in raw] if isinstance(raw, list) else raw
+        return original(given, off_keys)
+    return overrides
+
+
 def _no_migration(mp):
     mp.setattr(nz, "with_migrated_off", lambda visible, off_keys: visible)
 
@@ -244,6 +251,8 @@ MUTATIONS = [
     ("an unknown order rule is read as a known one", lambda mp: mp.setattr(nz, "rule_of", lambda order: (order.get("by"), order.get("reverse") is True, True) if isinstance(order, dict) and "keys" not in order else (None, False, True))),
     ("an unknown order rule is dropped when the order is stored", _wrap("normalize_order", _order(lambda raw, made: ({k: v for k, v in made.items() if k != "by"} or None) if made and made.get("by") not in (None, "size", "name") else made))),
     ("the reverse of an order is read from any truthy value", _wrap("normalize_order", _order(lambda raw, made: {**(made or {}), "reverse": True} if isinstance(raw, dict) and raw.get("reverse") == "true" else made))),
+    ("the reverse of an order is read from the number 1", _wrap("normalize_order", _order(lambda raw, made: {**(made or {}), "reverse": True} if isinstance(raw, dict) and raw.get("reverse") == 1 else made))),
+    ("an off entry given as the number 1 turns the group off", _wrap("_normalize_group_overrides", lambda original: _off_as_a_number(original))),
     ("a legacy key list is dropped", _wrap("normalize_order", _order(lambda raw, made: {k: v for k, v in made.items() if k != "keys"} or None if made else made))),
     ("an anchor is kept without a valid key", lambda mp: mp.setattr(nz, "_normalize_anchor", lambda raw: {"key": ["c:a"], "after": None} if isinstance(raw, dict) else None)),
     ("a factor's order is kept on a binned factor", lambda mp: mp.setattr(nz, "normalize_factor_order", lambda raw, binned: nz.normalize_order(raw, factor=True))),
