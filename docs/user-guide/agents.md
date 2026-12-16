@@ -33,7 +33,7 @@ and paste the key into the page. **Lock** in the panel ends that again. **Escape
 
 Under **Connect an agent**, say where your agent runs, then use the copy button and paste the text
 into your agent's chat. For an agent on another computer the panel first makes a pairing code. The
-code is not a password: it works once, for ten minutes, and you still have to allow the agent.
+code is not a password: it works once, for {limit}`pairing.TTL_S|/60|words` minutes, and you still have to allow the agent.
 
 ## Allow
 

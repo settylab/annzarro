@@ -238,8 +238,7 @@ A tile's **panel type is encoded in its id prefix**: `cell-plot-1718…` is type
 with `restoreLayout`. To pre-register a cell plot in a split, give its tile node
 `id: "cell-plot-<anything-unique>"` and put its settings under
 `panelConfigs["cell-plot-<…>"]`. Registered panel types live in `Config.PANEL_TYPES`
-(`cell-plot`, `gene-plot`, `cell-table`, `gene-table`, `gene-set`, `gene-signature`,
-`cell-grouping`, `cell-gene`, `cell-count`; `gene-count` and `group-stat` are reserved names).
+({names}`panel-types`; {names}`reserved-types` are reserved names).
 
 **Closed panels.** A `panelConfigs` entry whose id is not in the `hierarchy` has no tile: it
 is restored as a closed panel, listed under the dataset bar's closed panels and ready to reopen with its

@@ -243,7 +243,14 @@ def test_initialize_says_that_calls_are_limited(agent):
 
 
 def test_the_agents_page_has_the_table_of_budgets():
-    page = (REPO / "docs" / "agents.md").read_text()
+    # the page prints the table with the {call-budgets} directive of docs/_tools/one_source.py; its text is what a reader gets
+    source = (REPO / "docs" / "agents.md").read_text()
+    assert "```{call-budgets}" in source and not re.search(r"^\| `read` \|", source, re.M), "the budgets are typed on the page again"
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("one_source", REPO / "docs" / "_tools" / "one_source.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    page = module.budgets_table_md()
     rows = {m[1]: (int(m[2]), sorted(re.findall(r"`([^`]+)`", m[3])))
             for m in re.finditer(r"^\| `(read|work|wait|draw|propose|figures)` \| (\d+) \| ([^|]+) \|$", page, re.M)}
     wanted = {name: (b.per_minute, sorted(t.replace(":stats", " with stats") for t in b.tools)) for name, b in limits.BUDGETS.items()}
