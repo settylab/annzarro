@@ -231,6 +231,27 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/plotspec/test_export.py": [
+  "test_a_module_is_copied_whole_and_once_though_two_functions_of_it_are_used",
+  "test_a_module_nothing_needs_is_not_copied",
+  "test_a_node_id_appears_in_code_only_as_its_json_literal",
+  "test_a_node_whose_source_is_a_pseudocode_node_is_pseudocode_too",
+  "test_a_pseudocode_node_gives_none_its_descendant_too_and_a_sibling_stays_code",
+  "test_a_script_over_the_limit_raises_the_named_error_and_one_at_the_limit_does_not",
+  "test_an_order_that_names_no_node_or_reads_a_later_node_is_refused",
+  "test_check_exits_zero_on_equal_numbers_and_non_zero_on_one_changed_number",
+  "test_export_py_imports_no_reference_module",
+  "test_names_of_the_dataset_and_the_document_appear_nowhere_outside_the_spec_literal",
+  "test_nan_and_the_infinities_are_null_with_a_nonfinite_flag",
+  "test_numbers_hold_what_the_toy_functions_compute",
+  "test_pseudocode_steps_are_comments_with_the_rule_id_and_the_registry_math_only",
+  "test_running_the_script_writes_no_file_and_carries_the_hostile_names_as_data",
+  "test_the_header_gives_versions_hash_and_the_class_of_each_node_in_fixed_words",
+  "test_the_header_prints_only_what_looks_like_a_version_or_a_hash",
+  "test_the_same_specification_gives_the_same_bytes_twice_and_under_a_reordering_of_its_keys",
+  "test_the_script_compiles_and_has_the_fixed_parts_in_order",
+  "test_the_script_names_no_module_but_the_six_and_never_the_word_annzarro_outside_the_spec"
+ ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
   "test_a_cell_plot_on_one_embedding_with_no_equal_aspect_gets_a_note_and_a_written_value_does_not",
