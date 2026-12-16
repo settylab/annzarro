@@ -5,8 +5,9 @@ from the store and the earlier nodes (the module docstring of ``requests`` lists
 ``compute`` run in process as ``server/routes/cell_groups.py`` runs them, over the cells shown. One grid is computed for a panel and kept on the
 evaluation's context, whichever rule of the panel asks first.
 
-Left out, and said: the groups a grouping has turned off (``off``) and a measure's threshold taken from a grouping axis (``thresholds``) are
-state of the page, not of a stored configuration, so a request with them is the page's request only where a grouping has none turned off.
+A grouping that is an axis brings what the page makes of it (``_grouping_page``): its display order (the base order of the axis and the empty
+groups the table pads), the groups its stored ``visible`` turns off (left out of every count) and its stored ``detect_above``, the threshold of
+a gene measure over its groups. Those three are read here as the page reads them; a stored order the port does not model is refused.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -14,6 +15,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 from annzarro.agent.plotspec import requests as rq
+from annzarro.agent.plotspec.evaluators import _grouping_page as gp
 from annzarro.core import cell_grid, cell_sources, gene_score
 
 _STATE = "_grids_state"
@@ -100,7 +102,7 @@ def _level_count(column):
 
 def request_context(ctx, config):
     """The context of ``requests.grid_request`` for ``config``: what the page's own functions would answer about each source."""
-    out: Dict[str, Any] = {"subset": None, "numeric": [], "levels": {}, "source_levels": {}, "tables": {}, "inline": {}, "off": {}, "thresholds": {}}
+    out: Dict[str, Any] = {"subset": None, "numeric": [], "levels": {}, "source_levels": {}, "tables": {}, "inline": {}, "off": {}, "thresholds": {}, "pages": {}}
     queue = list(_sources(config))
     seen = set()
     while queue:
@@ -117,6 +119,11 @@ def request_context(ctx, config):
             if not grouping or "partitionings" not in grouping:
                 raise refused("input_not_ok", f"The grouping {source['key']} is not in the document.")
             out["inline"][sid] = {"grouping": grouping}
+            page = out["pages"][sid] = gp.page_grouping(ctx, source["key"])
+            out["off"][sid] = {"off": page["off"], "total": len(page["order"])}
+            above = grouping.get("detect_above")
+            if isinstance(above, (int, float)) and not isinstance(above, bool) and np.isfinite(above):
+                out["thresholds"][sid] = above
             queue.extend(p["source"] for p in grouping["partitionings"])
         elif kind == _SCORE:
             out["numeric"].append(sid)
@@ -148,6 +155,7 @@ class Grid:
     moments: Optional[np.ndarray] = None          # float64 (cells, 5) or None
     pooled: Optional[tuple] = None
     table_axes: List[Dict[str, Any]] = field(default_factory=list)   # ``[{"input": "x", "levels": 3}]``, the grid's own axes
+    pages: List[Optional[Dict[str, Any]]] = field(default_factory=list)   # per axis, what the page makes of a grouping axis (``_grouping_page``) or None
     table: Optional[Dict[str, Any]] = None        # ``reference.counts.count_table``'s answer, made on first use
 
 
@@ -187,8 +195,9 @@ def grid_of(ctx, panel):
 
 def _compute(ctx, panel):
     config = config_of(ctx, panel)
+    known = request_context(ctx, config)
     try:
-        body = rq.grid_request(config, request_context(ctx, config))
+        body = rq.grid_request(config, known)
     except rq.NoRequest as e:
         raise refused(e.reason or e.state, str(e)) from e
     try:
@@ -207,7 +216,11 @@ def _compute(ctx, panel):
     if len(inputs) != len(result.axes):
         raise refused("failed", f"The grid has {len(result.axes)} axes for the inputs {inputs}.")
     moments = None if result.moments is None else np.asarray(result.moments, dtype=np.float64).reshape(-1, 5)
-    return Grid(panel=panel, config=config, body=body, inputs=inputs, result=result, n_shown=int(result.n_shown), axes=list(result.axes), shape=shape,
+    pages = [known["pages"].get(rq.source_id(source)) if source else None
+             for source in ((_input_of(config, name, i)["partitioning"] or {}).get("source") for i, name in enumerate(inputs))]
+    if _is_set_plot(config) and any(p and p["off"] for p in pages):
+        raise refused("needs_page", "A set of a grouping with groups turned off: the page marks those sets off.")
+    return Grid(panel=panel, config=config, body=body, inputs=inputs, result=result, n_shown=int(result.n_shown), axes=list(result.axes), shape=shape, pages=pages,
                 counts=np.asarray(result.counts).reshape(shape), moments=moments, pooled=None if moments is None else _pool(moments),
                 table_axes=[{"input": n, "levels": k} for n, k in zip(inputs, shape)])
 
@@ -224,6 +237,15 @@ def _input_of(config, name, i):
     return {"input": name, "partitioning": part or {}}
 
 
+def _is_set_plot(config):
+    return bool(rq._MODES[config["mode"]].get("sets"))
+
+
+def page_axes(g):
+    """The reply's axes as the page holds them: a grouping's axis carries the grouping's display order and its groups turned off."""
+    return [{**axis, "order": page["order"], "off": page["off"]} if page else axis for axis, page in zip(g.axes, g.pages)]
+
+
 def _value_kind(config):
     return (config.get("value") or {}).get("kind")
 
@@ -231,15 +253,14 @@ def _value_kind(config):
 def table_of(g):
     """The table of the page for the grid (``count_table``): the levels it draws, the padding, the cells with no value and the pie's @other taken out.
 
-    The reply's ``off`` (groups a grouping has turned off) and ``absent`` levels are page state and are not given; ``order`` is a grouping's order
-    the page attaches, which a stored configuration does not hold.
+    The axes carry the page's ``order`` and ``off`` of a grouping (``page_axes``); the ``absent`` levels are page state and are not given.
     """
     from annzarro.agent.plotspec.reference import counts as rc
     if g.table is None:
         config = g.config
         rings = ((config.get("rings") or {}).get("by") == "factors") if isinstance(config.get("rings"), dict) else False
         inputs = [_input_of(config, name, i) for i, name in enumerate(g.inputs)]
-        g.table = rc.count_table(config["mode"], inputs, g.axes, g.counts.reshape(-1).tolist(), None if g.moments is None else g.moments.reshape(-1).tolist(),
+        g.table = rc.count_table(config["mode"], inputs, page_axes(g), g.counts.reshape(-1).tolist(), None if g.moments is None else g.moments.reshape(-1).tolist(),
                                  value_kind=_value_kind(config), rings=rings, slice_min=config.get("sliceMin"),
                                  slices_max=config.get("slicesMax"), counted=g.result.n_counted)
     return g.table

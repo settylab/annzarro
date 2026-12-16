@@ -12,6 +12,7 @@ import numpy as np
 
 from annzarro.agent.plotspec import requests as rq
 from annzarro.agent.plotspec.evaluators import _grids_context as gc
+from annzarro.agent.plotspec.evaluators import _grouping_page as gp
 from annzarro.agent.plotspec.reference import bins as RB
 from annzarro.agent.plotspec.reference import counts as RC
 from annzarro.agent.plotspec.reference import stats as RS
@@ -75,7 +76,7 @@ def _bin(method):
             raise _refused(e.reason, e.message) from e
         except ValueError as e:
             raise _refused("bad_binning", str(e)) from e
-        made = {"edges": edges.edges, "bins_made": edges.n_bins, "edges_n": edges.edges_n, "n_zero": edges.n_zero, "n_no_value": edges.n_no_value,
+        made = {"edges": edges.edges, "bins_made": edges.n_bins, "edges_n": edges.edges_n, "n_zero": edges.n_zero, "n_no_value": counters.n_no_value,
                 "n_below": counters.n_below, "n_above": counters.n_above, "n_not_positive": counters.n_not_positive, "n_unmatched": counters.n_unmatched}
         if edges.range_used is not None:
             made["range"] = list(edges.range_used)
@@ -221,7 +222,10 @@ def _group_order(ctx, node, step):
         if built and built.get("sizes") is not None and built.get("groups") is not None:
             names, sizes = list(built["groups"]), [int(n) for n in built["sizes"]]
             collected = [name == "@small" for name in names]
-            made = RC.level_order("groups", sizes=sizes, collected=collected, base=None, sort_groups=bool(step.get("sort_groups")), names=names)
+            page = gp.page_grouping(ctx, ctx.spec["nodes"][source]["panel"])
+            if page["off"]:
+                raise _refused("needs_page", "The groups a grouping has turned off leave a Cell-Gene plot's order: the page's.")
+            made = RC.level_order("groups", sizes=sizes, collected=collected, base=page["groups"], sort_groups=bool(step.get("sort_groups")), names=names)
             return {"order": made["order"], "levels": made["levels"]}
     raise _refused("input_not_ok", "The grouping this plot reads made no groups.")
 
@@ -245,7 +249,8 @@ def level_order(ctx, node_id, node, step):
     level_of_row = [(r // stride) % dims for r in range(table["rows"])]
     heights = (ctx.raw.get(node_id) or {}).get("bar.height", {}).get("values")
     values = np.asarray(heights if heights is not None else table["count"], dtype=np.float64).reshape(-1).tolist()
-    listed = g.axes[0].get("order") if isinstance(g.axes[0].get("order"), list) else None
+    listed = gc.page_axes(g)[0].get("order")
+    listed = listed if isinstance(listed, list) else None
     made = RC.level_order("axis", levels=levels, listed=listed, level_of_row=level_of_row, values=values, sort=step.get("sort"), reverse=_reverse(step))
     return {"order": made["order"], "levels": made["levels"]}
 

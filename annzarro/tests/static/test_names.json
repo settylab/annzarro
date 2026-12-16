@@ -373,6 +373,14 @@
   "test_the_two_fixed_chains_of_section_5",
   "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
+ "annzarro/tests/agent/plotspec/test_grouping_page.py": [
+  "test_an_entry_or_label_for_a_group_the_data_has_is_no_reason_to_refuse",
+  "test_an_unset_or_malformed_visible_turns_nothing_off",
+  "test_the_collected_small_group_is_never_off",
+  "test_the_port_gives_what_the_pages_function_gives",
+  "test_the_vectors_exercise_every_rule_the_port_models",
+  "test_what_the_port_does_not_model_is_refused_not_guessed"
+ ],
  "annzarro/tests/agent/plotspec/test_numbers_bounds.py": [
   "test_a_float32_is_written_as_the_float32_it_is",
   "test_a_grid_of_64_by_64_is_a_summary_with_its_hash",
@@ -476,6 +484,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_numbers_grids.py": [
   "test_a_bar_that_fills_its_x_level_is_the_share_of_the_level",
+  "test_a_cell_gene_plot_whose_grouping_has_groups_turned_off_is_refused_not_ordered_as_if_they_were_drawn",
   "test_a_density_has_the_sample_sd_the_cells_counted_and_the_bandwidth_of_the_page",
   "test_a_grid_of_64_by_64_bins_is_summarised",
   "test_a_grid_of_two_axes_is_numbered_first_axis_slowest",
@@ -512,6 +521,7 @@
   "test_the_count_of_a_count_plot_is_the_grids_counts_and_the_cells_it_counted",
   "test_the_counts_of_a_grid_are_over_the_cells_shown",
   "test_the_groups_of_a_cell_gene_plot_are_ordered_by_their_size_with_the_collected_group_last",
+  "test_the_groups_of_a_cell_gene_plot_follow_the_groupings_display_order_as_a_base",
   "test_the_most_frequent_level_of_the_factor_in_each_row",
   "test_the_regions_of_a_set_plot_and_the_cells_in_no_set",
   "test_the_table_of_a_plot_is_the_references_over_the_grid_and_a_pie_collects_its_thin_slices",
@@ -823,6 +833,22 @@
   "test_finding_large_mode_colour_range_is_over_all_cells",
   "test_grey_points_counts_and_table_rows",
   "test_subset_where_balance_feeds_a_log_colour_with_both_hide_rules"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_grids.py": [
+  "test_a_count_over_a_grouping_that_orders_by_name_is_refused_not_given_in_the_engines_order",
+  "test_a_density_over_the_cells_shown_counts_the_finite_values_and_their_sample_sd",
+  "test_a_grid_over_1024_values_is_a_summary_whose_sum_is_the_cells_counted",
+  "test_a_heatmap_over_the_cells_shown_counts_shares_by_column_and_a_measures_sd",
+  "test_finding_a_count_axis_that_is_a_grouping_comes_in_the_groupings_order",
+  "test_finding_a_gene_measure_over_a_grouping_counts_above_the_groupings_threshold",
+  "test_finding_a_group_turned_off_in_the_grouping_is_no_bar_of_the_count",
+  "test_levels_by_height_reversed_over_the_cells_shown",
+  "test_levels_by_the_height_of_a_measure_not_by_their_counts",
+  "test_the_bars_of_a_count_over_a_grouping_with_a_group_off_are_the_groups_drawn",
+  "test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown",
+  "test_the_cells_with_no_value_of_a_log_binning_are_the_cells_of_the_na_bar",
+  "test_the_levels_of_a_grouping_with_a_group_off_are_ordered_over_the_groups_drawn",
+  "test_three_sets_over_the_cells_shown_one_of_them_a_threshold"
  ],
  "annzarro/tests/agent/plotspec/test_review_groups.py": [
   "test_a_signature_of_absent_genes_is_refused_with_the_product_reason",
@@ -11045,6 +11071,9 @@
   "there is no partial state and no Drop unused: a group with an anchor and no cells is a custom row of its own",
   "turnAllOn clears visible; Reset and Drop on a row leave the switch; Reset all clears it",
   "typedLevelId runs the shared vectors: text taken literally, numbers by canonLabel, integers past 2^53 keep their digits"
+ ],
+ "annzarro/tests/js/grouping-page-vectors.test.mjs": [
+  "the vectors of the display order and the groups turned off are what the page gives"
  ],
  "annzarro/tests/js/growth-guard.test.mjs": [
   "`skip` (Don't ask again) suppresses the ratio trigger only",
