@@ -22,15 +22,19 @@ import { usableUnsPalette } from './uns-palette.js';
 import { COLOUR_ENTRY_WORDS } from './vocabulary-colour-entries.js';
 
 /** Most entries (colours, traces, legend entries) of one colour column, other included. */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export const MAX_ENTRIES = GROUP_COLOURS;
 
 /** Most used categories `similar` is offered for; above it the smallest are drawn together as other. */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export const SIMILAR_MAX_USED = 2048;
 
 /** The choices of `colorsPast`. */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export const PAST_CHOICES = Object.freeze(['similar', 'other', 'repeat']);
 
 /** The stored choice, or undefined when it is absent or not one of PAST_CHOICES (it then reads as the default). */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export function readPast(value) {
     return PAST_CHOICES.includes(value) ? value : undefined;
 }
@@ -44,6 +48,7 @@ export function readPast(value) {
  * @param {number} q.nCategories  the column's categories
  * @param {number} q.used  the categories with cells
  */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export function defaultPast({ palette, stored, nCategories, used }) {
     return palette === 'uns' && used <= SIMILAR_MAX_USED && usableUnsPalette(stored, nCategories) ? 'similar' : 'other';
 }
@@ -57,6 +62,7 @@ const encode = (v) => {
 };
 
 /** [r, g, b] (0..255) of a #rgb, #rrggbb, #rgba, #rrggbbaa or rgb()/rgba() colour; null for anything else (a name, hsl()). */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export function parseColour(value) {
     const s = String(value).trim().toLowerCase();
     let m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(s);
@@ -175,6 +181,7 @@ function joinSimilar(lab, weight, target) {
  *   asked for was not drawn ('no-stored', 'palette', 'too-many', 'no-counts', 'unparseable'), else null; `kinds`
  *   counts CATEGORIES by how they are drawn.
  */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export function colourEntries({ past, palette, stored, nCategories, counts, codes, colours, otherColour }) {
     const used = codes.length;
     const keep = palette === 'uns' && usableUnsPalette(stored, nCategories) ? stored : null;
@@ -249,6 +256,7 @@ export function colourEntries({ past, palette, stored, nCategories, counts, code
  * @param {string[]} shown  the labels of its members present, in rank order (the first few are enough)
  * @param {number} present  how many of its members are present
  */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export function entryLegendName(entry, shown, present) {
     if (entry.kind === 'other') return COLOUR_ENTRY_WORDS.other(present);
     const names = shown.slice(0, 3).map(String);
@@ -257,6 +265,7 @@ export function entryLegendName(entry, shown, present) {
 }
 
 /** The strip's tag of a table, or null when nothing is combined. */
+// export-unused-ok: the draw paths of steps C and D (and the Node test) consume it
 export function entriesTag(table, used) {
     return table.choice === 'none' ? null : COLOUR_ENTRY_WORDS.tag(table.choice, used, table.entries.length);
 }
