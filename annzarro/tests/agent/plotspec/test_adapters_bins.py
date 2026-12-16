@@ -175,7 +175,10 @@ def test_a_cell_with_no_value_is_marked_missing_and_a_cell_the_rule_leaves_out_i
     assert got["codes"].tolist()[3] == -1 and got["codes"].tolist()[1] == -1, "both are in no level here; the grid tells them apart by `missing`"
     assert not got["missing"][3]
     infinite = run_bin("bin.equal_width@1", np.array([1.0, np.inf, -np.inf, np.nan]), bin_step("bin.equal_width@1", bins=2, range=[0.0, 3.0]))
-    assert infinite["missing"].tolist() == [False, False, False, True], "an infinity is left out of every level, not counted as missing"
+    assert infinite["missing"].tolist() == [False, True, True, True], "under outside clamp an infinity has no value: the grid counts it in @na"
+    kept_out = run_bin("bin.equal_width@1", np.array([1.0, np.inf, -np.inf, np.nan]), bin_step("bin.equal_width@1", bins=2, range=[0.0, 3.0], outside="exclude"))
+    assert kept_out["missing"].tolist() == [False, False, False, True], "under outside exclude an infinity is left out of every level, not counted as missing"
+    assert run_bin("bin.log@1", np.array([1.0, 8.0, -np.inf, np.inf]), bin_step("bin.log@1", bins=2, outside="exclude"))["missing"].tolist() == [False, False, True, False]
     low = np.array([-1.0, 0.0, 2.0, 8.0, np.nan])
     assert run_bin("bin.log@1", low, bin_step("bin.log@1", bins=2))["missing"].tolist() == [True, True, False, False, True]
     assert run_bin("bin.log@1", low, bin_step("bin.log@1", bins=2, zero_bin=True))["missing"].tolist() == [False, False, False, False, True]
@@ -384,3 +387,53 @@ def test_every_bin_and_subset_step_the_builder_makes_is_accepted_on_a_synthetic_
                     assert encodable(got) and len(got["codes"]) == len(values), (case["name"], node_id)
                     seen.add(rule)
     assert {"bin.equal_width@1", "bin.equal_count@1", "bin.log@1", SUBSET} <= seen
+
+
+# --- the edges of a grouping come from every cell; a part the product refuses; the level ids of numbers ------------------------------------------
+
+
+def run_bin_on_rows(rule, every, rows, step, readable=True):
+    """The adapter on the rows ``rows`` of the column ``every``, as the script calls it (``ctx['rows']`` the node's rows, ``read_source`` the column over every cell)."""
+    ctx = make_ctx(R, node={"source": {"slot": "obs", "key": "x", "axis": "cells"}})
+    ctx["rows"] = np.asarray(rows, dtype=np.int64)
+    if readable:
+        ctx["read_source"] = lambda source: every
+    return load(FAMILY).ADAPTERS[rule](ctx["refs"]["bin_edges"], every[ctx["rows"]], step, [], ctx)
+
+
+@pytest.mark.parametrize("rule, params", [("bin.equal_count@1", {"bins": 3}), ("bin.equal_width@1", {"bins": 4}), ("bin.log@1", {"bins": 3, "zero_bin": True})])
+def test_edges_from_all_are_found_over_every_cell_and_edges_from_shown_over_the_rows(rule, params):
+    every = np.abs(np.random.default_rng(2).normal(5, 9, 300)) ** 1.5
+    rows = np.argsort(every)[60:240]
+    over_all = run_bin_on_rows(rule, every, rows, bin_step(rule, edges_from="all", **params))
+    over_shown = run_bin_on_rows(rule, every, rows, bin_step(rule, edges_from="shown", **params))
+    assert over_all["edges"] == run_bin(rule, every, bin_step(rule, **params))["edges"] != over_shown["edges"]
+    assert over_shown["edges"] == run_bin(rule, every[rows], bin_step(rule, **params))["edges"]
+    method = {"method": rule.split("@")[0].split(".")[1], **params}
+    levels, _ = R.bin_index(every[rows], R.bin_edges(every, method), method)
+    assert over_all["codes"].tolist() == np.where(levels == R.NO_LEVEL, -1, levels.astype(np.int64)).tolist()
+
+
+def test_edges_from_all_over_rows_with_no_way_to_read_every_cell_is_a_named_stop():
+    every = np.arange(50.0)
+    with pytest.raises(Exception) as caught:
+        run_bin_on_rows("bin.equal_count@1", every, np.arange(10), bin_step("bin.equal_count@1", bins=2, edges_from="all"), readable=False)
+    assert type(caught.value).__name__ == "EdgesNeedEveryCell"
+    with_all_rows = run_bin("bin.equal_count@1", every, bin_step("bin.equal_count@1", bins=2, edges_from="all"))
+    assert with_all_rows["edges"] == run_bin("bin.equal_count@1", every, bin_step("bin.equal_count@1", bins=2))["edges"]
+
+
+@pytest.mark.parametrize("part", [True, -1, 1.5, "1", 2 ** 63])
+def test_a_part_the_product_refuses_is_a_named_stop(part):
+    with pytest.raises(Exception) as caught:
+        run_subset(subset_step(n=120, seed=7, part=part))
+    assert type(caught.value).__name__ == "PartRefused"
+
+
+def test_a_part_written_as_a_whole_float_is_the_integer_part():
+    assert same(run_subset(subset_step(n=120, seed=7, part=2.0)), R.subset_rows(N_OBS, 120, 7, None, part=2))
+
+
+def test_a_float_category_has_the_level_id_the_page_writes():
+    got = run_bin("bin.categories@1", np.array([1e-05, 1.5e-07, 0.0001, 0.5, 2.0, 1e21, 123456.789]), bin_step("bin.categories@1"))
+    assert got["levels"] == ["c:1.5e-7", "c:0.00001", "c:0.0001", "c:0.5", "c:2", "c:123456.789", "c:1e+21"]
