@@ -361,13 +361,21 @@ def grid(path, mode, parts, **kw):
     return head, dict(blocks)
 
 
-def width(key, bins, **kw):
-    return {"source": {"type": "obs", "key": key}, "binning": {"method": "equal_width", "bins": bins, "outside": "exclude", **kw}}
+def partition(axis):
+    """A Cell Count panel's axis (or a grouping's partitioning) as the grid's partitioning: its source, the levels kept and the binning, as written."""
+    source = dict(axis["source"])
+    keep = {k: v for k, v in {**{k: source.pop(k) for k in ("levels", "unticked", "rest") if k in source},
+                              **{k: axis[k] for k in ("levels", "unticked", "rest") if k in axis}}.items()}
+    return {"source": source, **keep, **({"binning": axis["binning"]} if "binning" in axis else {})}
+
+
+def panel_of(name, panel_id):
+    return panels(case_named(name))[panel_id]
 
 
 def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
     x = column(data, "measure")
-    head, blocks = grid(path, "1d", [width("measure", 4)])
+    head, blocks = grid(path, "1d", [partition(panel_of("histogram_numeric", "cell-count-a")["x"])])
     axis = head["axes"][0]
     assert axis["edges"] == [0.0, 25.0, 50.0, 75.0, 100.0]
     assert axis["levels"][-1] == "@na" and len(axis["levels"]) == 5          # the NaN cells have a level of their own, last
@@ -386,18 +394,20 @@ def test_the_histogram_case_reaches_the_edge_and_the_last_bin(data, path):
 
 def test_the_zero_bin_variant_takes_the_zeros_apart_and_edges_come_from_the_rest(data, path):
     x = column(data, "measure")
-    head, blocks = grid(path, "1d", [width("measure", 4, zero_bin=True)])
+    head, blocks = grid(path, "1d", [partition(panel_of("histogram_numeric", "cell-count-b")["x"])])
     assert head["axes"][0]["edges"] == [20.0, 40.0, 60.0, 80.0, 100.0]
     assert head["axes"][0]["levels"][0] == "@zero" and blocks["counts"][0] == (x == 0).sum()
 
 
 def test_a_grid_of_64_by_64_is_one_block_of_4096_counts(path):
-    head, blocks = grid(path, "2d", [width("ties", 64), width("signed", 64)])
+    panel = panel_of("grid_64", "cell-count-a")
+    head, blocks = grid(path, panel["mode"].replace("hist2d", "2d"), [partition(panel["x"]), partition(panel["y"])])
     assert [len(a["levels"]) for a in head["axes"]] == [64, 64] and blocks["counts"].size == 4096
 
 
 def test_the_categorical_case_counts_the_missing_cells_apart(data, path):
-    head, blocks = grid(path, "categorical", [{"source": {"type": "obs", "key": "population"}}, {"source": {"type": "obs", "key": "with_na"}}])
+    panel = panel_of("bar_split", "cell-count-i")                  # a heatmap of with_na by population
+    head, blocks = grid(path, "categorical", [partition(panel["x"]), partition(panel["y"])])
     assert head["axes"][1]["levels"][-1] == "@na"
     counts = blocks["counts"].reshape([len(a["levels"]) for a in head["axes"]])
     assert counts[:, -1].sum() == int(data.obs["with_na"].isna().sum()) and counts.sum() == st.N_OBS
@@ -405,9 +415,8 @@ def test_the_categorical_case_counts_the_missing_cells_apart(data, path):
 
 def test_the_grouping_case_collects_the_one_cell_level_and_leaves_the_cells_with_no_value_in_no_group(data, path):
     from annzarro.core import cell_groups as cg
-    parts = [{"source": {"type": "obs", "key": "rare"}},
-             {"source": {"type": "obs", "key": "measure"}, "binning": {"method": "equal_width", "bins": 3, "zero_bin": True}, "rest": "exclude"}]
-    request = cg.parse_request({"shape": "grouping", "partitionings": parts, "small": {"threshold": 10, "mode": "collect"}})
+    panel = panel_of("grouping_mixed", "cell-grouping-a")
+    request = cg.parse_request({"shape": "grouping", "partitionings": [partition(p) for p in panel["partitionings"]], "small": panel["small"]})
     events = list(cg.compute(cg.plan(get_reader(path), path, request), None))
     assert [e for e, _ in events][-1] == "result"
     result = events[-1][1]
