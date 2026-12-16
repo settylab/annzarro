@@ -101,7 +101,7 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
                 raise PolicyValueError("bad_type", "expected an http(s) address without a user name, password, query or fragment")
             return value
         except PolicyValueError as exc:
-            logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
+            logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default_value(dict(config)))
     return key.default_value(dict(config))
 
 

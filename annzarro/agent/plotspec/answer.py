@@ -19,6 +19,7 @@ import logging
 import os
 from typing import Any, Dict, Optional
 
+from annzarro.agent import check as check_module
 from annzarro.agent.check import check_panel_set, panel_type_of
 from annzarro.agent.describe import label
 from annzarro.headless.errors import InputError
@@ -39,15 +40,32 @@ class NoSuchPanel(InputError):
     """``panel`` names no panel of the set."""
 
 
-def _clean(value: Any) -> Any:
-    """Every string of ``value`` as one cleaned line (``describe.label``): a name from the dataset or the document is a value, never markup."""
+def _clean(value: Any, ids: Optional[Dict[str, str]] = None, limit: int = TEXT_CHARS) -> Any:
+    """Every string of ``value``, dict keys included, as one cleaned line (``describe.label``): a name from the dataset or the document is
+    a value, never markup. ``ids`` maps an element id to its cleaned form, so an id reads the same wherever it stands."""
+    ids = ids or {}
     if isinstance(value, str):
-        return label(value, TEXT_CHARS)
-    if isinstance(value, list):
-        return [_clean(v) for v in value]
+        return ids[value] if value in ids else label(value, limit)
+    if isinstance(value, (list, tuple)):
+        return [_clean(v, ids, limit) for v in value]
     if isinstance(value, dict):
-        return {k: _clean(v) for k, v in value.items()}
+        return {_clean(k, ids, limit) if isinstance(k, str) else k: _clean(v, ids, limit) for k, v in value.items()}
     return value
+
+
+def _clean_ids(nodes: Dict[str, Any]) -> Dict[str, str]:
+    """The cleaned form of each element id; two ids that clean to the same text stay two (``~2``, ``~3``...)."""
+    out: Dict[str, str] = {}
+    taken: set = set()
+    for nid in nodes:
+        base = label(nid, TEXT_CHARS - 4)
+        clean, n = base, 1
+        while clean in taken:
+            n += 1
+            clean = f"{base}~{n}"
+        taken.add(clean)
+        out[nid] = clean
+    return out
 
 
 def _evaluator():
@@ -76,7 +94,7 @@ def _narrow(spec: Dict[str, Any], panel: str) -> None:
     parents: Dict[str, set] = {}
     for a, b, _ in spec["graph"]:
         parents.setdefault(b, set()).add(a)
-    stack = [n for n, v in nodes.items() if v.get("panel") == panel]
+    stack = [n for n, v in nodes.items() if v.get("panel") == panel or label(v.get("panel"), TEXT_CHARS) == panel]
     if not stack:
         raise NoSuchPanel("The set has no panel of that name.")
     keep: set = set()
@@ -107,14 +125,34 @@ def _summary(spec: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _size(answer: Dict[str, Any]) -> int:
+    return len(json.dumps(answer, ensure_ascii=False).encode("utf-8"))
+
+
 def _fit(answer: Dict[str, Any]) -> None:
-    """Over :data:`MAX_ANSWER_BYTES`: the elements and the rules go, one line per panel stays (and the graph and the order); ask per ``panel``."""
-    if len(json.dumps(answer, ensure_ascii=False).encode("utf-8")) <= MAX_ANSWER_BYTES:
+    """Over :data:`MAX_ANSWER_BYTES`: the elements and the rules go and one line per panel stays (with the graph and the order). Still over,
+    the graph, the order, the lines of the panels and the lesser findings go in turn, and ``left_out`` names what went: the answer always
+    fits. Numbers that left with the elements are no longer given: the status is ``partial`` with ``why`` ``size``. Ask per ``panel``."""
+    if _size(answer) <= MAX_ANSWER_BYTES:
         return
     answer["panels"] = _summary(answer)
     answer["nodes"], answer["rules"], answer["truncated"] = {}, {}, True
     answer["findings"].append({"level": "note", "code": "answer_truncated", "panel": None, "path": "",
                                "message": "The answer is too large for one call: the elements are left out. Ask again with `panel` for one panel and what it is computed from."})
+    left: list = []
+    for key in ("graph", "order", "panels"):
+        if _size(answer) > MAX_ANSWER_BYTES:
+            answer[key] = [] if key != "panels" else {}
+            left.append(key)
+    while _size(answer) > MAX_ANSWER_BYTES and len(answer["findings"]) > 1:
+        answer["findings"].pop(-2)                      # sorted worst first, the cut's own note last: the lesser ones go
+        if "findings" not in left:
+            left.append("findings")
+    if left:
+        answer["left_out"] = left
+    status = (answer.get("numbers") or {}).get("status")
+    if status in ("ok", "partial"):
+        answer["numbers"] = {**answer["numbers"], "status": "partial", "why": "size"}
 
 
 def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = None, numbers: bool = True, values: bool = True,
@@ -144,20 +182,22 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     info = {"name": label(name or os.path.basename(os.path.normpath(dataset)) or "dataset", 100), "n_obs": checked.dataset.get("cells"),
             "n_var": checked.dataset.get("genes")}
     try:
-        spec = build(document, dataset=info)
+        spec = build(document, dataset=info, values=values)
     except Exception:                                   # a set the check calls broken must still get its findings back
         logger.exception("the plot specification of a panel set could not be built")
         spec = {"spec": "annzarro.plot-spec", "version": "1.0", "dataset": info, "nodes": {}, "graph": [], "order": [], "cycles": [], "rules": {},
                 "findings": [{"level": "error", "code": "not_specified", "panel": None, "path": "",
                               "message": "The set could not be specified; the findings of the check say what is wrong with it."}],
                 "truncated": False}
-    if panel is not None:
+    if panel is not None and spec["nodes"]:             # a set that could not be built has no panels to narrow to: its errors come back
         _narrow(spec, panel)
+    builder = [_clean(f, limit=check_module.MAX_CHARS) for f in spec["findings"]]
+    spec["findings"] = []
+    ids = _clean_ids(spec["nodes"])
+    answer = {k: (v if k == "rules" else _clean(v, ids)) for k, v in spec.items()}
     order = {"error": 0, "warning": 1, "note": 2}
-    answer = {**spec, "set": given["set"], "findings": sorted(given["findings"] + spec["findings"], key=lambda f: order.get(f.get("level"), 3))}
-    answer["nodes"] = _clean(answer["nodes"])
-    if "view" in answer:
-        answer["view"] = _clean(answer["view"])
+    answer["set"] = given["set"]
+    answer["findings"] = sorted(given["findings"] + builder, key=lambda f: order.get(f.get("level"), 3))
     answer["numbers"] = _numbers(answer, dataset, numbers, values, panel)
     _fit(answer)
     return answer

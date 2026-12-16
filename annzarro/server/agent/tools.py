@@ -333,7 +333,7 @@ def plot_spec(ctx, args):
         raise ToolError("no_such_panel") from None
     except InputError:
         raise ToolError("cannot_check") from None
-    given = answer["numbers"]["status"] in ("ok", "partial")
+    given = answer["numbers"]["status"] in ("ok", "partial") and not answer.get("truncated")
     _log(ctx, "specified the plots of a panel set of", ctx.dataset, after=" with their numbers" if given else "")
     return answer
 

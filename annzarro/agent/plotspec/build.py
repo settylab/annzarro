@@ -21,7 +21,7 @@ SUBSET = "view#subset"
 ALLOWED_SPECIAL_STEPS = ()           # a step no descriptor attribute can say would be a function here, with its reason; a test pins the count at 0
 
 
-def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES):
+def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES, values=True):
     """The specification of ``document`` (a panel set), as a dict.
 
     Args:
@@ -31,6 +31,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
         reads: A set, or None. Receives ``(panel id, schema path)`` for each data key present in a configuration that the builder took into the
             specification (``partitionings[].binning.bins``); one-source check 7 holds it against the keys the configurations hold.
         max_nodes: Most nodes the answer keeps.
+        values: False leaves out the name of a locked cell a source holds (a cell's name is a data value).
     """
     schema, methods, registry = panel_schema(), facts.methods(), facts.rules()
     view = document.get("view") if isinstance(document.get("view"), dict) else {}
@@ -42,7 +43,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
             findings.append(_finding("warning", "unknown_panel_type", pid, "This panel's type is not one this version describes; it is left out."))
             continue
         cfg = configs[pid] if isinstance(configs[pid], dict) else {}
-        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads, registry), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
+        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads, registry, values), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
         panels[pid]["named"] = {r for n in panels[pid]["read"]["nodes"].values() for b in n["binds"] if not b["selector"] for r in b["rules"]}
 
     nodes = {}

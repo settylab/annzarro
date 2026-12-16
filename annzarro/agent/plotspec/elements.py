@@ -189,7 +189,7 @@ def is_data_spec(spec):
     return spec.get("plots") == "data" or "rule" in spec or "family" in spec or spec.get("kind") in ("dataRef", "panelRef", "factor")
 
 
-def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
+def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, values=True):
     """One panel's configuration as elements.
 
     Returns ``{"nodes", "refs", "look", "columns", "not_captured", "decided_at_open"}``:
@@ -238,7 +238,7 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
                 continue
         nid = node(aspect, label)
         if it["present"] and spec.get("kind") in ("dataRef", "factor", "panelRef") and not spec.get("transient"):
-            if _take_source(schema, nodes, refs, it, nid):
+            if _take_source(schema, nodes, refs, it, nid, values, entry.get("entity")):
                 taken.add(it["norm"])
         if spec.get("family"):
             if it["present"]:
@@ -352,7 +352,7 @@ def _column_labels(items):
     return labels
 
 
-def _take_source(schema, nodes, refs, it, nid):
+def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
     """Record what a data or panel reference reads: a store source on the element, or a reference to another panel (``refs``). True when read."""
     spec, value, kind = it["spec"], it["value"], it["spec"]["kind"]
     via = next((s["via"] for s in reversed(it["chain"]) if s.get("via")), None)
@@ -375,7 +375,9 @@ def _take_source(schema, nodes, refs, it, nid):
         return True
     info = schema["slots"].get(slot) or {}
     record = {"slot": slot, "key": value.get("key"), "axis": info.get("axis")}
-    if value.get("column") not in (None, ""):
+    named = info.get("axis") if info.get("axis") in ("cells", "genes") else ("genes" if entity == "cells" else "cells")   # as check's _config_ref_entity
+    withheld = not values and info.get("column") == "name" and named == "cells" and value.get("locked") is True   # a locked cell's name is a value (Q65 (a))
+    if value.get("column") not in (None, "") and not withheld:
         record["column"] = value["column"]
     if info.get("column") == "name" and not value.get("locked"):
         record["follows"] = "focus"
