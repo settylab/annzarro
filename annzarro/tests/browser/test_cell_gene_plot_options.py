@@ -180,6 +180,23 @@ def test_the_point_size_acts_goes_auto_again_and_is_undone(page, served, which):
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().autoPointSize === true", pid)
 
 
+@pytest.mark.parametrize("which", WHICH)
+def test_a_size_being_typed_survives_the_automatic_size_following_the_plot(page, served, which):
+    # While the size is automatic the box also shows what the plot works out, and that follows every draw and settle of the plot
+    # (a resize here). A value typed meanwhile is not overwritten: a programmatic write to the box also drops its pending `change`, so
+    # the Tab would commit nothing and the typed size would be lost (seen once in CI, the first wait of the test above)
+    pid = _open(page, served, which)
+    box = f"#point-size-input-{pid}"
+    auto = _settings(page, pid)["pointSize"]
+    page.fill(box, "7")
+    # what a resize runs before it fits the axes (plot-make.js __azPreFit): the automatic size for the area the plot is about to have
+    page.evaluate("(id) => { const p = document.getElementById('plot-container-' + id); const s = p._fullLayout._size; p.__azPreFit(s.l + s.r + 120, s.t + s.b + 90); }", pid)
+    until(page, "([id, v]) => window.PanelManager.getPanel(id).getConfig().pointSize !== v", [pid, auto])
+    assert page.input_value(box) == "7", "the automatic size followed the plot, the box being typed in did not"
+    page.press(box, "Tab")
+    until(page, "(id) => { const s = window.PanelManager.getPanel(id).getConfig(); return s.autoPointSize === false && Math.abs(s.pointSize - 7) < 0.4; }", pid)
+
+
 # ------------------------------------------------------------------ 4. Reset of one group
 
 def test_reset_of_a_group_puts_back_only_that_group(page, served):

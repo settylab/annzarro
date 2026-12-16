@@ -1059,14 +1059,23 @@ export function updateColorControlsVisibility(container, colorType, id) {
  * Show the panel's point size and opacity: the log-scale tracks and the
  * number boxes beside them. A value outside a track's range (e.g. size 0.1
  * from an older link) pins the thumb to that end; the box shows it as is.
+ *
+ * A box with a value typed into it that is not yet committed (it has focus and holds something other than what was last shown there)
+ * is left alone unless `force`: the automatic values follow the plot on every draw and settle, and a write to the box also drops
+ * its pending `change`, so the Tab that ends the typing would commit nothing and the typed value would be lost. The panel's own
+ * handlers (a commit, Auto) pass `force`; the box is shown again when it loses focus (listeners.js).
  */
-export function showPointStyle(id, settings) {
+export function showPointStyle(id, settings, force = false) {
   const show = (name, scale, value, auto, what, note = '') => {
     const tip = (auto ? `${what}: auto, follows the number of points drawn, after subset and filters; in view when zoomed (not the panel size)` : `${what} (set)`) + note;
     const $slider = jQuery(`#${name}-${id}`);
     if ($slider.length) $slider.val(trackValue(scale, value)).attr('title', `${tip} (log scale)`);
     const $input = jQuery(`#${name}-input-${id}`);
-    if ($input.length) $input.val(value).toggleClass('is-auto', !!auto).attr('title', tip);
+    if ($input.length) {
+      const typing = !force && $input[0] === document.activeElement && $input[0].value !== $input.data('azShown');
+      if (!typing) { $input.val(value); $input.data('azShown', $input[0].value); }
+      $input.toggleClass('is-auto', !!auto).attr('title', tip);
+    }
     const $auto = jQuery(`#${name}-auto-${id}`);
     if ($auto.length) {
       $auto.toggleClass('active', !!auto).attr('aria-pressed', String(!!auto)).attr('title', auto
