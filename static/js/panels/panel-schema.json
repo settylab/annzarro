@@ -2270,7 +2270,6 @@
         "equalAspect": {
           "kind": "boolean",
           "doc": "One unit on x is as long as one on y; in 3D the scene takes the data's own proportions. Absent: off.",
-          "filledAtOpen": true,
           "label": "Equal aspect",
           "default": false
         },

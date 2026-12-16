@@ -91,7 +91,7 @@ export const descriptor = {
             string('A gene name.'), { nullable: true, default: null, label: 'Gene subset' }),
         hideNonSubset: boolean('Hides the values not in the gene subset. Kept for old links; the panel takes the setting but nothing sets it now.', { default: false, label: 'Hide non-subset' }),
         highlightFocusedGene: boolean('Marks the focused gene in the plot.', { default: true, label: 'Highlight focused gene' }),
-        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off.', { filledAtOpen: true, default: false, label: 'Equal aspect' }),
+        equalAspect: boolean('One unit on x is as long as one on y; in 3D the scene takes the data\'s own proportions. Absent: off.', { default: false, label: 'Equal aspect' }),
         tickDensity: string('Old setting of the tick density. The panel fills "auto"; nothing reads it.', { default: 'auto', transient: true }),
         styleDefault: boolean('true: the look follows the session\'s default look for Gene Plots; any change to the look turns it false.', { label: 'Default look' }),
         bare: boolean('Old preset flag; the panel removes it on load. Never write it.', { transient: true }),

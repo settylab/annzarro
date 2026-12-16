@@ -170,7 +170,7 @@ function markChosen(type, form, config, env) {
         else if (filled && !required(k)) { if (specs[k].role === 'any' && config[k] && config[k].auto) delete form[k]; }
         else form[k] = CHOSEN;       // never unset for an axis: a gap can only read "chosen when it opens"
     }
-    if (type === 'cell-plot' && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
+    if (specs.equalAspect && specs.equalAspect.filledAtOpen && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
         if (filled) { if ('equalAspect' in filled) form.equalAspect = filled.equalAspect; }
         else form.equalAspect = CHOSEN;
     }
