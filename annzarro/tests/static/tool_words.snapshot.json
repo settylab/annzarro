@@ -1,118 +1,178 @@
 {
+  "cancel_render": {
+    "shape": "86f50b171f3d",
+    "words": "4f53cda18c2b"
+  },
   "cancel_render.id": {
     "shape": "4f9ff513f321",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
+  },
+  "check_panel_set": {
+    "shape": "a2ea203f64b9",
+    "words": "4f53cda18c2b"
   },
   "check_panel_set.dataset": {
     "shape": "4f9ff513f321",
-    "words": "ccfccd3d8ba4"
+    "words": "d4da1405ea51"
   },
   "check_panel_set.set": {
     "shape": "304d68562428",
-    "words": "e6b4108de72a"
+    "words": "817a6e7ea0ec"
+  },
+  "describe_dataset": {
+    "shape": "a95c3d5303b6",
+    "words": "4f53cda18c2b"
   },
   "describe_dataset.dataset": {
     "shape": "4f9ff513f321",
-    "words": "ccfccd3d8ba4"
+    "words": "d4da1405ea51"
   },
   "describe_dataset.stats": {
     "shape": "5fc3f5c818b3",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
+  },
+  "get_proposal": {
+    "shape": "74a08a3b671d",
+    "words": "4f53cda18c2b"
   },
   "get_proposal.proposal": {
     "shape": "4f9ff513f321",
-    "words": "2c1a69084802"
+    "words": "16ed6acd64e9"
+  },
+  "get_render": {
+    "shape": "86f50b171f3d",
+    "words": "4f53cda18c2b"
   },
   "get_render.id": {
     "shape": "4f9ff513f321",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
+  },
+  "get_view": {
+    "shape": "643d54371042",
+    "words": "4f53cda18c2b"
+  },
+  "list_panel_sets": {
+    "shape": "71d7accba355",
+    "words": "4f53cda18c2b"
   },
   "list_panel_sets.dataset": {
     "shape": "4f9ff513f321",
-    "words": "ccfccd3d8ba4"
+    "words": "d4da1405ea51"
+  },
+  "pair": {
+    "shape": "35655380ec66",
+    "words": "4f53cda18c2b"
   },
   "pair.code": {
     "shape": "4f9ff513f321",
-    "words": "518cfa705560"
+    "words": "477a51302f98"
   },
   "pair.name": {
     "shape": "4f9ff513f321",
-    "words": "784f3da0f47e"
+    "words": "fc25b9d41f70"
+  },
+  "panel_schema": {
+    "shape": "57b4ce77aca2",
+    "words": "4f53cda18c2b"
   },
   "panel_schema.panel_type": {
     "shape": "0f011a76379f",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
+  },
+  "propose_view": {
+    "shape": "cbd2cf077bb3",
+    "words": "4f53cda18c2b"
   },
   "propose_view.dataset": {
     "shape": "4f9ff513f321",
-    "words": "ccfccd3d8ba4"
+    "words": "d4da1405ea51"
   },
   "propose_view.description": {
     "shape": "4f9ff513f321",
-    "words": "b6884a8f31fb"
+    "words": "55b04fb3b1fc"
   },
   "propose_view.mode": {
     "shape": "5d7251058cdb",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
   },
   "propose_view.reason": {
     "shape": "4f9ff513f321",
-    "words": "9fb88fb1970e"
+    "words": "d1f2ab7c5f2d"
   },
   "propose_view.render": {
     "shape": "0f011a76379f",
-    "words": "fc1de776b3f9"
+    "words": "78cb2026bfaf"
   },
   "propose_view.set": {
     "shape": "d58fec66e4f1",
-    "words": "e6b4108de72a"
+    "words": "817a6e7ea0ec"
+  },
+  "render": {
+    "shape": "e474da401a20",
+    "words": "4f53cda18c2b"
   },
   "render.dataset": {
     "shape": "4f9ff513f321",
-    "words": "ccfccd3d8ba4"
+    "words": "d4da1405ea51"
   },
   "render.formats": {
     "shape": "81e55dd830d8",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
   },
   "render.height": {
     "shape": "657bce0538d9",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
   },
   "render.panels": {
     "shape": "81e55dd830d8",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
   },
   "render.purpose": {
     "shape": "c757cbae8a51",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
   },
   "render.reason": {
     "shape": "0f011a76379f",
-    "words": "2bf3d7a5205c"
+    "words": "52d83e61bbe7"
   },
   "render.scale": {
     "shape": "35bddd3abb80",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
   },
   "render.set": {
     "shape": "304d68562428",
-    "words": "e6b4108de72a"
+    "words": "817a6e7ea0ec"
   },
   "render.width": {
     "shape": "657bce0538d9",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
+  },
+  "wait_for_decision": {
+    "shape": "74a08a3b671d",
+    "words": "4f53cda18c2b"
   },
   "wait_for_decision.proposal": {
     "shape": "4f9ff513f321",
-    "words": "2c1a69084802"
+    "words": "16ed6acd64e9"
+  },
+  "wait_for_render": {
+    "shape": "86f50b171f3d",
+    "words": "4f53cda18c2b"
   },
   "wait_for_render.id": {
     "shape": "4f9ff513f321",
-    "words": "12ae32cb1ec0"
+    "words": "4f53cda18c2b"
+  },
+  "whoami": {
+    "shape": "643d54371042",
+    "words": "4f53cda18c2b"
+  },
+  "withdraw_proposal": {
+    "shape": "74a08a3b671d",
+    "words": "4f53cda18c2b"
   },
   "withdraw_proposal.proposal": {
     "shape": "4f9ff513f321",
-    "words": "2c1a69084802"
+    "words": "16ed6acd64e9"
   }
 }

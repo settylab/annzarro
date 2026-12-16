@@ -5,14 +5,23 @@
  * attributes: everything but its words) and a hash of its words (sentence, label, default note). Regenerating the schema
  * updates the snapshot by one rule: a key whose words changed records both hashes; a key whose shape changed and whose
  * words did not keeps its OLD shape hash, so the check keeps failing until the sentence is changed, or
- * `node scripts/gen-panel-schema.mjs --confirm <key>` says the sentence is still true.
+ * `node scripts/gen-panel-schema.mjs --confirm <key>...` says the sentence is still true (`--confirm-drifted` says so of every
+ * key that drifted, and lists them).
+ *
+ * A key's shape includes the names of its children and whether it has `items`, so a removed, renamed or restructured key makes
+ * its PARENT drift. A panel type is an entry of its own (`cell-plot`: its attributes and its key names; words: label, summary).
+ *
+ * In scope: the keys of every panel type and its look options, the keys of the document envelope and view, the common keys and
+ * the data-reference keys. Out of scope (no per-key sentence): `limits`, `slots`, `vocabulary`, `sources`, `reservedTypes`,
+ * `builtInSlots`, `tileIds` and the document `limits`.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-/** The spec fields that are words. `section` only places a look option in the panel's controls; it is not what the key accepts. */
-const WORDS = ['doc', 'label', 'defaultNote'];
-const NOT_SHAPE = new Set([...WORDS, 'section', 'keys', 'items']);
+/** The spec fields that are words (`why` is the sentence of a key that does nothing to a plot). `section` only places a look option
+ *  in the panel's controls; it is not what the key accepts. */
+const WORDS = ['doc', 'label', 'defaultNote', 'why'];
+const NOT_SHAPE = new Set([...WORDS, 'section', 'items']);
 
 const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]`
     : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`
@@ -29,12 +38,14 @@ export function specsOf(schema) {
         if (spec.items) add(`${path}[]`, spec.items);
     };
     for (const [t, p] of Object.entries(schema.panelTypes)) {
-        for (const [k, s] of Object.entries(p.keys)) add(`${t}.${k}`, s);
-        for (const o of p.look ? p.look.options : []) add(`${t}.${o.key}`, o);
+        const { keys, look, summary, ...attributes } = p;
+        const options = Object.fromEntries((look ? look.options : []).map((o) => [o.key, o]));
+        add(t, { ...attributes, doc: summary, lookKind: look ? look.kind : null, keys: { ...keys, ...options } });
     }
-    for (const part of ['envelope', 'view']) for (const [k, s] of Object.entries(schema.document[part].keys)) add(`document.${part}.${k}`, s);
-    for (const [k, s] of Object.entries(schema.commonKeys)) add(`common.${k}`, s);
-    for (const [k, s] of Object.entries(schema.dataRef.keys)) add(`dataRef.${k}`, s);
+    add('document.envelope', schema.document.envelope);
+    add('document.view', schema.document.view);
+    add('common', { keys: schema.commonKeys });
+    add('dataRef', { keys: schema.dataRef.keys });
     return out;
 }
 
@@ -43,6 +54,8 @@ export function currentOf(schema) {
     const out = {};
     for (const [path, spec] of Object.entries(specsOf(schema))) {
         const shape = Object.fromEntries(Object.entries(spec).filter(([k]) => !NOT_SHAPE.has(k)));
+        if (spec.keys && !Array.isArray(spec.keys)) shape.keys = Object.keys(spec.keys).sort();
+        shape.hasItems = Boolean(spec.items);
         out[path] = { shape: hash(shape), words: hash(WORDS.map((w) => spec[w] ?? '')) };
     }
     return out;
@@ -58,10 +71,15 @@ export function updated(previous, current) {
     return out;
 }
 
-/** `--confirm`: the sentence of `path` is still true under its new shape. */
-export function confirmed(snapshot, current, path) {
-    if (!current[path]) throw new Error(`panel-words: no key ${path} in panel-schema.json`);
-    return { ...snapshot, [path]: { ...(snapshot[path] || current[path]), shape: current[path].shape, words: snapshot[path] ? snapshot[path].words : current[path].words } };
+/** `--confirm`: the sentence of each of `paths` (one path or a list) is still true under its new shape. */
+export function confirmed(snapshot, current, paths) {
+    const out = { ...snapshot };
+    for (const path of [].concat(paths)) {
+        if (!current[path]) throw new Error(`panel-words: no key ${path} in panel-schema.json`);
+        if (!snapshot[path]) throw new Error(`panel-words: ${path} is not in the snapshot yet: run \`node scripts/gen-panel-schema.mjs\` first`);
+        out[path] = { shape: current[path].shape, words: snapshot[path].words };
+    }
+    return out;
 }
 
 /** What the check says: the keys whose snapshot is not current (`stale`), and those whose shape changed under unchanged words (`drift`). */

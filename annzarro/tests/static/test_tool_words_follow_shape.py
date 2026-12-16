@@ -6,7 +6,7 @@ is required) and a hash of its words (the ``description``). A shape that changed
 the sentence is changed or the shape is confirmed: the snapshot is the memory.
 
     python annzarro/tests/static/test_tool_words_follow_shape.py --write            # after a sentence changed
-    python annzarro/tests/static/test_tool_words_follow_shape.py --confirm <key>    # the sentence is still true
+    python annzarro/tests/static/test_tool_words_follow_shape.py --confirm <key>...  # the sentence is still true
 """
 from __future__ import annotations
 
@@ -25,17 +25,36 @@ def _hash(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
 
 
+def _split(node, found):
+    """``node`` without any ``description`` at any depth; the descriptions go to ``found`` in walk order."""
+    if isinstance(node, dict):
+        return {k: _split(v, found) for k, v in node.items() if k != "description" or found.append(v)}
+    if isinstance(node, list):
+        return [_split(v, found) for v in node]
+    return node
+
+
 def current_words() -> dict:
-    """``{"<tool>.<argument>": {"shape", "words"}}`` from the published ``tools/list`` schemas."""
+    """``{"<tool>.<argument>": {"shape", "words"}}`` from the published ``tools/list`` schemas, and ``"<tool>"`` for the set of
+    a tool's arguments (shape: their names and which are required; the tool's own description holds budget numbers and is left out)."""
     from annzarro.server.agent import proposal_tools, tools  # noqa: F401  (proposal_tools registers its tools)
     out = {}
     for tool in tools.listing():
         schema = tool["inputSchema"]
+        required = schema.get("required", [])
+        out[tool["name"]] = {"shape": _hash([sorted(schema["properties"]), sorted(required)]), "words": _hash([])}
         for name, prop in schema["properties"].items():
-            bare = {k: v for k, v in prop.items() if k != "description"}
-            out[f"{tool['name']}.{name}"] = {"shape": _hash([bare, name in schema.get("required", [])]),
-                                             "words": _hash(prop.get("description", ""))}
+            sentences = []
+            bare = _split(prop, sentences)
+            out[f"{tool['name']}.{name}"] = {"shape": _hash([bare, name in required]), "words": _hash(sentences)}
     return out
+
+
+def drift_message(key: str, current: dict) -> str:
+    text = _DRIFT.format(key=key)
+    if "." in key and current[key]["words"] == _hash([]):
+        text += " (the argument has no sentence: add a description to it)"
+    return text
 
 
 def shape_drift(snapshot: dict, current: dict) -> list:
@@ -72,7 +91,7 @@ def test_snapshot_is_current():
 
 def test_no_shape_changed_without_its_sentence():
     drift = shape_drift(json.loads(SNAPSHOT.read_text()), current_words())
-    assert not drift, "\n".join(_DRIFT.format(key=k) for k in drift)
+    assert not drift, "\n".join(drift_message(k, current_words()) for k in drift)
 
 
 def _rec(shape, words):
@@ -136,7 +155,7 @@ def test_a_nested_description_is_words_not_shape(monkeypatch):
 def test_the_message_asks_for_a_description_when_the_argument_has_none():
     import sys
     me = sys.modules[__name__]
-    empty, said = _hash(""), _hash("A sentence.")
+    empty, said = _hash([]), _hash(["A sentence."])
     message = getattr(me, "drift_message", None)
     assert message is not None, "drift_message(key, current) does not exist"
     assert "add a description" in message("t.a", {"t.a": {"shape": "s", "words": empty}})
@@ -148,11 +167,14 @@ def main(argv) -> int:
     previous = json.loads(SNAPSHOT.read_text()) if SNAPSHOT.exists() else {}
     if argv == ["--write"]:
         SNAPSHOT.write_text(_dump(updated(previous, current)))
-    elif len(argv) == 2 and argv[0] == "--confirm":
-        if argv[1] not in current or argv[1] not in previous:
-            print(f"unknown key {argv[1]!r}", file=sys.stderr)
+    elif len(argv) >= 2 and argv[0] == "--confirm":
+        unknown = [k for k in argv[1:] if k not in current or k not in previous]
+        if unknown:
+            print(f"unknown key(s) {unknown!r}", file=sys.stderr)
             return 2
-        SNAPSHOT.write_text(_dump(confirmed(previous, current, argv[1])))
+        for key in argv[1:]:
+            previous = confirmed(previous, current, key)
+        SNAPSHOT.write_text(_dump(previous))
     else:
         print(__doc__)
     return 0

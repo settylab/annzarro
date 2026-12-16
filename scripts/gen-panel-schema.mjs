@@ -4,7 +4,8 @@
  *
  *   node scripts/gen-panel-schema.mjs            write the file
  *   node scripts/gen-panel-schema.mjs --check    exit 1 when the committed file differs (the Node drift test does the same)
- *   node scripts/gen-panel-schema.mjs --confirm <key>   a key changed shape and its sentence is still true: record the new shape (check 9)
+ *   node scripts/gen-panel-schema.mjs --confirm <key>...   keys changed shape and their sentences are still true: record the new shapes (check 9)
+ *   node scripts/gen-panel-schema.mjs --confirm-drifted    the same for every key that drifted (it lists them: read the list)
  *
  * Three sources, so that nothing is typed twice:
  *   - the look options of the plot kinds, from `fieldsOf(kind)` (panels/plot-utilities/options-schema.js);
@@ -173,10 +174,12 @@ export async function render() {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const text = await render();
-    const confirm = process.argv.indexOf('--confirm');
+    const confirm = process.argv.findIndex((a) => a === '--confirm' || a === '--confirm-drifted');
     if (confirm > 0) {
-        try { words.writeSnapshot(WORDS_PATH, words.confirmed(words.readSnapshot(WORDS_PATH), words.currentOf(JSON.parse(text)), process.argv[confirm + 1])); } catch (e) { console.error(e.message); process.exit(2); }
-        console.log(`confirmed ${process.argv[confirm + 1]} in ${WORDS_PATH}`);
+        const have = words.readSnapshot(WORDS_PATH), now = words.currentOf(JSON.parse(text));
+        const keys = process.argv[confirm] === '--confirm' ? process.argv.slice(confirm + 1).filter((a) => !a.startsWith('--')) : words.problems(have, now).drift;
+        try { words.writeSnapshot(WORDS_PATH, words.confirmed(have, now, keys)); } catch (e) { console.error(e.message); process.exit(2); }
+        console.log(`confirmed ${keys.length} key(s) in ${WORDS_PATH}:\n${keys.join('\n')}`);
     } else if (process.argv.includes('--check')) {
         const have = readFileSync(SCHEMA_PATH, 'utf8');
         if (have !== text) { console.error('panel-schema.json is stale: run `node scripts/gen-panel-schema.mjs`'); process.exit(1); }
