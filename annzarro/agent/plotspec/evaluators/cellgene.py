@@ -32,9 +32,11 @@ import math
 import numpy as np
 
 from annzarro.agent import facts
+from annzarro.agent.plotspec import requests
 from annzarro.agent.plotspec.reference import page as page_ref
 from annzarro.agent.plotspec.reference import stats as stats_ref
 
+_GROUP = requests._GROUP          # read from the server's own list, as the request builder does
 DEFAULT_LAYER = "X"
 DEFAULT_COLOR = {"stat": "mean", "layer": DEFAULT_LAYER}
 DEFAULT_SIZE = {"stat": "fraction_of_cells", "layer": DEFAULT_LAYER}
@@ -172,7 +174,7 @@ def _grouping_turns_off(ctx, panel, depth=0):
         return True
     for part in config.get("partitionings") or []:
         source = part.get("source") if isinstance(part, dict) else None
-        if isinstance(source, dict) and source.get("type") == "cell-group" and isinstance(source.get("key"), str):
+        if isinstance(source, dict) and source.get("type") == _GROUP and isinstance(source.get("key"), str):
             if _grouping_turns_off(ctx, source["key"], depth + 1):
                 return True
     return False
