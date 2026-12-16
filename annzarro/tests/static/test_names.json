@@ -642,11 +642,12 @@
   "test_write_keeps_the_subset_whole"
  ],
  "annzarro/tests/agent/test_check_reference_chains.py": [
-  "test_a_group_statistic_column_is_no_edge_so_the_chain_through_a_gene_table_passes",
+  "test_a_group_statistic_column_that_is_only_shown_is_no_loop",
   "test_a_plot_that_reads_one_table_by_two_ways_is_no_loop",
-  "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_refused_as_a_loop_of_panels",
-  "test_a_true_loop_through_a_group_statistic_filter_is_not_seen",
-  "test_the_same_table_filtered_on_that_column_is_refused_too_and_no_differently"
+  "test_a_table_that_only_shows_a_grouping_made_from_its_rows_is_no_loop",
+  "test_a_true_loop_through_a_group_statistic_filter_is_refused",
+  "test_the_same_table_filtered_on_that_column_is_refused_as_a_loop_of_panels",
+  "test_the_site_defaults_are_public"
  ],
  "annzarro/tests/agent/test_check_render_cli.py": [
   "test_a_clean_set_is_rendered_at_the_window_and_joins_the_result",
