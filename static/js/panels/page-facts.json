@@ -1543,10 +1543,13 @@
     },
     "cellgene.range": {
       "version": 1,
-      "math": "the colour range of the genes' bar: the least and greatest value that is not NaN over the rows drawn, Min and Max where set, symmetric about Center where set, 0 and 1 when an end is not finite, never empty (lo - 0.5, lo + 0.5); Min, Max and Center apply to the genes' bar only, a section's own bar takes none",
+      "math": "the colour range of the genes' bar: the least and greatest value that is not NaN over the rows drawn, Min and Max where set, symmetric about Center where set, 0 and 1 when an end is not finite, never empty (lo - 0.5, lo + 0.5); Min, Max and Center apply to the genes' bar only, a section's own bar takes none. The size and height keys (`dot_min`, `dot_max`, `height_limits`) set the dot and bar ranges in the same way; the reference function computes the colour range only and does not take them",
       "params": {
         "limits": "limits",
         "center": "center",
+        "dot_min": "dotMin",
+        "dot_max": "dotMax",
+        "height_limits": "heightLimits",
         "lo": "@data",
         "hi": "@data"
       },
