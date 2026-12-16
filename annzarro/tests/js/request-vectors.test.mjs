@@ -242,7 +242,8 @@ grouping('a labelled, coloured grouping (display fields are not sent)', {
 
 grid('every key of the count panel, with its display fields', {
     mode: 'bar', id: 'cell-count-1', title: 'T', version: 1, controlsVisible: false, viewport2D: { x: [0, 1], y: [0, 1] },
-    x: { source: CELL_TYPE, rest: 'exclude', unticked: ['c:T cell'], ticked: ['c:B cell'], fixed: true, labels: { 'c:B cell': 'B' }, colors: { palette: 'tab10' }, order: { by: 'size' } },
+    x: { source: CELL_TYPE, rest: 'exclude', unticked: ['c:T cell'], ticked: ['c:B cell'], fixed: true, locked: true, labels: { 'c:B cell': 'B' },
+        colors: { palette: 'tab10', overrides: { 'c:B cell': '#ff0000' }, start: 2 }, order: { by: 'size' } },
     split: { source: BATCH }, arrangement: 'dodge', value: { kind: 'measure', of: 'x' }, measure: { source: GENE, stat: 'mean', locked: true, above: 1 },
     view: '3d', height: 'count', camera: { eye: { x: 1, y: 1, z: 1 }, center: { x: 0, y: 0, z: 0 }, up: { x: 0, y: 0, z: 1 } },
     color: { map: 'Viridis', reverse: true, min: 0, max: 1, center: 0.5, palette: 'tab10', slices: 'levels' }, binSpacing: { x: 'even', y: 'value' },
@@ -346,9 +347,8 @@ function keysOf(...names) {
         const inner = spec.keys || (spec.items && spec.items.keys);
         return [`${prefix}${k}`, ...(inner ? walk(inner, `${prefix}${k}.`) : [])];
     });
-    const paths = walk(type.keys, '');
-    // a factor's own keys (a count plot's inputs are partitionings) are the grouping panel's `partitionings.*` keys
-    return paths;
+    // a count plot's inputs are factors, whose keys are the grouping panel's `partitionings.*` keys: each is read as that
+    return [...new Set(walk(type.keys, '').map((path) => path.replace(/^(x|y|split|value\.factor)\./, 'partitionings.')))];
 }
 /** The key paths a stored config holds; an input of a count plot is read under `partitionings` (the grouping's factor). */
 const FACTORS = ['x', 'y', 'split', 'value.factor'];

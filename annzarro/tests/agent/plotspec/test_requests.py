@@ -8,6 +8,7 @@ fails a test until the other follows. Every body must be accepted by the product
 """
 import base64
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -124,6 +125,9 @@ def _key_paths(keys, prefix=""):
         out.append(f"{prefix}{name}")
         if inner:
             out += _key_paths(inner, f"{prefix}{name}.")
+    if not prefix:
+        # a count plot's inputs are factors, whose keys are the grouping panel's `partitionings.*` keys: each is read as that
+        out = sorted({re.sub(r"^(x|y|split|value\.factor)\.", "partitionings.", k) for k in out})
     return out
 
 
