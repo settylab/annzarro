@@ -373,6 +373,22 @@
   "test_the_two_fixed_chains_of_section_5",
   "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellplot.py": [
+  "test_a_colour_that_follows_the_focus_with_no_stored_gene_is_decided_at_open",
+  "test_a_colour_that_is_the_score_of_another_node_is_read_from_its_raw_output",
+  "test_a_live_search_text_is_refused_not_ignored",
+  "test_every_output_the_rules_declare_by_server_is_in_the_answer_or_says_why",
+  "test_mutation_the_draw_order_not_sorting_fails_the_check",
+  "test_mutation_the_hide_nan_rule_not_given_to_the_mask_fails_the_check",
+  "test_mutation_the_log_floor_ignored_fails_the_check",
+  "test_mutation_the_mask_applied_after_the_domain_fails_the_check",
+  "test_mutation_the_rows_not_restricted_to_the_subset_fails_the_check",
+  "test_the_colour_range_is_that_of_the_points_the_table_keeps",
+  "test_the_log_colour_of_a_gene_with_zeros_and_one_locked_bound",
+  "test_the_numbers_equal_the_reference_functions_called_by_hand",
+  "test_the_table_removes_the_other_points_and_the_missing_group_is_hidden",
+  "test_without_remove_the_other_points_are_drawn_grey_and_stay_out_of_the_colour_range"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
