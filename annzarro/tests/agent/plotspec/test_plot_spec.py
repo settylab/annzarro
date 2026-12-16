@@ -168,13 +168,15 @@ def test_the_evaluator_is_not_asked_without_numbers_or_without_values(store, eva
 
 
 def test_the_evaluator_is_called_once_with_the_budget_and_its_header_is_the_answers(store, evaluator):
-    """Mutation: the call made twice (once per path), the budget not passed, `panel` not passed on, or the header dropped for a made-up one."""
+    """Mutation: the call made twice (once per path), the budget not passed, `panel` passed on after the narrowing (join J3: the evaluator gets
+    the narrowed specification and no panel), or the header dropped for a made-up one."""
     document = CASES["linked_panels"]["document"]
     answer = plot_spec(store, document, panel="cell-plot-c", numbers=True, values=True)
     assert len(evaluator.calls) == 1, evaluator.calls
     args, kwargs = evaluator.calls[0]
     assert kwargs.get("budget_s") == NUMBERS_BUDGET_S and NUMBERS_BUDGET_S == 10.0
-    assert kwargs.get("panel") == "cell-plot-c"
+    assert kwargs.get("panel") is None
+    assert {n["panel"] for n in args[0]["nodes"].values()} == {"cell-table-a", "cell-grouping-b", "cell-plot-c"}, "the specification it is given is narrowed already"
     assert answer["numbers"]["status"] == "ok" and answer["numbers"] == evaluator.header
 
 
