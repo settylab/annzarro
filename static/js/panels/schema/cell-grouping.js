@@ -18,7 +18,7 @@ const SOURCE_TYPES = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupT
 
 const groupKey = list('A group key: the level ids of the group, one per factor, in factor order (for example ["c:T cell"]).', string('A level id, such as "c:T cell", "bin:0", "@other", "@na" or "@zero".'));
 
-const source = factor('The column or value the factor is made from: {type, key, column?, layer?}. type obs: an obs column (key); obsm: one dimension of an embedding (key, column); obsp: a cell-cell graph row (key, column = the cell); layer: one gene (column) read from a layer (key); table: a Cell Table panel id (key) as in/out of its filter; gene-score: a Gene Signature or Gene Table panel id (key) scored with a method (column) read from a layer (layer); cell-group: another Cell Grouping panel id (key).', { slots: SOURCE_TYPES, role: 'group-by' });
+const source = factor('The column or value the factor is made from: {type, key, column?, layer?}. type obs: an obs column (key); obsm: one dimension of an embedding (key, column); obsp: a cell-cell graph row (key, column = the cell); layer: one gene (column) read from a layer (key); table: a Cell Table panel id (key) as in/out of its filter; gene-score: a Gene Signature or Gene Table panel id (key) scored with a method (column) read from a layer (layer); cell-group: another Cell Grouping panel id (key).', { slots: SOURCE_TYPES, role: 'group-by', via: 'partitioning' });
 
 const binning = binningOf({ outside: ['clamp'], outsideDoc: 'What happens to values beyond the range: clamp them into the end bins. A grouping does not accept exclude (it is dropped with a problem).',
     edgesFrom: GROUPING_PROFILE.edgesDefault });

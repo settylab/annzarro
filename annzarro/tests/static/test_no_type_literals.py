@@ -160,7 +160,7 @@ def test_every_provider_registered_is_a_provider_type_read():
     assert calls == len(provider_types()), f"{calls} registerSource( calls and {sorted(provider_types())} read: teach PROVIDER_TYPE the new one"
 
 
-def test_the_plot_types_of_the_stage_plan_are_read_from_the_registry():
+def test_the_plot_types_of_the_registry_are_the_stage_plan_s():
     """No second list: the stage plan filters panel-types.json on ``plot: true`` (the Node test holds the four types it yields)."""
     text = (ROOT / "static/js/utils/stage-plan.js").read_text(encoding="utf-8")
     assert "panel-types.json" in text and re.search(r"PLOT_TYPES = Object\.freeze\(panelTypes\.filter\(\(t\) => t\.plot === true\)", text)

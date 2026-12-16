@@ -52,7 +52,8 @@ const declarations = new Map();
 /** Source types whose `key` is a panel's id, registered by their providers (later a grouping's groups). */
 const panelSourceTypes = new Set();
 /** A signature's or gene table's score is one already: score-column.js names its type. */
-const isPanelSourceType = (type) => panelSourceTypes.has(type) || isScoreColumn({ type });
+// export-unused-ok: the descriptor tests hold it to the providers that name panels
+export const isPanelSourceType = (type) => panelSourceTypes.has(type) || isScoreColumn({ type });
 
 let host = { panel: () => null, ids: () => [] };
 
