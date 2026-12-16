@@ -175,7 +175,7 @@ function joinSimilar(lab, weight, target) {
  * @param {string[]} q.colours  the palette's colours, at least MAX_ENTRIES, by rank
  * @param {string} q.otherColour  the grey of other
  * @returns {{requested: string, choice: 'none'|'similar'|'other'|'repeat', reason: string|null,
- *            entryOf: Int32Array, entries: ColourEntry[],
+ *            entryOf: Int32Array, entries: ColourEntry[], memberColour: (rank: number) => string|null,
  *            kinds: {own: number, identical: number, blend: number, other: number}}}
  *   `choice` is what is drawn (`none`: nothing combined, 64 used categories or fewer); `reason` says why a choice
  *   asked for was not drawn ('no-stored', 'palette', 'too-many', 'no-counts', 'unparseable'), else null; `kinds`
@@ -201,7 +201,7 @@ export function colourEntries({ past, palette, stored, nCategories, counts, code
             if (e.kind === 'own' || e.kind === 'identical' || e.kind === 'blend' || e.kind === 'other') kinds[e.kind] += e.members.length;
             else if (e.kind === 'repeat') kinds[e.members.length === 1 ? 'own' : 'blend'] += e.members.length;
         });
-        return { requested, choice, reason, entryOf, entries, kinds };
+        return { requested, choice, reason, entryOf, entries, kinds, memberColour: (r) => storedOf(r) ?? null };
     };
     const alone = (r, i) => make([r], 'own', storedOf(r) ?? colours[r % colours.length], i);
 

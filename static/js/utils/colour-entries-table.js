@@ -7,11 +7,14 @@
  * rebuild it. Pure apart from the theme's grey, so Node tests cover it.
  */
 import { categoricalColours } from './categorical-colours.js';
-import { colourEntries, entriesTag, MAX_ENTRIES, SIMILAR_MAX_USED, readPast } from './colour-entries.js';
+import { colourEntries, entriesTag, MAX_ENTRIES, SIMILAR_MAX_USED, PAST_CHOICES, readPast } from './colour-entries.js';
 import { otherColour } from './plot-theme.js';
 import { setStatusTag } from './panel-surface.js';
 import { UNS_PALETTE_TAG } from './uns-palette.js';
 import { COLOUR_ENTRY_WORDS } from './vocabulary-colour-entries.js';
+
+/** The strip's actions that choose what happens past 64 categories: `colours-past:similar`, `colours-past:other`, `colours-past:repeat`. */
+export const PAST_ACTION = 'colours-past:';
 
 /** The strip tag that says how a column with more than 64 categories is drawn. */
 export const COLOUR_ENTRIES_TAG = 'colour-entries';
@@ -47,7 +50,7 @@ export function entryTableFor(info, usedHint, { past, palette, stored }) {
     const length = base.codes.length;
     const entryOf = table.entryOf;
     const tail = table.choice === 'repeat' ? (r) => r % MAX_ENTRIES : () => table.entries.length - 1;
-    const out = { ...table, used: base.used, nCategories: base.nCategories, bare,
+    const out = { ...table, used: base.used, nCategories: base.nCategories, bare, labels: bare ? null : base.labels || null, counts: bare ? null : base.counts || null,
         entryIndex: (r) => (r >= 0 && r < length ? entryOf[r] : tail(r)) };
     if (byKey) byKey.set(key, out);
     return out;
@@ -59,13 +62,50 @@ function bareInfo(used) {
     return { used: Math.max(used, MAX_ENTRIES + 1), nCategories: used, codes: new Int32Array(length), counts: null };
 }
 
+/** Most members one entry lists in the pop-over, and most rows the whole list holds. */
+const MEMBERS_PER_ENTRY = 100;
+const ROWS_MAX = 600;
+
+/**
+ * What the pop-over lists: every entry that draws more than one category (and other), each with its own colour and its members'
+ * stored colours, labels and cells. A rank whose label was not read (past 2,048 used categories only the largest 63 are) is counted,
+ * not listed.
+ * @returns {{kinds: string[], list: Object[], unlisted: number}}
+ */
+export function entriesPopData(table) {
+    const W = COLOUR_ENTRY_WORDS;
+    const labels = table.labels || [];
+    const kinds = ['own', 'identical', 'blend', 'other'].filter((k) => table.kinds[k] > 0).map((k) => W.kinds[k](table.kinds[k]));
+    const list = [];
+    let rows = 0, unlisted = 0;
+    for (const entry of table.entries) {
+        const many = entry.members.length > 1 || entry.kind === 'other';
+        if (!many) continue;
+        const known = entry.members.filter((r) => r < labels.length);
+        unlisted += entry.members.length - known.length;
+        const room = Math.max(0, Math.min(MEMBERS_PER_ENTRY, ROWS_MAX - rows));
+        const shown = known.slice(0, room);
+        rows += shown.length;
+        list.push({ colour: entry.colour, kind: entry.kind, head: W.entryHead(entry.members.length, entry.cells),
+            members: shown.map((r) => ({ colour: table.memberColour(r), label: String(labels[r]), cells: table.counts ? table.counts[r] : null })),
+            more: known.length - shown.length });
+    }
+    return { kinds, list, unlisted };
+}
+
 /** The strip's tag for a table, or null: nothing is combined, or nothing is known of the column. */
 export function entriesStatusTag(table) {
     const text = !table || table.bare ? null : entriesTag(table, table.used);
     if (!text) return null;
-    const why = table.reason ? COLOUR_ENTRY_WORDS.fellBack[table.reason] : null;
-    const help = COLOUR_ENTRY_WORDS.pastHelp[table.choice];
-    return { text, title: why || help, severity: 'info', pop: { text: why ? `${why} ${help}` : help } };
+    const W = COLOUR_ENTRY_WORDS;
+    const why = table.reason ? W.fellBack[table.reason] : null;
+    const help = W.pastHelp[table.choice];
+    const popText = `${W.summary(table.nCategories, table.entries.length)} ${why ? `${why} ` : ''}${help}`;
+    const choose = PAST_CHOICES.map((c) => [`${PAST_ACTION}${c}`, W.choices[c]]);
+    return { text, title: why || help, severity: 'info',
+        pop: { text: popText, actions: choose, current: `${PAST_ACTION}${table.requested}`, entries: entriesPopData(table) },
+        // what the Plot Options select and the palette menu need of what was drawn (panels/plot-utilities/colour-entries-choice.js)
+        drawn: { requested: table.requested, choice: table.choice, reason: table.reason || null, categories: table.nCategories, entries: table.entries.length } };
 }
 
 /** A plot starts over: every tag of how its categories are coloured goes (the draw sets them again). */

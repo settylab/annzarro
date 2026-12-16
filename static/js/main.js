@@ -39,6 +39,7 @@ import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
+import { isPastAction, pastAvailable, runPast } from './panels/plot-utilities/colour-entries-choice.js';
 import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
@@ -1953,6 +1954,7 @@ const App = (function() {
         if (action.startsWith('subset-n:')) {
             return !!subsetOfSize(DataManager.getSubset(), DataManager.getSubsetReply(), DataManager.getSubsetDefaults(), Number(action.slice(9)));
         }
+        if (isPastAction(action)) return pastAvailable(action, host);
         switch (action) {
             case 'next-part': return !!(subset && subset.parts > 1 && subset.part < subset.parts - 1);
             case 'subset': case 'subset-regular': return !!DataManager.getCurrentDataset();
@@ -2041,6 +2043,7 @@ const App = (function() {
             if (spec) await _changeSubset(spec);
             return;
         }
+        if (isPastAction(action)) { runPast(action, host); return; }
         switch (action) {
             case 'next-part': SubsetControl.step(1); break;
             case 'subset': SubsetControl.open(); break;

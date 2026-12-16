@@ -6,6 +6,7 @@
  */
 import { paletteOptions } from '../utils/palettes.js';
 import { setStatusTag } from '../utils/panel-surface.js';
+import { COLOUR_ENTRY_WORDS } from '../utils/vocabulary-colour-entries.js';
 import { COLOUR_ENTRIES_TAG } from '../utils/colour-entries-table.js';
 
 /**
@@ -77,10 +78,13 @@ export function setPaletteFirst(select, first, of = {}) {
 export function notePaletteSource(plotContainer, source, colours = null, entriesTag) {
     // how a column with more than 64 categories is drawn: set by the paths that know it (undefined leaves the strip alone)
     if (entriesTag !== undefined) setStatusTag(plotContainer, COLOUR_ENTRIES_TAG, entriesTag);
+    const drawn = entriesTag && entriesTag.drawn;
     const id = plotContainer && typeof plotContainer.id === 'string' ? plotContainer.id.replace(/^plot-container-/, '') : '';
     const doc = (plotContainer && plotContainer.ownerDocument) || (typeof document !== 'undefined' ? document : null);
     const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
     if (!select || !select.dataset) return;
+    // the line under the palette menu: how many categories are combined, and where to change it (undefined: the path did not say)
+    if (entriesTag !== undefined) select._paletteNote = drawn ? COLOUR_ENTRY_WORDS.paletteLine(drawn.choice, drawn.categories, drawn.entries) : '';
     const stored = Array.isArray(colours) && colours.length > 0;
     if (stored && String(select._paletteColours) !== String(colours)) {
         select._paletteColours = colours.slice();

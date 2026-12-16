@@ -37,6 +37,7 @@
  * cannot be routed around without the guard going red.
  */
 
+import { colourEntriesPopHtml } from './colour-entries-pop.js';
 import { copyText } from './clipboard.js';
 import { makeStrip } from './status-strip-element.js';
 import { oitTag } from './oit-status.js';
@@ -253,7 +254,8 @@ function stripHtml(host, s) {
             tagPops += `<div class="ps-pop ps-pop--tag" data-pop="${escapeHtml(kind)}" role="dialog"`
                 + ` aria-label="${escapeHtml(tag.text)}"${s.open === kind ? '' : ' hidden'}>`
                 + `<div class="ps-pop-text">${escapeHtml(tag.pop.text)}</div>`
-                + `<div class="ps-pop-do">${actionButtons(tag.pop.actions, host)}</div>`
+                + (tag.pop.entries ? colourEntriesPopHtml(tag.pop, escapeHtml)
+                    : `<div class="ps-pop-do">${actionButtons(tag.pop.actions, host)}</div>`)
                 + `${tag.pop.tick ? tickHtml(tag.pop.tick, !!tag.pop.ticked) : ''}</div>`;
         }
     }
@@ -422,6 +424,12 @@ export function setStatusTag(host, kind, tag) {
     if (tag) s.tags.set(kind, tag); else s.tags.delete(kind);
     if (!tag && s.open === kind) s.open = null;
     return paint(host);
+}
+
+/** The tag of `kind` now in `host`'s strip, or null. */
+export function statusTagOf(host, kind) {
+    const s = host && _state.get(host);
+    return (s && s.tags.get(kind)) || null;
 }
 
 /** Tag popovers already opened by a nudge, `${panel}:${kind}`: once per session. */

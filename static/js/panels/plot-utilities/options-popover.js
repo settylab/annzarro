@@ -517,7 +517,7 @@ export function mountPlotOptions(ctx) {
                     auto.classList.toggle('active', isAuto);
                 }
                 input.classList.toggle('az-pop-color--auto', isAuto);
-            } else if (field.type === 'select') input.value = v === null || v === undefined ? '' : String(v);
+            } else if (field.type === 'select') input.value = (v === null || v === undefined) && shown ? String(shown) : v === null || v === undefined ? '' : String(v);
             else if (document.activeElement !== input) {
                 // an unset number shows what it stands for when the field says so (`shown`), else an empty box with a placeholder
                 const showing = (v === null || v === undefined) && shown !== undefined && shown !== '' && shown !== null ? shown : v;
