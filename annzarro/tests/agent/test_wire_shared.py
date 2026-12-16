@@ -43,11 +43,7 @@ PATTERNS = [("annzarro.agent.bridge.tokens", "_INSTANCE", "HEX32_PATTERN"), ("an
             ("annzarro.server.agent.prove", "NONCE", "HEX32_PATTERN")]
 
 # Occurrences that stay, with the reason. Key: (file name, wire name).
-ALLOWED = {
-    ("shape.py", "HEX32_PATTERN"): "the tool-shape table's own id vocabulary (INSTANCE_ID), a JSON-schema pattern for a tool argument, "
-                                   "owned by the contract lane; it should read wire.HEX32_PATTERN once that lane merges",
-    ("shape.py", "HEX64_PATTERN"): "the same table's SHA256 pattern, a tool argument's form, not the run-file secret or the pin",
-}
+ALLOWED = {}
 
 # The four handshake words are short and common (``via="server"``, a ``connect`` sub-command), so they are checked as call arguments
 # below, not as bare constants. Nothing else is allow-listed: a docstring is not scanned, and no other occurrence stays.

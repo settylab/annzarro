@@ -4,7 +4,6 @@
 // Run: `node --test annzarro/tests/js/agents-contract-draw.test.mjs`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 
 const { headers, patterns, enums, limits, ms, bodyOf, refusal } = await import('../../../static/js/agents/contract.js');
 const { HEARTBEAT_MS, createDrawer } = await import('../../../static/js/agents/draw-run.js');
@@ -66,13 +65,4 @@ test('S18: the page id pattern and the body of PUT view are the contract\'s', ()
     assert.equal(refusal(bodyOf('view_put'), { ...base, dormant: -1 }), 'dormant');
     assert.equal(refusal(bodyOf('view_put'), { ...base, dormant: 1.5 }), 'dormant');
     assert.throws(() => viewBody({ v: 1 }, ids, null, 0, 'xyz', 'data/a.zarr'), /the page id is 16 hex characters/);
-});
-
-test('no module retypes a value of the contract', () => {
-    const read = (f) => fs.readFileSync(new URL(`../../../static/js/agents/${f}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(read('draw-run.js'), /\b10000\b/, 'draw-run.js retypes the heartbeat');
-    assert.doesNotMatch(read('draw-api.js'), /'X-AnnZarro-Claim'/, 'draw-api.js retypes the claim header');
-    assert.doesNotMatch(read('draw-plan.js'), /\b8192\b/, 'draw-plan.js retypes the image side');
-    assert.doesNotMatch(read('view-upload.js'), /\{16\}|10 \* 60 \* 1000/, 'view-upload.js retypes the page pattern or the resend interval');
-    assert.doesNotMatch(read('draw-pick.js') + read('draw-record.js'), /8192|'X-AnnZarro/, 'draw-pick.js or draw-record.js retypes a contract value');
 });

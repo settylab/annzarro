@@ -504,6 +504,13 @@
   {
    "body": {
     "level": "ask",
+    "page": "0123456789abcdef\n"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "level": "ask",
     "page": "0123456789abcdef",
     "renew": false
    },
@@ -574,7 +581,168 @@
    "refusal": "renew"
   }
  ],
- "grant_scope": [
+ "grant_scope/add": [
+  {
+   "body": {
+    "add": true,
+    "dataset": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "dataset"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "add": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": null
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": true
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": 0
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": 1.5
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": []
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": {}
+   },
+   "refusal": "dataset"
+  },
+  {
+   "body": {
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": null,
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 0,
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 1.5,
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "",
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "x",
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": [],
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": {},
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": 1,
+    "dataset": "x"
+   },
+   "refusal": "add"
+  },
+  {
+   "body": {
+    "add": "nope",
+    "dataset": "x"
+   },
+   "refusal": "add"
+  }
+ ],
+ "grant_scope/images": [
   {
    "body": {
     "dataset": "x"
@@ -759,6 +927,83 @@
    "body": {
     "dataset": "x",
     "values": {}
+   },
+   "refusal": null
+  }
+ ],
+ "grant_scope/see_view": [
+  {
+   "body": {
+    "see_view": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "unknown_key": 1
+   },
+   "refusal": ""
+  },
+  {
+   "body": {},
+   "refusal": "see_view"
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "see_view": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": {}
    },
    "refusal": null
   }
@@ -973,6 +1218,13 @@
   },
   {
    "body": {
+    "page": "0123456789abcdef",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+   },
+   "refusal": "sha256"
+  },
+  {
+   "body": {
     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "refusal": "page"
@@ -1057,6 +1309,13 @@
   {
    "body": {
     "page": "gggggggggggggggg",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789abcdef\n",
     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
    "refusal": "page"
@@ -1305,6 +1564,14 @@
   },
   {
    "body": {
+    "page": "0123456789abcdef",
+    "phase": "preview",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+   },
+   "refusal": "sha256"
+  },
+  {
+   "body": {
     "phase": "preview",
     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
@@ -1401,6 +1668,14 @@
   {
    "body": {
     "page": "gggggggggggggggg",
+    "phase": "preview",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "page": "0123456789abcdef\n",
     "phase": "preview",
     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
    },
@@ -2076,6 +2351,14 @@
    "body": {
     "dataset": "x",
     "page": "gggggggggggggggg",
+    "view": {}
+   },
+   "refusal": "page"
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "page": "0123456789abcdef\n",
     "view": {}
    },
    "refusal": "page"

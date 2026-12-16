@@ -12,7 +12,8 @@ test('the page holds the same validator as the server: every vector of agent_sha
     let seen = 0;
     for (const [endpoint, rows] of Object.entries(vectors)) {
         for (const row of rows) {
-            assert.equal(refusal(bodyOf(endpoint), row.body), row.refusal, `${endpoint}: ${JSON.stringify(row.body).slice(0, 120)}`);
+            const [name, form] = endpoint.split('/');
+            assert.equal(refusal(bodyOf(name, form), row.body), row.refusal, `${endpoint}: ${JSON.stringify(row.body).slice(0, 120)}`);
             seen += 1;
         }
     }
@@ -20,7 +21,7 @@ test('the page holds the same validator as the server: every vector of agent_sha
 });
 
 test('the vectors name exactly the routes of the contract that take a body', () => {
-    const taking = Object.entries(contract.routes).filter(([, route]) => route.body).map(([name]) => name).sort();
+    const taking = Object.entries(contract.routes).flatMap(([name, route]) => (route.body ? [name] : Object.keys(route.forms || {}).map((form) => `${name}/${form}`))).sort();
     assert.deepEqual(Object.keys(read('../data/agent_shape_vectors.json')).sort(), taking);
 });
 

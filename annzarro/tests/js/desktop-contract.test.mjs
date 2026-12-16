@@ -24,7 +24,7 @@ test('the owner header is the contract\'s', () => {
 
 test('the API prefix and the document paths are the contract\'s', () => {
     assert.equal(logic.API, `${contract.api}/`, 'agents-logic.js API differs from api');
-    assert.deepEqual(logic.DOCUMENTS, contract.documents, 'agents-logic.js DOCUMENTS differ from documents');
+    assert.deepEqual(logic.DOCUMENTS, Object.values(contract.documents), 'agents-logic.js DOCUMENTS differ from documents');
 });
 
 test('the id patterns are the contract\'s', () => {
@@ -42,12 +42,8 @@ test('the handshake paths, labels and separator are the contract\'s', () => {
     assert.equal(logic.PURPOSE_UNLOCK, handshake.purposeUnlock);
 });
 
-test('agents-logic.js does not retype what the contract holds', () => {
-    // comments may name the routes; only code is held
-    const source = fs.readFileSync(`${ELECTRON}/agents-logic.js`, 'utf8').split('\n').filter((l) => !/^\s*(\/?\*|\/\/)/.test(l)).join('\n');
-    const retyped = [/X-AnnZarro-Owner/, /\/api\/v1\/agent/, /\/agent\/(stage|lane)/, /\[0-9a-f\]\{(32|64)\}/, /local\/(hello|unlock)/,
-        /'(server|client|unlock)'/, /'\\0'/];
-    for (const re of retyped) assert.doesNotMatch(source, re, `agents-logic.js retypes ${re}: read it from ./contract`);
+test('agents-logic.js reads the contract (its values are held by agents-contract-scan.test.mjs)', () => {
+    const source = fs.readFileSync(`${ELECTRON}/agents-logic.js`, 'utf8');
     assert.match(source, /require\('\.\/contract'\)/, 'agents-logic.js does not read ./contract');
 });
 
@@ -55,12 +51,12 @@ test('contract.js resolves to the contract', () => {
     assert.deepEqual(require(`${ELECTRON}/contract.js`), contract, 'contract.js reads another file than static/js/agents/contract.json');
 });
 
-test('the packaging ships and copies the contract', () => {
+test('the packaging ships the contract from its one source', () => {
     const files = JSON.parse(fs.readFileSync(`${ELECTRON}/package.json`, 'utf8')).build.files;
-    for (const name of ['contract.js', 'contract.json']) assert.ok(files.includes(name), `package.json build.files lacks ${name}`);
-    const build = fs.readFileSync(path.resolve(ELECTRON, '../scripts/electron_build.js'), 'utf8');
-    assert.match(build, /copyFileSync\(contractSource/, 'electron_build.js does not copy the contract');
-    assert.match(build, /"contract\.json"/, 'electron_build.js does not name contract.json');
-    const ignore = fs.readFileSync(path.resolve(ELECTRON, '../../../.gitignore'), 'utf8');
-    assert.ok(ignore.split('\n').includes('annzarro/desktop/electron/contract.json'), '.gitignore lacks the copy');
+    assert.ok(files.includes('contract.js'), 'package.json build.files lacks contract.js');
+    const entry = files.find((f) => typeof f === 'object' && (f.filter || []).includes('contract.json'));
+    assert.ok(entry, 'package.json build.files has no from/to entry that ships contract.json');
+    assert.ok(fs.existsSync(path.resolve(ELECTRON, entry.from, 'contract.json')), `build.files from ${entry.from} holds no contract.json`);
+    assert.equal(path.posix.normalize(entry.to), '.', 'build.files to must place contract.json beside contract.js');
+    assert.ok(!files.includes('contract.json'), 'the bare contract.json entry names a file the app directory does not hold');
 });

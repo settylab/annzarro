@@ -60,20 +60,10 @@ test('J15: ENDED_WORDS names the five endings of the server, the words as before
     });
 });
 
-// The page reads the contract; none of these modules types the value again.
+// The values themselves are held by agents-contract-scan.test.mjs (by value); here each module must still read the contract.
 const source = (rel) => fs.readFileSync(new URL(`../../../static/js/agents/${rel}`, import.meta.url), 'utf8');
-const RETYPED = {
-    'panel-levels.js': [/\{\s*ask:\s*0/, /ask:\s*'Ask every time'.*\}\s*;/, /^export const (CHOICES|ELSEWHERE|QUESTION) = \{/m],
-    'levels-hold.js': [/RENEW_MS\s*=\s*\d/],
-    'proposal-card.js': [/MANY\s*=\s*\d/, /MODE_WORDS\s*=\s*\{/, /oneLine\(proposal\.agent,\s*\d/],
-    'proposal-apply.js': [/ENDED_WORDS\s*=\s*\{/],
-    'proposal-auto.js': [/UNDO_WINDOW_MS\s*=\s*[\d(]/, /UNDOS\s*=\s*\d/],
-    'dom.js': [/AGENT_LINE_MAX\s*=\s*\d/],
-};
-for (const [file, patterns] of Object.entries(RETYPED)) {
-    test(`${file} reads the contract and does not retype its values`, () => {
-        const text = source(file);
-        assert.match(text, /from '\.\/contract\.js'/, `${file} must import ./contract.js`);
-        for (const re of patterns) assert.doesNotMatch(text, re, `${file} retypes a value of the contract (${re}): read it from contract.js`);
+for (const file of ['panel-levels.js', 'levels-hold.js', 'proposal-card.js', 'proposal-apply.js', 'proposal-auto.js', 'dom.js']) {
+    test(`${file} reads the contract`, () => {
+        assert.match(source(file), /from '\.\/contract\.js'/, `${file} must import ./contract.js`);
     });
 }

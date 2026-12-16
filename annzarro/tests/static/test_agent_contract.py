@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.agent.bridge import command as bridge_command
 from annzarro.server.agent import contract, page_routes, proposal_routes, render_routes
-from annzarro.server.agent.shape import Shape, WHOLE, fits
+from annzarro.server.agent.shape import Shape, WHOLE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 MODULES = (page_routes, proposal_routes, render_routes)
@@ -117,9 +117,10 @@ def test_a_bool_is_no_integer_and_a_null_is_a_value():
 
 
 def test_the_bounds_hold_at_the_edge_and_one_past():
+    from annzarro.server.agent.shape import violation
     for value, ok in ((0, True), (5, True), (-1, False), (6, False)):
         assert (S.refusal({"s": "a", "n": value}) is None) is ok
-    assert not fits({"type": "number", "minimum": 0}, math.nan) and not fits({"type": "number", "exclusiveMinimum": 0}, 0)
+    assert violation({"type": "number", "minimum": 0}, math.nan) and violation({"type": "number", "exclusiveMinimum": 0}, 0)
 
 
 def test_clean_fills_defaults_and_drops_the_rest():
@@ -173,7 +174,8 @@ def _edges(spec):
     if spec.get("minItems", 0) > 0:
         out += [[_valid(spec.get("items", {}))] * n for n in (spec["minItems"], spec["minItems"] - 1)]
     if "pattern" in spec:
-        out += [_valid(spec)[:-1], _valid(spec) + "0", _valid(spec).upper(), "g" * len(_valid(spec))]
+        # a pattern ends where the text ends: a final newline is no part of an id (Python's ``$`` alone would take it)
+        out += [_valid(spec)[:-1], _valid(spec) + "0", _valid(spec).upper(), "g" * len(_valid(spec)), _valid(spec) + "\n"]
     if "enum" in spec:
         out += [1, "nope"]
     if "items" in spec:
@@ -181,28 +183,33 @@ def _edges(spec):
     return out
 
 
+def _bodies_of(route):
+    """``{name: Shape}`` of what a route takes: its body, or each of its forms as ``endpoint/form``."""
+    if route.body:
+        return {route.endpoint: route.body}
+    return {f"{route.endpoint}/{form}": shape for form, shape in (route.forms or {}).items()}
+
+
+def _probe(shape):
+    """The bodies that probe every property and bound of one shape, each with the server's verdict."""
+    base = {key: _valid(spec) for key, spec in shape.properties.items() if key in shape.required}
+    bodies = [base, {**base, "unknown_key": 1}, {}, None, [], "x", 1]
+    for key, spec in shape.properties.items():
+        bodies.append({k: v for k, v in base.items() if k != key})
+        bodies.append({**base, key: _valid(spec)})
+        bodies += [{**base, key: wrong} for wrong in (*_WRONG, *_edges(spec))]
+    seen, rows = set(), []
+    for body in bodies:
+        text = json.dumps(body, sort_keys=True)
+        if text not in seen:
+            seen.add(text)
+            rows.append({"body": body, "refusal": shape.refusal(body)})
+    return rows
+
+
 def vectors():
-    """Per route with a body: the bodies that probe every property and bound, with the server's verdict on each."""
-    out = {}
-    for module in MODULES:
-        for route in module.ROUTES:
-            shape = route.body
-            if shape is None:
-                continue
-            base = {key: _valid(spec) for key, spec in shape.properties.items() if key in shape.required}
-            bodies = [base, {**base, "unknown_key": 1}, {}, None, [], "x", 1]
-            for key, spec in shape.properties.items():
-                bodies.append({k: v for k, v in base.items() if k != key})
-                bodies.append({**base, key: _valid(spec)})
-                bodies += [{**base, key: wrong} for wrong in (*_WRONG, *_edges(spec))]
-            seen, rows = set(), []
-            for body in bodies:
-                text = json.dumps(body, sort_keys=True)
-                if text not in seen:
-                    seen.add(text)
-                    rows.append({"body": body, "refusal": shape.refusal(body)})
-            out[route.endpoint] = rows
-    return out
+    """Per route body (and each form of a route with several): the bodies that probe every property and bound, with the server's verdict."""
+    return {name: _probe(shape) for module in MODULES for route in module.ROUTES for name, shape in _bodies_of(route).items()}
 
 
 def test_shape_vectors_are_current():
@@ -216,12 +223,80 @@ def test_the_vectors_reach_every_key_and_both_verdicts():
     rows = vectors()
     for module in MODULES:
         for route in module.ROUTES:
-            if route.body is None:
-                continue
-            verdicts = {row["refusal"] for row in rows[route.endpoint]}
-            assert None in verdicts, f"{route.endpoint}: no body is accepted"
-            held = {key for key, spec in route.body.properties.items() if spec}          # a property with no bound takes anything
-            assert held <= verdicts, f"{route.endpoint}: {sorted(held - verdicts)} is never the one refused"
+            for name, shape in _bodies_of(route).items():
+                verdicts = {row["refusal"] for row in rows[name]}
+                assert None in verdicts, f"{name}: no body is accepted"
+                held = {key for key, spec in shape.properties.items() if spec}          # a property with no bound takes anything
+                assert held <= verdicts, f"{name}: {sorted(held - verdicts)} is never the one refused"
+
+
+# ---- one validator ---------------------------------------------------------------------------------------------------------------
+
+def test_the_shape_and_the_tool_gate_are_one_validator(monkeypatch):
+    """``Shape.refusal`` and the tool table's gate both ask ``shape.violation``: a bound is read in one place."""
+    from annzarro.server.agent import shape as shape_module, tools
+    seen = []
+    real = shape_module.violation
+    monkeypatch.setattr(shape_module, "violation", lambda spec, value: seen.append("shape") or real(spec, value))
+    monkeypatch.setattr(tools, "violation", lambda spec, value: seen.append("tools") or real(spec, value), raising=False)
+    Shape({"a": {"type": "string"}}).refusal({"a": "x"})
+    tools._fits("a", {"type": "string"}, "x")
+    assert seen == ["shape", "tools"]
+
+
+@pytest.mark.parametrize("value, ok", [("0123456789abcdef", True), ("0123456789abcdef\n", False), ("0123456789abcdef\n\n", False), ("x0123456789abcdef", False)])
+def test_a_pattern_ends_where_the_text_ends_in_a_route_and_in_a_tool_argument(value, ok):
+    from annzarro.server.agent import tools
+    from annzarro.server.agent.shape import PAGE_ID, violation
+    spec = {"type": "string", "pattern": PAGE_ID}
+    assert (violation(spec, value) is None) is ok
+    if ok:
+        tools._fits("id", spec, value)
+    else:
+        with pytest.raises(tools.ToolError):
+            tools._fits("id", spec, value)
+
+
+def test_a_pattern_that_is_not_anchored_at_its_end_is_still_a_search():
+    from annzarro.server.agent.shape import violation
+    assert violation({"type": "string", "pattern": "ab"}, "xaby\n") is None
+    assert violation({"type": "string", "pattern": r"^a\$"}, "a$") is None and violation({"type": "string", "pattern": r"^a\$"}, "a$\n") is None
+
+
+def test_violation_names_the_bound_a_value_breaks():
+    from annzarro.server.agent.shape import violation
+    spec = {"type": "string", "enum": ["ab", "abc", "x\ny\nz"], "minLength": 2, "maxLength": 3, "maxLines": 2}
+    assert [violation(spec, v) for v in (5, "no", "abc", "x\ny\nz")] == ["type", "enum", None, "maxLength"]
+    assert violation({"type": "integer", "maximum": 3}, 4) == "maximum" and violation({"type": "array", "items": {"type": "integer"}}, [1, "a"]) == "items"
+    assert violation({"type": "string", "maxLines": 2}, "a\nb\nc") == "maxLines"
+    assert violation({"type": ["object", "null"]}, None) is None
+
+
+# ---- what a route publishes -----------------------------------------------------------------------------------------------------
+
+def test_a_route_that_takes_one_of_several_bodies_publishes_each_form():
+    """``grant_scope`` takes three bodies, chosen by key: the contract says so instead of describing one of them."""
+    row = contract.build()["routes"]["grant_scope"]
+    assert row["body"] is None and sorted(row["forms"]) == ["add", "images", "see_view"]
+    assert row["forms"]["add"]["required"] == ["dataset", "add"] and row["forms"]["see_view"]["required"] == ["see_view"]
+    assert row["forms"]["images"]["required"] == ["dataset"]
+
+
+def test_the_levels_are_the_registry_s_and_not_a_second_list():
+    from annzarro.server.agent import levels
+    from annzarro.server.policy import agents as settings
+    assert list(levels.LEVELS) == list(settings.LEVELS)
+
+
+def test_every_status_a_drawing_is_shown_with_is_published():
+    from annzarro.server.agent import renders
+    published = set(contract.build()["enums"]["renderActive"]) | set(contract.build()["enums"]["renderFinal"])
+    assert set(renders.ACTIVE) | set(renders.FINAL) == published
+    assert set(renders.CLAIMABLE) <= set(renders.ACTIVE)
+    text = open(os.path.join(ROOT, "annzarro", "server", "agent", "renders.py"), encoding="utf-8").read()
+    import re
+    said = set(re.findall(r'status = "([a-z_]+)"', text)) - {"claimed"}
+    assert said <= published, f"a status renders.shown can say that the contract does not publish: {sorted(said - published)}"
 
 
 if __name__ == "__main__":   # pragma: no cover

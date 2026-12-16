@@ -138,22 +138,22 @@ def test_a_json_nested_too_deep_is_bad_request(app_page):
     refused(reply, 400, "bad_request")
 
 
-# ---- the trailing newline: the id and hash patterns end in ``$`` ----------------------------------------------------------------------
+# ---- the trailing newline: a pattern ends where the text ends ----------------------------------------------------------------------
 
-def test_a_page_id_or_hash_with_a_trailing_newline_is_accepted_by_every_pattern():
-    """SURPRISE: ``^...$`` matches before a final newline, so ``PAGE + "\\n"`` and ``SHA + "\\n"`` pass the page-id and sha256 checks and are
-    stored as given (17 and 65 characters). A fullmatch-based shape would refuse them: that is a change of behaviour, not a no-op."""
-    assert page_routes.view_upload(_view(page=PAGE + "\n"))["page"] == PAGE + "\n"
-    assert form.accept_body({"sha256": SHA + "\n", "page": PAGE})["sha256"] == SHA + "\n"
-    assert form.accept_body({"sha256": SHA, "page": PAGE + "\n"})["page"] == PAGE + "\n"
-    assert form.result_body({"sha256": SHA, "page": PAGE + "\n", "phase": "preview"})["page"] == PAGE + "\n"
+def test_a_page_id_or_hash_with_a_trailing_newline_is_refused_by_every_pattern():
+    """``$`` is the end of the text, as the page's regexes and JSON Schema read it: ``PAGE + "\\n"`` and ``SHA + "\\n"`` are no ids (deviation 3:
+    the server used to take them and store 17 and 65 characters)."""
+    assert page_routes.view_upload(_view(page=PAGE + "\n")) is None
+    assert form.accept_body({"sha256": SHA + "\n", "page": PAGE}) is None
+    assert form.accept_body({"sha256": SHA, "page": PAGE + "\n"}) is None
+    assert form.result_body({"sha256": SHA, "page": PAGE + "\n", "phase": "preview"}) is None
     assert form.accept_body({"sha256": SHA + "\n\n", "page": PAGE}) is None
 
 
-def test_level_page_with_a_trailing_newline_is_accepted_and_stored(app_page):
+def test_level_page_with_a_trailing_newline_is_bad_level(app_page):
     _, page = app_page
     reply = _level(page, allowed(page), {"level": "add", "page": PAGE + "\n"})
-    assert reply.status_code == 200 and reply.get_json()["level_page"] == PAGE + "\n"
+    refused(reply, 400, "bad_level")
 
 
 # ---- level ------------------------------------------------------------------------------------------------------------------------
