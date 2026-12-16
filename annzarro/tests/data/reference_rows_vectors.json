@@ -7,6 +7,7 @@
   "date": ["=", "!=", "<", ">", "between", "!between", "null", "!null"],
   "html": ["=", "!=", "starts", "!starts", "contains", "!contains", "ends", "!ends", "null", "!null"],
   "html-num": ["=", "!=", "<", "<=", ">=", ">", "between", "!between", "null", "!null"],
+  "html-num-fmt": ["=", "!=", "<", "<=", ">=", ">", "between", "!between", "null", "!null"],
   "num": ["=", "!=", "<", "<=", ">=", ">", "between", "!between", "null", "!null"],
   "num-fmt": ["=", "!=", "<", "<=", ">=", ">", "between", "!between", "null", "!null"],
   "string": ["=", "!=", "starts", "!starts", "contains", "!contains", "ends", "!ends", "null", "!null"],
@@ -5942,6 +5943,266 @@
    "rows": [3, 6, 8]
   },
   {
+   "name": "html-num-fmt: =",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["1200"]
+     }
+    ]
+   },
+   "rows": [0]
+  },
+  {
+   "name": "html-num-fmt: !=",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!=",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["1200"]
+     }
+    ]
+   },
+   "rows": [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  },
+  {
+   "name": "html-num-fmt: <",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "<",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [1, 2, 4, 5, 7]
+  },
+  {
+   "name": "html-num-fmt: <=",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "<=",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [1, 2, 4, 5, 7, 8]
+  },
+  {
+   "name": "html-num-fmt: >=",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": ">=",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [0, 3, 6, 8, 9]
+  },
+  {
+   "name": "html-num-fmt: >",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": ">",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [0, 3, 6, 9]
+  },
+  {
+   "name": "html-num-fmt: between",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "between",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["0", "1200"]
+     }
+    ]
+   },
+   "rows": [0, 1, 3, 4, 5, 6, 7, 8, 9]
+  },
+  {
+   "name": "html-num-fmt: !between",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!between",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["0", "1200"]
+     }
+    ]
+   },
+   "rows": [2]
+  },
+  {
+   "name": "html-num-fmt: null",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "null",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": []
+     }
+    ]
+   },
+   "rows": [4, 5]
+  },
+  {
+   "name": "html-num-fmt: !null",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!null",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": []
+     }
+    ]
+   },
+   "rows": [0, 1, 2, 3, 6, 7, 8, 9]
+  },
+  {
    "name": "az-num: =",
    "n_rows": 10,
    "columns": [
@@ -6570,6 +6831,436 @@
     ]
    },
    "rows": [0, 9]
+  },
+  {
+   "name": "num-fmt: between with the bounds reversed",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "between",
+      "data": "price",
+      "origData": "obs_price",
+      "type": "num-fmt",
+      "value": ["1200", "0"]
+     }
+    ]
+   },
+   "rows": [0, 1, 3, 4, 5, 6, 7, 8]
+  },
+  {
+   "name": "num-fmt: !between with the bounds reversed",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!between",
+      "data": "price",
+      "origData": "obs_price",
+      "type": "num-fmt",
+      "value": ["1200", "0"]
+     }
+    ]
+   },
+   "rows": [2, 9]
+  },
+  {
+   "name": "html-num-fmt: between with the bounds reversed",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "between",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["1200", "0"]
+     }
+    ]
+   },
+   "rows": [0, 1, 3, 4, 5, 6, 7, 8, 9]
+  },
+  {
+   "name": "html-num-fmt: !between with the bounds reversed",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_hprice",
+     "title": "markup_price",
+     "force_type": "html-num-fmt",
+     "values": ["<b>$1,200</b>", "<i>€ 3.50</i>", "-$4", "12%", null, "", "<b>1,000.5</b>", "<h1>1</h1>", "(5)", "$500"],
+     "type": "html-num-fmt"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!between",
+      "data": "markup_price",
+      "origData": "obs_hprice",
+      "type": "html-num-fmt",
+      "value": ["1200", "0"]
+     }
+    ]
+   },
+   "rows": [2]
+  },
+  {
+   "name": "num: between with the bounds reversed",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "between",
+      "data": "n_counts",
+      "origData": "obs_n",
+      "type": "num",
+      "value": ["1200", "0"]
+     }
+    ]
+   },
+   "rows": [0, 1, 3, 4, 5, 6, 8, 9]
   },
   {
    "name": "a detected date column: =",
@@ -17488,6 +18179,510 @@
       "origData": "obs_celltype",
       "type": "string",
       "value": ["T"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: the same title, a number column then a string column; > 5",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": [1, 2, 3, 10, 20],
+     "type": "num"
+    },
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["p", "q", "r", "s", "t"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": ">",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "num",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: the same title, a string column then a number column; contains p",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["p", "q", "r", "s", "t"],
+     "type": "string"
+    },
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": [1, 2, 3, 10, 20],
+     "type": "num"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "contains",
+      "data": "x",
+      "origData": "obs_b",
+      "type": "string",
+      "value": ["p"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: the same title, two number columns; > 5",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": [1, 2, 3, 10, 20],
+     "type": "num"
+    },
+    {
+     "key": "obs_c",
+     "title": "x",
+     "values": [20, 10, 3, 2, 1],
+     "type": "num"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": ">",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "num",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [0, 1]
+  },
+  {
+   "name": "lookup: a shared key and no title match, a number column then a string column; > 5",
+   "n_rows": 4,
+   "columns": [
+    {
+     "key": "obs_k",
+     "title": "K1",
+     "values": [1, 2, 10, 20],
+     "type": "num"
+    },
+    {
+     "key": "obs_k",
+     "title": "K2",
+     "values": [1, 2, 10, 20],
+     "force_type": "string",
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": ">",
+      "data": "ZZ",
+      "origData": "obs_k",
+      "type": "num",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [2, 3]
+  },
+  {
+   "name": "lookup: the key of an earlier number column, the title of a later string column; > 5",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "A",
+     "values": [1, 2, 3, 10, 20],
+     "type": "num"
+    },
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["p", "q", "r", "s", "t"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": ">",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "num",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: the title of an earlier string column, the key of a later number column; contains 1",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["p", "q", "r", "s", "t"],
+     "type": "string"
+    },
+    {
+     "key": "obs_a",
+     "title": "A",
+     "values": [1, 2, 3, 10, 20],
+     "type": "num"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "contains",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "string",
+      "value": ["1"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: Equals, a value only the first of two titled columns has",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": ["a", "b", "c", "a", "b"],
+     "type": "string"
+    },
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["b", "b", "z", "q", "a"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "string",
+      "value": ["c"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: Equals, a value only the last of two titled columns has",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": ["a", "b", "c", "a", "b"],
+     "type": "string"
+    },
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["b", "b", "z", "q", "a"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "string",
+      "value": ["z"]
+     }
+    ]
+   },
+   "rows": [2]
+  },
+  {
+   "name": "lookup: Equals empty, only the first of two titled columns has an empty cell",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": ["a", null, "c", "a", "b"],
+     "type": "string"
+    },
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["b", "b", "z", "q", "a"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "string",
+      "value": [""]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: Equals empty, only the last of two titled columns has an empty cell",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": ["a", "b", "c", "a", "b"],
+     "type": "string"
+    },
+    {
+     "key": "obs_b",
+     "title": "x",
+     "values": ["b", null, "z", "q", "a"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "string",
+      "value": [""]
+     }
+    ]
+   },
+   "rows": [0, 1, 2, 3, 4]
+  },
+  {
+   "name": "lookup: Not of a number column with an empty value, only the last of two titled columns has a null",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": [1, 2, 3, 10, 20],
+     "type": "num"
+    },
+    {
+     "key": "obs_c",
+     "title": "x",
+     "values": [1, null, 3, 10, 20],
+     "type": "num"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!=",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "num",
+      "value": [""]
+     }
+    ]
+   },
+   "rows": [0, 1, 2, 3, 4]
+  },
+  {
+   "name": "lookup: Not of a number column with an empty value, only the first of two titled columns has a null",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_a",
+     "title": "x",
+     "values": [1, null, 3, 10, 20],
+     "type": "num"
+    },
+    {
+     "key": "obs_c",
+     "title": "x",
+     "values": [1, 2, 0, 10, 20],
+     "type": "num"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "!=",
+      "data": "x",
+      "origData": "obs_a",
+      "type": "num",
+      "value": [""]
+     }
+    ]
+   },
+   "rows": [0, 1, 3, 4]
+  },
+  {
+   "name": "lookup: a markup column then a string column of the title; contains <b>",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_h",
+     "title": "m",
+     "values": ["<b>x</b>", "y", "<i>b</i>", "z", "w"],
+     "type": "html"
+    },
+    {
+     "key": "obs_s",
+     "title": "m",
+     "values": ["<b>x</b>", "b", "<b>", "z<b>", "w"],
+     "force_type": "string",
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "contains",
+      "data": "m",
+      "origData": "obs_h",
+      "type": "html",
+      "value": ["<b>"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: a string column then a markup column of the title; contains <b>",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_s",
+     "title": "m",
+     "values": ["<b>x</b>", "b", "<b>", "z<b>", "w"],
+     "force_type": "string",
+     "type": "string"
+    },
+    {
+     "key": "obs_h",
+     "title": "m",
+     "values": ["<b>x</b>", "y", "<i>b</i>", "z", "w"],
+     "type": "html"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "contains",
+      "data": "m",
+      "origData": "obs_s",
+      "type": "string",
+      "value": ["<b>"]
+     }
+    ]
+   },
+   "rows": []
+  },
+  {
+   "name": "lookup: a date column then a string column of the title; = 2020-01-05",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_d",
+     "title": "d",
+     "values": ["2020-01-05", "2020-01-06", "2020-01-07", "2020-01-08", "2020-01-09"],
+     "force_type": "date",
+     "type": "date"
+    },
+    {
+     "key": "obs_e",
+     "title": "d",
+     "values": ["p", "q", "r", "s", "t"],
+     "force_type": "string",
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": "d",
+      "origData": "obs_d",
+      "type": "date",
+      "value": ["2020-01-05"]
+     }
+    ]
+   },
+   "rows": [0, 1, 2, 3, 4],
+   "builder_error": true
+  },
+  {
+   "name": "lookup: a string column then a date column of the title; contains p",
+   "n_rows": 5,
+   "columns": [
+    {
+     "key": "obs_e",
+     "title": "d",
+     "values": ["p", "q", "r", "s", "t"],
+     "force_type": "string",
+     "type": "string"
+    },
+    {
+     "key": "obs_d",
+     "title": "d",
+     "values": ["2020-01-05", "2020-01-06", "2020-01-07", "2020-01-08", "2020-01-09"],
+     "force_type": "date",
+     "type": "date"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "contains",
+      "data": "d",
+      "origData": "obs_e",
+      "type": "string",
+      "value": ["p"]
      }
     ]
    },

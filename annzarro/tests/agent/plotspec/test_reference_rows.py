@@ -23,8 +23,7 @@ sampling with replacement): they prove the fixtures reach the edge each rule is 
 Findings in the comparisons are named in the tests: the page and the core agree on every box here; the core takes no ``range`` whisker
 (the page does) and refuses a non-positive one; the filter's search text is not in the reference (it is DataTables'); a stored
 criterion's ``type`` is never read on restore (the column's is); an empty value of Equals is a FILLED criterion on the page (the list of
-a column's values has an option ''), not an unfilled one; the column of a criterion is the LAST whose title matches, else the last whose
-key does; a date condition that needs a date input throws in the builder (``dtDateTime`` is not loaded), so every row stays.
+a column's values has an option ''), not an unfilled one; the type of a criterion's column is the FIRST whose title or key matches and its cells the LAST whose title matches (else that first one); a date condition that needs a date input throws in the builder (``dtDateTime`` is not loaded), so every row stays.
 """
 import ast
 import json
@@ -393,11 +392,11 @@ MUTATIONS = {
     # finding 2: the earlier reading, an empty value of Equals is never filled
     "table_rows: an empty value of Equals is unfilled (the earlier reading of finding 2)": (
         "table_rows", "Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND", table_diff,
-        'chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[self.column]["values"]))',
+        'chosen = wanted is not None and (_js_string(wanted) != "" or _has_empty_cell(columns[first]["values"]))',
         'chosen = wanted is not None and _js_string(wanted) != ""'),
     "table_rows: an empty value of Equals is filled even where no cell is empty": (
         "table_rows", "Equals with an empty value on a column with no null and no empty cell is unfilled and skipped", table_diff,
-        'or _has_empty_cell(columns[self.column]["values"]))', 'or True)'),
+        'or _has_empty_cell(columns[first]["values"]))', 'or True)'),
     "table_rows: a null cell does not make the option ''": (
         "table_rows", "Equals of a number column with an empty value: filled where a cell is null, \"\" reads as 0", table_diff,
         "return any(v is None or (isinstance(v, str) and v == \"\") for v in values)", "return any(isinstance(v, str) and v == \"\" for v in values)"),
@@ -416,16 +415,58 @@ MUTATIONS = {
     "table_rows: an unknown column type takes the number conditions": (
         "table_rows", "a column of a type with no conditions of its own takes the string ones: contains", table_diff,
         '    if column_type == "date":\n        return "date"\n    return "string"', '    if column_type == "date":\n        return "date"\n    return "num"'),
-    # review/rows-mut-1 (the last matching column wins, whichever of title or key) and the opposite reading (the first of a title)
-    "table_rows (review r1): the last column matching the title or the key wins": (
+    # the column lookup (finding 1 of round 2): the TYPE is the first title-or-key match, the DATA the last title match, else that first match
+    "table_rows (review r1): the data is the last column matching the title or the key": (
         "table_rows", "the title of an earlier column beats the key of a later one", table_diff,
-        "found = by_title or by_key", "found = sorted(by_title + by_key)"),
-    "table_rows: the first column of a title wins": (
+        'titled = [at for at, column in enumerate(columns) if column["title"] == node.get("data")]',
+        'titled = [at for at, column in enumerate(columns) if column["title"] == node.get("data") or column["key"] == node.get("origData")]'),
+    "table_rows: the data is the first column of a title": (
         "table_rows", "two columns have the criterion's title: the last of them is the column", table_diff,
-        "self.column = found[-1]", "self.column = found[0]"),
-    "table_rows: the key before the title": (
+        "self.column = titled[-1] if titled else first", "self.column = titled[0] if titled else first"),
+    "table_rows: the data is the first match of title or key": (
+        "table_rows", "lookup: the same title, two number columns; > 5", table_diff,
+        "self.column = titled[-1] if titled else first", "self.column = first"),
+    "table_rows: the data is the column of the key before the title": (
         "table_rows", "the title of a later column beats the key of an earlier one", table_diff,
-        "found = by_title or by_key", "found = by_key or by_title"),
+        "self.column = titled[-1] if titled else first",
+        'self.column = next((at for at, c in enumerate(columns) if c["key"] == node.get("origData")), titled[-1] if titled else first)'),
+    "table_rows: the type is the data column's (the last title)": (
+        "table_rows", "lookup: the same title, a number column then a string column; > 5", table_diff,
+        'column_type = columns[first]["type"]', 'column_type = columns[self.column]["type"]'),
+    "table_rows: the type is that of the key's column, though a title matches a later one": (
+        "table_rows", "lookup: the key of an earlier number column, the title of a later string column; > 5", table_diff,
+        'column_type = columns[first]["type"]', 'column_type = columns[self.column]["type"]'),
+    "table_rows: the type is the last of the columns sharing the key": (
+        "table_rows", "lookup: a shared key and no title match, a number column then a string column; > 5", table_diff,
+        'column_type = columns[first]["type"]',
+        'column_type = columns[max(at for at, c in enumerate(columns) if c["title"] == node.get("data") or c["key"] == node.get("origData"))]["type"]'),
+    "table_rows: the list of Equals is the data column's": (
+        "table_rows", "lookup: Equals empty, only the first of two titled columns has an empty cell", table_diff,
+        'or _has_empty_cell(columns[first]["values"]))', 'or _has_empty_cell(columns[self.column]["values"]))'),
+    "table_rows: the list of Equals is the last of the columns, an empty cell in the last one makes it filled": (
+        "table_rows", "lookup: Equals empty, only the last of two titled columns has an empty cell", table_diff,
+        'or _has_empty_cell(columns[first]["values"]))', 'or _has_empty_cell(columns[self.column]["values"]))'),
+    "table_rows: the tags are stripped by the data column's type only": (
+        "table_rows", "lookup: a markup column then a string column of the title; contains <b>", table_diff,
+        '"html" in column_type or "html" in columns[self.column]["type"]', '"html" in columns[self.column]["type"]'),
+    "table_rows: the tags are stripped by the type column's type only": (
+        "table_rows", "lookup: a string column then a markup column of the title; contains <b>", table_diff,
+        '"html" in column_type or "html" in columns[self.column]["type"]', '"html" in column_type'),
+    "table_rows: html-num-fmt takes the string conditions": (
+        "table_rows", "html-num-fmt: >", table_diff,
+        'if column_type in ("num-fmt", "html-num-fmt"):', 'if column_type in ("num-fmt",):'),
+    "table_rows: the tags of an html-num-fmt cell are not stripped": (
+        "table_rows", "html-num-fmt: >", table_diff,
+        '"html" in column_type or "html" in columns[self.column]["type"]', 'False'),
+    # review 2, n5: bounds given high first are swapped, for a number and for a formatted number
+    "table_rows (review 2, n5): a formatted number's reversed bounds are not swapped": (
+        "table_rows", "num-fmt: between with the bounds reversed", table_diff,
+        "return (a <= x <= b) if a < b else (b <= x <= a)", "return a <= x <= b"),
+    "table_rows: a number's reversed bounds are not swapped": (
+        "table_rows", "num: between with the bounds reversed", table_diff,
+        "return (_num(v[0]) <= _num(t) <= _num(v[1])) if _num(v[0]) < _num(v[1]) else (_num(v[1]) <= _num(t) <= _num(v[0]))",
+        "return _num(v[0]) <= _num(t) <= _num(v[1])"),
+
     "table_rows: a null cell is not 0 in a number condition": ("table_rows", "a null cell passes \"< 1\" on a number column", table_diff,
                                                               'if t == "":\n        return 0.0', 'if t == "":\n        return math.nan'),
     "box_summary: the quantile at n * p": ("box_summary", "odd n = 7, no outliers", box_diff,

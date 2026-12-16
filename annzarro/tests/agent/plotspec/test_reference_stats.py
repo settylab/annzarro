@@ -567,24 +567,116 @@ def row_mutant(old, new):
     return SimpleNamespace(**namespace)
 
 
-#: rule -> (what the mutation does, the text it replaces, the replacement). Each text is unique in stats.py (row_mutant asserts it).
+SHARES = "shares between 0 and 1"                                             # the case whose fraction_of_genes moments are derived from cells
+NAN_ROW = "NaN moments"                                                       # the self-inconsistent case that used to be the only one to tell SUM/n apart
+FOUR = "four groups"
+_MEAN_LINE = 'if stat in ("zscore_mean", "mean"):'
+
+#: rule -> [(name, what the mutation does, the text it replaces, the replacement, the case that must fail on its value assertion)]. Each text is
+#: unique in stats.py (row_mutant asserts it). The last item is a case NAME PREFIX that is not NAN_ROW: the reading must die on an equality case
+#: that is consistent. The SUM, SUM_ABOVE and N_ABOVE readings of the fraction are the 'SHARES' case: its shares lie strictly between 0 and 1,
+#: so SUM (= SUM_ABOVE, a share is never negative) != N_ABOVE != n (writer glue, see reference-row-vectors.test.mjs).
 ROW_MUTATIONS = {
-    "row.zscore_mean": ("a z-score mean read as a sum", 'if stat in ("zscore_mean", "mean"):',
-                        'if stat == "zscore_mean":\n        return float(m[g, SUM])\n    if stat == "mean":'),
-    "row.fraction_of_cells": ("the fraction as the sum of the cells above, per cell", "return float(m[g, N_ABOVE]) / n\n",
-                              "return float(m[g, SUM_ABOVE]) / n\n"),
-    "row.count": ("a count read from the moments' n, not the sizes", "return np.array(sizes, dtype=np.float64)",
-                  "return np.array(sizes if moments is None else _moments(moments)[:, N], dtype=np.float64)"),
-    "row.downMean": ("a mean read as the SD", 'if stat in ("zscore_mean", "mean"):',
-                     'if stat == "mean":\n        return _spread_of(n, float(m[g, SUM]), float(m[g, SUMSQ]))\n    if stat == "zscore_mean":'),
+    "row.zscore_mean": [
+        ("sum", "a z-score mean read as a sum", _MEAN_LINE, 'if stat == "zscore_mean":\n        return float(m[g, SUM])\n    if stat == "mean":', FOUR),
+        ("sum_above/n", "a z-score mean read as SUM_ABOVE / n (reviewer s1)", _MEAN_LINE,
+         'if stat == "zscore_mean":\n        return float(m[g, SUM_ABOVE]) / n\n    if stat == "mean":', FOUR),
+        ("n_above/n", "a z-score mean read as N_ABOVE / n", _MEAN_LINE,
+         'if stat == "zscore_mean":\n        return float(m[g, N_ABOVE]) / n\n    if stat == "mean":', FOUR),
+    ],
+    "row.fraction_of_cells": [
+        ("sum_above/n", "the fraction as the sum of the cells above, per cell", "return float(m[g, N_ABOVE]) / n\n",
+         "return float(m[g, SUM_ABOVE]) / n\n", SHARES),
+        ("sum/n", "the fraction as the sum of the shares, per cell (reviewer s2)", "return float(m[g, N_ABOVE]) / n\n",
+         "return float(m[g, SUM]) / n\n", SHARES),
+        ("n_above/n_above", "the fraction over the cells above, not over all the cells", "return float(m[g, N_ABOVE]) / n\n",
+         "return float(m[g, N_ABOVE]) / float(m[g, N_ABOVE]) if m[g, N_ABOVE] > 0 else 0.0\n", SHARES),
+        ("n_above/size", "the fraction over the group's size, not over the cells with a value", "return float(m[g, N_ABOVE]) / n\n",
+         "return float(m[g, N_ABOVE]) / (n + 1)\n", SHARES),
+    ],
+    "row.count": [
+        ("moments n", "a count read from the moments' n, not the sizes", "return np.array(sizes, dtype=np.float64)",
+         "return np.array(sizes if moments is None else _moments(moments)[:, N], dtype=np.float64)", FOUR),
+        ("nan at 0", "a count of an empty group read as no value (reviewer s3)", "return np.array(sizes, dtype=np.float64)",
+         "s = np.array(sizes, dtype=np.float64)\n        return np.where(s > 0, s, np.nan)", "groups with no cell"),
+    ],
+    "row.downMean": [
+        ("sd", "a mean read as the SD", _MEAN_LINE,
+         'if stat == "mean":\n        return _spread_of(n, float(m[g, SUM]), float(m[g, SUMSQ]))\n    if stat == "zscore_mean":', FOUR),
+        ("sum/n_above", "a mean read over the cells above (reviewer s4)", _MEAN_LINE,
+         'if stat == "mean":\n        return float(m[g, SUM]) / float(m[g, N_ABOVE]) if m[g, N_ABOVE] > 0 else 0.0\n    if stat == "zscore_mean":', FOUR),
+        ("n_above/n", "a mean read as N_ABOVE / n", _MEAN_LINE,
+         'if stat == "mean":\n        return float(m[g, N_ABOVE]) / n\n    if stat == "zscore_mean":', FOUR),
+    ],
 }
+ROW_MUTATION_LIST = [(rule, *m) for rule, ms in ROW_MUTATIONS.items() for m in ms]
+
+
+def failing_cases(module, rule, feature=ROW_FEATURE):
+    """{case name: what differs} over every vector of ``rule`` that ``module.group_statistic`` does not equal (a raise counts as a failure)."""
+    failed = {}
+    for v in ROW_VECTORS["vectors"]:
+        if v["rule"] != rule:
+            continue
+        one = {**ROW_VECTORS, "vectors": [v]}
+        saved = globals()["ROW_VECTORS"]
+        globals()["ROW_VECTORS"] = one
+        try:
+            got = check_row_rule(module, rule, feature)
+        finally:
+            globals()["ROW_VECTORS"] = saved
+        if got is not None:
+            failed.setdefault(v["case"], got)
+    return failed
 
 
 @pytest.mark.parametrize("rule", ROW_RULES)
 def test_a_named_mutation_of_each_row_rule_makes_its_equality_fail(rule):
-    what, old, new = ROW_MUTATIONS[rule]
     assert check_row_rule(stats, rule) is None                                  # the function as it is passes
-    assert check_row_rule(row_mutant(old, new), rule) is not None, f"{rule}: `{what}` went unnoticed"
+    for name, what, old, new, case in ROW_MUTATIONS[rule]:
+        failed = failing_cases(row_mutant(old, new), rule)
+        assert failed, f"{rule}: `{what}` went unnoticed"
+        assert any(c.startswith(case) for c in failed), f"{rule} / {name}: `{what}` did not die on the case {case!r}, only on {sorted(failed)}"
+
+
+@pytest.mark.parametrize("rule, name, what, old, new, case", ROW_MUTATION_LIST, ids=[f"{m[0]}:{m[1]}" for m in ROW_MUTATION_LIST])
+def test_a_row_mutation_dies_on_a_case_that_is_not_the_nan_row_on_its_value(rule, name, what, old, new, case):
+    """Each named reading dies on a consistent case, and where it does, on the page's VALUE (the equality), not on a raise; the self-inconsistent NaN
+    row is not what tells it apart (it was, for SUM/n, before the SHARES case)."""
+    failed = {c: m for c, m in failing_cases(row_mutant(old, new), rule).items() if not c.startswith(NAN_ROW)}
+    hits = {c: m for c, m in failed.items() if c.startswith(case)}
+    assert hits, f"{rule} / {name}: `{what}` survives the case {case!r} (it dies only on {sorted(failed) or 'the NaN row'})"
+    assert all("raised" not in m and "vs the page's" in m for m in hits.values()), hits
+
+
+def test_the_shares_case_is_consistent_the_way_the_any_gene_recipe_produces_it():
+    """The new fraction rows: shares strictly between 0 and 1 exist, SUM == SUM_ABOVE (a share is never negative), and SUM, N_ABOVE and n
+    pairwise differ in a group; the moments satisfy the recipe's invariants (n_above <= n, sum <= n_above, sumsq <= sum)."""
+    rows = [v for v in ROW_VECTORS["vectors"] if v["rule"] == "row.fraction_of_cells" and v["case"].startswith(SHARES) and v["channel"] == "color"]
+    assert len(rows) == 2
+    for v in rows:
+        m = np.array(v["features"][f"fraction_of_genes@{json.dumps(v['channel_threshold'])}"], dtype=np.float64)
+        n, total, sumsq, n_above, sum_above = m.T
+        assert np.array_equal(total, sum_above) and (n_above <= n).all() and (total <= n_above).all() and (sumsq <= total + 1e-12).all()
+        assert ((total != n_above) & (n_above != n) & (total != n) & (n_above > 0)).any()
+        assert ((total / n > 0) & (total / n < 1)).any() and (total / n != n_above / n).any()
+
+
+def test_a_group_statistic_reading_the_sum_of_the_shares_fails_the_new_case_on_the_equality(monkeypatch):
+    """FAIL FIRST: a group_statistic that gives fraction_of_cells as SUM / n (monkeypatched over the real one) differs from the page on the new case."""
+    real = stats.group_statistic
+
+    def sum_over_n(stat, moments, sizes=None):
+        if stat != "fraction_of_cells":
+            return real(stat, moments, sizes)
+        m = np.asarray(moments, dtype=np.float64).reshape(-1, 5)
+        with np.errstate(all="ignore"):
+            return np.where(m[:, 0] > 0, m[:, 1] / m[:, 0], np.nan)
+
+    monkeypatch.setattr(stats, "group_statistic", sum_over_n)
+    failed = failing_cases(stats, "row.fraction_of_cells")
+    shares = [m for c, m in failed.items() if c.startswith(SHARES)]
+    assert shares and "vs the page's" in shares[0] and "raised" not in shares[0]
 
 
 def test_a_row_mutation_that_changes_nothing_changes_no_result():
@@ -596,3 +688,4 @@ def test_a_row_mutation_that_changes_nothing_changes_no_result():
 def test_every_row_rule_marked_on_group_statistic_has_a_mutation():
     marked = {k for k, v in REFERENCES.items() if v[1] is stats.group_statistic and k.startswith("row.")}
     assert marked == set(ROW_MUTATIONS) == set(ROW_RULES)
+    assert all(ms for ms in ROW_MUTATIONS.values())

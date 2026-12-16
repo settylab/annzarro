@@ -334,6 +334,10 @@ MUTATIONS = {
         "draw_order", "high = float(v[finite].max()) if finite.any() else -math.inf", "high = float(np.nanmax(v)) if not np.isnan(v).all() else -math.inf"),
     "color_domain: the fallback reads a null as NaN": (
         "color_domain", "a, b = 0.0 if x is None else x, 0.0 if best is None else best", "a, b = math.nan if x is None else x, 0.0 if best is None else best"),
+    "n1 color_domain: the fallback takes the min and max over all colours, not the drawn ones": (
+        "color_domain",
+        "valid = [x for x, s in zip(values, shown) if s and not (isinstance(x, float) and math.isnan(x))]\n        else:\n            valid = drawn[~np.isnan(drawn)].tolist()",
+        "valid = [x for x, s in zip(values, shown) if not (isinstance(x, float) and math.isnan(x))]\n        else:\n            valid = v[~np.isnan(v)].tolist()"),
     "color_domain: the fallback gives up on a null (inf, -inf)": (
         "color_domain", "return None if low is None else float(low), None if high is None else float(high)",
         "return float(math.inf if low is None else low), float(-math.inf if high is None else high)"),
@@ -344,16 +348,29 @@ MUTATIONS = {
 }
 
 
-#: the case (a part of its name) each review mutation must fail on, the first failure of the function's vectors
+#: the EXACT name of the case each review mutation must fail on, the first failure of the function's vectors (the failure text starts with it)
 KILLED_BY = {
-    "p1 color_domain: a centred first load keeps the typed bounds": "centred, first load, typed bounds wider",
-    "p2 drawn_points: the outlier bounds are taken over points with coordinates only": "bound from all colours, also one of a point with no x",
-    "p3 color_domain: under Log with data units the outlier rule reads the typed bounds unconverted": "Log, hide outliers, bounds in data units",
+    "p1 color_domain: a centred first load keeps the typed bounds":
+        "centred, first load, typed bounds wider than the data: the data's symmetric range, the bounds are not kept",
+    "p2 drawn_points: the outlier bounds are taken over points with coordinates only":
+        "hide outliers, bound from all colours, also one of a point with no x: no outlier",
+    "p3 color_domain: under Log with data units the outlier rule reads the typed bounds unconverted":
+        "Log, hide outliers, bounds in data units: the rule reads log10 of them, not the typed numbers",
     "p4a draw_order: the range keeps -Infinity": "a -Infinity among finite values",
-    "p4b draw_order: the range keeps +Infinity": "a +Infinity among finite values",
-    "color_domain: the fallback reads a null as NaN": "null",
-    "color_domain: the fallback gives up on a null (inf, -inf)": "null",
+    "p4b draw_order: the range keeps +Infinity": "a +Infinity among finite values: not in the range, so the range stays finite and it comes first",
+    "color_domain: the fallback reads a null as NaN": "null only: the fallback returns null",
+    "color_domain: the fallback gives up on a null (inf, -inf)": "null only: the fallback returns null",
+    "n1 color_domain: the fallback takes the min and max over all colours, not the drawn ones":
+        "the fallback reads the drawn colours: a point with no x is not in it, NaN drawn and 5 not drawn: Infinity, -Infinity",
 }
+
+
+def test_the_case_names_are_unique_and_every_killed_by_names_one_case_exactly():
+    for key in ("log", "domain", "drawn", "order", "range", "categorical", "bounds"):
+        names = [c["case"] for c in VECTORS[key]]
+        assert len(names) == len(set(names)), f"{key}: a case name occurs twice"
+    all_names = {c["case"] for key in ("domain", "drawn", "order", "log") for c in VECTORS[key]}
+    assert all(name in all_names for name in KILLED_BY.values())
 
 
 @pytest.mark.parametrize("mutation", list(MUTATIONS))
@@ -362,8 +379,8 @@ def test_a_mutation_of_the_function_makes_its_equality_fail(mutation):
     assert MISMATCH[name](page) is None                                       # the function as it is passes
     found = MISMATCH[name](mutant(old, new))
     assert found is not None, f"{mutation}: the vectors did not notice"
-    if mutation in KILLED_BY:                                                 # the failing assertion is on the case written for it
-        assert KILLED_BY[mutation] in found, f"{mutation}: failed on {found!r}, not on {KILLED_BY[mutation]!r}"
+    if mutation in KILLED_BY:                                                 # the first failure is the case written for it, by its whole name
+        assert found.startswith(KILLED_BY[mutation] + ": "), f"{mutation}: failed on {found!r}, not on {KILLED_BY[mutation]!r}"
 
 
 def test_a_mutation_that_changes_nothing_changes_no_result():

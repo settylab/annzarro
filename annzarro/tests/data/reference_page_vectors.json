@@ -1571,6 +1571,36 @@
    }
   },
   {
+   "case": "the fallback reads the drawn colours: a point with no x is not in it, NaN drawn and 5 not drawn: Infinity, -Infinity",
+   "values": [
+    "__nan__",
+    5
+   ],
+   "x": [
+    0,
+    "__nan__"
+   ],
+   "out": {
+    "lo": "__inf__",
+    "hi": "__-inf__"
+   }
+  },
+  {
+   "case": "the fallback reads the drawn colours: an infinity drawn and 5 not drawn: Infinity, Infinity",
+   "values": [
+    "__inf__",
+    5
+   ],
+   "x": [
+    0,
+    "__nan__"
+   ],
+   "out": {
+    "lo": "__inf__",
+    "hi": "__inf__"
+   }
+  },
+  {
    "case": "hide NaN leaves the domain as it is (NaN is not in it)",
    "values": [
     1,

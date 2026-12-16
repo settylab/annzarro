@@ -15,7 +15,12 @@
  *   - `momentsOf`, the group store: it answers a feature's key with the fixture's moments of that feature (the score method, and for the "any
  *     gene" recipe the threshold it was asked at), so a rule that reads the wrong feature or the wrong threshold reads other numbers;
  *   - a group turned off is left out of `groups` and of every moments table before buildMatrix, as the panel does (utils/drawn-groups.js);
- *   - the fixture moments themselves, written by hand (a score's moments are the server's; here they are inputs).
+ *   - the fixture moments themselves, written by hand (a score's moments are the server's; here they are inputs), except the
+ *     `fraction_of_genes` moments of the case 'shares between 0 and 1', which `fractionMoments` derives from raw per-cell gene values by the
+ *     "any gene" recipe's definition (a gene counts in a cell when its value is above the threshold; the score is the share of the genes
+ *     that count; the moments are [n, sum, sumsq, n_above, sum_above] of the score over the group's cells, `above` 0, strict). That is
+ *     writer glue too (the server's own moments are not run here); its consequence is stated, not hidden: a share is never negative, so
+ *     SUM == SUM_ABOVE in those rows, while SUM != N_ABOVE and n != SUM, which is what tells `SUM/n` from `N_ABOVE/n`.
  *
  * A vector keeps: the channel and statistic, the feature the page read (`read`: score method, layer, the `above` of the score's own moments,
  * and the recipe's detect_above for the "any gene" recipe), every candidate feature's moments (`features`, so a test can pick the feature the
@@ -52,6 +57,21 @@ const THRESHOLDS = [0, 0.5];
  * each candidate feature: the score's z-score mean and mean, and `fraction_of_genes` at each threshold (n_above counts the cells with the score
  * above 0, i.e. expressing at least one gene at that threshold). `off`: group indices turned off.
  */
+/** Writer glue: [n, sum, sumsq, n_above, sum_above] of the share of genes above `threshold`, over the cells (rows of gene values) of a group. */
+function fractionMoments(cells, threshold) {
+    const shares = cells.map((genes) => genes.filter((x) => x > threshold).length / genes.length);
+    const above = shares.filter((x) => x > 0);
+    const add = (a, f) => a.reduce((t, x) => t + f(x), 0);
+    return [shares.length, add(shares, (x) => x), add(shares, (x) => x * x), above.length, add(above, (x) => x)];
+}
+/** Raw gene values per cell (three genes) of four groups: shares strictly between 0 and 1, a group with none above, cells without a value (sizes). */
+const SHARE_CELLS = [
+    [[1, 0, 0], [2, 1, 0], [0, 0, 0], [3, 2, 1], [0.4, 0.6, 0], [0, 0, 0.7]],
+    [[0, 0, 0], [0.2, 0, 0], [5, 5, 5], [0, 1, 0]],
+    [[0.9, 0.9, 0], [0, 0, 0], [0, 0, 0], [2, 0, 0], [0, 0, 0.1]],
+    [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
+];
+
 const CASES = [
     { name: 'four groups, cells without a value in the first two (n below the size)', sizes: [12, 9, 6, 5], off: [],
         features: {
@@ -92,6 +112,13 @@ const CASES = [
             mean: [[4, 8, 16, 4, 8], [5, 10, 30, 4, 9]],
             'fraction_of_genes@0': [[4, 4, 4, 4, 4], [5, 0, 0, 0, 0]],
             'fraction_of_genes@0.5': [[4, 4, 4, 4, 4], [5, 0, 0, 0, 0]]
+        } },
+    { name: 'shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)', sizes: [6, 4, 7, 3], off: [],
+        features: {
+            zscore_mean: [[6, 1.2, 7, 4, 2.2], [4, -0.8, 3, 1, 0.4], [5, 0.5, 4, 2, 1.7], [3, 0, 0, 0, 0]],
+            mean: [[6, 4.5, 20, 6, 4.5], [4, 3.2, 9, 3, 3.2], [5, 1.4, 3, 3, 1.4], [3, 0, 0, 0, 0]],
+            'fraction_of_genes@0': SHARE_CELLS.map((cells) => fractionMoments(cells, 0)),
+            'fraction_of_genes@0.5': SHARE_CELLS.map((cells) => fractionMoments(cells, 0.5))
         } }
 ];
 

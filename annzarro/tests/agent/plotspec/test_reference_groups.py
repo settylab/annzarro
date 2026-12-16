@@ -7,11 +7,16 @@ factor (read from the product's own single-factor grouping, so no binning is re-
 same integers, names and order. No tolerance anywhere (design 11.5).
 
 What each step is held to. The grouping and the grid counts equal ``annzarro.core`` run live. The group NAMES and the
-``shown`` flags are the page's (the server does not know them): they are held to hand-written expected values
-(``EXPECTED_NAMES``, ``EXPECTED_SHOWN``), not to a second copy of the join. The module starts from per-factor codes;
-the hand-off from ``bins.py`` (``bin_index``, uint16 with ``NO_LEVEL``, to the codes the module wants) is held to the
-product's grid and groups made from the raw values (``test_the_hand_off_from_bin_index_*``). Writer glue (no oracle
-behind it): ``factor_input`` reads the product's own one-factor grouping to get a categorical factor's codes.
+``shown`` flags are the page's (the server does not know them), so there is no core to equal; they are held twice, for
+EVERY groups case: to the test's own derivation (``compare_groups``: the level names of each key joined by the case's
+separator, and ``shown_by_hand``: the listed key, in the order of its levels, shown under "only" and hidden under
+"except", ``@small`` always shown, every group shown without a ``visible``), which is the test's own and not the
+core's, and, where ``EXPECTED_NAMES`` / ``EXPECTED_SHOWN`` have an entry, to the hand-written literals as an added check.
+The module starts from per-factor codes; the hand-off from ``bins.py`` (``bin_index``, the REFERENCE's function, uint16
+with ``NO_LEVEL``, to the codes the module wants) is held to the product's grid and groups made from the raw values,
+and ``bin_index``'s levels to the core's own ``annzarro/core/binning.py`` ``assign`` (``test_the_hand_off_from_bin_index_*``).
+Writer glue (no oracle behind it): ``factor_input`` reads the product's own one-factor grouping to get a categorical
+factor's codes; ``shown_by_hand`` and the separator join are the test's own derivation (above).
 """
 import ast
 import itertools
@@ -23,6 +28,7 @@ import pytest
 from annzarro.agent.plotspec import reference as package
 from annzarro.agent.plotspec.reference import bins as B
 from annzarro.agent.plotspec.reference import groups as R
+from annzarro.core import binning as bn
 from annzarro.core import cell_grid as cgr
 from annzarro.core import cell_groups as cg
 from annzarro.core import get_reader
@@ -112,6 +118,10 @@ GROUP_CASES = {
     "visible_only": dict(parts=[CT, COND], small={"threshold": 30, "mode": "collect"},
                          visible={"mode": "only", "keys": [["c:B cell", "c:ctrl"], ["c:T cell", "c:treated"]]}),
     "visible_except": dict(parts=[CT, COND], visible={"mode": "except", "keys": [["c:B cell", "c:ctrl"]]}),
+    # two binned factors whose levels share ids: ["bin:0", "bin:1"] and ["bin:1", "bin:0"] are two groups, and the page
+    # compares a key in order (group-visible.js, keyText), so only the first is listed and shown
+    "visible_only_factor_order": dict(parts=[PSEUDO, binned("depth", "equal_width", 3)],
+                                      visible={"mode": "only", "keys": [["bin:0", "bin:1"]]}),
 }
 
 
@@ -130,10 +140,20 @@ def compare_groups(res, got, names, c):
         "cells_grouped": got["cells_grouped"] == res.n_grouped,
         "codes": got["codes"].dtype == np.int32 and got["codes"].tolist() == product_codes(res).tolist(),
         "n_small": (got["n_small"], got["n_small_cells"]) == (res.small["n_small"], res.small["n_cells"]),
-        "names": expected_of(EXPECTED_NAMES, c) in (None, got["groups"]) and len(got["groups"]) == len(keys),
-        "shown": expected_of(EXPECTED_SHOWN, c) in (None, got["shown"]) and len(got["shown"]) == len(keys),
+        "names": got["groups"] == [c.get("separator", " | ").join(k) for k in keys],
+        "shown": got["shown"] == shown_by_hand(keys, c.get("visible")),
+        "names, by hand": expected_of(EXPECTED_NAMES, c) in (None, got["groups"]) and len(got["groups"]) == len(keys),
+        "shown, by hand": expected_of(EXPECTED_SHOWN, c) in (None, got["shown"]) and len(got["shown"]) == len(keys),
     }
     return next((k for k, ok in checks.items() if not ok), None)
+
+
+def shown_by_hand(keys, visible):
+    """The test's own derivation of ``shown`` (the page's rule, not the core's): a listed key is one of the same levels in the same ORDER."""
+    if visible is None:
+        return [True] * len(keys)
+    listed = {tuple(k) for k in visible["keys"]}
+    return [k == ["@small"] or ((tuple(k) in listed) == (visible["mode"] == "only")) for k in keys]
 
 
 # The names and ``shown`` are the page's, which the core does not compute; the expected values are written by hand
@@ -153,6 +173,7 @@ EXPECTED_NAMES = {
 EXPECTED_SHOWN = {
     "visible_only": [True, False, False, True, False, False, False, False, True],       # B/ctrl and T/treated, @small
     "visible_except": [False] + [True] * 11,                                            # B/ctrl hidden
+    "visible_only_factor_order": [False, True] + [False] * 10,                          # [bin:0, bin:1] only, not [bin:1, bin:0]
 }
 
 
@@ -194,6 +215,8 @@ def test_the_cases_reach_what_they_name(store):
     assert res("second_factor_in_no_level").n_grouped < N and len(res("second_factor_in_no_level").groups) == 4
     keys = [g["key"] for g in res("small_not_trailing_collect").groups]
     assert keys[-1] == ["@small"] and keys[3] == ["c:ctrl", "c:Monocyte"] and res("small_not_trailing_collect").small["n_small"] == 4
+    both = [g["key"] for g in res("visible_only_factor_order").groups]                  # the same two ids in both orders
+    assert ["bin:0", "bin:1"] in both and ["bin:1", "bin:0"] in both
     # the small groups (Dendritic, Platelet) are the 5th and 6th keys of the uncollected grouping, not its last
     kept = run_groups(store, [COND, CT], None, {"threshold": 30, "mode": "keep"})
     assert [g["key"][1] for g in kept.groups if g["n"] < 30] == ["c:Dendritic", "c:Platelet"] * 2
@@ -386,11 +409,18 @@ def levels_of(part, values):
     return B.bin_index(values, B.bin_edges(values, recipe), recipe)[0]
 
 
+def core_levels_of(part, values):
+    """The CORE's levels of the values: ``annzarro/core/binning.py`` ``assign`` over the edges the core makes of them."""
+    b = bn.parse(part["binning"], numeric=True)
+    return bn.assign(values, bn.edges(lambda: iter([values]), b))
+
+
 def hand_off(path, part, key, rows=None, keeps_na=True):
     """The reference's grid and groups for a binned factor, from ``bin_index`` on the raw values, and the product's."""
     values = raw_values(key, rows)
     levels = levels_of(part, values)
     assert levels.dtype == np.uint16 and (levels == B.NO_LEVEL).any()                # the case reaches NO_LEVEL
+    assert levels.tolist() == core_levels_of(part, values).tolist()                  # bin_index (reference) is the core's assign
     names = listed_levels(path, part, rows)
     na = names.index("@na") if keeps_na else -1
     codes = R.codes_of_levels(levels, na=na)
@@ -437,9 +467,29 @@ def test_the_hand_off_from_bin_index_with_a_zero_bin_and_a_subset(store):
     codes = R.codes_of_levels(levels)                                          # nothing is NO_LEVEL: the codes are the levels
     assert codes.tolist() == levels.astype(np.int64).tolist()
     cond, cond_names = factor_input(store, COND, rows)
+    assert levels.tolist() == core_levels_of(ZERO_BIN_DEPTH, values).tolist()      # bin_index (reference) is the core's assign
     grid = R.cell_grid([codes, cond], [names, cond_names], mask=None)
     _, head, blocks, _, _ = grid_inputs(store, dict(mode="categorical", parts=[ZERO_BIN_DEPTH, COND], rows=rows))
     assert grid["counts"].tolist() == np.asarray(blocks["counts"]).tolist() and grid["cells_shown"] == len(rows)
+    got = R.group_cells([codes, cond], [names, cond_names], {"threshold": 1, "mode": "keep"})
+    res = run_groups(store, [ZERO_BIN_DEPTH, COND], rows, {"threshold": 1, "mode": "keep"})
+    assert got["keys"] == [g["key"] for g in res.groups] and got["sizes"] == [g["n"] for g in res.groups]
+    assert got["codes"].tolist() == product_codes(res).tolist() and got["cells_grouped"] == res.n_grouped
+
+
+def test_the_hand_off_from_bin_index_with_a_zero_bin_and_missing_values_reaches_no_level(store):
+    """A zero-bin factor whose column has missing values: ``bin_index`` gives them ``NO_LEVEL``, the factor keeps them as ``@na``."""
+    zero_pseudo = binned("pseudotime", "equal_width", 4, zero_bin=True)
+    grid, (res, head, blocks, _, _), groups, product = hand_off(store, zero_pseudo, "pseudotime")
+    names = listed_levels(store, zero_pseudo)
+    assert names == ["@zero", "bin:0", "bin:1", "bin:2", "bin:3", "@na"]           # the zero bin first, @na last
+    levels = levels_of(zero_pseudo, raw_values("pseudotime"))
+    assert (levels == B.NO_LEVEL).sum() == 20 and (levels == 0).any()               # both the zero bin and NO_LEVEL occur
+    assert grid["shape"] == [6, 2] and grid["counts"].tolist() == np.asarray(blocks["counts"]).tolist()
+    assert (grid["cells_counted"], grid["cells_shown"]) == (head["n_counted"], head["n_shown"]) == (N, N)
+    assert groups["keys"] == [g["key"] for g in product.groups] and groups["sizes"] == [g["n"] for g in product.groups]
+    assert groups["codes"].tolist() == product_codes(product).tolist() and groups["cells_grouped"] == product.n_grouped == N
+    assert any(k[0] == "@na" for k in groups["keys"]) and any(k[0] == "@zero" for k in groups["keys"])
 
 
 def test_the_na_position_is_a_choice_of_the_evaluator_and_no_level_never_stays_65535():
@@ -523,6 +573,15 @@ MUTATIONS = {
     "group_cells: the separator is fixed": ("group_cells", "separator", "separator.join(key)", '" | ".join(key)'),
     "group_cells: visible only reads as except": ("group_cells", "visible_only", 'return on if visible["mode"] == "only" else not on',
                                                   'return not on'),
+    # equality cases: the new keys are compared in order, the missing field is every group, and the join is of the whole key
+    "group_cells: a visible key matched without regard to the order of its levels (review2 groups-b1)": (
+        "group_cells", "visible_only_factor_order", "on = [str(k) for k in key] in [[str(k) for k in listed] for listed in visible.get(\"keys\", [])]",
+        "on = sorted(str(k) for k in key) in [sorted(str(k) for k in listed) for listed in visible.get(\"keys\", [])]"),
+    "group_cells: no visible field read as an empty only list (review2 groups-b2)": (
+        "group_cells", "two_factors", "    if visible is None or key == [SMALL_KEY]:\n        return True\n",
+        "    if key == [SMALL_KEY]:\n        return True\n    visible = visible or {\"mode\": \"only\", \"keys\": []}\n"),
+    "group_cells: a name joins the first two levels of its key": ("group_cells", "three_factors", "separator.join(key)",
+                                                                   "separator.join(key[:2])"),
 }
 
 

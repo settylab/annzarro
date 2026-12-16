@@ -11,10 +11,10 @@
  * (2) the colour domain's sequence in `domainOf`: `restoreColorRange` (called by cell-plot.js and gene-plot.js before the
  * plot), `createFilterMask`, `applyFilterMask` (which `createPlot` skips when the mask drops nothing: the same data comes
  * out) and `updateColorSliderUI`, which `createPlot` runs in this order; (3) plot-make.js fills a bound left null from the
- * drawn colours inside `createPlot`, a function that needs a page: `domainOf` copies those lines (the fallback), and
- * `tableBounds` copies the outlier bounds of the table branch (`createPlot`, `settings.colorMin ?? arrayMin(...)`); the
- * test 'the glue is still what plot-make.js does' asserts each copied form occurs in the source exactly once, with the
- * calls in this order; (4) `colourRange` of draw.js is not exported: it is read through `colourBars`, which calls it.
+ * drawn colours inside `createPlot`, a function that needs a page: `domainOf` and `tableBounds` RUN the guarded text of
+ * those lines (`new Function` over the same constants the test below finds in the source), so the fallback is not a second
+ * copy; the test 'the glue is still what plot-make.js does' asserts each form occurs in createPlot exactly once, that every
+ * updateColorSliderUI call of createPlot is one of them, and the calls in this order; (4) `colourRange` of draw.js is not exported: it is read through `colourBars`, which calls it.
  * Everything else is the page's own function, called.
  * `null` as a colour is the one input the page never sees (its loaders turn it to NaN): its cases record what the
  * page's fallback does with it, so the reference equals the page code and not only the page's data.
@@ -133,24 +133,25 @@ const drawnVectors = () => DRAWN_CASES.map((c) => {
 
 /**
  * WRITER GLUE. plot-make.js, createPlot: a bound still null after updateColorSliderUI is the min or max of the drawn colours
- * that are not NaN. The page has this block twice (the table branch, then the plain numerical branch); `domainOf` below
- * copies it, and each form is guarded below as ONE string with what follows it, which makes each occur once.
+ * that are not NaN. The page has this block twice (the table branch, then the plain numerical branch). The text below is
+ * what is guarded, as ONE string per form (each occurs once), AND the text `domainOf` and `tableBounds` RUN (through
+ * `new Function`, with the page's arrayMin and arrayMax): there is no second copy to drift.
  */
-const FALLBACK_BLOCK = 'updateColorSliderUI(container, filteredData, settings, id, isFirstLoad); '
-    + 'let cmin = settings.colorMin; let cmax = settings.colorMax; '
-    + '// If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one. '
-    + 'if (cmin == null || cmax == null) { const validValues = filteredData.color.filter(v => !isNaN(v)); '
+const SLIDER_CALL = 'updateColorSliderUI(container, filteredData, settings, id, isFirstLoad); ';
+const FALLBACK_READ = 'let cmin = settings.colorMin; let cmax = settings.colorMax; ';
+const FALLBACK_COMMENT = '// If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one. ';
+const FALLBACK_IF = 'if (cmin == null || cmax == null) { const validValues = filteredData.color.filter(v => !isNaN(v)); '
     + 'if (cmin == null) { cmin = arrayMin(validValues); } if (cmax == null) { cmax = arrayMax(validValues); } } ';
+const FALLBACK_BLOCK = SLIDER_CALL + FALLBACK_READ + FALLBACK_COMMENT + FALLBACK_IF;
 const FALLBACK_FORMS = [FALLBACK_BLOCK + '// Common colorbar settings for table entities', FALLBACK_BLOCK + 'baseTrace.marker.cmin = cmin;'];
+/** The guarded fallback, run: what follows the call, without the comment (a comment would swallow the one-line text). */
+const fallbackOf = new Function('settings', 'filteredData', 'arrayMin', 'arrayMax', `${FALLBACK_READ}${FALLBACK_IF}return { lo: cmin, hi: cmax };`);
 /** WRITER GLUE. The table branch's outlier bounds (createPlot), over the colours that are not NaN. */
-const TABLE_BOUNDS = 'const cmin = settings.colorMin ?? arrayMin(filteredData.color.filter(v => !isNaN(v))); '
-    + 'const cmax = settings.colorMax ?? arrayMax(filteredData.color.filter(v => !isNaN(v))); if (colorVal < cmin || colorVal > cmax) {';
-const tableBounds = (c) => {
-    const color = c.values, settings = { colorMin: c.colorMin ?? null, colorMax: c.colorMax ?? null };
-    const cmin = settings.colorMin ?? arrayMin(color.filter(v => !isNaN(v)));
-    const cmax = settings.colorMax ?? arrayMax(color.filter(v => !isNaN(v)));
-    return { lo: cmin, hi: cmax };
-};
+const TABLE_BOUNDS_DECLS = 'const cmin = settings.colorMin ?? arrayMin(filteredData.color.filter(v => !isNaN(v))); '
+    + 'const cmax = settings.colorMax ?? arrayMax(filteredData.color.filter(v => !isNaN(v))); ';
+const TABLE_BOUNDS = TABLE_BOUNDS_DECLS + 'if (colorVal < cmin || colorVal > cmax) {';
+const tableBoundsOf = new Function('settings', 'filteredData', 'arrayMin', 'arrayMax', `${TABLE_BOUNDS_DECLS}return { lo: cmin, hi: cmax };`);
+const tableBounds = (c) => tableBoundsOf({ colorMin: c.colorMin ?? null, colorMax: c.colorMax ?? null }, { color: c.values }, arrayMin, arrayMax);
 const BOUNDS_CASES = [
     { case: 'no bound typed: the min and max of what is not NaN', values: [3, -1, NAN, 5] },
     { case: 'both typed', values: [3, -1, 5], colorMin: 0, colorMax: 2 },
@@ -175,13 +176,7 @@ const domainOf = (c) => {
     const { indexMask } = createFilterMask(data, settings);
     const filtered = applyFilterMask(data, indexMask);
     updateColorSliderUI({}, filtered, settings, 'p', !!c.firstLoad);
-    let cmin = settings.colorMin, cmax = settings.colorMax;
-    if (cmin == null || cmax == null) {
-        const validValues = filtered.color.filter(v => !isNaN(v));
-        if (cmin == null) cmin = arrayMin(validValues);
-        if (cmax == null) cmax = arrayMax(validValues);
-    }
-    return { lo: cmin, hi: cmax };
+    return fallbackOf(settings, filtered, arrayMin, arrayMax);
 };
 const DOMAIN_CASES = [
     { case: 'the data\'s min and max', values: [3, -1, 2, NAN, 5] },
@@ -219,6 +214,8 @@ const DOMAIN_CASES = [
     { case: 'hide outliers, no bound: nothing dropped', values: [-5, 1, 2, 50], hideOutliers: true },
     { case: 'hide outliers, centred and locked', values: [-5, 1, 2, 50], colorMin: -1, colorMax: 3, locked: true, center: true, hideOutliers: true },
     { case: 'a point with no x is not drawn, so its colour is not in the domain', values: [1, 100, 3], x: [0, NAN, 2] },
+    { case: 'the fallback reads the drawn colours: a point with no x is not in it, NaN drawn and 5 not drawn: Infinity, -Infinity', values: [NAN, 5], x: [0, NAN] },
+    { case: 'the fallback reads the drawn colours: an infinity drawn and 5 not drawn: Infinity, Infinity', values: [INF, 5], x: [0, NAN] },
     { case: 'hide NaN leaves the domain as it is (NaN is not in it)', values: [1, NAN, 3], hideNaN: true },
     { case: 'a drawn point with no y and the outlier rule: bounds from all colours', values: [1, 9, 3, -40], y: [0, 1, NAN, 3], colorMin: 0, colorMax: 8, locked: true, hideOutliers: true },
     // centred and locked domains on a first load, each alone and together
@@ -406,15 +403,23 @@ test('the page vectors are what the page computes', () => {
 
 test('the glue is still what plot-make.js does', () => {
     const squash = (t) => t.replace(/\s+/g, ' ');
-    const source = squash(fs.readFileSync(SOURCE, 'utf8'));
-    const times = (needle) => source.split(squash(needle)).length - 1;
-    // each guarded block is ONE string and occurs exactly once (the two forms differ in what follows them)
-    for (const form of FALLBACK_FORMS) assert.equal(times(form), 1, `plot-make.js no longer has exactly one: ${form.slice(-60)}`);
-    assert.equal(times(TABLE_BOUNDS), 1, 'plot-make.js no longer has exactly one table-branch outlier bound');
-    // the calls of createPlot, in the order domainOf runs them
-    const plot = source.slice(source.indexOf('export async function createPlot('));
-    const at = ['createFilterMask(data, settings)', 'applyFilterMask(data, indexMask)', 'updateColorSliderUI(container, filteredData, settings, id, isFirstLoad)'].map((t) => plot.indexOf(t));
-    assert.ok(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2], `createPlot no longer calls the mask, the filter and the sliders in this order: ${at}`);
+    const raw = fs.readFileSync(SOURCE, 'utf8');
+    // createPlot alone: from its signature to its closing brace (the first `}` in column 0 after it), not to the end of the file
+    const start = raw.indexOf('export async function createPlot(');
+    assert.ok(start >= 0, 'plot-make.js has no createPlot');
+    const end = raw.indexOf('\n}', start);
+    assert.ok(end > start, 'createPlot has no closing brace in column 0');
+    const plot = squash(raw.slice(start, end + 2));
+    const times = (needle, text = plot) => text.split(squash(needle)).length - 1;
+    // each guarded block is ONE string and occurs exactly once in createPlot (the two forms differ in what follows them)
+    for (const form of FALLBACK_FORMS) assert.equal(times(form), 1, `createPlot no longer has exactly one: ${form.slice(-60)}`);
+    assert.equal(times(TABLE_BOUNDS), 1, 'createPlot no longer has exactly one table-branch outlier bound');
+    // every call of updateColorSliderUI in createPlot is the start of a guarded fallback: no site is left unguarded
+    assert.equal(times('updateColorSliderUI('), FALLBACK_FORMS.length, 'createPlot has a call of updateColorSliderUI that no guarded form covers');
+    // the calls of createPlot, in the order domainOf runs them, and BOTH slider sites after them, in the order of the forms
+    const at = ['createFilterMask(data, settings)', 'applyFilterMask(data, indexMask)', FALLBACK_FORMS[0], FALLBACK_FORMS[1]].map((t) => plot.indexOf(squash(t)));
+    assert.ok(at.every((i) => i > 0) && at[0] < at[1] && at[1] < at[2] && at[2] < at[3],
+        `createPlot no longer calls the mask, the filter and both slider sites in this order: ${at}`);
     // restoreColorRange is called by the panels before the plot; both panels still do
     for (const f of ['cell-plot.js', 'gene-plot.js']) {
         assert.ok(fs.readFileSync(new URL(`../../../static/js/panels/${f}`, import.meta.url), 'utf8').includes('config = restoreColorRange(config);'), f);

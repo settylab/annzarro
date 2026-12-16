@@ -64,10 +64,14 @@ const COLUMNS = [
     { key: 'obs_blank', title: 'blank', values: ['a', '', 'b', 'c', '', 'a', 'b', 'c', 'a', 'b'] }
 ];
 
+/** A column only some cases carry (the others would each grow by it): markup around formatted numbers, the type `html-num-fmt`. */
+const HTML_PRICE = { key: 'obs_hprice', title: 'markup_price', force_type: 'html-num-fmt', values: ['<b>$1,200</b>', '<i>€ 3.50</i>', '-$4', '12%', null, '', '<b>1,000.5</b>', '<h1>1</h1>', '(5)', '$500'] };
+const EXTRA_COLUMNS = { obs_hprice: HTML_PRICE };
+
 /** The type a criterion saves for a column (never read on restore: the column's decides). */
 const SAVED_TYPE = { obs_n: 'num', obs_hnum: 'html-num', obs_html: 'html', obs_many: CRITERIA_TEXT_ONLY, obs_isodate: 'date', obs_int: 'num', obs_flag: 'num' };
 const crit = (key, condition, value) => {
-    const col = COLUMNS.find((c) => c.key === key);
+    const col = COLUMNS.find((c) => c.key === key) || EXTRA_COLUMNS[key];
     return { condition, data: col.title, origData: key, type: col.force_type || SAVED_TYPE[key] || 'string', value };
 };
 
@@ -79,13 +83,18 @@ const SINGLES = {
     date: ['obs_date', { '=': ['2020-02-10'], '!=': ['2020-02-10'], '<': ['2020-01-06'], '>': ['2020-01-06'], between: ['2020-01-01', '2020-12-31'], '!between': ['2020-01-01', '2020-12-31'], null: [], '!null': [] }],
     html: ['obs_html', { contains: ['bold'], '=': ['Bold'], ends: ['y'], null: [], '!null': [] }],
     'html-num': ['obs_hnum', { '>': ['4'], '=': ['5'], between: ['0', '6'], null: [] }],
+    'html-num-fmt': ['obs_hprice', { '=': ['1200'], '!=': ['1200'], '<': ['5'], '<=': ['5'], '>=': ['5'], '>': ['5'], between: ['0', '1200'], '!between': ['0', '1200'], null: [], '!null': [] }],
     [CRITERIA_TEXT_ONLY]: ['obs_many', { '=': ['3'], '!=': ['3'], '>': ['8'], between: ['9', '2'], '!between': ['9', '2'] }]
 };
 
 const TABLE_CASES = [
     ...Object.entries(SINGLES).flatMap(([type, [key, conditions]]) => Object.entries(conditions).map(([condition, value]) => ({
-        name: `${type}: ${condition}`, config: { logic: 'AND', criteria: [crit(key, condition, value)] }
+        name: `${type}: ${condition}`, config: { logic: 'AND', criteria: [crit(key, condition, value)] }, ...(EXTRA_COLUMNS[key] ? { columns: [EXTRA_COLUMNS[key]] } : {})
     }))),
+    // bounds given high first: the page swaps them (a number and a formatted number, between and not between)
+    ...[['num-fmt', 'obs_price', 'between'], ['num-fmt', 'obs_price', '!between'], ['html-num-fmt', 'obs_hprice', 'between'], ['html-num-fmt', 'obs_hprice', '!between'], ['num', 'obs_n', 'between']].map(([type, key, condition]) => ({
+        name: `${type}: ${condition} with the bounds reversed`, config: { logic: 'AND', criteria: [crit(key, condition, ['1200', '0'])] }, ...(EXTRA_COLUMNS[key] ? { columns: [EXTRA_COLUMNS[key]] } : {})
+    })),
     // a column DataTables detects as a date (the page's own type; a forced one is the 'date' cases above)
     ...Object.entries({ '=': ['2020-02-10'], '<': ['2020-01-06'], between: ['2020-01-01', '2020-12-31'], null: [], '!null': [] }).map(([condition, value]) => ({
         name: `a detected date column: ${condition}`, config: { logic: 'AND', criteria: [crit('obs_isodate', condition, value)] }
@@ -181,11 +190,42 @@ const TABLE_CASES = [
     { name: 'a price with a symbol, a minus and a bare dash', config: { logic: 'AND', criteria: [crit('obs_price', '<', ['0'])] } },
     { name: 'one row', n_rows: 1, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['B'])] } },
     { name: 'one row that fails', n_rows: 1, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T'])] } },
-    { name: 'no row', n_rows: 0, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T'])] } }
+    { name: 'no row', n_rows: 0, config: { logic: 'AND', criteria: [crit('obs_celltype', '=', ['T'])] } },
+    // The column lookup, with columns that share a title or a key and differ in type (each case has its own columns). The TYPE (the conditions,
+    // the tag strip, the list of Equals) is the first column whose title is `data` or whose key is `origData`; the cells tested are the last
+    // column whose title is `data`, else that first column.
+    ...(() => {
+        const col = (key, title, values, force) => ({ key, title, values, ...(force ? { force_type: force } : {}) });
+        const NUMS = [1, 2, 3, 10, 20];
+        const TEXTS5 = ['p', 'q', 'r', 's', 't'];
+        const one = (condition, data, origData, type, value) => ({ logic: 'AND', criteria: [{ condition, data, origData, type, value }] });
+        const lookup = (name, columns, config) => ({ name, n_rows: columns[0].values.length, columns, config });
+        return [
+            lookup('lookup: the same title, a number column then a string column; > 5', [col('obs_a', 'x', NUMS), col('obs_b', 'x', TEXTS5)], one('>', 'x', 'obs_a', 'num', ['5'])),
+            lookup('lookup: the same title, a string column then a number column; contains p', [col('obs_b', 'x', TEXTS5), col('obs_a', 'x', NUMS)], one('contains', 'x', 'obs_b', 'string', ['p'])),
+            lookup('lookup: the same title, two number columns; > 5', [col('obs_a', 'x', NUMS), col('obs_c', 'x', [20, 10, 3, 2, 1])], one('>', 'x', 'obs_a', 'num', ['5'])),
+            lookup('lookup: a shared key and no title match, a number column then a string column; > 5', [col('obs_k', 'K1', [1, 2, 10, 20]), col('obs_k', 'K2', [1, 2, 10, 20], 'string')], one('>', 'ZZ', 'obs_k', 'num', ['5'])),
+            lookup('lookup: the key of an earlier number column, the title of a later string column; > 5', [col('obs_a', 'A', NUMS), col('obs_b', 'x', TEXTS5)], one('>', 'x', 'obs_a', 'num', ['5'])),
+            lookup('lookup: the title of an earlier string column, the key of a later number column; contains 1', [col('obs_b', 'x', TEXTS5), col('obs_a', 'A', NUMS)], one('contains', 'x', 'obs_a', 'string', ['1'])),
+            // Equals: the list of values is that of the TYPE column, the test reads the DATA column
+            lookup('lookup: Equals, a value only the first of two titled columns has', [col('obs_a', 'x', ['a', 'b', 'c', 'a', 'b']), col('obs_b', 'x', ['b', 'b', 'z', 'q', 'a'])], one('=', 'x', 'obs_a', 'string', ['c'])),
+            lookup('lookup: Equals, a value only the last of two titled columns has', [col('obs_a', 'x', ['a', 'b', 'c', 'a', 'b']), col('obs_b', 'x', ['b', 'b', 'z', 'q', 'a'])], one('=', 'x', 'obs_a', 'string', ['z'])),
+            lookup('lookup: Equals empty, only the first of two titled columns has an empty cell', [col('obs_a', 'x', ['a', null, 'c', 'a', 'b']), col('obs_b', 'x', ['b', 'b', 'z', 'q', 'a'])], one('=', 'x', 'obs_a', 'string', [''])),
+            lookup('lookup: Equals empty, only the last of two titled columns has an empty cell', [col('obs_a', 'x', ['a', 'b', 'c', 'a', 'b']), col('obs_b', 'x', ['b', null, 'z', 'q', 'a'])], one('=', 'x', 'obs_a', 'string', [''])),
+            lookup('lookup: Not of a number column with an empty value, only the last of two titled columns has a null', [col('obs_a', 'x', NUMS), col('obs_c', 'x', [1, null, 3, 10, 20])], one('!=', 'x', 'obs_a', 'num', [''])),
+            lookup('lookup: Not of a number column with an empty value, only the first of two titled columns has a null', [col('obs_a', 'x', [1, null, 3, 10, 20]), col('obs_c', 'x', [1, 2, 0, 10, 20])], one('!=', 'x', 'obs_a', 'num', [''])),
+            // the tag strip: SearchBuilder's own follows the type column, DataTables' own the data column
+            lookup('lookup: a markup column then a string column of the title; contains <b>', [col('obs_h', 'm', ['<b>x</b>', 'y', '<i>b</i>', 'z', 'w']), col('obs_s', 'm', ['<b>x</b>', 'b', '<b>', 'z<b>', 'w'], 'string')], one('contains', 'm', 'obs_h', 'html', ['<b>'])),
+            lookup('lookup: a string column then a markup column of the title; contains <b>', [col('obs_s', 'm', ['<b>x</b>', 'b', '<b>', 'z<b>', 'w'], 'string'), col('obs_h', 'm', ['<b>x</b>', 'y', '<i>b</i>', 'z', 'w'])], one('contains', 'm', 'obs_s', 'string', ['<b>'])),
+            // a date type column first: the date condition cannot be built
+            lookup('lookup: a date column then a string column of the title; = 2020-01-05', [col('obs_d', 'd', ['2020-01-05', '2020-01-06', '2020-01-07', '2020-01-08', '2020-01-09'], 'date'), col('obs_e', 'd', TEXTS5, 'string')], one('=', 'd', 'obs_d', 'date', ['2020-01-05'])),
+            lookup('lookup: a string column then a date column of the title; contains p', [col('obs_e', 'd', TEXTS5, 'string'), col('obs_d', 'd', ['2020-01-05', '2020-01-06', '2020-01-07', '2020-01-08', '2020-01-09'], 'date')], one('contains', 'd', 'obs_e', 'string', ['p']))
+        ];
+    })()
 ].map((c) => ({ n_rows: 10, ...c }));
 
 /** The inputs of a case: the columns cut to n_rows. The answers (`rows`, each column's `type`) are the page's, written by the browser step. */
-const tableOf = (c) => ({ name: c.name, n_rows: c.n_rows, columns: COLUMNS.map((col) => ({ ...col, values: col.values.slice(0, c.n_rows) })), config: c.config });
+const tableOf = (c) => ({ name: c.name, n_rows: c.n_rows, columns: (c.columns || COLUMNS).map((col) => ({ ...col, values: col.values.slice(0, c.n_rows) })), config: c.config });
 /** What the browser step may change in a committed table: its answers. */
 const inputsOf = (t) => ({ name: t.name, n_rows: t.n_rows, config: t.config,
     columns: t.columns.map((c) => ({ key: c.key, title: c.title, values: c.values, ...(c.force_type ? { force_type: c.force_type } : {}), ...(c.list_max ? { list_max: c.list_max } : {}) })) });
@@ -346,7 +386,7 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND'], [], 'the filled criterion is not skipped under AND');
     assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under OR'], [3, 4, 5, 6, 7, 9]);
     assert.deepEqual(by['Equals with an empty value on a column with no empty cell, alone: nothing is asked, every row stays'], all);
-    // the column lookup: the last column of the title, else the last of the key
+    // the column lookup: the type of the first title-or-key match, the cells of the last title match (else that first match)
     assert.deepEqual(by['two columns have the criterion\'s title: the last of them is the column'], [0, 1, 2, 3, 4], 'dup3, the last of the two titled dup');
     assert.deepEqual(by['a title match beats a key match, though the key\'s column is the later'], [0, 1, 2, 3, 4], 'the title, not obs_dup2');
     assert.deepEqual(by['the title of a later column beats the key of an earlier one'], [5, 6, 7, 8, 9]);
@@ -354,6 +394,20 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['only a key matches: that column'], [0, 2, 4, 6, 8]);
     assert.deepEqual(by['only the key of a later column matches: it is found'], [5, 6, 7, 8, 9]);
     assert.deepEqual(by['a date condition that needs a date input stops the builder: every row stays, whatever else is asked'], all);
+    // the page's own answers for columns that share a title or a key and differ in type (the review's five tables, and the Equals list)
+    assert.deepEqual(by['lookup: the same title, a number column then a string column; > 5'], [], 'number conditions on the cells of the later string column');
+    assert.deepEqual(by['lookup: the same title, a string column then a number column; contains p'], [], 'string conditions on the cells of the later number column');
+    assert.deepEqual(by['lookup: a shared key and no title match, a number column then a string column; > 5'], [2, 3], 'the first key match: the type and the cells');
+    assert.deepEqual(by['lookup: the key of an earlier number column, the title of a later string column; > 5'], [], 'the type of the key\'s column, the cells of the title\'s');
+    assert.deepEqual(by['lookup: the same title, two number columns; > 5'], [0, 1], 'the cells of the last of two titled columns');
+    assert.deepEqual(by['lookup: Equals, a value only the last of two titled columns has'], [2], 'a value the list lacks is added and tested on the data column');
+    assert.deepEqual(by['lookup: Equals empty, only the first of two titled columns has an empty cell'], [], 'filled by the list of the first column');
+    assert.deepEqual(by['lookup: Equals empty, only the last of two titled columns has an empty cell'], [0, 1, 2, 3, 4], 'unfilled: the list is the first column\'s');
+    assert.deepEqual(by['lookup: a date column then a string column of the title; = 2020-01-05'], [0, 1, 2, 3, 4], 'the date input of the first column cannot be built');
+    // formatted numbers: bounds given high first are swapped
+    assert.deepEqual(by['num-fmt: between with the bounds reversed'], by['num-fmt: between'], 'the page swaps reversed bounds');
+    assert.deepEqual(by['html-num-fmt: between with the bounds reversed'], by['html-num-fmt: between']);
+    assert.ok(by['num-fmt: between with the bounds reversed'].length > 0, 'a reversed range is not empty');
 });
 
 test('the box vectors reach the edges the rule is about', () => {
