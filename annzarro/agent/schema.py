@@ -62,6 +62,33 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     return copy.deepcopy(out)
 
 
+def slots() -> Dict[str, Dict[str, Any]]:
+    """The data slots a reference's ``type`` may name (``SLOTS`` of ``schema/vocabulary.js``): per slot ``axis``, ``column`` (what a
+    reference's ``column`` is: ``dimension``, ``name`` or ``none``), ``indexKey``, ``implicit`` and ``plottable``."""
+    return copy.deepcopy(_load()["slots"])
+
+
+def sources() -> Dict[str, Dict[str, Any]]:
+    """The provider source types (``cell-group``, ``table``, ...): per type ``entity``, ``valueType``, ``consumers`` and ``panelTypes``, the
+    panel types its ``key`` may name."""
+    return copy.deepcopy(_load()["sources"])
+
+
+def reserved_types() -> List[str]:
+    """The panel types that are reserved: their id prefix is no panel the app opens."""
+    return list(_load()["reservedTypes"])
+
+
+def type_attribute(panel_type: str, attribute: str, default: Any = None) -> Any:
+    """One attribute a descriptor gives its type (``plot``, ``entity``, ``largeMode``, ...), or ``default``."""
+    return _load()["panelTypes"][panel_type].get(attribute, default)
+
+
+def types_with(attribute: str, value: Any = True) -> List[str]:
+    """The panel types whose ``attribute`` equals ``value`` (``types_with("plot")`` are the plots), in the schema's order."""
+    return [name for name, entry in _load()["panelTypes"].items() if entry.get(attribute) == value]
+
+
 def user_owned_keys() -> frozenset:
     """The panel keys the schema marks ``owner: "user"``: what is the user's to give (a consent, a standing auto-update), and so is never
     taken from a set an agent brings."""
