@@ -40,7 +40,7 @@ import math
 import os
 import re
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
 
 from annzarro.agent import describe, filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
@@ -58,6 +58,108 @@ MAX_ALLOWED = 60                # entries of an `allowed` list
 MAX_FINDINGS_PER_CODE = 25      # a set of 300 panels with the same slip says it 25 times, then once more with the count
 NAMES_CAP = 3_000_000           # names read to look a focused cell or gene up; a larger axis is not read
 _COLOR = re.compile(r"^#[0-9a-f]{3}([0-9a-f]{3})?([0-9a-f]{2})?$", re.I)
+
+
+# ------------------------------------------------------------------------------------------------ the finding table
+
+class Row(NamedTuple):
+    """Codes that share a meaning: what the agents page prints for them (``docs/_tools/one_source.py``)."""
+
+    codes: Tuple[str, ...]
+    levels: Tuple[str, ...]      # one level for all of the codes, or one for each
+    meaning: str
+    todo: str
+
+
+#: Every code this module raises, the ones the agents page lists as its rows (in the page's order). A test reads the raise sites and
+#: fails when a code raised is not here, when a level differs, or when a code here is raised nowhere.
+FINDING_ROWS: Tuple[Row, ...] = (
+    Row(("unknown_key",), ("warning",), "the panel does not read this key (the hint names the nearest key)", "correct the spelling, or delete the key"),
+    Row(("value_not_allowed",), ("error",), "the value is not one of `allowed`", "take one of them"),
+    Row(("out_of_range", "wrong_type", "not_integer"), ("error",), "the value is a number outside its range, of the wrong kind or not whole",
+        "`allowed` holds [least, greatest] for a range"),
+    Row(("field_missing",), ("error",), "the dataset has no such column, or no such entry in an `obsm`, `obsp`, `varm`, `varp` or layer slot "
+        "(`allowed` then lists the entries)", "take the name from `store describe`"),
+    Row(("column_name_not_checked",), ("note",), "an `obsm` or `varm` column is given by name; only a position is checked",
+        "look at the render to see that the page found it"),
+    Row(("equal_aspect_unset",), ("note",), "a Cell Plot's `x` and `y` are two columns of one `obsm` entry and `equalAspect` is not written, so it "
+        "opens with Equal aspect off", "write `equalAspect: true` to keep the embedding's proportions; a value written as `false` gets no note"),
+    Row(("name_missing",), ("error",), "a locked reference names a cell or gene the dataset does not have", "the same"),
+    Row(("dimension_missing",), ("error",), "the embedding has fewer dimensions than the number asked for (counted from 0)",
+        "take a dimension the embedding has; `store describe` gives its shape"),
+    Row(("bad_source_type", "missing_key"), ("error",), "a data reference with no slot or key, or a slot this panel does not take here",
+        "see {ref}`data references <agents-data-references>`"),
+    Row(("many_levels",), ("warning",), "a categorical column of a Cell Count or Cell-Gene Plot has more levels than the plot draws",
+        "bin or group the levels, or take a coarser column"),
+    Row(("numeric_without_binning",), ("warning",), "a numeric column groups cells only when it is binned", "add `binning` to the factor"),
+    Row(("reference_missing", "reference_wrong_type", "reference_loop"), ("error",),
+        "a panel reference points at nothing, at the wrong type, or in a circle", "fix the id"),
+    Row(("reference_closed",), ("warning",), "the panel it points at is not open", "open that panel (give it a tile)"),
+    Row(("asks_first", "large_plot_mode"), ("warning",), "more cells would open than the \"Load all?\" line allows (the user is asked first), or than "
+        "the large-plot line allows (Cell Plots then take no table filter and no extra hover columns)", "choose a smaller subset (`value` is the number of cells)"),
+    Row(("subset_not_in_dataset",), ("warning",), "a condition or the `balance` of the set's `subset` names a column this dataset lacks. Opened as a "
+        "link, none of the subset applies here and the default is shown (the hint names the nearest column)", "fix the name, or drop the condition"),
+    Row(("subset_values_not_in_dataset",), ("note",), "values of an `in` or `not_in` condition that this dataset's column lacks; they select nothing here",
+        "check the spelling against `store describe`"),
+    Row(("subset_sets_filter",), ("note",), "the set carries a filter: opening it changes which cells every panel shows, and the filter the user "
+        "carries to other datasets", "leave `subset` out unless that is the point, and say so in `description`"),
+    Row(("focus_not_found",), ("warning",), "`focusedGene` or `focusedCell` is not in the dataset", "take a name from the dataset"),
+    Row(("panes_sum", "panes_mismatch"), ("warning",), "a split's percentages do not sum to 100, or there are not as many as children",
+        "the page rescales them; write what you mean"),
+    Row(("hierarchy_not_normal",), ("warning",), "a split holds a split of its own direction, or a stacked split is a row; the page rearranges it on "
+        "opening", "write the normal form, or let `--write` do it"),
+    Row(("bad_panel_id",), ("error",), "a panel id holds characters other than letters, digits and `. : _ -`", "write `<panel type>-<unique>`"),
+    Row(("unknown_panel_type", "duplicate_tile", "tile_without_config"), ("error", "error", "warning"),
+        "the id's prefix is not a panel type, an id appears twice, a tile has no configuration (the panel opens with its defaults)",
+        "fix the id, or write the configuration"),
+    Row(("bad_format",), ("error",), "a text key does not match the format it reads (the hint names the expression)", "write the text in that format"),
+    Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
+    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({NAMES_CAP // 1_000_000} million), so names in "
+        "the set are not looked up", "say so when you report"),
+)
+
+#: The codes the agents page does not list: ``code -> (level, meaning)``.
+OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
+    "not_json": ("error", "the set cannot be written as JSON"),
+    "document_too_large": ("error", "the set is larger than the most a dataset keeps"),
+    "document_too_deep": ("error", "the set nests deeper than the most a dataset keeps"),
+    "description_too_long": ("error", "the description is longer than the most the card shows"),
+    "no_view": ("error", "the set has no `view` object and no pre-0.4 `panelConfigs`"),
+    "no_version": ("note", "the view has no `v`; the page stamps it"),
+    "bad_version": ("error", "`v` is not a whole number from 1"),
+    "newer_version": ("error", "the view is in a newer format than this AnnZarro reads"),
+    "legacy_panel_configs": ("note", "the set is in the pre-0.4 form, a top-level `panelConfigs` and no `view`"),
+    "legacy_panel_configs_ignored": ("note", "a top-level `panelConfigs` beside a `view` is not read"),
+    "legacy_panels": ("note", "`view.panels` is the flat shorthand; `view.layout` has splits and sizes"),
+    "no_hierarchy": ("error", "a layout has no `hierarchy`"),
+    "hierarchy_not_a_list": ("error", "the layout hierarchy is not a list"),
+    "node_not_an_object": ("error", "a layout node is not an object"),
+    "unknown_node_type": ("error", "a layout node is not a tile, a split or a selector"),
+    "tile_without_id": ("error", "a tile has no panel id"),
+    "height_not_on_row": ("note", "`height` is read on top-level nodes only"),
+    "bad_direction": ("error", "a split is neither horizontal nor vertical"),
+    "split_too_small": ("warning", "a split holds fewer than two children"),
+    "bad_pane_share": ("error", "a pane's `percentage` is not a number above 0"),
+    "many_panels": ("warning", "more panels are open than the page handles comfortably"),
+    "config_not_object": ("error", "a panel's configuration is not an object"),
+    "id_mismatch": ("warning", "the `id` inside a configuration is not the id of its key"),
+    "bad_color": ("warning", "a color is not written #rgb, #rrggbb or #rrggbbaa"),
+    "too_long": ("warning", "a text is longer than the key reads"),
+    "too_many_items": ("warning", "a list holds more entries than the panel reads"),
+    "bad_subset": ("warning", "a subset is not an object or null"),
+    "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
+    "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
+    "source_note": ("note", "the set was found with a note"),
+    "findings_truncated": ("note", "more findings with one code were left out; `value` names the code"),
+}
+
+
+def level_of(code: str) -> Optional[str]:
+    """The level a code is raised at, or None for a code that is not in the table (the first level of a row that has one for each code)."""
+    for row in FINDING_ROWS:
+        if code in row.codes:
+            return row.levels[row.codes.index(code)] if len(row.levels) == len(row.codes) else row.levels[0]
+    return OTHER_FINDINGS[code][0] if code in OTHER_FINDINGS else None
 
 
 # ------------------------------------------------------------------------------------------------ findings

@@ -1,0 +1,9 @@
+# Words the agent pages put in code font that no schema, tool table, finding table or policy registry lists: `word | where it is defined`.
+matrix_kind | a field of `store describe` (annzarro/core/store_details.py)
+allowed_truncated | a field of a finding when `allowed` was cut (annzarro/agent/check.py, finding)
+cell_type | a column of the stand-in store the page's examples run on (annzarro/tests/data/fixture_small.zarr)
+transport_note | a field of the answer to pairing (annzarro/server/agent/mcp.py)
+rate_limited | the refusal code for a call over its budget (annzarro/server/agent/mcp.py; docs/reference/mcp-tools.md)
+per_minute | a field of the rate_limited refusal (annzarro/server/agent/limits.py)
+retry_after_s | a field of the rate_limited refusal (annzarro/server/agent/limits.py)
+fetch_error | a field the bridge puts into a figure read that was refused (annzarro/agent/bridge/figures.py)

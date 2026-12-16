@@ -16500,6 +16500,22 @@
   "test_the_lock_pins_a_full_commit_of_the_assets_repository",
   "test_the_script_fetches_the_pinned_commit_and_is_idempotent"
  ],
+ "annzarro/tests/static/test_docs_name_what_exists.py": [
+  "test_every_command_the_cli_page_documents_with_a_usage_block_has_one_for_agents_and_panel_sets",
+  "test_every_finding_check_raises_is_in_its_table_at_the_level_it_is_raised_and_nothing_else_is",
+  "test_every_limit_role_names_a_constant_that_exists",
+  "test_every_render_finding_a_tile_can_carry_is_a_row_and_the_levels_are_the_tables",
+  "test_no_agent_page_types_a_number_the_code_owns",
+  "test_the_agent_pages_name_only_what_exists",
+  "test_the_allow_list_holds_no_word_the_pages_no_longer_use",
+  "test_the_budget_table_is_the_servers_one",
+  "test_the_check_help_names_the_render_findings_from_the_table",
+  "test_the_checker_catches_a_name_that_does_not_exist",
+  "test_the_settings_table_has_every_agent_setting",
+  "test_the_tables_of_the_page_hold_each_code_once_with_its_level",
+  "test_the_types_table_has_every_panel_type_with_the_schemas_words",
+  "test_the_usage_lines_come_from_the_parsers"
+ ],
  "annzarro/tests/static/test_eslint.py": [
   "test_eslint_reports_no_errors"
  ],
