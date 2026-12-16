@@ -185,10 +185,8 @@ function groupSeries(id, values, names, { hover = false, ord = null, title = '' 
     const { codes } = values;
     const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
-    // past 64 groups the grouping's own colours and cells go through the colour entries (grouping-rank-info.js)
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
-        rankInfo: parts.many ? groupingRankInfo(codes, MISSING, names, parts.colours) : null, groupNames: null, missingLabel: NOT_IN_ANY_GROUP,
-        coverage: Coverage.complete(codes.length, 'cells') };
+        rankInfo: parts.many ? groupingRankInfo(codes, MISSING, names, parts.colours) : null, groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
     // the grouping's display order: each group's place in its legend, which no reorder of the traces may follow (T4)
     if (ord && ord.rank && ord.rank.length === names.length) series.legendRank = Array.from(ord.rank);
     // one stable id a group, its key: the legend and the axes know a group by it, a name is only a label (T4)
@@ -216,10 +214,8 @@ function groupLargeSeries(id, values, names, ord = null, title = '') {
     const missingLabel = NOT_IN_ANY_GROUP;
     const hide = hiddenCells(codes, ord, MISSING);
     const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
-    if (parts.many) {
-        return { type: 'categorical', codes, MISSING, categories: names, ranked: true, rankInfo: groupingRankInfo(codes, MISSING, names, parts.colours),
-            groupNames: null, missingLabel, ...extra };
-    }
+    if (parts.many) return { type: 'categorical', codes, MISSING, categories: names, ranked: true, groupNames: null, missingLabel, ...extra,
+        rankInfo: groupingRankInfo(codes, MISSING, names, parts.colours) };   // the entries draw it (grouping-rank-info.js)
     // the legend lists the groups in the grouping's display order, as a regular plot's does
     const legendRank = ord && ord.rank && ord.rank.length === names.length ? { legendRank: Array.from(ord.rank) } : {};
     // each group's id, its key: the legend's entries are known by it, as in a regular plot, so a hidden list means the same in both
