@@ -168,7 +168,7 @@ def down_document():
         "cell-gene-p4": gene_plot("cell-gene-p4", both_n, color={"stat": "mean_vs_rest", "layer": "X"},
                                   size={"stat": "mean_expressing", "layer": "counts", "detect_above": 2}, scale="var"),
         "cell-gene-p5": gene_plot("cell-gene-p5", both_d, color={"stat": "mean", "layer": "X"}, size={"stat": "fraction_of_cells", "layer": "counts"},
-                                  limits=[-0.5, None], center=0.2),
+                                  limits=[-5, None], center=0.2),
     }
     return doc("cellgene_down", plots, **sig)
 
@@ -196,6 +196,9 @@ def check_dots(path, reader):
         scaled = core.scale(raw.reshape(-1), 9, G, scaling, refs if scaling == "z_pooled" else None)
         assert number(answer, node, f"scale.{scaling}", "values") == expected(f"scale.{scaling}", "values", scaled)
         same_extent(answer, node, f"scale.{scaling}", scaled)
+        if scaling == "z_pooled":                  # the references of the rows: the genes' pooled mean and SD, the set row's those of its groups
+            assert number(answer, node, "scale.z_pooled", "pooled_mean") == expected("scale.z_pooled", "pooled_mean", [r[0] for r in refs])
+            assert number(answer, node, "scale.z_pooled", "pooled_sd") == expected("scale.z_pooled", "pooled_sd", [r[1] for r in refs])
         assert number(answer, f"{panel}#set", "row.mean", "values") == expected("row.mean", "values", [one_mean])
         assert number(answer, f"{panel}#set", "row.fraction_of_cells", "values") == expected("row.fraction_of_cells", "values", [one_fraction])
     return answer
@@ -219,9 +222,9 @@ def check_down(path, reader):
     assert number(answer, "cell-gene-p1#set", "row.downMean", "values") == expected("row.downMean", "values", [column("mean", m[10], sizes)])
     assert number(answer, "cell-gene-p1#set", "row.fraction_of_cells", "values") == expected(
         "row.fraction_of_cells", "values", [column("fraction_of_cells", m[11], sizes)])
-    # p5: the colour range of the genes' bar: Min -0.5, Max the data's, Center 0.2
+    # p5: the colour range of the genes' bar: Min -5, Max the data's, Center 0.2
     raw = np.vstack([[column("mean", m[i], sizes) for i in five], [column("mean", m[10], sizes)]])
-    lo, hi = -0.5, float(raw[np.isfinite(raw)].max())
+    lo, hi = -5.0, float(raw[np.isfinite(raw)].max())
     half = max(abs(hi - 0.2), abs(0.2 - lo))
     got = number(answer, "cell-gene-p5#range", "cellgene.range", "lo"), number(answer, "cell-gene-p5#range", "cellgene.range", "hi")
     assert (got[0]["value"], got[1]["value"]) == (float(np.float32(0.2 - half)), float(np.float32(0.2 + half)))
@@ -294,17 +297,73 @@ def check_turned_off(path, reader):
     scaled = core.scale(means.reshape(-1), 2, 2, "z_pooled", refs)
     assert number(answer, "cell-gene-z#matrix", "scale.z_pooled", "values") == expected("scale.z_pooled", "values", scaled)
     same_extent(answer, "cell-gene-z#matrix", "scale.z_pooled", scaled)
+    assert number(answer, "cell-gene-z#matrix", "scale.z_pooled", "pooled_mean") == expected("scale.z_pooled", "pooled_mean", [r[0] for r in refs])
+    assert number(answer, "cell-gene-z#matrix", "scale.z_pooled", "pooled_sd") == expected("scale.z_pooled", "pooled_sd", [r[1] for r in refs])
     return answer
 
 
-CHECKS = {"dots": check_dots, "down": check_down, "subset": check_subset, "turned_off": check_turned_off}
+def _box(values, whisker):
+    """The numbers of a box, from numpy alone (linear quantiles, Tukey fences at 1.5 IQR or the range, a population SD)."""
+    v = np.sort(np.asarray(values, dtype=np.float64)[np.isfinite(values)])
+    q1, median, q3 = np.quantile(v, [0.25, 0.5, 0.75])
+    lower, upper = (v[0], v[-1]) if whisker == "range" else (
+        min(v[v >= q1 - 1.5 * (q3 - q1)][0], q1), max(v[v <= q3 + 1.5 * (q3 - q1)][-1], q3))
+    return {"n": v.size, "n_no_value": len(values) - v.size, "n_zero": int((v == 0).sum()), "n_below": int((v < lower).sum()), "n_above": int((v > upper).sum()),
+            "min": v[0], "lower": lower, "q1": q1, "median": median, "q3": q3, "upper": upper, "max": v[-1], "mean": v.mean(), "sd": v.std()}
+
+
+BOX_GENES = UP[:7] + DOWN[:1]                  # seven up genes and one down gene: in each group one gene is far from the other seven
+
+
+def boxes_document():
+    sections = [{"source": "gene-signature-m", "rows": "genes"}]
+    plots = {f"cell-gene-{name}": gene_plot(f"cell-gene-{name}", sections, mode="box", color={"stat": "mean", "layer": "X"}, boxes=boxes,
+                                            **({"box": {"whiskers": "range"}} if whiskers else {}))
+             for name, boxes, whiskers in (("b1", "gene_groups", False), ("b2", "group_genes", False), ("b3", "group_genes", True))}
+    return doc("cellgene_boxes", plots, **{"gene-signature-m": signature("gene-signature-m", UP[:7], DOWN[:1])})
+
+
+def check_boxes(path, reader):
+    """Box mode over the matrix: one box for each row (``gene_groups``) or each group (``group_genes``), whiskers at 1.5 IQR or at the range."""
+    answer = run(boxes_document(), path)
+    sizes, m = product(reader, path, {"partitionings": grouping()["partitionings"]}, [gene(g) for g in BOX_GENES])
+    rows = np.array([column("mean", m[i], sizes) for i in range(len(BOX_GENES))])
+    seen = set()
+    for panel, lines, whisker in (("b1", rows, 1.5), ("b2", rows.T, 1.5), ("b3", rows.T, "range")):
+        boxes = [_box(line, whisker) for line in lines]
+        seen |= {(whisker, b["n_below"] + b["n_above"] > 0) for b in boxes}
+        for name in cellgene._BOX_NUMBERS[:-1]:
+            kind = facts.rules()["cellgene.boxes"]["outputs"][name]["kind"]
+            assert number(answer, f"cell-gene-{panel}#boxes", "cellgene.boxes", name) == held(kind, [b[name] for b in boxes]), (panel, name)
+    assert seen == {(1.5, False), (1.5, True), ("range", False)}          # the data has outliers at 1.5 IQR, and none at the range
+
+
+CHECKS = {"dots": check_dots, "down": check_down, "subset": check_subset, "turned_off": check_turned_off, "boxes": check_boxes}
 
 
 # ------------------------------------------------------------------------------------------------ the tests
 
-@pytest.mark.parametrize("name", list(CHECKS))
+@pytest.fixture
+def box_lists(monkeypatch):
+    """The registry as the rules lane declares a box's numbers once it gives one entry for each box: a list of each scalar output."""
+    real = facts.rules
+
+    def rules():
+        registry = real()
+        for name, out in registry["cellgene.boxes"]["outputs"].items():
+            if name in cellgene._BOX_NUMBERS and not out["kind"].endswith("[]"):
+                out["kind"] += "[]"
+        return registry
+    monkeypatch.setattr(facts, "rules", rules)
+
+
+@pytest.mark.parametrize("name", [n for n in CHECKS if n != "boxes"])
 def test_the_numbers_equal_the_products(stand_ins, path, reader, name):
     CHECKS[name](path, reader)
+
+
+def test_the_boxes_equal_the_numpy_summary(stand_ins, box_lists, path, reader):
+    check_boxes(path, reader)
 
 
 def test_every_server_output_of_the_family_is_given_or_says_why(stand_ins, path):
@@ -352,14 +411,26 @@ def _keeps_cells_of_no_group(original):
     return groups_of
 
 
-def _drops_the_subset(original):
-    def accumulate(work, reader, path, rows, codes, n, **kw):
-        return original(work, reader, path, None, codes, n, **kw)
-    return accumulate
+def _wrong_rows(original):
+    """The moments are read over the first cells of the store, not over the subset's rows (the product's own calls, in the check, are not touched)."""
+    def moments(ctx, features, codes, k):
+        rows = ctx.rows
+        ctx.rows = None if rows is None else np.arange(rows.size)
+        try:
+            return original(ctx, features, codes, k)
+        finally:
+            ctx.rows = rows
+    return moments
 
 
 def _ignores_limits(original):
     return lambda values, rows=None, color_min=None, color_max=None, center=None: original(values, rows, None, None, center)
+
+
+def _tukey_only(mp):
+    from annzarro.agent.plotspec.reference import rows as rows_ref
+    original = rows_ref.box_summary
+    mp.setattr(rows_ref, "box_summary", lambda values, whisker=1.5, **kw: original(values, 1.5, **kw))
 
 
 def _no_down_genes(original):
@@ -369,17 +440,18 @@ def _no_down_genes(original):
 
 
 @pytest.mark.parametrize("name, check, patch", [
-    ("ddof 1", "dots", lambda mp: mp.setattr(stats_ref, "_spread_of", _spread_ddof_1)),
+    ("ddof 1", "down", lambda mp: mp.setattr(stats_ref, "_spread_of", _spread_ddof_1)),
     ("the rest includes the group", "down", lambda mp: mp.setattr(stats_ref, "_mean_vs_rest", _rest_includes_the_group)),
     ("the pooled reference over the cells of a group turned off", "turned_off",
      lambda mp: mp.setattr(cellgene, "_groups_of", _keeps_cells_of_no_group(cellgene._groups_of), raising=False)),
     ("the section's down genes ignored", "down", lambda mp: mp.setattr(cellgene, "_section_genes", _no_down_genes(cellgene._section_genes), raising=False)),
-    ("the subset left out", "subset", lambda mp: mp.setattr(gf, "accumulate", _drops_the_subset(gf.accumulate))),
+    ("the subset left out", "subset", lambda mp: mp.setattr(cellgene, "_moments", _wrong_rows(cellgene._moments), raising=False)),
     ("the colour range ignores Min and Max", "down", lambda mp: mp.setattr(cellgene.page_ref, "color_range", _ignores_limits(cellgene.page_ref.color_range),
                                                                           raising=False)),
+    ("the whiskers always at 1.5 IQR", "boxes", _tukey_only),
     ("a statistic step reads the other channel", "down", lambda mp: mp.setattr(cellgene, "_channel_for", _ignores_the_other_channel, raising=False)),
 ])
-def test_a_mutation_fails_a_check(stand_ins, path, reader, monkeypatch, name, check, patch):
+def test_a_mutation_fails_a_check(stand_ins, box_lists, path, reader, monkeypatch, name, check, patch):
     CHECKS[check](path, reader)                                   # the check holds before the mutation
     patch(monkeypatch)
     with pytest.raises(AssertionError):

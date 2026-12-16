@@ -377,6 +377,7 @@
   "test_a_mutation_fails_a_check",
   "test_a_node_whose_groups_failed_gives_no_number",
   "test_every_server_output_of_the_family_is_given_or_says_why",
+  "test_the_boxes_equal_the_numpy_summary",
   "test_the_numbers_equal_the_products"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
