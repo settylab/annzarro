@@ -20,12 +20,12 @@ function scopeRow(grant, dataset, policy, act, names) {
         ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: (policy.images === 'ask' && scope.images === 'on' ? 'ask' : scope.images) === c } })));
     images.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, images: images.value })));
     const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names)),
-        h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column and gene names' : 'Can read: column and gene names, not the values' })];
+        h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column and gene names, and the values (exact coordinates, the numbers of plots included)' : 'Can read: column and gene names, not the values' })];
     if (policy.images !== 'off') cells.push(' ', h('label', { class: 'small', text: 'Images ', attrs: { for: `${id}-images` } }), images);
     if (policy.values) {
         const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
         values.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, images: scope.images, values: values.checked })));
-        cells.push(' ', h('span', { class: 'form-check form-check-inline small' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates)', attrs: { for: `${id}-values` } })));
+        cells.push(' ', h('span', { class: 'form-check form-check-inline small' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates and the numbers of plots)', attrs: { for: `${id}-values` } })));
     }
     return h('div', { class: 'agents-scope' }, ...cells);
 }
