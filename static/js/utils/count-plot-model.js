@@ -1037,7 +1037,7 @@ export function levelLabelsOf(config, table, titleOf) {
         return { ...p, binning: ranged ? { ...stored, outside: stored.outside || 'exclude' } : stored };
     });
     const reply = { partitionings: table.axes.map((axis) => ({ ...axis.info, levels: axis.levels })) };
-    return defaultLabelMaps({ partitionings }, reply, titleOf);
+    return defaultLabelMaps({ partitionings }, reply, titleOf, false, { qualify: false });
 }
 
 /** The level ids of row `r`, one per axis of the table. */
