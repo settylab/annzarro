@@ -29,7 +29,7 @@ const NONE = {};
  */
 export function entryTableFor(info, usedHint, q) {
     let { past, palette, stored } = q;
-    if (info && info.own) { palette = 'uns'; stored = info.own; }   // a grouping's colours are its own whatever the plot's palette
+    if (info && info.grouping) { palette = 'uns'; stored = info.own; }   // a grouping's colours are its own (or, as a column's, none) whatever the plot's palette
     const bare = !info || !info.codes;
     const grey = otherColour();
     const key = `${bare ? 'repeat' : readPast(past) || ''}|${palette}|${grey}`;

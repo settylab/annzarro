@@ -145,9 +145,9 @@ function partsOf(id, reply, names) {
     let parts = PARTS.get(reply);
     if (parts && parts.names === names) return parts;
     const many = grouped(names.length);
-    // the colours of each group (SHR-11, utils/grouping-colours.js): one grouping has the same colours in every panel; past
-    // 64 groups the colour entries draw them (grouping-rank-info.js)
-    parts = { names, many, colours: groupSources().sources.coloursOf(id, reply).groups, rankOf: null, groupNames: null };
+    // the colours of each group (SHR-11, utils/grouping-colours.js): one grouping has the same colours in every panel; past 64 groups the colour entries draw them
+    parts = { names, many, coloured: groupSources().sources.coloursOf(id, reply), rankOf: null, groupNames: null };
+    parts.colours = parts.coloured.groups;
     if (many) {
         // a group's rank is its place in group order: its colour group is the grouping's own (groupOf)
         parts.rankOf = new Map(names.map((name, i) => [name, i]));
@@ -186,7 +186,7 @@ function groupSeries(id, values, names, { hover = false, ord = null, title = '' 
     const MISSING = missingOf(codes);
     const parts = partsOf(id, values.reply, names);
     const series = { type: 'categorical', codes, MISSING, categories: names, colours: parts.colours, rankOf: parts.rankOf, ranked: false,
-        rankInfo: parts.many ? groupingRankInfo(codes, MISSING, names, parts.colours) : null, groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
+        rankInfo: parts.many ? groupingRankInfo(codes, MISSING, names, parts.coloured) : null, groupNames: null, missingLabel: NOT_IN_ANY_GROUP, coverage: Coverage.complete(codes.length, 'cells') };
     // the grouping's display order: each group's place in its legend, which no reorder of the traces may follow (T4)
     if (ord && ord.rank && ord.rank.length === names.length) series.legendRank = Array.from(ord.rank);
     // one stable id a group, its key: the legend and the axes know a group by it, a name is only a label (T4)
@@ -215,7 +215,7 @@ function groupLargeSeries(id, values, names, ord = null, title = '') {
     const hide = hiddenCells(codes, ord, MISSING);
     const extra = hide ? { hide, hideInfo: hideInfoOf(ord, title) } : {};
     if (parts.many) return { type: 'categorical', codes, MISSING, categories: names, ranked: true, groupNames: null, missingLabel, ...extra,
-        rankInfo: groupingRankInfo(codes, MISSING, names, parts.colours) };   // the entries draw it (grouping-rank-info.js)
+        rankInfo: groupingRankInfo(codes, MISSING, names, parts.coloured) };   // the entries draw it (grouping-rank-info.js)
     // the legend lists the groups in the grouping's display order, as a regular plot's does
     const legendRank = ord && ord.rank && ord.rank.length === names.length ? { legendRank: Array.from(ord.rank) } : {};
     // each group's id, its key: the legend's entries are known by it, as in a regular plot, so a hidden list means the same in both

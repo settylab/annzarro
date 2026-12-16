@@ -314,7 +314,7 @@ test('the large form: the codes as they are; past 64 groups ranked with the name
     assert.equal(big.groupNames, null);
     assert.equal(big.rankInfo.used, 150);
     assert.deepEqual(big.rankInfo.labels, namesOf(150));
-    assert.equal(big.rankInfo.own.length, 150);
+    assert.equal(big.rankInfo.own, null, 'default colours by position were not chosen: drawn as other, like a column with none stored');
     assert.deepEqual(big.categories, namesOf(150), 'the hover names the exact group');
     assert.deepEqual(Array.from(big.codes), [0, 149, 64, 255, 1, 2]);
 });

@@ -2,10 +2,10 @@
 
 The shared store of tests/many_colours_store.py (2,400 cells) holds the groupings: a Cell Grouping of one column is one group per
 category, with the column's own colours when it stores some. ``plain`` is a grouping of 70 groups on the default palette (its colours
-repeat every 64, so six pairs share a colour), ``l3`` one of 79 groups with 79 stored colours (two identical, two near).
+repeat every 64 by position, which says nothing of the groups: it draws as other), ``l3`` one of 79 groups with 79 stored colours (two identical, two near).
 
 Each is drawn with the grouping as colour of a Cell Plot, once in the regular path and once in the large one
-(``ui.defaults.large_plot_points: 100``): at most 64 entries and legend names, the tag says colours are combined, a group that stands
+(``ui.defaults.large_plot_points: 100``): at most 64 entries and legend names, the tag says how colours are drawn, a group that stands
 alone keeps its colour, the hover names the exact group. ``colorsPast: 'repeat'`` is the picture before: rank mod 64.
 """
 import base64
@@ -156,20 +156,24 @@ def _run(server, column, check, tag=True, shot=None, **settings):
             browser.close()
 
 
-def test_a_grouping_of_70_groups_draws_at_most_64_entries(server):
+def test_a_grouping_on_the_default_palette_draws_the_last_groups_as_grey_other(server):
+    """Its colours are the default palette by position, which says nothing about the groups: no 'Colors combined' for plain-000 and
+    plain-064, which only happen to repeat a colour. As a column with no stored colours it is 63 groups and one grey other."""
     spec = store.COLUMNS["plain"]
 
     def check(page, kind, s):
-        assert len(s["groups"]) <= 64 and len(s["legend"]) <= 64 and len(s["legend"]) == len(s["groups"]), (len(s["groups"]), len(s["legend"]))
-        assert all(g["group"].startswith("az-colour-entry-") for g in s["groups"]), [g["group"] for g in s["groups"]][:3]
+        assert len(s["groups"]) == 64 and len(s["legend"]) == 64, (len(s["groups"]), len(s["legend"]))
         assert sum(g["n"] for g in s["groups"]) == store.N_OBS
-        # its colours repeat every 64, so six pairs of groups share a colour and join at no cost: 64 entries, none blended
-        assert len(s["groups"]) == 64
-        assert s["tag"] == "Colors combined: 70 categories in 64", s["tag"]
-        # the hover names the exact group of a cell in a joined entry and says what it is drawn with
-        joined = next(g for g in s["groups"] if "," in g["name"] or "more" in g["name"])
-        tip = _hover(page, kind, joined)
-        assert any(f"plain-{c:03d}" in tip for c in range(70)) and "(drawn with 1 other)" in tip, tip
+        other = [e for e in s["legend"] if e["name"].startswith("other (")]
+        assert len(other) == 1 and other[0]["name"] == "other (7 categories)", [e["name"] for e in s["legend"]][-3:]
+        assert other[0]["color"].lower() == "#808080"
+        assert s["tag"] == "Other: 7 categories", s["tag"]
+        own = [e for e in s["legend"] if e not in other]
+        assert len(own) == 63 and len({e["color"] for e in own}) == 63, "63 groups, 63 colours of their own"
+        assert not any("," in e["name"] for e in own), [e["name"] for e in own if "," in e["name"]][:3]
+        entry = next(g for g in s["groups"] if g["name"] == other[0]["name"])
+        tip = _hover(page, kind, entry)
+        assert any(f"plain-{c:03d}" in tip for c in range(70)) and "(in other)" in tip, tip
 
     _run(server, "plain", check, shot="grouping-70")
 
