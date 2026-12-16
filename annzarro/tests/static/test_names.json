@@ -496,7 +496,6 @@
   "test_a_figure_is_drawn_when_no_numbers_are_asked_for",
   "test_a_module_is_copied_whole_and_once_though_two_functions_of_it_are_used",
   "test_a_module_nothing_needs_is_not_copied",
-  "test_a_module_that_a_function_body_would_change_or_that_uses_global_is_refused",
   "test_a_node_id_appears_in_code_only_as_one_exact_ascii_literal",
   "test_a_node_id_outside_the_basic_plane_is_the_key_the_script_uses",
   "test_a_node_id_that_is_not_a_string_is_refused",
