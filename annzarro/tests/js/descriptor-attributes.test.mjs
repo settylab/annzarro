@@ -143,7 +143,9 @@ test('a Cell Count mode states which inputs it reads as numbers (`numeric`), fro
     const { MODES, COUNT_MODES } = await quiet('utils/count-plot-model.js');
     const NUMERIC_INPUTS = Object.fromEntries(COUNT_MODES.map((m) => [m, MODES[m].numeric || []]));
     const mode = idx.DESCRIPTORS['cell-count'].keys.mode;
+    assert.ok(mode.numeric && typeof mode.numeric === 'object', 'mode states `numeric`');
     assert.deepEqual(Object.keys(mode.numeric), [...COUNT_MODES]);
+    assert.ok(Object.isFrozen(MODES.histogram) && Object.isFrozen(MODES.histogram.numeric), 'the model\'s table is frozen all the way down');
     assert.deepEqual(readSchema().panelTypes['cell-count'].keys.mode.numeric, JSON.parse(JSON.stringify(NUMERIC_INPUTS)));
     assert.deepEqual(mode.numeric.histogram, ['x']);
     assert.deepEqual(mode.numeric.density2d, ['x', 'y']);
@@ -151,11 +153,26 @@ test('a Cell Count mode states which inputs it reads as numbers (`numeric`), fro
 });
 
 test('the panels a provider names are the ones its own module resolves a key to', () => {
-    const files = { 'cell-group': 'cell-group-source', table: 'cell-table-source', 'gene-score': 'score-source', 'group-stat': 'group-stat-source', 'table-stat': 'table-stat-source' };
-    for (const p of allSources().filter((q) => q.names)) {
-        const text = readFileSync(join(ROOT, 'static', 'js', 'utils', `${files[p.type]}.js`), 'utf8');
-        for (const t of p.names) {
-            assert.ok(new RegExp(`getType\\(\\)\\s*[!=]==\\s*'${t}'|_PANEL = '${t}'`).test(text), `${p.type} names ${t}, and ${files[p.type]}.js never resolves a panel of that type`);
-        }
-    }
+    // one panel of every type stands in for the page's registry; a provider lists (or resolves) only the panels it reads
+    const panel = (type) => ({ getType: () => type, getId: () => `${type}-1`, getTitle: () => type, getConfig: () => ({}), getSettings: () => ({}), getOptions: () => ({}), getMethods: () => ({}) });
+    const panels = idx.TYPES.map(panel);
+    const had = globalThis.PanelManager;
+    globalThis.PanelManager = { getPanel: (id) => panels.find((p) => p.getId() === id) || null, getAllPanels: () => panels, getActivePanels: () => panels };
+    try {
+        const resolved = (p) => idx.TYPES.filter((t) => p.entities().some((e) => e.id === `${t}-1`)).sort();
+        const listing = allSources().filter((p) => p.names && p.entities().length);
+        assert.deepEqual(listing.map((p) => p.type).sort(), ['cell-group', 'gene-score', 'group-stat', 'table-stat'], 'these four list the panels they read');
+        const agrees = (p) => JSON.stringify(resolved(p)) === JSON.stringify([...p.names].sort());
+        for (const p of listing) assert.ok(agrees(p), `${p.type}: the panel types it lists are the ones it names, both ways`);
+        // the check is not vacuous: the wrong name, and a missing one, are seen (cell-group naming the table panel; the score source without the gene table)
+        const group = allSources().find((p) => p.type === 'cell-group'), score = allSources().find((p) => p.type === 'gene-score');
+        const names = (p, v, fn) => { const old = p.names; p.names = v; try { return fn(); } finally { p.names = old; } };
+        assert.equal(names(group, ['cell-table'], () => agrees(group)), false);
+        assert.equal(names(group, ['cell-grouping', 'cell-table'], () => agrees(group)), false);
+        assert.equal(names(score, ['gene-signature'], () => agrees(score)), false);
+    } finally { if (had === undefined) delete globalThis.PanelManager; else globalThis.PanelManager = had; }
+    // the cell-table source lists nothing: it checks the type of the panel a key names, once, in its own module
+    const text = readFileSync(join(ROOT, 'static', 'js', 'utils', 'cell-table-source.js'), 'utf8');
+    const checked = [...text.matchAll(/getType\(\)\s*[!=]==\s*'([a-z-]+)'/g)].map((m) => m[1]);
+    assert.deepEqual([...new Set(checked)], allSources().find((p) => p.type === 'table').names);
 });
