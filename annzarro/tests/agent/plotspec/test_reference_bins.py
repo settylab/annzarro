@@ -643,5 +643,10 @@ def _text_corpus():
 
 @pytest.mark.parametrize("value", _text_corpus(), ids=lambda v: f"{type(v).__name__}-{str(v)[:20]}")
 def test_the_grouping_text_is_the_products(value):
-    assert R.value_text(value) == S.value_text(value)
-    assert R._is_missing(value) is S._is_missing(value)
+    def outcome(function):
+        try:
+            return "text", function(value)
+        except Exception as error:               # the product's own failure (a timedelta64 is an integer that will not convert)
+            return "raises", type(error).__name__
+    assert outcome(R.value_text) == outcome(S.value_text)
+    assert outcome(R._is_missing) == outcome(S._is_missing)
