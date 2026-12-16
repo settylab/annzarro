@@ -398,7 +398,7 @@ TOOLS = {
                           "dataRef": "How a key names data in the dataset.", "document": "The grammar of a panel set document.",
                           "tileIds": "How a tile's id names its type.", "limits": "The limits a panel set must respect.",
                           "slots": "The data slots a key may name (obs, obsm, layer, ...).", "sources": "The provider source types and the panel types they name.",
-                          "reservedTypes": "The panel types that are reserved and not drawn as plots.",
+                          "reservedTypes": "The panel types the registry lists and nothing builds yet.",
                           "schema": "The version of this description.", "_comment": "A note about the file."},
                          ("unknown_panel_type", "cannot_read"), "The document `annzarro panel-sets schema [TYPE] --json` prints."),
     "list_panel_sets": Tool(list_panel_sets, "The panel sets stored in a dataset.", {"dataset": DATASET}, ("dataset",), "read",
