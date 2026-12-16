@@ -40,7 +40,7 @@ export const descriptorOf = (type) => (Object.hasOwn(DESCRIPTORS, type) ? DESCRI
 // export-unused-ok: the Node tests hold it to the registry
 export const PLOT_TYPES = Object.freeze(panelTypes.filter((t) => t.plot === true).map((t) => t.type));
 
-/** What the rows of a type are ('cells' or 'genes'), or null. */
+/** The `entity` of a type, or null: which axis of the dataset the panel works along: 'cells' (what it draws, lists, counts, groups or scores is cells, so a layer reference's `column` names a gene) or 'genes' (the reverse: `column` names a cell). */
 // export-unused-ok: the schema tests read it
 export const entityOf = (type) => (descriptorOf(type) || {}).entity || null;
 
@@ -100,11 +100,14 @@ export function typesNamedVia(via) {
 }
 
 /** The words of a key of the view or of its focus (`subset`, `focusedGene`, ...): its `label`. */
-export function viewKeyLabel(key) {
-    const view = documentGrammar.view.keys;
+export function viewKeyLabel(key, grammar = documentGrammar) {
+    const view = grammar.view.keys;
     const found = view[key] || view.constants.keys[key];
     return (found && found.label) || key;
 }
+
+/** The keys of the view's `constants` an author writes (the focus rows of the card), in declaration order. */
+export const focusKeys = (grammar = documentGrammar) => Object.keys(grammar.view.keys.constants.keys).filter((k) => !grammar.view.keys.constants.keys[k].transient);
 
 /** What the page fills a type's omitted references from ('cells' or 'genes'): the entity of a type with `filledAtOpen` keys, else null. */
 export const fillKindOf = (type) => (keysWith(type, 'filledAtOpen').length ? entityOf(type) : null);

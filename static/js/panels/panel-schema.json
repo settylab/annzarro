@@ -2401,7 +2401,6 @@
         "equalAspect": {
           "kind": "boolean",
           "doc": "One unit on x is as long as one on y; in 3D the scene takes the data's own proportions. Absent: off.",
-          "filledAtOpen": true,
           "plots": "look",
           "label": "Equal aspect",
           "default": false
@@ -5910,6 +5909,27 @@
             "venn",
             "upset"
           ],
+          "numeric": {
+            "bar": [],
+            "histogram": [
+              "x"
+            ],
+            "hist2d": [
+              "x",
+              "y"
+            ],
+            "density": [
+              "x"
+            ],
+            "density2d": [
+              "x",
+              "y"
+            ],
+            "pie": [],
+            "heatmap": [],
+            "venn": [],
+            "upset": []
+          },
           "plots": "data",
           "rule": "grid.counts",
           "param": "mode",

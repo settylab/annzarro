@@ -68,7 +68,9 @@ export const KEY_ATTRIBUTES = Object.freeze({
     plots: ['data', 'look', 'none']
 });
 
-/** The attributes a panel type's descriptor may carry besides `type`, `label`, `summary`, `look`, `keys` (see the index, schema/index.js). */
+/**
+ * `entity` of a type is which axis of the dataset the panel works along: 'cells' (what it draws, lists, counts, groups or scores is cells, so a layer reference's `column` names a gene) or 'genes' (the reverse: `column` names a cell).
+ * The attributes a panel type's descriptor may carry besides `type`, `label`, `summary`, `look`, `keys` (see the index, schema/index.js). */
 // export-unused-ok: the Node tests read it
 export const TYPE_ATTRIBUTES = Object.freeze(['entity', 'defaultTitle', 'tileMinHeight', 'largeMode', 'notCaptured', 'aspects']);
 

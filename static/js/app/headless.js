@@ -39,7 +39,8 @@ import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/he
 import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
-import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
+import { stagePlan } from '../utils/stage-plan.js';
+import { defaultTitle } from '../panels/schema/index.js';
 import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
 import { createRun } from './headless-run.js';
@@ -272,7 +273,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const panel = PanelManager.reopenClosedPanel(id);
         // a plot the set gave no title: the closed list named it ("Cell Plot 1"), the layout would have left its own default
         const plot = stagedPlots.find((p) => p.id === id);
-        if (panel && plot && !plot.titled && OPEN_TITLES[plot.type] && panel.setTitle) panel.setTitle(OPEN_TITLES[plot.type]);
+        if (panel && plot && !plot.titled && defaultTitle(plot.type) && panel.setTitle) panel.setTitle(defaultTitle(plot.type));
         notifySettle();
         return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
     }

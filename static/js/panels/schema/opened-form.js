@@ -18,7 +18,7 @@
  * Pure: no DOM, no fetch, no data manager.
  */
 import { settingsOf } from './settings.js';
-import { DESCRIPTORS, TYPES, descriptorOf, defaultTitle, keysWith, switchesOf } from './index.js';
+import { DESCRIPTORS, TYPES, PLOT_TYPES, descriptorOf, defaultTitle, keysWith, switchesOf, hasLargeMode } from './index.js';
 import { defaultOf } from './vocabulary.js';
 import { restoreColorRange } from '../../utils/array-stats.js';
 import { legacyFont } from '../../utils/fonts.js';
@@ -129,7 +129,7 @@ export function openedForm(type, config, env = {}) {
     const form = open(config && typeof config === 'object' ? config : {}, env || {});
     // a panel that holds its zoom apart from its settings (Cell-Gene, Cell Count) still has it: the card compares it as one row
     for (const k of keysWith(type, 'zoom')) if (config && config[k] !== undefined && form[k] === undefined) form[k] = config[k];
-    if (env && env.card === true && (type === 'cell-plot' || type === 'gene-plot')) markChosen(type, form, config || {}, env || {});
+    if (env && env.card === true && keysWith(type, 'filledAtOpen').length) markChosen(type, form, config || {}, env || {});
     if (env && Array.isArray(env.sources)) settleTable(type, form, env);
     return form;
 }
@@ -141,13 +141,17 @@ export function openedForm(type, config, env = {}) {
  */
 function settleTable(type, form, env) {
     const of = (types) => env.sources.filter(s => types.includes(s.type));
-    if (type === 'gene-set') {
-        const sources = [...of(['gene-table']), ...of(['gene-signature'])];
+    // the types a table filter may name are the descriptor's (`via: 'filter'`); a type with none settles nothing
+    const ref = DESCRIPTORS[type].keys.tableFilter;
+    const names = ref && ref.via === 'filter' ? ref.panelTypes : null;
+    if (!names) return;
+    if (!PLOT_TYPES.includes(type)) {
+        const sources = names.flatMap(t => of([t]));
         const pick = settleSource(form.tableFilter, sources);
         const entry = sources.find(s => s.id === pick);
         form.tableFilter = entry && entry.survivor && env.survivorsUnordered && sources.filter(s => s.survivor).length > 1 && pick !== form.tableFilter ? CHOSEN : pick;
-    } else if (type === 'cell-plot' || type === 'gene-plot') {
-        form.tableFilter = settlePlotSource(form.tableFilter, of(type === 'cell-plot' ? ['cell-table'] : ['gene-table', 'gene-signature']).map(s => s.id));
+    } else {
+        form.tableFilter = settlePlotSource(form.tableFilter, of(names).map(s => s.id));
     }
 }
 
@@ -166,11 +170,11 @@ function markChosen(type, form, config, env) {
         const typeless = required(k) && (!form[k] || !form[k].type);
         if (!missing && !typeless) continue;
         // with a cells row (the subset will differ) the count may cross the large-plot threshold, so a Cell Plot axis taken from obs is chosen when it opens (design 12.2)
-        if (filled && k in filled && !(env.cellsRow && type === 'cell-plot' && filled[k] && filled[k].type === 'obs')) form[k] = filled[k];
+        if (filled && k in filled && !(env.cellsRow && hasLargeMode(type) && filled[k] && filled[k].type === 'obs')) form[k] = filled[k];
         else if (filled && !required(k)) { if (specs[k].role === 'any' && config[k] && config[k].auto) delete form[k]; }
         else form[k] = CHOSEN;       // never unset for an axis: a gap can only read "chosen when it opens"
     }
-    if (type === 'cell-plot' && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
+    if (specs.equalAspect && specs.equalAspect.filledAtOpen && config.equalAspect === undefined && (!config.x || !config.x.type) && (!config.y || !config.y.type)) {
         if (filled) { if ('equalAspect' in filled) form.equalAspect = filled.equalAspect; }
         else form.equalAspect = CHOSEN;
     }

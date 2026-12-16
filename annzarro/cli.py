@@ -1037,16 +1037,8 @@ def _point_to_agents_page(parser: argparse.ArgumentParser) -> None:
                 _point_to_agents_page(child)
 
 
-def main(argv: List[str] = None) -> int:
-    """
-    Main entry point for the Annzarro CLI
-    
-    Args:
-        argv: Command line arguments
-        
-    Returns:
-        Exit code
-    """
+def build_parser() -> argparse.ArgumentParser:
+    """The parser of every ``annzarro`` command, built and not run (the documentation reads its usage lines from it)."""
     parser = argparse.ArgumentParser(description="Annzarro - Zarr-based AnnData Visualization")
     
     # Global options
@@ -1280,6 +1272,20 @@ def main(argv: List[str] = None) -> int:
     add_serve_parser(subparsers)
     
     _point_to_agents_page(parser)
+    return parser
+
+
+def main(argv: List[str] = None) -> int:
+    """
+    Main entry point for the Annzarro CLI
+    
+    Args:
+        argv: Command line arguments
+        
+    Returns:
+        Exit code
+    """
+    parser = build_parser()
 
     # Parse arguments
     args = parser.parse_args(argv)

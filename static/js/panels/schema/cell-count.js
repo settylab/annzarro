@@ -10,7 +10,7 @@ import { binningOf, factorKeys } from './factor.js';
 import { OUTSIDE } from '../../utils/binning.js';
 import { SCORE_TYPE } from '../../utils/score-source.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
-import { HEIGHT_CHOICE, COUNT_MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS, VALUE_KINDS, SET_OPS, BIN_SPACINGS } from '../../utils/count-plot-model.js';
+import { HEIGHT_CHOICE, COUNT_MODES, MODES, MEASURE_STATS, SHARE_BASES, ARRANGEMENTS, VALUE_KINDS, SET_OPS, BIN_SPACINGS } from '../../utils/count-plot-model.js';
 import { VENN_LABEL_KINDS, LABEL_KINDS, ADJUST } from '../cell-count/controls-model.js';
 import { UPSET, TOP_MAX, UPSET_SORTS } from '../../utils/set-plot-model.js';
 import { CELL_BUILT_IN_TYPES } from '../../utils/source-registry.js';
@@ -19,6 +19,9 @@ import '../cell-count/options.js';   // registers the panel's own Plot Options f
 
 /** The source types a number or a column of the dataset may come from (`key` of a panel source is a panel id). */
 const DATA_SLOTS = [...CELL_BUILT_IN_TYPES, TABLE_TYPE, SCORE_TYPE, cellGroupType()];
+
+/** The inputs each mode reads as numbers (x for a histogram, x and y for a 2D one), from the model's own table of modes. */
+const NUMERIC_INPUTS = Object.fromEntries(COUNT_MODES.map((m) => [m, [...(MODES[m].numeric || [])]]));
 
 /** What a Count input's binning holds beyond a grouping's: it may leave the values beyond the range out (and does by default). */
 const COUNT_BINNING = binningOf({ outside: OUTSIDE, outsideDefault: 'exclude', edgesFrom: 'shown',
@@ -53,7 +56,7 @@ export const descriptor = {
         version: number('Version of this configuration format; the normalizer writes 1 and returns a newer one untouched.', { integer: true, min: 1, default: 1, plots: 'none', why: 'a version marker of the stored format', label: 'Version' }),
         title: string('Panel title shown in the tile header.', { plots: 'none', why: 'the title names the panel; nothing is computed from it', label: 'Title' }),
         mode: enumOf('How the counts are drawn. Which inputs a mode reads: bar and pie read x (and bar a split); histogram and density read a numeric x (and a split); ' +
-            'hist2d and density2d read numeric x and y (and a split); heatmap reads x and y; venn and upset read sets.', COUNT_MODES, { default: 'bar', plots: 'data', rule: 'grid.counts', param: 'mode', label: 'Mode' }),
+            'hist2d and density2d read numeric x and y (and a split); heatmap reads x and y; venn and upset read sets.', COUNT_MODES, { numeric: NUMERIC_INPUTS, default: 'bar', plots: 'data', rule: 'grid.counts', param: 'mode', label: 'Mode' }),
         x: input('x', 'The first axis (the categories of a bar or pie, the numeric axis of a histogram or density, the columns of a heatmap).', 'X'),
         y: input('y', 'The second axis (the rows of a heatmap, the vertical numeric axis of a 2D histogram or 2D density).', 'Y'),
         split: input('split', 'The Color by: each of its levels is a color (a stack, a side-by-side group, an overlaid curve). Inputs a mode does not read are kept but ignored.', 'Color by'),

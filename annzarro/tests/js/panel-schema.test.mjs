@@ -59,8 +59,8 @@ test('the descriptors use the nine kinds and every spec carries a sentence', () 
     for (const k of KINDS) assert.ok(used.has(k) || k === 'enum' || k === 'string', `kind ${k} is used by no descriptor`);
 });
 
-/** Check 2: every key an author writes (top level of a panel, of the view, of the set) has a label of at most four words. */
-function unlabelled() {
+/** Check 2: every key an author writes (top level of a panel, of the view and its constants, of the set) has a label of at most four words. */
+function unlabelled(grammar = documentGrammar) {
     const out = [];
     const need = (specs, where, file) => {
         for (const [k, s] of Object.entries(specs)) {
@@ -70,8 +70,9 @@ function unlabelled() {
         }
     };
     for (const d of Object.values(D)) need(d.keys, d.type, `static/js/panels/schema/${d.type}.js`);
-    need(documentGrammar.view.keys, 'view', 'static/js/panels/schema/document.js');
-    need(documentGrammar.envelope.keys, 'set', 'static/js/panels/schema/document.js');
+    need(grammar.view.keys, 'view', 'static/js/panels/schema/document.js');
+    need(grammar.view.keys.constants.keys, 'view.constants', 'static/js/panels/schema/document.js');
+    need(grammar.envelope.keys, 'set', 'static/js/panels/schema/document.js');
     return out;
 }
 
@@ -84,6 +85,13 @@ test('check 2 names a key without a label, and says where to put it', () => {
     const had = d.keys.adjust;
     d.keys.adjust = { ...had, label: undefined };
     try { assert.deepEqual(unlabelled(), ['cell-count.adjust has no label (static/js/panels/schema/cell-count.js)']); } finally { d.keys.adjust = had; }
+});
+
+test('check 2 covers the constants of the view, whose labels the card reads', () => {
+    const c = documentGrammar.view.keys.constants;
+    const without = { ...documentGrammar, view: { ...documentGrammar.view, keys: { ...documentGrammar.view.keys,
+        constants: { ...c, keys: { ...c.keys, taxonomyId: { ...c.keys.taxonomyId, label: undefined } } } } } };
+    assert.deepEqual(unlabelled(without), ['view.constants.taxonomyId has no label (static/js/panels/schema/document.js)']);
 });
 
 test('a descriptor never declares a key the Plot Options registry already writes', () => {

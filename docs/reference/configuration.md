@@ -273,23 +273,15 @@ then corrects its estimate with the measured total ("measured" in the subset dia
 
 AI agent connections ({ref}`admin-agent-connections`). Read once, when the server starts.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `connections` | `false` | Whether agents may connect to this server (policy key `agent.connections`, {ref}`agent.connections <policy-agent-connections>`). Off, the server has no agent route at all (none is registered, rather than refused), the page shows no Agents button and no agent script, and nothing is written for agents in the state directory. A change needs a restart: there is no admin control for it. Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run. |
-| `images` | `on` | What a user may give an agent in the way of drawings of a dataset (policy key `agent.images`, {ref}`agent.images <policy-agent-images>`). `on`: the user chooses per agent and dataset between never, asking each time and always; `ask`: every drawing asks and "always" is not offered; `off`: no drawing is sent to an agent. Each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first; a user who sets it to never has such requests declined at once, with no card. |
-| `values` | `false` | Whether a user may let an agent receive SVG drawings, which carry exact coordinates (`agent.values`, {ref}`agent.values <policy-agent-values>`). Off, it is not offered. |
-| `max_level` | `ask` with sign-in, `change` without | The most a user may let an agent do without asking: `ask` (every proposal waits), `add` (added panels may arrive closed in the open tab) or `change` (the view may also be replaced there, as one step of Undo) (`agent.max_level`, {ref}`agent.max_level <policy-agent-max-level>`). Every agent still starts at ask. |
-| `owner_max_age_h` | `168` | Without sign-in: hours after an unlock at which a page is locked again, used or not, 1 to 2160 (`agent.owner_max_age_h`, {ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`). A value outside stops the start. |
-| `owner_idle_h` | `24` | Without sign-in: hours without a request from the page after which it is locked again, 1 to 720 and not above `owner_max_age_h` (`agent.owner_idle_h`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`). A value outside stops the start. |
-| `http_max_age_h` | `24` | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again, 1 to 720 (`agent.http_max_age_h`, {ref}`agent.http_max_age_h <policy-agent-http-max-age-h>`). A value outside stops the start. |
-| `http_idle_h` | `2` | With sign-in: hours without a request after which an agent that used plain HTTP has to pair again, 1 to 168 and not above `http_max_age_h` (`agent.http_idle_h`, {ref}`agent.http_idle_h <policy-agent-http-idle-h>`). A value outside stops the start. |
-| `renders_per_hour` | `20` | Drawing requests one agent may make in an hour, 1 to 1000; it may ask for three times as many plots (`agent.renders_per_hour`, {ref}`agent.renders_per_hour <policy-agent-renders-per-hour>`). |
-| `render_plot_s` | `120` | Seconds one plot of a drawing request may take, 10 to 3600; a whole request may take five times as long (`agent.render_plot_s`, {ref}`agent.render_plot_s <policy-agent-render-plot-s>`). |
-| `render_max_mb` | `8` | The largest image a page may upload for one plot, in MB, 1 to 64; a request may carry four times as much (`agent.render_max_mb`, {ref}`agent.render_max_mb <policy-agent-render-max-mb>`). |
-| `render_keep_min` | `30` | Minutes the server keeps the drawings it made for an agent, 1 to 1440 (`agent.render_keep_min`, {ref}`agent.render_keep_min <policy-agent-render-keep-min>`). |
-| `public_url` | not set | The address to advertise to agents instead of the one in the browser, for example `https://lab.example.org/annzarro`: `http` or `https`, no user name, password, query or fragment (`agent.public_url`, {ref}`agent.public_url <policy-agent-public-url>`). Its host is also a name the server answers to on agent requests. An agent request is also accepted for any IP address, a loopback name, the configured host, the machine's own name; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list (the presence of `X-Forwarded-Host` admits nothing). Any other name is refused as `unknown_host`, so when a proxy serves AnnZarro under a name that is not the machine's own, set this before agents can connect by that name. |
-| `reach_note` | not set | One plain-text line shown in the text a user hands to an agent, for example "Agents outside the campus network need the VPN" (`agent.reach_note`, {ref}`agent.reach_note <policy-agent-reach-note>`). |
+```{agent-settings}
+```
 
+What the settings above do not say:
+
+- `connections`: there is no admin control for it. Off, the server has no agent route at all (none is registered, rather than refused). Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run.
+- `images`: a user who sets it to never has such requests declined at once, with no card.
+- `owner_max_age_h`, `owner_idle_h`, `http_max_age_h`, `http_idle_h`: a value outside the range stops the start, and an idle time must not be above its maximum age.
+- `public_url`: `http` or `https`, no user name, password, query or fragment. An agent request is also accepted for any IP address, a loopback name, the configured host, the machine's own name; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list (the presence of `X-Forwarded-Host` admits nothing). Any other name is refused as `unknown_host`, so when a proxy serves AnnZarro under a name that is not the machine's own, set this before agents can connect by that name.
 
 ## `integrations`
 

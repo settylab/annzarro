@@ -11,14 +11,8 @@ caller sets, with every panel computing whether in view or not, and waits until 
 
 and returns one record per tile: its end state and the app's own words, the rectangle, what the status strip says it shows
 (``coverage``), the notices by kind, what is drawn (points, traces, ranges), the inputs and the normaliser's problems (the page's
-``annzarroHeadless.inspect``), and the derived ``findings`` an agent need not work out for itself:
-
-``empty_plot``      nothing is shown (0 of the cells, or 0 points drawn)
-``mostly_hidden``   under 10% of the cells are shown
-``too_many_levels`` a factor is over the level limit (the source's own reason, or the legend's hidden levels)
-``asks_first``      the user would be asked first ("Load all?", a computation that waits for a go-ahead)
-``not_in_view``     the tile is not wholly inside the window, so a user would have to scroll
-``single_colour``   a colour scale of zero width: every point has the same colour
+``annzarroHeadless.inspect``), and the derived ``findings`` an agent need not work out for itself. They are the rows of
+``FINDING_TABLE`` below: the code, the level, the sentence, the hint and the words of the agents page are written there once.
 
 Nothing is answered for the user: a question is reported with the app's words (``yes`` presses "Load all", as ``export --yes`` does).
 There are no staged, export-size images here: that is ``annzarro export``.
@@ -30,32 +24,69 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
 
 from annzarro.headless.errors import ExportError, ExportTimeout, InputError, NoBrowserError
 from annzarro.agent import filter_intent
 
-__all__ = ["render_check", "parse_window", "findings_of", "join_render", "subset_record", "subset_not_applied", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS"]
+__all__ = ["render_check", "parse_window", "findings_of", "join_render", "subset_record", "subset_not_applied", "FINDINGS", "DEFAULT_WINDOW", "FINDING_LEVELS", "FINDING_TABLE", "RenderFinding"]
 
 DEFAULT_WINDOW = "1440x900"
-#: The derived findings, in the order a record lists them.
-FINDINGS = ("empty_plot", "mostly_hidden", "too_many_levels", "asks_first", "not_in_view", "single_colour")
-#: The level each derived finding has in the check's result (`check --render`): all but a tile out of view are warnings.
-FINDING_LEVELS = {"empty_plot": "warning", "mostly_hidden": "warning", "too_many_levels": "warning", "asks_first": "warning",
-                  "not_in_view": "note", "single_colour": "warning"}
-#: The finding about the set's own subset (not a tile's): the drawing shows other cells than the set asked for.
-SUBSET_FINDING = ("warning", "subset_not_applied", "The drawing shows other cells than this set's subset asked for.",
-                  "Do not describe the image as filtered; fix the subset (see the `subset_not_in_dataset` finding) or leave it out.")
-_FINDING_TEXT = {
-    "empty_plot": ("Nothing is shown: 0 of the cells, or 0 points drawn.", "Check the tile's filters and its data references."),
-    "mostly_hidden": ("Under 10% of the cells are shown.", "Check the filters that restrict this tile."),
-    "too_many_levels": ("A factor has more levels than the level limit allows.", "Group or bin the column, or choose another."),
-    "asks_first": ("A user would be asked before this tile is drawn (for example \"Load all?\").", "Run with --yes to answer yes, or reduce the cells."),
-    "not_in_view": ("The tile is not wholly inside the window, so a user would have to scroll.", "Resize the layout or choose a taller --window."),
-    "single_colour": ("The colour scale has zero width: every point has the same colour.", "Colour by a column that varies in the cells shown."),
-}
+#: Seconds the page may take to apply a set and to settle (``--timeout``).
+DEFAULT_TIMEOUT_S = 600
 #: Below this share of the cells shown, a plot is "mostly hidden".
 MOSTLY_HIDDEN_BELOW = 0.10
+
+
+class RenderFinding(NamedTuple):
+    """One finding of the render check: how a result carries it, and the words the agents page prints for it."""
+
+    code: str
+    level: str
+    scope: str        # "tile": derived from one tile's record (findings_of); "set": about the set's own subset; "state": a tile that did not end ready
+    message: str      # what the finding says (a sentence of AnnZarro's, never the dataset's words)
+    hint: str
+    meaning: str      # the agents page: the Meaning column
+    todo: str         # the agents page: the What to do column
+
+
+#: The one table of the render check's findings, in the order a record lists them (the agents page prints it from here). A test holds it to
+#: ``findings_of`` and ``join_render``: every code a tile can carry is a row, and every row is raised.
+FINDING_TABLE = (
+    RenderFinding("subset_not_applied", "warning", "set", "The drawing shows other cells than this set's subset asked for.",
+                  "Do not describe the image as filtered; fix the subset (see the `subset_not_in_dataset` finding) or leave it out.",
+                  "the drawing shows other cells than the set's `subset` asked for (the JSON's `render.subset` holds `requested`, `applied`, `n` and `n_total`)",
+                  "do not describe the image as filtered; fix the subset or leave it out"),
+    RenderFinding("empty_plot", "warning", "tile", "Nothing is shown: 0 of the cells, or 0 points drawn.", "Check the tile's filters and its data references.",
+                  "the panel shows 0 cells or values", "the filter, subset or reference selects nothing: loosen it, or pick another column"),
+    RenderFinding("mostly_hidden", "warning", "tile", f"Under {MOSTLY_HIDDEN_BELOW:.0%} of the cells are shown.", "Check the filters that restrict this tile.",
+                  f"under {MOSTLY_HIDDEN_BELOW * 100:g} % of the cells are shown", "the plot draws a fraction; say so in the description, or relax the filter"),
+    RenderFinding("too_many_levels", "warning", "tile", "A factor has more levels than the level limit allows.", "Group or bin the column, or choose another.",
+                  "a categorical axis or colour has more levels than the plot can show",
+                  "group the levels (a Cell Grouping), use a coarser column, or say that the plot is a sample"),
+    RenderFinding("asks_first", "warning", "tile", "A user would be asked before this tile is drawn (for example \"Load all?\").",
+                  "Run with --yes to answer yes, or reduce the cells.", "the user would be asked \"Load all?\" before this panel draws",
+                  "choose a smaller subset or another panel; do not answer the question for the user"),
+    RenderFinding("not_in_view", "note", "tile", "The tile is not wholly inside the window, so a user would have to scroll.",
+                  "Resize the layout or choose a taller --window.", "a tile is not wholly inside the window, so the user would scroll",
+                  "put the key panel first, or use fewer rows"),
+    RenderFinding("single_colour", "warning", "tile", "The colour scale has zero width: every point has the same colour.",
+                  "Colour by a column that varies in the cells shown.", "a colour range of zero width: every point has the same colour",
+                  "the column is constant, or the range is locked wrongly; choose another column or fix `colorMin` and `colorMax`"),
+    RenderFinding("panel_not_ready", "error", "state", "The tile did not end ready: see `value` for its end state.",
+                  "Open the tile's image; `message` of the panel record is the app's own explanation.",
+                  "the tile did not end `ready`; its end state is in `value`",
+                  "read the record's `message`, then act on the state: `refused` and `question` are the app declining or asking, `nodata` and "
+                  "`missing` a tile with nothing to show or not open"),
+)
+_BY_CODE = {row.code: row for row in FINDING_TABLE}
+#: The findings a tile's record lists (``findings_of``), in the table's order.
+FINDINGS = tuple(row.code for row in FINDING_TABLE if row.scope == "tile")
+#: The level each derived finding has in the check's result (`check --render`): all but a tile out of view are warnings.
+FINDING_LEVELS = {row.code: row.level for row in FINDING_TABLE if row.scope == "tile"}
+#: The finding about the set's own subset (not a tile's): the drawing shows other cells than the set asked for.
+SUBSET_FINDING = (lambda r: (r.level, r.code, r.message, r.hint))(_BY_CODE["subset_not_applied"])
+_FINDING_TEXT = {row.code: (row.message, row.hint) for row in FINDING_TABLE if row.scope == "tile"}
 #: Source states (utils/source-notices.js) and strip tags that mean the user would be asked first.
 _ASKS = ("ask", "awaiting")
 
@@ -137,7 +168,7 @@ def findings_of(record: Dict[str, Any], window: Tuple[int, int]) -> List[str]:
 
 
 def render_check(dataset: Union[str, "os.PathLike[str]"], document: Any, out_dir: Union[str, "os.PathLike[str]"],
-                 window: Union[str, Tuple[int, int]] = DEFAULT_WINDOW, yes: bool = False, *, timeout: float = 600,
+                 window: Union[str, Tuple[int, int]] = DEFAULT_WINDOW, yes: bool = False, *, timeout: float = DEFAULT_TIMEOUT_S,
                  browser: Optional[str] = None, gpu: bool = False, sandbox: bool = True, config: Optional[str] = None,
                  verbose: bool = False, log: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """Open ``document`` (a panel set) on ``dataset`` once, at ``window``, and write ``layout.png`` and one image per open tile to ``out_dir``.
@@ -270,9 +301,9 @@ def join_render(result: Any, rendered: Dict[str, Any]) -> None:
         path = pointer("view", "layout", "panelConfigs", panel)
         state = record.get("state")
         if state != "ready":
-            result.add(finding("error", "panel_not_ready", "The tile did not end ready: see `value` for its end state.",
-                               panel=panel, path=path, value=state, has_value=True,
-                               hint="Open the tile's image; `message` of the panel record is the app's own explanation."))
+            not_ready = _BY_CODE["panel_not_ready"]
+            result.add(finding(not_ready.level, not_ready.code, not_ready.message, panel=panel, path=path, value=state, has_value=True,
+                               hint=not_ready.hint))
         for name in record.get("findings") or []:
             message, hint = _FINDING_TEXT[name]
             result.add(finding(FINDING_LEVELS[name], name, message, panel=panel, path=path, hint=hint))
