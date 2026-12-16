@@ -594,6 +594,7 @@ def test_the_count_of_a_count_plot_is_the_grids_counts_and_the_cells_it_counted(
     document = cs.panel_set("grids", {"cell-count-a": panel("cell-count-a", mode="bar", x=obs("population"))})
     spec = build(document, dataset=DATASET)
     ctx = ev.Context(spec, document, lambda: (get_reader(str(path)), str(path)), time.monotonic)
+    ctx.rows = None                                                            # every cell: the subset was not run here
     got = grids.EVALUATORS["count.count"](ctx, "cell-count-a#counts", spec["nodes"]["cell-count-a#counts"], {"rule": "count.count@1"})
     product = product_grid(path, grid_body("categorical", [obs("population")]))
     assert list(got["counts"]) == list(product.counts) and got["cells_counted"] == product.n_counted == st.N_OBS
