@@ -27,7 +27,8 @@ ORACLE = json.loads((DATA / "oracle" / "group_statistics.json").read_text())
 VECTORS = json.loads((DATA / "count_value_vectors.json").read_text())
 STATS_PY = Path(stats.__file__)
 
-#: 1e-12 relative is the oracle's own bound (annzarro/core/group_statistics.py)
+#: The page's vectors are held bit for bit (the functions follow the page's order of operations); 1e-12 relative is the oracle's own bound
+#: (annzarro/core/group_statistics.py) and the default of ``assert_close``, used where a value is derived another way
 RTOL = 1e-12
 #: the derivations from raw cells sum in numpy's order, not the moments': a looser bound (chosen)
 RAW_RTOL = 1e-9
@@ -48,7 +49,9 @@ def assert_close(actual, expected, what, rtol=RTOL):
     e = np.asarray(expected, dtype=np.float64)
     assert a.shape == e.shape, f"{what}: shape {a.shape} vs {e.shape}"
     assert np.array_equal(np.isnan(a), np.isnan(e)), f"{what}: NaN in different places: {a.tolist()} vs {e.tolist()}"
-    keep = ~np.isnan(e)
+    infinite = np.isinf(e)
+    assert np.array_equal(a[infinite], e[infinite]), f"{what}: an infinite value differs: {a[infinite].tolist()} vs {e[infinite].tolist()}"
+    keep = ~np.isnan(e) & ~infinite
     off = np.abs(a[keep] - e[keep]) > rtol * np.abs(e[keep])
     assert not off.any(), f"{what}: {a[keep][off].tolist()} vs {e[keep][off].tolist()} (relative {rtol})"
 
@@ -112,7 +115,7 @@ def test_group_statistic_equals_the_pages_columns():
     for col in ORACLE["columns"]:
         m = None if col["stat"] == "count" else moments(col["gene"])
         got = stats.group_statistic(col["stat"], m, sizes)
-        assert_close(got, arr(col["values"]), f"{col['gene']} {col['stat']}")
+        assert_identical(got, arr(col["values"]), f"{col['gene']} {col['stat']}")
 
 
 def test_group_statistic_equals_the_core_port_identically():
@@ -135,7 +138,7 @@ def test_pooled_reference_equals_the_page_and_the_core_port():
     for ref in ORACLE["references"]:
         m = moments(ref["gene"])
         got = stats.pooled_reference(m, ref["counted"])
-        assert_close(got, arr([ref["mean"], ref["sd"]]), f"{ref['gene']} counted={ref['counted']}")
+        assert_identical(got, arr([ref["mean"], ref["sd"]]), f"{ref['gene']} counted={ref['counted']}")
         assert_identical(got, core.pooled_reference(m, ref["counted"]), f"{ref['gene']} counted={ref['counted']} against the core port")
 
 
@@ -147,7 +150,7 @@ def test_group_scaling_equals_the_page_and_the_core_port_for_every_scaling():
         for scaling in stats.SCALINGS:
             given = refs if scaling == "z_pooled" else None
             got = stats.group_scaling(values, mat["rows"], mat["groups"], scaling, given)
-            assert_close(got, arr(mat["scaled"][scaling]), f"{mat['stat']} {scaling}")
+            assert_identical(got, arr(mat["scaled"][scaling]), f"{mat['stat']} {scaling}")
             assert_identical(got, core.scale(values, mat["rows"], mat["groups"], scaling, given), f"{mat['stat']} {scaling} against the core port")
 
 
@@ -155,11 +158,11 @@ def test_a_group_turned_off_is_in_no_rest_and_no_pool():
     off = ORACLE["off"]
     narrowed = moments(off["gene"])[off["on"]]
     column = stats.group_statistic("mean_vs_rest", narrowed)
-    assert_close(column, arr(off["mean_vs_rest"]), "the rest over the groups that are on")
+    assert_identical(column, arr(off["mean_vs_rest"]), "the rest over the groups that are on")
     reference = stats.pooled_reference(narrowed)
-    assert_close(reference, arr(off["reference"]), "the pool over the groups that are on")
+    assert_identical(reference, arr(off["reference"]), "the pool over the groups that are on")
     z = stats.group_scaling(column, 1, len(off["on"]), "z_pooled", [reference])
-    assert_close(z, arr(off["z_pooled"]), "z_pooled over the groups that are on")
+    assert_identical(z, arr(off["z_pooled"]), "z_pooled over the groups that are on")
     assert_identical(column, core.statistic_column("mean_vs_rest", narrowed, len(off["on"])), "against the core port")
 
 
@@ -169,7 +172,7 @@ def test_row_step_equals_the_page_and_the_core_port():
     for case in ORACLE["combined"]:
         inputs = [moments(g) for g in case["genes"]]
         got = stats.row_step(case["step"], case["stat"], inputs, groups)
-        assert_close(got, arr(case["values"]), f"{case['step']} {case['stat']} {case['genes']}")
+        assert_identical(got, arr(case["values"]), f"{case['step']} {case['stat']} {case['genes']}")
         assert_identical(got, core.combine_rows(case["step"], case["stat"], inputs, groups), f"{case['step']} {case['stat']} against the core port")
 
 
@@ -179,7 +182,7 @@ def test_count_share_equals_the_pages_vectors_for_every_base():
     assert VECTORS["shares"]
     for v in VECTORS["shares"]:
         got = stats.count_share(arr(v["counts"]), v["axes"], v["base"])
-        assert_close(got, arr(v["values"]), f"{v['case']}: {v['base']}")
+        assert_identical(got, arr(v["values"]), f"{v['case']}: {v['base']}")
 
 
 def test_count_measure_equals_the_pages_vectors_for_every_statistic():
@@ -187,7 +190,7 @@ def test_count_measure_equals_the_pages_vectors_for_every_statistic():
     for v in VECTORS["measures"]:
         pooled = None if v["pooled"] is None else (v["pooled"]["n"], v["pooled"]["sum"], v["pooled"]["sumsq"])
         m = arr(v["moments"]).reshape(-1, 5)
-        assert_close(stats.count_measure(m, pooled, v["stat"]), arr(v["values"]), f"{v['case']}: {v['stat']}")
+        assert_identical(stats.count_measure(m, pooled, v["stat"]), arr(v["values"]), f"{v['case']}: {v['stat']}")
 
 
 def test_the_vectors_and_the_module_name_the_same_bases_and_statistics():
@@ -225,6 +228,14 @@ def test_the_statistics_are_those_of_the_cells_with_the_population_sd():
     for stat, expected in want.items():
         assert_close(stats.group_statistic(stat, m), expected, stat, RAW_RTOL)
     assert_close(stats.group_statistic("count", None, sizes), sizes, "count")
+
+
+def test_the_cell_gene_flat_rule_is_1e_12_of_the_mean_square_not_looser():
+    # cells at 1e5 and 1e5 + 2: variance 1 over a mean square of 1e10, a ratio of 1e-10: a spread, between 1e-12 and 1e-9
+    m = moments_of([[1e5, 1e5 + 2]], 0.0)
+    assert stats.group_statistic("sd", m).tolist() == [1.0]
+    assert stats.pooled_reference(m)[1] == 1.0
+    assert stats.group_statistic("sd", m).tolist() == core.statistic_column("sd", m, 1).tolist()
 
 
 def test_a_group_of_one_cell_has_a_mean_and_no_spread_and_a_rest():
@@ -331,6 +342,16 @@ def test_the_cell_gene_sd_has_a_flat_rule_and_the_count_sd_has_none():
     count_sd = stats.count_measure(OFFSET, pooled, "sd")
     mean = 3000003.0 / 3
     assert count_sd[0] == math.sqrt(max(0.0, 3000006000005.0 / 3 - mean * mean)) and count_sd[0] > 0.8, count_sd.tolist()
+
+
+def test_the_count_pool_has_no_flat_rule_and_a_variance_that_rounds_below_0_is_0():
+    # a pool of cells at 1e6 and 1e6 + 1: SD 0.5 (population), whatever the offset; the Cell-Gene's flat rule would make it 0
+    m = np.array([[1.0, 1e6, 1e12, 0, 0], [1.0, 1e6 + 1, (1e6 + 1) ** 2, 0, 0]])
+    pool = (2.0, 2e6 + 1, 1e12 + (1e6 + 1) ** 2)
+    assert_identical(stats.count_measure(m, pool, "zscore"), [-1.0, 1.0], "a spread at an offset")
+    # a pool whose variance rounds below 0 (sumsq / n - mean^2 = -5e-13): its SD is 0, so a z-score is 0 and never a root of a negative
+    rows = np.array([[1.0, 3.0, 9.0, 0, 0], [1.0, 1.0, 1.0, 0, 0]])
+    assert stats.count_measure(rows, (2.0, 4.0, 7.999999999999), "zscore").tolist() == [0.0, 0.0]
 
 
 def test_the_count_sd_is_0_for_a_constant_row_and_never_the_root_of_a_negative():

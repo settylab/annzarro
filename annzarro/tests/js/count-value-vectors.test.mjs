@@ -29,7 +29,7 @@ const gridOf = (axes, counts, measures = null) => readGrid({
 /** The tables the shares are read from: two inputs on a bar, two on a heatmap, one input, and no cell at all. */
 const SHARE_CASES = [
     { name: 'bar x by split, an x level and a split level with no cell', config: { version: 1, mode: 'bar', x: obs('k'), split: obs('c') },
-        inputs: ['x', 'split'], axes: [{ levels: ['c:a', 'c:b', 'c:c'] }, { levels: ['s:u', 's:v'] }], counts: [3, 1, 0, 0, 5, 2] },
+        inputs: ['x', 'split'], axes: [{ levels: ['c:a', 'c:b', 'c:c'] }, { levels: ['s:u', 's:v'] }], counts: [3, 0, 0, 0, 5, 0] },
     { name: 'heatmap x by y, a y level with no cell', config: { version: 1, mode: 'heatmap', x: obs('k'), y: obs('c') },
         inputs: ['x', 'y'], axes: [{ levels: ['c:a', 'c:b'] }, { levels: ['s:u', 's:v', 's:w'] }], counts: [4, 0, 2, 1, 0, 6] },
     { name: 'bar x alone: a base on an input the table lacks is the total', config: { version: 1, mode: 'bar', x: obs('k') },
@@ -53,6 +53,8 @@ const MEASURE_CASES = [
     { name: 'the cells with no value stay in the pool and in no bar',
         axes: [{ levels: ['bin:0', 'bin:1', '@na'], edges: [0, 5, 10], bins_made: 2, degenerate: false }], counts: [2, 3, 4],
         moments: [[2, 10, 60, 0, 0], [3, 20, 150, 0, 0], [4, 30, 230, 0, 0]] },
+    { name: 'a pool that is a spread at an offset: its SD is 1, not 0',
+        axes: [{ levels: ['c:a', 'c:b'] }], counts: [1, 1], moments: [[1, 1e6, 1e12, 1, 1e6], [1, 1e6 + 1, (1e6 + 1) ** 2, 1, 1e6 + 1]] },
     { name: 'no row has a cell with a value',
         axes: [{ levels: ['c:a', 'c:b'] }], counts: [2, 3], moments: [EMPTY, EMPTY] }
 ];
