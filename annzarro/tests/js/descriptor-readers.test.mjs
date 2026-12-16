@@ -127,5 +127,24 @@ test("the tables a plot's filter settles against are the types its `tableFilter`
   const settled = () => openedForm("cell-plot", { tableFilter: "gene-table-1" }, { sources }).tableFilter;
   assert.equal(settled(), "none", "a Cell Plot does not follow a gene table");
   with_(cellPlot.keys, "tableFilter", { ...spec("cell-plot", "tableFilter"), panelTypes: ["cell-table", "gene-table"] }, () => assert.equal(settled(), "gene-table-1"));
-  assert.equal(openedForm("cell-grouping", {}, { sources }) !== null, true, "a type with no table filter settles nothing");
+  // a type with no table filter settles nothing: its form is what it would be without the sources
+  assert.deepEqual(openedForm("cell-grouping", {}, { sources }), openedForm("cell-grouping", {}, {}));
+  assert.ok(!("tableFilter" in openedForm("cell-grouping", {}, { sources })));
+});
+
+// ---- the card after the class change of a Gene Plot's Equal aspect (K4 to K1)
+const plotView = (type, config) => ({ dataset: "a.zarr", view: { v: 2, layout: { v: 1, hierarchy: [{ type: "tile", id: `${type}-1` }], controlState: {}, panelConfigs: { [`${type}-1`]: config } } } });
+const rowsOf = (type, live, incoming) => diffViews(plotView(type, live), plotView(type, incoming)).panels[0].changes.map((c) => c.label);
+
+test("a Gene Plot that omits Equal aspect and one that writes false are the same plot: the card shows no row (it used to show a spurious one)", () => {
+  const axes = { x: { type: "var", key: "a" }, y: { type: "var", key: "b" }, z: null, color: { type: "var", key: "c" } };
+  assert.deepEqual(rowsOf("gene-plot", axes, { ...axes, equalAspect: false }), []);
+  assert.deepEqual(rowsOf("gene-plot", { ...axes, equalAspect: false }, axes), []);
+  assert.deepEqual(rowsOf("gene-plot", axes, { ...axes, equalAspect: true }), ["Equal aspect"], "true is a change");
+});
+
+test("a Cell Plot's Equal aspect keeps its class: omitted against false is still a difference the card names", () => {
+  const axes = { x: { type: "obs", key: "a" }, y: { type: "obs", key: "b" }, z: null, color: { type: "obs", key: "c" } };
+  assert.equal(classOf("cell-plot", "equalAspect"), "K4");
+  assert.deepEqual(rowsOf("cell-plot", axes, { ...axes, equalAspect: false }), ["Other settings: equalAspect"]);
 });
