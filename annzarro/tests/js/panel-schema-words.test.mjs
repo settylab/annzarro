@@ -19,8 +19,8 @@ test('every key of the schema has its sentence read after its last shape change 
 
 test('check 9 fails on a changed bound with an unchanged sentence, and names the confirm command', () => {
     const base = readSchema();
-    const snapshot = readSnapshot(SNAPSHOT);
-    const broken = withSpec(base, (spec) => { spec.max = 1000; });
+    const snapshot = currentOf(base);
+    const broken = withSpec(base, (spec) => { spec.max = (spec.max ?? 0) + 7; });
     const now = currentOf(broken);
     const regenerated = updated(snapshot, now); // what the generator writes: the shape is NOT taken over
     const { stale, drift } = problems(regenerated, now);
@@ -31,7 +31,7 @@ test('check 9 fails on a changed bound with an unchanged sentence, and names the
 
 test('a changed sentence takes the new shape with it; a confirmation takes the shape alone; a new key is recorded', () => {
     const base = readSchema();
-    const snapshot = readSnapshot(SNAPSHOT);
+    const snapshot = currentOf(base);
     const key = 'cell-plot.title';
     const reworded = structuredClone(base); reworded.panelTypes['cell-plot'].keys.title.doc += ' Edited.'; reworded.panelTypes['cell-plot'].keys.title.maxLength += 1;
     assert.deepEqual(problems(updated(snapshot, currentOf(reworded)), currentOf(reworded)), { stale: [], drift: [] });
