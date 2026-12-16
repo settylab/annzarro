@@ -14,7 +14,7 @@ What a node's value is, for each rule:
 * ``color.domain@1``: the node of the colour scale (aspect ``colorScale``), no source. It reads the input of aspect ``mask`` (the dict
   above) and returns ``[lo, hi]``, the range ``color_domain`` gives over the colours of the mask's dict. The log flag is that of the
   ``color.log10`` step of the mask's colour node (found through the specification); a mask with no ``color`` key (a categorical colour,
-  or no colour) gives None. ``first_load`` and ``locked_limits`` are the page's own state, not in the specification: the reference defaults.
+  or no colour) gives None. ``first_load`` is True (the document is drawn for the first time, so typed Min and Max of an unlocked range hold, as in lane 10); ``locked_limits`` is the page's own state, not in the specification: the reference default.
 * ``draw.order@1``: the node of the draw order (aspect ``draw``), no source. It reads ``color`` (a numeric array: required; a factor gives the
   points' own order, a categorical colour is not sorted), ``colorScale`` (``[lo, hi]``, optional: absent or None, the range is the data's)
   and ``z`` (present: a 3D plot is not sorted). The value is the order, an int64 array of positions in the node's rows, over ALL points
@@ -95,6 +95,24 @@ def _log10(function, value, step, inputs, ctx):
     return logs
 
 
+def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
+    """True when the page would draw a point the script drops: a table that keeps the other points (removeNonTableEntries off).
+
+    The page then hides a missing or an outlying colour on the table's points only (plot-make.js:2193-2207), and the other points are
+    drawn grey. The reference has no such rule, so it is applied as it stands only when it drops no point outside the table."""
+    _, rows = _find(ctx, inputs, "rows")
+    if rows is None:
+        return False
+    count = len(x)
+    mine = ctx.get("rows")
+    positions = np.arange(count, dtype=np.int64) if mine is None else np.asarray(mine, dtype=np.int64)
+    grey = ~np.isin(positions, np.asarray(rows, dtype=np.int64))
+    if positions.size != count or not grey.any():
+        return False
+    plain = function(x, y, z, colors, kind, False, False, given["color_min"], given["color_max"])["mask"]
+    return bool(np.any((plain != result["mask"])[grey]))
+
+
 def _mask(function, value, step, inputs, ctx):
     _, x = _find(ctx, inputs, "x")
     _, y = _find(ctx, inputs, "y")
@@ -111,6 +129,8 @@ def _mask(function, value, step, inputs, ctx):
     given = {"hide_nan": bool(step.get("hide_nan")), "hide_outliers": bool(step.get("hide_outliers")),
              "color_min": step.get("min"), "color_max": step.get("max")}
     result = function(x, y, z, colors, kind, given["hide_nan"], given["hide_outliers"], given["color_min"], given["color_max"])
+    if _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
+        return None
     if color is not None and kind == "numerical":
         keep = result["mask"]
         if given["hide_outliers"]:
@@ -135,7 +155,7 @@ def _domain(function, value, step, inputs, ctx):
                "log": log}
     units = step.get("units")
     low, high = function(mask["color"], step.get("min"), step.get("max"), options["locked"], options["center"], options["hide_outliers"],
-                         options["log"], "drawn" if units is None else units, False, None, mask["keep"])
+                         options["log"], "drawn" if units is None else units, True, None, mask["keep"])
     return [low, high]
 
 

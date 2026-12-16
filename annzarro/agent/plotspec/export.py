@@ -141,9 +141,21 @@ def _aspect_base(name):
     return str(_NODES[name].get("aspect", "")).split(":")[0]
 
 
+def _keeps_every_point(name):
+    """True for a plot's ``rows`` node of a table filter that does not remove the other points (removeNonTableEntries off).
+
+    Its rows colour the table's points; the page still draws every other point, grey, so it gives no rows to the nodes that read it."""
+    node = _NODES[name]
+    if _aspect_base(name) != "rows":
+        return False
+    return any(str(step.get("rule", "")).split("@")[0] == "table.filter" and step.get("conditions") is None and step.get("remove") is False
+               for step in node.get("steps") or [])
+
+
 def _row_input(node):
     """The index, among the node's inputs, of the one that gives its rows: the last whose aspect holds row indices."""
-    found = [i for i, name in enumerate(node.get("inputs") or []) if _aspect_base(name) in _ROW_ASPECTS]
+    found = [i for i, name in enumerate(node.get("inputs") or [])
+             if _aspect_base(name) in _ROW_ASPECTS and not _keeps_every_point(name)]
     return found[-1] if found else None
 
 
@@ -155,6 +167,8 @@ def _rows_in(node_id):
     if at is not None:
         return out[names[at]]
     for name in names:
+        if _keeps_every_point(name):
+            continue
         rows = out[name] if _aspect_base(name) in _ROW_ASPECTS else _rows_in(name)
         if rows is not None:
             return rows
@@ -226,7 +240,10 @@ def _start(node, inputs, row_input):
         return out[source["node"]]
     value = _read_source(source)
     per_cell = source["slot"] in ("obs", "obsm") or (source["slot"] in ("X", "layer") and source.get("axis") != "var")
-    if row_input is not None and per_cell:
+    if row_input is None and per_cell and any(_keeps_every_point(name) for name in node.get("inputs") or []):
+        rows = _CTX["rows"]                          # the table keeps every point: the colour is over the view's rows, not the table's
+        value = value if rows is None else value[np.asarray(rows, dtype=np.int64)]
+    elif row_input is not None and per_cell:
         rows = inputs[row_input]
         value = None if rows is None else value[np.asarray(rows, dtype=np.int64)]
     return value

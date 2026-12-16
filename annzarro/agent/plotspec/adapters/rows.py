@@ -18,8 +18,13 @@ picked at the reference's positions. Two kinds of node use the rule:
 * a plot's or a grouping's ``rows`` node (``conditions`` null, nothing to filter). Its value is the rows it was given (an int64 copy);
   with none given and the dataset size known (``spec["dataset"]["n_obs"]``, no subset active) it is 0..n-1, else None.
 
+A column a condition names has the type the page gives it: ``az-num`` (``az-text``) for one with more than 10,000 distinct values and for a
+numeric score column (a typed box for Equals and Not); a categorical score column is not computed (whether it lists its categories is the
+provider's).
+
 Not read, with the reason: ``search``, ``regex``, ``smart``, ``case_insensitive`` (the live search text is DataTables' own and not
-computed by the reference); ``remove`` (a plot's use of the rows, not a change of them: a rows node keeps the rows either way).
+computed by the reference); ``remove`` (a plot's use of the rows, not a change of them: a rows node keeps the rows either way; the export reads it where it
+chooses the row input: a plot's rows node with ``remove`` false gives no rows to the nodes that read it, since the page draws the other points grey).
 
 ``cellgene.boxes@1``. The reference ``box_summary(values, whisker, bins, extremes)`` is the record of ONE box over its values. The
 node's values are carried by an input of aspect ``values``: a 1-D array (one box, the result a record dict), a list or tuple of 1-D
@@ -88,6 +93,25 @@ def _column_values(column):
     return cells, "string"
 
 
+#: The most distinct values a column lists for Equals (utils/categories.js VALUE_LIST_MAX); more and the page types the value in a box.
+VALUE_LIST_MAX = 10000
+#: The types of a column read from the dataset; any other type of a column key (``<type>_<key>_<column>``) is a source's score column.
+_DATASET_TYPES = ("obs", "var", "obsm", "varm")
+
+
+def _typed(key, cells, kind):
+    """The type the page gives a column: ``az-num`` (a number column) or ``az-text`` when it has more than VALUE_LIST_MAX distinct values
+    (table-data.js ``manyValuesType``), and ``az-num`` for a numeric score column (``scoreColumnDefinition``); the type read otherwise.
+
+    None for a categorical score column: whether its Equals lists the categories depends on the provider, which the specification does
+    not name, so the filter is not computed."""
+    if key.split("_")[0] not in _DATASET_TYPES:
+        return "az-num" if kind == "num" else None
+    if len(set(cells)) > VALUE_LIST_MAX:
+        return "az-num" if kind == "num" else "az-text"
+    return kind
+
+
 def _table_columns(inputs, aspects, config):
     """The ``columns`` argument of ``table_rows`` from the column inputs, or None when an input or a named column is missing."""
     criteria = _criteria(config)
@@ -102,6 +126,10 @@ def _table_columns(inputs, aspects, config):
         key = _key_for(label, origins)
         title = next((c.get("data") for c in criteria if c.get("origData") == key and isinstance(c.get("data"), str)), label)
         cells, kind = _column_values(value)
+        if key in origins:                              # only a column a condition names needs the page's type
+            kind = _typed(key, cells, kind)
+            if kind is None:
+                return None
         columns.append({"key": key, "title": title, "type": kind, "values": cells})
     named = {c["key"] for c in columns}
     if any(o not in named for o in origins):

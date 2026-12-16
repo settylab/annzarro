@@ -173,6 +173,56 @@ def test_none_inputs_give_none():
     assert run_filter(ADAPTER.ADAPTERS, step_of(), [None], ["filter"], row_input=0) is None
 
 
+def test_a_column_whose_title_is_not_its_key_inside_a_nested_group_is_found_by_its_key():
+    """The criteria of a nested group name their column by ``origData`` as the top-level ones do (a title that differs from the key)."""
+    inner = group({"condition": ">", "data": "Score (titled)", "origData": "obs_score_main", "type": "num", "value": ["2"]},
+                  criterion("population", "=", ["group_c"]), logic="OR")
+    config = group(criterion("population", "!=", ["group_a"]), inner)
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [POPULATION, SCORE],
+                     ["column:obs_population_main", "column:obs_score_main"])
+    columns = columns_for(config)
+    columns[1]["title"] = "Score (titled)"
+    assert list(got) == ref.table_rows(N, columns, config).tolist() == [1, 3, 4, 7]
+
+
+def equals_empty(column_type_kind, many):
+    """An Equals saved with no value on a column of numbers 0, 1, ...: a typed box leaves it unfilled (every row passes); a list fills it."""
+    config = group({"condition": "=", "data": "big", "origData": "obs_big_main", "type": "num", "value": [""]})
+    n = 10001 if many else 50
+    values = np.arange(n, dtype=np.float64)
+    values[3] = np.nan                                             # an empty cell: a list then offers the empty value
+    return run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [values], ["column:obs_big_main"], spec={"view": {"subset": None}, "dataset": {"n_obs": n}}), n
+
+
+def test_a_number_column_with_more_than_the_list_maximum_of_distinct_values_is_typed_so_an_empty_equals_is_unfilled():
+    got, n = equals_empty("num", many=True)
+    assert got.size == n                                           # az-num: a typed box, no value typed, every row passes
+
+
+def test_a_number_column_within_the_list_maximum_is_a_list_and_an_empty_equals_is_filled_and_reads_as_zero():
+    got, n = equals_empty("num", many=False)
+    assert got.tolist() == [0, 3]                                  # a list: the empty value is filled and reads as 0 (row 0, and the empty cell)
+
+
+def test_a_text_column_with_more_than_the_list_maximum_is_typed_az_text():
+    n = 10001
+    labels = np.array([f"cell_{i}" for i in range(n)], dtype=object)
+    config = group({"condition": "=", "data": "name", "origData": "obs_name_main", "type": "string", "value": [""]})
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [labels], ["column:obs_name_main"],
+                     spec={"view": {"subset": None}, "dataset": {"n_obs": n}})
+    assert got.size == n
+
+
+def test_a_score_column_is_typed_and_a_categorical_one_is_not_computed():
+    config = group({"condition": "=", "data": "sig", "origData": "gene-score_sig_up", "type": "num", "value": [""]})
+    spec = {"view": {"subset": None}, "dataset": {"n_obs": 50}}
+    numbers = np.arange(50, dtype=np.float64)
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [numbers], ["column:gene-score_sig_up"], spec=spec)
+    assert got.size == 50                                          # a typed box, nothing typed: every row passes
+    words = np.array(["a", "b"] * 25, dtype=object)
+    assert run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [words], ["column:gene-score_sig_up"], spec=spec) is None
+
+
 def test_the_filter_result_can_be_written_as_json():
     assert util.encodable(filter_node(BOTH))
 
