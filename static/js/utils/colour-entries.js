@@ -109,7 +109,7 @@ function joinSimilar(lab, weight, target) {
     const cost = new Float64Array(n * n);
     const costOf = (i, j) => {
         const d0 = L[i][0] - L[j][0], d1 = L[i][1] - L[j][1], d2 = L[i][2] - L[j][2];
-        return (w[i] * w[j] / (w[i] + w[j])) * (d0 * d0 + d1 * d1 + d2 * d2);
+        return (w[i] + w[j] === 0 ? 0 : w[i] * w[j] / (w[i] + w[j])) * (d0 * d0 + d1 * d1 + d2 * d2);
     };
     const best = new Int32Array(n).fill(-1);
     const rescan = (i) => {                                     // the cheapest partner of i, the lower rank on a tie

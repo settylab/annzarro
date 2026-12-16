@@ -247,8 +247,9 @@ export function expandObspRow(row) {
 function providerCategories(got) {
   const { codes, MISSING } = got;
   if (got.ranked) {
-    return { codes, MISSING, categories: [], ranked: true, used: GROUP_COLOURS, rankOfCode: null, groupNames: got.groupNames || null,
-      labelOfRank: new Map(), colours: null, missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
+    const info = got.rankInfo || null;     // a grouping past 64 groups: its own colours and cells (utils/grouping-rank-info.js)
+    return { codes, MISSING, categories: info ? got.categories : [], ranked: true, used: info ? info.used : GROUP_COLOURS, rankOfCode: null,
+      groupNames: got.groupNames || null, rankInfo: info, labelOfRank: new Map(info ? info.labels.map((l, r) => [r, l]) : []), colours: null, missingLabel: got.missingLabel || null, hide: got.hide || null, hideInfo: got.hideInfo || null };
   }
   const categories = got.categories;
   if (!grouped(categories.length)) {
@@ -973,9 +974,9 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     const many = !!cs.ranked;
     const ncAll = many ? cs.used : cs.categories.length;
     // a column's ranks go through the colour table (colour-entries-table.js); a provider's groups (a grouping) keep their own rule
-    const tabled = many && !cs.rankOfCode && !cs.groupNames && !cs.labelOfRank && !cs.colours && settings.color.type !== 'none';
+    const tabled = many && settings.color.type !== 'none' && (!!cs.rankInfo || (!cs.rankOfCode && !cs.groupNames && !cs.labelOfRank && !cs.colours));
     const slot = settings.color.type === 'var' ? 'var' : 'obs';
-    const { table, stored: tableStored, tableFor } = tabled ? await loadTable({ datasetPath, slot, key: settings.color.key, used: ncAll, settings, signal })
+    const { table, stored: tableStored, tableFor } = tabled ? await loadTable({ datasetPath, slot, key: settings.color.key, used: ncAll, settings, signal, provider: cs.rankInfo || null })
       : { table: null, stored: null, tableFor: null };
     let stored = tableStored;
     const nc = table ? table.entries.length : many ? Math.min(ncAll, GROUP_COLOURS) : ncAll;

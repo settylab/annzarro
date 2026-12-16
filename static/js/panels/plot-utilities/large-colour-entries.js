@@ -26,9 +26,10 @@ export async function loadStored(datasetPath, key, signal) {
  * The table of an obs/var column drawn by ranks, the stored colours it was made from (obs only), and a function that makes the
  * table again for other settings (a palette or choice changed on a drawn 3D plot) from the same column info.
  */
-export async function loadTable({ datasetPath, slot, key, used, settings, signal }) {
-    const stored = slot === 'obs' ? await loadStored(datasetPath, key, signal) : null;
-    const info = await loadRankInfo(datasetPath, key, slot, used);
+export async function loadTable({ datasetPath, slot, key, used, settings, signal, provider = null }) {
+    // a provider's (a grouping's) info holds its own colours and cells; a column's is read
+    const stored = provider ? provider.own : slot === 'obs' ? await loadStored(datasetPath, key, signal) : null;
+    const info = provider || await loadRankInfo(datasetPath, key, slot, used);
     check(signal);
     const tableFor = (s) => entryTableFor(info, used, { past: s.colorsPast, palette: s.categoryPalette, stored });
     return { table: tableFor(settings), stored, tableFor };
