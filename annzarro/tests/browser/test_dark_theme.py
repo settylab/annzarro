@@ -269,7 +269,7 @@ def test_theme_is_set_once_before_the_first_paint(tab, server, scheme):
     assert len(log) == 1, f"the theme attribute was written more than once: {log}"
     assert paint is not None and log[0][0] <= paint, f"theme set at {log[0][0]} after the first paint at {paint}"
     # the script that sets it is the first thing in <head> that loads, before every stylesheet
-    order = t.page.evaluate("""() => [...document.head.children].map(e => e.tagName === 'SCRIPT' ? 'script:' + (e.getAttribute('src') || '')
+    order = t.page.evaluate("""() => [...document.head.children].map(e => e.tagName === 'SCRIPT' && e.type === 'importmap' ? null : e.tagName === 'SCRIPT' ? 'script:' + (e.getAttribute('src') || '')
         : e.tagName === 'LINK' && e.rel === 'stylesheet' ? 'css' : null).filter(Boolean)""")
     assert order[0].split("?")[0].endswith("js/theme-init.js"), order
     assert t.page.evaluate("document.head.querySelector('script[src*=\"theme-init\"]').async === false")
