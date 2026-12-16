@@ -362,6 +362,20 @@ def test_the_numbers_equal_the_products(stand_ins, path, reader, name):
     CHECKS[name](path, reader)
 
 
+def test_a_plot_of_one_box_gives_its_numbers_as_declared(stand_ins, path, reader):
+    """The registry declares a box's numbers as scalars: with one box (one gene over the groups) they are that box's."""
+    plots = {"cell-gene-o": gene_plot("cell-gene-o", [{"gene": "gene_01"}], mode="box", color={"stat": "mean", "layer": "X"}, boxes="gene_groups")}
+    answer = run(doc("cellgene_one_box", plots), path)
+    sizes, m = product(reader, path, {"partitionings": grouping()["partitionings"]}, [gene("gene_01")])
+    line = column("mean", m[0], sizes)
+    box = _box(line, 1.5)
+    for name in cellgene._BOX_NUMBERS[:-1]:
+        kind = facts.rules()["cellgene.boxes"]["outputs"][name]["kind"]
+        assert number(answer, "cell-gene-o#boxes", "cellgene.boxes", name) == held(kind, box[name]), name
+    hist = np.histogram(np.sort(line), bins=256, range=(line.min(), line.max()))[0]
+    assert number(answer, "cell-gene-o#boxes", "cellgene.boxes", "hist") == held("int[]", hist)
+
+
 def test_the_boxes_equal_the_numpy_summary(stand_ins, box_lists, path, reader):
     check_boxes(path, reader)
 

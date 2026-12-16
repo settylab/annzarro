@@ -16,8 +16,9 @@ Not done, with the reason (the framework answers ``no_reference`` for the output
 - a cell axis that is an obs column (the axis node holds no groups): ``Refused("input_not_ok")``;
 - the Height statistic of 3D (its rows are planned, no rule shows them);
 - the groups the plot's own ``Choose levels`` turns off (the page narrows the reply by group key, which the groups node does not return);
-- the boxes over cells (``gene_cells``, ``group_cells``: the server's ``boxes`` shape reads cells) and the arrays of a box (``hist``, ``low``,
-  ``high``, ``outliers``: no output kind is a list of lists); the numbers of a box are given only where the registry declares them as lists;
+- the boxes over cells (``gene_cells``, ``group_cells``: the server's ``boxes`` shape reads cells); the registry declares each number of a box
+  as a scalar, so a plot of several boxes has no place for them (the numbers are given as lists once the registry declares lists, for one box
+  as they are), and the arrays of a box (``hist``, ``low``, ``high``, ``outliers``) are given for one box only;
 - the swarm's sample (``swarm.sample``): the builder makes no step of that rule.
 """
 import json
@@ -519,8 +520,9 @@ def _range(ctx, node_id, node, step):
     return {"lo": low, "hi": high}
 
 
-#: The outputs of a box that are one number: a list of them has one entry for each box (the arrays of a box, ``hist``, ``low``, ``high`` and ``outliers``,
-#: are not given: no output kind is a list of lists)
+#: The outputs of a box that are one number: where the registry declares a list of them, it has one entry for each box; where it declares a scalar, the
+#: box's own number is given when the plot has one box. The arrays of a box (``hist``, ``low``, ``high``, ``outliers``) are given for one box only: no
+#: output kind is a list of lists
 _BOX_NUMBERS = ("n", "n_no_value", "n_zero", "n_below", "n_above", "min", "lower", "q1", "median", "q3", "upper", "max", "mean", "sd", "not_drawn")
 
 
@@ -545,6 +547,12 @@ def _boxes(ctx, node_id, node, step):
         kind = _declared("cellgene.boxes", name)
         if kind is not None and kind.endswith("[]"):
             out[name] = [s[name] for s in summaries]
+        elif kind is not None and len(summaries) == 1:           # a scalar output is the box's own number: given when there is one box
+            out[name] = summaries[0][name]
+    if len(summaries) == 1:
+        for name in ("hist", "low", "high", "outliers"):
+            if _declared("cellgene.boxes", name) is not None:
+                out[name] = summaries[0][name]
     return out
 
 
