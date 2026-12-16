@@ -269,3 +269,9 @@ def test_a_refused_key_that_holds_a_slash_is_one_unambiguous_path():
     with pytest.raises(export.ExportRefused) as refused:
         adapters.full_script(spec, limit=10 ** 8)
     assert refused.value.key == "/nodes/cell-plot-a#color/steps/0/a~1b"
+
+
+@pytest.mark.parametrize("key", ["layer_X_CD3E", "obsp_connectivities_3", "varp_corr_2"])
+def test_a_layer_or_pairwise_column_is_a_dataset_column_for_the_table_filter(key):
+    from annzarro.agent.plotspec.adapters import rows
+    assert rows._typed(key, ["a", "b"], "string") == "string"
