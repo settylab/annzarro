@@ -671,7 +671,6 @@
   "test_a_panel_asked_for_has_the_numbers_it_has_in_the_whole",
   "test_a_panel_over_a_subset_is_computed_on_the_subset",
   "test_an_answer_that_fits_by_the_shared_measure_is_not_cut",
-  "test_no_reader_is_opened_and_the_evaluator_is_not_called_without_values",
   "test_no_reader_is_opened_without_values_and_the_evaluator_is_asked_with_both_gates_shut",
   "test_the_evaluator_is_given_the_raw_specification_and_the_answer_is_cleaned_after",
   "test_the_evaluator_is_given_what_the_rest_of_the_answer_leaves",
