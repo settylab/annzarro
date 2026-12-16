@@ -135,6 +135,16 @@ function generate(rand, index) {
                 if (chance(0.5)) config[axis] = source(id, SOURCE_TYPES, 'axis');
             }
             if (chance(0.4)) config.hoverInfo = [source(id, SOURCE_TYPES, 'axis'), source(id, SOURCE_TYPES, 'axis')];
+            if (chance(0.3)) {
+                // a remembered source: an axis keeps its earlier source (`history`) only to restore it; it follows a remap and is no edge
+                const axis = pick(['x', 'y', 'z', 'color']);
+                const type = pick(['cell-group', 'table', 'gene-score']);
+                const key = target(type, id);
+                if (key) {
+                    config[axis] = { ...(config[axis] || { type: 'obs', key: 'celltype' }), history: { [type]: { type, key } } };
+                    tag(id, key, 'axis', { sourceType: type, remembered: true });
+                }
+            }
         } else if (type === 'cell-count') {
             for (const field of ['x', 'y', 'split']) {
                 if (chance(0.6)) config[field] = { source: source(id, ['table', 'gene-score', 'cell-group'], 'partitioning') };
@@ -232,6 +242,7 @@ test('the generator covers every way a panel is named, every source type, a show
     assert.deepEqual([...new Set(tagged.map((t) => t.sourceType).filter(Boolean))].sort(), [...SOURCE_TYPES].sort());
     assert.ok(tagged.some((t) => t.column === 'shown'), 'a shown column');
     assert.ok(tagged.some((t) => t.column === 'filtered'), 'a filtered column');
+    assert.ok(tagged.some((t) => t.remembered), 'a remembered source (an axis history), which is no edge');
     const looped = vectors.filter((s) => s.cyclic.length);
     assert.ok(looped.length * 5 >= vectors.length, `${looped.length} of ${vectors.length} sets have a loop`);
     assert.ok(vectors.some((s) => !s.cyclic.length && Object.values(s.depends).some((d) => d.length)), 'sets with edges and no loop');
@@ -247,13 +258,13 @@ test('D1 and D2 of section 5, shown and filtered, are what the page says of them
     assert.deepEqual(d2f.cyclic, ['cell-grouping-b', 'gene-table-a']);
 });
 
-test('what the generator wrote is what the page reads: each tagged reference is an edge unless it is a shown column', () => {
+test('what the generator wrote is what the page reads: each tagged reference is an edge unless it is a shown column or a remembered source', () => {
     const declared = { 'cell-grouping': groupingReferences, 'cell-count': countReferences, 'cell-gene': cellGeneReferences };
     for (const set of now.filter((s) => s.tags)) {
         const ids = new Set(set.panels.map((p) => p.id));
         for (const panel of set.panels) {
             const mine = set.tags.filter((t) => t.from === panel.id);
-            const expected = [...new Set(mine.filter((t) => t.via !== 'source' && ids.has(t.to)).map((t) => t.to))].sort();
+            const expected = [...new Set(mine.filter((t) => t.via !== 'source' && !t.remembered && ids.has(t.to)).map((t) => t.to))].sort();
             assert.deepEqual([...set.depends[panel.id]].sort(), expected, `${set.name}: ${panel.id}`);
             if (declared[panel.type]) {
                 // the page's own declaring function says the same of the way each panel is named

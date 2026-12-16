@@ -123,6 +123,8 @@ def test_ties_are_broken_by_position_not_by_name():
     assert order(["b", "a", "c"], [])["order"] == ["b", "a", "c"]
     # b and c are ready first; a follows c
     assert order(["b", "a", "c", "z"], [("c", "a", "x"), ("z", "c", "x")])["order"] == ["b", "z", "c", "a"]
+    # a (waiting for b) is ahead of c by position, so it comes before c once b is done: a queue in order of arrival would give b, c, a
+    assert order(["a", "b", "c"], [("b", "a", "x")])["order"] == ["b", "a", "c"]
 
 
 def test_the_same_input_in_another_order_gives_the_same_answer():
@@ -173,6 +175,8 @@ def test_two_separate_cycles_are_two_entries_each_in_the_order_of_nodes():
     got = order(nodes, edges)
     assert got["cycles"] == [["e", "d"], ["a", "b"]]
     assert got["order"] == ["c", "f"]
+    # the entries follow the position of their first element, not the order in which a walk from the first node meets them
+    assert order(["r", "a", "b", "c", "d"], [("r", "c", "x"), ("c", "d", "x"), ("d", "c", "x"), ("a", "b", "x"), ("b", "a", "x")])["cycles"] == [["a", "b"], ["c", "d"]]
     assert got["status"] == {"e": "cyclic", "c": "ok", "a": "cyclic", "d": "cyclic", "b": "cyclic", "f": "ok"}
 
 
