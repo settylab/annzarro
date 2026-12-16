@@ -6155,7 +6155,7 @@
                 },
                 "bins": {
                   "kind": "number",
-                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
                   "max": 2000
@@ -6368,7 +6368,7 @@
                 },
                 "bins": {
                   "kind": "number",
-                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
                   "max": 2000
@@ -6581,7 +6581,7 @@
                 },
                 "bins": {
                   "kind": "number",
-                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
+                  "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                   "integer": true,
                   "min": 2,
                   "max": 2000
@@ -6972,7 +6972,7 @@
                     },
                     "bins": {
                       "kind": "number",
-                      "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and the server bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
+                      "doc": "Number of bins for equal_count (default 4), equal_width (10) or log (10). 2000 is the outer bound only: the page and Python bound each mode and axis by its own limit (modeLimits in count-plot-model.js, grid_limits in annzarro/core/cell_grid.py).",
                       "integer": true,
                       "min": 2,
                       "max": 2000
