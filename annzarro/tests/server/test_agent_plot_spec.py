@@ -312,3 +312,26 @@ def test_a_busy_answer_spends_its_work_unit(tmp_path, monkeypatch):
         assert isinstance(got, tuple) and got[0].get("error") != "rate_limited", f"call {n + 2} of the minute"
     refused = call(client, token, "plot_spec", ASK)
     assert not isinstance(refused, tuple) and refused.status_code == 429, "the busy answer was the first of the twelve"
+
+
+# ------------------------------------------------------------------------------------------------ the site's lines
+
+def test_the_tool_passes_the_sites_lines_to_the_library(world, spy):
+    """Mutation: `site=` dropped from the library call, or `site_lines` fed something other than the server's config."""
+    app, page, client = world
+    app.config["ui_large_plot_points"], app.config["ui_subset_threshold"] = 123, 45
+    token, gid = allowed(page)
+    assert not call(client, token, "plot_spec", {**ASK, "numbers": False})[1]
+    site = spy[-1].get("site")
+    assert site is not None and (site["large_plot_points"], site["subset_threshold"]) == (123, 45), site
+
+
+def test_the_servers_large_plot_line_reaches_the_findings_of_the_tool(tmp_path):
+    """Mutation: `site=` dropped from the tool's call: the findings then speak of the built-in line (1,000,000 points), so a small store
+    draws no large-plot warning. The server's `ui.defaults.large_plot_points` (flattened to `ui_large_plot_points`) is 1 here."""
+    app = make_world(tmp_path, auth=False, agent={"connections": True, "values": True}, ui_large_plot_points=1)
+    page, client = Page(app), app.test_client()
+    token, gid = allowed(page)
+    answer, is_error = call(client, token, "plot_spec", {**ASK, "numbers": False})
+    assert not is_error, answer
+    assert "large_plot_mode" in [f.get("code") for f in answer["findings"]], answer["findings"]

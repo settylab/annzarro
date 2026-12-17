@@ -104,7 +104,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES,
     return {
         "spec": SPEC_FORMAT, "version": SPEC_VERSION, "annzarro": __version__, "document_sha256": _sha(document),
         "dataset": dict(dataset) if dataset else None,
-        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site), "focus": {"gene": None, "cell": None}},
+        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site, findings, values), "focus": {"gene": None, "cell": None}},
         "nodes": out_nodes,
         "graph": [[a, b, what] for a, b, what in edges if a in out_nodes or a == SUBSET or a in FOCUS.values()],
         "order": [n for n in done["order"] if n == SUBSET or n in FOCUS.values() or n in out_nodes],
@@ -148,13 +148,36 @@ def _sha(document):
         return None
 
 
-def _subset(given, named, dataset, site):
-    """The effective subset with the site's defaults written in (``default: true`` when the document names none)."""
+def _whole(value):
+    """``value`` when it is a whole number (a bool is not one), else None."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _where(where, values):
+    """The subset's conditions; without Values a condition on the cell names (the column ``_index``) keeps its column and operator and counts its values."""
+    if values or not isinstance(where, list):
+        return where
+    out = []
+    for cond in where:
+        if isinstance(cond, dict) and cond.get("col") == "_index":
+            held = cond.get("values")
+            out.append({"col": "_index", "op": cond.get("op"), "n_values": len(held) if isinstance(held, list) else None})
+        else:
+            out.append(cond)
+    return out
+
+
+def _subset(given, named, dataset, site, findings=None, values=True):
+    """The effective subset with the site's defaults written in (``default: true`` when the document names none). A ``n`` or ``seed`` that
+    is not a whole number is written as null, with a finding: the page does not read it either, and it is not copied into the answer."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
     if named and given is None:
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
+        for key in ("n", "seed"):
+            if given.get(key) is not None and _whole(given[key]) is None and findings is not None:
+                findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's `{key}` is not a whole number; it is left out of the specification as null."))
+        out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": _where(given.get("where") or [], values), "balance": given.get("balance"),
                "default": False}
         if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it
             out["part"] = given["part"]
@@ -163,7 +186,7 @@ def _subset(given, named, dataset, site):
         from annzarro.agent.check import site_defaults
         site = site_defaults()
     big = dataset is not None and isinstance(dataset.get("n_obs"), int) and dataset["n_obs"] > site["subset_threshold"]
-    return {"rule": rule, "n": site["subset_size"] if big else None, "seed": site.get("subset_seed", 0), "where": [], "balance": None, "default": True}
+    return {"rule": rule, "n": min(site["subset_size"], dataset["n_obs"]) if big else None, "seed": site.get("subset_seed", 0), "where": [], "balance": None, "default": True}
 
 
 def _finding(level, code, panel, message, **more):

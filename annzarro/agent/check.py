@@ -426,6 +426,8 @@ _READ_BEFORE = {
     "named": (("cell-gene", "color"), ("cell-gene", "size"), ("cell-gene", "sections")),    # (panel type, key) whose `names` it looked up
     "sources": ("cell-group", "table", "gene-score"),     # the provider sources whose panel it looked for
 }
+#: The keys whose value is, or holds, a cell's name: a finding about one of the wrong type says the type and leaves the value out.
+_NAME_HOLDING_KEYS = ("searchText", "searchBuilderConfig", "currentEntries", "closedSelection", "subsettedCells", "focusedCell")
 #: The keys of a factor the page's normaliser keeps as they are and never refuses (a finding about one is a warning, Q44).
 _PAGE_KEEPS = ("locked",)
 #: The keys of a data reference's own whose wrong type the page's normaliser refuses, in a factor's source (``normalizeSource``).
@@ -700,7 +702,8 @@ class _Walker:
             self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or []), "new": False, "reads_closed": True})
 
     def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
-        self.wrong_type(f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
+        holds_names = any(part in _NAME_HOLDING_KEYS for part in parts)       # these keys hold cell names: the type is told, not the value
+        self.wrong_type(f"This key holds {wanted}.", *parts, value=None if holds_names else value, hint=f"Found a value of type {_json_type(value)}.")
 
     def data_ref(self, spec: Dict[str, Any], ref: Any, parts: Tuple[Any, ...], factor: bool) -> None:
         if not isinstance(ref, dict):
@@ -1022,7 +1025,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
 
 
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
-           add: Callable[[Dict[str, Any]], None], values: bool = True) -> None:
+           add: Callable[[Dict[str, Any]], None], values: bool = True, site: Optional[Dict[str, Any]] = None) -> None:
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
         _check_refs(walker, facts, limits, cfg, add, values)
@@ -1044,7 +1047,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     subset = doc_view.get("subset")
     page_would_not_apply = _subset_findings(facts, subset, add)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
-    defaults = site_defaults()
+    defaults = {**site_defaults(), **(site or {})}        # the site's lines when the caller has them, else the built-in ones
     effective = facts.n_obs
     if "subset" not in doc_view or page_would_not_apply:      # a subset the page refuses shows the default, as an absent one
         if facts.n_obs > defaults["subset_threshold"]:
@@ -1100,7 +1103,7 @@ def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...]
 
 
 def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "",
-                   values: bool = True) -> CheckResult:
+                   values: bool = True, site: Optional[Dict[str, Any]] = None) -> CheckResult:
     """Tiers 0 and 1 of a document in hand, and tier 2 when ``facts`` (a dataset's metadata) are given. Nothing is read from disk.
 
     Args:
@@ -1109,6 +1112,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         name: The set's name, for the result.
         source: Where the set came from, for the result.
         values: Whether the caller may learn data values (``agent.values`` and the grant's scope). Off, a focused cell is not looked up.
+        site: The lines the page reads (:func:`annzarro.agent.plotspec.answer.site_lines`); None: the built-in ones.
     """
     result = CheckResult(set_name=name, source=source, document=document)
     schema = panel_schema()
@@ -1116,7 +1120,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
     result.tiers = [0, 1]
     if facts is not None:
         view = document.get("view") if isinstance(document.get("view"), dict) else {}
-        _tier2(schema, facts, view, result.walkers, result.add, values)
+        _tier2(schema, facts, view, result.walkers, result.add, values, site)
         result.tiers.append(2)
         result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
         for entity in sorted(facts.skipped_names):
@@ -1128,7 +1132,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
 
 def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None,
                     render: Optional[str] = None, window: Any = None, yes: bool = False, values: bool = True,
-                    **render_options: Any) -> CheckResult:
+                    site: Optional[Dict[str, Any]] = None, **render_options: Any) -> CheckResult:
     """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn unless ``render`` is given.
 
     Args:
@@ -1142,6 +1146,7 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
         window: ``"WIDTHxHEIGHT"`` of the render (default 1440x900); only with ``render``.
         yes: Answer yes to "Load all N cells?" in the render; nothing else is ever answered for the user.
         values: False when the caller (an agent without the Values scope) may not learn data values: a focused cell is then not looked up.
+        site: The lines the page reads, for the subset and large-plot notes (None: the built-in ones).
         render_options: ``timeout``, ``browser``, ``gpu``, ``sandbox``, ``config``, ``verbose``, ``log`` as in ``render_check``.
 
     Returns:
@@ -1177,7 +1182,7 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             if not ours:
                 logger.error("The dataset cannot be read: %s", e)
             raise InputError(f"The dataset cannot be read: {e}" if ours else "The dataset cannot be read.") from e
-    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values)
+    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values, site=site)
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
     if render is not None and not result.count("error"):

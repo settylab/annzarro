@@ -58,7 +58,7 @@ def add_parser(subparsers, overrides) -> None:
     check.add_argument("--timeout", metavar="SECONDS", type=float, default=None,
                        help=f"With --render: seconds the page may take to apply the set and to settle (default {DEFAULT_TIMEOUT_S})")
     check.set_defaults(func=check_command)
-    spec = sub.add_parser("spec", help="Print what the plots of a panel set show, as rules and numbers, in JSON",
+    spec = sub.add_parser("spec", parents=[overrides], help="Print what the plots of a panel set show, as rules and numbers, in JSON",
                           description=SPEC_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
     spec.add_argument("dataset", metavar="DATASET", help="The dataset (a zarr store or an .h5ad file)")
     spec.add_argument("panel_set", metavar="SET", help="A set's name in the dataset, a file, an https:// address, a share link or a figure's recipe")

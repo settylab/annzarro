@@ -93,7 +93,7 @@ def site_lines(config: Any = None) -> Dict[str, Any]:
         try:
             if value is not None and not isinstance(value, bool):
                 number = float(value)
-                out[name] = int(number) if number == int(number) else number
+                out[name] = int(number)                   # as core.subset.defaults: ``int(value)``
         except (TypeError, ValueError, OverflowError):
             pass
     out["subset_size"] = max(1, out["subset_size"])               # as core.subset.defaults
@@ -193,9 +193,11 @@ def _strip_numbers(answer: Dict[str, Any]) -> None:
 
 def _fit(answer: Dict[str, Any]) -> None:
     """Over :data:`MAX_ANSWER_BYTES`: first the numbers go (cleaning can grow what the evaluator fit into its room); then the elements and the
-    rules go and one line per panel stays (with the graph and the order). Still over, the graph, the order, the lines of the panels and the
-    lesser findings go in turn, then the cycles and the subset's conditions become their counts; ``left_out`` names what went: the answer
-    always fits (asserted). Numbers that left are no longer given: the status is ``partial`` with ``why`` ``size``. Ask per ``panel``."""
+    rules go and one line per panel stays (with the graph and the order). Still over, the cycles and the subset's lists and objects become
+    their counts, then the graph, the order, the lines of the panels and the findings that are not errors go in turn, then the set and the
+    dataset; last, an error keeps its code, panel and path alone. ``left_out`` names each part that went once; a cut writes its name, and its
+    count where it has one, before the size is measured, so the size measured is the size returned. Numbers that left are no longer given:
+    the status is ``partial`` with ``why`` ``size``. Ask per ``panel``."""
     if _size(answer) <= MAX_ANSWER_BYTES:
         return
     _strip_numbers(answer)
@@ -206,34 +208,44 @@ def _fit(answer: Dict[str, Any]) -> None:
     answer["findings"].append({"level": "note", "code": "answer_truncated", "panel": None, "path": "",
                                "message": "The answer is too large for one call: the elements are left out. Ask again with `panel` for one panel and what it is computed from."})
     left: list = []
-    for key in ("graph", "order", "panels"):
-        if _size(answer) > MAX_ANSWER_BYTES:
-            answer[key] = [] if key != "panels" else {}
-            left.append(key)
-    while _size(answer) > MAX_ANSWER_BYTES and len(answer["findings"]) > 1:
-        answer["findings"].pop(-2)                      # sorted worst first, the cut's own note last: the lesser ones go
-        if "findings" not in left:
-            left.append("findings")
-    subset = (answer.get("view") or {}).get("subset") or {}
-    if _size(answer) > MAX_ANSWER_BYTES and answer.get("cycles"):
+
+    def went(name: str) -> None:
+        if name not in left:
+            left.append(name)
+            answer["left_out"] = list(left)
+
+    def over() -> bool:
+        return _size(answer) > MAX_ANSWER_BYTES
+
+    if over() and answer.get("cycles"):
+        went("cycles")
         answer["cycles_total"], answer["cycles"] = len(answer["cycles"]), []
-        left.append("cycles")
-    for key in ("where", "balance", "part"):
-        if _size(answer) > MAX_ANSWER_BYTES and subset.get(key):
-            subset[f"{key}_total"] = len(subset[key]) if isinstance(subset[key], (list, dict)) else 1
-            subset[key] = [] if key == "where" else None
-            left.append(f"view.subset.{key}")
-    if _size(answer) > MAX_ANSWER_BYTES:                # what is left is the set's name, the dataset and the check's own words
-        for key in ("findings", "set", "dataset"):
-            answer[key] = [] if key == "findings" else None
-            left.append(key)
-            if _size(answer) <= MAX_ANSWER_BYTES:
-                break
-    if left:
-        answer["left_out"] = left
-    status = (answer.get("numbers") or {}).get("status")
-    if status in ("ok", "partial"):
-        answer["numbers"] = {**answer["numbers"], "status": "partial", "why": "size"}
+    subset = (answer.get("view") or {}).get("subset")
+    if isinstance(subset, dict):
+        keys = [k for k in ("where", "balance", "part") if k in subset] + sorted(k for k in subset if k not in ("where", "balance", "part"))
+        for key in keys:
+            value = subset.get(key)
+            if over() and key != "numbers" and isinstance(value, (list, dict)) and value:
+                went(f"view.subset.{key}")
+                subset[f"{key}_total"] = len(value)
+                subset[key] = [] if key == "where" else None
+    for key in ("graph", "order", "panels"):
+        if over() and answer.get(key):
+            went(key)
+            answer[key] = {} if key == "panels" else []
+    if over():
+        note = [f for f in answer["findings"] if f.get("code") == "answer_truncated"]
+        errors = [f for f in answer["findings"] if f.get("level") == "error"]
+        if len(note) + len(errors) < len(answer["findings"]):
+            went("findings")
+            answer["findings"] = [f for f in answer["findings"] if f in errors or f in note]
+    for key in ("set", "dataset"):
+        if over() and answer.get(key) is not None:
+            went(key)
+            answer[key] = None
+    if over():                                          # only errors are left, and they keep what names them
+        went("findings")
+        answer["findings"] = [{k: f[k] for k in ("level", "code", "panel", "path") if k in f} if f.get("level") == "error" else f for f in answer["findings"]]
     assert _size(answer) <= MAX_ANSWER_BYTES, "an answer must fit in MAX_ANSWER_BYTES"
 
 
@@ -263,7 +275,7 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     """
     from annzarro.agent.plotspec.build import build
     site = {**check_module.site_defaults(), **(site or {})}
-    checked = check_panel_set(dataset, panel_set, values=values)
+    checked = check_panel_set(dataset, panel_set, values=values, site=site)
     given = checked.as_dict()
     document = checked.document if isinstance(checked.document, dict) else {}
     info = {"name": label(name or os.path.basename(os.path.normpath(dataset)) or "dataset", 100), "n_obs": checked.dataset.get("cells"),
