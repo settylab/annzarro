@@ -152,7 +152,9 @@ def test_a_degenerate_column_has_the_one_level_bin_0():
     got = run_bin("bin.equal_width@1", np.full(10, 4.0), bin_step("bin.equal_width@1", bins=3))
     assert got["levels"] == ["bin:0"] == product_ids("equal_width", np.full(10, 4.0), bins=3)
     zero = run_bin("bin.equal_width@1", np.full(10, 4.0), bin_step("bin.equal_width@1", bins=3, zero_bin=True))
-    assert zero["levels"] == ["@zero", "bin:0"]
+    assert zero["levels"] == ["bin:0"]          # no cell is at zero: the axis lists @zero only when a cell is in it (cell_grid.py)
+    with_zero = run_bin("bin.equal_width@1", np.array([0.0, 4.0, 4.0]), bin_step("bin.equal_width@1", bins=3, zero_bin=True))
+    assert with_zero["levels"][0] == "@zero" and with_zero["codes"].tolist()[0] == 0
 
 
 def test_a_number_split_by_its_values_has_the_level_id_of_each_value():
@@ -411,7 +413,10 @@ def test_edges_from_all_are_found_over_every_cell_and_edges_from_shown_over_the_
     assert over_shown["edges"] == run_bin(rule, every[rows], bin_step(rule, **params))["edges"]
     method = {"method": rule.split("@")[0].split(".")[1], **params}
     levels, _ = R.bin_index(every[rows], R.bin_edges(every, method), method)
-    assert over_all["codes"].tolist() == np.where(levels == R.NO_LEVEL, -1, levels.astype(np.int64)).tolist()
+    expected = np.where(levels == R.NO_LEVEL, -1, levels.astype(np.int64))
+    if params.get("zero_bin") and not (expected == 0).any():        # the reference's level 0 is the zero bin; with no cell in it the axis has no such level
+        expected = np.where(expected > 0, expected - 1, expected)
+    assert over_all["codes"].tolist() == expected.tolist()
 
 
 def test_edges_from_all_over_rows_with_no_way_to_read_every_cell_is_a_named_stop():

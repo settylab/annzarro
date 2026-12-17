@@ -306,6 +306,7 @@ def runs(tmp_path_factory, store_path):
             assert done.returncode == 0, done.stderr[-2000:]
             if stops:      # the case holds what the product refuses: that node is a named stop, and no other node is
                 named = {line.rsplit("(", 1)[1].rstrip(")") for line in done.stderr.splitlines() if line.startswith("not computed: ")}
+                named = {n[len("after "):] if n.startswith("after ") else n for n in named}      # a node downstream of a stop says "after <the stop>" (it was "no value")
                 assert stops <= named <= stops | {"no value", "rows not computed"}, named
             cache[name] = (spec, text, numbers)
         return cache[name]

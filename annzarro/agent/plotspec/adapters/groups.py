@@ -159,22 +159,79 @@ def _aspect(ctx, i):
     return str(aspects[i]).split(":")[0] if i < len(aspects) else ""
 
 
-#: Most levels one partitioning of a grouping may make (the default of the limit).
+#: Most levels one partitioning of a grouping may make, and most groups a grouping may have (the default of limits.groups).
 _GROUP_LEVELS = 2000
-#: The levels an axis may have, by the grid's mode, at the limits' defaults (a site that raised them is not read here).
+#: The levels an axis may have, by the grid's mode, at the limits' defaults (limits.grid_2d_bins, grid_2d_split, grid_1d_bins, grid_1d_split,
+#: grid_categorical_levels); a site's own (``ctx["limits"]``, by those names, and ``groups``) replace them.
 _AXIS_LIMITS = {"2d": (512, 512, 8), "1d": (2000, 200), "categorical": (200, 200)}
+_DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
+
+
+def _limit(ctx, name, default):
+    v = (ctx.get("limits") or {}).get(name)
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
+
+
+def _axis_limits(ctx, mode):
+    """The levels each axis of ``mode`` may have, in force at the site (the defaults where the site names none), or ()."""
+    if mode == "2d":
+        b = _limit(ctx, "grid_2d_bins", 512)
+        return b, b, _limit(ctx, "grid_2d_split", 8)
+    if mode == "1d":
+        return _limit(ctx, "grid_1d_bins", 2000), _limit(ctx, "grid_1d_split", 200)
+    if mode == "categorical":
+        c = _limit(ctx, "grid_categorical_levels", 200)
+        return c, c
+    return ()
+
+
+def _n_levels(levels):
+    """The levels that count for a limit: not the reserved ones (``@na``, ``@zero``, ``@small``...); an off level is already gone."""
+    return sum(1 for v in levels if not str(v).startswith("@"))
+
+
+def _check_bins(steps, limit):
+    """A binned axis declares ``bins`` (+ the zero bin) levels; more than its limit is refused before any read (the product's ``too_many_bins``)."""
+    for s in steps:
+        rule = str(s.get("rule", "")).split("@")[0]
+        if not rule.startswith("bin.") or rule == "bin.categories":
+            continue
+        method = rule.split(".")[1]
+        if method == "manual":
+            made = len(s.get("thresholds") or []) + 1
+        else:
+            made = s.get("bins") if isinstance(s.get("bins"), int) else _DEFAULT_BINS.get(method, 0)
+        if made + (1 if s.get("zero_bin") else 0) > limit:
+            raise TooManyBins("%d bins (with the zero bin) on an axis that takes %d" % (made + (1 if s.get("zero_bin") else 0), limit))
 
 
 def _axes(inputs, ctx, text=False, with_na=False, mode=None):
-    """``(codes list, levels list)`` of the ``factor`` inputs in order, or None when there is none or one is not computed."""
+    """``(codes list, levels list)`` of the ``factor`` inputs in order, or None when there is none or one is not computed. An axis over the
+    limit of its mode and place is a stop: ``TooManyBins`` (a binned axis, by its declared bins) or ``TooManyLevels`` (by the levels it has)."""
     picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor"]
     if not picked:
         return None
-    limits = _AXIS_LIMITS.get(mode, ())
+    limits = _axis_limits(ctx, mode)
+    for n, i in enumerate(picked):
+        if n < len(limits):
+            _check_bins(_steps_of_input(ctx, i), limits[n])
     made = [_factor(inputs[i], text, with_na, limit=limits[n] if n < len(limits) else None) for n, i in enumerate(picked)]
     if any(m is None for m in made):
         return None
+    for n, m in enumerate(made):
+        if n < len(limits) and _n_levels(m[1]) > limits[n]:
+            raise TooManyLevels("axis %d has %d levels; a %s grid takes %d there" % (n + 1, _n_levels(m[1]), mode, limits[n]))
     return [m[0] for m in made], [m[1] for m in made]
+
+
+def _n_groups(codes):
+    """The groups the partitionings make together: the distinct combinations of levels over the cells that have a level in each."""
+    keep = np.logical_and.reduce([c >= 0 for c in codes])
+    ids = np.zeros(int(keep.sum()), dtype=np.int64)
+    for c in codes:
+        _, ids = np.unique(ids * (int(c.max(initial=-1)) + 2) + c[keep], return_inverse=True)
+        ids = np.asarray(ids).reshape(-1).astype(np.int64)
+    return int(ids.max() + 1) if ids.size else 0
 
 
 def _check_rest(step):
@@ -205,9 +262,9 @@ def _kinds(steps):
     return any(r.startswith("groups.build") for r in rules), not any(r.startswith("bin.") and s.get("outside") == "exclude" for r, s in zip(rules, steps))
 
 
-OffByOverride, NoGroupShown, NoDefaultBinning, NarrowedByLevels, OutsideExcluded, TooManyLevels, RestRefused = (
+OffByOverride, NoGroupShown, NoDefaultBinning, NarrowedByLevels, OutsideExcluded, TooManyLevels, RestRefused, TooManyBins, TooManyGroups = (
     type(name, (Exception,), {}) for name in ("OffByOverride", "NoGroupShown", "NoDefaultBinning", "NarrowedByLevels", "OutsideExcluded",
-                                              "TooManyLevels", "RestRefused"))
+                                              "TooManyLevels", "RestRefused", "TooManyBins", "TooManyGroups"))
 
 
 def _stop_on_old_forms(step, ctx):
@@ -261,16 +318,25 @@ def groups_build(function, value, step, inputs, ctx):
             out["edges"] = value["edges"]
         return out
     codes, levels, off = [], [], []
-    for i in picked:
+    limit = _limit(ctx, "groups", _GROUP_LEVELS)
+    every_cell_grouped = not any(
+        s.get("rest") == "exclude" for i in picked for s in _steps_of_input(ctx, i) if str(s.get("rule", "")).startswith("groups.build"))
+    for n, i in enumerate(picked):
         resolved, clamps = _kinds(_steps_of_input(ctx, i))
         if not clamps:
             raise OutsideExcluded("a bin rule that leaves values out (outside exclude) is refused for a grouping")
-        made = _factor(inputs[i], True, with_na=not resolved, grouping=True, limit=_GROUP_LEVELS, keep_off=True)
+        made = _factor(inputs[i], True, with_na=not resolved, grouping=True, limit=limit, keep_off=True)
         if made is None:
             return None
+        if _n_levels(made[1]) > limit:
+            raise TooManyLevels("partitioning %d has %d levels; a grouping takes %d" % (n + 1, _n_levels(made[1]), limit))
         codes.append(made[0])
         levels.append(made[1])
         off.append(_off_levels(inputs[i]))
+        if every_cell_grouped and n < len(picked) - 1 and _n_groups(codes) > limit:
+            raise TooManyGroups("more than %d groups after %d partitionings" % (limit, n + 1))
+    if _n_groups(codes) > limit:
+        raise TooManyGroups("%d groups; a grouping takes %d" % (_n_groups(codes), limit))
     given = {k: step[k] for k in ("separator", "small", "visible") if step.get(k) is not None}
     visible = given.get("visible")
     if "visible" in given and not (isinstance(visible, dict) and visible.get("mode") in ("except", "only")):

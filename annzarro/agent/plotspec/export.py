@@ -314,7 +314,8 @@ def _run(node_id):
         if (node.get("source") or {}).get("slot") == "view":
             _FAILED[node_id] = "no focus is set"
         else:
-            _FAILED[node_id] = (_CTX.get("quiet") or ["no value"])[0]            # an adapter that gives None by design says why
+            blocked = [n for n in node.get("inputs") or [] if n in _FAILED]
+            _FAILED[node_id] = (_CTX.get("quiet") or [("after " + _FAILED[blocked[0]]).replace("after after ", "after ").replace("after no value", "no value") if blocked else "no value"])[0]            # an adapter that gives None by design says why
     return value
 
 
@@ -349,7 +350,7 @@ def _compute(node_id):
             _FAILED[node_id] = "above the large-plot line"
             return None
     _CTX.clear()
-    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows, read_source=_read_source, quiet=[],
+    _CTX.update(node=node, node_id=node_id, spec=SPEC, row_input=row_input, rows=rows, read_source=_read_source, quiet=[], limits=LIMITS,
                 aspects=[str(_NODES[name].get("aspect", "")) for name in names],
                 flows=[_flow_of(node_id, name) for name in names])
     try:
@@ -805,7 +806,7 @@ def classes_for(spec):
     return classes
 
 
-def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None, unfed=(), large=None):
+def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None, unfed=(), large=None, limits=None):
     """The text of the script for ``spec``.
 
     ``numbers`` (node id -> value as ``--numbers`` writes it) adds NUMBERS and ``--check``; ``classes`` (node id ->
@@ -846,6 +847,7 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
     lines.append("VIRTUAL = json.loads(%s)" % _literal(virtual))
     starts = {r: [n for n in a if n.startswith("@")][0] for r, (_, a) in by_adapter.items() if any(n.startswith("@") for n in a)}
     lines.append("STARTS = json.loads(%s)" % _literal(starts))
+    lines.append("LIMITS = json.loads(%s)" % _literal(limits or {}))
     lines.append("LARGE = json.loads(%s)" % _literal({"points": None if large is None else large[0], "panels": [] if large is None else sorted(large[1])}))
     if numbers is not None:
         lines.append("NUMBERS = json.loads(%s)" % _literal(numbers))
