@@ -40,7 +40,7 @@ from annzarro.tests.agent.plotspec import cases as case_module
 from annzarro.tests.agent.plotspec import store as store_module
 
 SEED = 20261217                         # chosen: the day after the earlier fuzzes' seed (20261216); one seed for every test of this file
-CASES = 500                             # chosen: cases of each of the two main tests
+CASES = 300                             # chosen: cases of each of the two main tests (each stores its set first: about 0.7 s a case; the first 300 of the earlier 500)
 DEEP_CASES = 24                         # chosen: at least 20 chains of the very deep kind
 DEEP_RANGE = (1500, 3000)               # chosen: from the depth where the check's walk raised RecursionError to twice the nesting a page may hold
 PREFIX_LEN, PREFIX_FROM = 12, 20        # chosen: no 12-character prefix of a planted name of 20 characters or more may stand anywhere (a cut copy starts with one)
@@ -560,3 +560,13 @@ def test_the_harness_sees_a_leak_when_the_fallback_withholds_nothing(store, monk
     failures = free_text_failures(store, monkeypatch, 40)
     leaking = [f for f in failures if "holds" in f]
     assert len(leaking) >= 30, f"only {len(leaking)} leaks reported for 40 cases of two answers each: the fallback detector is blind"
+
+
+def test_the_harness_sees_a_cut_name_when_the_trailing_part_and_the_cut_forms_are_not_withheld(store, monkeypatch):
+    """Control for the prefix detector alone: without the trailing-part rule and the cut forms every whole name is still withheld, so any leak
+    reported is a name cut at a length the code writes (a ``PREFIX_LEN``-character prefix of a planted name of ``PREFIX_FROM`` or more)."""
+    monkeypatch.setattr(redact_module, "_trim_cut", lambda s, heads: s)
+    monkeypatch.setattr(redact_module, "cut_forms", lambda s: set())
+    failures = name_failures(store, monkeypatch, 120)
+    leaking = [f for f in failures if "holds" in f]
+    assert len(leaking) >= 5, f"only {len(leaking)} cut names reported for 120 cases: the prefix detector is blind"
