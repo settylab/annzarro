@@ -15,9 +15,9 @@ A gene's mean and SD are taken over ALL cells of the dataset (``x``), however fe
 Where the reference and the product differ, or the reference does not model the product:
 
 * The figure that bins the genes for ``control_adjusted`` is the share of cells holding a non-zero value
-  (``detection_rate``; a missing value is left out). The product counts that on a dense store, but on a CSC or CSR
-  store it counts STORED ENTRIES, so a store that keeps explicit zeros gets other control genes than this function
-  finds (pinned by an ``xfail(strict=True)`` test). Which definition is the rule is the operator's to decide.
+  (``detection_rate``; a missing value is left out). The product counts it the same way on every layout, so a CSC or
+  CSR store that keeps explicit zeros gets this function's control genes (since 0.9.6; it counted stored entries
+  before).
 * Above 20 million cells shown the product sums in float32 (``FLOAT64_CELLS``), so ``mean`` and ``sum`` stop being
   bit for bit equal to this float64 sum.
 * The product works a gene of more than 4 million stored entries in segments (``SEGMENT_ENTRIES``), which moves
