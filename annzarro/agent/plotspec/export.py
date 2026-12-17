@@ -534,6 +534,40 @@ def _is_marker(decorator):
     return isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Name) and decorator.func.id == "rule"
 
 
+def _effects_when_defined(node, hooked):
+    """True when making this definition may change another name: a call (or walrus) in a default argument, or in a class's bases, or any statement
+    in a class body that is not a docstring, ``pass``, a method or a plain assignment; a class made with a metaclass or from a class that
+    defines ``__init_subclass__``. ``hooked`` receives the names of the classes that define the hook, or derive from one that does."""
+    def calls(tree):
+        return any(isinstance(n, (ast.Call, ast.NamedExpr, ast.Await, ast.Yield, ast.YieldFrom)) for n in ast.walk(tree))
+
+    def function(f):
+        defaults = list(f.args.defaults) + [d for d in f.args.kw_defaults if d is not None]
+        annotations = [a.annotation for a in f.args.posonlyargs + f.args.args + f.args.kwonlyargs + [f.args.vararg, f.args.kwarg] if a is not None and a.annotation]
+        return any(calls(d) for d in defaults + annotations + ([f.returns] if f.returns else []))
+
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return function(node)
+    if any(calls(b) for b in node.bases) or node.keywords:
+        return True
+    effects = any(isinstance(b, ast.Name) and b.id in hooked for b in node.bases)
+    for statement in node.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            effects = effects or function(statement)
+            if statement.name == "__init_subclass__":
+                hooked.add(node.name)
+        elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str) or isinstance(statement, ast.Pass):
+            continue
+        elif isinstance(statement, (ast.Assign, ast.AnnAssign)) and not calls(statement) and not any(
+                isinstance(t, (ast.Subscript, ast.Attribute)) for t in ast.walk(statement) if isinstance(getattr(t, "ctx", None), ast.Store)):
+            continue
+        else:
+            effects = True
+    if any(isinstance(b, ast.Name) and b.id in hooked for b in node.bases):
+        hooked.add(node.name)
+    return effects
+
+
 def _pruned(body, roots):
     """``body`` without the top-level functions, classes and assignments that nothing reachable from ``roots`` uses.
 
@@ -542,11 +576,13 @@ def _pruned(body, roots):
     it still may). Dropped code leaves the comment lines directly above it with it."""
     tree = ast.parse(body)
     stmts = tree.body
-    defined, uses, keep = {}, [], set()
+    defined, uses, keep, hooked = {}, [], set(), set()
     for i, node in enumerate(stmts):
         names = []
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names = [node.name]
+            if _effects_when_defined(node, hooked):
+                keep.add(i)                                  # making it may change another name (a default's call, a class body, a hook)
             if any(not _is_marker(d) for d in node.decorator_list):
                 keep.add(i)                                  # a decorator may register the function where nothing names it
         elif isinstance(node, ast.Assign):
@@ -607,15 +643,15 @@ def _wrapped(index, body, names):
     return text
 
 
-_DOC_READERS = {"getdoc", "getcomments", "getsource", "getsourcelines", "getmodule", "__dict__"}
+_DOC_READERS = {"getdoc", "getcomments", "getsource", "getsourcelines", "getmodule", "__dict__", "import_module", "__getattribute__", "__code__", "co_consts", "attrgetter"}
 
 
 def _reads_docs_by_library(node):
-    """True for a node through which a module may read a docstring without the name ``__doc__``: the inspect or pydoc modules, their readers, or getattr with a computed name."""
+    """True for a node through which a module may read a docstring without the name ``__doc__``: the inspect, pydoc or importlib modules, their readers (and a code object's constants), or getattr with a computed name."""
     if isinstance(node, ast.Import):
-        return any(a.name.split(".")[0] in ("inspect", "pydoc") for a in node.names)
+        return any(a.name.split(".")[0] in ("inspect", "pydoc", "importlib") for a in node.names)
     if isinstance(node, ast.ImportFrom):
-        return (node.module or "").split(".")[0] in ("inspect", "pydoc")
+        return (node.module or "").split(".")[0] in ("inspect", "pydoc", "importlib")
     if isinstance(node, ast.Attribute) and node.attr in _DOC_READERS or isinstance(node, ast.Name) and node.id in _DOC_READERS:
         return True
     return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "vars", "__import__") and not (

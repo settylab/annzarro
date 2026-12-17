@@ -353,17 +353,21 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
 
 
 def _stored_pair(steps, settings, cfg):
-    """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an empty ``input`` is the first of
-    an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings`` for the adapter, which stops when it names another method."""
-    layers = cfg.get("layers")
-    if "layers" in cfg or cfg.get("input") == "":
-        stored = cfg.get("input")
+    """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an ``input`` that is not text, or an
+    empty one, is the first text of an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings`` for the adapter,
+    which stops when it names another method. A gene table keeps these options under ``scoreOptions`` (gene-table.js)."""
+    options = cfg.get("scoreOptions")
+    if not isinstance(options, dict):
+        options = cfg
+    layers = options.get("layers")
+    stored = options.get("input")
+    if "layers" in options or ("input" in options and not (isinstance(stored, str) and stored)):
         layer = stored if isinstance(stored, str) and stored else next((n for n in layers if isinstance(n, str) and n), "X") if isinstance(layers, list) else "X"
         for step in steps:
             if "input" in step:
                 step["input"] = layer
-    if isinstance(cfg.get("offered"), list):
-        settings["offered"] = cfg["offered"]
+    if isinstance(options.get("offered"), list):
+        settings["offered"] = options["offered"]
 
 
 def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, lookup):
