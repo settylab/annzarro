@@ -703,6 +703,31 @@
   "test_the_one_site_dict_builds_the_specification_and_computes_the_numbers",
   "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
  ],
+ "annzarro/tests/agent/plotspec/test_redact.py": [
+  "test_a_criterion_on_a_listed_column_that_is_not_the_cell_names_gives_none_and_one_on_the_index_gives_its_values",
+  "test_a_document_of_any_shape_gives_a_set_and_no_exception",
+  "test_a_key_is_redacted_and_the_string_that_refers_to_it_reads_the_same",
+  "test_a_key_that_meets_an_unchanged_key_is_told_apart",
+  "test_a_long_name_is_found_inside_any_string",
+  "test_a_name_of_the_wrong_type_or_empty_is_ignored",
+  "test_a_random_tree_never_keeps_a_planted_name_and_is_stable",
+  "test_a_regex_special_name_is_taken_literally",
+  "test_a_short_name_is_found_as_a_whole_word_only",
+  "test_a_string_that_is_a_name_is_the_label_and_one_that_holds_it_keeps_its_rest",
+  "test_a_subset_that_is_not_what_the_server_reads_gives_its_strings",
+  "test_a_very_deep_tree_does_not_raise",
+  "test_no_names_returns_the_tree_and_nothing_is_changed_in_place",
+  "test_the_longer_name_wins_over_the_one_it_contains",
+  "test_the_name_set_holds_the_column_of_a_cell_named_slot_and_not_of_a_gene_named_one",
+  "test_the_name_set_holds_the_values_of_a_condition_on_the_cell_names_and_on_the_named_index_at_any_depth",
+  "test_the_name_set_holds_what_the_name_holding_keys_hold",
+  "test_two_keys_that_come_to_the_same_text_stay_two_deterministically",
+  "test_values_that_hold_no_name_come_back_equal"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_corpus.py": [
+  "test_no_obs_name_stands_in_any_answer_without_values",
+  "test_the_corpus_documents_that_name_cells_are_the_ones_that_held_a_barcode"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
@@ -1117,6 +1142,34 @@
   "test_probe_spec_takes_config_after_the_subcommand",
   "test_probe_the_findings_name_the_default_subset_the_answer_opens_on",
   "test_probe_the_findings_warn_of_large_plot_mode_at_the_sites_line"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool5_bound.py": [
+  "test_C1_a_set_under_the_threshold_fits_and_keeps_its_errors",
+  "test_C2_the_cli_on_a_small_broken_set_exits_with_errors",
+  "test_P1_a_set_with_thousands_of_missing_references_still_fits",
+  "test_P1_b_the_cli_on_such_a_set_exits_with_errors_and_bounded_json",
+  "test_P1_c_the_builder_does_not_list_what_the_check_says_it_left_out",
+  "test_P2_a_library_document_with_a_huge_int_subset_n_is_not_a_crash"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool5_q65.py": [
+  "test_a_cell_named_column_of_the_wrong_type_is_not_echoed",
+  "test_a_criterion_on_a_cell_table_column_named_for_a_cell_does_not_name_it",
+  "test_a_criterion_on_a_gene_table_column_named_for_a_cell_does_not_name_it",
+  "test_a_subset_balance_or_part_of_the_wrong_type_is_not_copied",
+  "test_a_subset_condition_on_a_named_index_does_not_name_cells",
+  "test_a_subset_condition_on_the_cell_names_inside_a_group_does_not_name_them",
+  "test_a_subset_that_is_not_an_object_is_not_echoed",
+  "test_a_subset_where_that_is_not_a_list_of_objects_is_not_copied",
+  "test_control_a_cell_named_column_of_the_right_type_is_not_echoed",
+  "test_control_a_named_index_store_without_a_subset_names_no_cell",
+  "test_control_a_subset_balanced_on_a_column_names_no_cell",
+  "test_control_a_top_level_condition_on_the_cell_names_is_counted",
+  "test_control_tables_with_a_column_named_for_a_cell_and_a_criterion_elsewhere_name_no_cell"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool5_shared.py": [
+  "test_a_subset_the_server_refuses_is_refused_for_the_evaluator_too",
+  "test_a_whole_float_n_or_seed_reaches_the_evaluator_as_the_server_applies_it",
+  "test_without_values_no_criterion_carries_a_cell_name"
  ],
  "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
   "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",
