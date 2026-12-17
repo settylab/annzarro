@@ -5,6 +5,7 @@ import json
 import logging
 import time
 import tracemalloc
+import warnings
 
 import pytest
 
@@ -108,8 +109,80 @@ def test_one_plot_spec_without_values_at_three_million_names_costs_seconds_and_m
     finally:
         tracemalloc.stop()
     megabytes = peak / 2 ** 20
+    message = (f"redact-scale: {N_NAMES:,} names, {len({len(n) for n in big})} distinct lengths: redaction {cold:.2f} s cold, "
+               f"{timer.seconds:.2f} s warm (traced run); peak added memory of one plot_spec {megabytes:.1f} MB (tracemalloc, names already held)")
     with capsys.disabled():
-        print(f"\nredact-scale: {N_NAMES:,} names, {len({len(n) for n in big})} distinct lengths: redaction {cold:.2f} s cold, "
-              f"{timer.seconds:.2f} s warm (traced run); peak added memory of one plot_spec {megabytes:.1f} MB (tracemalloc, names already held)")
+        print("\n" + message)
+    warnings.warn(message, stacklevel=1)                                          # the warnings summary reaches the log of a run with workers
     assert cold < SECONDS_BOUND, f"the redaction took {cold:.2f} s"
     assert megabytes < MEGABYTES_BOUND, f"one plot_spec added {megabytes:.1f} MB at its peak"
+
+
+# ------------------------------------------------------------------------------------------------ many distinct lengths
+
+MANY_NAMES = 1_000_000                              # chosen
+MANY_LENGTHS = 300                                  # chosen: names of 5 to 304 characters
+DOCUMENT_CHARS = 64 * 1024                          # chosen: the size of a document the tools take
+ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+
+
+def test_a_64_kilobyte_document_is_scanned_for_a_million_names_of_three_hundred_lengths_in_under_two_seconds():
+    import random
+    rng = random.Random(20261217)                   # chosen
+    names = set()
+    while len(names) < MANY_NAMES:
+        names.add("".join(rng.choices(ALPHABET, k=5 + len(names) % MANY_LENGTHS)))
+    assert len({len(n) for n in names}) == MANY_LENGTHS
+    planted = [sorted(names, key=len)[i] for i in (7, 400_000, 999_000)]
+    text = "".join(rng.choices(ALPHABET + "  ", k=DOCUMENT_CHARS))
+    text = text[:1000] + planted[0] + text[1000:30000] + planted[1] + text[30000:60000] + planted[2] + text[60000:]
+    start = time.perf_counter()
+    hits = redact_module.find_names([text], names)
+    seconds = time.perf_counter() - start
+    warnings.warn(f"redact-scale: {MANY_NAMES:,} names of {MANY_LENGTHS} lengths, a {len(text) // 1024} KB document: {seconds:.2f} s (index built included)",
+                  stacklevel=1)
+    assert set(planted) <= hits, "a planted name was not found"
+    assert seconds < SECONDS_BOUND, f"the scan took {seconds:.2f} s"
+
+
+def _naive(s, names, lengths):
+    """Every leftmost-longest match, trying every length at every position (what the scan did before the index)."""
+    out, i = [], 0
+    while i < len(s):
+        for size in lengths:
+            if i + size <= len(s) and s[i:i + size] in names:
+                out.append((i, i + size))
+                i += size
+                break
+        else:
+            i += 1
+    return out
+
+
+def _random_case(rng, alphabet, lengths_wanted):
+    names = {"".join(rng.choices(alphabet, k=rng.choice(lengths_wanted))) for _ in range(rng.randint(5, 60))}
+    pieces = [rng.choice(sorted(names)) if rng.random() < 0.3 else "".join(rng.choices(alphabet + " ", k=rng.randint(0, 6))) for _ in range(rng.randint(1, 30))]
+    return names, "".join(pieces)
+
+
+def test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds():
+    import random
+    rng = random.Random(5)                          # chosen
+    many = list(range(4, 16))                       # twelve lengths: past PREFIX_INDEX_LENGTHS, so the index of heads is used
+    used = 0
+    for _ in range(400):                            # chosen
+        names, text = _random_case(rng, "ab_", many)                # chosen: a small alphabet, so heads repeat and names overlap
+        index = redact_module.LengthIndex(names)
+        used += index.heads is not None
+        assert list(redact_module.scan(text, names, index)) == _naive(text, names, index.lengths), (sorted(names), text)
+    assert used > 100, "the fuzz has to reach the indexed path"
+
+
+def test_the_equivalence_test_sees_a_head_left_out_of_the_index():
+    """Control: an index that forgets the head of a name must make the scan miss it, and the comparison above must notice."""
+    names = {"abcd", "abcde", "bcdef", "cdefg", "defgh", "efghi", "fghij", "ghijk", "hijkl", "ijklm", "jklmn", "klmno", "lmnop"}
+    index = redact_module.LengthIndex(names)
+    assert index.heads is not None
+    index.heads.discard("ijkl")
+    text = "xxijklmxx"
+    assert list(redact_module.scan(text, names, index)) != _naive(text, names, index.lengths)
