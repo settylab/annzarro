@@ -152,9 +152,9 @@ def test_the_bytes_are_the_same_under_three_hash_seeds_and_reversed_document_key
     assert len(seen[0]) == 14 and all(s == seen[0] for s in seen), seen
 
 
-def test_every_case_script_but_the_one_over_the_limit_is_within_the_size_budget():
+def test_every_case_script_is_within_the_size_budget():
     sizes = {c["name"]: len(adapters.full_script(build(c["document"], dataset=DS), limit=10 ** 8).encode("utf-8")) for c in case_module.CASES}
-    assert {n for n, s in sizes.items() if s > export.MAX_SCRIPT_BYTES} == {"bar_split"}, sizes
+    assert {n for n, s in sizes.items() if s > export.MAX_SCRIPT_BYTES} == set(), sizes
 
 
 # --- B: the docstring readers and the pruning, next to the round-3 fixes -------------------------------------------------------------------

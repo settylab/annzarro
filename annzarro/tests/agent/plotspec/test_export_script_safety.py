@@ -328,9 +328,11 @@ def test_every_case_gives_the_same_bytes_under_three_hash_seeds_and_reversed_key
 
 def test_the_limit_is_read_when_the_script_is_made_and_counts_utf8_bytes(monkeypatch):
     spec = build(next(c for c in case_module.CASES if c["name"] == "bar_split")["document"], dataset=DS)
+    size = len(adapters.full_script(spec).encode("utf-8"))
+    monkeypatch.setattr(export, "MAX_SCRIPT_BYTES", size - 1)
     with pytest.raises(export.ExportTooLarge):
         adapters.full_script(spec)
-    monkeypatch.setattr(export, "MAX_SCRIPT_BYTES", 10 ** 8)
+    monkeypatch.setattr(export, "MAX_SCRIPT_BYTES", size)
     adapters.full_script(spec)
     monkeypatch.undo()
     spec, ids, t = make_spec("p")

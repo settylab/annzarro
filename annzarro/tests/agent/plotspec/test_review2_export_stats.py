@@ -181,14 +181,13 @@ def test_check_every_code_node_of_dots_signature_without_a_value_is_named_and_th
             assert f'not computed: "{node_id}"' in done.stderr, node_id
 
 
-def test_check_bar_split_is_export_too_large_at_the_default_and_whole_at_its_own_size():
+def test_check_bar_split_fits_the_default_and_is_export_too_large_one_byte_under_its_own_size():
     case = next(c for c in cm.CASES if c["name"] == "bar_split")
     spec = spec_of(case["document"])
     full = adapters.full_script(spec, limit=10 ** 9)
     size = len(full.encode("utf-8"))
-    assert size > export.MAX_SCRIPT_BYTES
-    with pytest.raises(export.ExportTooLarge):
-        adapters.full_script(spec)
+    assert size <= export.MAX_SCRIPT_BYTES
+    assert adapters.full_script(spec) == full
     with pytest.raises(export.ExportTooLarge):
         adapters.full_script(spec, limit=size - 1)
     assert adapters.full_script(spec, limit=size) == full
