@@ -107,7 +107,6 @@ def _max_bins(ctx):
 
     def limit(name, default):
         v = given.get(name)
-        v = int(v) if isinstance(v, float) and v.is_integer() else v
         return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
     groups = limit("groups", 2000)          # every axis and grouping is held to it as well
     if not consumers or any(any(str(s.get("rule", "")).startswith("groups.build") for s in n.get("steps") or []) for n in consumers):
