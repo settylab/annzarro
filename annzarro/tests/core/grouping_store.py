@@ -140,7 +140,8 @@ def make_data(seed=11):
         nbrs = rng.choice(N_OBS, 12, replace=False)
         conn[i, nbrs] = rng.random(12).astype(np.float32) + 0.1
     data = GroupingData(obs, x, logged, counts, {"X_umap": umap, "X_wide": wide}, conn)
-    data.pristine = _parts(data)
+    # inline, not _parts(): the oracle exporters (tests/data/oracle/_common.py) run make_data alone, without this module's helpers
+    data.pristine = tuple(id(getattr(data, k)) for k in ("obs", "x", "logged", "counts", "obsm", "obsp")) + tuple(data.obs.columns)
     return data
 
 
