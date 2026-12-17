@@ -3,6 +3,7 @@
 Nobody edits CHANGELOG.md for an unreleased change; the fragments are the entries. These tests hold the
 composer (sections, order, wrapping, legacy entries, deletion at a bump) and the repository's own fragments.
 """
+import hashlib
 import importlib.util
 import re
 import shutil
@@ -136,3 +137,65 @@ def test_changelog_md_has_no_entries_under_unreleased():
     assert first[0] == "Unreleased"
     assert first[2] == "", ("add a news fragment in changelog.d/ (see changelog.d/README.md) "
                             "and leave CHANGELOG.md's Unreleased section empty")
+
+
+# ------------------------------------------------------------------------------- released sections are history
+
+def _git(root, *args):
+    import subprocess
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+# Edits made after a tag before this check existed, accepted as they stand (the first 16 hex digits of the
+# SHA-256 of the section body). A further edit to any of them fails like any other.
+ACCEPTED = {"0.8.1": "13b291bb325bcefd", "0.5.2": "4364e1612ac471aa", "0.5.1": "814ac40c1dd9bf02"}
+
+
+def edited_releases(root, accepted=ACCEPTED):
+    """Released sections of CHANGELOG.md that differ from the same section at their tag vX.Y.Z.
+
+    Versions with no local tag, or whose tag holds no such section, are skipped: nothing to compare.
+    """
+    changelog = _script()
+    edited, checked = [], 0
+    for name, _, body in changelog.sections((Path(root) / "CHANGELOG.md").read_text()):
+        if name == "Unreleased":
+            continue
+        old = _git(root, "show", f"v{name}:CHANGELOG.md")
+        if old is None:
+            continue
+        then = {n: b for n, _, b in changelog.sections(old)}
+        if name in then:
+            checked += 1
+            if then[name] != body and accepted.get(name) != hashlib.sha256(body.encode()).hexdigest()[:16]:
+                edited.append(name)
+    return edited, checked
+
+
+def test_a_released_section_equals_its_tag(tmp_path):
+    import subprocess
+    changelog_text = LOG.format(unreleased="").replace("## Unreleased\n", "## Unreleased\n\n## 1.1.0 (2026-02-01)\n\n- New.\n")
+    (tmp_path / "CHANGELOG.md").write_text(changelog_text)
+    for cmd in (["init", "-q"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "r"],
+                ["tag", "v1.1.0"], ["tag", "v1.0.0"]):
+        subprocess.run(["git", "-C", str(tmp_path), *cmd], check=True)
+    assert edited_releases(tmp_path) == ([], 2)
+    (tmp_path / "CHANGELOG.md").write_text(changelog_text.replace("- New.", "- New, and a late addition."))
+    assert edited_releases(tmp_path) == (["1.1.0"], 2)
+    (tmp_path / "CHANGELOG.md").write_text(changelog_text.replace("## 1.1.0 (2026-02-01)", "## 1.2.0 (2026-02-01)"))
+    assert edited_releases(tmp_path) == ([], 1)             # no tag v1.2.0: skipped
+    late = changelog_text.replace("- New.", "- New, late.")
+    (tmp_path / "CHANGELOG.md").write_text(late)
+    pinned = {"1.1.0": hashlib.sha256(b"- New, late.").hexdigest()[:16]}
+    assert edited_releases(tmp_path, pinned) == ([], 2)     # an accepted historic edit
+    (tmp_path / "CHANGELOG.md").write_text(late.replace("late.", "later."))
+    assert edited_releases(tmp_path, pinned) == (["1.1.0"], 2)  # but not a further one
+
+
+def test_no_released_section_of_the_repository_was_edited_after_its_tag():
+    edited, checked = edited_releases(REPO)
+    if not checked:
+        pytest.skip("no release tags in this checkout (fetch them with git fetch --tags)")
+    assert not edited, (f"CHANGELOG.md sections {edited} differ from their tags: a published release is history; "
+                        "put the entry in a news fragment of the next release (changelog.d/)")
