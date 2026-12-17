@@ -422,18 +422,23 @@ const KEEP_RUNNING_NOTICE = {
 // ── The token and Open in Browser ────────────────────────────────────────
 
 const TOKEN_HEADER = 'X-AnnZarro-Token';
+const SETTINGS_HEADER = 'X-AnnZarro-Settings';
 const TICKET_PATH = '/api/v1/desktop/browser-ticket';
 const ENTER_PATH = '/desktop/enter';
 
 /**
  * The headers of a request from one of the app's windows: the same, plus the server's token when (and only when) the request
- * goes to the app's own server, by origin. Any other request is returned as it is, so the token never leaves for another host.
+ * goes to the app's own server, by origin; with the Settings secret too when `fromSettings` (the request is the Settings window's). Any other request is returned as it is, so the token never leaves for another host.
  */
-function headersWithToken(url, serverUrl, token, headers) {
+function headersWithToken(url, serverUrl, token, headers, settingsToken, fromSettings) {
     const out = { ...(headers || {}) };
     if (!token || !serverUrl) return out;
     try {
-        if (new URL(url).origin === new URL(serverUrl).origin) out[TOKEN_HEADER] = token;
+        if (new URL(url).origin === new URL(serverUrl).origin) {
+            out[TOKEN_HEADER] = token;
+            // the second secret, for the Settings window's requests only: it is what lets a request change a setting
+            if (settingsToken && fromSettings) out[SETTINGS_HEADER] = settingsToken;
+        }
     } catch (err) {
         // not a URL: not ours
     }
@@ -468,7 +473,7 @@ function enterUrl({ serverUrl, ticket, href }) {
 }
 
 module.exports = {
-    TOKEN_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
+    TOKEN_HEADER, SETTINGS_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,

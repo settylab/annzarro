@@ -91,6 +91,12 @@ On the **Limits** area of the admin Settings page ({doc}`admin`), every cost lim
 reads per request can be changed live. The ones it reads when it starts (the memory budgets with their waits and shares,
 and gunicorn's request bounds) are shown there read-only; change them in the YAML and restart.
 
+Every server limit has a ceiling on the Settings page, far above any real use: seconds up to a day (the name-search time limit
+and the dataset browser's check time, one hour), memory in megabytes up to 16 TB, counts up to between 64 (search depth)
+and a billion, and the per-user read share up to 100 percent. A number above the ceiling, or an integer too large for a
+decimal number to hold (above 2^53), is refused as out of range. A value that cannot be applied anyway (one an older file
+holds) is logged once and the limit uses its default; it never stops the server from starting.
+
 ## Cost limits
 
 What one computation may cost is set under `limits:` in the configuration file

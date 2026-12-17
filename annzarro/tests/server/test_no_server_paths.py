@@ -256,3 +256,23 @@ def test_two_grants_with_one_name_are_told_apart_and_both_open(hosted, tmp_path)
     with hosted.test_request_context():
         assert path_display.resolve("bob", "root-b/pub/y.zarr") == os.path.realpath(two / "y.zarr")
         assert path_display.resolve("bob", "root-a/pub") == os.path.realpath(one)
+
+
+def test_hide_knows_the_servers_own_places_and_the_percent_encoded_spelling(hosted, tmp_path):
+    """The state, panel-set and cache folders, the log's folder and the Python prefix are cut from a reply, and so is a
+    percent-encoded data path (R1 review, L2)."""
+    import sys
+    from urllib.parse import quote
+    from annzarro.server import path_display
+    state = tmp_path / "var lib" / "state"
+    hosted.config.update(state_dir=str(state), panel_sets_dir=str(tmp_path / "ps dir"), cache_dir=str(tmp_path / "cache dir"),
+                         log_file=str(tmp_path / "logs" / "t.log"))
+    data = hosted.data
+    with hosted.test_request_context():
+        reply = json.dumps({"state": f"{state}/users.json", "sets": f"{tmp_path}/ps dir/a.json", "cache": f"{tmp_path}/cache dir/x",
+                            "log": f"{tmp_path}/logs/t.log", "py": f"{sys.prefix}/lib/x.py",
+                            "enc": quote(f"{data}/in.zarr", safe="/"), "plain": f"{data}/in.zarr"})
+        shown = path_display.hide(reply, "bob")
+    for needle in (str(state), str(tmp_path / "ps dir"), str(tmp_path / "cache dir"), str(tmp_path / "logs"), sys.prefix,
+                   quote(data, safe="/"), data):
+        assert needle not in shown, (needle, shown)

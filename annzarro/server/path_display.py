@@ -24,6 +24,8 @@ paths for them, and single-user and desktop servers have no one to hide them fro
 import json
 import os
 import re
+import sys
+from urllib.parse import quote
 
 from flask import current_app, g, has_request_context
 
@@ -42,6 +44,7 @@ def _forms(path):
     with forward slashes (a Windows path some route normalised), each also JSON-escaped."""
     path = path.rstrip("/\\") or path
     spellings = {path, path.replace("\\", "/")}
+    spellings |= {quote(text, safe="/") for text in spellings}      # the percent-encoded spelling of a URL or a redirect
     return {form for text in spellings for form in (text, json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1])}
 
 
@@ -99,13 +102,23 @@ def _grant_rules(user):
 
 
 def _roots():
-    """What a reply may name for nobody but an admin: every data root, the configured data directory, home."""
+    """What a reply may name for nobody but an admin: every data root, the configured data directory, home, and the
+    places the server keeps its own files (state, panel sets, cache, the log's folder, the Python prefix)."""
     from . import confinement
+    from annzarro.utils import paths
     config = current_app.config
+    named = [config.get("state_dir"), config.get("panel_sets_dir"), config.get("cache_dir"), sys.prefix]
+    log_file = config.get("log_file")
+    named.append(os.path.dirname(os.path.abspath(os.path.expanduser(str(log_file)))) if log_file else None)
+    for fallback in (paths.user_state_dir, paths.panel_sets_dir, paths.cache_dir, lambda: os.path.dirname(paths.default_log_file())):
+        try:
+            named.append(str(fallback()))
+        except Exception:                       # a default that cannot be worked out names nothing
+            pass
     found = set()
-    for root in confinement.allowed_roots(config) + [config.get("data_dir") or "", os.path.expanduser("~")]:
+    for root in confinement.allowed_roots(config) + [config.get("data_dir") or "", os.path.expanduser("~")] + named:
         if root:
-            expanded = os.path.expanduser(root)
+            expanded = os.path.expanduser(str(root))
             found.update({expanded, os.path.abspath(expanded), os.path.realpath(expanded)})
     return sorted((r.rstrip("/\\") for r in found if r.strip("/\\")), key=len, reverse=True)
 

@@ -263,6 +263,7 @@ async function windowAndBridge(run, dirs) {
     check(samePath(state.dataDir, path.join(dirs.home, 'annzarro-data')), `the default data folder is in the scratch home (${state.dataDir})`);
     await mark(pageA);
     await refusedFromAppWindow(run, pageA, settings);
+    await appWindowCannotWrite(pageA, settings);
 
     // 3. keep-running
     await keepRunningInStep(run, dirs, settings);
@@ -293,6 +294,20 @@ async function windowAndBridge(run, dirs) {
     const dataLine = await run.waitLine('ANNZARRO_DESKTOP_REVEAL ', mid);
     check(samePath(dataLine.slice('ANNZARRO_DESKTOP_REVEAL '.length), state.dataDir), 'Show Data Folder prints the data folder');
     return settings;
+}
+
+/** A script in an app window holds the run token but not the Settings secret: its PUT is refused, the Settings window's is not. */
+async function appWindowCannotWrite(pageA, settings) {
+    const put = (page) => page.evaluate(async () => {
+        const reply = await fetch('/api/v1/admin/policy', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+        });
+        return { status: reply.status, body: await reply.text() };
+    });
+    const fromApp = await put(pageA);
+    check(fromApp.status === 403 && /settings_window_only/.test(fromApp.body), `a PUT of owner settings from an app window is refused (${fromApp.status})`);
+    const fromSettings = await put(settings);
+    check(fromSettings.status !== 403, `the same PUT from the Settings window passes the gate (${fromSettings.status})`);
 }
 
 /** An app window's settings:* call is refused by the handler; the Settings window's is answered. */
