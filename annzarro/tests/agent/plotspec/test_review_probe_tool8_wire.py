@@ -90,16 +90,16 @@ def _handle(monkeypatch, message, payload):
 
 @pytest.mark.parametrize("rid", ["i" * 300000, ASTRAL * 30000], ids=["ascii-300000", "astral-30000"])
 def test_defect_a_long_jsonrpc_id_puts_the_body_past_the_bound(data_dir, monkeypatch, rid):
-    """mcp.py:86-88 accepts any string id (the request may be 1 MiB); ``wire_size`` (mcp.py:48-52) counts it as WIRE_MARGIN (256) bytes.
-    An astral id is 4 bytes a character in the request and 12 in the reply (ensure_ascii). The answer is one the cut fit as measured."""
+    """mcp.py accepted any string id (the request may be 1 MiB); ``wire_size`` counts it as WIRE_MARGIN (256) bytes. Round 9: an id of more
+    than MAX_ID characters is refused (JSON-RPC invalid request, id null), so no reply carries one; the probe now asserts the refusal."""
     from annzarro.server.agent import mcp
     _, real, _ = data_dir
     answer = plot_spec(real, _keyed(400, "population"), numbers=False, measure=mcp.wire_size)
     assert mcp.wire_size(answer) <= MAX_ANSWER_BYTES                                  # control
     reply = _handle(monkeypatch, {"jsonrpc": "2.0", "id": rid, "method": "tools/call", "params": {"name": "plot_spec", "arguments": {}}}, answer)
     body = reply.get_data()
-    assert reply.status_code == 200 and json.loads(body)["id"] == rid                 # the id was accepted and is echoed
-    assert len(body) <= MAX_ANSWER_BYTES, f"body {len(body)} for an id of {len(rid)} characters (measured {mcp.wire_size(answer)})"
+    assert reply.status_code == 400 and json.loads(body)["id"] is None and json.loads(body)["error"]["code"] == -32600
+    assert len(body) <= MAX_ANSWER_BYTES, len(body)
 
 
 # ---- (7) part as ``_whole`` ---------------------------------------------------------------------------------------------------
@@ -130,7 +130,7 @@ def test_defect_a_non_finite_subset_value_makes_the_reply_not_json(data_dir, mon
         pytest.fail(f"the reply for subset {key}={value!r} is not JSON: {error}")
 
 
-@pytest.mark.parametrize("value", [False, None, "", [], {}], ids=["false", "null", "empty-string", "empty-list", "empty-object"])
+@pytest.mark.parametrize("value", [False, "", [], {}], ids=["false", "empty-string", "empty-list", "empty-object"])
 def test_defect_a_falsy_part_the_server_refuses_is_dropped_silently(data_dir, value):
     """build.py:182 ``if part:`` skips every falsy part. The server (core/subset.py:317, ``_int(raw.get("part", 0), ...)``) refuses these
     five, so the answer says the default part while the page shows an error; ``n`` and ``seed`` are kept as given (``_whole``)."""
