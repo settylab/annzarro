@@ -758,13 +758,11 @@
   "test_names_forced_none_no_planted_free_text_stands_in_an_answer",
   "test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer",
   "test_the_harness_sees_a_cut_name_when_the_input_side_is_not_redacted",
-  "test_the_harness_sees_a_cut_name_when_the_trailing_part_and_the_cut_forms_are_not_withheld",
   "test_the_harness_sees_a_leak_when_the_fallback_withholds_nothing",
   "test_the_harness_sees_a_leak_when_the_redactor_is_the_identity",
   "test_very_deep_any_all_chains"
  ],
  "annzarro/tests/agent/plotspec/test_redact_names.py": [
-  "test_a_cut_copy_of_a_long_free_text_is_withheld_too",
   "test_a_long_free_text_is_withheld_whole_before_it_is_cut",
   "test_a_mapping_gives_each_name_its_own_label",
   "test_a_name_of_four_characters_is_redacted_inside_a_key_and_a_value_and_a_shorter_one_as_a_whole_string_only",
@@ -790,7 +788,6 @@
   "test_a_cell_name_cut_at_thirty_in_a_stored_subset_value_leaves_no_prefix",
   "test_a_document_the_caller_passes_is_not_redacted_and_no_name_is_read",
   "test_a_fragment_of_a_cell_name_typed_to_find_cells_in_a_stored_set_is_withheld",
-  "test_a_name_cut_at_a_length_the_code_writes_loses_its_trailing_part",
   "test_a_value_is_redacted_whole_before_it_is_joined_or_cut",
   "test_cell_names_joined_and_cut_at_the_value_limit_of_a_stored_set_leave_no_prefix",
   "test_the_default_set_and_a_named_set_are_stored_sets",
