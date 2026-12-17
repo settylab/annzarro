@@ -421,6 +421,14 @@ def test_a_seed_beyond_a_double_is_no_stop_for_a_method_that_reads_no_seed(rule)
     assert stop_of(rule, {"seed": 2 ** 53 + 1}, None) is None
 
 
+@pytest.mark.parametrize("rule", [r for r in RULES[1:] if r != CONTROL])
+@pytest.mark.parametrize("seed", [2 ** 63 - 1, 2 ** 64, 1e300])
+def test_a_seed_the_server_refuses_is_a_named_stop_for_every_method(rule, seed):
+    """The page sends the seed of every method as a double; the server refuses 2**63 or more, so the page shows no score."""
+    assert stop_of(rule, {"seed": seed}, None) == "SeedRefusedByServer"
+    assert stop_of(rule, {"seed": 2 ** 60}, None) is None
+
+
 def spec_of_signature(**stored):
     from annzarro.tests.agent.plotspec import cases as cm
     config = cm.signature("gene-signature-s", NAMES[:3], **stored)

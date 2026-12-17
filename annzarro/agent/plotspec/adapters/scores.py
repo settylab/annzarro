@@ -130,7 +130,8 @@ def _score(function, value, step, inputs, ctx):
     seed = step.get("seed")
     if method == "control_adjusted" and isinstance(seed, (int, float)) and not isinstance(seed, bool) and 2 ** 53 < seed < float("inf"):
         raise SeedBeyondDouble("the page sends a seed as a double")
-    if _server_refuses(step.get("seed")):
+    kept = ((ctx.get("node") or {}).get("not_applied") or {}).get("seed")      # a method that reads no seed: the builder keeps the stored one here
+    if _server_refuses(step["seed"] if "seed" in step else kept.get("value") if isinstance(kept, dict) else None):
         raise SeedRefusedByServer("the page sends this seed and the server refuses a seed of 2**63 or more")
     options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
     rows_at = _input_of(ctx, inputs, _ROWS)
