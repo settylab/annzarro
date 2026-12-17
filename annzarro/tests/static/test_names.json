@@ -1251,8 +1251,7 @@
   "test_a_lone_surrogate_in_a_column_name_does_not_raise",
   "test_cli_spec_prints_at_most_the_bound",
   "test_free_text_error_keeps_the_error_level",
-  "test_free_text_findings_does_not_break_the_answer",
-  "test_tool_result_on_the_wire_is_at_most_the_bound"
+  "test_free_text_findings_does_not_break_the_answer"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool67_names.py": [
   "test_without_values_the_answer_does_not_tell_a_cell_name_from_other_text"
