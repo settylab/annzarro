@@ -8015,6 +8015,7 @@
   "check performs one fetch, and fires when that reply names another build",
   "check with the same build, or a failing fetch, shows nothing",
   "ten different replies fire it once",
+  "the agents' hidden stage frame installs no watch: the page that framed it has its own",
   "the wrapped fetch shows the notice on the first reply of another build, once"
  ],
  "annzarro/tests/js/busy-retry-abort.test.mjs": [

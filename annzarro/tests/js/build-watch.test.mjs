@@ -180,3 +180,18 @@ test("a rejected dynamic import asks, any other rejection does not, and checkBui
         uninstall();
     }
 });
+
+test("the agents' hidden stage frame installs no watch: the page that framed it has its own", async () => {
+    const { win, notices } = fakeWindow(() => reply("0.9.7-bbbbbbbbbb"));
+    const own = win.document.querySelector;
+    win.document.querySelector = (sel) => (sel === 'meta[name="annzarro-stage"]' ? { getAttribute: () => "1" } : own(sel));
+    const fetchBefore = win.fetch;
+    const uninstall = installBuildWatch({ win });
+    try {
+        await win.fetch("/api/v1/data");
+        assert.equal(notices.length, 0);
+        assert.equal(win.fetch, fetchBefore, "the frame's fetch is not wrapped");
+    } finally {
+        uninstall();
+    }
+});
