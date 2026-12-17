@@ -175,10 +175,11 @@ def test_finding_a_part_without_n_is_named_as_a_subset_the_page_drops(tmp_path, 
 # ------------------------------------------------------------------------------------------------ B2: "all"
 
 @needs_run
-@pytest.mark.parametrize("subset,expected", [("all", "every"), (None, "every"), ("ALL", "default"), (" all", "default"), ("", "default"), ([], "default")],
-                         ids=["all", "null", "ALL", "space all", "empty text", "empty list"])
+@pytest.mark.parametrize("subset,expected", [("all", "every"), ("ALL", "default"), (" all", "default"), ("", "default"), ([], "default")],
+                         ids=["all", "ALL", "space all", "empty text", "empty list"])
 def test_check_a_stored_subset_that_is_no_object_is_the_pages(subset, expected, tmp_path, store_path):
-    """normalizeViewSubset: null and exactly 'all' are every cell; anything else that is no object throws and the default opens."""
+    """normalizeViewSubset: null and exactly 'all' are every cell; anything else that is no object throws and the default opens. (null is not
+    probed here: ``cases.panel_set(subset=None)`` leaves the key out; test_check_all_and_null_build_the_same_step covers it.)"""
     assert page_says([json.dumps(subset)]) == ([{"param": "all"}] if expected == "every" else [{"dropped": True}])
     got = outcome(subset, tmp_path, store_path, EVERY if expected == "every" else DEFAULT_ROWS)
     assert got == "page", got
@@ -187,7 +188,8 @@ def test_check_a_stored_subset_that_is_no_object_is_the_pages(subset, expected, 
 @pytest.mark.parametrize("subset,warned", [("all", False), (None, False), ("ALL", True), (" all", True), ("", True), ([], True), ("auto", True)],
                          ids=["all", "null", "ALL", "space all", "empty text", "empty list", "auto"])
 def test_check_bad_subset_warns_exactly_where_the_page_drops_the_subset(subset, warned):
-    document = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap()}}, subset=subset)
+    document = cm.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **cm.umap()}})
+    document["view"]["subset"] = subset                  # set explicitly: panel_set(subset=None) would leave the key out
     codes = [f["code"] for f in check_document(document).findings]
     assert ("bad_subset" in codes) == warned, codes
 
