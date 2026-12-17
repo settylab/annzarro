@@ -10,6 +10,7 @@ from annzarro.tests.server.test_agent_renders import CLAIM, Env, claimed, consen
 class FakeChecked:
     def __init__(self, doc, ok=True):
         self.document, self._ok = doc, ok
+        self.redaction = None                  # a CheckResult has one (None: nothing to redact)
 
     def as_dict(self):
         return {"ok": self._ok, "findings": [] if self._ok else [{"level": "error", "code": "x", "message": "bad"}]}
