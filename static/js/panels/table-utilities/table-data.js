@@ -3,7 +3,7 @@
  */
 import { notify } from '../../utils/notify.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
+import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -965,7 +965,7 @@ export function searchSmart(regex, smart) {
  * @param {string} entityType - 'cells' or 'genes'
  * @param {{headless?: boolean}} [options]
  */
-export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false } = {}) {
+export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false, retry = false } = {}) {
     trackSearchBuilder();
     // Clear the container and add a table element
     tableContainer.innerHTML = '<table class="table table-sm table-striped" style="width:100%"></table>';
@@ -1134,19 +1134,15 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             // If search input found, create a wrapper and add buttons
             if ($searchInput.length) {
                 console.log('Found search input for custom buttons');
-                
                 // Find the search container in Bootstrap 5 integration
                 const $searchParent = $(tableContainer).find('div.dataTables_filter');
-                
                 // Create the search options container 
                 const $searchOptions = $('<div class="dt-search-options"></div>');
-                
                 // Generate unique IDs for buttons based on table ID or a random number
                 const tableId = this.api().table().node().id || Math.floor(Math.random() * 10000);
                 const btnRegexId = `btnRegex_${tableId}`;
                 const btnSmartId = `btnSmart_${tableId}`;
                 const btnCaseId = `btnCase_${tableId}`;
-                
                 // Add the search control buttons with tooltips - initial state matching our variables
                 // Using more intuitive symbols that match the functionality
                 $searchOptions.append(`
@@ -1163,7 +1159,6 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                         Aa
                     </button>
                 `);
-                
                 // the line-selection tool (line-select-ui.js), before the search box
                 const lineButton = settings.id ? lineSelectButton(settings.id, entityType) : null;
 
@@ -1316,7 +1311,12 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         }, 100);
         
     } catch (error) {
-        console.error('Error initializing DataTable with SearchBuilder criteria:', error); failedFilterNotice(tableContainer, error);
+        console.error('Error initializing DataTable with SearchBuilder criteria:', error);
+        // a saved filter that cannot be built is dropped: built again with an empty, working filter editor
+        const rebuilt = retry ? null : rebuildWithoutFilter(settings, error, tableContainer,
+            () => initializeDataTable(tableContainer, tableData, settings, entityType, { headless, retry: true }));
+        if (rebuilt) return rebuilt;
+        failedFilterNotice(tableContainer, error);
         dataTable = $(table).DataTable();
     }
 

@@ -361,19 +361,71 @@ export function plainDateConditions(Criteria) {
     return out;
 }
 
+/** The saved conditions of a filter, in words, groups opened: "sampled < 2024-02-10". */
+export function describeCriteria(config) {
+    const out = [];
+    const walk = (list) => {
+        for (const c of Array.isArray(list) ? list : []) {
+            if (Array.isArray(c?.criteria)) { walk(c.criteria); continue; }
+            const value = Array.isArray(c?.value) ? c.value.join(' and ') : '';
+            out.push([c?.data ?? c?.origData ?? '?', c?.condition ?? '?', value].filter(x => x !== '').join(' '));
+        }
+    };
+    walk(config?.criteria);
+    return out;
+}
+
+/**
+ * A saved filter that cannot be built is taken out of the settings, so the table
+ * is built again with a working, empty filter editor. The conditions are named in
+ * the notice; Undo steps back to the empty editor, not to the broken filter.
+ * @param {Object} settings  the table's settings
+ * @returns {string[]} the conditions dropped, in words (empty: nothing to drop)
+ */
+function dropBrokenFilter(settings) {
+    const config = settings.searchBuilderConfig;
+    const dropped = describeCriteria(config);
+    if (!dropped.length) return [];
+    Object.defineProperty(settings, 'searchBuilderConfig', { value: { criteria: [], logic: config.logic === 'OR' ? 'OR' : 'AND' },
+        writable: true, configurable: true, enumerable: true });
+    return dropped;
+}
+
+/**
+ * After a build failed: drop the saved filter and build again with `build`, then say so on the table.
+ * @param {Object} settings
+ * @param {Error} error
+ * @param {HTMLElement} container
+ * @param {Function} build  builds the table again from the settings
+ * @returns {*} what `build` returned, or null when there was no saved filter to drop
+ */
+export function rebuildWithoutFilter(settings, error, container, build) {
+    const dropped = dropBrokenFilter(settings);
+    if (!dropped.length) return null;
+    const rebuilt = build();
+    failedFilterNotice(container, error, dropped);
+    // the notice is of the cleared filter: it goes when the user puts a condition in its place
+    rebuilt?.on?.('search.dt.azfailed', () => {
+        if (rebuilt.searchBuilder?.getDetails?.()?.criteria?.length) container.querySelector('.az-filter-failed')?.remove();
+    });
+    return rebuilt;
+}
+
 /**
  * Say on the table that its filter could not be built, so every row shown is
- * not mistaken for the filter's answer.
+ * not mistaken for the filter's answer; one notice, whatever the number of tries.
  * @param {HTMLElement} container  the table's box
  * @param {Error} [error]
+ * @param {string[]} [dropped]  the conditions taken out (the table then has a working, empty filter)
  */
-export function failedFilterNotice(container, error) {
+export function failedFilterNotice(container, error, dropped = []) {
     if (!container || container.querySelector('.az-filter-failed')) return;
     const note = document.createElement('div');
     note.className = 'az-filter-failed alert alert-warning py-1 px-2 mb-1';
     note.setAttribute('role', 'alert');
-    note.textContent = 'The filter could not be applied, so the table shows every row.'
-        + (error && error.message ? ` (${error.message})` : '');
+    note.textContent = dropped.length
+        ? `The filter could not be applied and was cleared (${dropped.join('; ')}). Add conditions to filter again.`
+        : 'The filter could not be applied, so the table shows every row.' + (error && error.message ? ` (${error.message})` : '');
     container.prepend(note);
 }
 
