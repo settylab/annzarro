@@ -59,11 +59,11 @@ def _forms(name: str) -> Iterable[str]:
     if pointer not in (name, joined):
         yield pointer
     if not (name.isprintable() and name == name.strip() and "  " not in name and len(name) <= 100):
-        from annzarro.agent.describe import label
+        from annzarro.agent.describe import escaped, label
         for limit in (10 ** 6, 100):
-            cleaned = label(name, limit)
-            if cleaned and cleaned != name:
-                yield cleaned
+            for cleaned in (label(name, limit), escaped(name, limit)):                 # one line, or with its control characters written as \\uXXXX
+                if cleaned and cleaned != name:
+                    yield cleaned
 
 
 def _table(names: Union[Iterable[Any], Mapping[str, str]], label: str) -> Dict[str, str]:
@@ -493,7 +493,7 @@ def stored_table(document: Any, names: Any, *, index_names: Iterable[str] = ("_i
     for hit in hits:
         if hit and not is_protected(hit):
             table[hit] = CELL_LABEL
-            for form in cut_forms(hit):
-                if not is_protected(form):
+            for form in cut_forms(hit) | {"-".join(hit.split("-")[:-1])}:       # the last: the panel type a tile id encodes (``check.panel_type_of``)
+                if form and not is_protected(form):
                     table.setdefault(form, CELL_LABEL)
     return table

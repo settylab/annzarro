@@ -129,3 +129,28 @@ def test_a_set_of_3000_names_redacts_a_50_kb_answer_quickly():
     out = redact(answer, names)
     assert time.monotonic() - start < 5
     assert not any(n in json.dumps(out) for n in names)
+
+
+def test_the_fallback_keeps_the_gene_names_the_store_lists_as_structure_and_withholds_the_rest(store, monkeypatch):
+    """Q15: gene names stay structure. With the cell names unreadable, a gene the store lists is not free text; an unlisted word is."""
+    real = DatasetFacts.names
+    monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: None if entity == "cells" else real(self, entity))
+    def texts(word):
+        doc = cm.panel_set("p", {"gene-plot-a": {"id": "gene-plot-a", "title": [word], "x": {"type": "varm", "key": "PCs", "column": "0"},
+                                                 "y": {"type": "varm", "key": "PCs", "column": "1"}}})      # a wrong-typed title is echoed as its value
+        ref = store_module.store_set(store, doc)
+        return json.dumps(plot_spec(store, ref, values=False, numbers=False)) + json.dumps(check_panel_set(store, ref, values=False).as_dict())
+    assert "gene_05" in texts("gene_05")
+    assert "unlisted_gene_ZQ" not in texts("unlisted_gene_ZQ")
+
+
+def test_free_texts_joined_and_cut_at_the_value_limit_leave_no_prefix_in_the_fallback(store, monkeypatch):
+    """Six 27-character free texts in one condition are joined and cut at 100 characters: the cut text stands as a prefix of the fifth (review minor)."""
+    monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: None)
+    texts = [f"PATIENTX3_secretno_{i:03d}_zzzz" for i in range(6)]
+    assert {len(t) for t in texts} == {27}
+    doc = _doc()
+    doc["view"]["subset"] = {"where": [{"col": "population", "op": "in", "values": texts}]}
+    ref = store_module.store_set(store, doc)
+    for text in (json.dumps(plot_spec(store, ref, values=False, numbers=False)), json.dumps(check_panel_set(store, ref, values=False).as_dict())):
+        assert "PATIENTX3" not in text and "secretno" not in text

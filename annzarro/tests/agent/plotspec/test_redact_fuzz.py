@@ -34,6 +34,7 @@ from annzarro.agent import check as check_module
 from annzarro.headless.errors import InputError
 from annzarro.agent.plotspec import answer as answer_module
 from annzarro.agent.plotspec import redact as redact_module
+from annzarro.agent.plotspec.redact import is_protected
 from annzarro.agent.plotspec.answer import MAX_ANSWER_BYTES, plot_spec
 from annzarro.tests.agent.plotspec import cases as case_module
 from annzarro.tests.agent.plotspec import store as store_module
@@ -54,7 +55,7 @@ LETTERS = "ZQXJWK7319-_"
 # ------------------------------------------------------------------------------------------------ names and free text
 
 def make_names(rng, n=400):
-    """Cell names of mixed length: 1 to 3 characters (never one that the answer's own words could equal), 4 to 40, odd characters among them."""
+    """Cell names of mixed length: 1 to 3 characters, 4 to 40, odd characters among them; none that is a word of the answer (those are kept: ``is_protected``)."""
     names = set()
     while len(names) < n:
         length = rng.choice([1, 2, 3, 3, 4, 4, 5, 8, 16, 30, 40])
@@ -63,7 +64,7 @@ def make_names(rng, n=400):
         if length > 1 and rng.random() < 0.3:
             chars[rng.randrange(1, length)] = rng.choice(ODD)       # never the first character: a name of one is a letter
         name = "".join(chars)
-        if name.strip():
+        if name.strip() and not is_protected(name):                      # a name equal to a word of the answer (``Z``, a label of the schema) is shown as that word
             names.add(name)
     return sorted(names)
 
@@ -486,8 +487,13 @@ def deep_where(rng, depth, leaf):
     return node
 
 
+STORED_DEPTH = (10, 24)                 # chosen: a stored set may nest 64 levels (``dataset_panel_sets.MAX_DEPTH``); a where chain costs two levels a step
+
+
 def test_very_deep_any_all_chains(store, monkeypatch):
-    """Own test: a chain 1,500 to 3,000 deep in ``subset.where`` (the cap of the depth is the check's and the builder's; fail-before is separate)."""
+    """A chain 1,500 to 3,000 deep in ``subset.where`` is a document the caller passes (a dataset refuses to store one): nothing raises and the
+    answer is bounded; it is not redacted (ruling J4b-r2). A chain at the deepest a stored set may nest is stored and redacted as any set: no
+    planted string stands in its answer."""
     rng = random.Random(SEED + 2)
     names = make_names(rng)
     failures = []
@@ -497,6 +503,20 @@ def test_very_deep_any_all_chains(store, monkeypatch):
             leaf = rng.choice(names) if mode == "names" else make_token(rng, index)
             document = case_module.panel_set("s", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap()}}, subset={"where": deep_where(rng, depth, leaf)})
             where = f"seed {SEED + 2}, case {index}, {mode}, depth {depth}"
+            with monkeypatch.context() as m:
+                _patch_names(m, names if mode == "names" else None)
+                try:
+                    answers = {"plot_spec": plot_spec(store, document, numbers=False, values=False),
+                               "check": check_module.check_panel_set(store, document, values=False).as_dict()}
+                except BaseException as error:
+                    failures.append(f"{where}: {type(error).__name__}")
+                    continue
+            for kind, answer in answers.items():
+                if not bounded(answer):
+                    failures.append(f"{where}: {kind} over the bound")
+            shallow = rng.randint(*STORED_DEPTH)
+            document = case_module.panel_set("s", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap()}}, subset={"where": deep_where(rng, shallow, leaf)})
+            where = f"seed {SEED + 2}, case {index}, {mode}, stored depth {shallow}"
             with monkeypatch.context() as m:
                 _patch_names(m, names if mode == "names" else None)
                 try:
