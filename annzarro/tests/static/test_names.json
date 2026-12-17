@@ -244,6 +244,18 @@
   "test_an_error_is_kept_when_everything_lesser_goes",
   "test_the_size_returned_is_the_size_measured_with_left_out_and_the_totals"
  ],
+ "annzarro/tests/agent/plotspec/test_answer_measure.py": [
+  "test_the_command_cut_answer_says_so_and_keeps_its_errors",
+  "test_the_command_prints_at_most_the_bound_for_astral_names",
+  "test_the_cut_of_the_lesser_findings_keeps_the_count_of_errors",
+  "test_the_error_count_adds_what_the_note_left_out",
+  "test_the_measure_is_kept_for_one_call_only",
+  "test_the_measure_of_the_wire_never_under_counts",
+  "test_the_minimal_answer_fits_each_measure",
+  "test_the_minimal_answer_has_the_full_count_of_errors",
+  "test_the_note_of_the_check_says_how_many_it_left_out",
+  "test_the_tool_answer_on_the_wire_is_at_most_the_bound"
+ ],
  "annzarro/tests/agent/plotspec/test_build.py": [
   "test_a_document_without_panels_builds",
   "test_a_look_key_is_in_the_look_and_a_family_picks_its_rule",
