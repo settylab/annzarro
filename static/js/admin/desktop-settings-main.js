@@ -33,7 +33,7 @@ import { installBuildWatch } from '../utils/build-watch.js';
 import { appRoot } from '../utils/app-url.js';
 
 /** Badge words, by the server's `source`. */
-export const SOURCE_LABELS = {
+export const SOURCE_LABELS = {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     default: 'default', admin: 'changed', overlay: 'changed', user: 'changed',
     config: 'fixed', env: 'fixed', forced: 'fixed', locked: 'fixed',
 };
@@ -49,7 +49,7 @@ const COMMON = {
 };
 
 /** The registry panes: id, title and the view each hands to renderPolicy. */
-export const REGISTRY_PANES = [
+export const REGISTRY_PANES = [   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     {
         id: 'plots', title: 'Plots',
         view: { ...COMMON, areas: ['display'], titles: { display: 'New plots' },
@@ -75,7 +75,7 @@ export const REGISTRY_PANES = [
 ];
 
 /** Diagnostics: the app and server versions and the log file from the bridge, then the health section. */
-export const diagnostics = {
+export const diagnostics = {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     id: 'diagnostics',
     title: 'Diagnostics',
     autoRefreshMs: health.autoRefreshMs,
@@ -108,6 +108,7 @@ export const diagnostics = {
     refresh: () => health.refresh(),
 };
 
+// export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
 export const DESKTOP_SECTIONS = [
     general,
     ...REGISTRY_PANES.map(({ id, title, view }) => policySection({ id, title, view })),
@@ -115,7 +116,7 @@ export const DESKTOP_SECTIONS = [
 ];
 
 /** Wire the page. */
-export async function boot(doc = globalThis.document) {
+export async function boot(doc = globalThis.document) {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     const themeHost = doc.getElementById('theme-toggle');
     if (themeHost) mountThemeToggle(themeHost);
     const toasts = doc.getElementById('admin-toasts');

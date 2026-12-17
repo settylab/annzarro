@@ -19,8 +19,11 @@
 
 import { h, setChildren } from './dom.js';
 
+// export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
 export const ABSENT_LINE = 'Keep running, the data folder and updates are set in the AnnZarro app.';
+// export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
 export const MAC_LINE = 'On a Mac, AnnZarro stays in the Dock when its windows are closed. Choose Quit to stop it.';
+// export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
 export const PATCH_NAMES = ['keepRunning', 'autoCheck', 'panelSetsOffer'];
 
 const FILE_MANAGER = { darwin: 'Finder', win32: 'Explorer', linux: 'Files' };
@@ -35,7 +38,7 @@ function reason(flag, fallback) {
  * @param {Object|null|undefined} state - `get()`'s value; falsy when there is no bridge
  * @returns {Object} `{available: false, line}` or the rows of the pane
  */
-export function generalModel(state) {
+export function generalModel(state) {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     if (!state || typeof state !== 'object') return { available: false, line: ABSENT_LINE };
     const platform = state.platform || 'linux';
     const ro = state.readOnly || {};
@@ -70,7 +73,7 @@ export function generalModel(state) {
  * @param {*} value
  * @returns {Object} `{[name]: boolean}`
  */
-export function settingsPatch(name, value) {
+export function settingsPatch(name, value) {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     if (!PATCH_NAMES.includes(name)) throw new Error(`Not a setting the page may change: ${name}`);
     if (typeof value !== 'boolean') throw new Error(`${name} takes true or false`);
     return { [name]: value };
@@ -101,7 +104,7 @@ function row(title, ...children) {
  * @param {{toast: function}} [ctx]
  * @returns {Promise<{refresh: function}>}
  */
-export async function mountGeneral(target, bridge, ctx = {}) {
+export async function mountGeneral(target, bridge, ctx = {}) {   // export-unused-ok: the Node test (desktop-settings.test.mjs) holds it
     const toast = ctx.toast || (() => {});
     if (!bridge) {
         setChildren(target, h('p', { class: 'text-muted', id: 'desktop-general-absent', text: ABSENT_LINE }));
