@@ -216,10 +216,6 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
             node(aspect)
     items = walk(schema, entry, cfg)
     labels = _column_labels(items, None if values else (schema, entry.get("entity")))
-    listed = [it["value"] for it in items if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict)]
-    not_index = [ref for ref in listed if ref.get("key") != "_index"]          # a listed column of the index is the cell names, not a column to keep values of
-    known = {column_key(ref) for ref in not_index}
-    titles = {_title(ref) for ref in not_index} - set(_INDEX_TITLES)
     refs, taken, look = [], set(), {}
     look_tops = {opt["key"].split(".")[0] for opt in (entry.get("look") or {}).get("options", [])}
     for key, value in cfg.items():
@@ -249,7 +245,7 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
                 nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
         elif _rules_of(spec):
             bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1],
-                    "value": it["value"] if values else _without_cell_names(it["norm"], it["value"], known, titles),
+                    "value": it["value"],
                     "scope": _scope(it["norm"]), "norm": it["norm"], "toks": it["toks"],
                     "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"}
             bind["multi"] = sum(any(r in listing for listing in h.aspects.values()) for r in bind["rules"]) > 1    # two rules named by their own ids
@@ -272,61 +268,6 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, valu
                if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
-
-
-def _without_cell_names(norm, value, known, titles=()):
-    """``value`` of the key at ``norm`` as a connection without Values may be told (a cell's name is a data value, Q65 (a)): the search text goes,
-    and a table condition keeps its values only where the page can match it to a listed column that is not the cell names (its ``origData``, its
-    ``data`` and every listed column's title, as ``reference/rows.py`` finds the column). The check withholds the same (``focus_not_checked``)."""
-    if norm == "searchText":
-        return None if value else value
-    if norm == "searchBuilderConfig" and isinstance(value, dict):
-        return _scrub_group(value, known, titles)
-    return value
-
-
-_CRITERION_KEYS = ("condition", "data", "origData", "type")      # what a criterion says besides the values it tests
-_INDEX_TITLES = ("Cell ID", "_index")                              # the titles the cell names' column goes by
-
-
-def _scrub_group(group, known, titles=()):
-    """A group of criteria with its known keys only; a criterion keeps its values where it can only resolve to a listed column that is not the index."""
-    out = {k: v for k, v in group.items() if k == "logic" and isinstance(v, str)}
-    if isinstance(group.get("criteria"), list):
-        out["criteria"] = []
-        for c in group["criteria"]:
-            if not isinstance(c, dict):
-                out["criteria"].append(None)
-            elif isinstance(c.get("criteria"), list):
-                out["criteria"].append(_scrub_group(c, known, titles))
-            else:
-                kept = {k: v for k, v in c.items() if k in _CRITERION_KEYS and isinstance(v, (str, int, float, bool, type(None)))}
-                if _on_listed_column(c, known, titles):
-                    kept["value"] = c.get("value")
-                out["criteria"].append(kept)
-    return out
-
-
-def _on_listed_column(c, known, titles):
-    """Whether the page can only match the criterion to a listed column that is not the cell names."""
-    orig, data = c.get("origData"), c.get("data")
-    if not all(isinstance(x, str) for x in (orig, data) if x is not None) or orig == "_index" or data in _INDEX_TITLES:
-        return False
-    if orig is not None and orig not in known:
-        return False
-    if data is not None and data not in titles and orig is None:
-        return False
-    return orig is not None or data is not None
-
-
-def _title(ref):
-    """The title of a listed column, as ``getColumnDisplayName`` writes it."""
-    key, column = ref.get("key"), ref.get("column")
-    if ref.get("type") in ("obsm", "varm"):
-        return f"{key}:{column}"
-    if ref.get("type") in ("obsp", "varp", "layer"):
-        return f"{key}: {column}" if column else f"{key}"
-    return f"{key}"
 
 
 def _names_a_cell(schema, ref, entity):

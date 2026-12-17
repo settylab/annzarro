@@ -238,6 +238,7 @@ class CheckResult:
     dataset: Dict[str, Any] = field(default_factory=dict)
     render: Dict[str, Any] = field(default_factory=dict)               # window, layout image and browser of the render check (tier 3)
     walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
+    cell_names: Optional[Set[str]] = field(default=None, repr=False)   # the cell names the document holds, set without Values: ``as_dict`` writes them as a label
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -275,6 +276,9 @@ class CheckResult:
             out["panels"] = self.panels
         if self.render:
             out["render"] = self.render
+        if self.cell_names is not None:
+            from annzarro.agent.plotspec.redact import redact
+            out = redact(out, self.cell_names)
         return out
 
 
@@ -426,8 +430,6 @@ _READ_BEFORE = {
     "named": (("cell-gene", "color"), ("cell-gene", "size"), ("cell-gene", "sections")),    # (panel type, key) whose `names` it looked up
     "sources": ("cell-group", "table", "gene-score"),     # the provider sources whose panel it looked for
 }
-#: The keys whose value is, or holds, a cell's name: a finding about one of the wrong type says the type and leaves the value out.
-_NAME_HOLDING_KEYS = ("searchText", "searchBuilderConfig", "currentEntries", "closedSelection", "subsettedCells", "focusedCell")
 #: The keys of a factor the page's normaliser keeps as they are and never refuses (a finding about one is a warning, Q44).
 _PAGE_KEEPS = ("locked",)
 #: The keys of a data reference's own whose wrong type the page's normaliser refuses, in a factor's source (``normalizeSource``).
@@ -702,8 +704,7 @@ class _Walker:
             self.panel_refs.append({"parts": parts, "target": value, "types": list(spec.get("panelTypes") or []), "new": False, "reads_closed": True})
 
     def wrong(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], wanted: str) -> None:
-        holds_names = any(part in _NAME_HOLDING_KEYS for part in parts)       # these keys hold cell names: the type is told, not the value
-        self.wrong_type(f"This key holds {wanted}.", *parts, value=None if holds_names else value, hint=f"Found a value of type {_json_type(value)}.")
+        self.wrong_type(f"This key holds {wanted}.", *parts, value=value, hint=f"Found a value of type {_json_type(value)}.")
 
     def data_ref(self, spec: Dict[str, Any], ref: Any, parts: Tuple[Any, ...], factor: bool) -> None:
         if not isinstance(ref, dict):
@@ -1115,6 +1116,10 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         site: The lines the page reads (:func:`annzarro.agent.plotspec.answer.site_lines`); None: the built-in ones.
     """
     result = CheckResult(set_name=name, source=source, document=document)
+    if not values:                                      # the one place a cell's name is kept out of what the check says (plotspec/redact.py)
+        from annzarro.agent.plotspec.redact import cell_names
+        obs = (facts.structure.get("obs") or {}) if facts is not None and isinstance(facts.structure, dict) else {}
+        result.cell_names = cell_names(document, obs.get("index") if isinstance(obs, dict) else None)
     schema = panel_schema()
     _tier0_and_1(result, schema)
     result.tiers = [0, 1]

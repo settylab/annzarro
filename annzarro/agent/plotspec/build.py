@@ -163,18 +163,26 @@ def _whole(value):
     return f"<{type(value).__name__} of {len(value)}>" if hasattr(value, "__len__") else "<value>"
 
 
-def _where(where, values):
-    """The subset's conditions; without Values a condition on the cell names (the column ``_index``) keeps its column and operator and counts its values."""
-    if values or not isinstance(where, list):
-        return where
-    out = []
-    for cond in where:
-        if isinstance(cond, dict) and cond.get("col") == "_index":
-            held = cond.get("values")
-            out.append({"col": "_index", "op": cond.get("op"), "n_values": len(held) if isinstance(held, list) else None})
-        else:
-            out.append(cond)
-    return out
+def _typed(given, findings):
+    """The subset's ``where``, ``balance`` and ``part`` of the types the server reads; a value of another type, or a condition that is no
+    object, is left out of the specification with a finding (a wrong-typed value is not copied)."""
+    def drop(what):
+        if findings is not None:
+            findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's {what} is not of a type the server reads; it is left out of the specification."))
+    where, balance, part = given.get("where"), given.get("balance"), given.get("part")
+    if where is not None and not isinstance(where, list):
+        drop("`where`")
+        where = None
+    entries = [c for c in where or [] if isinstance(c, dict)]
+    if len(entries) < len(where or []):
+        drop("`where` condition")
+    if balance is not None and not (isinstance(balance, str) and balance):
+        drop("`balance`")
+        balance = None
+    if part and not (isinstance(part, int) and not isinstance(part, bool)):
+        drop("`part`")
+        part = None
+    return entries, balance, part
 
 
 def _subset(given, named, dataset, site, findings=None, values=True):
@@ -184,10 +192,11 @@ def _subset(given, named, dataset, site, findings=None, values=True):
     if named and given is None:
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": _where(given.get("where") or [], values), "balance": given.get("balance"),
+        where, balance, part = _typed(given, findings)
+        out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": where, "balance": balance,
                "default": False}
-        if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it
-            out["part"] = given["part"]
+        if part:                                                                # a part stepped to: written only then, as the product writes it
+            out["part"] = part
         return out
     if site is None:
         from annzarro.agent.check import site_defaults

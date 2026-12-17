@@ -41,8 +41,13 @@ def test_a_subset_the_server_refuses_is_refused_for_the_evaluator_too(sub):
         cs.parse_spec(_evaluator_spec(sub))
 
 
-def test_without_values_no_criterion_carries_a_cell_name():
+def test_without_values_no_criterion_carries_a_cell_name(tmp_path_factory):
+    """Replaces the round-5 probe, which called ``build(values=False)``: the cell names are kept out at the answer's boundary now
+    (``plotspec/redact.py``), so the probe asks for the answer. Same document, same assertion."""
+    from annzarro.agent.plotspec.answer import plot_spec
+    from annzarro.tests.agent.plotspec import store as store_module
     docs = dict(corpus())
-    spec = build(docs["cells-and-genes-d.json"], values=False)
+    path = store_module.make_store(tmp_path_factory.mktemp("tool5shared") / "plot.zarr")
+    spec = plot_spec(path, docs["cells-and-genes-d.json"], values=False)
     found = sorted(set(re.findall(r"[ACGT]{16}-1", json.dumps(spec))))
     assert found == [], found
