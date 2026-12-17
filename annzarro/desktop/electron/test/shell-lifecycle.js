@@ -109,10 +109,12 @@ async function main() {
         },
     });
     const printed = [];
-    app.process().stdout.on('data', (chunk) => {
+    // taken once: app.process() throws once the app has exited (seen on Windows), so every later check uses this handle
+    const proc = app.process();
+    proc.stdout.on('data', (chunk) => {
         for (const line of String(chunk).split(/\r?\n/)) if (line.startsWith('ANNZARRO_DESKTOP_')) printed.push(line);
     });
-    const exited = new Promise((resolve) => app.process().once('exit', resolve));
+    const exited = new Promise((resolve) => proc.once('exit', resolve));
     const printedLine = (prefix) => printed.find((l) => l.startsWith(prefix));
     process.on('unhandledRejection', () => {});
 
@@ -232,9 +234,9 @@ async function main() {
         problems.push(String(err && err.message || err).split('\n').slice(0, 3).join(' '));
         console.error(err);
     } finally {
-        if (app.process().exitCode === null && !app.process().killed) {
+        if (proc.exitCode === null && proc.signalCode === null) {
             await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
-            if (app.process().exitCode === null) app.process().kill();
+            if (proc.exitCode === null && proc.signalCode === null) proc.kill();
         }
         fs.rmSync(tmp, { recursive: true, force: true });
     }
