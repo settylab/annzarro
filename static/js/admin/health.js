@@ -98,7 +98,7 @@ let versionBox = null;
 let bar = null;
 let apiRef = null;
 let ctxRef = null;
-let options = {};   // ctx.health at mount: {noUsers, noWorkerTile, noVersionCheck} for the desktop Settings page
+let options = {};   // ctx.health at mount: {noUsers, noWorkerTile, noWorkerTable, noVersionCheck} for the desktop Settings page
 
 function askToClear() {
     setChildren(bar,
@@ -149,7 +149,8 @@ async function load() {
                 h('div', { class: 'fs-5', text: `${formatMb(totals.cache_mb)} / ${formatMb(cacheMax)}` })),
             typeof totals.rss_mb === 'number' ? h('div', null, h('div', { class: 'text-muted small', text: 'Memory' }),
                 h('div', { class: 'fs-5', text: formatMb(totals.rss_mb) })) : null),
-        table(['pid', 'Age', 'Requests', 'Read budget', 'Cache', 'Memory', 'Refusals'], workerRows(workers), 'No workers reported.'),
+        options.noWorkerTable ? null
+            : table(['pid', 'Age', 'Requests', 'Read budget', 'Cache', 'Memory', 'Refusals'], workerRows(workers), 'No workers reported.'),
         panelSetsLine(data.panel_sets),
         descriptionSearchBlock(data.description_search, rebuildIndex),
         warningsBlock(data.warnings),

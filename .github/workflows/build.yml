@@ -242,6 +242,26 @@ jobs:
           run=(node annzarro/desktop/electron/test/shell-lifecycle.js "$app")
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
 
+      - name: Settings window test (window, bridge, keep-running, data folder, last window)
+        # Drives the packaged app like the shell test, with its own profile, home and data folders per launch: Settings...
+        # opens one window and a second click does not open another; window.appSettings is in that window and in no app
+        # window, and an app window's settings:* call is refused; keep-running is one setting in the pane, the File menu,
+        # the tray and shell-settings.json (Windows, Linux); a point size set in the pane is the effective policy an app
+        # window reads; Show Log File and Show Data Folder print their path; Choose Data Folder (dialog answered from the
+        # environment) changes nothing on a cancel, a "no", a missing or an unreadable folder, and otherwise stores it,
+        # restarts the server on it and loads every window again, Settings included; a relaunch uses it, a missing one
+        # falls back and says so once, ANNZARRO_DESKTOP_DATA_DIR wins and makes the row read-only; killing the server
+        # closes Settings and shows the error page with Choose Data Folder..., and Retry and that button start it again;
+        # closing the last app window with Settings open ends the app (Windows, Linux) or leaves it (macOS).
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   app=$(ls -d annzarro/desktop/electron/dist/mac*/AnnZarro.app)/Contents/MacOS/AnnZarro ;;
+            Windows) app=annzarro/desktop/electron/dist/win-unpacked/AnnZarro.exe ;;
+            Linux)   app=$(find annzarro/desktop/electron/dist/linux-unpacked -maxdepth 1 -type f -name 'annzarro*' -perm -u+x | head -1) ;;
+          esac
+          run=(node annzarro/desktop/electron/test/settings-window.js "$app" annzarro/tests/data/fixture_small.zarr)
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
       - name: Port clash and restart tests
         # The default port held by a program that never answers, the port
         # taken while the server starts (macOS/Linux), and a restart after

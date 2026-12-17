@@ -53,7 +53,7 @@ export const REGISTRY_PANES = [   // export-unused-ok: the Node test (desktop-se
     {
         id: 'plots', title: 'Plots',
         view: { ...COMMON, areas: ['display'], titles: { display: 'New plots' },
-            intro: 'The starting style of new plots. Open windows keep theirs; new windows use these.' },
+            intro: 'Plots you create from now on use these, in open windows too. Plots already open keep their style.' },
     },
     {
         id: 'privacy', title: 'Privacy',
@@ -103,7 +103,7 @@ export const diagnostics = {   // export-unused-ok: the Node test (desktop-setti
                 // the pane works without the bridge's versions
             }
         }
-        await health.mount(rest, api, { ...ctx, health: { noUsers: true, noWorkerTile: true, noVersionCheck: true } });
+        await health.mount(rest, api, { ...ctx, health: { noUsers: true, noWorkerTile: true, noWorkerTable: true, noVersionCheck: true } });
     },
     refresh: () => health.refresh(),
 };

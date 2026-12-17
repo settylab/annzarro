@@ -1052,7 +1052,8 @@ outside. They are configured under `site` ({doc}`../deployment/public-site`).
 
 The admin page ({doc}`../deployment/admin`) uses these routes, and a script can use them with
 a session cookie. Every route is under `/api/v1/admin/`. With login off each answers `404`
-`admin_requires_login`. `GET /admin` is the page itself. Request and reply bodies are JSON.
+`admin_requires_login`, apart from the five of the desktop app's owner mode ({ref}`below <http-admin-owner>`). `GET /admin` is the
+page itself. Request and reply bodies are JSON.
 Replies are `Cache-Control: no-store`.
 
 Every admin route checks, in this order, and answers at the first failure:
@@ -1070,6 +1071,42 @@ Errors are `{"error": <sentence>, "reason": <code>}`, plus fields named below. A
 that does not parse (`overlay.json`, `access.json`) is `503` `overlay_unreadable` or
 `store_unreadable`: nothing is written until it is repaired. A lock held longer than
 `server.lock_timeout_s` is `503` `busy`.
+
+(http-admin-owner)=
+### Owner mode (the desktop app)
+
+The desktop app's own server (`ANNZARRO_ELECTRON_MODE=1` with `ANNZARRO_REQUIRE_TOKEN`) runs for one person with login off,
+so it has no administrators. Its Settings window ({doc}`../getting-started/desktop-app`) needs five admin routes, and for those
+the holder of the run's token is the owner. **Owner mode** is decided once, when the server starts, and is on only if login
+is off, the server is not shared (loopback, no `server.hosted`, no `server.proxy_count`) and the users file has an absolute
+location (the app passes `--state-dir`). If the two variables are set and the server is shared, or login is on, the server
+logs one `SECURITY` line and owner mode stays off; with a relative users file it logs a warning and stays off.
+
+| Route | Owner mode |
+|---|---|
+| `GET /desktop/settings` | the Settings page (this route exists only in owner mode) |
+| `GET`, `PUT /api/v1/admin/policy` | the 73 settings the desktop shows (areas `display`, `outbound`, `features`, `data` and `limits` without the hidden keys) |
+| `GET /api/v1/admin/health` | the health report, with the one process |
+| `POST /api/v1/admin/cache/clear` | clears the cache |
+| `POST /api/v1/admin/text-index/rebuild` | rebuilds the description index |
+
+Every other admin route (`/admin`, `reauth`, `audit`, users, access, data roots, panel sets, user policy, site texts, the version
+check) answers `404` `admin_requires_login` as before. The rules for the five:
+
+- **The header only.** The request must carry `X-AnnZarro-Token` equal to the run's token, compared in constant time. The
+  cookie that **Open in Browser** sets opens the app's view and none of these routes: the page answers `404` with "Settings are
+  in the AnnZarro app", the API routes `404` `admin_requires_login`. A request with neither gets the `403` of the token gate.
+- An unsafe method needs an `Origin` equal to the server's own address, no `Sec-Fetch-Site: cross-site`, and a JSON body. There
+  is no CSRF token and no re-authentication: there is no session to hold one and no password to ask for.
+- The rate limit is the admin one, keyed on the owner.
+- A change is audited with the actor `owner (desktop)`.
+- A `PUT` that names a setting the desktop does not show (a panel switch, a public-site text, `feature.remote_stores`, a
+  worker limit) is refused whole with `400` `not_on_desktop`, and nothing is written. `dataset.refresh` and
+  `dataset.panel_sets.write` offer `all` (shown as On) and `off`; a `PUT` of `admins` is `not_on_desktop`. The `GET` reply holds
+  only the shown keys, with `label` and `description` in desktop wording for the Plots, Privacy and Features keys, and
+  `source` `overlay` for a value the owner changed.
+
+The overlay and the audit file are in the state folder, under `auth/annzarro_admin/`.
 
 ### Re-authentication and the audit log
 
