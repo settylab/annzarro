@@ -132,3 +132,11 @@ def test_a_key_with_a_control_character_is_the_named_stop_and_prints_no_data(tmp
     assert "GroupKeyNotCarried" in done.stderr, done.stderr[-800:]
     assert "break" not in done.stderr and not_ascii(done.stderr) == []
     assert numbers["cell-plot-a#mask"] is None
+
+
+def test_finding_a_key_with_a_control_character_has_the_page_id():
+    """level-id.js groupLevelId is ``g:`` + JSON.stringify(key); node prints ``["c:line\\nbreak\\u0001"]`` and json.dumps writes the same
+    escapes (\\b \\f \\n \\r \\t, lowercase \\u00xx), so the GroupKeyNotCarried stop for a control character is over-cautious (only a lone
+    surrogate differs: JSON.stringify escapes it, json.dumps with ensure_ascii=False does not)."""
+    ns = runtime()
+    assert ns["_group_level_id"](["c:line\nbreak\x01"]) == 'g:["c:line\\nbreak\\u0001"]'
