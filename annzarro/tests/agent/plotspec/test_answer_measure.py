@@ -100,12 +100,13 @@ def cli_out(store, tmp_path, monkeypatch, capsys, document):
     return capsys.readouterr().out
 
 
-def test_the_command_prints_at_most_the_bound_for_astral_names(store, tmp_path, monkeypatch, capsys):
-    """Printed with ``ensure_ascii=False``: an astral character is 4 bytes of UTF-8 where the compact measure and ``\\u`` escapes count differently."""
-    out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(1000, "-" + ASTRAL * 400))      # sizes chosen: over the bound as printed (the printed text keeps an astral character as it is: far fewer bytes than on the wire)
-    assert len(out.encode("utf-8")) <= MAX_ANSWER_BYTES, len(out.encode("utf-8"))
-    cut = json.loads(out)
-    assert cut["truncated"] or cut.get("left_out")
+def test_the_command_prints_what_it_measured_for_astral_names(store, tmp_path, monkeypatch, capsys):
+    """An astral character is 4 bytes of UTF-8 as printed (``ensure_ascii=False``): the bytes printed are the bytes ``_size_printed`` counts of the
+    answer it printed. (The answer cleans an id to a short text, so this set is not over the bound: the cut case is the next test.)"""
+    from annzarro import panel_sets_command
+    out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(60, "-" + ASTRAL * 100))          # chosen
+    assert ASTRAL in out
+    assert len(out.encode("utf-8")) == panel_sets_command._size_printed(json.loads(out)) <= MAX_ANSWER_BYTES
 
 
 def test_the_command_cut_answer_says_so_and_keeps_its_errors(store, tmp_path, monkeypatch, capsys):

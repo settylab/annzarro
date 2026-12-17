@@ -247,6 +247,7 @@
  "annzarro/tests/agent/plotspec/test_answer_measure.py": [
   "test_the_command_cut_answer_says_so_and_keeps_its_errors",
   "test_the_command_prints_at_most_the_bound_for_astral_names",
+  "test_the_command_prints_what_it_measured_for_astral_names",
   "test_the_cut_of_the_lesser_findings_keeps_the_count_of_errors",
   "test_the_error_count_adds_what_the_note_left_out",
   "test_the_measure_is_kept_for_one_call_only",
