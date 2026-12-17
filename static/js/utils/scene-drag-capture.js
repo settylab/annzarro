@@ -22,10 +22,10 @@ function hasScene(fl) {
 /**
  * Install the capture once for the whole document: one listener on the document sees the press on every 3D scene, whichever path
  * drew it (regular, large-plot mode, Gene Plot, Cell-Gene, Cell Count), and survives a redraw that replaces the canvas. Left
- * (turn, or pan with shift) and right (pan) buttons are both captured. The argument is kept for older callers and ignored.
+ * (turn, or pan with shift) and right (pan) buttons are both captured. Installs itself on import; calling it again does nothing.
  */
 export function captureSceneDrags() {
-    if (installed || typeof document === 'undefined') return;
+    if (installed || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
     installed = true;
     const root = document;
     let held = null;                       // { canvas, id, button }
