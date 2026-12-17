@@ -70,6 +70,14 @@ def app_page_sources(inline_script_hash: Optional[str] = None) -> str:
     return APP_PAGE_SOURCES.replace("script-src 'self'", f"script-src 'self' {inline_script_hash}", 1)
 
 
+def stage_policy(inline_script_hash: Optional[str] = None) -> str:
+    """``STAGE_POLICY``, with the stage document's import map admitted by its hash as on the app page: a navigated stage frame
+    (sign-in on, the desktop lane) gets this header and no other, and without the hash the browser refuses the map."""
+    if not inline_script_hash:
+        return STAGE_POLICY
+    return STAGE_POLICY.replace("script-src 'self'", f"script-src 'self' {inline_script_hash}", 1)
+
+
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,
           external: bool = True, app_page: bool = False, framed_by_self: bool = False,
           inline_script_hash: Optional[str] = None) -> Response:
@@ -84,7 +92,7 @@ def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str
         page_sources = page_sources.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
     response.headers["Content-Security-Policy"] = f"{policy}; {page_sources}" if app_page else policy
     if framed_by_self:
-        response.headers["Content-Security-Policy"] = f"{STAGE_POLICY}; frame-ancestors 'self'"
+        response.headers["Content-Security-Policy"] = f"{stage_policy(inline_script_hash)}; frame-ancestors 'self'"
     response.headers["Cache-Control"] = "no-store"
     vary = response.headers.get("Vary")
     if "cookie" not in (vary or "").lower():

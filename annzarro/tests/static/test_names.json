@@ -1049,7 +1049,8 @@
   "test_the_frame_s_own_policy_refuses_what_no_script_wrapper_sees"
  ],
  "annzarro/tests/browser/test_agent_stage_login.py": [
-  "test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched"
+  "test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched",
+  "test_a_navigated_frame_runs_its_import_map_so_a_plain_name_is_the_module_it_loaded"
  ],
  "annzarro/tests/browser/test_agent_svg_export.py": [
   "test_the_real_svg_export_is_accepted"
@@ -14415,6 +14416,7 @@
   "test_the_drawing_refusal_uses_the_word_of_its_host",
   "test_the_endpoint_file_is_private_points_at_the_state_directory_and_holds_no_address_or_secret",
   "test_the_lane_document_is_the_lane_and_nothing_else",
+  "test_the_lane_document_names_its_module_under_the_build_token_and_admits_its_import_map",
   "test_the_lane_document_needs_the_owner_header_and_carries_both_policies",
   "test_the_stop_the_app_sends_is_a_clean_one"
  ],
@@ -14662,6 +14664,7 @@
   "test_one_agents_reads_do_not_spend_another_s",
   "test_the_41st_read_in_a_minute_is_refused_and_tools_are_not_spent",
   "test_the_head_of_the_queue_is_chosen_among_what_may_be_drawn",
+  "test_the_stage_document_admits_its_import_map_and_no_other_inline_script",
   "test_the_stage_document_is_sent_with_the_policy_that_calls_nobody",
   "test_the_third_cancel_ends_what_the_agent_still_has_queued_at_once",
   "test_three_cancels_pause_only_within_an_hour"

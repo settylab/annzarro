@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from annzarro.server import static_versions
 from annzarro.server.agent import desktop
 from annzarro.tests.server.admin_helpers import make_app
 from annzarro.tests.server.agent_helpers import make_agent_app, state_dir_of, owner_headers
@@ -62,8 +63,20 @@ def test_the_lane_document_is_the_lane_and_nothing_else(tmp_path, home, app_mode
     app = make_agent_app(tmp_path)
     html = app.test_client().get("/agent/lane", headers=owner_headers(app)).get_data(as_text=True)
     assert 'name="annzarro-root"' in html
-    assert html.count("<script") == 1 and "js/agents/lane-host.js" in html and 'type="module"' in html
+    assert html.count("<script") - html.count('<script type="importmap">') == 1 and "js/agents/lane-host.js" in html and 'type="module"' in html
     assert "<button" not in html and "<a " not in html and "boot.js" not in html
+
+
+def test_the_lane_document_names_its_module_under_the_build_token_and_admits_its_import_map(tmp_path, home, app_mode):
+    # a stage frame the lane fills with `srcdoc` inherits this policy: the map in it runs only if the lane's policy admits it
+    app = make_agent_app(tmp_path)
+    reply = app.test_client().get("/agent/lane", headers=owner_headers(app))
+    html = reply.get_data(as_text=True)
+    found = re.search(r'<script type="importmap">(.*?)</script>', html, re.S)
+    assert found, "the lane document carries the import map"
+    script_src = next(d for d in reply.headers["Content-Security-Policy"].split(";") if d.strip().startswith("script-src")).split()
+    assert script_src == ["script-src", "'self'", static_versions.csp_hash(found.group(1))]
+    assert re.search(r'src="/static/v-[^/"]+/js/agents/lane-host\.js"', html), html
 
 
 def test_on_another_server_the_lane_route_does_not_exist(tmp_path, home, not_app):
@@ -148,6 +161,7 @@ def test_a_clean_stop_removes_only_its_own_file(home):
 
 STOPPED = """
 import sys, time
+from annzarro.server import static_versions
 from annzarro.server.agent import desktop
 desktop.write_endpoint(sys.argv[1], "/data/proj-x")
 desktop.stop_cleanly(sys.argv[1])
