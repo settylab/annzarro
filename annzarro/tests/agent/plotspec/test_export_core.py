@@ -53,6 +53,16 @@ def test_the_builder_carries_a_stored_part_of_the_subset_and_writes_none_for_par
     assert ("part" in spec["view"]["subset"]) == (kept is not None)
 
 
+@pytest.mark.parametrize("part", [False, "", [], {}, 0.0, -0.0, "0"], ids=["false", "empty text", "empty list", "empty object", "0.0", "-0.0", "text 0"])
+def test_the_builder_writes_a_stored_part_that_is_no_number_so_the_adapter_can_stop_it(part):
+    """A part that is no whole number from 0 is dropped by the page (the default subset); the step must carry it, or the adapter computes. A numeric zero stays out."""
+    spec = build(cm.panel_set("p", {"cell-plot-a": plot({"type": "obs", "key": "signed"})}, subset={"n": 3000, "seed": 7, "part": part}), dataset=DATASET)
+    numeric_zero = isinstance(part, float) and part == 0
+    assert ("part" in spec["view"]["subset"]) == (not numeric_zero)
+    if not numeric_zero:
+        assert spec["view"]["subset"]["part"] == part
+
+
 @needs_run
 def test_a_stored_subset_part_is_the_part_the_script_reads(tmp_path, store_path):
     document = cm.panel_set("part", {"cell-plot-a": plot({"type": "obs", "key": "signed"})}, subset={"n": 3000, "seed": 7, "part": 1})
