@@ -176,3 +176,12 @@ def array_hashes(data):
     for name, arr in (("x", data.x), ("counts", data.counts), *((f"obsm/{k}", v) for k, v in data.obsm.items())):
         out[name] = hashlib.sha256(np.ascontiguousarray(arr).tobytes()).hexdigest()
     return out
+
+
+def store_set(path, document, name="stored"):
+    """Write ``document`` into the store at ``path`` as its default set (``name``, replacing one of that name) and return ``"dataset:<name>"``:
+    what the tools pass for a set the dataset stores. ``path`` is a copy of the fixture that the test owns."""
+    import os
+    from annzarro.core import dataset_panel_sets
+    dataset_panel_sets.save_set(str(path), name, document, overwrite=True, default=True, state_dir=os.path.join(os.path.dirname(str(path)), "state"))
+    return f"dataset:{name}"

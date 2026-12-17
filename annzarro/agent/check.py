@@ -1103,29 +1103,37 @@ def _keeping_note(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
             return redact_all(obj)
         kept = {i: f for i, f in enumerate(found) if isinstance(f, dict) and f.get("code") == FREE_TEXT_CODE}
         out = redact_all({**obj, "findings": [f for i, f in enumerate(found) if i not in kept]})
-        rest = out["findings"]
-        for i in sorted(kept):
-            rest.insert(i, kept[i])
+        rest = out.get("findings") if isinstance(out, dict) else None
+        if isinstance(rest, list):                          # the answer's own key stays (redact.is_protected), but nothing here may depend on it
+            for i in sorted(kept):
+                rest.insert(i, kept[i])
         return out
     return run
 
 
 def _set_redaction(result: "CheckResult", document: Any, facts: Optional[DatasetFacts]) -> None:
-    """Without Values a cell's name is a data value and is kept out of what the check says (plotspec/redact.py). The names are read through
-    ``DatasetFacts.names("cells")`` and used only to redact: nothing derived from them is said. When they cannot be read (the axis is over
-    :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of the set is withheld instead, and one note says so. The read
-    leaves ``skipped_names`` as it found it: the note below says what ``names_not_checked`` would."""
-    from annzarro.agent.plotspec.redact import free_text, redact
+    """Without Values a cell's name is a data value and is kept out of what the check says (plotspec/redact.py), for a set the dataset STORES (a
+    document the caller passes is text the caller wrote: nothing is read for it and nothing is redacted, ``check_document``). The names are read
+    through ``DatasetFacts.names("cells")`` and used only to look up the strings of the stored document (``redact.stored_table``): nothing derived
+    from them is said. When they cannot be read (the axis is over :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of
+    the set is withheld instead, and one note says so; the gene names the store lists are dataset structure, not free text (Q15). The reads leave
+    ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
+    from annzarro.agent.plotspec.redact import free_text, is_protected, redact, stored_table
     skipped = set(facts.skipped_names) if facts is not None else set()
     names = facts.names("cells") if facts is not None else None
+    genes = facts.names("genes") if facts is not None and names is None else None
     if facts is not None:
         facts.skipped_names.clear()
         facts.skipped_names.update(skipped)
     if names is not None:
-        result.redaction = lambda obj: redact(obj, names)
+        obs = (facts.structure.get("obs") or {}) if isinstance(facts.structure, dict) else {}
+        index = obs.get("index") if isinstance(obs, dict) else None
+        table = stored_table(document, names, index_names=("_index", index) if isinstance(index, str) and index else ("_index",),
+                             extra=(result.set_name, result.source))
+        result.redaction = lambda obj: redact(obj, table, protect=is_protected)
         return
-    mapping = free_text(document, facts)
-    result.redaction = _keeping_note(lambda obj: redact(obj, mapping))
+    mapping = free_text(document, facts, extra_allowed=genes or ())
+    result.redaction = _keeping_note(lambda obj: redact(obj, mapping, protect=is_protected))
     result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
                        f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
                        "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
@@ -1143,7 +1151,7 @@ def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...]
 
 
 def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "",
-                   values: bool = True, site: Optional[Dict[str, Any]] = None) -> CheckResult:
+                   values: bool = True, site: Optional[Dict[str, Any]] = None, stored: bool = False) -> CheckResult:
     """Tiers 0 and 1 of a document in hand, and tier 2 when ``facts`` (a dataset's metadata) are given. Nothing is read from disk.
 
     Args:
@@ -1153,9 +1161,11 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         source: Where the set came from, for the result.
         values: Whether the caller may learn data values (``agent.values`` and the grant's scope). Off, a focused cell is not looked up.
         site: The lines the page reads (:func:`annzarro.agent.plotspec.answer.site_lines`); None: the built-in ones.
+        stored: True when the dataset stored this document (the caller did not write it). Without Values only such a document is redacted
+            (a cell's name, or free text when the names cannot be read); a document the caller wrote is returned as written, and no name is read.
     """
     result = CheckResult(set_name=name, source=source, document=document)
-    if not values:
+    if not values and stored:
         _set_redaction(result, document, facts)
     schema = panel_schema()
     too_deep = _tier0_and_1(result, schema)
@@ -1224,7 +1234,9 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             if not ours:
                 logger.error("The dataset cannot be read: %s", e)
             raise InputError(f"The dataset cannot be read: {e}" if ours else "The dataset cannot be read.") from e
-    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values, site=site)
+    # ``dataset`` is a set the dataset stores (None, ``dataset:<name>`` or a bare name that finds one): its text is not the caller's
+    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values, site=site,
+                            stored=resolved.kind == "dataset")
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
     if render is not None and not result.count("error"):
