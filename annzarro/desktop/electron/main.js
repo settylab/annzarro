@@ -723,6 +723,8 @@ function settingsState() {
         panelSetsOffer: readPanelSetsSettings().panelSetsOffer,
         dataDir: appDataPath,
         dataDirFixed: Boolean(process.env.ANNZARRO_DESKTOP_DATA_DIR),
+        // Lane E2 removes this note when the folder can be changed
+        dataDirNote: 'Changing the data folder is not available yet.',
         appVersion: app.getVersion(),
         logFile: log.transports.file.getFile().path,
     });

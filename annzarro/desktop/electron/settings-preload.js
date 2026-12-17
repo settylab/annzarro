@@ -4,11 +4,11 @@
  * so the page can never name a path or a command: the folder comes from a native dialog.
  *
  *   get()                    {platform, appVersion, keepRunning, autoCheck, panelSetsOffer, dataDir, logFile, updatesReason,
- *                             readOnly: {dataDir, updates}}
+ *                             readOnly: {dataDir, updates}} (each false, or a sentence saying why it is fixed)
  *   set(patch)               patch holds only keepRunning, autoCheck, panelSetsOffer (booleans); anything else refuses the whole
- *                            patch. Resolves {ok: true, settings} or {ok: false, error}
+ *                            patch (rejects). Resolves the new state
  *   chooseDataFolder() showDataFolder() showLogFile() checkForUpdates() resetMessages()
- *                            resolve {ok: true} or {ok: false, error}; they take no argument
+ *                            resolve nothing (or a message) and reject with the reason; they take no argument
  *   onChange(callback)       callback(settings) when a setting changed elsewhere (the File menu, the tray); returns a function that stops it
  *
  * Every call is checked again in the main process (sender and address), so this file is a convenience, not the guard.
@@ -17,11 +17,16 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-const action = (channel) => () => ipcRenderer.invoke(channel);
+// The main process answers {ok: false, error}; the page gets a rejection, as the contract says
+const unwrap = (result) => {
+    if (result && result.ok === false) throw new Error(result.error || 'The setting could not be changed');
+    return result;
+};
+const action = (channel) => () => ipcRenderer.invoke(channel).then(unwrap).then((r) => (r && r.message) || undefined);
 
 contextBridge.exposeInMainWorld('appSettings', {
     get: () => ipcRenderer.invoke('settings:get'),
-    set: (patch) => ipcRenderer.invoke('settings:set', patch),
+    set: (patch) => ipcRenderer.invoke('settings:set', patch).then(unwrap).then((r) => (r && r.settings) || undefined),
     chooseDataFolder: action('settings:chooseDataFolder'),
     showDataFolder: action('settings:showDataFolder'),
     showLogFile: action('settings:showLogFile'),

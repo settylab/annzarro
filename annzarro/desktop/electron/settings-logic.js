@@ -83,9 +83,9 @@ function afterLastAppWindow({ platform, keepRunning, smoke, settingsOpen }, afte
  *   dataDir                                  the current data folder (read only until the folder can be changed)
  *   platform, appVersion, logFile
  *   updatesReason                            why updates are off (a sentence), or null
- *   readOnly                                 {dataDir, updates}: the control is shown, fixed
+ *   readOnly                                 {dataDir, updates}: false, or a sentence saying why the control is fixed
  */
-function settingsState({ platform, shellSettings, autoCheck, updatesReason, panelSetsOffer, dataDir, dataDirFixed, appVersion, logFile }) {
+function settingsState({ platform, shellSettings, autoCheck, updatesReason, panelSetsOffer, dataDir, dataDirFixed, dataDirNote, appVersion, logFile }) {
     return {
         platform,
         appVersion,
@@ -95,7 +95,11 @@ function settingsState({ platform, shellSettings, autoCheck, updatesReason, pane
         dataDir: dataDir || null,
         logFile: logFile || null,
         updatesReason: updatesReason || null,
-        readOnly: { dataDir: Boolean(dataDirFixed), updates: Boolean(updatesReason) },
+        // a sentence says why the control is fixed; false: it can be changed
+        readOnly: {
+            dataDir: dataDirFixed ? 'The data folder is set by ANNZARRO_DESKTOP_DATA_DIR.' : (dataDirNote || false),
+            updates: updatesReason || false,
+        },
     };
 }
 

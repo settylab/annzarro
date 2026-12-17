@@ -211,10 +211,11 @@ test('get() values: booleans, the folder, the platform, and what is fixed', () =
         platform: 'linux', appVersion: '0.9.7', keepRunning: true, autoCheck: true, panelSetsOffer: true, dataDir: '/d',
         logFile: '/l/main.log', updatesReason: null, readOnly: { dataDir: false, updates: false },
     });
+    assert.equal(logic.settingsState({ ...base, dataDirNote: 'not yet' }).readOnly.dataDir, 'not yet');
     const off = logic.settingsState({ ...base, updatesReason: 'Updates are turned off', panelSetsOffer: 'never', dataDirFixed: true });
     assert.equal(off.autoCheck, false);
     assert.equal(off.panelSetsOffer, false);
-    assert.deepEqual(off.readOnly, { dataDir: true, updates: true });
+    assert.deepEqual(off.readOnly, { dataDir: 'The data folder is set by ANNZARRO_DESKTOP_DATA_DIR.', updates: 'Updates are turned off' });
     assert.equal(off.updatesReason, 'Updates are turned off');
     // macOS has no keep-running
     assert.equal(logic.settingsState({ ...base, platform: 'darwin' }).keepRunning, false);
@@ -441,16 +442,17 @@ test('reload() loads the page from the new address; notify() tells the page; clo
     assert.equal(h.closed(), 1);
 });
 
-test('the bridge file exposes exactly the contract: no path argument, three-name set, onChange', () => {
+test('the bridge file exposes exactly the contract: no path argument, three-name set, onChange', async () => {
     const source = fs.readFileSync(new URL('../../desktop/electron/settings-preload.js', import.meta.url), 'utf8');
     const exposed = [];
     const handlers = [];
+    const replies = {};
     const fakeRequire = (name) => {
         assert.equal(name, 'electron');
         return {
             contextBridge: { exposeInMainWorld: (key, api) => exposed.push([key, api]) },
             ipcRenderer: {
-                invoke: (...a) => { handlers.push(a); return Promise.resolve(null); },
+                invoke: (...a) => { handlers.push(a); return Promise.resolve(replies[a[0]] === undefined ? null : replies[a[0]]); },
                 on: (ch, fn) => handlers.push(['on', ch, fn]),
                 removeListener: (ch, fn) => handlers.push(['off', ch, fn]),
             },
@@ -479,6 +481,17 @@ test('the bridge file exposes exactly the contract: no path argument, three-name
     stop();
     assert.equal(handlers[1][0], 'off');
     assert.equal(typeof api.onChange('not a function'), 'function');
+    // set resolves the new state and rejects a refusal; an action rejects with the reason or resolves its message
+    replies['settings:set'] = { ok: true, settings: { keepRunning: true } };
+    assert.deepEqual(await api.set({ keepRunning: true }), { keepRunning: true });
+    replies['settings:set'] = { ok: false, error: 'Unknown setting: x' };
+    await assert.rejects(api.set({ x: 1 }), /Unknown setting: x/);
+    replies['settings:chooseDataFolder'] = { ok: false, error: 'not yet' };
+    await assert.rejects(api.chooseDataFolder(), /not yet/);
+    replies['settings:showLogFile'] = { ok: true };
+    assert.equal(await api.showLogFile(), undefined);
+    replies['settings:resetMessages'] = { ok: true, message: 'Messages reset' };
+    assert.equal(await api.resetMessages(), 'Messages reset');
 });
 
 test('the app windows have no settings:* access and the Settings window none of app:*', () => {
