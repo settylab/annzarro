@@ -102,7 +102,7 @@ def cli_out(store, tmp_path, monkeypatch, capsys, document):
 
 def test_the_command_prints_at_most_the_bound_for_astral_names(store, tmp_path, monkeypatch, capsys):
     """Printed with ``ensure_ascii=False``: an astral character is 4 bytes of UTF-8 where the compact measure and ``\\u`` escapes count differently."""
-    out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(400, "-" + ASTRAL * 400))      # sizes chosen: over the bound as printed
+    out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(1000, "-" + ASTRAL * 400))      # sizes chosen: over the bound as printed (the printed text keeps an astral character as it is: far fewer bytes than on the wire)
     assert len(out.encode("utf-8")) <= MAX_ANSWER_BYTES, len(out.encode("utf-8"))
     cut = json.loads(out)
     assert cut["truncated"] or cut.get("left_out")
