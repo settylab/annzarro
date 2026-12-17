@@ -258,7 +258,7 @@ def test_a_stored_part_is_the_part_of_the_subset_and_a_part_that_does_not_exist_
 
 
 def test_a_subset_that_sets_nothing_is_every_row():
-    step = {"rule": SUBSET, "n": None, "seed": None, "where": None, "balance": None, "part": None}
+    step = {"rule": SUBSET, "n": None, "seed": 0, "where": None, "balance": None, "part": None}
     assert same(run_subset(step), R.subset_rows(N_OBS, None, 0, None))
     assert same(run_subset({"rule": SUBSET}), np.arange(N_OBS, dtype=np.int64))
 
@@ -442,3 +442,29 @@ def test_a_part_written_as_a_whole_float_is_the_integer_part():
 def test_a_float_category_has_the_level_id_the_page_writes():
     got = run_bin("bin.categories@1", np.array([1e-05, 1.5e-07, 0.0001, 0.5, 2.0, 1e21, 123456.789]), bin_step("bin.categories@1"))
     assert got["levels"] == ["c:1.5e-7", "c:0.00001", "c:0.0001", "c:0.5", "c:2", "c:123456.789", "c:1e+21"]
+
+
+# --- a stored subset with a null n or a null seed (the builder writes null for a value that is no whole number) ------------------------------
+
+def test_a_null_n_is_every_cell_as_the_page_reads_it():
+    """subset.js canonicalSubset: ``n: null`` is valid (every cell); core/subset.py ``_int(..., allow_none=True)`` agrees."""
+    assert same(run_subset(subset_step(n=None, seed=7)), R.subset_rows(N_OBS, None, 7, None))
+
+
+@pytest.mark.parametrize("params", [{"seed": None}, {"n": None, "seed": None}, {"n": 120, "seed": None}], ids=["null seed", "both null", "n and null seed"])
+def test_a_null_seed_is_a_named_stop(params):
+    """canonicalSubset throws on a seed that is no whole number from 0 (only ``undefined`` means 0), so the page drops the subset and opens the
+    site's default one: no number of ours matches it, and the stop is named."""
+    with pytest.raises(Exception) as caught:
+        run_subset(subset_step(**params))
+    assert type(caught.value).__name__ == "SubsetValueDropped"
+
+
+def test_a_subset_the_builder_says_it_dropped_a_value_of_is_a_named_stop():
+    spec = {"findings": [{"level": "warn", "code": "subset_value_dropped", "message": "x"}]}
+    with pytest.raises(Exception) as caught:
+        call(FAMILY, SUBSET, "subset_rows", R, np.arange(N_OBS, dtype=np.int64), subset_step(n=None, seed=3), spec=spec)
+    assert type(caught.value).__name__ == "SubsetValueDropped"
+    other = {"findings": [{"level": "warn", "code": "something_else", "message": "x"}]}
+    assert same(call(FAMILY, SUBSET, "subset_rows", R, np.arange(N_OBS, dtype=np.int64), subset_step(n=None, seed=3), spec=other),
+                R.subset_rows(N_OBS, None, 3, None))

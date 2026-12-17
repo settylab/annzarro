@@ -24,7 +24,8 @@ NEEDS = {
     "subset.rank@1": (),
 }
 
-EdgesNeedEveryCell, PartRefused, EdgesWithinKept = (type(name, (Exception,), {}) for name in ("EdgesNeedEveryCell", "PartRefused", "EdgesWithinKept"))
+EdgesNeedEveryCell, PartRefused, EdgesWithinKept, SubsetValueDropped = (
+    type(name, (Exception,), {}) for name in ("EdgesNeedEveryCell", "PartRefused", "EdgesWithinKept", "SubsetValueDropped"))
 
 #: The reference's "no level" (``NO_LEVEL`` of the reference module, which is not a function and so not in ``ctx["refs"]``).
 _NO_LEVEL = 0xFFFF
@@ -154,9 +155,20 @@ def _input_of(ctx, inputs, aspects):
     return None
 
 
+def _stop_on_dropped_value(step, ctx):
+    """A stored subset whose ``n`` or ``seed`` is no whole number is dropped whole by the page (``canonicalSubset`` throws and ``normalizeViewSubset``
+    reads it as absent, static/js/utils/subset.js), which then opens the site's default subset; the builder writes that value as null and says so in a
+    ``subset_value_dropped`` finding. A null ``n`` is valid (every cell: subset.js, and ``_int(..., allow_none=True)`` in core/subset.py) but a null
+    ``seed`` is not (``seed === undefined`` alone means 0), so a null seed, or a dropped-value finding, is a stop: the default subset is the site's."""
+    findings = ((ctx.get("spec") or {}).get("findings")) or []
+    if "seed" in step and step["seed"] is None or any(isinstance(f, dict) and f.get("code") == "subset_value_dropped" for f in findings):
+        raise SubsetValueDropped("the page drops a subset whose n or seed is no whole number and opens the site's default subset")
+
+
 def _subset(function, value, step, inputs, ctx):
     if value is None:
         return None
+    _stop_on_dropped_value(step, ctx)
     n_obs = int(np.asarray(value).size)
     eligible = None
     if step.get("where"):
@@ -175,7 +187,7 @@ def _subset(function, value, step, inputs, ctx):
         if isinstance(part, bool) or not isinstance(part, (int, float)) or (isinstance(part, float) and not part.is_integer()) or not 0 <= part <= 2 ** 62:
             raise PartRefused("the subset part must be a whole number from 0")
         part = int(part)
-    return function(n_obs, step.get("n"), step.get("seed", 0) if step.get("seed") is not None else 0, eligible,
+    return function(n_obs, step.get("n"), step.get("seed", 0), eligible,
                     part=0 if part is None else part, balance=balance)
 
 
