@@ -327,7 +327,6 @@
   "test_two_stores_written_from_one_seed_hold_the_same_bytes"
  ],
  "annzarro/tests/agent/plotspec/test_depth_cap.py": [
-  "test_a_set_too_deep_to_be_written_says_too_deep_too",
   "test_at_the_limit_the_set_is_read_untouched",
   "test_the_limit_is_the_schemas",
   "test_very_deep_where_gives_the_finding_and_no_exception"
