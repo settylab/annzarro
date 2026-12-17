@@ -231,6 +231,11 @@
   "test_annzarro_stop_while_an_agent_waits_still_removes_the_run_file",
   "test_the_wait_slot_is_freed_when_the_client_goes_away"
  ],
+ "annzarro/tests/agent/plotspec/test_answer_bound_fuzz.py": [
+  "test_a_redactor_is_applied_after_the_cut_and_what_it_grows_is_cut_again",
+  "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted",
+  "test_without_values_no_planted_cell_name_stands_in_any_answer_and_the_bound_holds"
+ ],
  "annzarro/tests/agent/plotspec/test_answer_fit.py": [
   "test_a_subset_key_that_is_a_list_or_object_becomes_its_count_in_fit",
   "test_a_subset_n_or_seed_the_server_refuses_is_kept_or_marked_and_the_answer_fits",
@@ -695,6 +700,7 @@
   "test_a_search_text_is_withheld_without_values",
   "test_a_site_that_moves_the_large_plot_line_refuses_the_numbers_of_a_plot_over_it",
   "test_an_answer_over_the_bound_that_nothing_can_cut_fails_loudly",
+  "test_an_answer_over_the_bound_that_nothing_can_cut_is_the_fixed_minimal_answer",
   "test_levels_in_steps_keep_a_space_and_an_invisible_character_as_escapes",
   "test_site_lines_read_the_flask_keys_and_keep_the_built_in_line_for_what_is_not_a_number",
   "test_the_bound_holds_for_a_ring_of_groupings_and_names_the_cycles",
@@ -704,6 +710,7 @@
   "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
  ],
  "annzarro/tests/agent/plotspec/test_redact.py": [
+  "test_a_condition_whose_column_is_not_a_string_gives_its_values_and_no_exception",
   "test_a_criterion_on_a_listed_column_that_is_not_the_cell_names_gives_none_and_one_on_the_index_gives_its_values",
   "test_a_document_of_any_shape_gives_a_set_and_no_exception",
   "test_a_key_is_redacted_and_the_string_that_refers_to_it_reads_the_same",

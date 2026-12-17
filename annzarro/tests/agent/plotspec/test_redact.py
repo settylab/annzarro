@@ -146,3 +146,9 @@ def test_a_criterion_on_a_listed_column_that_is_not_the_cell_names_gives_none_an
 @pytest.mark.parametrize("document", [None, [], "x", 3, {}, {"view": 3}, {"view": {"layout": []}}, {"view": {"layout": {"panelConfigs": {"cell-plot-a": 3}}}}])
 def test_a_document_of_any_shape_gives_a_set_and_no_exception(document):
     assert isinstance(cell_names(document), set)
+
+
+@pytest.mark.parametrize("col", [["_index"], {"c": 1}, 7, None])
+def test_a_condition_whose_column_is_not_a_string_gives_its_values_and_no_exception(col):
+    where = [{"col": col, "op": "in", "values": ["ZZ-w-1"]}, {"any": [{"col": col, "op": "=", "value": "ZZ-w-2"}]}]
+    assert {"ZZ-w-1", "ZZ-w-2"} <= cell_names(_doc({}, {"where": where}))

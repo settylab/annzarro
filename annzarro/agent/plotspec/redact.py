@@ -214,7 +214,7 @@ def _where_names(where: Any, index_names: Set[str], out: Set[str], depth: int) -
                     _where_names(members, index_names, out, depth + 1)
                 else:
                     out.update(_leaves(members))
-        elif entry.get("col") in index_names or not isinstance(entry.get("col"), str):
+        elif not isinstance(entry.get("col"), str) or entry["col"] in index_names:     # an unhashable col (a list) is not a column either
             out.update(_leaves({k: v for k, v in entry.items() if k not in ("col", "op")}))
 
 
