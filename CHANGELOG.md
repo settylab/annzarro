@@ -9,7 +9,7 @@ with the release after it. Older releases are listed on
 ## Unreleased
 
 ### Fixed
-- **A date filter in a table keeps only the matching rows.** A condition such as Before, After or Between on a column of dates used to fail while the filter was built, and the table then showed every row although the filter was listed. The date is now typed as text (for example `2024-02-10`), and a filter that cannot be built says so on the table instead of showing every row quietly.
+- **A date filter in a table keeps only the matching rows.** A condition such as Before, After or Between on a column of dates used to fail while the filter was built, and the table then showed every row although the filter was listed. The date is now typed as `YYYY-MM-DD` and compared by day: a time in the column (`2024-02-10T08:00`) counts as that day, so it is not Before 2024-02-10, Equals matches the same day, and Between includes both days. A typed value that is not a real date shows a "Use YYYY-MM-DD" hint and filters nothing. A filter that cannot be built says so on the table instead of showing every row quietly.
 
 ## 0.9.5 (2026-12-16)
 

@@ -30,6 +30,7 @@ N_CELLS, N_GENES = 40, 20
 CELLS = [f"c{i:02d}" for i in range(N_CELLS)]
 GENES = [f"g{i:02d}" for i in range(N_GENES)]
 DATES = [f"2024-{1 + i // 10:02d}-{1 + (i % 10) * 2:02d}" for i in range(N_CELLS)]   # 2024-01-01 ... 2024-04-19
+TIMES = [f"{d}T{8 + i % 10:02d}:30:00" for i, d in enumerate(DATES)]   # the same days, with a time
 CUT = "2024-02-10"
 
 
@@ -42,9 +43,10 @@ def _make_store(path):
     rng = np.random.default_rng(5)
     root = _encode(open_group(path, mode="w"), "anndata", "0.1.0")
     obs = _encode(open_group(os.path.join(path, "obs"), mode="w"), "dataframe")
-    obs.attrs.update({"_index": "_index", "column-order": ["sampled"]})
+    obs.attrs.update({"_index": "_index", "column-order": ["sampled", "taken"]})
     _encode(write_strings(obs, "_index", CELLS), "string-array")
     _encode(write_strings(obs, "sampled", DATES), "string-array")
+    _encode(write_strings(obs, "taken", TIMES), "string-array")
     var = _encode(open_group(os.path.join(path, "var"), mode="w"), "dataframe")
     var.attrs.update({"_index": "_index", "column-order": []})
     _encode(write_strings(var, "_index", GENES), "string-array")
@@ -67,7 +69,8 @@ TILE = "cell-table-D"
 
 
 def _link(root, store, criteria=None):
-    cfg = {"id": TILE, "title": "cells", "columns": [{"type": "obs", "key": "sampled", "column": ""}]}
+    cfg = {"id": TILE, "title": "cells", "columns": [{"type": "obs", "key": "sampled", "column": ""},
+                                                      {"type": "obs", "key": "taken", "column": ""}]}
     if criteria:
         cfg["searchBuilderConfig"] = {"criteria": criteria, "logic": "AND"}
     tiles = [{"type": "tile", "id": TILE, "controlsVisible": False}]
@@ -84,7 +87,8 @@ DT = f"jQuery(document.querySelector('{TAB} table[id^=DataTables_Table]')).DataT
 
 def _wait_rows(page):
     page.wait_for_function(f"() => {{ const t = document.querySelector('{TAB} table[id^=DataTables_Table]');"
-                           f" return t && {DT}.rows().count() === {N_CELLS}; }}", timeout=90000)
+                           f" return t && {DT}.rows().count() === {N_CELLS}"
+                           f" && {DT}.columns().count() === 3; }}", timeout=90000)
 
 
 def _count(page, want, secs=30):
@@ -166,5 +170,120 @@ def test_a_filter_that_cannot_be_built_says_so(server, i):
             note = page.query_selector(f"{TAB} .az-filter-failed")
             assert note, "no notice"
             assert "could not be applied" in note.inner_text()
+        finally:
+            browser.close()
+
+
+def _typed(page, column, condition, *values):
+    """Add a condition on `column` and type its value box(es); the box is replaced after a condition change."""
+    page.click(f"{TAB} .dtsb-add")
+    page.select_option(f"{TAB} select.dtsb-data", label=column)
+    page.select_option(f"{TAB} select.dtsb-condition", value=condition)
+    boxes = page.locator(f"{TAB} input.dtsb-value")
+    boxes.nth(len(values) - 1).wait_for(state="visible")
+    for i, v in enumerate(values):
+        boxes.nth(i).fill(v)
+
+
+def test_a_time_part_does_not_make_a_day_earlier(server):
+    root, store = server
+    day = DATES[12]                                  # "taken" holds <day>T<hh>:30:00: not before, not after <day>
+    cases = [("<", [day], 12), (">", [day], N_CELLS - 13),
+             ("=", ["2024-02-11"], sum(d == "2024-02-11" for d in DATES)),
+             ("between", ["2024-01-15", "2024-03-05"], sum("2024-01-15" <= d <= "2024-03-05" for d in DATES))]
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            for condition, values, want in cases:
+                assert 0 < want < N_CELLS
+                page = browser.new_page(viewport={"width": 1500, "height": 900})
+                page.goto(_link(root, store))
+                _wait_rows(page)
+                _typed(page, "taken", condition, *values)
+                got = _count(page, want)
+                assert got == want, [condition, values, got, want]
+                page.close()
+        finally:
+            browser.close()
+
+
+def test_equals_a_datetime_is_the_same_day_and_a_stored_day_is_not_before_itself(server):
+    root, store = server
+    day = DATES[12]                                  # stored as <day>T<hh>:30:00 in "taken"
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1500, "height": 900})
+            page.goto(_link(root, store))
+            _wait_rows(page)
+            _typed(page, "taken", "=", day)
+            assert _count(page, 1) == 1
+            page.close()
+            page = browser.new_page(viewport={"width": 1500, "height": 900})
+            page.goto(_link(root, store))
+            _wait_rows(page)
+            _typed(page, "taken", "<", day)
+            assert _count(page, 12) == 12                # the 12 earlier days, not the day itself
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize("text", ["2024-2-10", "10/02/2024", "tomorrow", "2024-02-30"])
+def test_a_typed_value_that_is_not_a_date_hints_and_filters_nothing(server, text):
+    root, store = server
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1500, "height": 900})
+            page.goto(_link(root, store))
+            _wait_rows(page)
+            _typed(page, "sampled", "<", text)
+            page.wait_for_selector(f"{TAB} .az-date-hint", state="visible")
+            assert "YYYY-MM-DD" in page.inner_text(f"{TAB} .az-date-hint")
+            assert page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).count()") == N_CELLS
+            page.fill(f"{TAB} input.dtsb-value", CUT)       # a valid day: the hint goes, the filter applies
+            page.wait_for_selector(f"{TAB} .az-date-hint", state="detached")
+            assert _count(page, sum(d < CUT for d in DATES)) == sum(d < CUT for d in DATES)
+        finally:
+            browser.close()
+
+
+REBUILD = """async ([builds]) => {
+    const m = await import('/static/js/panels/table-utilities/table-data.js');
+    const box = document.createElement('div');
+    document.body.appendChild(box);
+    const columns = [{type: 'obs', key: 'sampled', column: ''}];
+    const data = await m.loadTableData({id: 'rebuild-x', title: 'x', columns}, 'cells');
+    const notes = [];
+    for (const bad of builds) {
+        // fresh settings each time: a built table defines its own searchBuilderConfig
+        const settings = {id: 'rebuild-x', title: 'x', columns: [...columns],
+                          searchBuilderConfig: bad ? {criteria: [{condition: '<', data: 'sampled', origData: 'sampled',
+                                                                  type: 'date', value: null}], logic: 'AND'} : undefined};
+        m.initializeDataTable(box, data, settings, 'cells');
+        notes.push(box.querySelectorAll('.az-filter-failed').length);
+    }
+    return notes;
+}"""
+
+
+def test_the_failed_filter_notice_does_not_stack_and_clears_when_the_filter_builds(server):
+    root, store = server
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1500, "height": 900})
+            page.goto(_link(root, store))
+            _wait_rows(page)
+            # a bad filter three times over, then a good one, then a bad one again, in one box
+            notes = page.evaluate(REBUILD, [[True, True, True, False, True]])
+            assert notes == [1, 1, 1, 0, 1], notes
+            # and the notice's own call is idempotent
+            again = page.evaluate("""async () => {
+                const m = await import('/static/js/utils/search-builder.js');
+                const box = document.createElement('div');
+                for (let i = 0; i < 4; i++) m.failedFilterNotice(box, new Error('x'));
+                return box.querySelectorAll('.az-filter-failed').length; }""")
+            assert again == 1
         finally:
             browser.close()
