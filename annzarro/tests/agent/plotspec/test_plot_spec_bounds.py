@@ -123,8 +123,8 @@ def test_ids_that_clean_alike_stay_two_nodes(store):
     assert len([n for n in answer["nodes"] if "#column:" in n]) == 2
 
 
-def locked_cell_set(slot):
-    return case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap(color={"type": slot, "key": "L", "column": "cell_0042", "locked": True})}})
+def locked_cell_set(slot, column="cell_0042"):
+    return case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap(color={"type": slot, "key": "L", "column": column, "locked": True})}})
 
 
 def sources(answer):
@@ -142,5 +142,5 @@ def test_a_locked_cell_name_is_a_value(store, slot):
 
 def test_a_locked_gene_name_stays_without_values(store):
     """Mutation: every locked column withheld, genes too (a gene's name is metadata)."""
-    answer = plot_spec(store, locked_cell_set("varp"), values=False)
-    assert [s["column"] for s in sources(answer)] == ["cell_0042"]
+    answer = plot_spec(store, locked_cell_set("varp", "gene_07"), values=False)
+    assert [s["column"] for s in sources(answer)] == ["gene_07"]
