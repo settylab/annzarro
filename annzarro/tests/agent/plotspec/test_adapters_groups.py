@@ -30,7 +30,7 @@ NOT_READ = {
 }
 
 # One literal factor of each form, 12 cells.
-RAW_TEXT = np.array(["group_b", "group_a", "group_c", "group_a", "group_b", "", "group_a", "group_c", "group_a", "group_b", "group_a", "group_a"])
+RAW_TEXT = np.array(["group_b", "group_a", "group_c", "group_a", "group_b", None, "group_a", "group_c", "group_a", "group_b", "group_a", "group_a"], dtype=object)
 RAW_NUMBERS = np.array([2.0, 1.0, np.nan, 1.0, 3.0, 2.0, 1.0, 2.0, 1.0, 2.0, 3.0, 1.0])
 #: What a number split by its values (``bin.categories``) hands over: codes, the product's level ids, and where there is no value.
 RAW_NUM = {"codes": np.array([1, 0, -1, 0, 2, 1, 0, 1, 0, 1, 2, 0], dtype=np.int64), "levels": ["c:1", "c:2", "c:3"], "missing": np.isnan(RAW_NUMBERS)}
@@ -40,8 +40,8 @@ TEXT_CODES = [1, 0, 2, 0, 1, -1, 0, 2, 0, 1, 0, 0]
 NUM_CODES = [1, 0, -1, 0, 2, 1, 0, 1, 0, 1, 2, 0]
 
 
-def counts_of(*factors, **step):
-    return U.call(FAMILY, "grid.counts@1", "cell_grid", R, None, {"rule": "grid.counts@1", **step}, factors, aspects=[f"factor:{k}" for k in "xyzw"[:len(factors)]])
+def counts_of(*factors, labels="xyzw", **step):
+    return U.call(FAMILY, "grid.counts@1", "cell_grid", R, None, {"rule": "grid.counts@1", **step}, factors, aspects=[f"factor:{k}" for k in list(labels)[:len(factors)]] if isinstance(labels, str) else [f"factor:{k}" for k in labels])
 
 
 def groups_of(*factors, **step):
@@ -81,7 +81,7 @@ def categorical(values, categories):
 
 # ------------------------------------------------------------------------------------------------ the factor forms
 
-def test_a_raw_text_column_is_factorized_in_code_point_order_with_the_empty_text_missing():
+def test_a_raw_text_column_is_factorized_in_code_point_order_with_a_none_missing():
     got = counts_of(RAW_TEXT)
     assert U.same(got, direct_grid([NA_TEXT[0]], [NA_TEXT[1]]))
     assert got["counts"].tolist() == [6, 3, 2, 1] and got["cells_counted"] == 12 and got["cells_shown"] == 12
@@ -110,8 +110,27 @@ def test_a_boolean_column_has_the_two_levels_false_and_true_even_when_one_is_emp
 
 
 def test_a_none_in_an_object_column_is_missing():
-    column = np.array(["group_b", None, "group_a", "", "group_a"], dtype=object)
-    assert U.same(counts_of(column), direct_grid([np.array([1, 2, 0, 2, 0])], [["group_a", "group_b", "@na"]]))
+    column = np.array(["group_b", None, "group_a", None, "group_a"], dtype=object)
+    assert U.same(counts_of(column), direct_grid([np.array([1, 2, 0, 2, 0])], [["c:group_a", "c:group_b", "@na"]]))
+
+
+def test_the_empty_text_is_the_level_c_first_in_code_point_order_not_missing():
+    """The product's canonical_label writes "" as ``c:``; the page's level id does the same."""
+    for column in (np.array(["b", "", "a", "", "a"]), np.array(["b", "", "a", "", "a"], dtype=object), np.array([b"b", b"", b"a", b"", b"a"])):
+        got = counts_of(column)
+        assert U.same(got, direct_grid([np.array([2, 0, 1, 0, 1])], [["c:", "c:a", "c:b"]]))
+        assert got["counts"].tolist() == [2, 2, 1] and got["cells_counted"] == 5
+
+
+def test_an_input_the_page_mode_does_not_read_is_no_axis():
+    """MODES[mode] of the count-plot model: a bar reads x and split, a pie x, a heatmap x and y; a stored y or split is not sent."""
+    both = [RAW_TEXT, BINNED]
+    assert counts_of(*both, mode="bar", labels=["x", "y"])["shape"] == [4]
+    assert counts_of(*both, mode="pie", labels=["x", "split"])["shape"] == [4]
+    assert counts_of(*both, mode="heatmap", labels=["x", "split"])["shape"] == [4]
+    assert counts_of(*both, mode="bar", labels=["x", "split"])["shape"] == [4, 3]
+    assert counts_of(*both, RAW_NUM, mode="heatmap", labels=["x", "y", "split"])["shape"] == [4, 3]
+    assert counts_of(*both, RAW_NUM, mode="heatmap", labels=["x", "y", "factor"])["shape"] == [4, 3, 4], "a top-level factor is read"
 
 
 def test_a_cell_a_bin_rule_left_out_is_in_no_level_and_a_cell_with_no_value_is_in_the_level_na():
@@ -130,7 +149,7 @@ def test_a_binned_factor_is_read_by_its_codes_and_levels():
 
 
 def test_a_raw_column_and_the_same_factor_in_codes_give_the_same_grid():
-    codes = {"codes": np.array(TEXT_CODES), "levels": TEXT_LEVELS, "missing": RAW_TEXT == ""}
+    codes = {"codes": np.array(TEXT_CODES), "levels": TEXT_LEVELS, "missing": np.array([v is None for v in RAW_TEXT])}
     assert U.same(counts_of(RAW_TEXT), counts_of(codes))
     assert U.same(counts_of(RAW_TEXT, BINNED), counts_of(codes, BINNED))
     assert U.same(groups_of(RAW_TEXT, BINNED), groups_of(codes, BINNED))
@@ -150,7 +169,8 @@ def test_the_grid_of_two_factors_is_the_reference_grid_with_the_first_axis_slowe
 def test_the_page_modes_become_the_grids_modes_and_only_check_the_axes():
     pairs = {"bar": 1, "pie": 3, "heatmap": 2, "histogram": 2, "density": 1, "hist2d": 2, "density2d": 3}
     for mode, axes in pairs.items():
-        got = counts_of(*[RAW_TEXT, BINNED, RAW_NUM][:axes], mode=mode)
+        labels = {"pie": ["x", "z", "w"], "histogram": ["x", "split"]}.get(mode, "xyzw")      # the labels the mode reads (a stray x, y or split is no axis)
+        got = counts_of(*[RAW_TEXT, BINNED, RAW_NUM][:axes], mode=mode, labels=labels)
         wire = {"bar": "categorical", "pie": "categorical", "heatmap": "categorical", "histogram": "1d", "density": "1d", "hist2d": "2d", "density2d": "2d"}[mode]
         assert U.same(got, direct_grid([NA_TEXT[0], BINNED["codes"], NA_NUM[0]][:axes], [NA_TEXT[1], BIN_LEVELS, NA_NUM[1]][:axes], mode=wire)), mode
     for mode in ("1d", "2d", "categorical"):
@@ -161,7 +181,7 @@ def test_a_mode_with_the_wrong_number_of_axes_raises_the_references_error():
     with pytest.raises(ValueError, match="takes 2 to 3 axes"):
         counts_of(RAW_TEXT, mode="hist2d")
     with pytest.raises(ValueError, match="takes 1 to 2 axes"):
-        counts_of(RAW_TEXT, BINNED, RAW_NUM, mode="histogram")
+        counts_of(RAW_TEXT, BINNED, RAW_NUM, mode="histogram", labels=["x", "split", "z"])
     assert counts_of(RAW_TEXT, BINNED, RAW_NUM)["shape"] == [4, 3, 4]
     with pytest.raises(ValueError, match="takes 1 to 3 axes"):
         counts_of(RAW_TEXT, BINNED, RAW_NUM, RAW_NUM)
@@ -526,7 +546,7 @@ def body_results(module):
             out.append(type(error).__name__)
     two = ["factor:x", "factor:y"]
     attempt("grid.counts@1", "cell_grid", {"mode": "heatmap"}, [RAW_TEXT, BINNED], two)
-    attempt("grid.counts@1", "cell_grid", {"mode": "histogram"}, [RAW_TEXT, BINNED, RAW_NUM], ["factor:x", "factor:y", "factor:z"])
+    attempt("grid.counts@1", "cell_grid", {"mode": "histogram"}, [RAW_TEXT, BINNED, RAW_NUM], ["factor:x", "factor:split", "factor:z"])
     attempt("grid.counts@1", "cell_grid", {"mode": "hist2d"}, [RAW_TEXT], ["factor:x"])
     attempt("grid.counts@1", "cell_grid", {}, [RAW_TEXT, BINNED], ["subset", "factor:y"])
     attempt("grid.counts@1", "cell_grid", {}, [BINNED, RAW_TEXT], two)
@@ -535,6 +555,7 @@ def body_results(module):
     attempt("groups.build@1", "group_cells", {}, [{"codes": np.array(NUM_CODES), "levels": [1.0, 2.0, 3.0]}], ["factor:0"])
     attempt("groups.build@1", "group_cells", {}, [categorical(["b", "z", None, "b"], ["z", "b", "unused"])], ["factor:0"])
     attempt("grid.counts@1", "cell_grid", {}, [categorical(["b", "z", None, "b"], ["z", "b", "unused"])], ["factor:x"])
+    attempt("grid.counts@1", "cell_grid", {}, [np.array(["b", "", "a", "a"], dtype=object)], ["factor:x"])
     return out
 
 
@@ -558,7 +579,7 @@ MUTATIONS = {
     "the axes are swapped": ("return function(axes[0], axes[1], **kwargs)", "return function(axes[0][::-1], axes[1][::-1], **kwargs)"),
     "the codes and the levels are swapped": ("return function(axes[0], axes[1], **kwargs)", "return function(axes[1], axes[0], **kwargs)"),
     "an input is picked by the wrong aspect": ('_aspect(ctx, i) == "factor"', '_aspect(ctx, i) != "x"'),
-    "the missing text is a level": ('return a == ("" if kind == "U" else b"")', "return np.zeros(a.shape, dtype=bool)"),
+    "the empty text is missing": ('type(v).__name__ == "NAType" or (isinstance', 'type(v).__name__ == "NAType" or v == "" or (isinstance'),
     "the labels are not turned into text": ("[str(v) for v in levels] if text else levels", "levels"),
 }
 
@@ -625,7 +646,7 @@ def test_the_split_of_a_2d_grid_takes_8_levels_and_a_1d_split_200():
     eight = categorical([f"k{i}" for i in range(8)] * 2 + ["k0", "k1"], [f"k{i}" for i in range(8)])
     assert stop_name(lambda: counts_of(two, two, nine, mode="hist2d")) == "TooManyLevels"
     assert counts_of(two, two, eight, mode="hist2d")["shape"] == [2, 2, 8]
-    assert counts_of(two, nine, mode="histogram")["shape"] == [2, 9]
+    assert counts_of(two, nine, mode="histogram", labels=["x", "split"])["shape"] == [2, 9]
 
 
 def test_a_float_category_has_the_level_id_the_page_writes():
@@ -675,3 +696,33 @@ def test_a_text_axis_over_its_limit_and_a_binned_axis_over_its_bins_are_named_st
     with pytest.raises(Exception) as caught:
         U.load(FAMILY).ADAPTERS["grid.counts@1"](ctx["refs"]["cell_grid"], None, {"rule": "grid.counts@1", "mode": "hist2d"}, [two, two, two], ctx)
     assert type(caught.value).__name__ == "TooManyBins"
+
+
+# ------------------------------------------------------------------------------------------------ limits of every axis, thresholds
+
+def _limit_ctx(**limits):
+    return {"limits": limits}
+
+
+def test_every_axis_is_held_to_the_groups_limit_the_third_one_and_a_lowered_site_limit_included():
+    limit_of = MODULE._limit_of
+    assert [limit_of(MODULE._axis_limits({}, "categorical"), n, {}) for n in range(3)] == [200, 200, 2000], "a third axis has the groups limit"
+    assert [limit_of(MODULE._axis_limits({}, "2d"), n, {}) for n in range(3)] == [512, 512, 8]
+    ctx = _limit_ctx(groups=100, grid_1d_bins=3000, grid_1d_split=150)
+    assert [limit_of(MODULE._axis_limits(ctx, "1d"), n, ctx) for n in range(3)] == [100, 100, 100], "the smaller of the grid's and the groups limit"
+    big = _limit_ctx(grid_categorical_levels=5000)
+    assert limit_of(MODULE._axis_limits(big, "categorical"), 0, big) == 2000
+    many, few = {"codes": np.arange(2001), "levels": [f"c:{i}" for i in range(2001)]}, {"codes": np.arange(2) % 2, "levels": ["c:a", "c:b"]}
+    with pytest.raises(Exception) as caught:
+        MODULE._axes([few, few, many], U.make_ctx(R, aspects=["factor:x", "factor:y", "factor:factor"]), mode="categorical", page_mode="heatmap")
+    assert type(caught.value).__name__ == "TooManyLevels"
+
+
+def test_thresholds_are_distinct_as_doubles_and_a_non_number_is_left_to_the_bin_node():
+    step = {"rule": "bin.manual@1", "thresholds": [float(i) for i in range(198)] + [2 ** 53, 2 ** 53 + 1]}
+    MODULE._check_bins([step], 200)                      # 199 distinct doubles: 200 bins
+    with pytest.raises(Exception) as caught:
+        MODULE._check_bins([dict(step, thresholds=step["thresholds"] + [-1.0])], 200)
+    assert type(caught.value).__name__ == "TooManyBins"
+    for bad in ([[1.0], 2.0], [{"a": 1}, 2.0], [2 ** 2000, 1.0], ["3", 1.0]):
+        MODULE._check_bins([{"rule": "bin.manual@1", "thresholds": bad}], 200)       # no TypeError, no OverflowError

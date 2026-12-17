@@ -296,7 +296,10 @@ def test_the_bins_a_count_axis_takes_are_the_products(which, script, path):
     product = grid(path, WIRE[mode], [axes[k] for k in ("x", "y", "split") if k in axes], **limits)
     if computes is not None:
         assert (product is not None) == computes
-    numbers, done = script(count(mode, **axes), site={"limits": limits} if limits else None)
+    cfg = count(mode, **{k: v for k, v in axes.items() if not (mode == "heatmap" and k == "split")})
+    if mode == "heatmap" and "split" in axes:        # a heatmap has no split input: its third axis is the top-level factor of its value
+        cfg["cell-count-a"]["value"] = {"kind": "top_level", "factor": axes["split"]}
+    numbers, done = script(cfg, site={"limits": limits} if limits else None)
     mine = counts_of(numbers)
     if product is None:
         assert mine is None, mine["shape"]

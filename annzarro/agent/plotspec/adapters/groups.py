@@ -2,8 +2,8 @@
 
 A factor (input aspect ``factor:*``) is the raw column of a category, boolean or text source, or ``{"codes", "levels"}`` as a ``bin.*`` step returns
 it. Levels are the product's LEVEL IDS (``c:<value>``, ``bin:<i>``, ``@zero``, ``@na``), which a stored ``visible`` names. A column tagged with
-``categories`` has a level per category in that order, an empty one kept; a boolean ``c:false``, ``c:true``; text its values in code point order;
-None, NaN, "" and a nullable column's missing value are missing. A number no ``bin.*`` step cut is the stop ``NoDefaultBinning`` (the product's default binning is not modelled). A dict with ``shown`` has
+``categories`` has a level per category in that order, an empty one kept; a boolean ``c:false``, ``c:true``; text its values in code point order, the empty text the level ``c:`` (first);
+None, NaN and a nullable column's missing value are missing. A number no ``bin.*`` step cut is the stop ``NoDefaultBinning`` (the product's default binning is not modelled). A dict with ``shown`` has
 no level for an off group, except as an input of a ``groups.build`` node, which keeps the cells in its groups and turns off every group that has an off level (``_off_by_inner``). Only ``factor`` inputs are read, in order, on the node's rows. ``_factor``: ``with_na`` puts a cell with no value in
 ``@na``, last, when any is (a cell a bin rule left out by ``outside`` stays -1); ``grouping``: every cell with no level has no value.
 
@@ -44,15 +44,13 @@ def _plain(v):
 
 
 def _missing(a):
-    """Which cells of the raw column are missing: None, NaN, the empty text, a missing value of a nullable column."""
+    """Which cells of the raw column are missing: None, NaN, a missing value of a nullable column. The empty text is a value (level ``c:``)."""
     kind = a.dtype.kind
     if kind in "fc":
         return np.isnan(a)
     if kind == "O":
-        return np.array([v is None or type(v).__name__ == "NAType" or (isinstance(v, str) and v == "") or (isinstance(v, float) and v != v)
+        return np.array([v is None or type(v).__name__ == "NAType" or (isinstance(v, float) and v != v)
                          for v in a.tolist()], dtype=bool)
-    if kind in "US":
-        return a == ("" if kind == "U" else b"")
     return np.zeros(a.shape, dtype=bool)
 
 
@@ -185,6 +183,12 @@ def _axis_limits(ctx, mode):
     return ()
 
 
+def _limit_of(limits, n, ctx):
+    """The limit of axis ``n``: its grid limit (none for a further axis) held to the site's ``groups`` limit, which every axis has."""
+    groups = _limit(ctx, "groups", _GROUP_LEVELS)
+    return min(limits[n], groups) if n < len(limits) else groups
+
+
 def _n_levels(levels, grouping=False):
     """The levels that count for a limit. A column's axis does not count the reserved ones (``@na``, ``@zero``...); a grouping's groups are axis
     ids ``g:<key>`` in the product, so its ``@na``, ``@small`` and ``@na | ...`` groups all count (``grouping``). An off level is already gone."""
@@ -201,6 +205,17 @@ def _is_grouping(ctx, i):
     return any(str(s.get("rule", "")).startswith("groups.build") for above in mine.get("inputs") or [] for s in (nodes.get(above) or {}).get("steps") or [])
 
 
+def _is_number(t):
+    """A threshold the bin node reads as a number, as a double (an int too large for one is the bin node's stop)."""
+    if not isinstance(t, (int, float)):
+        return False
+    try:
+        float(t)
+    except OverflowError:
+        return False
+    return True
+
+
 def _check_bins(steps, limit):
     """A binned axis declares ``bins`` (+ the zero bin) levels; more than its limit is refused before any read (the product's ``too_many_bins``)."""
     for s in steps:
@@ -209,30 +224,41 @@ def _check_bins(steps, limit):
             continue
         method = rule.split(".")[1]
         if method == "manual":
-            made = len(set(s.get("thresholds") or [])) + 1
+            made = len({float(t) for t in s.get("thresholds") or [] if _is_number(t)}) + 1      # doubles, as the product; a non-number is the bin node's stop
         else:
             made = s.get("bins") if isinstance(s.get("bins"), int) else _DEFAULT_BINS.get(method, 0)
         if made + (1 if s.get("zero_bin") else 0) > limit:
             raise TooManyBins("%d bins (with the zero bin) on an axis that takes %d" % (made + (1 if s.get("zero_bin") else 0), limit))
 
 
-def _axes(inputs, ctx, text=False, with_na=False, mode=None):
+#: The inputs each mode of the page reads (``MODES[mode]`` of the count-plot model); the others it may keep stored are not sent (``keptForOtherModes``).
+_READS = {"bar": ("x", "split"), "pie": ("x",), "histogram": ("x", "split"), "density": ("x", "split"), "hist2d": ("x", "y", "split"),
+          "density2d": ("x", "y", "split"), "heatmap": ("x", "y")}
+
+
+def _read_by_mode(ctx, i, page_mode):
+    """Whether the page reads input ``i`` in its mode: an ``x``, ``y`` or ``split`` the mode has no use for is not an axis; any other is."""
+    aspects = ctx.get("aspects") or []
+    label = str(aspects[i]).partition(":")[2] if i < len(aspects) else ""
+    return page_mode not in _READS or label not in ("x", "y", "split") or label in _READS[page_mode]
+
+
+def _axes(inputs, ctx, text=False, with_na=False, mode=None, page_mode=None):
     """``(codes list, levels list)`` of the ``factor`` inputs in order, or None when there is none or one is not computed. An axis over the
     limit of its mode and place is a stop: ``TooManyBins`` (a binned axis, by its declared bins) or ``TooManyLevels`` (by the levels it has)."""
-    picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor"]
+    picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor" and _read_by_mode(ctx, i, page_mode)]
     if not picked:
         return None
     limits = _axis_limits(ctx, mode)
     for n, i in enumerate(picked):
-        if n < len(limits):
-            _check_bins(_steps_of_input(ctx, i), limits[n])
-    made = [_factor(inputs[i], text, with_na, limit=limits[n] if n < len(limits) else None) for n, i in enumerate(picked)]
+        _check_bins(_steps_of_input(ctx, i), _limit_of(limits, n, ctx))
+    made = [_factor(inputs[i], text, with_na, limit=_limit_of(limits, n, ctx)) for n, i in enumerate(picked)]
     if any(m is None for m in made):
         return None
     for n, m in enumerate(made):
         count = _n_levels(m[1], grouping=_is_grouping(ctx, picked[n]))
-        if n < len(limits) and count > limits[n]:
-            raise TooManyLevels("axis %d has %d levels; a %s grid takes %d there" % (n + 1, count, mode, limits[n]))
+        if count > _limit_of(limits, n, ctx):
+            raise TooManyLevels("axis %d has %d levels; a %s grid takes %d there" % (n + 1, count, mode, _limit_of(limits, n, ctx)))
     return [m[0] for m in made], [m[1] for m in made]
 
 
@@ -254,7 +280,7 @@ def _check_rest(step):
 def grid_counts(function, value, step, inputs, ctx):
     _check_rest(step)
     mode = step.get("mode")
-    axes = _axes(inputs, ctx, with_na=True, mode=_WIRE.get(mode, mode))
+    axes = _axes(inputs, ctx, with_na=True, mode=_WIRE.get(mode, mode), page_mode=mode)
     if axes is None:
         return None
     kwargs = {} if mode is None else {"mode": _WIRE.get(mode, mode)}
