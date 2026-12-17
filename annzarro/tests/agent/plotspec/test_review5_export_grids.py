@@ -14,6 +14,7 @@ import pytest
 
 from annzarro.agent.plotspec import adapters
 from annzarro.agent.plotspec.build import build
+from annzarro.agent.plotspec.export import ExportRefused
 from annzarro.core import cell_grid as cgr
 from annzarro.core import cost_limits
 from annzarro.core.cell_groups import GroupError
@@ -45,7 +46,7 @@ def path(tmp_path_factory):
         "e200": ["" if v % 37 == 0 else f"t{v % 200:03d}" for v in i],             # 200 values and the empty text, not a category
         "b200s": [f"b{v % 200:03d}" for v in i[:6000]] + small,
         "b199s": [f"b{v % 199:03d}" for v in i[:6000]] + small,
-        "t12": [f"u{v % 12:02d}" for v in i],
+        "t12": [f"u{v % 12:02d}" for v in i], "t2001": [f"v{v % 2001:04d}" for v in i],
     }
     cats = {   # missing values as a category column's missing code (None), 199 / 200 / 3 categories
         "t199na": pd.Categorical([None if v % 41 == 0 else f"t{v % 199:03d}" for v in i], categories=[f"t{k:03d}" for k in range(199)]),
@@ -169,7 +170,7 @@ def test_a_bar_over_201_groups_with_groups_turned_off_is_as_the_product_with_gro
     assert mine is not None, done.stderr[-800:] + done.stdout[-800:]
     # the product's axis keeps the off groups as levels (they are drawn hidden); the script's axis drops them: compare the groups both show
     ids = product.axes[0]["levels"]
-    shown = [c for lv, c in zip(ids, np.asarray(product.counts).tolist()) if lv["id"] not in {'g:' + json.dumps(k, separators=(",", ":")) for k in keys}]
+    shown = [c for lv, c in zip(ids, np.asarray(product.counts).tolist()) if lv not in {'g:' + json.dumps(k, separators=(",", ":")) for k in keys}]
     assert sorted(mine["counts"]) == sorted(shown)
 
 
@@ -278,7 +279,6 @@ BINS = {
     "histogram_x_2001": ("histogram", {"x": binned("x", method="equal_width", bins=2001)}, {}, False),
     "histogram_x_1999_manual": ("histogram", {"x": binned("x", method="manual", thresholds=[float(v) for v in np.linspace(-3, 3, 1999)])}, {}, True),
     "histogram_split_201": ("histogram", {"x": binned("x", method="equal_width", bins=2), "split": binned("y", method="equal_width", bins=201)}, {}, False),
-    "site_1d_raised_2500": ("histogram", {"x": binned("x", method="equal_width", bins=2500)}, {"grid_1d_bins": 3000}, True),
     "site_2d_raised_700": ("hist2d", {"x": binned("x", method="equal_width", bins=700), "y": binned("y", method="equal_width", bins=2)},
                            {"grid_2d_bins": 1000}, True),
     "site_1d_lowered_100_150": ("histogram", {"x": binned("x", method="equal_width", bins=150)}, {"grid_1d_bins": 100}, False),
@@ -302,6 +302,84 @@ def test_the_bins_a_count_axis_takes_are_the_products(which, script, path):
         assert mine is None, mine["shape"]
     else:
         same(mine, product, done)
+
+
+# Every Count axis is also held to the grouping's levels limit, limits.groups (cell_groups.py:839-844 prepare, :1190-1193): a raised grid limit
+# above it, a lowered groups limit under the grid's, or an axis the grid does not limit (a heatmap's top_level factor) is refused at 2,000.
+GROUPS_LIMIT = {
+    "site_1d_bins_raised_3000_x_2500": ("histogram", {"x": binned("x", method="equal_width", bins=2500)}, {"grid_1d_bins": 3000}),
+    "site_groups_lowered_1000_x_1500": ("histogram", {"x": binned("x", method="equal_width", bins=1500)}, {"groups": 1000}),
+    "site_groups_lowered_100_bar_text200": ("bar", {"x": S("t200")}, {"groups": 100}),
+    "site_groups_lowered_100_bar_150_bins": ("bar", {"x": binned("x", method="equal_width", bins=150)}, {"groups": 100}),
+}
+
+
+@needs_run
+@pytest.mark.parametrize("which", sorted(GROUPS_LIMIT))
+def test_finding_a_count_axis_over_the_groups_limit_is_refused_as_the_product(which, script, path):
+    mode, axes, limits = GROUPS_LIMIT[which]
+    parts = [axes[k] for k in ("x", "y", "split") if k in axes]
+    assert grid(path, WIRE[mode], parts, **limits) is None
+    numbers, done = script(count(mode, **axes), site={"limits": limits})
+    assert counts_of(numbers) is None, counts_of(numbers)["shape"]
+
+
+@needs_run
+def test_finding_a_heatmaps_top_level_factor_of_2001_values_is_refused_as_the_product(script, path):
+    """The grid does not limit a categorical third axis (_axis_limit None), the groups limit (2,000) does; the script's third axis has no limit."""
+    axes = {"x": S("t12"), "y": binned("y", method="equal_width", bins=2)}
+    factor = {"source": O("t2001")}
+    assert grid(path, "categorical", [axes["x"], axes["y"], factor]) is None
+    cfg = count("heatmap", **axes)
+    cfg["cell-count-a"]["value"] = {"kind": "top_level", "factor": factor}
+    numbers, done = script(cfg)
+    assert counts_of(numbers) is None, counts_of(numbers)["shape"]
+
+
+@needs_run
+def test_a_heatmaps_top_level_factor_of_12_values_is_counted_as_the_product(script, path):
+    axes = {"x": S("t12"), "y": binned("y", method="equal_width", bins=2)}
+    factor = {"source": O("int8"), "binning": {"method": "categories"}}
+    product = grid(path, "categorical", [axes["x"], axes["y"], factor])
+    cfg = count("heatmap", **axes)
+    cfg["cell-count-a"]["value"] = {"kind": "top_level", "factor": factor}
+    numbers, done = script(cfg)
+    same(counts_of(numbers), product, done)
+
+
+@needs_run
+def test_finding_a_stored_split_on_a_heatmap_is_not_an_axis_as_on_the_page(script, path):
+    """The page's heatmap has no split input (count-plot-model.js:99 MODES.heatmap; :525 only inputs the mode has are sent): a stored split
+    is not counted. The script must count x by y, or stop."""
+    axes = {"x": S("t12"), "y": binned("y", method="equal_width", bins=2), "split": binned("x", method="equal_width", bins=3)}
+    numbers, done = script(count("heatmap", **axes))
+    mine = counts_of(numbers)
+    assert mine is None or len(mine["shape"]) == 2, mine["shape"]
+
+
+STRAY = {
+    # name: (mode, stored axes, value, the inputs the page sends: count-plot-model.js:525 MODES[mode] and splitUsed :390-393)
+    "bar_with_a_stored_y": ("bar", {"x": S("t12"), "y": S("int8", method="categories")}, None, ("x",)),
+    "pie_with_a_stored_split": ("pie", {"x": S("t12"), "split": S("int8", method="categories")}, None, ("x",)),
+    "hist2d_split_while_the_value_is_a_top_level": ("hist2d", {"x": binned("x", method="equal_width", bins=2), "y": binned("y", method="equal_width", bins=2),
+                                                    "split": S("int8", method="categories")},
+                                                    {"kind": "top_level", "factor": S("t12")}, ("x", "y", "factor")),
+}
+
+
+@needs_run
+@pytest.mark.parametrize("which", sorted(STRAY))
+def test_finding_a_stored_input_the_mode_does_not_read_is_not_an_axis_as_on_the_page(which, script, path):
+    mode, axes, value, sent = STRAY[which]
+    by = {**axes, **({"factor": value["factor"]} if value else {})}
+    product = grid(path, WIRE.get(mode, "categorical") if mode != "pie" else "categorical", [by[k] for k in sent])
+    cfg = count(mode, **axes)
+    if value:
+        cfg["cell-count-a"]["value"] = value
+    numbers, done = script(cfg)
+    mine = counts_of(numbers)
+    assert mine is None or (product is not None and mine["shape"] == [len(a["levels"]) for a in product.axes]
+                            and mine["counts"] == np.asarray(product.counts).ravel().tolist()), mine["shape"]
 
 
 @needs_run
@@ -354,7 +432,11 @@ def test_finding_a_bad_threshold_is_a_named_stop_as_the_product_refuses(which, s
     name (BadNumber), not crash in its own bin count with a TypeError."""
     axes = {"x": binned("x", method="manual", thresholds=BAD[which])}
     assert grid(path, "1d", [axes["x"]]) is None
-    numbers, done = script(count("histogram", **axes))
+    try:
+        numbers, done = script(count("histogram", **axes))
+    except ExportRefused:
+        return                                            # refused before any script is written: honest
+
     assert counts_of(numbers) is None
     said = done.stdout + done.stderr
     assert "TypeError" not in said, said[-600:]
