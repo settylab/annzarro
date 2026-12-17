@@ -169,6 +169,7 @@ _DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
 
 def _limit(ctx, name, default):
     v = (ctx.get("limits") or {}).get(name)
+    v = int(v) if isinstance(v, float) and v.is_integer() else v          # a whole float, as the product's check
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
 
 
