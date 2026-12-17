@@ -36,8 +36,9 @@ import { LEVEL_LIMIT_WORDS as L } from '../utils/level-limit-words.js';
  */
 export function levelList({ el, prefix, label, shown, rows, searchable, long, search, onSearch, empties, words, onTick, onOpenGrouping, actions, extra = [], mode = null }) {
     const p = (name) => `${prefix}-${name}`;
+    const s = (name) => `${p(name)} az-${name}`;   // the panel's class and the shared one (static/css/level-list.css)
     let offHeading = false;
-    const list = el('ul', { class: p('levels__list'), role: 'list', aria: { label } }, shown.rows.flatMap((r) => {
+    const list = el('ul', { class: s('levels__list'), role: 'list', aria: { label } }, shown.rows.flatMap((r) => {
         const head = [];
         // the groups turned off in the grouping come last, under a heading with the way to its list
         if (r.off && !offHeading) {
@@ -46,14 +47,14 @@ export function levelList({ el, prefix, label, shown, rows, searchable, long, se
                 el('span', { text: words.offHeading(r.offIn) }),
                 el('button', { type: 'button', class: `btn btn-sm btn-link ${p('levels__open')}`, data: { action: 'open-grouping' }, on: { click: () => onOpenGrouping() } }, words.openGrouping)));
         }
-        const li = el('li', { class: `${p('level')}${r.empty ? ` ${p('level--empty')}` : ''}${r.off ? ` ${p('level--off')}` : ''}`, data: { id: r.id } });
-        const name = el('span', { class: p('level__label'), text: r.label });
-        const n = el('span', { class: p('level__n'), text: r.n === null ? '' : Number(r.n).toLocaleString('en-US') });
+        const li = el('li', { class: `${s('level')}${r.empty ? ` ${s('level--empty')}` : ''}${r.off ? ` ${s('level--off')}` : ''}`, data: { id: r.id } });
+        const name = el('span', { class: s('level__label'), text: r.label });
+        const n = el('span', { class: s('level__n'), text: r.n === null ? '' : Number(r.n).toLocaleString('en-US') });
         if (r.tickable) {
             const capped = !!(mode && mode.over && mode.over.reached && !r.ticked);      // over the limit and the cap is reached: no more can be ticked
             const box = el('input', { type: 'checkbox', checked: r.ticked, disabled: capped, title: capped ? L.capReached(mode.over.cap) : undefined, aria: { label: r.label } });
             box.addEventListener('change', () => onTick(r, box.checked));
-            li.append(el('label', { class: p('level__tick') }, box, name), n);
+            li.append(el('label', { class: s('level__tick') }, box, name), n);
         } else {
             li.append(name, n);
         }
@@ -61,17 +62,17 @@ export function levelList({ el, prefix, label, shown, rows, searchable, long, se
     }));
     // a long list: a search field and the first rows (UX 4.2); the tick buttons still act on all
     const isLong = searchable && rows.length > long;
-    const field = isLong ? el('input', { type: 'search', class: `form-control form-control-sm ${p('levels__search')}`, value: search || '',
+    const field = isLong ? el('input', { type: 'search', class: `form-control form-control-sm az-levels__search ${p('levels__search')}`, value: search || '',
         placeholder: words.searchPlaceholder, aria: { label: words.searchPlaceholder }, data: mode && mode.over ? { focus: 'first' } : undefined,
         on: { input: (e) => onSearch(e.target.value) } }) : null;
-    const more = shown.limited ? el('small', { class: `${p('levels__more')} az-pop-help`, role: 'status', text: words.showing(shown.rows.length, shown.total) }) : null;
+    const more = shown.limited ? el('small', { class: `${s('levels__more')} az-pop-help`, role: 'status', text: words.showing(shown.rows.length, shown.total) }) : null;
     return [
         ...(field ? [field] : []),
         ...(mode && (mode.fixed || mode.over) ? [pinnedLine(el, p, mode)] : []),
         list,
         ...(more ? [more] : []),
         ...extra,
-        el('div', { class: `${p('levels__actions')} az-pop-buttons` },
+        el('div', { class: `${s('levels__actions')} az-pop-buttons` },
             el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', disabled: !!(mode && mode.over), title: mode && mode.over ? L.tickAllOver(mode.over.cap) : undefined,
                 on: { click: () => actions.tickAll() } }, 'Tick all'),
             el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', on: { click: () => actions.tickNone() } }, 'Tick none'),

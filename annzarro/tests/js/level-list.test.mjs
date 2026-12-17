@@ -39,18 +39,18 @@ function make(rows, over = {}) {
 
 test('each row is a checkbox that reports its tick; the classes carry the prefix', () => {
     const { root, calls } = make([row('a'), row('b', { ticked: false })]);
-    const list = root.all((n) => n.className === 'ccnt-levels__list')[0];
+    const list = root.all((n) => n.className.split(' ').includes('ccnt-levels__list'))[0];
     assert.equal(list.children.length, 2);
     const boxes = root.all((n) => n.tag === 'input' && n.props.type === 'checkbox');
     assert.deepEqual(boxes.map((b) => b.checked), [true, false]);
     boxes[1].checked = true; boxes[1].fire('change');
     assert.deepEqual(calls, [['tick', 'b', true]]);
-    assert.ok(root.all((n) => n.className === 'ccnt-level__label').length === 2);
+    assert.ok(root.all((n) => n.className.split(' ').includes('ccnt-level__label')).length === 2);
 });
 
 test('the groups that are off come under one heading with the way to their grouping, and cannot be ticked', () => {
     const { root, calls } = make([row('a'), row('o1', { off: true, offIn: 'Cell types', tickable: false, ticked: null }), row('o2', { off: true, offIn: 'Cell types', tickable: false, ticked: null })]);
-    const heads = root.all((n) => n.className === 'ccnt-levels__off-head');
+    const heads = root.all((n) => n.className.split(' ').includes('ccnt-levels__off-head'));
     assert.equal(heads.length, 1);
     assert.equal(heads[0].text.startsWith('Off in Cell types'), true);
     assert.equal(root.all((n) => n.tag === 'input' && n.props.type === 'checkbox').length, 1);
@@ -85,7 +85,7 @@ test('Tick all and Tick none are always there, Untick empty groups only with emp
 test('without a mode there is no New levels control and no pinned line (the Count Plot until its amendment)', () => {
     const { root } = make([row('a')]);
     assert.equal(root.all((n) => n.props.role === 'radiogroup').length, 0);
-    assert.equal(root.all((n) => n.className === 'ccnt-levels__pinned').length, 0);
+    assert.equal(root.all((n) => n.className.split(' ').includes('ccnt-levels__pinned')).length, 0);
 });
 
 test('the New levels control ends the section: two radios, the selected one checked and the only tab stop, with the help of that state', () => {
@@ -116,7 +116,7 @@ test('a click on the other segment and the arrows ask for the swap; the selected
 });
 
 test('a fixed list pins its line above the list, naming the present levels that are not ticked when there are some', () => {
-    const wording = (mode) => make([row('a')], { mode }).root.all((n) => n.className === 'ccnt-levels__pinned').map((n) => n.text);
+    const wording = (mode) => make([row('a')], { mode }).root.all((n) => n.className.split(' ').includes('ccnt-levels__pinned')).map((n) => n.text);
     assert.deepEqual(wording({ fixed: false, unticked: 3, onMode: () => {} }), []);
     assert.match(wording({ fixed: true, unticked: 0, onMode: () => {} })[0], /Fixed list: new levels start unticked/);
     assert.match(wording({ fixed: true, unticked: 2, onMode: () => {} })[0], /Fixed list: 2 levels of this dataset are not ticked/);
@@ -131,7 +131,7 @@ test('over the limit: the pinned line says required, the counter shows, Tick all
     const { root, out } = make([row('a', { ticked: false })], { mode: OVER_MODE() });
     assert.equal(out[0].className, 'ccnt-levels__pinned');
     assert.match(out[0].text, /Fixed list \(required\): more than 500 levels can't be drawn/);
-    assert.match(root.all((n) => n.className === 'ccnt-levels__counter')[0].text, /3 of at most 500 ticked/);
+    assert.match(root.all((n) => n.className.split(' ').includes('ccnt-levels__counter'))[0].text, /3 of at most 500 ticked/);
     const buttons = root.all((n) => n.tag === 'button');
     const all = buttons.find((b) => b.text === 'Tick all');
     assert.equal(all.props.disabled, true);
@@ -163,7 +163,7 @@ test('the Not in this dataset block lists absent levels of both sets with their 
     const texts = [];
     for (const fixed of [false, true]) {
         const { root } = make([row('a')], { mode: { fixed, unticked: 0, onMode: () => {}, absent, onForget: (id) => calls.push(['forget', id]), onForgetAll: () => calls.push(['all']) } });
-        const rows = root.all((n) => n.className === 'ccnt-levels__absent-row');
+        const rows = root.all((n) => n.className.split(' ').includes('ccnt-levels__absent-row'));
         texts.push(rows.map((r) => r.text));
         assert.deepEqual(rows.map((r) => r.children[0].checked), [true, false]);
         assert.ok(rows.every((r) => r.children[0].props.disabled));
@@ -176,19 +176,35 @@ test('the Not in this dataset block lists absent levels of both sets with their 
     assert.match(texts[0][0], /Old: ticked, not in this dataset/);
     assert.match(texts[0][1], /c:gone: unticked, not in this dataset/);
     assert.deepEqual(calls, [['forget', 'c:gone'], ['all']]);
-    assert.equal(make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: [] } }).root.all((n) => n.className === 'ccnt-levels__absent').length, 0);
+    assert.equal(make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: [] } }).root.all((n) => n.className.split(' ').includes('ccnt-levels__absent')).length, 0);
 });
 
 test('the absent block counts its rows, offers Forget all only from two rows, and is a collapsed details above ten rows (Amendment 3, F4)', () => {
     const abs = (n) => Array.from({ length: n }, (_, i) => ({ id: `x${i}`, label: `X${i}`, ticked: false }));
     const draw = (n) => make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: abs(n), onForget: () => {}, onForgetAll: () => {} } }).root;
     const one = draw(1);
-    assert.equal(one.all((n) => n.className === 'ccnt-levels__absent-head')[0].text, 'Not in this dataset (1)');
+    assert.equal(one.all((n) => n.className.split(' ').includes('ccnt-levels__absent-head'))[0].text, 'Not in this dataset (1)');
     assert.equal(one.all((n) => n.className.includes('forget-all')).length, 0, 'one row: no Forget all');
     assert.equal(draw(2).all((n) => n.className.includes('forget-all')).length, 1);
     assert.deepEqual(draw(1).all((n) => n.className.includes('levels__forget') && !n.className.includes('forget-all')).map((n) => n.props.aria.label), ['Forget X0'], 'Forget <name>');
     assert.equal(draw(10).all((n) => n.tag === 'details').length, 0);
     const many = draw(11);
     assert.equal(many.all((n) => n.tag === 'details').length, 1, 'above ten rows the block is collapsed');
-    assert.equal(many.all((n) => n.className === 'ccnt-levels__absent-row').length, 11, 'every row is still there');
+    assert.equal(many.all((n) => n.className.split(' ').includes('ccnt-levels__absent-row')).length, 11, 'every row is still there');
+});
+
+test('every row carries the shared az-level classes beside the panel prefix (one stylesheet for all panels)', () => {
+    for (const prefix of ['ccnt', 'cgene', 'sub']) {
+        const rows = [row('a'), row('b', { empty: true, n: 0 })];
+        const out = levelList({ el, prefix, label: 'levels', shown: { rows, total: 2, limited: false }, rows, searchable: true, long: 1, search: '', empties: 0,
+            onSearch: () => {}, words: WORDS, onTick: () => {}, onOpenGrouping: () => {}, actions: { tickAll: () => {}, tickNone: () => {}, untickEmpty: () => {} } });
+        const root = el('div', {}, ...out);
+        const has = (cls) => root.all((n) => typeof n.className === 'string' && n.className.split(' ').includes(cls));
+        for (const name of ['levels__list', 'level', 'level__tick', 'level__label', 'level__n', 'levels__search', 'levels__actions']) {
+            assert.ok(has(`az-${name}`).length >= 1, `${prefix}: az-${name}`);
+            assert.ok(has(`${prefix}-${name}`).length >= 1, `${prefix}-${name} kept`);
+        }
+        assert.equal(has('az-level').length, 2);
+        assert.equal(has('az-level--empty').length, 1);
+    }
 });
