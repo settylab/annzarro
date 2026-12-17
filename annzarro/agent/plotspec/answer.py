@@ -131,7 +131,7 @@ def _numbers(spec: Dict[str, Any], document: Any, dataset: str, wanted: bool, al
                               panel=None, holder=holder, budget_s=NUMBERS_BUDGET_S, max_bytes=room, site=site)
 
 
-def _narrow(spec: Dict[str, Any], panel: str) -> None:
+def _narrow(spec: Dict[str, Any], panel: str, redact: Optional[Callable[[Any], Any]] = None) -> None:
     """Keep ``panel``'s elements and every element they are computed from (the ancestors in the element graph), in place. A kept table filter
     keeps every column of its table: the page finds a condition's column by its key *and* by its title, and the graph links only the key's."""
     nodes = spec["nodes"]
@@ -139,7 +139,10 @@ def _narrow(spec: Dict[str, Any], panel: str) -> None:
     for a, b, _ in spec["graph"]:
         parents.setdefault(b, set()).add(a)
     shown = _clean_ids({v.get("panel"): None for v in nodes.values()})       # the panel as the answer writes it (``~2`` where two read alike)
-    stack = [n for n, v in nodes.items() if v.get("panel") == panel or shown.get(v.get("panel")) == panel]
+    if redact is not None:      # without Values the guess is matched against the ids as the answer shows them: a right guess of a redacted id is a non-member
+        stack = [n for n, v in nodes.items() if redact(shown.get(v.get("panel"))) == panel]
+    else:
+        stack = [n for n, v in nodes.items() if v.get("panel") == panel or shown.get(v.get("panel")) == panel]
     if not stack:
         raise NoSuchPanel("The set has no panel of that name.")
     keep: set = set()
@@ -522,7 +525,7 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
                               "message": "The set could not be specified; the findings of the check say what is wrong with it."}],
                 "truncated": False}
     if panel is not None and spec["nodes"]:             # a set that could not be built has no panels to narrow to: its errors come back
-        _narrow(spec, panel)
+        _narrow(spec, panel, checked.redaction)
     order = {"error": 0, "warning": 1, "note": 2}
     given_findings = sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))
     try:
