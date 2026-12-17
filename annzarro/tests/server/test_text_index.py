@@ -529,7 +529,8 @@ def test_the_index_size_cap_drops_the_largest_readmes(tmp_path):
 
 # --- the lock, the status, the file ----------------------------------------------------------------------
 
-def test_a_second_crawler_does_not_start_while_the_first_holds_the_lock(world):
+def test_a_second_crawler_does_not_start_while_the_first_holds_the_lock(world, monkeypatch):
+    monkeypatch.setattr(text_index, "LOCK_RETRY_S", 0.1)
     release = text_index._try_lock(world.config)
     assert release is not None
     assert text_index._try_lock(world.config) is None
@@ -538,6 +539,30 @@ def test_a_second_crawler_does_not_start_while_the_first_holds_the_lock(world):
     again = text_index._try_lock(world.config)
     assert again is not None
     again()
+
+
+def test_a_rebuild_waits_for_a_finishing_crawl_to_release_the_lock(world):
+    release = text_index._try_lock(world.config)          # status says not running: the holder is finishing
+    assert release is not None
+    timer = threading.Timer(0.1, release)
+    timer.start()
+    try:
+        assert text_index.start_crawl(world, force=True) is True
+    finally:
+        timer.join()
+        wait_idle(world)
+    assert text_index.describe(world.config)["state"] == "done"
+
+
+def test_a_rebuild_gives_up_when_the_lock_stays_held_past_the_bound(world, monkeypatch):
+    monkeypatch.setattr(text_index, "LOCK_RETRY_S", 0.15)
+    release = text_index._try_lock(world.config)
+    try:
+        started = time.monotonic()
+        assert text_index.start_crawl(world, force=True) is False
+        assert time.monotonic() - started >= 0.15
+    finally:
+        release()
 
 
 def _child_tries_lock(settings, queue):
