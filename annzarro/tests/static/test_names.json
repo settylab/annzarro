@@ -755,6 +755,7 @@
   "test_one_plot_spec_builds_the_scan_and_the_table_once",
   "test_room_is_made_before_the_names_are_read",
   "test_the_cached_names_count_in_the_name_index_bytes",
+  "test_the_gene_names_of_a_long_axis_read_chunk_by_chunk_are_the_names_the_reader_lists",
   "test_the_names_are_read_once_while_the_store_is_unchanged",
   "test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists"
  ],
