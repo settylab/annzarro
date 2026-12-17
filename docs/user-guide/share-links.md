@@ -179,7 +179,8 @@ the view you had (panels, settings and dataset). A notice says where the link ca
 - Only the dataset and the view of the link are used. Its server address (scheme, host, port, and a proxy's path such as
   `/annzarro/`) belongs to the sender and is ignored; the link opens on the server or app you are in. A link made in the
   desktop app has the address `http://127.0.0.1:<port>/…`: it opens in any other app or server through Open link…, but it does not
-  load in a browser on another computer, because that address is local.
+  load in a browser on another computer, because that address is local. Pasted into a browser on the same computer it
+  shows a page that says to use **File > Open in Browser** in the app, which gives that browser access to the view.
 - The field also takes the end of a link (`?dataset_path=…#view=…`, or just `#view=…`) and a panel set's text, which
   shows the same Load card as an uploaded file. Quotes, angle brackets and the line breaks a mail program adds are removed.
 - The store is found as it is for any link: by its name in the data directory, then by its fingerprint, and a store you
