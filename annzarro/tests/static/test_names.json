@@ -334,6 +334,7 @@
   "test_a_rest_the_product_refuses_is_a_named_stop",
   "test_a_step_that_sets_nothing_is_the_reference_with_its_defaults",
   "test_a_step_that_sets_nothing_on_a_groups_node_is_the_reference_with_its_defaults",
+  "test_a_stored_null_mode_is_a_bar_that_reads_x_and_split_only",
   "test_a_text_axis_over_its_limit_and_a_binned_axis_over_its_bins_are_named_stops",
   "test_a_visible_list_of_mode_only_that_names_no_group_is_a_stop",
   "test_a_visible_of_an_unknown_mode_is_dropped_as_the_page_does_and_every_group_is_on",
@@ -620,6 +621,11 @@
   "test_the_script_names_no_module_but_the_six_and_never_the_word_annzarro_outside_the_spec",
   "test_two_modules_with_the_same_top_level_names_keep_their_own"
  ],
+ "annzarro/tests/agent/plotspec/test_export_ascii.py": [
+  "test_a_cut_with_a_non_ascii_constant_is_ascii_and_compiles",
+  "test_a_non_ascii_name_cannot_be_written_as_ascii",
+  "test_a_string_constant_is_written_as_an_escape_and_is_the_same_tree"
+ ],
  "annzarro/tests/agent/plotspec/test_export_cases.py": [
   "test_a_blocked_or_cyclic_node_is_a_stated_stop_and_never_code",
   "test_a_node_that_is_not_ok_is_a_stated_stop_after_the_order_and_never_code",
@@ -650,6 +656,10 @@
   "test_the_subset_rows_are_the_products",
   "test_the_view_nodes_are_made_from_the_view_and_a_source_reads_only_the_rows_it_is_given",
   "test_two_adapter_modules_that_serve_one_rule_are_refused"
+ ],
+ "annzarro/tests/agent/plotspec/test_export_colour_bool.py": [
+  "test_an_untagged_bool_array_is_numerical_and_a_tagged_one_is_not",
+  "test_finding_a_bool_obsm_or_layer_colour_is_read_as_numbers_by_the_page"
  ],
  "annzarro/tests/agent/plotspec/test_export_colour_kind_differential.py": [
   "test_the_adapter_agrees_with_the_pages_own_rule_or_stops_by_name",
@@ -741,6 +751,9 @@
  "annzarro/tests/agent/plotspec/test_export_subset_null.py": [
   "test_a_null_n_scores_every_cell",
   "test_a_null_seed_is_a_named_stop_and_no_number"
+ ],
+ "annzarro/tests/agent/plotspec/test_export_value_kind.py": [
+  "test_finding_an_unknown_value_kind_on_a_bar_is_the_counts_of_a_plain_bar"
  ],
  "annzarro/tests/agent/plotspec/test_graph.py": [
   "test_24_panels_of_8_aspects_order_in_under_50_ms",
@@ -1306,6 +1319,51 @@
   "test_finding_a_falsy_part_the_page_drops_is_computed",
   "test_finding_a_part_without_n_is_named_as_a_subset_the_page_drops",
   "test_finding_an_empty_object_balance_the_page_sends_as_text_is_not_balanced"
+ ],
+ "annzarro/tests/agent/plotspec/test_review8_export_colour.py": [
+  "test_check_a_signature_score_colour_prints_no_mask",
+  "test_check_an_untagged_numeric_colour_is_numbers_and_a_tagged_one_follows_its_shown_cells",
+  "test_check_hidden_levels_on_an_all_nan_var_colour_stop_by_name",
+  "test_check_obs_colours_are_read_by_the_pages_rule",
+  "test_check_shown_survives_the_paths_the_export_takes",
+  "test_finding_a_var_colour_is_read_by_the_pages_rule_over_the_whole_var",
+  "test_finding_an_obs_colour_with_a_subset_and_a_table_filter_is_classified_over_the_subset",
+  "test_finding_an_obsm_layer_or_x_colour_is_numbers_whatever_its_values",
+  "test_finding_hidden_levels_do_nothing_on_an_obsm_or_gene_colour",
+  "test_finding_log_and_hide_nan_on_an_obsm_or_gene_colour"
+ ],
+ "annzarro/tests/agent/plotspec/test_review8_export_grids.py": [
+  "test_a_count_plot_with_no_mode_counts_what_the_page_sends",
+  "test_every_page_mode_counts_what_the_page_sends",
+  "test_finding_a_stored_odd_mode_counts_what_the_page_sends",
+  "test_finding_a_value_counts_what_the_page_sends",
+  "test_finding_grid_counts_reads_an_odd_stored_mode_as_the_pages_bar",
+  "test_finding_two_panels_one_with_a_dropped_top_level_value",
+  "test_the_page_draws_every_odd_stored_mode_as_a_bar",
+  "test_value_kind_reads_top_level_only_with_its_own_factor_input"
+ ],
+ "annzarro/tests/agent/plotspec/test_review8_export_prune.py": [
+  "test_a_cut_script_is_ascii_compiles_is_the_same_twice_and_within_the_limit",
+  "test_a_cut_value_is_the_same_tree_as_the_written_one",
+  "test_a_module_cut_to_all_its_rules_is_the_whole_module_as_a_tree",
+  "test_an_exported_script_whose_code_runs_order_levels_holds_set_regions",
+  "test_every_needs_and_adapters_value_is_the_same_tree_after_unparse_and_is_a_name_or_a_tuple_of_text",
+  "test_finding_a_cut_keeps_an_escaped_non_ascii_text_of_an_adapter_value_ascii",
+  "test_finding_a_cut_script_computes_and_says_what_the_whole_one_does_on_the_round_8_lines",
+  "test_finding_an_escaped_non_ascii_text_in_an_adapter_value_leaves_the_exported_script_ascii",
+  "test_no_refs_lookup_of_an_adapter_sits_in_a_try_that_catches_a_missing_name",
+  "test_the_reference_module_of_order_levels_keeps_set_regions_whenever_the_cut_keeps_order_levels"
+ ],
+ "annzarro/tests/agent/plotspec/test_review8_export_subset.py": [
+  "test_check_a_numeric_zero_part_is_no_part_in_the_step_and_in_the_request",
+  "test_check_a_part_without_n_is_refused_by_the_server_and_named_part_refused",
+  "test_check_a_stored_subset_is_canonicalised_twice_and_the_second_pass_drops_an_empty_balance",
+  "test_check_every_non_numeric_or_bad_part_is_written_and_the_page_drops_it",
+  "test_check_no_balance_or_part_form_computes_a_number_the_page_does_not_show",
+  "test_check_the_script_on_the_new_forms",
+  "test_finding_a_balance_without_n_is_a_subset_the_page_drops_not_one_the_server_refuses",
+  "test_finding_a_list_balance_whose_text_is_empty_stops_though_the_page_shows_the_plain_subset",
+  "test_the_differentials_by_design_is_the_pages_answer_and_exempts_no_balance_the_page_ignores"
  ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",

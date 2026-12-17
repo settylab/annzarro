@@ -239,14 +239,28 @@ _READS = {"bar": ("x", "split"), "pie": ("x",), "histogram": ("x", "split"), "de
 _TOP_LEVEL_MODES = ("hist2d", "heatmap")
 
 
+def _value_factor_dropped(ctx):
+    """Whether the ``factor:value`` input names a source the page's ``normalizeSource`` drops (it needs a text type and a text key): the page then
+    drops the whole value (``normalizeValue``), as it does a top_level with no factor of its own."""
+    aspects = ctx.get("aspects") or []
+    names = (ctx.get("node") or {}).get("inputs") or []
+    if "factor:value" not in aspects or aspects.index("factor:value") >= len(names):
+        return False
+    made = ((ctx.get("spec") or {}).get("nodes") or {}).get(names[aspects.index("factor:value")])
+    if made is None:
+        return False
+    source = made.get("source")
+    return not (isinstance(source, dict) and isinstance(source.get("key"), str) and source["key"] and isinstance(source.get("slot"), str) and source["slot"])
+
+
 def _value_kind(ctx):
     """The kind of the panel's value, from ``count.range`` (None: no value or a count)."""
     panel = (ctx.get("node") or {}).get("panel")
     for other in ((ctx.get("spec") or {}).get("nodes") or {}).values():
         for step in other.get("steps") or [] if other.get("panel") == panel else []:
             if str(step.get("rule", "")).startswith("count.range") and step.get("kind") in ("share", "measure", "top_level"):
-                if step["kind"] != "top_level" or "factor:value" in (ctx.get("aspects") or []):      # the page drops a top_level with no factor of its own
-                    return step["kind"]
+                if step["kind"] != "top_level" or ("factor:value" in (ctx.get("aspects") or []) and not _value_factor_dropped(ctx)):
+                    return step["kind"]      # the page drops a top_level with no factor of its own, or one whose factor it cannot read
 
 
 def _read_by_mode(ctx, i, page_mode):
@@ -256,7 +270,7 @@ def _read_by_mode(ctx, i, page_mode):
     if page_mode not in _READS:
         return True
     if label == "value":
-        return page_mode in _TOP_LEVEL_MODES
+        return page_mode in _TOP_LEVEL_MODES and not _value_factor_dropped(ctx)
     if label == "split" and page_mode == "hist2d" and _value_kind(ctx):
         return False
     return label in _READS[page_mode] or label not in ("x", "y", "split")

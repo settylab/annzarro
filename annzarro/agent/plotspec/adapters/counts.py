@@ -243,6 +243,8 @@ def count_range_adapter(function, value, step, inputs, ctx):
     values_in = _inputs_of(ctx, inputs, "values")
     if values_in:
         data = values_in[0][2]
+        if isinstance(data, dict):            # a value kind the page does not know makes no values step: the counts grid itself is carried (the page draws counts)
+            data = data.get("counts")
     else:
         grid = _grid(_first(ctx, inputs, "counts"))
         data = None if grid is None else grid["counts"]

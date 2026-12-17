@@ -162,9 +162,18 @@ def test_finding_a_sets_mode_with_a_stored_number_axis_names_no_axis_stop(mode, 
 
 # --- G1a: whole-float limits ----------------------------------------------------------------------------------------------------------------
 
-@pytest.mark.xfail(reason="R7-G4, latent: no caller passes site=; the script holds a site limit to > 0, the product check to its bounds. Open in the lane report.", strict=False)
-@pytest.mark.parametrize("given", [8.0, 2.0, 3.0, 1e3, float(2 ** 53), 7.5, True, -1.0, 1000, 10 ** 9, 1, 0.5])
-@pytest.mark.parametrize("name", ["grid_2d_split", "grid_categorical_levels", "groups"])
+R7_G4 = pytest.mark.xfail(strict=True, reason="R7-G4, latent: no caller passes site=; the script holds a site limit to > 0, the product check to its bounds. "
+                                              "Open in the lane report.")
+#: the limit values the product check refuses for being out of its bounds (the script takes any whole number above 0): only these are R7-G4
+OUT_OF_BOUNDS = {("grid_2d_split", 1e3), ("grid_2d_split", float(2 ** 53)), ("grid_2d_split", 1000), ("grid_2d_split", 10 ** 9),
+                 ("grid_categorical_levels", float(2 ** 53)), ("grid_categorical_levels", 10 ** 9),
+                 ("groups", float(2 ** 53)), ("groups", 10 ** 9), ("groups", 1)}
+SITE_LIMITS = [pytest.param(name, given, marks=[R7_G4] if (name, given) in OUT_OF_BOUNDS and given is not True else [])   # True == 1 in a set
+               for name in ("grid_2d_split", "grid_categorical_levels", "groups")
+               for given in (8.0, 2.0, 3.0, 1e3, float(2 ** 53), 7.5, True, -1.0, 1000, 10 ** 9, 1, 0.5)]
+
+
+@pytest.mark.parametrize("name,given", SITE_LIMITS)
 def test_finding_the_script_applies_a_site_limit_exactly_when_the_product_check_accepts_it(name, given):
     """cost_limits.check accepts a whole number within the limit's bounds (minimum..maximum); otherwise the site is invalid."""
     accepted = cost_limits.check({name: given}) == []
@@ -178,8 +187,7 @@ def test_finding_the_script_applies_a_site_limit_exactly_when_the_product_check_
         assert got == default, (given, got)
 
 
-@pytest.mark.xfail(reason="R7-G4, latent: no caller passes site=; the script holds a site limit to > 0, the product check to its bounds. Open in the lane report.", strict=False)
-@pytest.mark.parametrize("given,expect", [(8.0, 8), (500.0, 500), (7.5, 1000), (True, 1000), (-1.0, 1000), (1.0, 1000)])
+@pytest.mark.parametrize("given,expect", [(8.0, 8), (500.0, 500), (7.5, 1000), (True, 1000), (-1.0, 1000), pytest.param(1.0, 1000, marks=R7_G4)])
 def test_a_whole_float_groups_limit_holds_the_bin_nodes_too(given, expect):
     """bins._max_bins of a node with a grouping consumer: min(1000, groups); groups 1 is below the product's minimum 2 (check refuses)."""
     spec = {"nodes": {"b": {"inputs": []}, "g": {"inputs": ["b"], "steps": [{"rule": "groups.build@1"}]}}}

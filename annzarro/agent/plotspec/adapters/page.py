@@ -118,11 +118,11 @@ def _numeric(value):
         return False
     shown = getattr(value, "shown", None)
     array = np.asarray(value if shown is None else shown)
+    if array.dtype.kind in "biuf" and shown is None:
+        return True                                        # obsm, layer, X and scores: always 'numerical' (plot-make.js:623, :771; score-source.js:349), a bool array too
     if array.dtype.kind == "b":
-        return False
+        return False                                       # an obs or var bool column: ``inferValueType`` reads it as categories
     items = array.ravel()
-    if array.dtype.kind in "fiu" and shown is None:
-        return True                                        # obsm, layer, X and scores: always 'numerical' (plot-make.js:623, :771; score-source.js:349)
     if array.dtype.kind in "fiu" or (array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in items.tolist())):
         return _page_kind(items) == "numerical"            # a column with no present value is categories (inferValueType: present 0)
     if array.dtype.kind not in "OU":

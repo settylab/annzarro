@@ -190,12 +190,26 @@ def _whole(value, low, high):
 
 
 def _js_truthy(value):
-    """What the page sends as a balance: None, false, 0, -0.0, "" and [] (sent as "") are no balance; {} is the text "[object Object]" (unlike Python)."""
-    if value is None or value is False or value == "" or (isinstance(value, list) and not value):   # [] is truthy in JS, but String([]) is "" and the page's second pass drops it
+    """JS truthiness of a stored balance (``if (spec.balance)``): None, false, 0, -0.0 and "" are falsy; a list and {} are truthy (unlike Python for {})."""
+    if value is None or value is False or value == "":
         return False
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return value != 0
+        return value != 0 and value == value
     return True
+
+
+def _js_text_is_empty(value):
+    """Whether JS ``String(value)`` is "" for a stored list or text: ``String([])``, ``String([""])``, ``String([null])`` and ``String([[]])`` are, and a
+    list of two (even two nulls) is ",". A number, a bool and an object are never empty text."""
+    if isinstance(value, list):
+        return len(value) == 0 or (len(value) == 1 and (value[0] is None or _js_text_is_empty(value[0])))
+    return value == ""
+
+
+def _balance_in_effect(value):
+    """What the page's two passes leave of a stored balance: the first keeps a truthy one as ``String(balance)``, the second (``if (spec.balance)``)
+    drops that text when it is empty. So ``[]``, ``[""]``, ``[null]``, ``[[]]`` with a number of cells are no balance."""
+    return _js_truthy(value) and not _js_text_is_empty(value)
 
 
 def _checked_subset(step, ctx):
@@ -211,10 +225,10 @@ def _checked_subset(step, ctx):
     if (raw_n is not None and n is None) or seed is None:
         raise SubsetValueDropped("the page drops a subset whose n or seed is out of range or no whole number")
     balance, part = step.get("balance"), step.get("part")
-    if _js_truthy(balance) and not isinstance(balance, str):  # the page ignores a balance JS reads as falsy (``if (spec.balance)``); {} and [] are truthy there
-        raise SubsetValueDropped("the server refuses a subset balance that is no column name")
-    if n is None and (_js_truthy(balance) or balance == []):   # [] is truthy in the page's first pass: with no n the page drops the subset
-        raise SubsetValueDropped("the server refuses a subset that balances without a number of cells")
+    if n is None and _js_truthy(balance):                      # a list is truthy in the page's first pass: with no n it throws, and the page drops the subset
+        raise SubsetValueDropped("the page drops a subset that balances without a number of cells")
+    if _balance_in_effect(balance) and not isinstance(balance, str):   # the page sends String(balance), a column the document did not name
+        raise SubsetValueDropped("the page drops a subset balance that is no column name (it sends its text, which names no column of the document)")
     if n is None and part is not None and not isinstance(part, bool) and isinstance(part, (int, float)) and part > 0:
         raise PartRefused("the server refuses a subset part without a number of cells")
     return n, seed
@@ -233,7 +247,7 @@ def _subset(function, value, step, inputs, ctx):
         eligible = np.zeros(n_obs, dtype=bool)
         eligible[np.asarray(passing, dtype=np.int64)] = True
     balance = None
-    if _js_truthy(step.get("balance")):
+    if _balance_in_effect(step.get("balance")):
         balance = _input_of(ctx, inputs, ("column", "factor"))
         if balance is None or isinstance(balance, dict):
             return None

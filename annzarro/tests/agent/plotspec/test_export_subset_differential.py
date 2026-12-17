@@ -41,7 +41,7 @@ N_POOL = ["null", "-0.0", "1", "2", "100", "3000", "3000.0", "100.0", "1e3", "30
           str(2 ** 62 + 1), str(2 ** 70), str(10 ** 400), "1e400", "-1e400", "1e300", '"<list of 1000>"', '"<object of 2>"', "[1]", "{}"]
 SEED_POOL = ["0", "-0.0", "7", "7.0", "2147483648.0", str(2 ** 32 - 1), str(2 ** 32), str(2 ** 33), str(2 ** 64), "-1", "1.5", '"7"', "true", "null", "1e400",
              '"<list of 3>"', ABSENT]
-BALANCE_POOL = [ABSENT, "null", '"population"', '""', "5", "true", "false", "{}", "[]", '[""]']
+BALANCE_POOL = [ABSENT, "null", '"population"', '""', "5", "true", "false", "{}", "[]", '[""]', "0", "-0.0", "[null]", "[[]]", '[[""]]', '["population"]', "[null, null]"]
 PART_POOL = [ABSENT, "-0.0", "null", "0", "1", "2", "1.0", "1.5", "-1", '"1"', "true", "1e400", str(2 ** 62), str(2 ** 62 - 256), str(2 ** 62 - 257), str(2 ** 70),
              "false", '""', "[]", "{}"]
 VALUES_190 = "[" + ", ".join('"v%04d"' % i for i in range(190)) + "]"
@@ -118,13 +118,6 @@ def server_refuses(answer):
     return spec is not None and spec.part > 0 and spec.n is None          # the selection's refusal (core/subset.py: these cells form one part)
 
 
-def js_truthy(value):
-    """Whether the page sends a balance for this JSON value (JS truthiness; Python reads {} as falsy)."""
-    if value is None or value is False or value == "" or value == []:       # [] is truthy in JS, but the page sends String([]) = "" and drops it
-        return False
-    return value != 0 if isinstance(value, (int, float)) else True
-
-
 def step_of(given):
     return build_subset(given, True, BIG, SITE)
 
@@ -167,12 +160,12 @@ def test_the_adapter_agrees_with_the_page_or_stops_by_name(page_answers):
 
 def test_the_page_drops_or_the_server_refuses_every_stop(page_answers):
     """The reverse: a stop is never a subset both the page and the server take (a valid subset must compute). One stop stays by design: a
-    balance that is no text but is truthy (the page sends String(balance), a column the document did not name)."""
+    balance that is no text and that the page still sends (its param holds a "balance": String(balance), a column the document did not name)."""
     wrongly_stopped = []
     for text, answer in page_answers:
         given = json.loads(text)
         kind, got = adapter_outcome(step_of(given))
-        by_design = js_truthy(given.get("balance")) and not isinstance(given.get("balance"), str)
+        by_design = "kept" in answer and "balance" in json.loads(answer["param"]) and not isinstance(given.get("balance"), str)   # the page's own answer
         if kind == "stop" and "kept" in answer and not server_refuses(answer) and not by_design:
             wrongly_stopped.append((text, got))
     assert wrongly_stopped == []

@@ -742,12 +742,28 @@ def _checked_modules(modules):
     return by_rule, source_of
 
 
+def _ascii_expression(node):
+    """``ast.unparse(node)`` with each non-ASCII character written as an escape (``unparse`` writes a string with ``repr``, which keeps a printable
+    one as it is), so a cut script stays ASCII. The text must parse back to the same tree, else it is refused (a non-ASCII name cannot be escaped)."""
+    text = ast.unparse(node)
+    if text.isascii():
+        return text
+    text = re.sub(r"[^\x00-\x7f]", lambda m: "\\u%04x" % ord(m.group()) if ord(m.group()) < 0x10000 else "\\U%08x" % ord(m.group()), text)
+    try:
+        same = ast.dump(ast.parse(text, mode="eval").body) == ast.dump(node)
+    except SyntaxError:
+        same = False
+    if not same:
+        raise ValueError("An adapter table value cannot be written as ASCII text.")
+    return text
+
+
 def _cut_to_rules(body, rules):
     """``body`` with the entries of ``NEEDS`` and ``ADAPTERS`` of the rules not in ``rules`` left out (the adapters only they use go with ``_pruned``)."""
     lines = body.split("\n")
     for node in sorted((n for n in ast.parse(body).body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
                         and n.targets[0].id in ("NEEDS", "ADAPTERS")), key=lambda n: -n.lineno):
-        entries = ["    %s: %s," % (ast.get_source_segment(body, k), ast.unparse(v))
+        entries = ["    %s: %s," % (ast.get_source_segment(body, k), _ascii_expression(v))
                    for k, v in zip(node.value.keys, node.value.values) if k.value in rules]
         lines[node.lineno - 1:node.end_lineno] = ["%s = {" % node.targets[0].id] + entries + ["}"]
     return "\n".join(lines)
@@ -982,6 +998,8 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
     if draws:
         lines.append(_SHOW)
     text = "\n".join(lines).rstrip("\n") + "\n"
+    if not text.isascii():
+        raise ValueError("The script holds a character that is not ASCII.")
     size = len(text.encode("utf-8"))
     limit = MAX_SCRIPT_BYTES if limit is None else limit
     if size > limit:

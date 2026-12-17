@@ -202,6 +202,14 @@ def test_the_page_modes_become_the_grids_modes_and_only_check_the_axes():
         assert counts_of(RAW_TEXT, BINNED, mode=mode, labels=["x", "y"])["shape"] == [4], mode
 
 
+def test_a_stored_null_mode_is_a_bar_that_reads_x_and_split_only():
+    """normalizeCountPlot turns a stored null (or any mode it does not know) into the bar: x and split are sent, a stored y is not (R8-G2)."""
+    bar = counts_of(RAW_TEXT, BINNED, mode="bar", labels=["x", "split"])
+    for mode in (None, [], 5):
+        assert U.same(counts_of(RAW_TEXT, BINNED, mode=mode, labels=["x", "split"]), bar), mode
+        assert counts_of(RAW_TEXT, BINNED, mode=mode, labels=["x", "y"])["shape"] == [4], mode
+
+
 def test_a_mode_with_the_wrong_number_of_axes_raises_the_references_error():
     with pytest.raises(ValueError, match="takes 2 to 3 axes"):
         counts_of(RAW_TEXT, mode="hist2d")
