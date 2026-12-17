@@ -74,3 +74,21 @@ def test_the_kept_factor_adds_its_axis_to_the_counts(mode, name, script, path):
     xy, wire = AXES[mode]
     numbers, done = script({"cell-grouping-g": GROUPING, "cell-count-a": count(mode, SOURCES[name])})
     same(numbers.get("cell-count-a#counts"), grid(path, wire, xy + [S("t8")]), done)
+
+
+@needs_run
+def test_a_hostile_panel_name_in_the_named_stops_stays_one_ascii_line(tmp_path):
+    """The stops the script names for a top_level value carry a node id: a hostile id is escaped, one line, and the id reads back."""
+    from annzarro.agent.plotspec import adapters
+    from annzarro.tests.agent.plotspec import store as st
+    from annzarro.tests.agent.plotspec.test_export import run
+    from annzarro.tests.agent.plotspec.test_export_script_safety import hostile_document
+    store = st.make_store(str(tmp_path / "plot.zarr"))
+    document = next(c for c in C.CASES if c["name"] == "top_level_factor")["document"]
+    spec = build(hostile_document(document), dataset=DS)
+    done, numbers, _ = run(adapters.full_script(spec, limit=10 ** 8), tmp_path, "--numbers", "x", store=store)
+    assert done.returncode == 0, done.stderr[-2000:]
+    named = [line for line in done.stderr.splitlines() if "colour range are not computed here" in line]
+    assert named, done.stderr[-1500:]
+    for line in named:
+        assert all(" " <= ch <= "~" for ch in line), line

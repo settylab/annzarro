@@ -992,6 +992,7 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
     lines.append("}")
     lines.append(_ARGUMENTS + (_CHECK_ARGUMENT if numbers is not None else ""))
     lines.append(_PARSE.format(check="_args.check" if numbers is not None else "False"))
+    named_stops = {}
     for n, node_id in enumerate(ids, 1):
         literal = ascii(node_id)
         lines.append("# node %d: %s" % (n, kind[node_id]))
@@ -1006,13 +1007,16 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
         lines.append("out[%s] = None" % literal)
         named = _named_stop(nodes[node_id], nodes, kind)
         if named:
-            lines.append("print(%s, file=sys.stderr)" % ascii("not computed: %s (%s)" % (json.dumps(node_id), named)))
+            named_stops[node_id] = named
     for n, node_id in enumerate(stops, len(ids) + 1):
         status = spec["nodes"][node_id].get("status")
         lines.append("# node %d: stop" % n)
         lines.append("# stop: " + _STOPS.get(status, "its status is not ok") + "; it is not computed")
         lines.append("out[%s] = None" % ascii(node_id))
     lines.append(_FAILURES_OUT)
+    if named_stops:                                      # a pseudocode node the script names on stderr (built as a literal, as every name is)
+        lines.append("for _name, _why in %s:" % ascii(sorted(named_stops.items())))
+        lines.append('    print("not computed: " + json.dumps(_name) + " (" + _why + ")", file=sys.stderr)')
     lines += ["", "# one figure for each plot"]
     draws = ["    _figure(%s)" % ascii(i) for i in ids if nodes[i].get("aspect") == "draw"]
     lines += ["if _FIGURES:"] + draws if draws else []

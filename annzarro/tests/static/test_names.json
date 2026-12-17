@@ -992,6 +992,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_review10_export_full.py": [
   "test_a_factor_the_page_drops_counts_what_the_page_sends",
+  "test_a_hostile_panel_name_in_the_named_stops_stays_one_ascii_line",
   "test_a_top_level_values_colour_range_names_its_reason",
   "test_a_type_none_source_is_a_stop_that_names_its_reason",
   "test_the_builder_records_what_the_page_keeps",
