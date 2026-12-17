@@ -312,8 +312,10 @@ def test_a_grouping_as_an_axis_is_a_category_axis_titled_by_it(page, served):
         return !!(gd && gd.layout && gd.layout.xaxis && gd.layout.xaxis.title && gd.layout.xaxis.title.text === 'Grouping 1'
             && gd.data.some(d => (d.x || []).length > 1)); }""", C)
     assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').layout.xaxis.type", C) == "category"
-    xs = page.evaluate("(t) => [...new Set(document.querySelector(t + ' .js-plotly-plot').data.flatMap(d => Array.from(d.x || [])))].sort()", C)
-    if xs != sorted(TYPES):   # a value outside the groups: say which trace holds it (a CI-only failure, 2026-12-17)
+    # the legend's proxy traces (meta 'az-legend') sit at [null] by design and draw nothing: only drawn traces place values on the axis
+    xs = page.evaluate("""(t) => [...new Set(document.querySelector(t + ' .js-plotly-plot').data
+        .filter(d => d.meta !== 'az-legend').flatMap(d => Array.from(d.x || [])))].sort()""", C)
+    if xs != sorted(TYPES):   # a value outside the groups: say which trace holds it
         traces = page.evaluate("""(t) => document.querySelector(t + ' .js-plotly-plot').data.map(d => ({name: d.name, type: d.type, meta: d.meta,
             showlegend: d.showlegend, n: (d.x || []).length, x: Array.from(d.x || []).slice(0, 3), y: Array.from(d.y || []).slice(0, 3)}))""", C)
         raise AssertionError(f"x values {xs}; traces {traces}")
