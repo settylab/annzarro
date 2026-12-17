@@ -3,7 +3,9 @@
 A ``bin.*`` node (aspect ``factor:*``) holds the raw column of its source (read as float64; a value that is not finite has no value). The step
 returns ``{"codes": int64 (-1 = no level), "levels", "edges", "missing"}``: the codes are the reference's ``bin_index`` levels (the zero bin is
 level 0) with 65535 written -1; the levels are the product's LEVEL IDS (``@zero``, ``bin:<i>`` with ``bin:0`` for a degenerate column, ``c:<value>``
-for a number split by its values: a whole number as an integer, else the text the page writes for a number). ``missing`` is the cells the grid counts in ``@na``. A dict or None input gives None. When the recipe takes its edges from every cell (``edges_from: all``, a grouping's default) and the node works on some rows only, the edges are found over the column of every cell of the dataset (ctx ``read_source``), the levels assigned to the rows; a column that cannot be read so is the stop ``EdgesNeedEveryCell``. A subset ``part`` the product refuses (not a whole number, below 0) is the stop ``PartRefused``.
+for a number split by its values: a whole number as an integer, else the text the page writes for a number). ``missing`` is the cells the grid counts in ``@na``. A dict or None input gives None. When the recipe takes its edges from every cell (``edges_from: all``, a grouping's default) and the node works on some rows only, the edges are found over the column of every cell of the dataset (ctx ``read_source``), the levels assigned to the rows; a column that cannot be read so is the stop ``EdgesNeedEveryCell``. A subset ``part`` the product refuses (not a whole number, below 0) is the stop ``PartRefused``. ``edges_within: kept`` is the stop ``EdgesWithinKept`` where the
+edges would be cut over the cells some factor above leaves out (the node does not know them), and on a Count axis (the product refuses it). A refusal of the reference's own
+(a ``ValueError`` that starts ``<reason>:``) is a stop named by its reason (``TooManyLevels``, ``BadBins``, ``RangeTooWide`` ...). The zero bin is a level only when a cell is in it.
 
 A ``subset.rank`` node is the view's own ``view#subset``: its value is ``numpy.arange(n_obs)`` (the rows of the dataset)
 and the step is the subset dict (``n``, ``seed``, ``where``, ``balance``, ``part``). It returns the int64 row positions.
@@ -22,7 +24,7 @@ NEEDS = {
     "subset.rank@1": (),
 }
 
-EdgesNeedEveryCell, PartRefused = (type(name, (Exception,), {}) for name in ("EdgesNeedEveryCell", "PartRefused"))
+EdgesNeedEveryCell, PartRefused, EdgesWithinKept = (type(name, (Exception,), {}) for name in ("EdgesNeedEveryCell", "PartRefused", "EdgesWithinKept"))
 
 #: The reference's "no level" (``NO_LEVEL`` of the reference module, which is not a function and so not in ``ctx["refs"]``).
 _NO_LEVEL = 0xFFFF
@@ -68,13 +70,45 @@ def _bin(function, value, step, inputs, ctx):
         if step.get(key) is not None:
             recipe[key] = step[key]
     values = np.asarray(value)
-    found = function(_edge_values(values, recipe, ctx), recipe)
-    levels, _ = ctx["refs"]["bin_index"](values, found, recipe)
+    if recipe.get("edges_within") == "kept":
+        _check_within_kept(ctx)
+    try:
+        found = function(_edge_values(values, recipe, ctx), recipe)
+        levels, _ = ctx["refs"]["bin_index"](values, found, recipe)
+    except ValueError as error:
+        raise _named(error) from None
     levels = np.asarray(levels).reshape(-1)
     codes = np.where(levels == _NO_LEVEL, -1, levels.astype(np.int64))
     edges = np.asarray(found["edges"], dtype=np.float64)
-    names = _labels(method, edges.tolist(), bool(found["degenerate"]), bool(recipe.get("zero_bin", False)) and method != "categories", values.dtype)
+    zero = bool(recipe.get("zero_bin", False)) and method != "categories"
+    names = _labels(method, edges.tolist(), bool(found["degenerate"]), zero, values.dtype)
+    if zero and not (codes == 0).any():                      # the axis lists @zero only when a cell is in it (cell_grid.py)
+        names, codes = names[1:], np.where(codes > 0, codes - 1, codes)
     return {"codes": codes, "levels": names, "edges": edges.tolist(), "missing": _no_value(values, method, bool(recipe.get("zero_bin", False)), recipe.get("outside"))}
+
+
+def _named(error):
+    """A reference refusal ``<reason>: <message>`` as a stop named by its reason; any other error as it is."""
+    reason = str(error).split(":", 1)[0]
+    if reason and reason.replace("_", "").isalpha() and reason.islower():
+        return type("".join(w.title() for w in reason.split("_")), (Exception,), {})(str(error))
+    return error
+
+
+def _check_within_kept(ctx):
+    """``edges_within: kept`` cuts the edges over the cells the factors above leave in a group, which this node does not know: a stop where
+    a factor above can leave cells out (``rest: exclude``), and on a Count axis, where the product refuses it (no factors above)."""
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    me = ctx.get("node_id")
+    for node in nodes.values():
+        names = node.get("inputs") or []
+        if me not in names:
+            continue
+        if not any(str(s.get("rule", "")).startswith("groups.build") for s in node.get("steps") or []):
+            raise EdgesWithinKept("a Count axis has no factors above it: the product refuses edges_within kept")
+        for above in names[:names.index(me)]:
+            if any(str(s.get("rule", "")).startswith("groups.build") and s.get("rest") == "exclude" for s in (nodes.get(above) or {}).get("steps") or []):
+                raise EdgesWithinKept("the edges would be cut over the cells the factors above keep: not computed here")
 
 
 def _edge_values(values, recipe, ctx):

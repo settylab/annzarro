@@ -45,12 +45,17 @@ def full_script(spec, numbers=None, classes=None, limit=None, site=None):
     """The export of ``spec`` with every reference function and adapter this version has.
 
     ``site`` is the one ``build`` took (``{"subset_threshold", "subset_size", "large_plot_points"}``): its ``large_plot_points`` is the line the page
-    draws a Cell Plot in large-plot mode above; None, or no such number in it, reads the built-in line."""
+    draws a Cell Plot in large-plot mode above; None, or no such number in it, reads the built-in line. ``site["limits"]`` is a dict of the limits a site set
+    (``grid_2d_bins``, ``grid_2d_split``, ``grid_1d_bins``, ``grid_1d_split``, ``grid_categorical_levels``, ``groups``; whole numbers above 0): the
+    axis and grouping limits of the script; a limit it does not name is the default. The grid's cell cap is not read."""
     from annzarro.agent.check import site_defaults
     rules = {step["rule"] for node in spec["nodes"].values() for step in node.get("steps") or [] if isinstance(step.get("rule"), str)}
     unfed = {r for r in rules if r.startswith(UNFED)}
     line = (site or {}).get("large_plot_points")
     if not isinstance(line, int) or isinstance(line, bool):
         line = site_defaults()["large_plot_points"]
+    given = (site or {}).get("limits")
+    names = ("grid_2d_bins", "grid_2d_split", "grid_1d_bins", "grid_1d_split", "grid_categorical_levels", "groups")
+    limits = {k: v for k, v in (given if isinstance(given, dict) else {}).items() if k in names and isinstance(v, int) and not isinstance(v, bool) and v > 0}
     return export.script(spec, reference_modules(), numbers=numbers, classes=classes, adapters=adapter_modules(), limit=limit, unfed=unfed,
-                         large=(line, _large_plot_panels(spec)))
+                         large=(line, _large_plot_panels(spec)), limits=limits)
