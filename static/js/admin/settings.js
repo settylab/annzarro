@@ -7,36 +7,60 @@
 import { h, setChildren } from './dom.js';
 import { renderPolicy, renderUserPolicy } from './policy-widgets.js';
 
-let el = null;
-let apiRef = null;
-let ctxRef = {};
+/**
+ * A Settings section over the admin policy. The admin page's own is `policySection()` with no view; the desktop
+ * Settings page makes one per pane, each with its areas and words (renderPolicy's `view`).
+ * @param {Object} [spec]
+ * @param {string} [spec.id]
+ * @param {string} [spec.title]
+ * @param {Object} [spec.view] - renderPolicy's fourth argument
+ * @returns {{id: string, title: string, mount: function, refresh: function}}
+ */
+export function policySection({ id = 'settings', title = 'Settings', view = {} } = {}) {
+    let el = null;
+    let apiRef = null;
+    let ctxRef = {};
 
-async function load() {
-    const policy = await apiRef.policy.get();
-    renderPolicy(el, policy, {
-        onChange: async (name, value) => {
-            await apiRef.policy.set({ [name]: value });
+    async function load() {
+        const policy = await apiRef.policy.get();
+        const warn = (e) => { if (ctxRef.toast) ctxRef.toast(e.message, 'danger'); };
+        renderPolicy(el, policy, {
+            onChange: async (name, value) => {
+                await apiRef.policy.set({ [name]: value });
+                await load();
+            },
+            onRemoveUnknown: async (name) => {
+                try {
+                    await apiRef.policy.set({ [name]: null });
+                    await load();
+                } catch (e) {
+                    warn(e);
+                }
+            },
+            // one change for every limit the admin set: each returns to the config file's value or its default
+            onResetAll: async (names) => {
+                try {
+                    await apiRef.policy.set(Object.fromEntries(names.map((n) => [n, null])));
+                    await load();
+                } catch (e) {
+                    warn(e);
+                }
+            },
+        }, view);
+        if (!(policy.keys || []).length) setChildren(el, h('p', { class: 'text-muted', text: 'The server declares no settings.' }));
+    }
+
+    return {
+        id,
+        title,
+        async mount(target, api, ctx = {}) {
+            el = target;
+            apiRef = api;
+            ctxRef = ctx;
             await load();
         },
-        onRemoveUnknown: async (name) => {
-            try {
-                await apiRef.policy.set({ [name]: null });
-                await load();
-            } catch (e) {
-                if (ctxRef.toast) ctxRef.toast(e.message, 'danger');
-            }
-        },
-        // one change for every limit the admin set: each returns to the config file's value or its default
-        onResetAll: async (names) => {
-            try {
-                await apiRef.policy.set(Object.fromEntries(names.map((n) => [n, null])));
-                await load();
-            } catch (e) {
-                if (ctxRef.toast) ctxRef.toast(e.message, 'danger');
-            }
-        },
-    });
-    if (!(policy.keys || []).length) setChildren(el, h('p', { class: 'text-muted', text: 'The server declares no settings.' }));
+        refresh: () => load(),
+    };
 }
 
 /**
@@ -69,14 +93,4 @@ export async function mountUserPolicy(target, api, username, ctx = {}) {
     return { refresh };
 }
 
-export default {
-    id: 'settings',
-    title: 'Settings',
-    async mount(target, api, ctx = {}) {
-        el = target;
-        apiRef = api;
-        ctxRef = ctx;
-        await load();
-    },
-    refresh: () => load(),
-};
+export default policySection();
