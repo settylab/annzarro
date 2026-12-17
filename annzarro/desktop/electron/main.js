@@ -85,6 +85,8 @@ let starting = null;
 let restarting = null;
 let startupProgress = null;
 let serverProcess = null;
+// This run's secret for the server (ANNZARRO_REQUIRE_TOKEN): the windows and this process send it, nothing else does
+let serverToken = null;
 let serverUrl = null;
 let isQuitting = false;
 let appDataPath = null;
@@ -162,7 +164,7 @@ async function findFreePort(start) {
  * Resolve once GET /api/v1/datasets answers; reject if the server exits
  * first or does not answer in time.
  */
-function waitForServer(url, proc, instanceId) {
+function waitForServer(url, proc, instanceId, token) {
     // Every way out is armed independently of the polling: a probe that
     // hangs (another program holding the port, accepting connections and
     // never answering) used to block the loop, so neither the server's exit
@@ -185,12 +187,16 @@ function waitForServer(url, proc, instanceId) {
         const attempt = async () => {
             if (done) return;
             try {
-                const response = await serverFetch(`${url}/api/v1/datasets`,
-                    { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-                // Only our own server: another AnnZarro that took the same
-                // port a moment earlier answers without our token.
-                if (response.ok && response.headers.get('x-annzarro-instance') === instanceId) {
-                    return finish(resolve);
+                // The first probe carries no secret: whoever holds the port might not be our server. Our server names itself
+                // (X-AnnZarro-Instance) on every answer, a refusal included; only then does the token go to it. Another
+                // AnnZarro that took the same port a moment earlier names another instance.
+                const probe = await fetch(`${url}/api/v1/datasets`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+                if (probe.headers.get('x-annzarro-instance') === instanceId) {
+                    const response = await fetch(`${url}/api/v1/datasets`, {
+                        headers: { [shellLogic.TOKEN_HEADER]: token },
+                        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+                    });
+                    if (response.ok) return finish(resolve);
                 }
             } catch (err) {
                 // not listening yet, or a probe that timed out
@@ -231,11 +237,14 @@ async function startServerOn(port, dataDir) {
         throw new Error(`AnnZarro's program was not found: ${command}`);
     }
     const instanceId = crypto.randomUUID();
+    // 32 random bytes for this server start, in its environment only
+    const token = crypto.randomBytes(32).toString('hex');
+    serverToken = token;
     const proc = spawn(command, fullArgs, {
         cwd: cwd || app.getPath('userData'),
         env: {
             ...process.env,
-            ...stateLogic.serverEnv(instanceId),
+            ...stateLogic.serverEnv(instanceId, token),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -252,7 +261,10 @@ async function startServerOn(port, dataDir) {
     proc.on('error', (err) => log.error(`Server process error: ${err.message}`));
     proc.on('exit', (code, signal) => {
         log.info(`Server exited (code ${code}, signal ${signal || 'none'})`);
-        if (serverProcess === proc) serverProcess = null;
+        if (serverProcess === proc) {
+            serverProcess = null;
+            serverToken = null;
+        }
         if (!isQuitting && registry.size && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
         }
@@ -261,7 +273,7 @@ async function startServerOn(port, dataDir) {
 
     const url = `http://${HOST}:${port}`;
     try {
-        await waitForServer(url, proc, instanceId);
+        await waitForServer(url, proc, instanceId, token);
     } catch (err) {
         // 'exit' can come before the last of the server's output; wait for
         // the streams to close so the port-in-use message is not missed.
@@ -314,7 +326,7 @@ async function applyServerSettings(url) {
 
 /** A request from this process to the app's own server (the token header is added here). */
 function serverFetch(url, init = {}) {
-    return fetch(url, { ...init, headers: { ...(init.headers || {}) } });
+    return fetch(url, { ...init, headers: shellLogic.headersWithToken(url, serverUrl, serverToken, init.headers) });
 }
 
 /**
@@ -325,6 +337,7 @@ function stopServer() {
     const proc = serverProcess;
     serverProcess = null;
     serverUrl = null;
+    serverToken = null;
     if (!proc || proc.exitCode !== null) return Promise.resolve();
     return new Promise((resolve) => {
         const timer = setTimeout(() => {
@@ -700,13 +713,48 @@ async function confirmQuit(parent) {
     return response === 0;
 }
 
+/** The address a window shows: its page flushes the address and answers (window.annzarro.viewUrl), else the window's own. */
+async function viewHref(win) {
+    if (!win || win.isDestroyed()) return null;
+    const ask = win.webContents.executeJavaScript(`(async () => {
+        try {
+            if (window.annzarro && typeof window.annzarro.viewUrl === 'function') return await window.annzarro.viewUrl();
+        } catch (err) { /* the address below is the next best */ }
+        return location.href;
+    })()`, true).catch(() => null);
+    return Promise.race([ask, new Promise((resolve) => setTimeout(() => resolve(null), 3000))]);
+}
+
 /**
- * File > Open in Browser. Until the token and the ticket exist (the next step) it opens the app's address.
+ * File > Open in Browser: a browser gets the view the target window shows (the bare address with no window). The server
+ * wants the token, which a browser cannot send, so main asks it for a one-time ticket and sends the browser to
+ * /desktop/enter, which trades the ticket for a cookie and redirects to the view. The ticket is in the address for one use
+ * and 60 s; it is never logged here.
+ *
+ * ANNZARRO_DESKTOP_BROWSER=print prints "ANNZARRO_DESKTOP_BROWSER <url>" instead of opening the browser (the packaged test).
  */
 async function openInBrowser() {
-    if (!serverUrl) return;
-    browserUsed = true;
-    await shell.openExternal(serverUrl);
+    if (!serverUrl) {
+        dialog.showMessageBox({ type: 'info', message: 'AnnZarro is not running yet.' }).catch(() => {});
+        return;
+    }
+    try {
+        const response = await serverFetch(`${serverUrl}${shellLogic.TICKET_PATH}`, { method: 'POST', signal: AbortSignal.timeout(5000) });
+        if (!response.ok) throw new Error(`the server answered ${response.status}`);
+        const { ticket } = await response.json();
+        if (typeof ticket !== 'string' || !ticket) throw new Error('the server gave no ticket');
+        const target = registry.target();
+        const url = shellLogic.enterUrl({ serverUrl, ticket, href: await viewHref(target && target.win) });
+        browserUsed = true;
+        log.info('Opening the view in the browser');
+        if (process.env.ANNZARRO_DESKTOP_BROWSER === 'print') console.log(`ANNZARRO_DESKTOP_BROWSER ${url}`);
+        else await shell.openExternal(url);
+    } catch (err) {
+        log.error(`Open in Browser failed: ${err.message}`);
+        dialog.showMessageBox({
+            type: 'warning', noLink: true, message: 'Could not open the view in your browser', detail: err.message,
+        }).catch(() => {});
+    }
 }
 
 /** A new window on Welcome, beside the target. */
@@ -845,6 +893,11 @@ if (!app.requestSingleInstanceLock()) {
                 callback({ cancel: !local });
             });
         }
+        // The server answers only requests that carry this run's token: add it to every request of a window to the app's own
+        // server, and to no other (shell-logic.headersWithToken decides by origin)
+        session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+            callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders) });
+        });
         setupIpcHandlers();
         opener = createDatasetOpener({
             app, dialog, log,

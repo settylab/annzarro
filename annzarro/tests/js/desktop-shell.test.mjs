@@ -760,3 +760,69 @@ test('menu.js: the keep-running checkbox calls the setting and follows it', asyn
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(h.calls.at(-1), ['setKeepRunning', true]);
 });
+
+// ── The token and Open in Browser ────────────────────────────────────────
+
+const SERVER = 'http://127.0.0.1:39487';
+
+test('the token goes to the app\'s own server and to no other origin', () => {
+    const go = (url, headers) => shell.headersWithToken(url, SERVER, 'T', headers);
+    assert.equal(go(`${SERVER}/api/v1/datasets`, { Accept: 'x' })['X-AnnZarro-Token'], 'T');
+    assert.equal(go(`${SERVER}/`, {}).Accept, undefined);
+    assert.equal(go(`${SERVER}/api`, { Accept: 'x' }).Accept, 'x', 'other headers stay');
+    for (const other of ['http://127.0.0.1:39488/', 'http://localhost:39487/', 'https://127.0.0.1:39487/', 'https://example.org/', 'file:///x', 'not a url', 'http://127.0.0.1:39487.evil.org/']) {
+        assert.equal(go(other, {})['X-AnnZarro-Token'], undefined, other);
+    }
+    // no token (no server yet) or no server: nothing added
+    assert.equal(shell.headersWithToken(`${SERVER}/`, SERVER, null, {})['X-AnnZarro-Token'], undefined);
+    assert.equal(shell.headersWithToken(`${SERVER}/`, null, 'T', {})['X-AnnZarro-Token'], undefined);
+    // the caller's headers are not changed
+    const mine = { A: '1' };
+    go(`${SERVER}/`, mine);
+    assert.deepEqual(mine, { A: '1' });
+});
+
+test('Open in Browser sends the view: path and query as next, the fragment kept, the ticket encoded', () => {
+    const href = `${SERVER}/panels/x?dataset=a%20b&panel=1#v=eyJ4Ijoi%2B%3D`;
+    const url = shell.enterUrl({ serverUrl: SERVER, ticket: 'a+b/c=', href });
+    assert.equal(url, `${SERVER}/desktop/enter?t=a%2Bb%2Fc%3D&next=%2Fpanels%2Fx%3Fdataset%3Da%2520b%26panel%3D1#v=eyJ4Ijoi%2B%3D`);
+    // what the server decodes is the path and query as they were
+    const parsed = new URL(url);
+    assert.equal(parsed.searchParams.get('next'), '/panels/x?dataset=a%20b&panel=1');
+    assert.equal(parsed.searchParams.get('t'), 'a+b/c=');
+    assert.equal(parsed.hash, '#v=eyJ4Ijoi%2B%3D');
+});
+
+test('Open in Browser with no window, another origin or a broken address opens the bare address', () => {
+    const bare = `${SERVER}/desktop/enter?t=T&next=%2F`;
+    assert.equal(shell.enterUrl({ serverUrl: SERVER, ticket: 'T', href: null }), bare);
+    assert.equal(shell.enterUrl({ serverUrl: SERVER, ticket: 'T', href: 'https://example.org/a#b' }), bare);
+    assert.equal(shell.enterUrl({ serverUrl: SERVER, ticket: 'T', href: 'file:///x/loading.html' }), bare);
+    assert.equal(shell.enterUrl({ serverUrl: SERVER, ticket: 'T', href: 'nonsense' }), bare);
+    assert.equal(shell.enterUrl({ serverUrl: SERVER, ticket: 'T', href: `${SERVER}/` }), bare);
+});
+
+test('the next the server would refuse is never sent: one leading slash, no backslash', () => {
+    for (const href of [`${SERVER}//evil.org/x`, `${SERVER}/a\\b`, `${SERVER}/a?x=\\y`]) {
+        const { next } = shell.viewTarget(href, SERVER);
+        assert.ok(next.startsWith('/') && !next.startsWith('//') && !next.includes('\\'), `${href} -> ${next}`);
+    }
+    assert.equal(shell.viewTarget(`${SERVER}//evil.org/x`, SERVER).next, '/');
+    // the routes are the server's (annzarro/server/request_token.py)
+    assert.equal(shell.TICKET_PATH, '/api/v1/desktop/browser-ticket');
+    assert.equal(shell.ENTER_PATH, '/desktop/enter');
+    assert.equal(shell.TOKEN_HEADER, 'X-AnnZarro-Token');
+});
+
+test('main.js keeps the secret out of the command line and the log, and sends it only through the guarded paths', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    // the environment, not the arguments, carries it
+    assert.match(src, /stateLogic\.serverEnv\(instanceId, token\)/);
+    // no log call names a token or a ticket variable
+    for (const line of src.split('\n').filter((l) => /log\.(info|warn|error)\(/.test(l))) {
+        assert.ok(!/\b(token|serverToken|ticket)\b/.test(line), line.trim());
+    }
+    // every request main makes to the server goes through serverFetch, except the two probes that name their header themselves
+    const raw = src.split('\n').filter((l) => /\bfetch\(/.test(l) && !/serverFetch\(|function serverFetch|return fetch\(url, \{ \.\.\.init/.test(l));
+    assert.equal(raw.length, 2, raw.join('\n'));
+});

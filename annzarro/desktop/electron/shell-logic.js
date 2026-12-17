@@ -14,7 +14,7 @@
  *
  *   - afterAllClosed / needsQuitPrompt / trayShown / trayTemplate / normaliseShellSettings   the lifecycle and the tray
  *
- * The token rules for Open in Browser arrive with the last step.
+ *   - headersWithToken / viewTarget / enterUrl   the token header and the Open in Browser address
  */
 'use strict';
 
@@ -381,7 +381,56 @@ const KEEP_RUNNING_NOTICE = {
     checkbox: "Don't show again",
 };
 
+// ── The token and Open in Browser ────────────────────────────────────────
+
+const TOKEN_HEADER = 'X-AnnZarro-Token';
+const TICKET_PATH = '/api/v1/desktop/browser-ticket';
+const ENTER_PATH = '/desktop/enter';
+
+/**
+ * The headers of a request from one of the app's windows: the same, plus the server's token when (and only when) the request
+ * goes to the app's own server, by origin. Any other request is returned as it is, so the token never leaves for another host.
+ */
+function headersWithToken(url, serverUrl, token, headers) {
+    const out = { ...(headers || {}) };
+    if (!token || !serverUrl) return out;
+    try {
+        if (new URL(url).origin === new URL(serverUrl).origin) out[TOKEN_HEADER] = token;
+    } catch (err) {
+        // not a URL: not ours
+    }
+    return out;
+}
+
+/**
+ * What of a view's address goes to the browser: the path and query as `next` (one leading slash, no backslash: the server
+ * refuses anything else) and the fragment (the view travels in it). An address of another server, or none, gives the bare
+ * address of the app.
+ */
+function viewTarget(href, serverUrl) {
+    const bare = { next: '/', hash: '' };
+    try {
+        const url = new URL(href);
+        if (url.origin !== new URL(serverUrl).origin) return bare;
+        const path = url.pathname.startsWith('/') && !url.pathname.startsWith('//') ? url.pathname : '/';
+        return { next: (path + url.search).replace(/\\/g, '%5C'), hash: url.hash.replace(/^#/, '') };
+    } catch (err) {
+        return bare;
+    }
+}
+
+/**
+ * The address the browser is sent to: the server trades the one-time ticket for its cookie and redirects to `next`; the
+ * fragment carries over the redirect by itself.
+ */
+function enterUrl({ serverUrl, ticket, href }) {
+    const { next, hash } = viewTarget(href, serverUrl);
+    const origin = new URL(serverUrl).origin;
+    return `${origin}${ENTER_PATH}?t=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}${hash ? `#${hash}` : ''}`;
+}
+
 module.exports = {
+    TOKEN_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
