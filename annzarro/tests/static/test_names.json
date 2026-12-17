@@ -6165,6 +6165,7 @@
   "test_the_grouping_comes_before_any_feature_is_read"
  ],
  "annzarro/tests/core/test_grouping_store.py": [
+  "test_a_fixture_changed_in_place_is_written_as_changed_not_taken_from_the_run_cache",
   "test_binning_conventions",
   "test_edges_from_shown_differs_from_all",
   "test_expected_numbers_are_not_stale",
