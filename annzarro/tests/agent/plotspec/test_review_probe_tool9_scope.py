@@ -273,19 +273,8 @@ def test_control_propose_view_of_the_callers_own_dict_is_not_redacted(store, mon
     assert REAL in json.dumps(answer.get("findings")), "a document the caller wrote comes back as written (no membership oracle)"
 
 
-def test_get_proposal_does_not_return_a_stored_sets_panel_ids(store):
-    """The page's result of an accepted proposal is keyed by the proposal's panel ids, raw; ``public(record, "agent")`` passes it on."""
-    from annzarro.headless.sources import resolve_panel_set
-    from annzarro.server.agent import proposal_form as form
-    doc, pid = _named_doc()
-    stored = resolve_panel_set(store_module.store_set(store, doc), store).document
-    prepared = form.prepare(stored, "Two plots.")
-    record, _ = form.row(pid="p1", user="u", grant="g1", agent="agent", dataset="plot.zarr", mode="replace", description="Two plots.",
-                         reason="r", document=prepared, findings=[], now=0.0)
-    kept = form.own_result(record, {"panels": {pid: {"state": "ready"}}, "subset": None})
-    record["results"] = {"applied": {"at": 1.0, **kept}}
-    told = form.public(record, "agent", now=2.0, detail=False)
-    assert REAL not in json.dumps(told), f"get_proposal shows a cell name: {json.dumps(told['result'])}"
+# test_get_proposal_does_not_return_a_stored_sets_panel_ids: replaced by the test of the same name in test_render_routes_shown.py
+# (the row it built by hand did not know the set was stored; the new one takes the row from propose_view)
 
 
 # ---- J4b-r3: a set's name is shown whole everywhere ------------------------------------------------------------------------------------
