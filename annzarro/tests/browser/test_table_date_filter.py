@@ -68,14 +68,14 @@ def server(tmp_path_factory):
 TILE = "cell-table-D"
 
 
-def _link(root, store, criteria=None):
+def _link(root, store, criteria=None, controls=False):
     cfg = {"id": TILE, "title": "cells", "columns": [{"type": "obs", "key": "sampled", "column": ""},
                                                       {"type": "obs", "key": "taken", "column": ""}]}
     if criteria:
         cfg["searchBuilderConfig"] = {"criteria": criteria, "logic": "AND"}
-    tiles = [{"type": "tile", "id": TILE, "controlsVisible": False}]
+    tiles = [{"type": "tile", "id": TILE, "controlsVisible": controls}]
     view = {"v": 1, "constants": {"focusedCell": CELLS[0], "focusedGene": GENES[0]},
-            "layout": {"v": 1, "hierarchy": tiles, "controlState": {TILE: False},
+            "layout": {"v": 1, "hierarchy": tiles, "controlState": {TILE: controls},
                        "panelConfigs": {TILE: cfg}}}
     enc = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
     return f"{root}/?dataset_path={store}#view={enc}"
@@ -285,5 +285,40 @@ def test_the_failed_filter_notice_does_not_stack_and_clears_when_the_filter_buil
                 for (let i = 0; i < 4; i++) m.failedFilterNotice(box, new Error('x'));
                 return box.querySelectorAll('.az-filter-failed').length; }""")
             assert again == 1
+        finally:
+            browser.close()
+
+
+BROKEN = [{"condition": "<", "data": "sampled", "origData": "sampled", "type": "date", "value": None}]
+UNDO = f"{TAB} .table-undo"
+
+
+def test_a_broken_saved_filter_leaves_a_working_editor_and_undo_steps_back_to_the_empty_one(server):
+    root, store = server
+    want = sum(d < CUT for d in DATES)
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1500, "height": 900})
+            page.goto(_link(root, store, BROKEN, controls=True))
+            _wait_rows(page)
+            # the notice names what was dropped, and the filter editor is there, empty
+            text = page.inner_text(f"{TAB} .az-filter-failed")
+            assert "could not be applied" in text and "sampled <" in text and "cleared" in text, text
+            page.wait_for_selector(f"{TAB} .dtsb-add", state="visible")
+            assert page.evaluate(f"() => {DT}.searchBuilder.getDetails().criteria || []").__len__() == 0
+            assert _count(page, N_CELLS) == N_CELLS
+            # the table filters normally again
+            _typed(page, "sampled", "<", CUT)
+            assert _count(page, want) == want
+            assert page.query_selector(f"{TAB} .az-filter-failed") is None, "the rebuilt table is not the broken one"
+            # Undo is one step back to the empty editor, which still works
+            page.wait_for_function("(s) => { const b = document.querySelector(s); return b && !b.disabled; }", arg=UNDO)
+            assert "change the filter" in page.get_attribute(UNDO, "title")
+            page.click(UNDO)
+            assert _count(page, N_CELLS) == N_CELLS
+            page.wait_for_selector(f"{TAB} .dtsb-add", state="visible")
+            _typed(page, "sampled", ">", CUT)
+            assert _count(page, sum(d > CUT for d in DATES)) == sum(d > CUT for d in DATES)
         finally:
             browser.close()
