@@ -109,10 +109,13 @@ def test_finding_a_log_flag_on_a_colour_the_page_draws_as_categories_loses_the_h
 @needs_run
 @pytest.mark.parametrize("key", [k for k, _ in LOGGED])
 def test_finding_a_log_flag_on_a_colour_the_page_draws_as_categories_prints_a_colour_scale(tmp_path, store, key):
-    """Same root: the page draws a legend with no range; the script prints a log colour range and the logged colours."""
-    numbers, _ = numbers_of({"cell-plot-a": plot(obs(key, log=True))}, tmp_path, store)
+    """Same root: the page draws a legend with no range; the script prints a log colour range and the logged colours.
+
+    Round 6: the colours must be those of the same colour with no Log (a float-category column is floats either way, so "not floats" was no test)."""
+    numbers, _ = numbers_of({"cell-plot-a": plot(obs(key, log=True))}, tmp_path / "log", store)
+    plain, _ = numbers_of({"cell-plot-a": plot(obs(key))}, tmp_path / "plain", store)
     assert numbers["cell-plot-a#colorScale"] is None, numbers["cell-plot-a#colorScale"]
-    assert numbers["cell-plot-a#color"] is None or not all(isinstance(v, float) for v in numbers["cell-plot-a#color"][:50])
+    assert numbers["cell-plot-a#color"] == plain["cell-plot-a#color"]
 
 
 @needs_run
