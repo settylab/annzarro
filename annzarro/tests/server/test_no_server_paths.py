@@ -34,12 +34,13 @@ SKIPPED = {
 }
 
 
-@pytest.fixture
-def hosted(tmp_path, monkeypatch):
+#: the folder above the data directory: plain, and with a space and non-ASCII letters (JSON may write those as \\uXXXX)
+@pytest.fixture(params=["above", "ünï côde/with space"])
+def hosted(tmp_path, monkeypatch, request):
     home = tmp_path / "server-account-home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    data = tmp_path / "above" / "data"
+    data = tmp_path / request.param / "data"
     for name in ("in.zarr", "out.zarr"):
         make_rich_store(data / name)
     manager = AuthManager(user_file=str(tmp_path / "users.json"))
@@ -65,7 +66,8 @@ def leaks(app, label, response):
     """The needles found in the status line's body and in every header of ``response``."""
     text = response.get_data(as_text=True) + "\n" + "\n".join(f"{k}: {v}" for k, v in response.headers.items())
     text = text.replace("\\/", "/")
-    hit = [needle for needle in app.needles if needle in text]
+    # a path is searched as written and as JSON writes it (\\uXXXX for non-ASCII letters, doubled backslashes)
+    hit = [needle for needle in app.needles if needle in text or json.dumps(needle)[1:-1] in text]
     if not hit:
         return []
     at = text.index(hit[0])
@@ -216,3 +218,41 @@ def test_a_restricted_user_opens_a_folder_by_the_name_the_listing_gave(hosted, t
     assert inside.status_code == 200
     assert [e["path"] for e in inside.get_json()["entries"]] == ["pub/x.zarr"]
     assert not leaks(hosted, "folder", inside)
+
+
+def test_hide_knows_every_spelling_of_a_path_in_a_reply(monkeypatch):
+    """String level, so no Windows is needed: JSON-escaped backslashes, forward slashes, \\uXXXX."""
+    from annzarro.server import path_display
+    roots = ["C:\\srv\\data", "/srv/ünï/data"]
+    monkeypatch.setattr(path_display, "_grant_rules", lambda user: [])
+    monkeypatch.setattr(path_display, "_roots", lambda: sorted(roots, key=len, reverse=True))
+    samples = {
+        '{"path":"C:\\\\srv\\\\data\\\\in.zarr"}': '{"path":"in.zarr"}',
+        '{"path":"C:/srv/data/in.zarr"}': '{"path":"in.zarr"}',
+        '{"path":"C:\\srv\\data\\in.zarr"}': '{"path":"in.zarr"}',
+        '{"path":"/srv/\\u00fcn\\u00ef/data/in.zarr"}': '{"path":"in.zarr"}',
+        '{"path":"/srv/ünï/data/in.zarr"}': '{"path":"in.zarr"}',
+        '{"name":"my-srv-data"}': '{"name":"my-srv-data"}',
+        '{"name":"C:\\\\srv\\\\database"}': '{"name":"C:\\\\srv\\\\database"}',
+    }
+    for text, want in samples.items():
+        assert path_display.hide(text, "bob") == want, text
+
+
+def test_two_grants_with_one_name_are_told_apart_and_both_open(hosted, tmp_path):
+    from annzarro.server import path_display
+    one, two = tmp_path / "root-a" / "pub", tmp_path / "root-b" / "pub"
+    make_rich_store(one / "x.zarr")
+    make_rich_store(two / "y.zarr")
+    hosted.config["allowed_dirs"] = [str(one.parent), str(two.parent)]
+    for folder in (one, two):
+        access.add_grant(hosted.config, "bob", "dir", str(folder), actor="alice")
+    bob = login(hosted, "bob")
+    shown = sorted(d["path"] for d in bob.get("/api/v1/datasets").get_json())
+    assert shown == ["in.zarr", "root-a/pub/x.zarr", "root-b/pub/y.zarr"]
+    for name in shown:
+        assert bob.get("/api/v1/data/info", query_string={"dataset_path": name}).status_code == 200, name
+    assert bob.get("/api/v1/data/info", query_string={"dataset_path": "pub/x.zarr"}).status_code == 404
+    with hosted.test_request_context():
+        assert path_display.resolve("bob", "root-b/pub/y.zarr") == os.path.realpath(two / "y.zarr")
+        assert path_display.resolve("bob", "root-a/pub") == os.path.realpath(one)

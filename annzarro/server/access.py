@@ -480,13 +480,16 @@ def display_path(user, real):
 
     The directories above a grant are not theirs to learn.
     """
+    from . import path_display
+    active = grants_of(user).active()
     best = None
-    for grant in grants_of(user).active():
+    for grant in active:
         if _inside(real, grant["real"]) and (best is None or len(grant["real"]) > len(best)):
             best = grant["real"]
     if best is None:
         return os.path.basename(real)
-    return os.path.relpath(real, os.path.dirname(best.rstrip(os.sep)) or os.sep)
+    kept = path_display.anchors(active)
+    return os.path.relpath(real, path_display.above(best.rstrip(os.sep), kept.get(best.rstrip(os.sep), 0)) or os.sep)
 
 
 # -- panel sets --------------------------------------------------------------------------

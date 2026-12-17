@@ -21,6 +21,7 @@ authentication.md). The listings already give them ``rel_path`` from the granted
 Unrestricted users and admins see paths as before: the documentation says panel sets and links name server
 paths for them, and single-user and desktop servers have no one to hide them from.
 """
+import json
 import os
 import re
 
@@ -36,29 +37,64 @@ _BEHIND = r"(?<![\w.~\-])"
 _AFTER = r"(?=[\\/\"'\s,\])}]|$)"
 
 
-def _variants(path):
-    """``path`` as written in a text and as written inside a JSON string (backslashes doubled)."""
+def _forms(path):
+    """``path`` as it can appear in a reply: raw, JSON-escaped (``\\uXXXX`` for non-ASCII, doubled backslashes), and
+    with forward slashes (a Windows path some route normalised), each also JSON-escaped."""
     path = path.rstrip("/\\") or path
-    return {path, path.replace("\\", "\\\\")} if "\\" in path else {path}
+    spellings = {path, path.replace("\\", "/")}
+    return {form for text in spellings for form in (text, json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1])}
 
 
-def _spellings(path):
-    """The real path and the path as the server was configured with it (``/var`` and ``/private/var``)."""
-    return {p for p in (path, os.path.abspath(path) if path else "") if p}
+def _parts(path):
+    return [p for p in re.split(r"[\\/]+", path) if p]
+
+
+def anchors(grants):
+    """``{real path of a grant: number of parent folders its display name keeps}``.
+
+    A grant is shown by its own name (``pub``); two grants with the same name in different places would then be
+    one name, so each of them keeps as many parent names as it takes to tell them apart (``a/pub``, ``b/pub``).
+    """
+    reals = sorted({g["real"].rstrip(os.sep) for g in grants})
+    by_name = {}
+    for real in reals:
+        by_name.setdefault(os.path.basename(real), []).append(real)
+    kept = {real: 0 for real in reals}
+    for group in by_name.values():
+        if len(group) < 2:
+            continue
+        depth = 0
+        while depth < max(len(_parts(r)) for r in group):
+            depth += 1
+            tails = [tuple(_parts(r)[-(depth + 1):]) for r in group]
+            if len(set(tails)) == len(tails):
+                break
+        for real in group:
+            kept[real] = min(depth, len(_parts(real)) - 1)
+    return kept
+
+
+def above(real, kept):
+    """The part of ``real`` that a display name leaves out: everything but the last ``kept + 1`` names."""
+    names = real.rstrip(os.sep).split(os.sep)
+    return os.sep.join(names[:len(names) - (kept + 1)])
 
 
 def _grant_rules(user):
-    """``[(regex, replacement)]`` turning an absolute path under a grant into its display spelling."""
+    """Regexes that cut the part above a grant from an absolute path under it (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
     from . import access
+    active = access.grants_of(user).active()
+    kept = anchors(active)
     rules = []
-    for grant in access.grants_of(user).active():
-        real = grant["real"].rstrip(os.sep)
-        parent, base = os.path.dirname(real), os.path.basename(real)
-        if not parent or not base:
+    for real in kept:
+        lead_text = above(real, kept[real])
+        name = real[len(lead_text):].lstrip(os.sep)
+        if not lead_text.strip(os.sep) or not name:
             continue
-        for lead in _variants(parent) | _variants(os.path.realpath(parent)):
+        names = "|".join(re.escape(n) for n in sorted(_forms(name), key=len, reverse=True))
+        for lead in _forms(lead_text) | _forms(os.path.realpath(lead_text)):
             # the separator, then the grant's own name: the part above the grant is what goes
-            rules.append(re.compile(_BEHIND + re.escape(lead) + r"[\\/]+(?=" + re.escape(base) + r"(?![^\\/\"'\s,\]}]))"))
+            rules.append(re.compile(_BEHIND + re.escape(lead) + r"[\\/]+(?=(?:" + names + r")(?![^\\/\"'\s,\]}]))"))
     return rules
 
 
@@ -69,8 +105,8 @@ def _roots():
     found = set()
     for root in confinement.allowed_roots(config) + [config.get("data_dir") or "", os.path.expanduser("~")]:
         if root:
-            found.update(_spellings(os.path.expanduser(root)))
-            found.add(os.path.realpath(os.path.expanduser(root)))
+            expanded = os.path.expanduser(root)
+            found.update({expanded, os.path.abspath(expanded), os.path.realpath(expanded)})
     return sorted((r.rstrip("/\\") for r in found if r.strip("/\\")), key=len, reverse=True)
 
 
@@ -79,7 +115,7 @@ def hide(text, user):
     for rule in _grant_rules(user):
         text = rule.sub("", text)
     for root in _roots():
-        for spelling in _variants(root):
+        for spelling in _forms(root):
             if spelling in text:
                 text = re.sub(_BEHIND + re.escape(spelling) + _AFTER + r"[\\/]*", "", text)
     return text
@@ -95,18 +131,20 @@ def shown(path):
 def resolve(user, value):
     """The absolute path a restricted user's display spelling ``value`` names, or None.
 
-    ``value`` is relative and starts with the name of a granted folder or store (what
-    :func:`access.display_path` makes); the match is by that exact name.
+    ``value`` is relative and starts with the display name of a granted folder or store (what
+    :func:`access.display_path` makes: the grant's own name, with parent names where two grants share one).
     """
     from . import access
     cleaned = os.path.normpath(value)
     if os.path.isabs(cleaned) or cleaned.startswith(".."):
         return None
-    first = cleaned.split(os.sep)[0]
-    for grant in access.grants_of(user).active():
-        real = grant["real"].rstrip(os.sep)
-        if os.path.basename(real) == first:
-            candidate = os.path.join(os.path.dirname(real), cleaned)
+    names = cleaned.split(os.sep)
+    grants = access.grants_of(user).active()
+    kept = anchors(grants)
+    for real, depth in kept.items():
+        shown_names = real.split(os.sep)[len(real.split(os.sep)) - (depth + 1):]
+        if names[:depth + 1] == shown_names:
+            candidate = os.path.join(above(real, depth), cleaned)
             if candidate == real or candidate.startswith(real + os.sep):
                 return candidate
     return None

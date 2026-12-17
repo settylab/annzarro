@@ -132,6 +132,10 @@ A restricted user with no grant sees nothing. For them:
   browser (its root is the list of their grants), its search and the legacy `core/datasets` listing
   (the folder listing older clients use, {doc}`../reference/http-api`) show the
   grants and nothing else, and no reply names the data directory or the folders above a grant.
+  Each dataset is shown by the name of its granted folder or store and what lies below it (`pub/p1.zarr`),
+  never by its path on the server. The page sends that name back, and so can any client
+  ({ref}`http-restricted`). Where two grants share a name, the names keep a parent folder to stay distinct.
+  Panel sets they save, load or export carry no server path.
 - Grants are matched on real paths: a symlink inside a granted folder that leads out of it is not
   covered (grant the link's target store, or use `--grant-stores-in` for a folder of links),
   `/data/a` does not cover `/data/ab`, and on a case-insensitive filesystem (the macOS default) a

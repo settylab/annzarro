@@ -39,7 +39,8 @@ Changing requests
   `.zarr` directory or `.h5ad` file, or a remote zarr URL (`s3://`, `gs://`, `https://`; see
   {doc}`../user-guide/remote-datasets`). On a hosted server (login on, or listening beyond
   localhost) local paths must resolve inside the data directory, otherwise `403`
-  `outside_data_dir`.
+  `outside_data_dir`. A restricted user ({ref}`http-restricted`) sends and receives the display name
+  (`pub/p1.zarr`) in place of the absolute path.
 
 `rows`, `cols`
 : Positional indices, comma-separated (`rows=2089` or `cols=1,5,9`) or a JSON list
@@ -1192,6 +1193,12 @@ same; what differs for a restricted user:
 - `GET /datasets/details` leaves `path` and `link_target` out (`null`) and gives `rel_path` from the name of
   the granted folder or store; a `folder=` of `GET /datasets/search` or `GET /datasets/text-search` must lie inside a grant.
   `GET /datasets/text-search` returns only stores inside their grants, with the `path` of the store (as their listings give it) and `rel_path` from the granted folder or store's name; its `index` never tells them how many stores the server holds.
+- No reply names a path above a grant. Every `path`, `dataset_path`, `parent` and `folder` in a reply, and
+  the dataset in a panel set, is the display name: the granted folder or store's own name and what lies below
+  it (`pub/p1.zarr`). When two grants share a name, each display name keeps as many parent folder names as it
+  takes to tell them apart (`root-a/pub`, `root-b/pub`). The same name is accepted back as `dataset_path`,
+  `path`, `folder` or `dir`, so a client can send what it was shown. A panel set a restricted user saves, loads
+  or exports carries no `datasetAbs` and no `view.store.abs`.
 - `GET /directories/home` answers `{"directory": null}`. Their listings start at their grants
   and name no folder above one: `parent` is `null` at a grant, and `rel_path` is relative to the
   granted folder (`null` on `/datasets/<path>`).
