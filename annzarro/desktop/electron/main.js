@@ -45,6 +45,7 @@ const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
 const shellLogic = require('./shell-logic');
 const settingsLogic = require('./settings-logic');
+const dataFolder = require('./data-folder-logic');
 const { createSettingsWindow } = require('./settings-window');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
@@ -95,6 +96,8 @@ let serverToken = null;
 let serverUrl = null;
 let isQuitting = false;
 let appDataPath = null;
+// The stored data folder that was gone at launch (the default is used); told to the user once
+let missingDataFolder = null;
 let updater = null;
 let opener = null;
 let appMenu = null;
@@ -116,7 +119,14 @@ const externalRequests = [];
  * as they are).
  */
 function initDataDir() {
-    appDataPath = process.env.ANNZARRO_DESKTOP_DATA_DIR || path.join(os.homedir(), 'annzarro-data');
+    const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (err) { return false; } };
+    // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir)
+    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: os.homedir() });
+    appDataPath = resolved.dir;
+    if (resolved.fellBack) {
+        log.warn(`The stored data folder ${resolved.fellBack} was not found; using ${appDataPath}`);
+        missingDataFolder = resolved.fellBack;
+    }
     fs.mkdirSync(appDataPath, { recursive: true });
     return appDataPath;
 }
@@ -517,7 +527,10 @@ async function loadWindow(entry) {
         await loadUi(win);
         log.info(`Interface loaded from ${serverUrl} (window ${entry.id})`);
         if (SMOKE) await smokeCheck(win);
-        else offerPanelSetsCopy().catch((err) => log.warn(`Panel-set offer failed: ${err.message}`));
+        else {
+            tellMissingDataFolder().catch((err) => log.warn(`Data-folder notice failed: ${err.message}`));
+            offerPanelSetsCopy().catch((err) => log.warn(`Panel-set offer failed: ${err.message}`));
+        }
     } catch (err) {
         log.error(`Failed to start: ${err.message}`);
         if (SMOKE) {
@@ -683,7 +696,9 @@ function saveShellSettings(patch) {
         settingsLogic.writeFileAtomic(fs, shellSettingsFile(), JSON.stringify(shellSettings, null, 2));
     } catch (err) {
         log.warn(`Could not save the shell settings: ${err.message}`);
+        return false;
     }
+    return true;
 }
 
 /** Turn "Keep Running When the Window Is Closed" on or off (Windows and Linux): the setting, the menu's checkbox and the tray follow. */
@@ -723,8 +738,6 @@ function settingsState() {
         panelSetsOffer: readPanelSetsSettings().panelSetsOffer,
         dataDir: appDataPath,
         dataDirFixed: Boolean(process.env.ANNZARRO_DESKTOP_DATA_DIR),
-        // Lane E2 removes this note when the folder can be changed
-        dataDirNote: 'Changing the data folder is not available yet.',
         appVersion: app.getVersion(),
         logFile: log.transports.file.getFile().path,
     });
@@ -754,8 +767,10 @@ function reveal(target, { select = false } = {}) {
 
 /** The Settings window's actions: none takes an argument, so the page never names a path. */
 const settingsActions = {
-    // Lane E2 (the data folder: dialog, confirmation, restart) replaces this
-    chooseDataFolder: async () => ({ ok: false, error: 'Changing the data folder is not available yet.' }),
+    chooseDataFolder: async () => {
+        const result = await changeDataFolder(settingsWin && settingsWin.window);
+        return result.ok ? { ok: true } : result;
+    },
     showDataFolder: async () => reveal(appDataPath),
     showLogFile: async () => reveal(log.transports.file.getFile().path, { select: true }),
     checkForUpdates: async () => {
@@ -773,6 +788,85 @@ const settingsActions = {
         return { ok: true };
     },
 };
+
+/** Stop the server, start it again (on the stored data folder), and load every window, Settings included, from the new address. */
+function restartAll() {
+    return (async () => {
+        await stopServer();
+        await ensureServer();
+        await Promise.all(registry.all().map((e) => loadUi(e.win)));
+        if (settingsWin) await settingsWin.reload();
+    })().finally(() => { restarting = null; });
+}
+
+/** The folder dialog and the confirmation, native or answered from the environment (ANNZARRO_DESKTOP_DIALOG=print). */
+async function askDataFolder(parent) {
+    const answers = dataFolder.printedAnswers(process.env);
+    const owner = parent && !parent.isDestroyed() ? [parent] : [];
+    return {
+        chooseFolder: async () => {
+            if (answers) {
+                console.log(shellLogic.printedDialog(process.env, 'data-folder-choose'));
+                return answers.folder;
+            }
+            const result = await dialog.showOpenDialog(...owner, {
+                title: 'Choose Data Folder', defaultPath: appDataPath || undefined, properties: ['openDirectory', 'createDirectory'],
+            });
+            return result.canceled ? null : result.filePaths[0];
+        },
+        confirmChange: async (folder) => {
+            if (answers) {
+                console.log(shellLogic.printedDialog(process.env, 'data-folder-confirm'));
+                return answers.confirm;
+            }
+            const text = dataFolder.confirmText(folder);
+            const { response } = await dialog.showMessageBox(...owner, {
+                type: 'question', noLink: true, message: text.message, detail: text.detail, buttons: text.buttons, defaultId: 0, cancelId: 1,
+            });
+            return response === 0;
+        },
+    };
+}
+
+/**
+ * Choose Data Folder... (Settings and the error page; neither names a path): dialog, confirmation, the windows save, the folder
+ * is stored, the server restarts on it and every window reloads. Resolves data-folder-logic.changeDataFolder's answer.
+ */
+async function changeDataFolder(parent) {
+    while (restarting) await restarting.catch(() => {});
+    const ask = await askDataFolder(parent);
+    const result = await dataFolder.changeDataFolder({
+        fixed: Boolean(process.env[dataFolder.ENV_VAR]),
+        current: appDataPath,
+        serverRunning: Boolean(serverUrl),
+        ...ask,
+        check: (dir) => dataFolder.checkFolder(fs, dir),
+        flush: () => Promise.all(registry.all().map((e) => leavePage(e.win))),
+        getStored: () => shellSettings.dataDir,
+        store: (dir) => { if (!saveShellSettings({ dataDir: dir })) throw new Error('the settings file could not be written'); },
+        restart: () => {
+            restarting = restartAll();
+            return restarting;
+        },
+    });
+    // neither folder started the server: every window shows the error page, with Retry and Choose Data Folder...
+    if (!result.ok && !serverUrl) showErrorScreen(`AnnZarro could not start: ${result.error}`);
+    return result;
+}
+
+/** The stored data folder was gone at launch: say so once (the default is in use). */
+async function tellMissingDataFolder() {
+    const folder = missingDataFolder;
+    missingDataFolder = null;
+    const target = registry.target();
+    if (!folder || !target || target.win.isDestroyed()) return;
+    if (shellLogic.printedDialog(process.env, 'data-folder-missing')) {
+        console.log(shellLogic.printedDialog(process.env, 'data-folder-missing'));
+        return;
+    }
+    const text = dataFolder.missingText(folder);
+    await dialog.showMessageBox(target.win, { type: 'warning', noLink: true, message: text.message, detail: text.detail });
+}
 
 /** A window for the tray's Open Window: the one in use, raised, or a new one. */
 function openWindowNow() {
@@ -888,6 +982,12 @@ function setupIpcHandlers() {
     // The page's menu button (Windows and Linux) pops the application menu up under itself
     handleFromWindow('app:showMenu', false, (entry, event, rect) => appMenu.popup(entry.win, rect));
     handleFromWindow('app:getVersion', null, () => app.getVersion());
+    // Choose Data Folder... on the error page: the same native dialog and flow as Settings; no argument is read
+    handleFromWindow('app:chooseDataFolder', { error: 'Unknown window' }, async (entry) => {
+        const result = await changeDataFolder(entry.win);
+        if (result.ok) return result.cancelled ? { cancelled: true } : { success: true };
+        return { error: result.error };
+    });
     // Retry on the error page, from any window: the server restarts once for all of them and every
     // window loads the page again. A window that asks after another one has already done it just loads.
     handleFromWindow('app:restartServer', { error: 'Unknown window' }, async (entry) => {
@@ -897,12 +997,7 @@ function setupIpcHandlers() {
                     await loadUi(entry.win);
                     return { success: true };
                 }
-                restarting = (async () => {
-                    await stopServer();
-                    await ensureServer();
-                    await Promise.all(registry.all().map((e) => loadUi(e.win)));
-                    if (settingsWin) await settingsWin.reload();
-                })().finally(() => { restarting = null; });
+                restarting = restartAll();
             }
             await restarting;
             return { success: true };
@@ -939,6 +1034,7 @@ function setupIpcHandlers() {
         isPackaged: app.isPackaged,
         serverUrl,
         appDataPath,
+        dataDirFixed: Boolean(process.env[dataFolder.ENV_VAR]),
         serverCommand: serverCommand().command,
         logFile: log.transports.file.getFile().path,
     }));

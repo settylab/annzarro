@@ -130,6 +130,8 @@ contextBridge.exposeInMainWorld(
     // Windows: the colours of the window controls (#rrggbb), those of the header
     setTitleBarOverlay: (colors) => ipcRenderer.invoke('app:setTitleBarOverlay', colors),
     restartServer: () => ipcRenderer.invoke('app:restartServer'),
+    // Choose Data Folder... (the server-error page): the native dialog and confirmation; no argument. Resolves {success}, {cancelled} or {error}
+    chooseDataFolder: () => ipcRenderer.invoke('app:chooseDataFolder'),
     
     // Open a dataset: the native dialog ('h5ad' = a file, 'zarr' = a folder, none = the platform's
     // best: one dialog for either on macOS, an .h5ad file elsewhere) or a given local path. The main
