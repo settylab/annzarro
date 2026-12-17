@@ -2468,7 +2468,6 @@
   "test_venn_controls_sit_in_the_labels_row_and_default_to_what_old_links_drew"
  ],
  "annzarro/tests/browser/test_crash_restore.py": [
-  "test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore",
   "test_a_clean_link_offers_restore_last_session_and_draws_nothing_until_pressed",
   "test_a_crash_marker_of_a_draw_also_stops_the_restore",
   "test_a_live_tab_s_marker_is_not_taken_for_a_crash",
@@ -5928,7 +5927,6 @@
  ],
  "annzarro/tests/core/test_gene_score_control.py": [
   "test_a_constant_gene_stays_in_the_difference_as_it_does_in_the_mean",
-  "test_a_csc_store_knows_its_controls_before_reading_and_others_after",
   "test_a_gene_is_added_without_moving_the_controls_of_other_bins",
   "test_a_missing_seed_scores_as_seed_zero",
   "test_a_seed_gives_the_same_score_every_time_and_a_new_seed_a_new_draw",
@@ -9843,9 +9841,6 @@
   "who makes a request: the frame, a frame navigation\\'s parent, never a main navigation"
  ],
  "annzarro/tests/js/desktop-dataset-open.test.mjs": [
-  "File > Agents... is there only when agents are on (M3-CONTRACT 10.4)",
-  "File > Open Link... is in the menu with Cmd/Ctrl+L and runs the page\\'s Open link dialog",
-  "Open Recent lists the paths, says when there are none, and clears",
   "a folder named like a file is not an .h5ad file",
   "an .h5ad file, a zarr store and a plain folder are told apart",
   "dialogs: macOS shows one for a file or a folder, elsewhere never both",
@@ -9854,11 +9849,6 @@
   "paths that arrive before the page is ready are held, then handed over once",
   "recent labels are names, or whole paths where names collide",
   "several items: the first is opened and the rest are mentioned",
-  "the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu",
-  "the File menu does not take the accelerators of the page",
-  "the File menu has one dialog on macOS and one item per kind elsewhere",
-  "the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off",
-  "the menu keeps the standard menus and the platform\\'s app menu",
   "the notice for the page carries the message as data, never as code",
   "the recent list is distinct, newest first, capped, and survives bad files",
   "what cannot be opened is explained, what can is not"
@@ -17093,20 +17083,15 @@
   "test_a_plain_url_is_revalidated_on_every_load",
   "test_a_range_request_for_a_compressed_file_is_answered_whole",
   "test_a_refused_request_and_the_login_page_name_the_build_too",
-  "test_a_source_checkout_adds_the_files_own_edit_time",
   "test_an_installed_copy_computes_its_token_once",
   "test_an_installed_copy_hashes_the_bytes_so_two_builds_of_one_version_differ",
-  "test_an_installed_copy_uses_the_version_alone",
   "test_another_builds_token_is_refused_whether_the_file_exists_or_not",
   "test_compress_responses_false_sends_every_file_as_it_is",
-  "test_every_classic_static_url_in_the_index_page_carries_the_token",
   "test_every_static_reference_of_every_page_carries_the_token_in_the_path",
   "test_in_a_checkout_an_edit_moves_the_token_in_the_next_render",
   "test_in_a_checkout_the_token_is_reused_for_a_second",
-  "test_module_scripts_stay_unversioned_so_a_module_loads_once",
   "test_no_template_names_a_static_file_without_the_helper",
   "test_no_top_level_entry_of_static_starts_with_v_dash",
-  "test_scripts_and_styles_are_revalidated_on_every_load",
   "test_static_cache_revalidate_gives_todays_urls_and_headers",
   "test_the_app_page_policy_gains_exactly_the_hash_of_its_import_map",
   "test_the_build_changes_with_the_version",
@@ -17116,7 +17101,6 @@
   "test_the_import_map_comes_before_the_first_module",
   "test_the_index_page_names_static_files",
   "test_the_page_and_every_kind_of_reply_name_the_build_the_page_was_made_by",
-  "test_the_token_changes_with_the_version",
   "test_the_version_moves_the_token_and_the_old_one_is_refused"
  ],
  "annzarro/tests/server/test_store_confine_h5ad_and_routes.py": [
