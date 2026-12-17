@@ -111,8 +111,9 @@ def _page_kind(items, sample=1000):
 
 
 def _numeric(value):
-    """True for a colour the page draws as numbers: the page's own reading (``inferValueType``) of the column over every shown cell, which a
-    tagged colour carries as ``shown`` (a table filter cuts the colour to its rows, but the page classifies before that)."""
+    """True for a colour the page draws as numbers. Only an obs or var colour is read by the page (``inferValueType``), over every shown cell,
+    which the export carries as ``shown`` (a table filter cuts the colour to its rows, but the page classifies before that); an obsm, layer, X
+    or score colour has no ``shown`` and is always numerical."""
     if _is_factor(value) or getattr(value, "categories", None) is not None:
         return False
     shown = getattr(value, "shown", None)
@@ -120,6 +121,8 @@ def _numeric(value):
     if array.dtype.kind == "b":
         return False
     items = array.ravel()
+    if array.dtype.kind in "fiu" and shown is None:
+        return True                                        # obsm, layer, X and scores: always 'numerical' (plot-make.js:623, :771; score-source.js:349)
     if array.dtype.kind in "fiu" or (array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in items.tolist())):
         return _page_kind(items) == "numerical"            # a column with no present value is categories (inferValueType: present 0)
     if array.dtype.kind not in "OU":
