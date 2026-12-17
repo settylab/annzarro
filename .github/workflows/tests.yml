@@ -3,10 +3,11 @@ name: Tests
 # L1, the fast layer, on every PR and push to main. The full suite (L3) lives in
 # full-suite.yml and runs on main, the release PR, nightly and on dispatch.
 #
-# - l1: scripts/gate.py L1 on Python 3.13 (static checks, ESLint, the Node suites, the
-#   Python tests and the browser tests picked in annzarro/tests/layers/l1.json), then the
-#   Linux canary set (annzarro/tests/layers/canary-linux.json): tests that failed only on
-#   CI (fonts, software GL, floats, timing), capped at 3 minutes.
+# - l1-browser, l1-rest, l1: scripts/gate.py L1 on Python 3.13, one job per gate lane (design/agents/CI.md):
+#   job A (--lane A) the browser tests picked in annzarro/tests/layers/l1.json, job B (--lane B) static checks,
+#   ESLint, the Node suites and the picked Python tests; l1, the required check, passes when both did. Job B, the
+#   shorter one without it, then runs the Linux canary set (annzarro/tests/layers/canary-linux.json): tests that
+#   failed only on CI (fonts, software GL, floats, timing), capped at 3 minutes.
 # - l1-zarr2: Python 3.11 with zarr 2 (pinned below 3): the picked Python tests and the Node
 #   suites. It is the one place zarr 2 is exercised on a PR.
 # - import: install and import on 3.11 to 3.14.
@@ -29,10 +30,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  l1:
-    name: L1 (Python 3.13)
-    # Ubuntu 24.04, not ubuntu-latest: ubuntu-latest became 26.04 on 2026-10-19, which had no
-    # Python 3.9 build (3.10 is unchecked there), and Playwright's WebKit there misses libicudata.so.74
+  # L1's two gate lanes, one machine each, and below them the required check that passes only if both did.
+  l1-browser:
+    name: L1 job A (browser)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -45,12 +45,43 @@ jobs:
           lint: 'true'
           browser: 'true'
 
-      - name: Gate L1
+      - name: Gate L1, job A
         env:
           # browser tests fail instead of skipping; the gate's ledger goes to the runner's temp dir
           ANNZARRO_REQUIRE_BROWSER: '1'
           ANNZARRO_GATE_LEDGER: ${{ runner.temp }}/gate-ledger.jsonl
-        run: python scripts/gate.py L1
+        run: python scripts/gate.py L1 --lane A
+
+      - name: Gate log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-l1-browser
+          path: |
+            ${{ runner.temp }}/gate-ledger.jsonl
+            .gate/
+          if-no-files-found: ignore
+
+  l1-rest:
+    name: L1 job B (static, Node, Python)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-annzarro
+        with:
+          python: "3.13"
+          extras: test,remote
+          lint: 'true'
+          browser: 'true'
+
+      - name: Gate L1, job B
+        env:
+          # browser tests fail instead of skipping; the gate's ledger goes to the runner's temp dir
+          ANNZARRO_REQUIRE_BROWSER: '1'
+          ANNZARRO_GATE_LEDGER: ${{ runner.temp }}/gate-ledger.jsonl
+        run: python scripts/gate.py L1 --lane B
 
       - name: Linux canary set
         # runs even when the gate failed, so one run shows both; at most 3 minutes
@@ -71,11 +102,27 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: gate-l1
+          name: gate-l1-rest
           path: |
             ${{ runner.temp }}/gate-ledger.jsonl
             .gate/
           if-no-files-found: ignore
+
+  l1:
+    name: L1 (Python 3.13)
+    needs: [l1-browser, l1-rest]
+    # always(): a skipped required check counts as passed, so this job must run and fail when a lane did not succeed
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Both lanes passed
+        env:
+          BROWSER: ${{ needs.l1-browser.result }}
+          REST: ${{ needs.l1-rest.result }}
+        run: |
+          echo "job A (browser): $BROWSER; job B (static, Node, Python): $REST"
+          [ "$BROWSER" = success ] && [ "$REST" = success ]
 
   l1-zarr2:
     name: L1 (Python 3.11, zarr 2)

@@ -33,7 +33,9 @@ def app():
     """A Flask app wired to the test data dir, auth disabled."""
     from annzarro.server.core import create_app
 
-    return create_app(
+    from annzarro.core import store_confine
+
+    made = create_app(
         {
             "TESTING": True,
             "DEBUG": False,
@@ -41,8 +43,23 @@ def app():
             "data_dir": TEST_DATA_DIR,
         }
     )
+    _APP_CHECKS[:] = [store_confine.state()]
+    return made
 
 
 @pytest.fixture()
 def client(app):
     return app.test_client()
+
+
+_APP_CHECKS = []
+
+
+@pytest.fixture(autouse=True)
+def _the_shared_app_keeps_its_checks():
+    """The session's app configures core/store_confine once; the settings are put back for every test (the suite's own reset
+    runs per module and per test), so the end-to-end tests read through the checks a server has."""
+    from annzarro.core import store_confine
+    if _APP_CHECKS:
+        store_confine.restore(_APP_CHECKS[0])
+    yield

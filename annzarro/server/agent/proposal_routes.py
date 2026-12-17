@@ -1,0 +1,132 @@
+"""The page routes of a proposal (M3 contract section 3), all behind ``page_guard``: ``GET proposals/<id>`` and its image,
+``POST proposals/<id>/accept | decline | result``. They also feed ``GET state`` (``proposals``) and keep its ETag honest.
+
+Only a page decides. A decision carries the SHA-256 of the document the page compared, the first one wins, and every later one is told
+the state it lost to. A proposal of another user is "not found".
+"""
+from __future__ import annotations
+
+from flask import current_app, g, jsonify, request, send_file
+
+from . import activity, grants, guard, proposal_form as form, proposals, renders, state as state_module
+
+BASE = "/api/v1/agent/proposals"
+MAX_DECISION = 4 * 1024
+MAX_RESULT = 512 * 1024              # chosen: 300 panel records
+
+
+def _config():
+    return current_app.config
+
+
+def _user():
+    return grants.user_key(g.agent_user)
+
+
+def _refused(code, http, **data):
+    reply = jsonify({"error": code, **data})
+    reply.status_code = http
+    return reply
+
+
+def _answer(call):
+    try:
+        return call()
+    except proposals.ProposalError as error:
+        return _refused(error.code, error.status, **error.data)
+    except renders.RenderError as error:
+        return _refused(error.code, error.status)
+
+
+def _body(validate, limit):
+    found = validate(guard.body(limit))
+    if found is None:
+        raise proposals.ProposalError("bad_body", 400)
+    return found
+
+
+def _event(row, text, action, *, unasked=False, **detail):
+    said = activity.phrase(text, agent=row["agent"], dataset=row["dataset"])
+    if unasked and g.get("agent_page"):          # ``record`` names the page only in a sentence that starts with "You "
+        said = f"{said.rstrip('.')} (page {g.agent_page})."
+    activity.record(_config(), user=_user(), text=said, action=action, dataset=row["dataset"],
+                    grant=row["grant"], agent=row["agent"], via="web", address=request.remote_addr,
+                    detail={"proposal": row["id"], "sha256": row["sha256"], "mode": row["mode"], "dataset": row["dataset"][:100], **detail})
+
+
+def _row(pid):
+    proposals.stop_ended(_config(), _user())
+    return proposals.find(proposals.read(_config()), _user(), pid)
+
+
+def get_one(pid):
+    def run():
+        row = _row(pid)
+        text, findings = proposals.document_of(_config(), pid)
+        reply = jsonify(form.public(row, "page", now=proposals.clock(), document=text, findings=findings))
+        reply.headers["Cache-Control"] = "no-store"
+        return reply
+    return _answer(run)
+
+
+def get_image(pid):
+    def run():
+        from .render_routes import IMAGE_HEADERS
+        row = _row(pid)
+        if row["render"] is None:
+            raise proposals.ProposalError("not_found", 404)
+        drawing = renders.find(renders.read(_config()), _user(), row["render"])
+        if renders.may_draw(_config(), {"id": drawing["grant"], "user": drawing["user"]}, drawing["dataset"]).code == "unreadable":
+            raise proposals.ProposalError("not_in_scope", 403)
+        path, mime = renders.image_path(_config(), drawing, "layout", "png")
+        if not path.is_file():
+            raise proposals.ProposalError("not_found", 404)
+        reply = send_file(str(path), mimetype=mime, conditional=False)
+        reply.headers.update(IMAGE_HEADERS)
+        return reply
+    return _answer(run)
+
+
+def accept(pid):
+    def run():
+        upload = _body(form.accept_body, MAX_DECISION)
+        row = proposals.accept(_config(), _user(), pid, upload["sha256"], upload["page"], auto=upload["auto"])
+        _event(row, 'A proposal of "{agent}" for {dataset} was applied without asking.' if upload["auto"]
+               else 'You accepted a proposal of "{agent}" for {dataset}.', "agent.proposal_accept", applied=row["applied"], page=upload["page"],
+               unasked=upload["auto"])
+        return jsonify({"status": row["status"]})
+    return _answer(run)
+
+
+def decline(pid):
+    def run():
+        _body(form.decline_body, MAX_DECISION)
+        row = proposals.decline(_config(), _user(), pid)
+        _event(row, 'You declined a proposal of "{agent}" for {dataset}.', "agent.proposal_decline")
+        return jsonify({"status": row["status"]})
+    return _answer(run)
+
+
+def put_result(pid):
+    def run():
+        upload = _body(form.result_body, MAX_RESULT)
+        return jsonify({"kept": proposals.result(_config(), _user(), pid, upload)})
+    return _answer(run)
+
+
+def _cards(config, user):
+    proposals.stop_ended(config, user)
+    now = proposals.clock()
+    return [form.public(row, "card", now=now) for row in proposals.pending(config, user)]
+
+
+def add_to(bp):
+    page = guard.page_guard
+    bp.add_url_rule(f"{BASE}/<pid>", "proposal_get", page(get_one), methods=["GET"])
+    bp.add_url_rule(f"{BASE}/<pid>/image", "proposal_image", page(get_image), methods=["GET"])
+    bp.add_url_rule(f"{BASE}/<pid>/accept", "proposal_accept", page(accept), methods=["POST"])
+    bp.add_url_rule(f"{BASE}/<pid>/decline", "proposal_decline", page(decline), methods=["POST"])
+    bp.add_url_rule(f"{BASE}/<pid>/result", "proposal_result", page(put_result), methods=["POST"])
+    state_module.PROVIDERS["proposals"] = _cards
+    if proposals.stamp not in state_module.STAMPS:
+        state_module.STAMPS.append(proposals.stamp)

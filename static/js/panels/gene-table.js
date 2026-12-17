@@ -2,6 +2,7 @@
  * Gene Table Panel
  * Displays genes in a DataTable with columns from var, varm, varp, and layers
  */
+import { openedForm } from './schema/opened-form.js';
 import { readsCellSubset } from '../utils/subset-reads.js';
 import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
@@ -51,26 +52,8 @@ const GeneTablePanel = (function() {
         let _scoreOptions = null;         // Score methods ▾ and the layers' kinds (panels/score-options/score-options.js), shared with the gene signature
         
         // Initialize settings with default options
-        const _settings = {
-            columns: [],
-            searchBuilderEnabled: true, // Always enabled
-            responsive: false, // Disable responsive (use container size)
-            fixedHeader: true, // Always use fixed header
-            searchBuilderConfig: { criteria: [] },
-            searchText: '',
-            // the search box's toggles (regex, smart, case): saved with the panel
-            searchRegex: false,
-            searchSmart: true,
-            searchCaseInsensitive: true,
-            currentEntries: [],
-            filteredGenes: null,
-            // How this table's gene score is computed: the option fields of a signature's recipe (utils/signature-options.js),
-            // stored only when they are not the defaults. The genes are never stored: they are the rows that pass the filter.
-            scoreOptions: null
-        };
-        
-        // Override with provided options
-        Object.assign(_settings, options);
+        // the defaults are the descriptor's (panels/schema/gene-table.js): one place for the code and the schema
+        const _settings = openedForm('gene-table', options);
         // A "focused cell/gene" placeholder from an older view names the
         // entity focused now (the view's own focus is restored first), and
         // never follows the focus after that (issue #9)

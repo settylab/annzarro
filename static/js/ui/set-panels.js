@@ -14,16 +14,17 @@ const ARMED = Symbol('set-panels');
 /**
  * Make `button` (the strip of a saved set) open the list of the set's panels.
  * @param {HTMLButtonElement} button
- * @param {{panels: Array<Object>, label: string, dataset?: string}} set - `label` as the title names the set: `"House style"`
+ * @param {{panels: Array<Object>, label: string, dataset?: string, extras?: function(): Node}} set - `label` as the title names the set: `"House style"`;
+ *   `extras` draws what goes above the panels: the set's words and "What will change" (ui/change-card.js), asked each time the list opens
  */
-export function armSetPanels(button, { panels, label, dataset = '' }) {
+export function armSetPanels(button, { panels, label, dataset = '', extras = null }) {
     const text = setPanelsText({ label, count: panels.length, dataset });
     button.disabled = false;
     button.setAttribute('aria-label', text.aria);
     button.title = text.hint;
     button.dataset.setPanels = String(panels.length);
-    if (button[ARMED]) { button[ARMED].set({ panels, text }); return; }
-    let current = { panels, text };
+    if (button[ARMED]) { button[ARMED].set({ panels, text, extras }); return; }
+    let current = { panels, text, extras };
     let row = -1;
     const pop = createPopover({
         anchor: button, name: 'set-panels', title: text.title, wide: true, trigger: 'manual',
@@ -38,7 +39,7 @@ export function armSetPanels(button, { panels, label, dataset = '' }) {
             const note = document.createElement('p');
             note.className = 'pe-info__note';
             note.textContent = SAVED_NOTE;
-            body.append(sub, list, note);
+            body.append(sub, current.extras ? current.extras() : '', list, note);
             const first = list.querySelector('[data-open-first]');
             if (first) requestAnimationFrame(() => first.scrollIntoView({ block: 'nearest' }));
         },

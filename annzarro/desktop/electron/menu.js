@@ -29,6 +29,8 @@ function createAppMenu(deps) {
     let canRefresh = true;
     let panelTypes = [];
     let keepRunning = Boolean(deps.keepRunning);
+    // File > Agents...: while the server has agent connections on (agents-main.js)
+    let agents = false;
 
     function state() {
         const target = registry.target();
@@ -36,7 +38,7 @@ function createAppMenu(deps) {
     }
 
     function template() {
-        return shellLogic.menuTemplate({ platform, ...state(), recents: opener.recents, canRefresh, panelTypes, keepRunning, docs: shellLogic.docsBase(app.getVersion(), app.isPackaged) });
+        return shellLogic.menuTemplate({ platform, ...state(), recents: opener.recents, canRefresh, panelTypes, keepRunning, agents, docs: shellLogic.docsBase(app.getVersion(), app.isPackaged) });
     }
 
     /** A window for an item that opens one: the target once its page is up, else a new one. Resolves to its entry. */
@@ -59,6 +61,7 @@ function createAppMenu(deps) {
             }
             case 'open-browser': return opener.openBrowser(null, (await ensureWindow()).win);
             case 'open-link': return opener.openLinkDialog((await ensureWindow()).win);
+            case 'open-agents': await ensureWindow(); return opener.openAgents();
             case 'open-path': return opener.openDialog(undefined, (await ensureWindow()).win);
             case 'open-h5ad': return opener.openDialog('h5ad', (await ensureWindow()).win);
             case 'open-zarr': return opener.openDialog('zarr', (await ensureWindow()).win);
@@ -151,6 +154,13 @@ function createAppMenu(deps) {
             const next = Boolean(on);
             if (next === keepRunning) return;
             keepRunning = next;
+            build();
+        },
+        /** File > Agents... is there while the server has agent connections on. */
+        setAgents(value) {
+            const next = Boolean(value);
+            if (next === agents) return;
+            agents = next;
             build();
         },
         setPanelTypes(types) {

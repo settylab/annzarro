@@ -13,8 +13,8 @@
  *  - `installSplitDrag` is the one listener of every split handle: it moves the two panes the handle separates and no other.
  */
 import * as LayoutMotion from '../utils/layout-motion.js';
+import { defaultRowHeight } from '../utils/layout-tree.js';
 
-const DEFAULT_PANEL_HEIGHT = 1000;   // px, a row without a saved height when the container has no height yet
 const MIN_PANEL_HEIGHT = 100;        // px, a row dragged smaller than this stops
 const MIN_PANE_ROW_PX = 120;         // a pane of a side by side split is not dragged narrower than this
 const MIN_PANE_STACK_PX = 100;       // nor a pane of a stack shorter
@@ -166,12 +166,10 @@ export function moveNode(node, parent, ref = null) {
 
 /**
  * The height a panel without a saved one starts at: the container's visible height between the CSS minimum of a row and
- * DEFAULT_PANEL_HEIGHT; the default when the container has no layout yet.
+ * the default (utils/layout-tree.js `defaultRowHeight`, the one arithmetic a check's plan uses too).
  */
 export function initialPanelHeight(container) {
-    const room = container ? container.clientHeight : 0;
-    if (!(room > 0)) return DEFAULT_PANEL_HEIGHT;
-    return Math.max(360, Math.min(DEFAULT_PANEL_HEIGHT, room));
+    return defaultRowHeight(container ? container.clientHeight : 0);
 }
 
 /** The height handle of a row: dragging it sets the row's `--panel-height`. */

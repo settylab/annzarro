@@ -1,18 +1,17 @@
+import { openedForm } from './schema/opened-form.js';
 import { readsTableSource, isTableSetting } from '../utils/cell-table-source.js';
 import { THEME_EVENT } from '../utils/theme.js';
-import { legacyFont } from '../utils/fonts.js';
 import { pinLayers } from '../utils/score-source.js';
 import { shownHoverInfo } from './plot-utilities/hover-columns.js';
 import { attachPlotUndo } from './plot-utilities/plot-undo.js';
 import { releaseSourceHost } from '../utils/source-registry.js';
 import { cancelIndexBuild } from './plot-utilities/large-plot.js';
-import { initAutoPointStyle } from '../utils/point-style.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { updatePlotElements, updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
-import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
+import { builtinStyle } from './plot-utilities/plot-aesthetics-menu.js';
+import { sessionStyle } from '../utils/session-style.js';
 import { PanelManager } from '../panel-manager.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
 import { setupAxisSelector, focusedOptionLabel, relabelObspItem, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
@@ -49,45 +48,9 @@ const CellPlotPanel = (function() {
         let _isFirstLoad = true;
         
         // Initialize settings with initial default options
-        const _settings = {
-            x: undefined,
-            y: undefined,
-            z: undefined, // undefined will try to set this, null will force 2d
-            color: { type: 'none', key: '', column: '' }, // Start with no coloring
-            pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
-            pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
-            autoPointSize: true,      // size and opacity follow the points per plot area
-            autoPointOpacity: true,   // until set (utils/point-style.js)
-            colorScale: (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland',
-            categoryPalette: 'uns', // Default to using colors from uns if available
-            colorMin: null,
-            colorMax: null,
-            colorReversed: false,
-            hoverInfo: [{ type: 'obs', key: '_index' }],
-            subsettedCells: null,
-            hideNonSubset: false,
-            showGrid: true,    // Show grid lines by default
-            flipX: false,      // axis directions (Plot Options, Axes): a view setting, not a style
-            flipY: false,
-            drawMode: 'auto',        // 'normal': a normal plot above the large-plot threshold, up to the server's ceiling (plot-utilities/large-plot-controls.js drawPathFor)
-            lockColorRange: false,  // Don't lock color range by default
-            highlightFocusedCell: true, // Highlight focused cell by default
-            exportWidth: 1200,      // Default export width in pixels
-            exportHeight: 800       // Default export height in pixels
-        };
-        
-        
-        // Override with provided options, if any (colour bounds stored in
-        // data units go back to drawn units: array-stats.js restoreColorRange)
-        Object.assign(_settings, restoreColorRange(options));
-        // a plot saved when Arial was the default has no font of its own: it keeps drawing in Arial (utils/fonts.js)
-        legacyFont(_settings);
-        // a hover entry no picker lists any more (a gene score, decision 32) goes quietly
-        _settings.hoverInfo = shownHoverInfo(_settings.hoverInfo, 'cells');
-        // On Default (made from the chooser, or saved on Default): the look is the session's default, whichever
-        // session this opens in (utils/session-style.js)
-        if (_settings.styleDefault === true) followSessionDefault(_settings, 'cell-plot');
-        initAutoPointStyle(_settings, options);
+        // the defaults are the descriptor's (panels/schema/cell-plot.js): one place for the code and the schema
+        // the settings the panel has once built from its options: one function for the panel and for the card that predicts it (schema/opened-form.js)
+        const _settings = openedForm('cell-plot', options, { siteDefaults: { style: builtinStyle() }, sessionStyle });
         
         // Cached data
         let _data = {

@@ -74,6 +74,12 @@ small dialog with the AnnZarro logo, the version, links to the documentation, th
 to cite AnnZarro (the paper and the software's DOI), who develops it (the Setty Lab at Fred
 Hutch Cancer Center, with the Fred Hutch logo in the desktop app), and the funding statement. Escape or the close button closes it and puts focus back on the name.
 
+(interface-agents)=
+## Agents
+
+With agent connections on, the header also has an **Agents** button. It opens the panel where you
+connect an AI agent and decide what it may do: {doc}`agents`.
+
 (colour-theme)=
 ## Light and dark theme
 

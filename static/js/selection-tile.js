@@ -20,7 +20,7 @@ import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTE
 import { createPopover } from './ui/popover.js';
 import { summaryOf } from './utils/panel-summary.js';
 import { showRestoreLast } from './utils/restore-last.js';
-import './panels/summaries/index.js';
+import './panels/registrations.js';
 
 export class SelectionTile {
     /**

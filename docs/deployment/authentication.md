@@ -102,7 +102,8 @@ request (28,800, i.e. 8 hours, by default; `0` means never). The session cookie 
 and `SameSite=Lax`; with `auth.cookie_secure: auto` (the default) it is also marked `Secure`
 whenever the request arrived over HTTPS, directly or as reported by `X-Forwarded-Proto` from the
 `server.proxy_count` trusted proxies. `true` forces the flag (login over plain `http://` then
-stops working), `false` never sets it.
+stops working, and agents are refused over it), `false` never sets it. Where sign-in works over
+plain HTTP, so do agent connections ({ref}`Agents over plain HTTP <agents-plain-http>`).
 
 ## Restricting a user to chosen datasets
 
@@ -259,8 +260,12 @@ before any path is looked at.
 - **Links are followed by default.** Datasets are often provided as links, so a symlink in a data
   directory, or inside a store, is followed wherever it points, and the server reads with its own
   account's permissions. Anyone who can write into a data directory can therefore make the server
-  read any file that account can read. Run the server under an account with only the permissions
-  it needs, keep the data directories writable by trusted accounts only, or switch following off:
+  read any file that account can read, apart from AnnZarro's own: whatever links point there, and
+  with this setting on or off, the server never reads its state, cache and configuration folders,
+  its users file, its log, a configuration file it loaded or its TLS certificate and key as dataset
+  content, a hard link to one of the files named individually included (any other hard link into those folders relies on the
+  operating system: `protected_hardlinks` on Linux) (a data directory that lies inside one of those folders is still data, and of one that is such a folder the datasets are). Run the server under
+  an account with only the permissions it needs, keep the data directories writable by trusted accounts only, or switch following off:
 
   ```yaml
   server:

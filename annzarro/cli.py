@@ -130,6 +130,8 @@ def start_server(args: argparse.Namespace) -> int:
     detach_args = []
     if getattr(args, 'state_dir', None):
         detach_args += ['--state-dir', os.path.abspath(os.path.expanduser(args.state_dir))]
+    if getattr(args, 'idle_stop', None) is not None:
+        detach_args += ['--idle-stop', str(args.idle_stop)]
     if args.config:
         detach_args += ['--config', os.path.abspath(os.path.expanduser(args.config))]
     if getattr(args, 'development', False):
@@ -165,6 +167,10 @@ def _is_annzarro_server(proc) -> bool:
     except Exception:
         return False
     return "annzarro.cli" in args and "start" in args[args.index("annzarro.cli"):]
+
+
+#: how long `stop` waits before SIGKILL (chosen): waitress gives a request in flight (an agent's wait) 5 s before the exit handlers run
+STOP_WAIT_S = 15
 
 
 def stop_server(args: argparse.Namespace) -> int:
@@ -228,13 +234,15 @@ def stop_server(args: argparse.Namespace) -> int:
     try:
         proc.terminate()
         try:
-            proc.wait(timeout=5)
+            proc.wait(timeout=STOP_WAIT_S)
         except psutil.TimeoutExpired:
             logger.warning("Server did not terminate gracefully, sending SIGKILL")
             proc.kill()
     except psutil.NoSuchProcess:
         pass
     pid_file.unlink(missing_ok=True)
+    from annzarro.utils import server_record
+    server_record.remove(pid_file.parent)
     logger.info("Server stopped successfully")
     return 0
 
@@ -319,7 +327,8 @@ def manage_users(args: argparse.Namespace) -> int:
     
     # Initialize auth manager
     auth_manager = AuthManager(user_file=user_file)
-    
+    auth_manager.agent_config = config_manager.to_flask_config()
+
     if args.user_command == "add":
         # Get username
         username = args.username
@@ -386,7 +395,7 @@ def manage_users(args: argparse.Namespace) -> int:
             return 1
         auth_manager.set_password(username, password)
         _record_cli_audit(auth_manager, config, "user.password", username)
-        logger.info(f"Password of '{username}' changed; their existing logins are signed out")
+        logger.info(f"Password of '{username}' changed; their existing logins are signed out and their agents ended")
 
     elif args.user_command == "set-admin":
         username = args.username or input("Username: ").strip()
@@ -1015,16 +1024,21 @@ def config_command(args: argparse.Namespace) -> int:
             
     return 0
 
-def main(argv: List[str] = None) -> int:
-    """
-    Main entry point for the Annzarro CLI
-    
-    Args:
-        argv: Command line arguments
-        
-    Returns:
-        Exit code
-    """
+AGENTS_PAGE = "https://annzarro.readthedocs.io/en/latest/agents.html"
+
+
+def _point_to_agents_page(parser: argparse.ArgumentParser) -> None:
+    """End the help of ``parser`` and of every command below it with one line pointing at the agents page."""
+    line = f"For AI agents: {AGENTS_PAGE}"
+    parser.epilog = f"{parser.epilog}\n\n{line}" if parser.epilog else line
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for child in {id(c): c for c in action.choices.values()}.values():
+                _point_to_agents_page(child)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """The parser of every ``annzarro`` command, built and not run (the documentation reads its usage lines from it)."""
     parser = argparse.ArgumentParser(description="Annzarro - Zarr-based AnnData Visualization")
     
     # Global options
@@ -1044,6 +1058,8 @@ def main(argv: List[str] = None) -> int:
     overrides.add_argument('--port', type=int, help="Port to bind to (server.port)")
     overrides.add_argument('--data-dir', help="Data directory (server.data_dir)")
     overrides.add_argument('--state-dir', help="Directory annzarro writes to: users, logs, caches (server.state_dir)")
+    overrides.add_argument('--idle-stop', type=float, metavar='MINUTES',
+                           help="Stop the server after this many minutes without a request (server.idle_stop_min; 0 = never)")
     overrides.add_argument(
         '--allow-dataset-writes', action='store_true',
         help="Let users save panel sets inside the datasets (server.dataset_panel_sets.write: all) for this run. Off by "
@@ -1053,6 +1069,10 @@ def main(argv: List[str] = None) -> int:
         '--no-dataset-refresh', action='store_true',
         help="Turn the Refresh dataset button off for this run (server.dataset_refresh: off): it is not shown to anyone, "
              "and the server refuses the request. The server's own checks for changed data keep running.")
+    overrides.add_argument(
+        '--agents', action='store_true',
+        help="Allow AI agents to connect to this server for this run (agent.connections: on). Agents work only for a signed-in "
+             "user or, with login off, from a page unlocked by the key this command opens in the browser. Off by default.")
     overrides.add_argument(
         '--auth-disabled', action='store_true',
         help="Disable login (auth.enabled=false). Login is otherwise required when --host is not "
@@ -1241,6 +1261,9 @@ def main(argv: List[str] = None) -> int:
     from annzarro.paths_command import add_parser as add_paths_parser
     add_paths_parser(subparsers, overrides)
 
+    from annzarro.agent.bridge.command import add_parsers as add_bridge_parsers
+    add_bridge_parsers(subparsers)
+
     from annzarro.panel_sets_command import add_parser as add_panel_sets_parser
     add_panel_sets_parser(subparsers, overrides)
 
@@ -1248,6 +1271,22 @@ def main(argv: List[str] = None) -> int:
     from annzarro.server.serve import add_parser as add_serve_parser
     add_serve_parser(subparsers)
     
+    _point_to_agents_page(parser)
+    return parser
+
+
+def main(argv: List[str] = None) -> int:
+    """
+    Main entry point for the Annzarro CLI
+    
+    Args:
+        argv: Command line arguments
+        
+    Returns:
+        Exit code
+    """
+    parser = build_parser()
+
     # Parse arguments
     args = parser.parse_args(argv)
 

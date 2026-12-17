@@ -205,3 +205,34 @@ def test_pins_come_first_with_their_reason_and_a_pin_that_is_not_a_test_stops_th
     with pytest.raises(SystemExit) as exc:
         gate.cmd_l1(str(repo), _args(map=out, durations=str(dur)), say=lambda *_: None)
     assert B + "t_gone" in str(exc.value)
+
+
+#: the agent suites L1 runs, security first: what a token reaches, off means absent, the Host rule, the guards, the owner, tokens
+#: and pairing, limits, error text, then what else fits under the Python lane's planned time. The other agent suites run at L3
+#: (DECISIONS, "L1 and the agent suites")
+#: what the 1553 worker-second pick budget holds, security first (DECISIONS, "L1 and the agent suites")
+AGENT_SUITES = ["annzarro/tests/server/test_%s.py" % name for name in (
+    "agent_flow", "route_reach", "agents_off_means_absent", "host_rule", "agent_guards", "agent_owner", "agent_limits", "agent_budgets",
+    "agent_account_end", "agent_unknown_keys", "agent_pairing_code", "agent_prove", "agent_grants", "agent_liveness")]
+AGENT_SUITES += ["annzarro/tests/agent/test_%s.py" % name for name in ("error_text", "check", "docs_3h", "schema")]
+AGENT_SUITES += ["annzarro/tests/agent/bridge/test_plain_http.py"]          # the client's side of the transport rule
+
+
+def test_l1_lists_the_agent_security_suites():
+    """The coverage map the manifest is picked from predates these files, so a re-pick drops them without a word."""
+    listed = {i.split("::")[0] for i in selection.read_manifest("%s:python" % (REPO / "annzarro/tests/layers/l1.json"))}
+    assert [f for f in AGENT_SUITES if f not in listed] == []
+
+
+#: the page side of the channel that L1 runs (the rest of the agent browser files stay L3: DECISIONS, "L1 and the agent suites")
+AGENT_PAGE_TESTS = ["annzarro/tests/browser/test_agents_real_routes.py::test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"]
+AGENT_PAGE_TESTS += ["annzarro/tests/browser/test_agent_flow_page.py::test_unlock_allow_read_draw_and_lock"]
+AGENT_PAGE_TESTS += ["annzarro/tests/browser/test_agents_page.py::" + name for name in (
+    "test_the_panel_shows_waiting_agents_framed_as_text_and_allow_asks_for_the_dataset",
+    "test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token", "test_off_the_page_loads_no_agent_script_and_sends_no_agent_request",
+    "test_on_but_the_server_has_no_agent_interface_shows_nothing")]
+
+
+def test_l1_lists_the_agent_page_tests():
+    listed = set(selection.read_manifest("%s:browser" % (REPO / "annzarro/tests/layers/l1.json")))
+    assert [i for i in AGENT_PAGE_TESTS if i not in listed] == []

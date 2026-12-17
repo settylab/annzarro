@@ -141,7 +141,7 @@ const page = (id, label, command, extra = {}) => ({ id, label, action: 'run', co
  * The File menu's dataset items. macOS has one dialog for a file or a folder; Windows and Linux cannot
  * show one, so they get an item each. Opening items work with no window (`opens`): they make one.
  */
-function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, keepRunning }) {
+function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, keepRunning, agents = false }) {
     const mac = platform === 'darwin';
     const w = hasWindow;
     const wd = hasWindow && hasDataset;
@@ -166,6 +166,11 @@ function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, k
     recentItems.push({ id: 'clear-recent', label: 'Clear Menu', action: 'clear-recent', enabled: labelled.length > 0 });
     items.push({ id: 'open-recent', label: 'Open Recent', submenu: recentItems });
     items.push({ type: 'separator' });
+    // only when the server has agent connections on (agents-main.js asks it): the page opens its Agents panel
+    if (agents) {
+        items.push({ id: 'agents', label: 'Agents…', action: 'open-agents', opens: true });
+        items.push({ type: 'separator' });
+    }
     // left out (with the separator before it) when the app's configuration turns Refresh off (dataset.refresh)
     if (canRefresh) {
         items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh', enabled: wd });
@@ -255,9 +260,9 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens the page's dialog.
  */
-function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL }) {
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL, agents = false }) {
     const mac = platform === 'darwin';
-    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning, docs };
+    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning, docs, agents };
     return [
         ...(mac ? [{
             label: 'AnnZarro',

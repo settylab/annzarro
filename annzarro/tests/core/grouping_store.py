@@ -46,7 +46,8 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
-from annzarro.tests import zarr_compat
+from annzarro.tests import store_cache, zarr_compat
+from annzarro.tests.core import gene_score_store
 from annzarro.tests.core.gene_score_store import FIXTURE, LAYOUTS, BACKENDS, _write_matrix  # noqa: F401
 from annzarro.tests.core.h5ad_twin import h5ad_twin
 
@@ -138,7 +139,16 @@ def make_data(seed=11):
     for i in range(N_OBS):
         nbrs = rng.choice(N_OBS, 12, replace=False)
         conn[i, nbrs] = rng.random(12).astype(np.float32) + 0.1
-    return GroupingData(obs, x, logged, counts, {"X_umap": umap, "X_wide": wide}, conn)
+    data = GroupingData(obs, x, logged, counts, {"X_umap": umap, "X_wide": wide}, conn)
+    # inline, not _parts(): the oracle exporters (tests/data/oracle/_common.py) run make_data alone, without this module's helpers
+    data.pristine = tuple(id(getattr(data, k)) for k in ("obs", "x", "logged", "counts", "obsm", "obsp")) + tuple(data.obs.columns)
+    return data
+
+
+def _parts(data):
+    """What a caller can swap on the cached fixture (``data.obs = ...``) or add to its obs: a fixture whose parts are no longer
+    these is the caller's own, and is written, never taken from the run's store cache."""
+    return tuple(id(getattr(data, k)) for k in ("obs", "x", "logged", "counts", "obsm", "obsp")) + tuple(data.obs.columns)
 
 
 # --- gene sets ---------------------------------------------------------------------------------------------
@@ -181,7 +191,16 @@ def _write_obs(root, obs):
 
 def make_store(path, layout="csc", backend="zarr", data=None):
     """Write the fixture at ``path`` (a .zarr or .h5ad path), X and the layers stored as ``layout``; return it."""
-    data = data or make_data()
+    writer = gene_score_store.writer_key(_write_matrix)
+    # most callers pass the fixture itself: that one is cached, unless the caller changed it in place (make_data() is one object)
+    own = data is not None and (data is not make_data() or _parts(data) != getattr(data, "pristine", None))
+    if own or writer is None:                                # or a writer this cannot tell apart
+        return _write_store(path, layout, backend, data or make_data())
+    key = repr(("grouping", writer, layout, backend, zarr_compat.SHARDED, store_cache.fingerprint(FIXTURE)))
+    return store_cache.cached(path, key, lambda p: _write_store(p, layout, backend, make_data()))
+
+
+def _write_store(path, layout, backend, data):
     path = str(path)
     zpath = path if backend == "zarr" else path + ".src.zarr"
     shutil.rmtree(zpath, ignore_errors=True)

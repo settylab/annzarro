@@ -1,14 +1,13 @@
-import { legacyFont } from '../utils/fonts.js';
-import { initAutoPointStyle } from '../utils/point-style.js';
+import { openedForm } from './schema/opened-form.js';
 import { focusedOptionLabel, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
 import { attachPlotUndo } from './plot-utilities/plot-undo.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
 import { highlightFocusedEntity, updatePlotOnTableChange, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
-import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
+import { builtinStyle } from './plot-utilities/plot-aesthetics-menu.js';
+import { sessionStyle } from '../utils/session-style.js';
 import { PanelManager } from '../panel-manager.js';
 import { releaseSourceHost } from '../utils/source-registry.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
 import { Coverage, GAP } from '../utils/coverage.js';
@@ -43,45 +42,9 @@ const GenePlotPanel = (function() {
         let _isFirstLoad = true;
         
         // Initialize minimal settings, letting the initialization process set data-dependent values
-        const _settings = {
-            x: undefined,
-            y: undefined,
-            // A new panel (options name no axis at all) opens in 2D: the 3D button picks the third component.
-            // Stored options that say nothing about z (undefined) keep the old meaning: the init picks a
-            // third axis, 3D. null forces 2D.
-            z: (options.x === undefined && options.z === undefined) ? null : undefined,
-            color: { type: 'none', key: '', column: '' }, // Start with no coloring
-            pointSize: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_SIZE) || 5,
-            pointOpacity: (Config && Config.DEFAULTS && Config.DEFAULTS.POINT_OPACITY) || 0.7,
-            autoPointSize: true,      // size and opacity follow the points per plot area
-            autoPointOpacity: true,   // until set (utils/point-style.js)
-            colorScale: (Config && Config.DEFAULTS && Config.DEFAULTS.COLOR_SCALE) || 'Portland',
-            categoryPalette: 'uns', // Default to using colors from uns if available
-            colorMin: null,
-            colorMax: null,
-            colorReversed: false,
-            hoverInfo: [{ type: 'var', key: '_index' }],
-            subsettedGenes: null,
-            hideNonSubset: false,
-            showGrid: true,    // Show grid lines by default
-            flipX: false,      // axis directions (Plot Options, Axes): a view setting, not a style
-            flipY: false,
-            lockColorRange: false,  // Don't lock color range by default
-            highlightFocusedGene: true, // Highlight focused gene by default
-            exportWidth: 1200,      // Default export width in pixels
-            exportHeight: 800       // Default export height in pixels
-        };
-        
-        
-        // Override with provided options, if any (colour bounds stored in
-        // data units go back to drawn units: array-stats.js restoreColorRange)
-        Object.assign(_settings, restoreColorRange(options));
-        // a plot saved when Arial was the default has no font of its own: it keeps drawing in Arial (utils/fonts.js)
-        legacyFont(_settings);
-        // On Default (made from the chooser, or saved on Default): the look is the session's default, whichever
-        // session this opens in (utils/session-style.js)
-        if (_settings.styleDefault === true) followSessionDefault(_settings, 'gene-plot');
-        initAutoPointStyle(_settings, options);
+        // the defaults are the descriptor's (panels/schema/gene-plot.js): one place for the code and the schema
+        // the settings the panel has once built from its options: one function for the panel and for the card that predicts it (schema/opened-form.js)
+        const _settings = openedForm('gene-plot', options, { siteDefaults: { style: builtinStyle() }, sessionStyle });
         
         // Cached data
         let _data = {

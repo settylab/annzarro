@@ -21,7 +21,7 @@ MARK = 211
 @pytest.fixture(autouse=True)
 def _reset():
     yield
-    store_confine.configure(True, None)
+    store_confine.configure(True, None, follow_h5ad_external_files=True)
 
 
 def _client(tmp_path, follow, desktop=False):

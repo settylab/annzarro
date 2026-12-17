@@ -11,6 +11,7 @@ with one of the reasons the admin API reports: ``bad_type``, ``out_of_range``
 or ``bad_choice``.
 """
 import math
+import unicodedata
 import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -195,6 +196,33 @@ class Float(_Number):
 
 
 _HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:\d{1,5})?$")
+
+
+class Text(PolicyType):
+    """One line of plain text of at most ``max_length`` characters, or ``None`` (not set). No control characters."""
+
+    kind = "text"
+
+    def __init__(self, max_length: int = 300):
+        self.max_length = max_length
+
+    def validate(self, value):
+        if not isinstance(value, str):
+            raise PolicyValueError(BAD_TYPE, "expected text")
+        if len(value) > self.max_length:
+            raise PolicyValueError(OUT_OF_RANGE, f"at most {self.max_length} characters")
+        if any(unicodedata.category(ch)[0] == "C" or ch in "\u2028\u2029" for ch in value):
+            raise PolicyValueError(BAD_TYPE, "one line of plain text, without control characters")
+        return value
+
+    def restrict(self, values):
+        return values[0]
+
+    def describe(self):
+        return {"kind": self.kind, "max_length": self.max_length}
+
+    def samples(self):
+        return None
 
 
 class _List(PolicyType):

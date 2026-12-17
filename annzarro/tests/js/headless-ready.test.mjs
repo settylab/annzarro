@@ -194,3 +194,11 @@ test('a notice is work to wait for or an end, by its kind', () => {
     assert.equal(noticeEnd('nolayer'), 'nodata');
     assert.equal(noticeEnd(''), 'nodata');
 });
+
+test('a computation that waits for a go-ahead ends as a question only for a caller that never answers', async () => {
+    const { noticeEnd } = await import('../../../static/js/utils/headless-ready.js');
+    assert.equal(noticeEnd('awaiting'), null, 'by default it is work to wait for');
+    assert.equal(noticeEnd('awaiting', { asks: true }), 'question');
+    assert.equal(noticeEnd('computing', { asks: true }), null, 'real work is still waited for');
+    assert.equal(noticeEnd('refused', { asks: true }), 'refused');
+});

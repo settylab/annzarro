@@ -19,6 +19,7 @@ import contextlib
 import logging
 import os
 import shutil
+import time
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -109,14 +110,47 @@ def top_level_skip(config) -> tuple:
     return (LEGACY_NAME,) if holds_sets(legacy_dir(config)) else ()
 
 
-def state_folders_in(config, folder) -> tuple:
-    """Names in ``folder`` that are the state, panel-sets or cache directory, for a listing to
-    leave out when one of them lies inside a data root and is not hidden by its name."""
-    wanted = {os.path.realpath(p) for p in (
-        config.get("state_dir") or paths.user_state_dir(),
-        config.get("panel_sets_dir") or paths.panel_sets_dir(),
-        config.get("cache_dir") or paths.cache_dir())}
+#: how long the folders the server owns are remembered for listings: a walk of a data folder asks for each folder in it
+_OWNED_TTL_S = 2.0
+_owned: dict = {}
+_owned_failure_said = False
+
+
+def _owned_folders(config):
+    """``(real paths of the folders the server owns, their names)`` for ``state_folders_in``: the state, panel-sets and cache
+    folders and every folder of ``confinement.own_places`` (the admin state, the configuration folders). Remembered for
+    ``_OWNED_TTL_S`` for these settings, so a crawl of many folders names them once."""
+    global _owned_failure_said
+    key = tuple(str(config.get(k)) for k in ("state_dir", "panel_sets_dir", "cache_dir", "user_file", "log_file", "cert_file",
+                                              "key_file", "config_files")) + (
+        str(paths.user_state_dir()), str(paths.panel_sets_dir()), str(paths.cache_dir()))
+    now = time.monotonic()
+    hit = _owned.get(key)
+    if hit is not None and hit[0] > now:
+        return hit[1], hit[2]
+    places = [config.get("state_dir") or paths.user_state_dir(),
+              config.get("panel_sets_dir") or paths.panel_sets_dir(),
+              config.get("cache_dir") or paths.cache_dir()]
+    try:
+        from . import confinement
+        places += confinement.own_places(config)[0]
+    except Exception:
+        if not _owned_failure_said:
+            _owned_failure_said = True
+            logger.warning("Could not name every folder the server owns for the listings; only the state, panel-sets and "
+                           "cache folders are left out of them", exc_info=True)
+    wanted = {os.path.realpath(p) for p in places}
     base = {os.path.basename(p) for p in wanted}
+    if len(_owned) >= 64:
+        _owned.clear()
+    _owned[key] = (now + _OWNED_TTL_S, wanted, base)
+    return wanted, base
+
+
+def state_folders_in(config, folder) -> tuple:
+    """Names in ``folder`` that are the state, panel-sets, cache or any other folder the server owns (the admin state, the
+    configuration folders), for a listing to leave out when one of them lies inside a data root and is not hidden by its name."""
+    wanted, base = _owned_folders(config)
     try:
         names = os.listdir(folder)
     except OSError:

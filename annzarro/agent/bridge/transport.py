@@ -1,0 +1,494 @@
+"""One HTTPS or HTTP request, made step by step so that a failure says which hop failed.
+
+The steps are the rows of the check table (amendment 2): name, connection, proxy, TLS. Each raises its own
+exception with the sentence the agent can act on. There is no switch to skip certificate verification.
+"""
+from __future__ import annotations
+
+import base64
+import errno
+import hashlib
+import hmac
+import http.client
+import json
+import logging
+import os
+import re
+import select
+import socket
+import ssl
+import urllib.parse
+from dataclasses import dataclass
+from typing import Optional
+
+from annzarro.agent.wait import REPLY_TIMEOUT_S
+from annzarro.core.user_error import UserFacingError
+from annzarro.utils.loopback import is_loopback
+
+logger = logging.getLogger(__name__)
+
+TIMEOUT_S = 15.0
+MAX_BODY = 8 * 1024 * 1024
+
+SOCKS_MISSING = ("The proxy {proxy} is a SOCKS proxy, and SOCKS support is not installed. Install the optional extra "
+                 "annzarro[socks] (it adds PySocks), then run the command again.")
+
+
+class StepError(Exception):
+    """A failed step. ``step`` is one of name, connection, proxy, tls, annzarro, instance, pairing."""
+    step = "step"
+
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+class NameFailed(StepError):
+    step = "name"
+
+
+class ConnectionFailed(StepError):
+    step = "connection"
+
+
+class ConnectionClosed(ConnectionFailed):
+    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself."""
+
+
+class ProxyFailed(StepError):
+    step = "proxy"
+
+
+class TlsFailed(StepError):
+    step = "tls"
+
+
+class PinChanged(TlsFailed):
+    """The certificate is not the pinned one (the token file's pin, or ``--cert-sha256``)."""
+
+
+@dataclass(frozen=True)
+class Target:
+    scheme: str
+    host: str
+    port: int
+    prefix: str  # no trailing slash
+
+    @property
+    def origin(self) -> str:
+        default = 443 if self.scheme == "https" else 80
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{self.scheme}://{host}" + ("" if self.port == default else f":{self.port}")
+
+    @property
+    def url(self) -> str:
+        return self.origin + self.prefix
+
+    @property
+    def is_loopback(self) -> bool:
+        return is_loopback(self.host, names=True)
+
+
+def parse_url(url: str) -> Target:
+    parts = urllib.parse.urlsplit(url.strip())
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise UserFacingError(f"'{url}' is not an http:// or https:// address.")
+    if parts.username or parts.password:
+        raise UserFacingError("The address must not carry a user name or password.")
+    try:
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        raise UserFacingError(f"'{url}' has an invalid port.") from None
+    return Target(parts.scheme, parts.hostname, port, parts.path.rstrip("/"))
+
+
+# ---------------------------------------------------------------------------------------------------- proxies
+
+@dataclass(frozen=True)
+class Proxy:
+    scheme: str  # http, socks4, socks4a, socks5, socks5h
+    host: str
+    port: int
+    username: Optional[str] = None
+    password: Optional[str] = None
+
+    @property
+    def shown(self) -> str:
+        """The proxy as it may be shown: never with credentials."""
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{self.scheme}://{host}:{self.port}"
+
+    @property
+    def is_socks(self) -> bool:
+        return self.scheme.startswith("socks")
+
+
+def parse_proxy(value: str) -> Proxy:
+    parts = urllib.parse.urlsplit(value.strip() if "://" in value else "http://" + value.strip())
+    scheme = parts.scheme.lower()
+    if scheme not in ("http", "socks4", "socks4a", "socks5", "socks5h"):
+        raise UserFacingError(f"The proxy scheme '{scheme}' is not supported (http, socks4, socks4a, socks5, socks5h).")
+    if not parts.hostname:
+        raise UserFacingError("The proxy address has no host.")
+    default = 1080 if scheme.startswith("socks") else 8080
+    try:
+        port = parts.port or default
+    except ValueError:
+        raise UserFacingError("The proxy address has an invalid port.") from None
+    return Proxy(scheme, parts.hostname, port, urllib.parse.unquote(parts.username) if parts.username else None,
+                 urllib.parse.unquote(parts.password) if parts.password else None)
+
+
+def _no_proxy_matches(host: str, no_proxy: str) -> bool:
+    host = host.lower().strip("[]")
+    for item in (x.strip().lower() for x in no_proxy.split(",")):
+        if not item:
+            continue
+        if item == "*":
+            return True
+        item = item.lstrip(".")
+        if host == item or host.endswith("." + item):
+            return True
+    return False
+
+
+def proxy_from_environment(target: Target, env=None) -> Optional[Proxy]:
+    """The proxy the environment names for ``target``: HTTPS_PROXY (HTTP_PROXY for plain http), then ALL_PROXY.
+
+    NO_PROXY is honoured, and a loopback target never uses an environment proxy (an explicit ``--proxy`` does).
+    """
+    env = os.environ if env is None else env
+    if target.is_loopback:
+        return None
+
+    def get(name: str) -> str:
+        return env.get(name) or env.get(name.lower()) or ""
+
+    if _no_proxy_matches(target.host, get("NO_PROXY")):
+        return None
+    value = (get("HTTPS_PROXY") if target.scheme == "https" else get("HTTP_PROXY")) or get("ALL_PROXY")
+    return parse_proxy(value) if value else None
+
+
+# ------------------------------------------------------------------------------------------------- connecting
+
+def _resolve(host: str, port: int) -> list:
+    try:
+        return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        raise NameFailed(f"`{host}` does not resolve from this machine. It may be a name that exists only on the "
+                         f"user's network.") from None
+    except UnicodeError:
+        raise NameFailed(f"`{host}` is not a valid host name.") from None
+
+
+def _connect_direct(target: Target) -> socket.socket:
+    last: Optional[OSError] = None
+    for family, kind, proto, _canon, addr in _resolve(target.host, target.port):
+        sock = socket.socket(family, kind, proto)
+        sock.settimeout(TIMEOUT_S)
+        try:
+            sock.connect(addr)
+            return sock
+        except OSError as e:
+            last = e
+            sock.close()
+    shown = f"{target.host}:{target.port}"
+    raise ConnectionFailed(
+        f"Nothing answers at `{shown}` from this machine ({_reason(last)}). If the user reaches AnnZarro through an "
+        f"SSH tunnel, the tunnel exists on their computer, not here. Ask where AnnZarro runs: `agent connect` works over "
+        f"HTTPS (--cert-sha256 pins the server's own certificate), or with --local on that computer where AnnZarro has no "
+        f"sign-in.")
+
+
+#: our words for a network failure; the library's text goes to the log (stderr), never into a message an agent reads
+_FAILURES = ((socket.timeout, "timed out"), (TimeoutError, "timed out"), (ConnectionRefusedError, "connection refused"),
+             (ConnectionResetError, "connection reset"), (ConnectionAbortedError, "connection aborted"), (BrokenPipeError, "connection closed"),
+             (socket.gaierror, "the name does not resolve"), (FileNotFoundError, "no such file"), (PermissionError, "permission denied"),
+             (ssl.SSLError, "TLS error"))
+#: OpenSSL's verification results a user can act on
+_VERIFY = {9: "certificate not yet valid", 10: "certificate has expired", 18: "self-signed certificate",
+           19: "self-signed certificate in the chain", 20: "its issuer is not known here", 21: "its issuer is not known here",
+           62: "the certificate names another host", 64: "the certificate names another address"}
+
+
+def _reason(e: Optional[BaseException]) -> str:
+    if not e:
+        return "failed"
+    logger.warning("Network failure: %s: %s", type(e).__name__, e)
+    for kind, words in _FAILURES:
+        if isinstance(e, kind):
+            return words
+    return errno.errorcode.get(getattr(e, "errno", None), "failed")
+
+
+def _proxy_failure(proxy: Proxy, why: str = "") -> ProxyFailed:
+    extra = f" ({why})" if why else ""
+    return ProxyFailed(f"The proxy `{proxy.shown}` did not accept the connection{extra}.")
+
+
+def _connect_via_http_proxy(target: Target, proxy: Proxy) -> socket.socket:
+    sock = None
+    try:
+        sock = socket.create_connection((proxy.host, proxy.port), timeout=TIMEOUT_S)
+    except socket.gaierror:
+        raise ProxyFailed(f"The proxy `{proxy.shown}` does not resolve from this machine.") from None
+    except OSError as e:
+        raise _proxy_failure(proxy, _reason(e)) from None
+    try:
+        host = f"[{target.host}]" if ":" in target.host else target.host
+        lines = [f"CONNECT {host}:{target.port} HTTP/1.1", f"Host: {host}:{target.port}"]
+        if proxy.username is not None:
+            token = base64.b64encode(f"{proxy.username}:{proxy.password or ''}".encode()).decode()
+            lines.append(f"Proxy-Authorization: Basic {token}")
+        sock.sendall(("\r\n".join(lines) + "\r\n\r\n").encode("ascii"))
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise _proxy_failure(proxy, "it closed the connection")
+            head += chunk
+            if len(head) > 65536:
+                raise _proxy_failure(proxy, "its answer was not HTTP")
+        status = head.split(b"\r\n", 1)[0].decode("latin-1")
+        bits = status.split(" ", 2)
+        if len(bits) < 2 or not bits[0].startswith("HTTP/") or not bits[1].isdigit():
+            raise _proxy_failure(proxy, "its answer was not HTTP")
+        if bits[1] != "200":
+            note = "it asks for credentials" if bits[1] == "407" else f"it answered {bits[1]}"
+            raise _proxy_failure(proxy, note)
+        return sock
+    except ProxyFailed:
+        sock.close()
+        raise
+    except OSError as e:
+        sock.close()
+        raise _proxy_failure(proxy, _reason(e)) from None
+
+
+def _connect_via_socks(target: Target, proxy: Proxy) -> socket.socket:
+    try:
+        import socks  # PySocks, the optional extra annzarro[socks]
+    except ImportError:
+        raise ProxyFailed(SOCKS_MISSING.format(proxy=f"`{proxy.shown}`")) from None
+    kinds = {"socks4": (socks.SOCKS4, False), "socks4a": (socks.SOCKS4, True),
+             "socks5": (socks.SOCKS5, False), "socks5h": (socks.SOCKS5, True)}
+    ptype, remote_dns = kinds[proxy.scheme]
+    dest = target.host
+    if not remote_dns:  # socks5 / socks4 resolve here: the name step
+        dest = _resolve(target.host, target.port)[0][4][0]
+    sock = socks.socksocket()
+    sock.set_proxy(ptype, proxy.host, proxy.port, rdns=remote_dns, username=proxy.username, password=proxy.password)
+    sock.settimeout(TIMEOUT_S)
+    try:
+        sock.connect((dest, target.port))
+    except socks.ProxyConnectionError:
+        sock.close()
+        raise _proxy_failure(proxy) from None
+    except socks.ProxyError as e:
+        sock.close()
+        logger.warning("SOCKS proxy: %s", e)
+        raise _proxy_failure(proxy, "the proxy refused the request") from None
+    except OSError as e:
+        sock.close()
+        raise _proxy_failure(proxy, _reason(e)) from None
+    return sock
+
+
+def connect_socket(target: Target, proxy: Optional[Proxy]) -> socket.socket:
+    if proxy is None:
+        return _connect_direct(target)
+    return _connect_via_socks(target, proxy) if proxy.is_socks else _connect_via_http_proxy(target, proxy)
+
+
+def make_context(ca_file: Optional[str]) -> ssl.SSLContext:
+    """Verification is always on: the system store, or the given authority file. Nothing weakens it."""
+    ctx = ssl.create_default_context()
+    if ca_file:
+        try:
+            ctx.load_verify_locations(cafile=ca_file)
+        except (OSError, ssl.SSLError) as e:
+            raise TlsFailed(f"The certificate authority file `{ca_file}` cannot be read ({_reason(e)}).") from None
+    return ctx
+
+
+def fingerprint(der: bytes) -> str:
+    return hashlib.sha256(der).hexdigest()
+
+
+def normalise_pin(value: str) -> str:
+    pin = value.strip().lower().replace(":", "")
+    if len(pin) != 64 or any(c not in "0123456789abcdef" for c in pin):
+        raise UserFacingError("The certificate fingerprint must be 64 hexadecimal digits (SHA-256).")
+    return pin
+
+
+def make_pinned_context() -> ssl.SSLContext:
+    """The context of a connection that is trusted by its pin alone (``--cert-sha256``; DECISIONS 2026-12-12, Q12 (a)).
+
+    Chain and host name are not checked here: the leaf certificate's SHA-256 is the whole decision, and
+    :func:`wrap_tls` compares it before a byte of any request is written. Only the holder of that certificate's key
+    completes the handshake. This is not an ``--insecure`` mode: it exists only for a connection that carries a pin,
+    and no code path reaches it without one.
+    """
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: Optional[str]) -> ssl.SSLSocket:
+    """TLS over ``sock``. With ``pin`` the leaf certificate's SHA-256 alone decides; without it, verification is full."""
+    if pin is not None:
+        return _wrap_pinned(sock, target, pin)
+    ctx = make_context(ca_file)
+    try:
+        return ctx.wrap_socket(sock, server_hostname=target.host)
+    except ssl.SSLCertVerificationError as e:
+        sock.close()
+        logger.warning("Certificate of %s: %s", target.host, e)
+        why = _VERIFY.get(getattr(e, "verify_code", None), "verification failed")
+        raise TlsFailed(
+            f"The certificate of `{target.host}` is not trusted here ({why}). "
+            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`), or use "
+            f"the fingerprint from the Connect text (`--cert-sha256`).") from None
+    except (ssl.SSLError, OSError) as e:
+        sock.close()
+        raise TlsFailed(_handshake_failure(target, e)) from None
+
+
+def _handshake_failure(target: Target, e: BaseException) -> str:
+    return (f"`{target.host}` did not complete a TLS handshake ({_reason(e)}). Check that the address "
+            f"is https:// only where the server speaks TLS.")
+
+
+def _wrap_pinned(sock: socket.socket, target: Target, pin: str) -> ssl.SSLSocket:
+    try:
+        tls = make_pinned_context().wrap_socket(sock, server_hostname=target.host)
+    except (ssl.SSLError, OSError) as e:
+        sock.close()
+        raise TlsFailed(_handshake_failure(target, e)) from None
+    der = tls.getpeercert(binary_form=True) or b""
+    if not hmac.compare_digest(fingerprint(der), pin):
+        tls.close()
+        raise PinChanged(
+            f"The certificate of `{target.host}` is not the pinned one (SHA-256 {fingerprint(der)[:16]}…, "
+            f"pinned {pin[:16]}…). The server's certificate changed, or this is another server. Nothing was sent.")
+    return tls
+
+
+# ------------------------------------------------------------------------------------------------ requests
+
+_CODE_WORD = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+_HOST_SHOWN = re.compile(r"[^a-z0-9.:\-]")
+
+
+def error_word(value) -> Optional[str]:
+    """A server's ``error`` field as it may appear in a sentence for an agent: a short snake_case code, else nothing.
+
+    Text a server chose never enters guidance (the original design's Security section, review M1-r2 L2).
+    """
+    return value if isinstance(value, str) and _CODE_WORD.match(value) else None
+
+
+def shown_host(host: str) -> str:
+    """A host taken from an answer, reduced to the characters a host name has, and cut."""
+    clean = _HOST_SHOWN.sub("", (host or "").lower())[:80]
+    return clean or "another host"
+
+@dataclass
+class Answer:
+    status: int
+    headers: dict  # lower-case names
+    body: bytes
+    location: Optional[str] = None
+
+    def json(self):
+        try:
+            return json.loads(self.body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, RecursionError):  # a hostile body too deep to parse is no JSON (L7)
+            return None
+
+
+class Connection:
+    """A connection made by the four steps.
+
+    ``request`` never follows a redirect (a redirect is an answer to report) and **never reopens** a connection: a
+    closed one raises :class:`ConnectionClosed`, and the caller opens a new one through its own proof (amendment 5:
+    every connection repeats the proof, nothing reconnects silently).
+    """
+
+    def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
+                 pin: Optional[str] = None, env=None):
+        self.target = parse_url(url)
+        if self.target.scheme == "http" and (ca_file or pin):
+            raise UserFacingError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
+                             "this address is plain http://, where neither would be used.")
+        self.proxy = parse_proxy(proxy) if proxy else proxy_from_environment(self.target, env)
+        self.ca_file = ca_file
+        self.pin = normalise_pin(pin) if pin else None
+        self._conn: Optional[http.client.HTTPConnection] = None
+
+    def open(self) -> "Connection":
+        t = self.target
+        sock = connect_socket(t, self.proxy)
+        if t.scheme == "https":
+            sock = wrap_tls(sock, t, self.ca_file, self.pin)
+        conn = http.client.HTTPSConnection(t.host, t.port) if t.scheme == "https" else http.client.HTTPConnection(t.host, t.port)
+        conn.sock = sock
+        sock.settimeout(REPLY_TIMEOUT_S)          # an answer may be a wait that runs its full length
+        self._conn = conn
+        return self
+
+    @property
+    def is_open(self) -> bool:
+        return self._conn is not None
+
+    def is_alive(self) -> bool:
+        """Open, and not closed by the far end while idle (a server ends a kept-alive connection after a quiet spell).
+
+        A connection nothing was sent on that is readable has been ended (end of stream) or is saying something
+        unasked: either way it is not reused. The caller then opens a new one through its own proof, before any byte
+        of its next message is written, so nothing is ever sent twice (review M2-bridgefix-2 N1).
+        """
+        if self._conn is None or self._conn.sock is None:
+            return False
+        try:
+            readable, _, _ = select.select([self._conn.sock], [], [], 0)
+        except (OSError, ValueError):
+            return False
+        return not readable
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+    def __enter__(self):
+        return self.open() if self._conn is None else self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def request(self, method: str, path: str, body: Optional[bytes] = None, headers: Optional[dict] = None) -> Answer:
+        """``path`` is below the URL's prefix, e.g. ``/api/v1/agent/hello``."""
+        if self._conn is None:
+            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` is closed.")
+        hdrs = {"Accept": "application/json", "User-Agent": "annzarro-agent-bridge"}
+        hdrs.update(headers or {})
+        if body is not None:
+            hdrs.setdefault("Content-Type", "application/json")
+        try:
+            self._conn.request(method, self.target.prefix + path, body=body, headers=hdrs)
+            resp = self._conn.getresponse()
+            data = resp.read(MAX_BODY + 1)
+        except (OSError, http.client.HTTPException) as e:
+            self.close()
+            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).") from None
+        if len(data) > MAX_BODY:
+            self.close()
+            raise ConnectionFailed("The answer was larger than the 8 MiB the bridge accepts.")
+        low = {k.lower(): v for k, v in resp.getheaders()}
+        if resp.getheader("Connection", "").lower() == "close" or resp.will_close:
+            self.close()
+        return Answer(resp.status, low, data, low.get("location"))

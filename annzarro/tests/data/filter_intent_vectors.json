@@ -1,0 +1,899 @@
+[
+ {
+  "name": "an absent filter",
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "an empty filter",
+  "where": [],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "a missing column",
+  "where": [
+   {
+    "col": "ghost",
+    "op": ">",
+    "value": 1
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "ghost",
+    "op": ">",
+    "value": 1
+   }
+  ]
+ },
+ {
+  "name": "a condition on a present numeric column",
+  "where": [
+   {
+    "col": "score",
+    "op": ">",
+    "value": 1
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "a string operator on a present column",
+  "where": [
+   {
+    "col": "batch",
+    "op": "contains",
+    "value": "a"
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "a group naming one missing column",
+  "where": [
+   {
+    "any": [
+     {
+      "col": "score",
+      "op": ">",
+      "value": 1
+     },
+     {
+      "col": "ghost",
+      "op": "<",
+      "value": 2
+     }
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "any": [
+     {
+      "col": "score",
+      "op": ">",
+      "value": 1
+     },
+     {
+      "col": "ghost",
+      "op": "<",
+      "value": 2
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a nested group naming one missing column",
+  "where": [
+   {
+    "all": [
+     {
+      "col": "score",
+      "op": ">",
+      "value": 1
+     },
+     {
+      "any": [
+       {
+        "col": "batch",
+        "op": "in",
+        "values": [
+         "a"
+        ]
+       },
+       {
+        "col": "ghost",
+        "op": "<",
+        "value": 2
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "all": [
+     {
+      "col": "score",
+      "op": ">",
+      "value": 1
+     },
+     {
+      "any": [
+       {
+        "col": "batch",
+        "op": "in",
+        "values": [
+         "a"
+        ]
+       },
+       {
+        "col": "ghost",
+        "op": "<",
+        "value": 2
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a group with all columns present",
+  "where": [
+   {
+    "any": [
+     {
+      "col": "score",
+      "op": ">",
+      "value": 1
+     },
+     {
+      "col": "batch",
+      "op": "in",
+      "values": [
+       "zzz"
+      ]
+     }
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "in with some values gone",
+  "where": [
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "a",
+     "x",
+     "y"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "x",
+     "y"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "in with all values present",
+  "where": [
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "a",
+     "b"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "not_in with all values gone",
+  "where": [
+   {
+    "col": "batch",
+    "op": "not_in",
+    "values": [
+     "x",
+     "y"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "batch",
+    "op": "not_in",
+    "values": [
+     "x",
+     "y"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "levels unknown",
+  "where": [
+   {
+    "col": "wide",
+    "op": "in",
+    "values": [
+     "q",
+     "r"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "levels of a column the facts do not list",
+  "where": [
+   {
+    "col": "score",
+    "op": "in",
+    "values": [
+     "q"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "number values against text levels (1)",
+  "where": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     1,
+     2,
+     9
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     9
+    ]
+   }
+  ]
+ },
+ {
+  "name": "number values against text levels (1.0)",
+  "where": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     1,
+     3
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": []
+ },
+ {
+  "name": "number values against text levels (1.5)",
+  "where": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     1.5
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     1.5
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a boolean value against text levels",
+  "where": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     true
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     true
+    ]
+   }
+  ]
+ },
+ {
+  "name": "two conditions on one column and operator",
+  "where": [
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "a",
+     "x"
+    ]
+   },
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "b",
+     "y"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "x"
+    ]
+   },
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "y"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a present column with an empty level set",
+  "where": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     "1"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster"
+  ],
+  "levels": {
+   "cluster": []
+  },
+  "dormant": [
+   {
+    "col": "cluster",
+    "op": "in",
+    "values": [
+     "1"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a missing column with values",
+  "where": [
+   {
+    "col": "ghost",
+    "op": "in",
+    "values": [
+     "a"
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "ghost",
+    "op": "in",
+    "values": [
+     "a"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the cell names are in every dataset (M2-CONTRACT 3c)",
+  "where": [
+   {
+    "col": "_index",
+    "op": "in",
+    "values": [
+     "c1",
+     "c2"
+    ]
+   },
+   {
+    "col": "ghost",
+    "op": ">",
+    "value": 1
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "ghost",
+    "op": ">",
+    "value": 1
+   }
+  ]
+ },
+ {
+  "name": "several parts at once",
+  "where": [
+   {
+    "col": "ghost",
+    "op": "==",
+    "value": 1
+   },
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "a",
+     "x"
+    ]
+   },
+   {
+    "col": "score",
+    "op": "<",
+    "value": 3
+   },
+   {
+    "any": [
+     {
+      "col": "ghost2",
+      "op": "in",
+      "values": [
+       "a"
+      ]
+     }
+    ]
+   }
+  ],
+  "columns": [
+   "cluster",
+   "batch",
+   "score",
+   "wide"
+  ],
+  "levels": {
+   "cluster": [
+    "1",
+    "2",
+    "3"
+   ],
+   "batch": [
+    "a",
+    "b"
+   ],
+   "score": null,
+   "wide": null
+  },
+  "dormant": [
+   {
+    "col": "ghost",
+    "op": "==",
+    "value": 1
+   },
+   {
+    "col": "batch",
+    "op": "in",
+    "values": [
+     "x"
+    ]
+   },
+   {
+    "any": [
+     {
+      "col": "ghost2",
+      "op": "in",
+      "values": [
+       "a"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

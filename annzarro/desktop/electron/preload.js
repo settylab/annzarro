@@ -157,6 +157,8 @@ contextBridge.exposeInMainWorld(
     
     // Environment info
     getAppInfo: () => ipcRenderer.invoke('app:getInfo'),
+    // Agents: whether a hidden window is wanted to draw for them (true while an allowed agent is not paused)
+    agentLane: (wanted) => ipcRenderer.invoke('app:agentLane', Boolean(wanted)),
     getSystemInfo: () => ipcRenderer.invoke('app:getSystemInfo'),
     
     // App lifecycle

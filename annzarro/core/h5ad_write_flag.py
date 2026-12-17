@@ -291,14 +291,17 @@ def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
     import h5py
     try:
         store_confine.check_h5_path(path)
-        with h5py.File(path, "r", locking=False) as f:
+        with h5py.File(path, "r", locking=False, driver="sec2") as f:
+            store_confine.verify_h5(f, path)
             for name in list(f.keys()):
                 member = f[name]
                 if isinstance(member, h5py.Group):
                     list(member.keys())
         return True, None
-    except Exception as exc:
-        return False, str(exc)
+    except store_confine.StoreEscapeError as exc:
+        return False, str(exc)                  # the module's own sentence: names no target
+    except Exception:
+        return False, "the file does not open for reading"
 
 
 def restore_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check: bool = False) -> Dict[str, Any]:

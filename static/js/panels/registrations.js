@@ -1,0 +1,10 @@
+/** What a panel type registers for the app's cards: its summary (panels/summaries) and its opened form (panels/schema/opened-form.js). Imported once, by the opener. */
+import './summaries/index.js';
+import { registerOpenedForm } from '../utils/view-diff.js';
+import { openedForm, compareOpened, classOf, defaultTitle } from './schema/opened-form.js';
+import { labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes, keyNamesWith, followsOfAll } from './schema/index.js';
+import { registerKeyFacts } from '../utils/url-history.js';
+
+registerOpenedForm({ openedForm, compareOpened, classOf, defaultTitle, labelOf, viewKeyLabel, focusKeys, fillKindOf, tableSourceTypes });
+// the keys a step compares apart (a zoom, a size that follows its switch): the descriptors' attributes, asked at each use
+registerKeyFacts({ zoomKeys: () => keyNamesWith('zoom'), follows: followsOfAll });

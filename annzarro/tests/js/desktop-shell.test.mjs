@@ -846,3 +846,16 @@ test('the dialog print switch prints the prompt only when asked to', () => {
         assert.equal(shell.printedDialog(env, 'quit-browser-prompt'), null);
     }
 });
+
+test('File > Agents... is there only when agents are on (M3-CONTRACT 10.4)', () => {
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const off = shell.fileMenuItems({ platform, hasWindow: true, recents: [] });
+        assert.equal(off.some((i) => i.id === 'agents'), false, platform);
+        const file = shell.menuTemplate({ platform, hasWindow: true, recents: [], agents: true }).find((i) => i.label === 'File').submenu;
+        const item = file.find((i) => i.id === 'agents');
+        assert.deepEqual([item.label, item.action, item.opens], ['Agents…', 'open-agents', true], platform);
+        const at = file.indexOf(item);
+        assert.equal(file[at + 1].type, 'separator', platform);
+        assert.notEqual(file[at - 1].id, 'agents', platform);
+    }
+});

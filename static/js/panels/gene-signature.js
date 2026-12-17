@@ -29,6 +29,7 @@
  * restored from a link or a panel set is constructed and never initialized
  * (PanelManager.registerClosedPanel).
  */
+import { openedForm } from './schema/opened-form.js';
 import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
@@ -92,8 +93,7 @@ const GeneSignaturePanel = (function() {
     function GeneSignaturePanel(container, options = {}) {
         const _id = options.id || `gene-signature-${Date.now()}`;
         let _title = options.title || 'Gene Signature';
-        const _container = container;
-        const { recipe: _recipe, notes: _loadNotes } = normalizeRecipe(options);
+        const _container = container, _loadNotes = [], _recipe = openedForm('gene-signature', options, { notes: (n) => _loadNotes.push(...n) });
 
         // derived, never saved
         let _names = [];                  // the dataset's genes, sorted

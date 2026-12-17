@@ -19,7 +19,9 @@ Probed requests, and no others:
   ``/datasets/search``, ``GET /dataset/panel-sets``, ``/load`` and ``/write-check``, and the one POST that
   only reads, ``POST /datasets/lookup``. Their work is in the listing prober (``listing_probes.py``) or
   holds a lock that its ``with`` releases, so the request only waits and can stop waiting: a probe
-  that has started runs to its end and fills the cache for the next request.
+  that has started runs to its end and fills the cache for the next request;
+* the waits of ``POST /mcp`` (``wait_for_render``, ``wait_for_decision``), which free their slot and
+  share nothing.
 
 Every write, the text search and the compute streams keep today's behaviour, so no work shared between
 requests (computed streams, caches) can be abandoned under another request that waits for it.

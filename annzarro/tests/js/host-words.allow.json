@@ -58,6 +58,11 @@
       "file": "utils/session-permissions.js",
       "includes": "an admin: you can change any panel set",
       "why": "the admin's account tooltip; there is no login in the desktop app"
+    },
+    {
+      "file": "agents/connect-prompt.js",
+      "includes": "as an MCP server and call its tool pair",
+      "why": "text for an agent, not the app's wording about itself: MCP's own term; the desktop's text (case 'desktop') never contains this line"
     }
   ]
 }

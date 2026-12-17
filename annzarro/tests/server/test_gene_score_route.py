@@ -387,7 +387,7 @@ def test_a_closed_connection_stops_a_real_server(layout, monkeypatch):
         everything = [gene(i) for i in (0, 1, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)]
         body = json.dumps({"recipe": {"genes": everything}}).encode()
         sock = socket.create_connection(("127.0.0.1", server.effective_port), timeout=10)
-        request = (f"POST {URL}?dataset_path={ds(layout)} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+        request = (f"POST {URL}?dataset_path={ds(layout)} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
                    f"Content-Length: {len(body)}\r\n\r\n").encode() + body
         sock.sendall(request)
         buf = b""

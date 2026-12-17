@@ -1,0 +1,158 @@
+"""The settings of agent connections (design 0.10.0, amendments 1 to 4).
+
+``agent.connections`` is the switch. Off, which is the default, the server has no agent route (none is registered, not merely
+refused), the page ships no Agents button and no agent script, and nothing is written for agents in the state directory. The other
+``agent.*`` keys say what an agent may be given and how often; they do nothing while the switch is off. All are configuration keys read
+when the server starts (``restart``), so a change needs a restart and the admin pages show them read-only: "off" has to mean absent,
+and a live switch could not.
+
+``enabled(config)`` is the reader of the switch and ``setting(config, name)`` of the others (the validated value, or the key's default
+where the operator set nothing or something invalid). The tests that hold "off means absent" are
+tests/server/test_agents_off_means_absent.py.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any, Mapping
+
+from annzarro.server.policy.registry import Key, declare, policy_guide
+from annzarro.server.policy.types import Bool, Enum, Int, PolicyValueError, Text
+
+logger = logging.getLogger(__name__)
+
+KEY = "agent.connections"
+YAML = "agent.connections"
+
+_GUIDE = "deployment/admin.html"
+
+
+def _declare(name, type_, default, label, description):
+    declare(Key(name=name, type=type_, default=default, scope="config", restart=True, area="features", config_path=name, client=False,
+                guide=policy_guide(name, _GUIDE), label=label, description=description))
+
+
+_declare(KEY, Bool(), False, "Agent connections",
+         "Whether AI agents may connect to this server. Off by default: the server then has no agent address at all, the page shows "
+         "no Agents button and no agent script, and nothing is stored for agents. It is read when the server starts, so a change needs a restart. "
+         "Agents can only act for a signed-in user or, where login is off, from a page its owner unlocked.")
+_declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True: "on", False: "off"}), "on", "Images for agents",
+         "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
+         "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
+         "agent. Default on (each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first).")
+_declare("agent.values", Bool(), False, "Values for agents",
+         "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
+         "Off by default and then not offered to users.")
+_declare("agent.max_level", Enum(["ask", "add", "change"]), lambda config: "ask" if config.get("auth_enabled", False) else "change",
+         "Highest level for agents",
+         "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "
+         "arrive closed in the open tab; change: it may also replace the view there, as one step Undo takes back. Default ask with "
+         "sign-in and change without; every agent still starts at ask.")
+_declare("agent.owner_max_age_h", Int(min=1, max=2160, restrictive="low"), 168, "Hours a page stays unlocked",
+         "Without sign-in: the hours after an unlock at which a page is locked again whatever it does. Default 168, which is 7 days.")
+_declare("agent.owner_idle_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an unused unlock lasts",
+         "Without sign-in: the hours without a request from the page after which it is locked again. Default 24. Not above "
+         "agent.owner_max_age_h.")
+_declare("agent.http_max_age_h", Int(min=1, max=720, restrictive="low"), 24, "Hours an agent over plain HTTP lasts",
+         "With sign-in: the hours after which an agent that reaches AnnZarro over plain HTTP has to pair again, counted from its "
+         "first use over plain HTTP. Default 24. Over HTTPS or an SSH tunnel an agent's token lasts 30 days.")
+_declare("agent.http_idle_h", Int(min=1, max=168, restrictive="low"), 2, "Hours an unused agent over plain HTTP lasts",
+         "With sign-in: the hours without a request after which an agent that used plain HTTP has to pair again. Default 2. Not "
+         "above agent.http_max_age_h. Over HTTPS or an SSH tunnel it is 7 days.")
+_declare("agent.renders_per_hour", Int(min=1, max=1000, restrictive="low"), 20, "Drawing requests per agent and hour",
+         "Drawing requests one agent may make in an hour; it may ask for three times as many plots. Default 20.")
+_declare("agent.render_plot_s", Int(min=10, max=3600, restrictive="low"), 120, "Seconds per drawn plot",
+         "Seconds one plot of a drawing request may take; a whole request may take five times as long. Default 120.")
+_declare("agent.render_max_mb", Int(min=1, max=64, restrictive="low"), 8, "Largest drawing in MB",
+         "The largest image a page may upload for one plot, in MB; a request may carry four times as much. Default 8.")
+_declare("agent.render_keep_min", Int(min=1, max=1440, restrictive="low"), 30, "Minutes drawings are kept",
+         "How long the server keeps the drawings made for an agent before it deletes them. Default 30.")
+_declare("agent.public_url", Text(max_length=300), "", "Address agents should use",
+         "The address to advertise to agents instead of the one in the browser, for sites whose agents use another name or port "
+         "(https://lab.example.org/annzarro). Its host is also a name this server answers to on agent requests; behind a reverse "
+         "proxy set it, or agents are refused as coming to an unknown host. Not set by default.")
+_declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect text",
+         "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
+         "need the VPN'. Not set by default.")
+
+SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
+            "agent.http_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
+            "agent.render_keep_min", "agent.public_url", "agent.reach_note")
+
+
+def enabled(config: Mapping[str, Any]) -> bool:
+    """Whether agent connections are on in ``config`` (the configuration of the application being built). Anything but a
+    true boolean, a missing key included, is off."""
+    from annzarro.server.policy import config_lookup
+    found, raw = config_lookup(config, YAML)
+    return bool(found and raw is True)
+
+
+def setting(config: Mapping[str, Any], name: str) -> Any:
+    """The value of agent setting ``name``: the operator's, when it is valid, else the key's default."""
+    from annzarro.server.policy import REGISTRY, config_lookup
+    key = REGISTRY.get(name)
+    found, raw = config_lookup(config, key.config_path)
+    if found and raw is not None:
+        try:
+            value = key.type.validate(raw)
+            if name == "agent.public_url" and value and not _plain_url(value):
+                raise PolicyValueError("bad_type", "expected an http(s) address without a user name, password, query or fragment")
+            return value
+        except PolicyValueError as exc:
+            logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
+    return key.default_value(dict(config))
+
+
+#: ``ANNZARRO_AGENT_*`` variables that are the bridge's own and name no key
+_NOT_KEYS = ("ANNZARRO_AGENT_HOME",)
+
+
+def unknown_keys(config: Mapping[str, Any]) -> list:
+    """One sentence for each key under ``agent.`` that AnnZarro does not know, from the configuration or from an ``ANNZARRO_AGENT_*``
+    variable. Looked at with agents off too: a mistyped ``agent.connections`` is why they are off."""
+    from annzarro.server.policy import config_lookup
+    known = {name.split(".", 1)[1] for name in (KEY, *SETTINGS)}
+    section = config_lookup(config, "agent")[1]     # a server's flat configuration holds the section in its tree only
+    found = [f"agent.{name}" for name in sorted(map(str, section)) if name not in known] if isinstance(section, Mapping) else []
+    found += [name for name in sorted(os.environ) if name.startswith("ANNZARRO_AGENT_") and name not in _NOT_KEYS
+              and name[len("ANNZARRO_AGENT_"):].lower() not in known]
+    return [f"Unknown setting {name}: it is ignored (the agent.* settings are listed under Agent connections in the configuration "
+            "reference)." for name in found]
+
+
+def lifetime_problems(config: Mapping[str, Any]) -> list:
+    """Why the lifetimes (owner tokens; agents over plain HTTP) do not allow a start, one sentence each. Unlike a bad value of another
+    ``agent.*`` key, which is ignored with a warning, these stop it: a lifetime an administrator meant to shorten must not silently
+    stay long."""
+    from annzarro.server.policy import REGISTRY, config_lookup
+    if not enabled(config):
+        return []
+    problems = []
+    for absolute, idle in (("agent.owner_max_age_h", "agent.owner_idle_h"), ("agent.http_max_age_h", "agent.http_idle_h")):
+        values = []
+        for name in (absolute, idle):
+            key = REGISTRY.get(name)
+            found, raw = config_lookup(config, key.config_path)
+            try:
+                values.append(key.type.validate(raw) if found and raw is not None else key.default_value(dict(config)))
+            except PolicyValueError:
+                problems.append(f"{name} must be a whole number of hours from {key.type.min} to {key.type.max}, not {raw!r}")
+        if len(values) == 2 and values[1] > values[0]:
+            problems.append(f"{idle} ({values[1]}) must not be above {absolute} ({values[0]})")
+    return problems
+
+
+def http_lifetimes(config: Mapping[str, Any]) -> tuple:
+    """``(absolute seconds, idle seconds)`` of a grant that went over plain HTTP."""
+    return setting(config, "agent.http_max_age_h") * 3600, setting(config, "agent.http_idle_h") * 3600
+
+
+def _plain_url(text: str) -> bool:
+    from urllib.parse import urlsplit
+    try:
+        parts = urlsplit(text)
+        return (parts.scheme in ("http", "https") and bool(parts.hostname) and not parts.username and not parts.password
+                and not parts.query and not parts.fragment)
+    except ValueError:
+        return False

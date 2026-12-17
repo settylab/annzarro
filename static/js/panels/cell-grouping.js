@@ -26,6 +26,7 @@
  * It touches no DOM until init(): a closed grouping restored from a link or a panel set is constructed and never
  * initialized (PanelManager.registerClosedPanel), and is computed only when a dependant on screen needs it (PER-5).
  */
+import { openedForm } from './schema/opened-form.js';
 import { PanelManager } from '../panel-manager.js';
 import { createPopover } from '../ui/popover.js';
 import { inlineRename } from '../ui/inline-rename.js';
@@ -936,9 +937,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         const _listeners = [];
 
         function recipeFrom(raw) {
-            const fields = {};
-            for (const [k, v] of Object.entries(raw || {})) if (!PANEL_KEYS.includes(k)) fields[k] = v;
-            return normalizeGrouping(fields).recipe;
+            return openedForm('cell-grouping', raw);
         }
 
         // ---------------------------------------------------------------- life cycle

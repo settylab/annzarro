@@ -2,15 +2,23 @@
  * The page side of a headless export (`annzarro export`, annzarro/export.py): one entry point instead of a link to navigate to.
  * The Python side opens `/?dataset_path=<store>` in a browser it drives, waits for `window.annzarroHeadless`, and calls:
  *
- *   open(doc, {dataset, allowOtherStore, answerYes, browser, timeoutMs})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
- *                                          Upload file path does (no question about the store: the caller chose it); `timeoutMs` ends a load that never answers:
+ *   open(doc, {dataset, allowOtherStore, answerYes, browser, timeoutMs, staged, only})   apply the panel set document `doc` onto `dataset`, as the Load dialog's
+ *                                          Upload file path does (no question about the store: the caller chose it); `staged` with `only` (plot ids) opens
+ *                                          just those plots and the panels they read; `timeoutMs` ends a load that never answers:
  *                                          {status: 'timeout', waiting: [{panel, why}]}
- *   settled(ids, {timeoutMs})              wait until the figures of `ids` are final (utils/headless-ready.js)
+ *   settled(ids, {timeoutMs, asksEnd})     wait until the figures of `ids` are final (utils/headless-ready.js); `asksEnd`: a computation that waits for the
+ *                                          user's go-ahead ends its panel as `question` (a caller that never answers)
  *   status(ids)                            what `settled` would say right now, without waiting
  *   reopen(id)                             open a closed panel again, as the closed list's button does
  *   stage(id), unstage(id)                 with open(.., {staged}): open one plot from the closed list; close it again and wait until
  *                                          the page is quiet. `clearCache()` empties the data cache before a refusal is accepted
  *   exportPanel(id, {formats, width, height, scale, transparent})   the panel's images, as its Export button makes them
+ *   run(doc, options, {resize, progress})  the whole per-plot loop in one call (app/headless-run.js): size, stage, settle, retry once after
+ *                                          clearing the cache, export, unstage; what `annzarro export` makes its images with
+ *   inspect(ids)                           what each open tile states, by kind: state, rect, coverage, notices, drawn facts, inputs, problems
+ *                                          (app/headless-inspect.js); no ids: every open tile in layout order
+ *   subset()                               the cells shown: {applied: the spec the server applied (null: every cell), n, n_total} (app/headless-subset.js)
+ *   reveal(id)                             scroll a tile into the window and give the part of it in view (for a screenshot); no id: scroll back
  *   plots(), plotState()                   the open plots' tile ids, and a signature of what is drawn (the older hooks)
  *
  * Nothing here answers for the user. A question the page asks (the growth guard: "Load all N cells?") is handed to the caller with the
@@ -31,9 +39,15 @@ import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/he
 import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
-import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
+import { stagePlan } from '../utils/stage-plan.js';
+import { defaultTitle } from '../panels/schema/index.js';
 import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
+import { createRun } from './headless-run.js';
+import { DataManager } from '../data-manager.js';
+import { subsetRecord } from '../utils/subset-record.js';
+import { createInspect, reveal } from './headless-inspect.js';
+import { appliedSubset } from './headless-subset.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
 /** A frame that is never painted (a hidden page) must not hold a run: the longest a frame is waited for, in ms. */
@@ -66,7 +80,7 @@ const sentence = (q) => [q.title, q.message].filter(Boolean).join(': ');
  * notice's kind: a source's state on the placeholder or its notice card, else the placeholder's own `data-kind`), or `{pending}` while
  * work that will draw it is queued or under way ("Counting 200 cells…").
  */
-function placeholderOf(tile) {
+function placeholderOf(tile, asks = false) {
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return null;
     const card = el.closest('.filter-notice');
@@ -74,7 +88,7 @@ function placeholderOf(tile) {
     const lines = [...el.querySelectorAll('li, .filter-notice__text')].map(text).filter(Boolean);
     const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
     if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
-    const state = noticeEnd(kind);
+    const state = noticeEnd(kind, { asks });
     return state === null ? { pending: message } : { state, message };
 }
 
@@ -130,14 +144,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-az-lod'] });
     }
 
-    function facts(ids) {
+    function facts(ids, { asks = false } = {}) {
         const asking = questions();
         const panels = {};
         for (const id of ids) {
             const tile = tileOf(id);
             const gd = plotOf(id);
-            const placeholder = placeholderOf(tile);
-            const drawn = !!(gd && gd._fullLayout) && !placeholder;
+            const placeholder = placeholderOf(tile, asks);
+            // a table or a grouping has no graph: it is drawn when its table, or its panel, is on the page
+            const drawn = (!!(gd && gd._fullLayout) || (!gd && !!(tile && tile.querySelector('table, .cgrp-panel')))) && !placeholder;
             const computing = placeholder && placeholder.pending ? placeholder.pending : '';
             const styling = !!(gd && ((gd.__azFollowView && gd.__azFollowView.pending && gd.__azFollowView.pending()) || gd.__azRestyling > 0));
             // a large plot that still shows its open preview (every 4th point) or holds the full picture for an edit is not final
@@ -168,7 +183,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
     /** The tile ids a plan opens, in layout order. */
     const planIds = (plan) => collectTileIds(plan.view && plan.view.layout ? plan.view.layout.hierarchy : []);
 
-    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false } = {}) {
+    async function open(doc, { dataset = null, allowOtherStore = false, answerYes: yes = false, browser = '', timeoutMs = 0, staged = false, only = null } = {}) {
         _browser = String(browser || '');
         answerYes = !!yes;
         fonts = false;
@@ -179,7 +194,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
         if (!whole) return { status: 'error', message: 'This is not a panel set that AnnZarro can read.', webgl: webglInfo() };
         // staged: every plot waits on the closed list, to be opened one at a time; the other panels are as the set saved them
-        const sp = staged ? stagePlan(whole) : null;
+        const sp = staged ? stagePlan(whole, { only }) : null;
         stagedPlots = sp ? sp.plots : [];
         const plan = sp ? sp.plan : whole;
         const store = dataset ? await otherStore(plan, dataset) : null;
@@ -201,16 +216,17 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const result = await Promise.race([applied, asked, ...(late ? [late] : [])]);
         if (timer !== null) clearTimeout(timer);
         notifySettle();
-        return { ...result, ...(sp ? { plots: stagedPlots } : {}), webgl: webglInfo() };
+        // what the set asked of the subset and what the page applied (the /data/subset reply in effect), for a drawing that says so
+        return { ...result, ...(sp ? { plots: stagedPlots } : {}), subset: subsetRecord(whole.view && whole.view.subset, DataManager.getSubsetReply()), webgl: webglInfo() };
     }
 
-    async function settled(ids, { timeoutMs = 0 } = {}) {
+    async function settled(ids, { timeoutMs = 0, asksEnd = false } = {}) {
         const list = [...ids];
         if (!fonts) { await fontsReady(); fonts = true; }
         let timer = null;
         const deadline = timeoutMs > 0 ? new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); }) : null;
         try {
-            const panels = await settleFigures(list, { facts, subscribe: onSettleChange, frame: nextFrame, deadline });
+            const panels = await settleFigures(list, { facts: (wanted) => facts(wanted, { asks: asksEnd }), subscribe: onSettleChange, frame: nextFrame, deadline });
             return { ok: true, ...reply({ panels, waiting: [] }) };
         } catch (error) {
             if (error && error.late) return { ok: false, ...reply({ panels: {}, waiting: error.waiting || [] }) };
@@ -257,7 +273,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const panel = PanelManager.reopenClosedPanel(id);
         // a plot the set gave no title: the closed list named it ("Cell Plot 1"), the layout would have left its own default
         const plot = stagedPlots.find((p) => p.id === id);
-        if (panel && plot && !plot.titled && OPEN_TITLES[plot.type] && panel.setTitle) panel.setTitle(OPEN_TITLES[plot.type]);
+        if (panel && plot && !plot.titled && defaultTitle(plot.type) && panel.setTitle) panel.setTitle(defaultTitle(plot.type));
         notifySettle();
         return panel ? { status: 'success' } : { status: 'error', message: `Panel ${id} is not a closed panel.` };
     }
@@ -373,5 +389,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         return JSON.stringify({ loading: !!isLoadingDataset(), noData: !!noDataView(), pending, plots: all });
     }
 
-    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, plots, plotState };
+    const inspect = createInspect({ facts, tileIds: () => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map((t) => t.dataset.tileId) });
+    const run = createRun({ open, settled, sizeOf, stage, unstage, clearCache, exportPanel, inspect });
+
+    return { open, settled, status, reopen, sizeOf, stage, unstage, clearCache, exportPanel, run, inspect, reveal, subset: appliedSubset, plots, plotState };
 }

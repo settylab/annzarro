@@ -45,7 +45,7 @@ export function siteConfirmsLinks(value) {
  */
 export function shouldConfirmLink({ navigation, hasView, ticked, siteAsks, heavy, declined = false }) {
     if (!hasView) return false;
-    if (declined) return true;      // the user said Cancel to this very link: a reload or Back is not a yes
+    if (declined) return true;      // the user said Cancel to this very link: a reload or Back is not a yes (M2-CONTRACT 3h item 2)
     if (navigation === 'reload' || navigation === 'back_forward') return false;
     if (heavy) return true;
     return siteAsks && !ticked;

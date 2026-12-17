@@ -12,6 +12,8 @@ const { withLegendColumns, legendOptionsIntoLayout, legendOptionKeys, planLegend
 const { normalizePlotOptions, pickStyle, applyPreset, STYLE_KEYS } = await import('../../../static/js/panels/plot-utilities/plot-options.js');
 const { applyGroupingLook, lookOf } = await import('../../../static/js/panels/plot-utilities/grouping-look.js');
 const { moreHover, legendMaxOf } = await import('../../../static/js/utils/legend-length.js');
+const { quiet } = await import('./panel-schema-lib.mjs');
+const { drawnFacts } = await quiet('app/headless-inspect.js');
 
 /** A categorical figure as the Cell Plot builds it: per level a point trace and a proxy (legend order = legendrank). */
 function figure(n, { type = 'scattergl', max } = {}) {
@@ -199,4 +201,13 @@ test('a click on the line is told apart from a click on an entry', () => {
     assert.equal(isMoreLine(f, { curveNumber: at }), true);
     assert.equal(isMoreLine(f, { curveNumber: 0 }), false);
     assert.equal(isMoreLine(null, { curveNumber: 0 }), false);
+});
+
+test('what an agent reads of a drawn graph counts the entries the legend lists, never the "+ k more" line', () => {
+    const { data, layout } = figure(6, { max: 2 });
+    withLegendLength(data, layout);
+    assert.equal(listed(data).length, 3, 'two entries and the line are listed');
+    // Plotly's full data keeps its own attributes and `index`, the trace's place in gd.data, not the app's (`azMore`)
+    const gd = { data, _fullData: data.map((t, index) => ({ type: t.type, showlegend: t.showlegend, visible: true, index })), _fullLayout: { showlegend: true } };
+    assert.equal(drawnFacts(gd).legend_entries, 2);
 });

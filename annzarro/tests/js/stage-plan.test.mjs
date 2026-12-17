@@ -77,11 +77,11 @@ test('pruning scales the sizes of what is left and collapses a split of one', ()
 });
 
 test('a plot knows whether the set gave it a title, and the open titles cover the four plot types', async () => {
-    const { OPEN_TITLES } = await import('../../../static/js/utils/stage-plan.js');
+    const { defaultTitle } = await import('../../../static/js/panels/schema/index.js');
     const { plots } = stagePlan(panelSetToView(set([split([tile('cell-plot-1'), tile('gene-plot-1')])], {
         'cell-plot-1': { id: 'cell-plot-1', title: 'Mine' }, 'gene-plot-1': { id: 'gene-plot-1' } })));
     assert.deepEqual(plots.map((p) => [p.id, p.titled]), [['cell-plot-1', true], ['gene-plot-1', false]]);
-    assert.deepEqual(Object.keys(OPEN_TITLES).sort(), [...PLOT_TYPES].sort());
+    for (const t of PLOT_TYPES) assert.ok(defaultTitle(t), t);
 });
 
 test('each plot carries a copy of its saved settings, to put it back on the closed list as the set applied it', () => {
@@ -90,4 +90,20 @@ test('each plot carries a copy of its saved settings, to put it back on the clos
     assert.deepEqual(plots[0].config, { id: 'cell-plot-1', pointSize: 5 });
     plots[0].config.pointSize = 9;
     assert.equal(doc.view.layout.panelConfigs['cell-plot-1'].pointSize, 5, 'the set is not changed through it');
+});
+
+test('with `only`, the plan holds the plots asked for and what they read, and nothing else of the set, open or closed', () => {
+    const doc = set([split([tile('cell-plot-1'), tile('cell-table-1'), tile('cell-table-2'), tile('gene-set-1'), tile('gene-plot-1')])], {
+        'cell-plot-1': { id: 'cell-plot-1', tableFilter: 'cell-table-1' }, 'cell-table-1': { id: 'cell-table-1' },
+        'cell-table-2': { id: 'cell-table-2' }, 'gene-set-1': { id: 'gene-set-1', tableFilter: 'cell-table-2' },
+        'gene-plot-1': { id: 'gene-plot-1' }, 'cell-plot-2': { id: 'cell-plot-2' }, 'gene-table-9': { id: 'gene-table-9' }
+    });
+    const plan = panelSetToView(doc);
+    const { plan: staged, plots } = stagePlan(plan, { only: ['cell-plot-1'] });
+    assert.deepEqual(plots.map((p) => p.id), ['cell-plot-1']);
+    assert.deepEqual(plots[0].uses, ['cell-table-1']);
+    assert.deepEqual(ids(staged.view.layout.hierarchy), ['cell-table-1'], 'the source stays open; the other panels are not opened');
+    assert.deepEqual(Object.keys(staged.view.layout.panelConfigs).sort(), ['cell-plot-1', 'cell-table-1']);
+    assert.equal(staged.closedPanels.length, 0);
+    assert.equal(ids(plan.view.layout.hierarchy).length, 5, 'the input is not changed');
 });

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Union, Tuple
 from copy import deepcopy
 
-from annzarro.utils import paths
+from annzarro.utils import host_words, paths
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +60,8 @@ class ConfigManager:
     Layers, lowest to highest precedence (later layers win):
 
     1. built-in defaults: ``annzarro/config/base.yaml`` then ``<env>.yaml``
-       (package data, independent of the working directory)
+       (package data, independent of the working directory); on the desktop
+       app's own server one more layer, ``defaults:desktop``
     2. system file ``/etc/annzarro/config.yaml``
     3. user file ``~/.config/annzarro/config.yaml`` (``$XDG_CONFIG_HOME`` honoured)
     4. project file ``./config.yaml`` in the directory annzarro is started from
@@ -105,11 +106,15 @@ class ConfigManager:
         ("auth", "secret_key"),
         ("server", "hosted"),
         ("server", "allowed_dirs"),
+        ("server", "allowed_hosts"),
         ("server", "workers"),
     )
 
+    # Keys that hold whole numbers only: their environment value is never read as a yes or a no ("1" is one hour, not True).
+    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h"), ("agent", "http_max_age_h"), ("agent", "http_idle_h")}
+
     # Keys whose environment value is a comma-separated list.
-    LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
+    LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}
 
     # Variables whose names do not follow <SECTION>_<KEY>. The remote-store
     # policy (annzarro.core.remote) reads them itself; mapping them here makes
@@ -136,6 +141,7 @@ class ConfigManager:
         "port": ("server", "port"),
         "data_dir": ("server", "data_dir"),
         "state_dir": ("server", "state_dir"),
+        "idle_stop": ("server", "idle_stop_min"),
     }
 
     # Security levels
@@ -198,6 +204,7 @@ class ConfigManager:
         if not os.path.exists(env_file):
             raise ValueError(f"Unknown environment {env!r}: no built-in {env}.yaml")
         self._load_yaml_config(env_file, f"defaults:{env}")
+        self._apply_desktop_defaults()
 
         # Step 3-5: system, user and project files, each optional
         self._load_yaml_config(self.SYSTEM_CONFIG_PATH, "system")
@@ -226,6 +233,15 @@ class ConfigManager:
 
         logger.debug(f"Configuration loaded from sources: {', '.join(self.sources.keys())}")
         return self.config
+
+    def _apply_desktop_defaults(self) -> None:
+        """The desktop app's own default, above the built-in files and below everything a user or operator writes: agent
+        connections are on (M3-CONTRACT 10.1). Not ``--agents``: a flag is applied last and would beat a file that says false."""
+        if not host_words.is_desktop():
+            return
+        self._merge({"agent": {"connections": True}}, "defaults:desktop")
+        self.sources["defaults:desktop"] = "built in"
+        self._record("defaults:desktop", "built in", "loaded")
 
     def _record(self, name: str, path: Optional[str], status: str, detail: str = "") -> None:
         self.layers.append({"name": name, "path": path, "status": status, "detail": detail})
@@ -392,6 +408,8 @@ class ConfigManager:
                 value = raw  # a key that looks like a number is still a string
             else:
                 value = self._convert_value(raw)
+                if tuple(key_path) in self.INT_ENV_KEYS:
+                    value = int(raw) if raw.strip().isdecimal() else raw   # anything else is refused by the start check, as written
             self._set_override(key_path, value, f"env:{env_var}")
             self.sources[f"env_var_{'_'.join(key_path)}"] = env_var
             applied.append(env_var)
@@ -439,6 +457,10 @@ class ConfigManager:
         if getattr(args, "auth_disabled", False):
             self._set_override(["auth", "enabled"], False, "cli:--auth-disabled")
             applied.append("--auth-disabled")
+
+        if getattr(args, "agents", False):
+            self._set_override(["agent", "connections"], True, "cli:--agents")
+            applied.append("--agents")
 
         if getattr(args, "allow_dataset_writes", False):
             self._set_override(["server", "dataset_panel_sets", "write"], "all", "cli:--allow-dataset-writes")
@@ -693,10 +715,17 @@ class ConfigManager:
         if not isinstance(follow, bool):
             errors.append(f"Invalid server.follow_symlinks_outside: {follow!r} (expected true or false)")
 
+        follow_h5 = server_section.get("follow_h5ad_external_files", False)
+        if not isinstance(follow_h5, bool):
+            errors.append(f"Invalid server.follow_h5ad_external_files: {follow_h5!r} (expected true or false)")
+
         from ..server.limits import deprecated_settings, validate_limits
         errors.extend(validate_limits(server_section))
         from ..server.limits import validate_cost_limits
         errors.extend(validate_cost_limits(self.config.get("limits")))
+        from ..server.policy.agents import lifetime_problems, unknown_keys
+        errors.extend(lifetime_problems(self.config))
+        warnings.extend(unknown_keys(self.config))
         warnings.extend(deprecated_settings(server_section))
 
         port = self.config.get("server", {}).get("port") if isinstance(self.config.get("server"), dict) else None
@@ -798,6 +827,9 @@ class ConfigManager:
             # which layer set each key ("defaults:base", "project", "env:..."), so
             # the policy registry can tell the operator's values from the package's
             "config_origins": dict(self.origins),
+            # the files that were read, which are never dataset content (server/confinement.own_places)
+            "config_files": [layer["path"] for layer in self.layers
+                             if layer["path"] and not layer["name"].startswith(("defaults", "env", "cli")) and layer["status"] != "not found"],
         }
         
         # Server section

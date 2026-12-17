@@ -10,6 +10,9 @@ Nothing else may grow the file the page loads.
 import glob
 import gzip
 import os
+import zlib
+
+import pytest
 
 MAX_BYTES = 2_370_000
 MAX_GZIP = 740_000
@@ -30,7 +33,14 @@ def over(data, max_bytes=MAX_BYTES, max_gzip=MAX_GZIP):
     return out
 
 
+def require_stock_zlib():
+    """``ANNZARRO_REQUIRE_STOCK_ZLIB=1`` (the CI job of LAPTOP-QUEUE LQ1): the gzip size means something only under stock zlib."""
+    if os.environ.get("ANNZARRO_REQUIRE_STOCK_ZLIB") == "1" and "zlib-ng" in zlib.ZLIB_RUNTIME_VERSION:
+        pytest.fail(f"ANNZARRO_REQUIRE_STOCK_ZLIB=1 and this Python links {zlib.ZLIB_RUNTIME_VERSION}", pytrace=False)
+
+
 def test_bundle_within_budget():
+    require_stock_zlib()
     paths = glob.glob(os.path.join(REPO, "scripts", "plotly", "plotly-*-annzarro.min.js"))
     assert len(paths) == 1, f"expected one built bundle in scripts/plotly, found {paths}"
     with open(paths[0], "rb") as fh:

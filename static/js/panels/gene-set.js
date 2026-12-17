@@ -17,6 +17,7 @@
  * snapshot, keys, staleness; runner.js: requests, retries, pacing; links.js:
  * the links), which Node tests cover.
  */
+import { openedForm } from './schema/opened-form.js';
 import { hw } from '../utils/host-words.js';
 import { copyText } from '../utils/clipboard.js';
 import { PanelManager } from '../panel-manager.js';
@@ -30,14 +31,14 @@ import { mountNamePicker } from '../utils/name-picker.js';
 import { makeDom, sci, toCsv } from './gene-set-utilities/dom.js';
 import {
     setHash, inputKey, readTableSelection, selectionIds, makeSnapshot, panelStaleness, fmt,
-    settleRun, needsFetch, blockedReason, normalizeConfig, configOf, startRun, pickIdColumn, ID_COLUMN_PREFERENCE
+    settleRun, needsFetch, blockedReason, normalizeConfig, settleSource, configOf, startRun, pickIdColumn, ID_COLUMN_PREFERENCE
 } from './gene-set-utilities/state.js';
 import { createRunner } from './gene-set-utilities/runner.js';
 import { createConsent } from './gene-set-utilities/consent.js';
 import { Policy, geneSetPolicy } from '../policy.js';
 import { TableResolver, describeUnresolved } from '../utils/table-resolver.js';
 import './table-utilities/table-background.js';
-import { readRunPolicy, turnedOffNotice } from './gene-set-utilities/policy-gate.js';
+import { readRunPolicy, turnedOffNotice, refusedInStage } from './gene-set-utilities/policy-gate.js';
 import { enabledAdapters, hostsOf } from './gene-set-utilities/registry.js';
 import { registerAll } from './gene-set-utilities/services/index.js';
 import { xrefsOf } from './gene-set-utilities/services/mygene.js';
@@ -76,8 +77,7 @@ const GeneSetPanel = (function() {
         const _id = options.id || `gene-set-${Date.now()}`;
         let _title = options.title || 'Gene Set Analysis';
         const _container = container;
-        const _adaptersAll = enabledAdapters(null);
-        const _settings = normalizeConfig(options, _adaptersAll, (m) => console.warn(`Gene set panel ${_id}: ${m}`));
+        const _adaptersAll = enabledAdapters(null), _settings = openedForm('gene-set', options, { adapters: _adaptersAll, warn: (m) => console.warn(`Gene set panel ${_id}: ${m}`) });
         let _controlsVisible = options.controlsVisible;
 
         // derived, never saved
@@ -759,7 +759,7 @@ const GeneSetPanel = (function() {
             }
             paintAll();
             if (!toFetch.length) return;
-            if (policy() === 'off' || offline()) { paintAll(); return; }
+            if (policy() === 'off' || offline() || refusedInStage(toFetch, refuse)) { paintAll(); return; }
             const consent = makeConsent();
             const requestsOf = (t) => hostsOf(t.adapter, t.input).map(host => ({ host, persistable: !t.adapter.privacy, adapter: t.adapter, input: t.input }));
             // the user said "Never" to a service: its sections say so, and are not sent
@@ -924,9 +924,9 @@ const GeneSetPanel = (function() {
             }
             let changed = false;
             if (!tables.some(t => t.getId() === _settings.tableFilter)) {
-                const pick = tables.find(t => active.has(t)) || tables[0];
-                changed = _settings.tableFilter !== pick.getId();
-                _settings.tableFilter = pick.getId();
+                const pick = settleSource(_settings.tableFilter, tables.map(t => ({ id: t.getId(), open: active.has(t) })));
+                changed = _settings.tableFilter !== pick;
+                _settings.tableFilter = pick;
             }
             sel.value = _settings.tableFilter;
             return changed;

@@ -136,7 +136,7 @@ def _until(condition, what):
 
 
 def _request(path, row=3):
-    return (f"GET {_url(path, row)} HTTP/1.1\r\nHost: x\r\n\r\n").encode()
+    return (f"GET {_url(path, row)} HTTP/1.1\r\nHost: localhost\r\n\r\n").encode()
 
 
 @pytest.fixture

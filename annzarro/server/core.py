@@ -54,6 +54,7 @@ DEFAULT_CONFIG = {
     "log_format": "text",  # "json" = one JSON object per line on stderr (jsonlog.py)
     "metrics_enabled": False,  # True = Prometheus /metrics for the networks in metrics_allow (metrics.py)
     "abandon_on_disconnect": True,  # False = reads run to the end after the browser has gone (client_gone.py)
+    "idle_stop_min": 0,  # minutes without a request after which `annzarro start` stops the server; 0 = never (idle_stop.py)
     "update_check": True,  # True = the admin Health page may ask PyPI for a newer version (update_check.py)
     "auth_enabled": False,
     "user_file": "users.json",
@@ -97,6 +98,7 @@ DEFAULT_CONFIG = {
     "max_sessions_mb": 256,               # MB all panel sets may take together; 0 = no limit
     "lock_timeout_s": 10,                 # seconds a request waits for the users file / admin state lock before a 503 busy
     "follow_symlinks_outside": True,      # false: reads for a dataset must resolve inside the data folders (core/store_confine.py)
+    "follow_h5ad_external_files": False,  # true: an .h5ad with external links, virtual datasets or external storage is read, its links followed (core/store_confine.py)
     "admin_data_roots": [],               # directories under which admins may add data directories in the browser (empty = adding is off)
     "admin_reauth_minutes": 30,           # minutes an admin's password entry lets them change things; 0 = never asked
     "admin_rate_per_minute": 30,          # admin changes per minute per admin and worker (reads get 8x)
@@ -352,7 +354,13 @@ def require_dataset_segment():
 def create_app(config: Dict[str, Any] = None) -> Flask:
     """
     Create and configure the Flask application.
-    
+
+    Besides the app this configures, once for the process, the checks of ``core/store_confine.py``: the server's own files are
+    never dataset content, and for the files the server's readers open or reach (an ``.h5ad`` and the files its links lead to) every
+    h5py dataset made is judged by where its external-storage and virtual-source names lead. h5py used for anything else in the
+    same interpreter is untouched, for files opened with a driver that shows a descriptor (h5py's default); a file that cannot be told
+    is judged.
+
     Args:
         config: Optional configuration dictionary to override defaults
         
@@ -428,6 +436,11 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.session_interface = _LoginCookieInterface()
 
+    # a server without sign-in answers only to its own names: before every other check, on every route (host_rule.py). Installed
+    # before configure_app(), whose hooks would otherwise read the body of a request that is about to be refused
+    from annzarro.server import host_rule
+    host_rule.install(app)
+
     # Configure the app
     configure_app(app, app.config)
     
@@ -441,7 +454,11 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
     confinement.warn_about_escaping_links(app.config)
     from annzarro.core import store_confine
     store_confine.configure(confinement.follows_symlinks_outside(app.config),
-                            lambda: confinement.allowed_roots(app.config))
+                            lambda: confinement.allowed_roots(app.config),
+                            lambda: confinement.own_places(app.config),
+                            follow_h5ad_external_files=confinement.follows_h5ad_external_files(app.config))
+    confinement.note_data_in_own_folders(app.config)
+    confinement.note_hdf5_environment()
     # /datasets/<path> segments resolve against data_dir (#45); a relative
     # ?dataset_path= does too when it is not a path from the working directory
     app.url_value_preprocessor(resolve_dataset_segment)
@@ -506,6 +523,8 @@ def create_app(config: Dict[str, Any] = None) -> Flask:
         
         # Store auth manager in app for access in routes
         app.auth_manager = auth_manager
+        auth_manager.agent_config = app.config
+        app.config["AUTH_MANAGER"] = auth_manager    # not a setting; agent/tokens.py reads it without a request
     
     # Set up routes
     register_routes(app)
@@ -695,7 +714,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
 
 #: Folders of the state directory that only AnnZarro writes; closing one closes what an earlier install left in it
 _STATE_FOLDERS = ("logs", "auth", "cache", "panel-sets", "fingerprints", "freshness", "dataset-locks",
-                  "dataset-writes", "write-flag-undo")
+                  "dataset-writes", "write-flag-undo", "agent-proposals", "agent-renders", "agents", "figures")
 _CACHE_FOLDERS = ("moments", "name_repeats", "text-index", "export")
 
 
@@ -808,6 +827,15 @@ def register_routes(app: Flask) -> None:
     if app.config.get("auth_enabled", False):
         register_auth_routes(app, api_version)
     
+    # the agent interface, only when switched on (policy/agents.py); after the login wrapper above, which must not wrap it:
+    # its routes authenticate themselves (agent/guard.py)
+    from annzarro.server.policy import agents as agent_switch
+    for warning in agent_switch.unknown_keys(app.config):     # here the server's log file is attached
+        logger.warning(warning)
+    if agent_switch.enabled(app.config):
+        from annzarro.server import agent
+        agent.register(app, app.config)
+
     logger.info(f"Registered all routes for API version {api_version}")
     
 def register_auth_routes(app: Flask, api_version: str) -> None:

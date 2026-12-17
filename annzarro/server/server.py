@@ -16,7 +16,6 @@ from typing import Dict, Any, List, Optional
 from flask import Flask, current_app
 
 from .core import create_app, DEFAULT_CONFIG, load_config_from_file
-from . import servable_host
 from annzarro.utils.paths import default_data_dir
 from annzarro.utils import private_files
 
@@ -30,6 +29,42 @@ logger = logging.getLogger(__name__)
 
 # Global app instance to maintain context
 _app_instance = None
+
+def open_in_browser(app, config, protocol, port, wait=1.5):
+    """Open the page in the user's browser once the server is up. With agents on and login off the page opens unlocked, with a one-time key,
+    and that key is never an argument of any program (``ps`` shows every argument to every user of the machine): the browser is given a
+    file in the run directory (0600) that sends it on to the address with the key in its fragment. The log names the plain address."""
+    import time
+    import webbrowser
+    time.sleep(wait)
+    from annzarro.server.core import normalize_url_prefix
+    prefix = normalize_url_prefix(config.get("url_prefix"))
+    from annzarro.server import listeners
+    declared = app.config.get(listeners.KEY)
+    # an address this server holds, where it said which: 127.0.0.1 can be another program's (3h item 3)
+    host = (listeners.literal_for(declared) or declared["addresses"][0]) if declared else "127.0.0.1"
+    owner = None
+    if app.extensions.get("annzarro_agent") is not None and not app.config.get("auth_enabled", False):
+        from annzarro.server.agent import owner
+        host = owner.run_host(app.config) or host            # the key goes nowhere else
+    url = f"{protocol}://{f'[{host}]' if ':' in host else host}:{port}{prefix}/"
+    shown, target, page = url, url, None
+    if owner is not None:
+        page = owner.unlock_file(app.config, url)
+        if page is not None:
+            target = page.resolve().as_uri()
+        print(owner.LOCKED_SENTENCE)        # said whenever the browser is asked to open: a confined browser may not read the run directory
+    logger.info("Opening browser to %s", shown)
+    try:
+        if not webbrowser.open(target):
+            logger.warning("Failed to open browser automatically")
+            if page is not None:
+                owner.discard_open_file(app.config, page)
+    except Exception as e:
+        logger.warning("Error opening browser: %s", type(e).__name__)
+        if page is not None:
+            owner.discard_open_file(app.config, page)
+
 
 def run_server(
     config_file: Optional[str] = None,
@@ -86,6 +121,23 @@ def run_server(
     if static_dir:
         final_config["static_dir"] = static_dir
     
+    # With agent connections on and no sign-in the server holds both loopback addresses of its port, and says so to the app
+    # (3h item 3). The sockets are bound before the app is made, which writes the run file.
+    sockets = None
+    from annzarro.server import listeners
+    from annzarro.server.policy import agents as agent_switch
+    with_agents = agent_switch.enabled(final_config)
+    if with_agents and not detach:
+        from annzarro.utils.process import exit_on_sigterm
+        exit_on_sigterm()      # the run file and the owner tokens are removed by exit handlers: `kill` and `annzarro stop` must run them
+    if with_agents and detach:
+        final_config["_no_agent_run"] = True       # this process only starts the server; the child sets agents up
+    elif with_agents and not final_config.get("auth_enabled", DEFAULT_CONFIG.get("auth_enabled", False)):
+        sockets, final_config[listeners.KEY] = listeners.hold(final_config.get("host") or "127.0.0.1",
+                                                               int(final_config.get("port") or 8000))
+    if sockets is None:
+        final_config.pop(listeners.KEY, None)
+
     # Create and configure the Flask app
     app = create_app(final_config)
     _app_instance = app
@@ -146,6 +198,9 @@ def run_server(
             else:
                 logger.info("Authentication is enabled for detached process")
             
+        if with_agents:
+            cmd.append("--agents")
+
         # Always use --no-browser for detached process
         # The detached process will handle opening its own browser
         if "--no-browser" not in cmd:
@@ -206,7 +261,16 @@ def run_server(
             # Determine server parameters
             use_host = final_config.get("host", "127.0.0.1")
             use_port = final_config.get("port", 8000)
-            use_host = servable_host.servable(use_host)     # "localhost" where there is no ::1
+            if sockets is None:
+                use_host = listeners.servable(use_host)     # "localhost" where there is no ::1
+            if sockets is not None:
+                use_port = final_config[listeners.KEY]["port"]
+                if app.extensions.get("annzarro_agent") is not None:
+                    from annzarro.server.admin import state_dir
+                    sentence = listeners.note_port(state_dir(app.config, create=True), use_port)
+                    if sentence:
+                        logger.warning(sentence)
+                        print(sentence)
             
             # Determine if we should try to open a browser and if we're in headless mode
             should_open_browser = not no_browser
@@ -256,29 +320,28 @@ def run_server(
                 import time
                 
                 def open_browser():
-                    # Wait for the server to start
-                    time.sleep(1.5)
-                    # Determine protocol (http or https)
-                    protocol = "https" if ssl_context else "http"
-                    # Open browser to the local server
-                    from annzarro.server.core import normalize_url_prefix
-                    prefix = normalize_url_prefix(final_config.get("url_prefix"))
-                    url = f"{protocol}://127.0.0.1:{use_port}{prefix}/"
-                    logger.info(f"Opening browser to {url}")
-                    try:
-                        if not webbrowser.open(url):
-                            logger.warning("Failed to open browser automatically")
-                    except Exception as e:
-                        logger.warning(f"Error opening browser: {e}")
-                
+                    open_in_browser(app, final_config, "https" if ssl_context else "http", use_port)
+
                 # Start browser in a separate thread to not block server startup
                 threading.Thread(target=open_browser).start()
             
+            from annzarro.server import idle_stop
+            idle_clock = idle_stop.install(app, final_config.get("idle_stop_min"))
+            if idle_clock is not None:
+                idle_stop.watch(idle_clock, idle_stop.seconds(final_config.get("idle_stop_min")), idle_stop.stop_process)
+            # the record `annzarro panel-sets open` looks for (utils/server_record.py); removed when the server ends
+            from annzarro.utils import server_record
+            from annzarro.utils.paths import user_state_dir
+            server_record.write(user_state_dir(), use_host, use_port, data_dir, sign_in=app.config.get("auth_enabled", False))
             _exit_with_parent_from_env()
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
                                      threads=final_config.get("threads"),
-                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)))
+                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)), sockets=sockets)
+            elif sockets is not None:
+                if final_config.get("debug", False):
+                    logger.warning("The reloader and debugger are off: agent connections are on with no sign-in.")
+                _serve_with_werkzeug(app, sockets, ssl_context)
             else:
                 app.run(
                     host=use_host,
@@ -288,6 +351,9 @@ def run_server(
                     ssl_context=ssl_context
                 )
         finally:
+            from annzarro.utils import server_record
+            from annzarro.utils.paths import user_state_dir
+            server_record.remove(user_state_dir(), only_pid=os.getpid())
             # Pop the context when server stops
             ctx.pop()
         
@@ -348,7 +414,7 @@ class _Sliced:
             close()
 
 
-def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True):
+def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True, sockets=None):
     """Serve with waitress, which keeps a browser's connections open (HTTP/1.1 keep-alive).
 
     Werkzeug's development server sends "Connection: close" on every response, so each of
@@ -371,9 +437,24 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     # waitress reads a whole request body before the app sees it; the app refuses
     # a body over its limit with a JSON 413, so waitress' own limit sits above it.
     body_limit = max(int(max_body_bytes or 0) * 2, 1 << 30)
-    serve(_SliceLargeBodies(app), host=host, port=port, threads=int(threads or WAITRESS_THREADS),
+    where = {"host": host, "port": port} if sockets is None else {"sockets": sockets}
+    serve(_SliceLargeBodies(app), **where, threads=int(threads or WAITRESS_THREADS),
           channel_timeout=WAITRESS_CHANNEL_TIMEOUT, max_request_body_size=body_limit,
           ident="AnnZarro", **({"channel_request_lookahead": 1} if detect_disconnect else {}))
+
+
+def _serve_with_werkzeug(app, sockets, ssl_context=None):
+    """TLS and ``--debug`` on sockets already held: one threaded werkzeug server on each."""
+    import threading
+    from werkzeug.serving import make_server
+    servers = []
+    for sock in sockets:
+        address, port = sock.getsockname()[:2]
+        servers.append(make_server(address, port, app, threaded=True, ssl_context=ssl_context, fd=sock.fileno()))
+        logger.info("Serving on %s://%s", "https" if ssl_context else "http", f"[{address}]:{port}" if ":" in address else f"{address}:{port}")
+    for extra in servers[1:]:
+        threading.Thread(target=extra.serve_forever, daemon=True, name="listener").start()
+    servers[0].serve_forever()
 
 
 def _exit_with_parent_from_env():

@@ -12,6 +12,7 @@ import glob
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -37,6 +38,8 @@ def test_js_suite(suite):
     proc = subprocess.run(
         [node, "--max-semi-space-size=64", "--test", os.path.join(JS_TEST_DIR, suite)],
         cwd=REPO_ROOT, capture_output=True, text=True, timeout=120,
+        # a suite that asks Python (the result body) asks this one, which has annzarro
+        env={"ANNZARRO_PYTHON": sys.executable, **os.environ},
     )
     assert proc.returncode == 0, (
         f"node --test failed for {suite}:\n"

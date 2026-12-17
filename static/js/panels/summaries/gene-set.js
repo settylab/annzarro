@@ -1,5 +1,5 @@
 /** Gene Set Analysis: its input table and the sections shown. */
-import { changed, isObject } from './common.js';
+import { keyed, changed, isObject } from './common.js';
 
 export function summarizeGeneSet(config, ctx) {
     const input = typeof config.tableFilter === 'string' && config.tableFilter && config.tableFilter !== 'none'
@@ -13,5 +13,7 @@ export function summarizeGeneSet(config, ctx) {
         const shown = Object.values(config.sections).filter(s => isObject(s) && s.visible).length;
         settings.push({ label: 'Sections shown', value: String(shown) });
     }
+    keyed(inputs, { 'Input table': ['tableFilter'] });
+    keyed(settings, { 'Gene id column': ['idColumn'], 'Gene id type': ['idType'], 'Update by itself': ['autoUpdate'], 'Sections shown': ['sections'] });
     return { short: input ? `from ${input}` : 'no input table', inputs, settings, size: [{ label: 'Results', value: 'Known when the panel is open.' }] };
 }

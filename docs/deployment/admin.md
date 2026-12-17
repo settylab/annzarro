@@ -102,8 +102,9 @@ account cannot fill the log).
 The Users section lists the accounts with their last request, last sign-in, number of panel sets
 and any lockouts. An admin can add a user (with a typed password or a generated one, shown once and
 then gone), reset a password, grant or revoke admin, clear a lockout for one address or all, and remove
-a user. Resetting a password or removing a user ends that user's logins, and a running server sees
-every change without a restart.
+a user. Resetting a password or removing a user ends that user's logins and their agents (a user who
+changes their own password ends their agents too), and a running server sees every change without a
+restart.
 
 (admin-user-fields)=
 ### Fields
@@ -248,7 +249,11 @@ for a link between the check and the read.
 By default the server follows links (symlinks) in the data directories, inside stores too, wherever
 they point, because datasets are often provided as links. The server reads with its own account's
 permissions, so anyone who can write into a data directory can make it read any file that account can
-read. The section says so in a notice while this is on. Run the server under an account with the
+read. The exception, with this setting on or off, is AnnZarro's own: nothing in its state, cache or
+configuration folders, nor its users file or log, is ever read as dataset content; a link that leads
+there is refused. A data directory that lies inside one of those folders is served as data, and in one that is such a folder the
+datasets are. The
+section says so in a notice while this is on. Run the server under an account with the
 least permissions it needs, or set `server.follow_symlinks_outside: false` and restart: every local
 read for a dataset must then resolve inside `data_dir`, `allowed_dirs` or an added directory, and a
 dataset that is itself a link to somewhere outside them is refused as well
@@ -557,6 +562,60 @@ exists, and a restart reads every dataset again. What nothing detects, whatever 
 3. An element added or retyped without re-consolidating the metadata.
 4. Remote stores (`s3://`, `gs://`, `http(s)://`): there is no fingerprint at all.
 5. File systems whose modification times are wrong or coarse.
+
+(admin-agent-connections)=
+### Agent connections
+
+[`agent.connections`]{#policy-agent-connections}: `false` (the default) or `true`, set as `agent.connections` in the
+configuration file, or for one run with `annzarro start --agents`. Off, the server has no agent address (no route is registered,
+so there is nothing to refuse), the page carries no Agents button, lock icon or agent script, and nothing is written for agents in
+the state directory. The switch is read when the server starts, so a change needs a restart, and the Settings page shows it
+read-only. Leave it off on a public site.
+
+On, an agent can do something only for a user who has allowed it in AnnZarro. The server checks who that user is in one of three
+ways, and the address a request comes from never counts, loopback included:
+
+- **Login on:** the signed-in user, with the same forgery check as every other change.
+- **Login off:** the *owner*: a page unlocked with a one-time key. `annzarro start --agents` opens the browser at an address that
+  carries the key (in the fragment, which no log sees); later, `annzarro agent unlock` on the machine where AnnZarro runs, as the user
+  who started it, prints a new one to paste into the page. The proof that the requester is that operating-system user is a per-run
+  secret in `<state_dir>/run/`, a folder only that user may read: AnnZarro makes it with mode 0700 and closes it again when it is the
+  user's and open. The state directory itself must belong to that user and not be writable by group or others (0755 is fine), and
+  AnnZarro never changes its mode. Otherwise agent features stay **off**: the start says why, and the Agents button shows the reason
+  and the command that fixes it (to an administrator, or to a page opened on the same machine). An unlocked page stays unlocked for 7 days at most, and 24 hours unused
+  ({ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`).
+- **The desktop app:** its own window.
+
+**Plain HTTP.** Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
+accepted wherever the sign-in itself is (not with `auth.cookie_secure: true`), with the shorter lifetimes of
+`agent.http_max_age_h` and `agent.http_idle_h` below ({ref}`Agents over plain HTTP <agents-plain-http>`).
+
+A server without login can be opened by every user of the machine it runs on, with or without a tunnel (a tunnel protects the way to
+the machine, not the port on it). On a shared machine use login. The Agents panel says so while login is off.
+
+The settings below are read at start, like the switch.
+
+| Key | Meaning |
+|---|---|
+| [`agent.images`]{#policy-agent-images} | `on`, `ask` or `off` (default `on`): the most a user may give an agent in the way of drawings of a dataset; every dataset starts at `ask` (each drawing shows a card). `ask` removes "always"; `off` sends none. |
+| [`agent.values`]{#policy-agent-values} | `false` (default) or `true`: whether a user may let an agent receive SVG drawings (exact coordinates). |
+| [`agent.max_level`]{#policy-agent-max-level} | `ask`, `add` or `change`: the most a user may let an agent do without asking ({ref}`agents-levels`). Default `ask` with sign-in, `change` without. A change of the setting needs a restart, which also ends every level. |
+| [`agent.owner_max_age_h`]{#policy-agent-owner-max-age-h} | Without sign-in: hours after an unlock at which a page is locked again, used or not. A whole number from 1 to 2160; default 168 (7 days). A value outside stops the start. |
+| [`agent.owner_idle_h`]{#policy-agent-owner-idle-h} | Without sign-in: hours without a request from the page after which it is locked again. A whole number from 1 to 720, not above `agent.owner_max_age_h`; default 24. A value outside, or above the other, stops the start, so lowering `owner_max_age_h` under 24 means lowering this too. |
+| [`agent.http_max_age_h`]{#policy-agent-http-max-age-h} | With sign-in: hours after its first use over plain HTTP at which an agent has to pair again. A whole number from 1 to 720; default 24. A value outside stops the start. |
+| [`agent.http_idle_h`]{#policy-agent-http-idle-h} | With sign-in: hours without a request after which an agent that used plain HTTP has to pair again. A whole number from 1 to 168, not above `agent.http_max_age_h`; default 2. A value outside, or above the other, stops the start. |
+| [`agent.renders_per_hour`]{#policy-agent-renders-per-hour} | Drawing requests per agent and hour (default 20; plots three times as many). |
+| [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
+| [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
+| [`agent.render_keep_min`]{#policy-agent-render-keep-min} | Minutes drawings are kept (default 30). |
+| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Agent requests are accepted for any IP address, a loopback name, the configured host, the machine's own name and fully qualified name, this host; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list. Any other name is refused as `unknown_host`. Set it when a proxy serves AnnZarro under a name that is not the machine's own. |
+| [`agent.reach_note`]{#policy-agent-reach-note} | One line for the text a user hands to an agent. |
+
+A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate
+themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set
+`server.proxy_count` to the number of proxies: a request that carries `Forwarded` or `X-Forwarded-*` headers while it is 0 is not
+treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept
+view of the page is a file in the state directory's `run/` folder (private, 30 minutes at most, removed when the server stops).
 
 ### Outbound hosts
 

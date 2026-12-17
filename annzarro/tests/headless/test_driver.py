@@ -126,3 +126,90 @@ def test_a_page_that_does_not_go_quiet_after_a_close_is_a_timeout_that_says_why(
     d = make([{"status": "timeout", "waiting": [{"panel": None, "why": "1 load in flight"}]}])
     with pytest.raises(ExportTimeout, match="after cell-plot-1 was closed .the page: 1 load in flight"):
         d.unstage("cell-plot-1")
+
+
+# --- run: the page's loop, and its two calls back into this process ---------------
+
+class Client:
+    """The events a running page would raise: its calls to the driver, queued for the thread that serves them."""
+
+    def __init__(self, calls):
+        self.queue = [{"name": "__azCall", "payload": json.dumps(c)} for c in calls]
+
+    def take_event(self, method, timeout, session=None):
+        assert method == "Runtime.bindingCalled"
+        return self.queue.pop(0) if self.queue else None
+
+
+class RunPage:
+    session = "s1"
+
+    def __init__(self, calls, answer):
+        self.client, self.answer, self.sent, self.added = Client(calls), answer, [], []
+
+    def call(self, method, params=None, **kwargs):
+        self.added.append((method, params))
+        return {}
+
+    def evaluate(self, expression, timeout=60, **kwargs):
+        self.sent.append(expression)
+        if expression.startswith("window.annzarroHeadless.run("):
+            # the page does not answer until its calls were served, as the real one waits on each reply
+            for _ in range(200):
+                if not self.client.queue and len([e for e in self.sent if "__azReply" in e]) >= self.expected:
+                    break
+                import time
+                time.sleep(0.01)
+            return self.answer
+        return None
+
+
+def replies(d):
+    return [e for e in d.page.sent if e.startswith("window.__azReply(")]
+
+
+def make_run(calls, answer):
+    d = make([])
+    d.page = RunPage(calls, answer)
+    d.page.expected = len(calls)
+    d.set_window = lambda w, h: d.windows.append((w, h))
+    d.windows = []
+    return d
+
+
+def test_run_sends_the_ids_formats_overrides_and_the_deadline_and_serves_the_pages_calls():
+    record = {"panel": "a-1", "ok": True, "images": {"png": "data:image/png;base64,AA=="}}
+    d = make_run([{"id": 1, "kind": "resize", "args": [900, 600]}, {"id": 2, "kind": "progress", "args": [record]}],
+                 {"status": "success", "panels": [{"panel": "a-1", "ok": True}]})
+    got = []
+    result = d.run(["a-1"], ["png"], {"width": 900}, progress=lambda r: got.append(r))
+    assert result.panels == [{"panel": "a-1", "ok": True}] and got == [record] and d.windows == [(900, 600)]
+    expression = next(e for e in d.page.sent if e.startswith("window.annzarroHeadless.run("))
+    options = json.loads(expression[len("window.annzarroHeadless.run(null, "):expression.index(", (() =>")])
+    assert options == {"ids": ["a-1"], "formats": ["png"], "timeoutMs": 10000, "width": 900}
+    assert d.page.added == [("Runtime.addBinding", {"name": "__azCall"})]
+    assert replies(d) == ["window.__azReply(1, true)", "window.__azReply(2, true)"], "every call is answered, so the page goes on"
+
+
+def test_a_progress_that_answers_false_tells_the_page_to_stop_and_an_error_in_it_is_raised_after_the_run():
+    d = make_run([{"id": 1, "kind": "progress", "args": [{"panel": "a-1"}]}], {"status": "success", "panels": []})
+    d.run(["a-1", "b-1"], ["png"], {}, progress=lambda r: False)
+    assert replies(d) == ["window.__azReply(1, false)"]
+
+    def boom(record):
+        raise OSError("disk full")
+    d = make_run([{"id": 1, "kind": "progress", "args": [{"panel": "a-1"}]}], {"status": "success", "panels": []})
+    with pytest.raises(OSError, match="disk full"):
+        d.run(["a-1"], ["png"], {}, progress=boom)
+    assert replies(d) == ["window.__azReply(1, false)"]
+
+
+def test_a_run_that_timed_out_on_the_page_names_the_plot_and_what_it_waited_for():
+    d = make_run([], {"status": "timeout", "panels": [], "timeout": {
+        "phase": "settle", "panel": "a-1", "waiting": [{"panel": "a-1", "why": "not drawn yet"}]}})
+    with pytest.raises(ExportTimeout, match=r"figures did not finish drawing within 10 s \(a-1: not drawn yet\)"):
+        d.run(["a-1"], ["png"], {})
+    d = make_run([], {"status": "timeout", "panels": [], "timeout": {
+        "phase": "unstage", "panel": "a-1", "waiting": [{"panel": None, "why": "1 load in flight"}]}})
+    with pytest.raises(ExportTimeout, match=r"did not go quiet within 10 s after a-1 was closed .the page: 1 load in flight"):
+        d.run(["a-1"], ["png"], {})

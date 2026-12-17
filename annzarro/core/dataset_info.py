@@ -79,7 +79,7 @@ _log = logging.getLogger(__name__)
 
 
 class InfoError(RuntimeError):
-    """The store cannot be read as AnnData; the message says why, in our own words: routes show it to the client."""
+    """The store cannot be read as AnnData; the message says why, in our own words: routes and agents are shown it."""
 
 
 #: errors AnnZarro raises itself while it opens or reads a store: a flagged, busy or refused file must not be told as a broken one

@@ -1,0 +1,218 @@
+"""The client half of amendment 4's handshake: ``agent connect --local`` and ``agent unlock``.
+
+The run file holds a per-run secret that is never sent. The client sends a nonce; the server must answer with an
+HMAC only its secret can make. The client verifies that **before it sends anything else** and stops with "This is
+not the AnnZarro that wrote the file" otherwise. Only then does it send its own proof (single use, 30 seconds).
+Wire encoding: M2-CONTRACT section 4a.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+from annzarro.agent.bridge import transport
+from annzarro.agent.bridge.reach import normalise_instance
+from annzarro.agent.bridge.transport import Connection, StepError
+from annzarro.utils import process, server_record
+from annzarro.utils.loopback import is_loopback
+
+NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
+NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
+_INSTANCE = re.compile(r"^[0-9a-f]{32}$")
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class LocalError(Exception):
+    """A failure with a sentence for the agent. Nothing secret is ever in it."""
+
+
+NOT_TRUSTED = "The run file names an address this command does not trust (`{url}`). Nothing was sent."
+
+
+@dataclass(frozen=True)
+class RunFile:
+    path: Path
+    instance: str
+    url: str
+    secret: bytes
+    cert_sha256: Optional[str] = None  # the fingerprint an https address is dialled with
+
+    @property
+    def port(self) -> int:
+        return transport.parse_url(self.url).port
+
+
+def trusted_address(url: str, cert_sha256: Optional[str]) -> bool:
+    """Whether the bridge may dial exactly this run-file address (M2-CONTRACT 3h item 3c; red-team M1).
+
+    ``http`` only with a loopback IP literal (a name is resolved by someone else's say-so), ``https`` only with the
+    certificate fingerprint the run file carries. Nothing is substituted: not 127.0.0.1, not the scheme.
+    """
+    try:
+        target = transport.parse_url(url)
+    except ValueError:
+        return False
+    if target.prefix:
+        return False
+    if target.scheme == "https":
+        return isinstance(cert_sha256, str) and bool(_HEX64.match(cert_sha256))
+    return is_loopback(target.host.strip("[]"))
+
+
+def proof(key: bytes, *fields: str) -> str:
+    return hmac.new(key, b"\0".join(f.encode("utf-8") for f in fields), hashlib.sha256).hexdigest()
+
+
+def _private(path: Path, directory: bool) -> None:
+    st = path.stat()
+    limit = 0o700 if directory else 0o600
+    if st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & ~limit:
+        raise PermissionError(str(path))
+
+
+def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
+    """The run file of the server this user started in ``state_dir``.
+
+    Refuses a file or directory not owned by this user, or open to group or others. Only a file whose process is
+    alive counts (a crash leaves one behind, and a stale port is never dialled). ``instance`` is the id or its first
+    8 to 32 hexadecimal characters (DECISIONS-review D4, M2-CONTRACT 3c item 5): a prefix that fits no live run file,
+    or more than one, stops with one sentence and nothing is sent. Without ``instance`` there must be exactly one.
+    """
+    prefix = normalise_instance(instance) if instance else None
+    run = Path(state_dir).expanduser() / "run"
+    try:
+        _private(run, True)
+        found = []
+        for p in sorted(run.glob("agent-*.json")):
+            _private(p, False)
+            data = json.loads(p.read_text(encoding="utf-8"))
+            ok = (isinstance(data, dict) and _INSTANCE.match(str(data.get("instance", "")))
+                  and p.name == f"agent-{data['instance']}.json" and _HEX64.match(str(data.get("secret", "")))
+                  and isinstance(data.get("port"), int))
+            if not ok or not process.alive(data.get("pid"), data.get("started")):
+                continue
+            if prefix is None or data["instance"].startswith(prefix):
+                found.append((p, data))
+    except (OSError, ValueError):
+        raise LocalError(NOT_READABLE) from None
+    if prefix is not None and len(found) != 1:
+        raise LocalError(f"No AnnZarro of yours with the instance {prefix} is running here.")
+    if not found:
+        raise LocalError(NOT_READABLE)
+    if len(found) > 1:
+        raise LocalError("More than one AnnZarro of yours is running here; name one with --instance.")
+    p, data = found[0]
+    url = str(data.get("url") or "").strip().rstrip("/")
+    fingerprint = data.get("cert_sha256")
+    if not trusted_address(url, fingerprint):  # the file's address is dialled as written or not at all
+        shown = url if len(url) <= 80 and url.isprintable() else "…"
+        raise LocalError(NOT_TRUSTED.format(url=shown))
+    target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
+    return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None)
+
+
+def has_sign_in(state_dir: str) -> bool:
+    """Whether a live server of yours that runs from ``state_dir`` says it has sign-in (``start``'s record or ``serve``'s)."""
+    for name in (server_record.FILE, server_record.SERVE_FILE):
+        record = server_record.read(Path(state_dir).expanduser(), name)
+        if record and record.get("sign_in") is True and server_record.process_is_mine(record["pid"]):
+            return True
+    return False
+
+
+def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:
+    """The live run file of this user's server whose id starts with ``instance``, or None (nothing readable, no match)."""
+    if not state_dir:
+        return None
+    try:
+        return read_run_file(state_dir, instance)
+    except (LocalError, ValueError):
+        return None
+
+
+class LocalSession:
+    """One verified conversation with the local server."""
+
+    def __init__(self, run: RunFile, ca_file: Optional[str] = None, pin: Optional[str] = None):
+        self.run = run
+        self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={})  # never through a proxy
+        self.server_nonce: Optional[str] = None
+        self._verified_once = False
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def _post(self, path: str, body: dict) -> transport.Answer:
+        return self.conn.request("POST", path, json.dumps(body).encode("utf-8"))
+
+    def verify_server(self) -> None:
+        """Steps 1 and 2, on a connection opened here. Raises LocalError unless the server proved it holds the secret.
+
+        Every new connection repeats the proof (amendment 5): a connection that ended is never reused or reopened
+        by itself.
+        """
+        cn = secrets.token_hex(16)
+        self.conn.close()
+        self.server_nonce = None
+        try:
+            self.conn.open()
+            ans = self._post("/api/v1/agent/local/hello", {"nonce": cn})
+        except StepError as e:
+            raise LocalError(f"Nothing answers for the AnnZarro that wrote the run file: {e.message}") from None
+        body = ans.json()
+        sn = body.get("nonce") if isinstance(body, dict) else None
+        ok = (ans.status == 200 and isinstance(body, dict) and isinstance(sn, str) and re.fullmatch(r"[0-9a-f]{32}", sn)
+              and body.get("instance") == self.run.instance
+              and isinstance(body.get("proof"), str)
+              and hmac.compare_digest(body["proof"], proof(self.run.secret, "server", self.run.instance, cn)))
+        if not ok:
+            self.conn.close()
+            raise LocalError(NOT_THE_SERVER)
+        self.server_nonce = sn
+        self._verified_once = True
+
+    def _client_request(self, path: str, purpose: str, extra: Optional[dict] = None) -> dict:
+        if not self.conn.is_alive():  # the server closed the connection after its proof: a new one proves itself again
+            if not self._verified_once:
+                raise LocalError(NOT_THE_SERVER)
+            self.verify_server()
+        if self.server_nonce is None:
+            raise LocalError(NOT_THE_SERVER)  # never send a client proof to an unverified server
+        sn, self.server_nonce = self.server_nonce, None  # single use
+        body = {"nonce": sn, "proof": proof(self.run.secret, "client", self.run.instance, sn, purpose)}
+        body.update(extra or {})
+        try:
+            ans = self._post(path, body)
+        except StepError as e:
+            raise LocalError(e.message) from None
+        data = ans.json()
+        if ans.status != 200 or not isinstance(data, dict):
+            err = transport.error_word(data.get("error")) if isinstance(data, dict) else None
+            raise LocalError(f"The server refused the request ({ans.status}{': ' + err if err else ''}).")
+        return data
+
+    def unlock_key(self) -> dict:
+        data = self._client_request("/api/v1/agent/local/unlock", "unlock")
+        if not isinstance(data.get("key"), str):
+            raise LocalError("The server's answer held no unlock key.")
+        return data
+
+    def connect(self, name: str) -> dict:
+        data = self._client_request("/api/v1/agent/local/connect", "connect", {"name": name})
+        if not (isinstance(data.get("token"), str) and data.get("instance") == self.run.instance):
+            raise LocalError("The server's answer was not a valid grant.")
+        return data

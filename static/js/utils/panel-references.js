@@ -44,14 +44,16 @@ import { isScoreColumn } from './score-column.js';
  *   axis          a plot's axis, colour or hover entry; a Cell-Gene Plot's cell axis
  *   measure       a count plot's measure
  */
-const VIAS = new Set(['filter', 'source', 'partitioning', 'set', 'section', 'axis', 'measure']);
+// export-unused-ok: the schema tests hold every `via` of a descriptor to it
+export const VIAS = new Set(['filter', 'source', 'partitioning', 'set', 'section', 'axis', 'measure']);
 
 /** panel type -> (config) => references */
 const declarations = new Map();
 /** Source types whose `key` is a panel's id, registered by their providers (later a grouping's groups). */
 const panelSourceTypes = new Set();
 /** A signature's or gene table's score is one already: score-column.js names its type. */
-const isPanelSourceType = (type) => panelSourceTypes.has(type) || isScoreColumn({ type });
+// export-unused-ok: the descriptor tests hold it to the providers that name panels
+export const isPanelSourceType = (type) => panelSourceTypes.has(type) || isScoreColumn({ type });
 
 let host = { panel: () => null, ids: () => [] };
 

@@ -17,7 +17,7 @@ import re
 
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from ...core import zarr_reader
+from ...core import store_confine, zarr_reader
 from ...core.user_error import public_message
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
 from ...core import process_file
@@ -28,6 +28,7 @@ from ...core import read_guard
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
+from ...core import dataset_panel_sets
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
 from .. import http_cache, listing_probes
 from . import compute_stream, dataset_folders, dataset_lookup
@@ -2146,6 +2147,10 @@ def register_data_routes(app, api_version):
             if not os.path.isabs(directory_path) and not directory_path.startswith(data_dir):
                 directory_path = os.path.join(data_dir, directory_path)
             
+            if store_confine.leads_to_own(directory_path):
+                logger.warning(f"Refused to list {directory_path!r}: it leads into AnnZarro's own files")
+                return jsonify({"error": store_confine.OWN_REFUSAL, "reason": "access_denied"}), 403
+
             # Check if the directory exists
             if not os.path.exists(directory_path) or not os.path.isdir(directory_path):
                 return jsonify({"error": f"Directory not found: {request.args.get('path')}"}), 404
@@ -2166,11 +2171,12 @@ def register_data_routes(app, api_version):
                         truncated = True
                         break
                     names.append(found.name)
+            owned = set(panel_sets.state_folders_in(app.config, directory_path))      # the folders the server keeps its own files in
             for entry in sorted(names):
                 entry_path = os.path.join(directory_path, entry)
                 
                 # Skip if not a directory
-                if not os.path.isdir(entry_path):
+                if entry in owned or not os.path.isdir(entry_path):
                     continue
 
                 # A link a hosted server would refuse to open is not offered
@@ -2481,6 +2487,13 @@ def register_data_routes(app, api_version):
         the set to this write. Raises session_quota.QuotaRefused, which the
         error handler answers 409.
         """
+        if isinstance(session_data, dict) and "description" in session_data:
+            # the set's words: text only, cut (design 0.10.0); nothing else of the document is touched here
+            kept = dataset_panel_sets.clean_description(session_data["description"])
+            if kept:
+                session_data["description"] = kept
+            else:
+                del session_data["description"]
         body = json.dumps(session_data, indent=2)
         owner, _ = permissions.current_user()
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))

@@ -225,7 +225,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         el.dataset.cond = String(i);
         if (cond.any || cond.all || cond.col === CELL_NAMES) {
             // a group (an OR, or a nested AND) copied from a table: shown in words, removed as a whole. So is a condition on the cell names
-            // (`_index`): the dialog offers no such column, but the server applies one that a view carries
+            // (`_index`): the dialog offers no such column, but the server applies one that a view carries (M2-CONTRACT 3c)
             const listed = cond.col === CELL_NAMES && cond.op === 'in' && Array.isArray(cond.values);       // `not_in` or a comparison says what it does, in words
             const words = listed ? `Cell names: ${cond.values.length.toLocaleString('en-US')} listed` : describeCondition(cond);
             el.innerHTML = `<span class="subset-group flex-grow-1 small">${escapeHtml(words)}</span>

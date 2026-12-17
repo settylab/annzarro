@@ -43,6 +43,7 @@ const chrome = require('./window-chrome');
 const logic = require('./dataset-open-logic');
 const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
+const { createAgents } = require('./agents-main');
 const shellLogic = require('./shell-logic');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
@@ -117,6 +118,17 @@ function initDataDir() {
 /** Where the server writes (logs, caches, panel sets): inside the app's own profile. */
 function stateDir() {
     return stateLogic.stateDirFor(app.getPath('userData'));
+}
+
+// Agent connections: the owner header of the app's own requests and the hidden window that draws (agents-main.js)
+let agents = null;
+function setupAgents() {
+    agents = createAgents({
+        BrowserWindow, log, stateDir, session: session.defaultSession,
+        mainWindows: () => registry.size,
+        // the app's server wants its token on every request, the agent routes included
+        serverHeaders: (url, headers) => shellLogic.headersWithToken(url, serverUrl, serverToken, headers),
+    });
 }
 
 /**
@@ -264,6 +276,7 @@ async function startServerOn(port, dataDir) {
         if (serverProcess === proc) {
             serverProcess = null;
             serverToken = null;
+            agents.stop();
         }
         if (!isQuitting && registry.size && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
@@ -290,6 +303,9 @@ async function startServerOn(port, dataDir) {
     log.info(`Server ready at ${url}`);
     // A stable line for scripts that launch the app and wait for it.
     console.log(`ANNZARRO_DESKTOP_READY ${url}`);
+    // before the page loads, so its first agent request already carries the owner token
+    const agentsOn = await agents.start(url);
+    if (appMenu) appMenu.setAgents(agentsOn);
     await applyServerSettings(url);
 }
 
@@ -337,6 +353,7 @@ function stopServer() {
     const proc = serverProcess;
     serverProcess = null;
     serverUrl = null;
+    if (agents) agents.stop();      // a quit can come before the app is ready
     serverToken = null;
     if (!proc || proc.exitCode !== null) return Promise.resolve();
     return new Promise((resolve) => {
@@ -652,6 +669,8 @@ function createWindow({ from = null } = {}) {
         });
     });
 
+    // never unseen: the hidden window that draws for agents goes with the last window (agents-main.js)
+    win.on('closed', () => { if (agents) agents.reconcile(); });
     loadWindow(entry);
     return entry;
 }
@@ -840,6 +859,11 @@ function setupIpcHandlers() {
     });
     // The page reports the dataset it has open, wherever it was opened from
     handleFromWindow('app:datasetOpened', false, (entry, event, p) => opener.datasetOpened(p, entry.win));
+    // The page: an allowed agent that is not paused exists, so a hidden window may draw (static/js/agents/desktop-page.js)
+    handleFromWindow('app:agentLane', false, (entry, event, wanted) => {
+        agents.setWanted(wanted);
+        return true;
+    });
     // Kept until the page's folder button moves to app:openDataset
     handleFromWindow('app:selectDirectory', null, async (entry) => {
         const result = await dialog.showOpenDialog(entry.win, { properties: ['openDirectory'] });
@@ -851,6 +875,8 @@ function setupIpcHandlers() {
         serverUrl,
         appDataPath,
         serverCommand: serverCommand().command,
+        // the program the app ships, for the command of the Agents panel's Connect text; none for a source checkout's `python -m`
+        cliPath: serverCommand().args.length ? null : serverCommand().command,
         logFile: log.transports.file.getFile().path,
     }));
     handleFromWindow('app:getSystemInfo', null, () => ({
@@ -900,10 +926,13 @@ if (!app.requestSingleInstanceLock()) {
         }
         // The server answers only requests that carry this run's token: add it to every request of a window to the app's own
         // server, and to no other (shell-logic.headersWithToken decides by origin)
+        // Electron keeps one listener per session: this one also asks the agent wiring for the owner header (agents-main.js)
         session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-            callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders) });
+            const headers = shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders);
+            callback({ requestHeaders: agents ? agents.requestHeaders(details, headers) : headers });
         });
         setupIpcHandlers();
+        setupAgents();
         opener = createDatasetOpener({
             app, dialog, log,
             registry,

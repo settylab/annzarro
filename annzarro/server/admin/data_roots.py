@@ -136,6 +136,11 @@ def _server_state(config):
             _real(panel_sets.directory(config))]
 
 
+def _own_folders(config):
+    """The folders the server owns (core/store_confine.py): a data directory inside one holds the server's own files."""
+    return confinement.own_places(config)[0]
+
+
 def _active_real_roots(config):
     return [r["real"] for r in effective_roots(config) if r["active"]]
 
@@ -266,6 +271,8 @@ def add_root():
             return "is_a_parent"
         if any(confinement.is_inside(_real(state), [real]) for state in _server_state(config)):
             return "contains_server_state"
+        if any(confinement.is_inside(real, [_real(own)]) for own in _own_folders(config)):
+            return "inside_server_state"
         if len(roots) >= MAX_ADMIN_ROOTS:
             return "too_many"
         roots.append({"path": path, "added_by": username, "added_at": added_at})
@@ -279,12 +286,14 @@ def add_root():
     if problem == "already_allowed":
         _refused("data_roots.add", path, "already_allowed")
         return _error(409, "already_allowed", "The server already reads from that directory.")
-    if problem in ("is_a_parent", "contains_server_state"):
+    if problem in ("is_a_parent", "contains_server_state", "inside_server_state"):
         _refused("data_roots.add", path, problem)
-        return _error(403, problem, "Choose a directory below an allowed parent that holds no server state "
-                                    "(the users file's directory, the admin state, saved panel sets)."
-                      if problem == "contains_server_state" else
-                      "That is an allowed parent itself; add a directory below it.")
+        return _error(403, problem, {
+            "contains_server_state": "Choose a directory below an allowed parent that holds no server state "
+                                     "(the users file's directory, the admin state, saved panel sets).",
+            "inside_server_state": "That directory lies inside a folder the server keeps its own files in "
+                                   "(its state, cache or configuration); choose another.",
+            "is_a_parent": "That is an allowed parent itself; add a directory below it."}[problem])
     if problem == "too_many":
         _refused("data_roots.add", path, "too_many")
         return _error(409, "too_many", f"At most {MAX_ADMIN_ROOTS} directories can be added.")

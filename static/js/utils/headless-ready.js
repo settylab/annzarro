@@ -22,10 +22,13 @@ const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', r
 /**
  * What a panel's notice (the placeholder where its graph would be) comes to, by its kind and never by its words.
  * @param {string} kind - the source's state (`computing`, `refused`, `cancelled`...) or the placeholder's kind (`error`, `warning`...)
+ * @param {{asks?: boolean}} [options] - `asks`: a computation that waits for the user's go-ahead (`awaiting`: "will take about 1 second", with
+ *   [Compute]) is an end, as `question`, instead of work to wait for; for a caller that never answers (a check, a figure made in a frame)
  * @returns {null|string} null while the work goes on (wait for it); else the panel's final state: 'error', 'question', 'refused',
  *   'cancelled', or 'nodata' for a state that stays and is not one of those (no layer, no genes, off...)
  */
-export function noticeEnd(kind) {
+export function noticeEnd(kind, { asks = false } = {}) {
+    if (asks && kind === 'awaiting') return 'question';
     if (WORKING.includes(kind)) return null;
     return ENDS[kind] || 'nodata';
 }
