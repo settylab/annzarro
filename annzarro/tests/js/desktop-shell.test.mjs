@@ -419,6 +419,19 @@ test('every Help topic is a page of the user guide', () => {
     }
 });
 
+test('Help links point to the docs of the installed version, stable for a development build, never latest', () => {
+    assert.equal(shell.docsBase('0.9.6', true), 'https://annzarro.readthedocs.io/en/v0.9.6/');
+    for (const [v, packaged] of [['0.9.6', false], ['0.9.7.dev3', true], ['0.9.6-rc1', true], ['', true], [undefined, true]]) {
+        assert.equal(shell.docsBase(v, packaged), 'https://annzarro.readthedocs.io/en/stable/', String(v));
+    }
+    const links = menuOf('darwin', 'Help').filter((i) => i.action === 'open-url' && i.url.includes('readthedocs'));
+    assert.ok(links.length >= 13);
+    for (const l of links) assert.ok(l.url.includes('/en/stable/'), l.url);
+    const pinned = shell.menuTemplate({ platform: 'darwin', recents: [], docs: shell.docsBase('0.9.6', true) }).find((i) => i.label === 'Help').submenu;
+    for (const l of pinned.filter((i) => i.url && i.url.includes('readthedocs'))) assert.ok(l.url.includes('/en/v0.9.6/user-guide/'), l.url);
+    assert.ok(!JSON.stringify(shell.menuTemplate({ platform: 'linux', recents: [] })).includes('/en/latest/'));
+});
+
 test('the Dock menu: New Window, Open Dataset and Open in Browser', () => {
     const items = shell.dockTemplate();
     assert.deepEqual(labelsOf(items), ['New Window', 'Open Dataset...', 'Open in Browser']);
@@ -494,7 +507,7 @@ function menuHarness(platform = 'linux', env = {}) {
     };
     const shellApi = { openExternal: (u) => { calls.push(['openExternal', u]); } };
     const log = { info() {}, warn() {}, error() {} };
-    const menu = createAppMenu({ Menu, shell: shellApi, app: {}, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), setKeepRunning: (on) => calls.push(['setKeepRunning', on]), platform, env });
+    const menu = createAppMenu({ Menu, shell: shellApi, app: { getVersion: () => '0.9.6', isPackaged: true }, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), setKeepRunning: (on) => calls.push(['setKeepRunning', on]), platform, env });
     return { menu, Menu, built, calls, registry, opened, newWindow };
 }
 
@@ -556,7 +569,7 @@ test('menu.js: Help links open in the browser, Open in Browser calls the shell',
     const h = menuHarness();
     h.menu.start();
     await clickItem(h, 'help-subsets');
-    assert.deepEqual(h.calls.at(-1), ['openExternal', shell.helpUrl('subsets')]);
+    assert.deepEqual(h.calls.at(-1), ['openExternal', shell.helpUrl('subsets', 'https://annzarro.readthedocs.io/en/v0.9.6/')]);
     await clickItem(h, 'open-in-browser');
     assert.deepEqual(h.calls.at(-1), ['openInBrowser']);
 });

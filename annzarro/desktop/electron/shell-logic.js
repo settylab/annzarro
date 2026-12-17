@@ -85,7 +85,17 @@ const KEEP_RUNNING_LABEL = 'Keep Running When the Window Is Closed';
 
 // ── Menus ────────────────────────────────────────────────────────────────
 
-const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/';
+const DOCS_URL = 'https://annzarro.readthedocs.io/en/stable/';
+
+/**
+ * The docs of the installed version, so the Help links describe what the app has: Read the Docs builds each release tag
+ * as /en/v<version>/. A development build (not packaged, or a version that is not a plain release) gets the stable docs;
+ * /en/latest/ is unreleased main and is never linked.
+ */
+function docsBase(version, packaged) {
+    return packaged && /^\d+\.\d+\.\d+$/.test(String(version || ''))
+        ? `https://annzarro.readthedocs.io/en/v${version}/` : DOCS_URL;
+}
 const RELEASES_URL = 'https://github.com/settylab/annzarro/releases';
 const ISSUES_URL = 'https://github.com/settylab/annzarro/issues/new';
 
@@ -108,7 +118,7 @@ const HELP_TOPICS = [
     { label: 'Panel Sets and Share Links', slug: 'panel-sets' },
 ];
 
-const helpUrl = (slug) => `${DOCS_URL}user-guide/${slug}.html`;
+const helpUrl = (slug, base = DOCS_URL) => `${base}user-guide/${slug}.html`;
 
 /**
  * The Panel menu's types: the registry's entries (static/js/panels/panel-types.json) that a user may open,
@@ -223,15 +233,15 @@ function viewMenuItems({ hasWindow }) {
 }
 
 /** Help: the shortcuts, the user guide and its topics, the release notes and the issue page; About on Windows and Linux. */
-function helpMenuItems({ platform }) {
+function helpMenuItems({ platform, docs = DOCS_URL }) {
     const mac = platform === 'darwin';
     const url = (id, label, target) => ({ id, label, action: 'open-url', url: target });
     return [
         ...(mac ? [] : [page('about', 'About AnnZarro', 'about', { opens: true }), { type: 'separator' }]),
         page('shortcuts', 'Keyboard Shortcuts', 'shortcuts', { accelerator: mac ? 'Cmd+/' : 'F1', opens: true }),
         { type: 'separator' },
-        url('help-user-guide', 'AnnZarro User Guide', `${DOCS_URL}user-guide/index.html`),
-        ...HELP_TOPICS.map((t) => url(`help-${t.slug}`, t.label, helpUrl(t.slug))),
+        url('help-user-guide', 'AnnZarro User Guide', `${docs}user-guide/index.html`),
+        ...HELP_TOPICS.map((t) => url(`help-${t.slug}`, t.label, helpUrl(t.slug, docs))),
         { type: 'separator' },
         url('help-release-notes', 'Release Notes', RELEASES_URL),
         url('help-report-issue', 'Report an Issue', ISSUES_URL),
@@ -245,9 +255,9 @@ function helpMenuItems({ platform }) {
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens the page's dialog.
  */
-function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false }) {
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL }) {
     const mac = platform === 'darwin';
-    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning };
+    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning, docs };
     return [
         ...(mac ? [{
             label: 'AnnZarro',
@@ -435,5 +445,5 @@ module.exports = {
     normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
     normalisePath, samePath, routeOpen, cascadePosition,
-    helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,
+    docsBase, helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,
 };

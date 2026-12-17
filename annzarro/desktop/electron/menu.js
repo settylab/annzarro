@@ -36,7 +36,7 @@ function createAppMenu(deps) {
     }
 
     function template() {
-        return shellLogic.menuTemplate({ platform, ...state(), recents: opener.recents, canRefresh, panelTypes, keepRunning });
+        return shellLogic.menuTemplate({ platform, ...state(), recents: opener.recents, canRefresh, panelTypes, keepRunning, docs: shellLogic.docsBase(app.getVersion(), app.isPackaged) });
     }
 
     /** A window for an item that opens one: the target once its page is up, else a new one. Resolves to its entry. */
