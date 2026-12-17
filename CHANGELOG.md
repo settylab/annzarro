@@ -8,6 +8,8 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.6 (2026-12-16)
+
 ### Added
 - **A legend of any plot can be cut to its first entries, or list them all.** **Entries, at most** in **Plot Options** under **Legend**, now on the Cell Plot and Gene Plot too, takes a number or the new **All** tick. Past the number the legend lists the first entries in its order and a last line "+ 12 more"; hover that line to see the names it hides. A click on it does nothing. The plot still draws every cell, bar, slice and point, a level you hid stays hidden, and a double click on a listed entry hides every other level, listed or not. An exported image holds the legend as **Plot Options** show it. Each plot keeps the number it always had (25 in a Cell Count Plot, 20 in a Cell-Gene Plot, every entry in a Cell Plot and a Gene Plot), so links and panel sets made before draw as they did, apart from the ring pie below. In a Cell-Gene Plot, **All** wraps the legend into more columns, and a tile that is still too small says so in the hover of "+ N more".
 - **The desktop app can have several windows.** Every window shows the same server, and each keeps its own dataset. A dataset opened from outside (a double click, **Open Recent**, a second launch with a file) goes to the window that already has it, else to the window you are in if it shows the Welcome screen, else to a new window. **File > Open** and a drop still replace the dataset of their own window. If the server stops, every window shows the error page, and **Retry** in any of them restarts it once for all. Closing a window lets its page save its state first.
