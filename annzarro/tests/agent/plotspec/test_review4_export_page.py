@@ -227,7 +227,7 @@ def test_a_statistics_panel_over_an_outer_grouping_with_a_page_id_visible_stops_
     configs = {"gene-signature-up": cm.signature("gene-signature-up", cm.UP), B: grp(B, [obs("population")]),
                C: grp(C, [cg(B)], visible={"mode": "except", "keys": [['g:["c:group_a"]']]}), "cell-gene-a": dots}
     _, numbers, done = numbers_of(configs, tmp_path, store_path)
-    assert "GroupsTurnedOff" in done.stderr, (sorted(k for k in numbers if "cell-gene-a" in k), done.stderr[-800:])
+    assert "GroupsTurnedOff" in done.stderr, ({k: str(v)[:80] for k, v in numbers.items() if "cell-gene-a" in k or k.startswith(C)}, done.stderr[-800:])
 
 
 @needs_run
