@@ -1254,6 +1254,19 @@
   "test_finding_an_n_the_server_refuses_after_the_page_rounds_it_is_computed",
   "test_finding_the_text_all_is_every_cell_on_the_page"
  ],
+ "annzarro/tests/agent/plotspec/test_review7_export_colour.py": [
+  "test_check_a_nullable_boolean_colour",
+  "test_check_an_all_missing_obs_colour_with_log",
+  "test_check_an_obs_float_whose_sample_is_all_nan_is_categories_on_both_sides",
+  "test_check_integer_obs_colours_are_numbers_on_both_sides",
+  "test_check_numeric_kinds_of_the_new_columns_are_the_pages",
+  "test_check_shown_survives_cut_and_ufuncs_and_is_dropped_by_asarray",
+  "test_check_the_expectation_on_a_numeric_obs_column_with_no_nan",
+  "test_finding_a_subset_and_a_table_filter_classify_the_colour_over_the_subset",
+  "test_finding_a_subset_and_a_table_filter_reverse_draws_the_table_rows",
+  "test_finding_an_obsm_or_gene_colour_whose_sample_is_all_nan_is_numbers_on_the_page",
+  "test_minor_an_all_nan_obsm_or_gene_colour_with_hidden_levels_is_drawn_by_the_page"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
   "test_a_rule_that_is_pseudocode_has_a_reason_and_no_function",

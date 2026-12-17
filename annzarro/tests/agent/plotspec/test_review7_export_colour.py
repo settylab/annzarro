@@ -154,6 +154,17 @@ def test_check_integer_obs_colours_are_numbers_on_both_sides(tmp_path, store, da
                                                                    colorMin=0.5, colorMax=1.5), done.stderr[-400:]
 
 
+class _ObsColumn(np.ndarray):
+    """What the export's ``_Tagged`` gives an obs colour: the array with ``shown``, the cells the page classifies (only obs and var are)."""
+    shown = None
+
+
+def _obs_column(a):
+    tagged = a.view(_ObsColumn)
+    tagged.shown = a
+    return tagged
+
+
 def test_check_numeric_kinds_of_the_new_columns_are_the_pages(tmp_path, cols):
     """``_numeric`` on the arrays the script reads (a nullable column's NA as None) against node's inferValueType of what the server sends."""
     names = ["int01", "int3", "u8", "fhalf", "fall", "fnan", "inan"]
@@ -167,7 +178,7 @@ def test_check_numeric_kinds_of_the_new_columns_are_the_pages(tmp_path, cols):
     sent = [[None if v is None or v is pd.NA or (isinstance(v, (float, np.floating)) and v != v) else (int(v) if isinstance(v, (np.integer, int)) else float(v))
              for v in a.tolist()] for a in arrays]
     want = page(tmp_path, columns=sent)["kinds"]
-    got = ["numerical" if P._numeric(a) else "categorical" for a in arrays]
+    got = ["numerical" if P._numeric(_obs_column(a)) else "categorical" for a in arrays]
     assert got == want, list(zip(names, got, want))
 
 
