@@ -202,6 +202,69 @@ def test_windows_controls_follow_the_header_colours_through_theme_changes(open_p
     assert not page.errors
 
 
+TOAST = """(kind) => document.dispatchEvent(new CustomEvent('annzarro:notify', {detail: {
+    title: 'Default panel set opened', message: 'Back returns to the view you had.', type: kind, duration: 0}}))"""
+
+
+@pytest.mark.parametrize("width", [800, 1280, 1920])
+@pytest.mark.parametrize("kind", ["info", "error"])
+def test_windows_toasts_stay_out_of_the_window_controls(open_page, width, kind):
+    page = open_page("win", width)
+    page.evaluate(TOAST, kind)
+    page.wait_for_selector("#notification-container .notification")
+    page.wait_for_function("() => getComputedStyle(document.querySelector('#notification-container .notification')).opacity === '1'")
+    rect = (width - OVERLAY_W, 0, width, OVERLAY_H)
+    boxes = page.evaluate(BOXES, "#notification-container .notification, #notification-container .notification *")
+    assert boxes and any(b["id"] == "notification-close" or "close" in str(b["id"]) for b in boxes), boxes
+    assert [b["id"] for b in boxes if _hits(b, rect)] == []
+    # full screen has no controls: the toast is where the browser puts it
+    page.evaluate("document.documentElement.setAttribute('data-desktop-fullscreen', '')")
+    assert page.evaluate("document.getElementById('notification-container').getBoundingClientRect().top") == 10
+    assert not page.errors
+
+
+@pytest.mark.parametrize("frame", [None, "mac"])
+def test_toasts_are_unchanged_without_window_controls_at_the_right(open_page, frame):
+    page = open_page(frame)
+    page.evaluate(TOAST, "info")
+    page.wait_for_selector("#notification-container .notification")
+    assert page.evaluate("document.getElementById('notification-container').getBoundingClientRect().top") == 10
+    assert not page.errors
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_windows_controls_follow_a_modal_backdrop_and_its_going(open_page, scheme):
+    page = open_page("win", scheme=scheme)
+    # the theme the page starts in decides the header colour; the controls have it
+    page.wait_for_function("() => window.__overlay.length > 0")
+    plain = page.evaluate("window.__overlay.at(-1)")
+    count = page.evaluate("window.__overlay.length")
+    page.evaluate("document.addEventListener('shown.bs.modal', () => { window.__shown = true; })")
+    page.click("#dataset-button")
+    page.wait_for_function("() => window.__shown === true")  # Bootstrap is done with its transitions
+    page.wait_for_selector(".modal-backdrop.show")
+    # what the page draws at the controls once the backdrop has faded in: the overlay says the same
+    page.evaluate("""() => { window.__drawn = () => {
+        const op = parseFloat(getComputedStyle(document.querySelector('.modal-backdrop')).opacity);
+        const bd = getComputedStyle(document.querySelector('.modal-backdrop')).backgroundColor.match(/\\d+/g).map(Number);
+        const hd = getComputedStyle(document.getElementById('app-header')).backgroundColor.match(/\\d+/g).map(Number);
+        return '#' + hd.slice(0, 3).map((v, i) => Math.round(v * (1 - op) + bd[i] * op).toString(16).padStart(2, '0')).join('');
+    }; }""")
+    page.wait_for_function("() => parseFloat(getComputedStyle(document.querySelector('.modal-backdrop')).opacity) === 0.5"
+                           " && getComputedStyle(document.getElementById('dataset-browser')).opacity === '1'"
+                           " && window.__overlay.at(-1).color === window.__drawn()", timeout=5000)
+    dimmed = page.evaluate("window.__overlay.at(-1)")
+    drawn = page.evaluate("window.__drawn()")
+    assert dimmed["color"] != plain["color"], (scheme, plain, dimmed)
+    assert page.evaluate("window.__overlay.length") > count
+    assert dimmed["color"] == drawn, (dimmed, drawn)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#dataset-browser.show", state="detached")
+    page.wait_for_function("(c) => window.__overlay.at(-1).color === c", arg=plain["color"], timeout=5000)
+    assert page.evaluate("window.__overlay.at(-1)") == plain
+    assert not page.errors
+
+
 @pytest.mark.parametrize("frame", ["mac", "win"])
 def test_header_drags_the_window_and_what_you_use_does_not(open_page, frame):
     page = open_page(frame)
@@ -257,3 +320,59 @@ def test_the_focus_labels_cannot_be_selected_in_the_browser_either(open_page):
     page = open_page(None)
     assert page.evaluate("getComputedStyle(document.querySelector('#app-header .focus-col > label')).userSelect") == "none"
     assert page.evaluate("getComputedStyle(document.querySelector('#app-header .focus-col > label')).webkitAppRegion") != "drag"
+
+
+MODALS = [("#dataset-button", "#dataset-browser"), ("#about-modal", "#about-modal")]
+
+
+def _open_modal(page, sel):
+    """Open a modal by id the way Bootstrap does (the about and panel set dialogs have no stable button)."""
+    page.evaluate("document.addEventListener('shown.bs.modal', () => { window.__shown = true; })")
+    page.evaluate("window.__shown = false")
+    if sel == "#dataset-browser":
+        page.click("#dataset-button")
+    else:
+        page.evaluate("(s) => bootstrap.Modal.getOrCreateInstance(document.querySelector(s)).show()", sel)
+    page.wait_for_function("() => window.__shown === true")
+
+
+def _dialog_box(page, sel):
+    return page.evaluate("""(s) => { const r = document.querySelector(s + ' .modal-dialog').getBoundingClientRect();
+        const c = document.querySelector(s + ' .modal-content').getBoundingClientRect();
+        return {x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, cy1: c.bottom, h: innerHeight}; }""", sel)
+
+
+@pytest.mark.parametrize("size", [(800, 600), (1280, 800)])
+@pytest.mark.parametrize("sel", ["#dataset-browser", "#about-modal", "#session-modal"])
+def test_windows_dialogs_stay_below_the_window_controls(open_page, size, sel):
+    width, height = size
+    page = open_page("win", width, height)
+    _open_modal(page, sel)
+    box = _dialog_box(page, sel)
+    controls = (width - OVERLAY_W, 0, width, OVERLAY_H)
+    assert not _hits(box, controls), (sel, size, box)
+    assert box["y0"] >= OVERLAY_H + 8 - 0.5, (sel, size, box)
+    assert box["cy1"] <= height + 0.5, f"clipped at the bottom: {box}"
+    # full screen has no controls: the dialog is where the browser puts it
+    page.evaluate("document.documentElement.setAttribute('data-desktop-fullscreen', '')")
+    assert _dialog_box(page, sel)["y0"] < OVERLAY_H + 8
+    assert not page.errors
+
+
+@pytest.mark.parametrize("frame", [None, "mac"])
+@pytest.mark.parametrize("sel", ["#dataset-browser", "#about-modal", "#session-modal"])
+def test_dialogs_are_unchanged_outside_the_windows_frame(open_page, frame, sel):
+    page = open_page(frame, 800, 600)
+    _open_modal(page, sel)
+    # Bootstrap's own margin: 1.75rem from 576 px (the dataset browser is full screen below 992 px: 0)
+    top = _dialog_box(page, sel)["y0"]
+    assert top < OVERLAY_H + 8, (frame, sel, top)
+    assert not page.errors
+
+
+def test_windows_modal_screenshot(open_page, tmp_path):
+    import os
+    page = open_page("win", 800, 600)
+    _open_modal(page, "#dataset-browser")
+    out = os.environ.get("AZ_MODAL_PNG") or str(tmp_path / "win-modal.png")
+    page.screenshot(path=out)

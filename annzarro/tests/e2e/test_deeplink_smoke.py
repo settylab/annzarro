@@ -44,7 +44,7 @@ def test_index_serves(client):
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     # The module entrypoint must be wired in, or nothing initializes.
-    assert "static/js/main.js" in body
+    assert re.search(r"/static/(v-[A-Za-z0-9._-]+/)?js/main\.js", body)
 
 
 def test_referenced_static_assets_resolve(client):

@@ -63,14 +63,27 @@ def wide_matrix(seed=8):
     return x.astype(np.float32)
 
 
-def _write_matrix(group, name, x, layout, chunks=64):
-    """``x`` (dense) stored under ``group[name]`` as ``layout``."""
+def _sparse_with_zeros(x, layout, stored_zeros, seed=0):
+    """``x`` as a sparse matrix that also stores ``stored_zeros`` (a share) of its zero elements, as a tool that
+    zeroes values in place without ``eliminate_zeros`` leaves them."""
+    rng = np.random.default_rng(seed)
+    keep = (x != 0) | (rng.random(x.shape) < stored_zeros)
+    rows, cols = np.nonzero(keep)
+    m = sp.coo_matrix((x[rows, cols], (rows, cols)), shape=x.shape)
+    return m.tocsc() if layout == "csc" else m.tocsr()
+
+
+def _write_matrix(group, name, x, layout, chunks=64, stored_zeros=0.0):
+    """``x`` (dense) stored under ``group[name]`` as ``layout``; a sparse one keeps ``stored_zeros`` of its zeros."""
     if layout == "dense":
         arr = zarr_compat.write_array(group, name, x, chunks=(chunks, x.shape[1]))
         arr.attrs["encoding-type"] = "array"
         arr.attrs["encoding-version"] = "0.2.0"
         return
-    m = sp.csc_matrix(x) if layout == "csc" else sp.csr_matrix(x)
+    if stored_zeros:
+        m = _sparse_with_zeros(x, layout, stored_zeros)
+    else:
+        m = sp.csc_matrix(x) if layout == "csc" else sp.csr_matrix(x)
     g = group.create_group(name)
     g.attrs["encoding-type"] = f"{layout}_matrix"
     g.attrs["encoding-version"] = "0.1.0"
@@ -93,19 +106,20 @@ def writer_key(writer):
     return None
 
 
-def make_store(path, x, layout="csc", backend="zarr", var_names=None, layer=None, layer_layout=None):
+def make_store(path, x, layout="csc", backend="zarr", var_names=None, layer=None, layer_layout=None, stored_zeros=0.0):
     """Write the store at ``path`` (a .zarr or .h5ad path) and return it.
 
     ``layer`` (a dense matrix) is added as the layer ``counts``, stored as ``layer_layout`` (default
-    ``layout``). ``var_names`` replaces the gene names (to repeat one).
+    ``layout``). ``var_names`` replaces the gene names (to repeat one). ``stored_zeros`` (a share, sparse layouts
+    only) keeps that share of the zero elements as explicitly stored zeros.
     """
     writer = writer_key(_write_matrix)
     if writer is None:
-        return _write_store(str(path), x, layout, backend, var_names, layer, layer_layout)
-    key = repr(("gene_score", writer, layout, backend, layer_layout, zarr_compat.SHARDED, store_cache.fingerprint(FIXTURE),
+        return _write_store(str(path), x, layout, backend, var_names, layer, layer_layout, stored_zeros)
+    key = repr(("gene_score", writer, layout, backend, layer_layout, stored_zeros, zarr_compat.SHARDED, store_cache.fingerprint(FIXTURE),
                 _digest(x), None if layer is None else _digest(layer), None if var_names is None else list(var_names)))
     return store_cache.cached(path, key,
-                              lambda p: _write_store(p, x, layout, backend, var_names, layer, layer_layout))
+                              lambda p: _write_store(p, x, layout, backend, var_names, layer, layer_layout, stored_zeros))
 
 
 def _digest(a):
@@ -113,14 +127,14 @@ def _digest(a):
     return (a.shape, a.dtype.str, hashlib.sha1(a.tobytes()).hexdigest())
 
 
-def _write_store(path, x, layout, backend, var_names, layer, layer_layout):
+def _write_store(path, x, layout, backend, var_names, layer, layer_layout, stored_zeros=0.0):
     path = str(path)
     zpath = path if backend == "zarr" else path + ".src.zarr"
     shutil.rmtree(zpath, ignore_errors=True)
     shutil.copytree(FIXTURE, zpath)
     root = zarr_compat.open_group(zpath, mode="r+")
     del root["X"]
-    _write_matrix(root, "X", x, layout)
+    _write_matrix(root, "X", x, layout, stored_zeros=stored_zeros)
     if "counts" in root["layers"]:
         del root["layers"]["counts"]
     if layer is not None:

@@ -24,6 +24,7 @@ else:
 
 from annzarro.tests.browser import test_plot_options as T  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE, OWN_KEY_FOR_WRITE  # noqa: E402
 
 A, B = T.A, T.B
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -177,7 +178,7 @@ CONTROLS = {
     "showTickMarks": ("check", "show-tick-marks"), "showLegend": ("check", "show-legend"), "showLegendTitle": ("check", "show-legend-title"), "showScaleBar": ("check", "show-scale-bar"),
     "marginsUnlinked": ("check", "margins-unlink"), "focusedNoFill": ("check", "focused-no-fill"),
     "tickCount": ("fill", "tick-count"), "axisLineWidth": ("fill", "axis-line-width"), "gridLineWidth": ("fill", "grid-line-width"),
-    "zeroLineWidth": ("fill", "zero-line-width"), "legendDotSize": ("fill", "legend-dot-size"), "legendColumns": ("fill", "legend-columns"), "legendColumnGap": ("fill", "legend-column-gap"), "fontSize": ("fill", "font-size"), "colorbarTicks": ("fill", "colorbar-ticks"),
+    "zeroLineWidth": ("fill", "zero-line-width"), "legendDotSize": ("fill", "legend-dot-size"), "legendColumns": ("fill", "legend-columns"), "legendColumnGap": ("fill", "legend-column-gap"), "legendMax": ("fill", "legend-max"), "fontSize": ("fill", "font-size"), "colorbarTicks": ("fill", "colorbar-ticks"),
     "scaleBarUnit": ("fill", "scale-bar-unit"), "notInTableScale": ("fill", "not-in-table-scale"),
     "notInTableOpacity": ("fill", "not-in-table-opacity"), "focusedScale": ("fill", "focused-scale-input"),
     "focusedOpacity": ("fill", "focused-opacity"), "focusedEdgeWidth": ("fill", "focused-edge-width-input"),
@@ -434,12 +435,12 @@ def _route(route, page, ctx, browser, root, store, scheme_to):
         else:
             name = "Autosave"
             page.evaluate("() => window.sessionManager.saveToLocalStorage()")
-            blob = page.evaluate("() => localStorage.getItem('annzarro_autosave')")
+            blob = page.evaluate(f"() => {OWN_AUTOSAVE}")
             assert blob and "colourModel" in blob
         _goto(page2, _url(root, store))              # a dataset and no panels of ours: the saved ones come over them
         page2.wait_for_function("() => window.sessionManager && window.sessionManager.getCurrentDatasetInfo().hasCurrent", timeout=60000)
         if route == "autosave":
-            page2.evaluate("(v) => localStorage.setItem('annzarro_autosave', v)", blob)
+            page2.evaluate(f"(v) => localStorage.setItem({OWN_KEY_FOR_WRITE}, v)", blob)
         loaded = page2.evaluate("(n) => window.sessionManager.loadSession(n)", name)
         assert loaded["status"] == "success", loaded
         _settle_both(page2, pids)

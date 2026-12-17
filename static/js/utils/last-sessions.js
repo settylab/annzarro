@@ -265,12 +265,17 @@ export function withDefaultSubset(session) {
 const pad = (n) => String(n).padStart(2, '0');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Last session (autosaved 14:32)", "Earlier session (autosaved 12 Oct, 09:05)". */
-export function sessionLabel(entry, index = 0, now = new Date()) {
+/** "14:32" today, "12 Oct, 09:05" on another day (and the year, in another year). */
+export function savedWhen(entry, now = new Date()) {
     const at = new Date(entry.savedAt);
     const time = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
     const sameDay = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
-    const when = sameDay ? time : `${at.getDate()} ${MONTHS[at.getMonth()]}${at.getFullYear() === now.getFullYear() ? '' : ` ${at.getFullYear()}`}, ${time}`;
+    return sameDay ? time : `${at.getDate()} ${MONTHS[at.getMonth()]}${at.getFullYear() === now.getFullYear() ? '' : ` ${at.getFullYear()}`}, ${time}`;
+}
+
+/** "Last session (autosaved 14:32)", "Earlier session (autosaved 12 Oct, 09:05)". */
+export function sessionLabel(entry, index = 0, now = new Date()) {
+    const when = savedWhen(entry, now);
     if (entry.session && entry.session.fromLink) return `Link not opened (${when})`;
     return `${index === 0 ? 'Last session' : 'Earlier session'} (autosaved ${when})`;
 }

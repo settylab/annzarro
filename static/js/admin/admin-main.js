@@ -17,6 +17,8 @@ import { h, setChildren } from './dom.js';
 import { mountThemeToggle } from '../utils/theme-toggle.js';
 import { closeHelp } from './help.js';
 import { mayReplace, noticeDuration } from '../utils/notice-rules.js';
+import { installBuildWatch } from '../utils/build-watch.js';
+import { appRoot } from '../utils/app-url.js';
 import users from './users.js';
 import dataRoots from './data-roots.js';
 import health from './health.js';
@@ -190,5 +192,6 @@ export async function boot(doc = globalThis.document) {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('admin-main')) {
+    installBuildWatch({ root: appRoot() });   // the server updated under this page: say so (utils/build-watch.js)
     boot();
 }

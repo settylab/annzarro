@@ -215,10 +215,12 @@ def test_control_adjusted_subtracts_each_sides_own_controls(wide):
     x, path = wide
     x = x.astype(np.float64)
     p, result = run(path, {"genes": wnames(UP_W), "down": wnames(DOWN_W), "method": "control_adjusted", "seed": 5})
-    assert p.controls and p.down_controls
-    assert not set(p.controls) & set(UP_W) and not set(p.down_controls) & set(DOWN_W)
-    up = x[:, UP_W].mean(axis=1) - x[:, p.controls].mean(axis=1)
-    down = x[:, DOWN_W].mean(axis=1) - x[:, p.down_controls].mean(axis=1)
+    with gs.open_source(p.reader, path, "X") as source:      # the binning compute does, now that it reads the data
+        controls, down_controls = gs._side_controls(source.column_stat("detection"), p.recipe, p.up_columns, p.down_columns)
+    assert controls and down_controls
+    assert not set(controls) & set(UP_W) and not set(down_controls) & set(DOWN_W)
+    up = x[:, UP_W].mean(axis=1) - x[:, controls].mean(axis=1)
+    down = x[:, DOWN_W].mean(axis=1) - x[:, down_controls].mean(axis=1)
     np.testing.assert_allclose(result.values, up - down, **TOL)
     assert result.n_used_up == 12 and result.n_used_down == 12
 

@@ -329,7 +329,7 @@ missing is therefore still numerical.
 :alt: A UMAP coloured by obs highres_celltype with a scrollable legend listing HSC, LMPP, GMP, Myelo P, Neutrophil and further cell types in their stored colours.
 
 Categorical colour: `obs/highres_celltype` with the colours stored in `uns/highres_celltype_colors`.
-The legend scrolls when it has more entries than fit.
+The legend scrolls when it has more entries than fit. **Entries, at most** in **Plot Options** under **Legend** lists only the first ones, ending in "+ 54 more"; it is off (**All**) by default, and the plot still draws every cell.
 ```
 
 ```{figure} ../_static/screens/user-guide/plots-categorical-na.png

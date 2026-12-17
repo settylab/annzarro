@@ -211,6 +211,12 @@
    "render": true
   },
   {
+   "key": "legendMax",
+   "value": 10,
+   "panel": "a",
+   "render": false
+  },
+  {
    "key": "legendColumnGap",
    "value": 40,
    "panel": "a",

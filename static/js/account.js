@@ -6,7 +6,8 @@
  * the page.
  */
 
-import { appUrl } from './utils/app-url.js';
+import { appUrl, appRoot } from './utils/app-url.js';
+import { installBuildWatch } from './utils/build-watch.js';
 
 export const MIN_PASSWORD = 10;
 
@@ -101,4 +102,7 @@ function boot() {
     });
 }
 
-if (globalThis.document) boot();
+if (globalThis.document) {
+    installBuildWatch({ root: appRoot() });   // the server updated under this page: say so (utils/build-watch.js)
+    boot();
+}

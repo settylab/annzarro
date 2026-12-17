@@ -69,6 +69,9 @@ export function normalizePlotOptions(settings) {
   s.legendDotSize = isNum(s.legendDotSize) && s.legendDotSize >= DOT_SIZE_MIN
     ? Math.min(Math.round(s.legendDotSize), DOT_SIZE_MAX) : null;
   s.legendColumns = isNum(s.legendColumns) && s.legendColumns >= 2 ? Math.min(Math.round(s.legendColumns), COLUMNS_MAX) : null;
+  // Entries, at most: a number or "all"; absent is the plot's default, all (utils/legend-length.js)
+  if (s.legendMax !== undefined) s.legendMax = s.legendMax === 'all' ? 'all' : isNum(s.legendMax) && s.legendMax >= 1 ? Math.min(Math.round(s.legendMax), 500) : undefined;
+  if (s.legendMax === undefined) delete s.legendMax;
   s.legendColumnGap = isNum(s.legendColumnGap) ? Math.max(0, Math.min(COLUMN_GAP_MAX, Math.round(s.legendColumnGap))) : null;
   s.legendTitleAlign = TITLE_ALIGNS.includes(s.legendTitleAlign) ? s.legendTitleAlign : null;
   s.showLegendTitle = s.showLegendTitle !== false;
@@ -226,7 +229,7 @@ export function defaultLook() {
     tickCount: null, fontSize: 12, fontFamily: undefined, axisLineWidth: 1, gridLineWidth: 1, zeroLineWidth: 1,
     margins: { ...DEFAULT_MARGINS }, marginsUnlinked: false,
     legendPosition: 'right', showLegend: true, legendDotSize: null, legendColumns: null, showLegendTitle: true,
-    legendTitleSize: null, legendTitleGap: null, legendColumnGap: null, legendTitleAlign: null,
+    legendTitleSize: null, legendTitleGap: null, legendColumnGap: null, legendTitleAlign: null, legendMax: 'all',
     colorbarPosition: 'legend', colorbarLength: 1, colorbarTicks: null,
     showScaleBar: false, scaleBarCorner: 'bottom-right', showSpikes: false
   };
@@ -315,7 +318,7 @@ export const STYLE_KEYS = Object.freeze([
   'showGrid', 'showAxisTitles', 'showAxisLabels', 'showAxisLines', 'showZeroLines', 'showTickMarks', 'tickCount', 'showSpikes',
   'bgColor', 'gridColor', 'axisColor', 'textColor', 'zeroLineColor', 'backdropColor', 'showBackdrop',
   'axisLineWidth', 'gridLineWidth', 'zeroLineWidth', 'fontSize', 'fontFamily',
-  'margins', 'marginsUnlinked', 'legendPosition', 'showLegend', 'legendDotSize', 'legendColumns', 'showLegendTitle', 'legendTitleSize', 'legendTitleGap', 'legendColumnGap', 'legendTitleAlign',
+  'margins', 'marginsUnlinked', 'legendPosition', 'showLegend', 'legendDotSize', 'legendColumns', 'showLegendTitle', 'legendTitleSize', 'legendTitleGap', 'legendColumnGap', 'legendTitleAlign', 'legendMax',
   'colorbarPosition', 'colorbarLength', 'colorbarTicks',
   'showScaleBar', 'scaleBarCorner', 'scaleBarSize', 'scaleBarUnit',
   'notInTableScale', 'notInTableOpacity', 'notInTableColor',

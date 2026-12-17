@@ -48,7 +48,7 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 | Background | **Background** |
 | Axes | **Grid lines** (on by default), **Grid color**, **Grid line width**, **Axis lines**, **Axis color**, **Axis line width**, **Tick marks**, **Axis titles**, **Tick labels**, **Zero lines**, **Ticks per axis** (the count axis; a category axis keeps one tick per level). They act in 3D too, on the scene's three axes (the height axis for **Zero lines** and **Ticks per axis**). A control the plot cannot act on is greyed out with its reason: "This plot has no axes." (a pie, a Venn), "This plot has no legend.", "Not drawn in 3D." |
 | Pie | A pie only: **Hole size** (the share of the radius the hole takes, 50 % by default, greyed out with "Turn on Hole." until **Hole** is on), **Ring widths** (each ring this many times as wide as the ring inside it, 1 by default; greyed out with "This pie has one ring." outside rings), **Gap before the groups ring** (3 % of the radius by default, 0 for none; greyed out with "This pie has no groups ring." without one) |
-| Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25); for a pie of rings, **Ring legends** |
+| Legend | **Show legend**, **Title**, **Position** (right, bottom, top or left), **Space** (at most this share of the width for a legend beside the plot; longer labels are cut short, with the full name in hover), **Column gap**, **Columns**, **Entries, at most** (25, or **All**); for a pie of rings, **Ring legends** |
 | Margins | Room added on each side, in px |
 | Export | **PNG**, **SVG**, **JPEG**, **WEBP**, **Copy** (the image to the clipboard, at its size on screen), **Copy at export size**; **Width** and **Height** (empty: the size on screen), **Use the size on screen**, **2x resolution**; **Download CSV**, the plotted table |
 | Apply | **Apply to other Cell Count plots**; **Make this the session default**, **Back to built-in** |
@@ -61,8 +61,8 @@ leaves the panel's layout as it is and closes with its button, its **×**, Escap
 The Pie section of Plot Options: **Smallest slice** and **Most slices** set which thin slices are drawn together.
 ```
 
-A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; every level is still
-drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click, and nor are the entries of a pie of rings.
+A legend with more levels than **Entries, at most** lists the first ones and a last line "+ 3 more"; hover that line to see the names it hides, and a click on it does nothing. Every level is still
+drawn, and a click on an entry still hides its bars. A pie's slices listed this way are not hidden by a click, and nor are the entries of a pie of rings. With **All** ticked the legend is the figure's own and lists every level; a pie's slices are then hidden by a click. In a pie of rings the number applies to each ring's section on its own, and the headings are not counted.
 
 **Pop-overs.** **Choose levels**, the binning line and **Values ▾** open small windows over the plot. They never change the
 size of the panel or move the plot, and a change in one applies at once, as one undo step. **Escape**, a click outside or

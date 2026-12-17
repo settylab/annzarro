@@ -9,6 +9,7 @@
  * Plotly's behaviour.
  */
 import { legendKey } from '../../utils/legend-entries.js';
+import { isMoreLine } from '../../utils/legend-shorten.js';
 import { hiddenOf, toggledLevel, isolatedLevel } from '../../utils/hidden-levels.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { restateLevelsGap } from '../../utils/panel-surface.js';
@@ -22,7 +23,8 @@ const panelOf = (id) => (window.PanelManager && typeof window.PanelManager.getPa
 /** The ids of the entries of the legend of `gd`, in the order drawn. */
 function levelEntries(gd) {
     const seen = new Set();
-    for (const t of (gd && gd.data) || []) if (t && t.meta === PROXY && t.showlegend !== false) seen.add(legendKey(t));
+    // every entry, the ones the legend does not list (Entries, at most) too: a double click isolates against all of them; the "+ k more" line is none
+    for (const t of (gd && gd.data) || []) if (t && t.meta === PROXY && t.azMore !== true) seen.add(legendKey(t));
     return [...seen];
 }
 
@@ -30,7 +32,7 @@ function levelEntries(gd) {
 function showLevels(gd, hidden) {
     const at = []; const visible = [];
     gd.data.forEach((t, i) => {
-        if (!t || (t.meta !== PROXY && t.meta !== POINTS) || t.visible === false) return;
+        if (!t || (t.meta !== PROXY && t.meta !== POINTS) || t.visible === false || t.azMore) return;
         at.push(i);
         visible.push(hidden.has(legendKey(t)) ? 'legendonly' : true);
     });
@@ -94,14 +96,16 @@ export function watchLegendLevels(gd, panelId) {
     const level = (e) => {
         const clicked = gd.data && gd.data[e.curveNumber];
         const panel = panelOf(panelId);
-        return clicked && clicked.meta === PROXY && panel && setting(panel) ? { clicked, panel } : null;
+        return clicked && clicked.meta === PROXY && clicked.azMore !== true && panel && setting(panel) ? { clicked, panel } : null;
     };
+    // the "+ k more" line is no level: a click on it does nothing, and Plotly's toggle is cancelled
     // Plotly waits `doubleClickDelay` after a click for a second one before it acts (a double click is not a click and then another
     // click); the toggle waits the same, and a double click in that time cancels it
     let pending = null;
     const delay = () => (gd._context && Number.isFinite(gd._context.doubleClickDelay) ? gd._context.doubleClickDelay : 300);
     const fns = {
         click: (e) => {
+            if (isMoreLine(gd, e)) return false;
             const got = level(e);
             if (!got) return true;
             const key = legendKey(got.clicked);
@@ -114,6 +118,7 @@ export function watchLegendLevels(gd, panelId) {
             return false;
         },
         dbl: (e) => {
+            if (isMoreLine(gd, e)) return false;
             const got = level(e);
             if (!got) return true;
             clearTimeout(pending);

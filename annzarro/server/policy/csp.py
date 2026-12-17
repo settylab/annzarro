@@ -62,15 +62,26 @@ STAGE_POLICY = ("default-src 'self'; connect-src 'self'; script-src 'self'; styl
                 "img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'")
 
 
+def app_page_sources(inline_script_hash: Optional[str] = None) -> str:
+    """``APP_PAGE_SOURCES``, with the one inline script the page has (its import map, static_versions.py)
+    admitted by its hash: it holds no code, only the names of files."""
+    if not inline_script_hash:
+        return APP_PAGE_SOURCES
+    return APP_PAGE_SOURCES.replace("script-src 'self'", f"script-src 'self' {inline_script_hash}", 1)
+
+
 def apply(response: Response, engine: Optional[PolicyEngine], user: Optional[str] = None,
-          external: bool = True, app_page: bool = False, framed_by_self: bool = False) -> Response:
+          external: bool = True, app_page: bool = False, framed_by_self: bool = False,
+          inline_script_hash: Optional[str] = None) -> Response:
     """Put the CSP on an HTML document's response. ``external`` False (the login
     page) allows no external host whatever the policy says. The policy decides
     per requester, so the document is never cached or shared. ``app_page`` adds
-    ``APP_PAGE_SOURCES`` (the app's own page, which has no inline script). ``framed_by_self`` (the agents' stage document, and nothing
-    else) lets this origin's own pages frame it: ``frame-ancestors 'self'`` instead of ``'none'``."""
+    ``APP_PAGE_SOURCES`` (the app's own page, whose one inline script is its import map). ``framed_by_self`` (the agents' stage
+    document, and nothing else) lets this origin's own pages frame it: ``frame-ancestors 'self'`` instead of ``'none'``."""
     policy = connect_src(engine if external else None, user)
-    page_sources = APP_PAGE_SOURCES.replace("frame-ancestors 'none'", "frame-ancestors 'self'") if framed_by_self else APP_PAGE_SOURCES
+    page_sources = app_page_sources(inline_script_hash)
+    if framed_by_self:
+        page_sources = page_sources.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
     response.headers["Content-Security-Policy"] = f"{policy}; {page_sources}" if app_page else policy
     if framed_by_self:
         response.headers["Content-Security-Policy"] = f"{STAGE_POLICY}; frame-ancestors 'self'"
