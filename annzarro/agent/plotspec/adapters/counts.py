@@ -214,9 +214,7 @@ def order_levels_adapter(function, value, step, inputs, ctx):
     if sets_input or set_order is not None or sets is not None:
         if sets is None or _by_name(set_order):
             return None
-        sizes = None
-        if "set_regions" in ctx["refs"]:
-            sizes = ctx["refs"]["set_regions"](_flat(grid), sets, grid.get("cells_shown") or 0, mode="upset")["set_size"]
+        sizes = ctx["refs"]["set_regions"](_flat(grid), sets, grid.get("cells_shown") or 0, mode="upset")["set_size"]
         return function("sets", n=len(sets), set_order=set_order, sizes=sizes)
     if not factors:
         return None
