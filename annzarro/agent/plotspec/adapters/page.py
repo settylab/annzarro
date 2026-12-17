@@ -5,6 +5,8 @@ What a node's value is, for each rule:
 * ``color.log10@1``: the node of a colour (aspect ``color``). It consumes the colour column over the node's rows (a numeric array) and returns
   the log10 colours (a float64 array, NaN for a missing value); with the step's ``on`` false the column is returned unchanged. The floor the
   reference also returns is not part of the value (the specification names it an output of the server).
+* ``points.drop@1`` stops (named) on an axis by a grouping, on a Color row that hides levels of a categorical colour (``hiddenLevels``, kept by the
+  builder in the node's ``settings``), and as the two stops below. ``off_hidden`` is the page's exclusive ``off`` count, not its ``filterStats.offHidden``.
 * ``points.drop@1``: the node of the mask (aspect ``mask``), with no source. It reads its inputs by aspect: ``x`` and ``y`` (and ``z``
   when present) are the axis columns over the rows, ``color`` (when present) the colour: a numeric array, a text array, or a factor
   ``{"codes", "levels"}`` (a colour by a grouping; code -1 is missing). The value is the dict ``drawn_points`` returns (``mask``,
@@ -87,7 +89,9 @@ def _labels(value):
 
 #: The stops of a mask, named (the script prints the class name): a table filter that is not computed, and a table that keeps the other points
 #: while the page would hide a grey one.
-TableFilterNotComputed, GreyPointWouldBeHidden = (type(name, (Exception,), {}) for name in ("TableFilterNotComputed", "GreyPointWouldBeHidden"))
+#: ``HiddenLevels``: the Color row hides legend entries of a categorical colour; ``AxisByGrouping``: an axis of the plot is a grouping.
+TableFilterNotComputed, GreyPointWouldBeHidden, HiddenLevels, AxisByGrouping = (
+    type(name, (Exception,), {}) for name in ("TableFilterNotComputed", "GreyPointWouldBeHidden", "HiddenLevels", "AxisByGrouping"))
 
 
 def _log10(function, value, step, inputs, ctx):
@@ -120,7 +124,8 @@ def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
 
 def _without_off_groups(factor, result):
     """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out: ``series.hide``,
-    plot-make.js offMask). ``off_hidden`` counts the cells that were otherwise drawn."""
+    plot-make.js offMask). ``off_hidden`` counts the cells that were otherwise drawn: the page's ``exclusive.off``, not its ``filterStats.offHidden``,
+    which counts every off cell, whether another rule dropped it or not."""
     shown = factor.get("shown")
     levels = factor["levels"]
     if shown is None or len(shown) != len(levels) or all(shown):
@@ -144,10 +149,15 @@ def _mask(function, value, step, inputs, ctx):
         return None
     if ic is not None and color is None:
         return None
+    if any(_is_factor(axis) for axis in (x, y, z)):
+        raise AxisByGrouping("an axis that is a grouping: the page's off groups and groups' places on the axis are not computed here")
     ir, rows = _find(ctx, inputs, "rows")
     if ir is not None and rows is None and (step.get("hide_nan") or step.get("hide_outliers")):
         raise TableFilterNotComputed("the table's points are not known, so which grey points the page hides is not")
     kind = "numerical" if color is None or _numeric(color) else "categorical"
+    hidden = (ctx.get("node") or {}).get("settings", {}).get("hiddenLevels")
+    if hidden and kind == "categorical":
+        raise HiddenLevels("the colour's legend hides levels (%d); the page leaves their points out and counts them apart, which is not computed" % len(hidden))
     colors = _labels(color) if kind == "categorical" else color
     units = _scale_units(ctx)
     log = _drawn_in_log(_input_node(ctx, ic))

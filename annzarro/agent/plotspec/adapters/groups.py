@@ -4,7 +4,7 @@ A factor (input aspect ``factor:*``) is the raw column of a category, boolean or
 it. Levels are the product's LEVEL IDS (``c:<value>``, ``bin:<i>``, ``@zero``, ``@na``), which a stored ``visible`` names. A column tagged with
 ``categories`` has a level per category in that order, an empty one kept; a boolean ``c:false``, ``c:true``; text its values in code point order;
 None, NaN, "" and a nullable column's missing value are missing. A number no ``bin.*`` step cut is the stop ``NoDefaultBinning`` (the product's default binning is not modelled). A dict with ``shown`` has
-no level for an off group. Only ``factor`` inputs are read, in order, on the node's rows. ``_factor``: ``with_na`` puts a cell with no value in
+no level for an off group, except as an input of a ``groups.build`` node, which keeps the cells in its groups and turns off every group that has an off level (``_off_by_inner``). Only ``factor`` inputs are read, in order, on the node's rows. ``_factor``: ``with_na`` puts a cell with no value in
 ``@na``, last, when any is (a cell a bin rule left out by ``outside`` stays -1); ``grouping``: every cell with no level has no value.
 
 ``grid.counts``, ``count.count``: ``counts`` over the factors as axes (``cell_grid``); ``mode`` is the page's or the grid's name, ``sets`` is None;
@@ -127,7 +127,7 @@ def _occupied(codes, levels, limit):
     return lut[codes], [levels[i] for i in keep]
 
 
-def _factor(value, text=False, with_na=False, grouping=False, limit=None):
+def _factor(value, text=False, with_na=False, grouping=False, limit=None, keep_off=False):
     if value is None:
         return None
     stored = False
@@ -138,7 +138,7 @@ def _factor(value, text=False, with_na=False, grouping=False, limit=None):
         stored = bool(value.get("stored"))
         gone = codes < 0 if grouping else np.asarray(value["missing"] if value.get("missing") is not None else np.zeros(codes.shape), dtype=bool)
         shown = value.get("shown")
-        if shown is not None and len(shown) == len(levels) and not all(shown):
+        if shown is not None and len(shown) == len(levels) and not all(shown) and not keep_off:      # keep_off: a grouping built on it keeps them
             codes = np.append(np.where(shown, np.cumsum(shown) - 1, -1), -1)[codes]
             levels = [v for v, on in zip(levels, shown) if on]
     else:
@@ -221,6 +221,25 @@ def _stop_on_old_forms(step, ctx):
             raise OffByOverride("a group switched off in an older link")
 
 
+def _off_levels(value):
+    """The level names an inner grouping (a factor that carries ``shown``) has turned off, as text."""
+    shown = value.get("shown") if isinstance(value, dict) else None
+    if shown is None or len(shown) != len(value["levels"]):
+        return set()
+    return {str(v) for v, on in zip(value["levels"], shown) if not on}
+
+
+def _off_by_inner(result, off):
+    """A group that has a level its inner grouping turned off is off too (the page's ``offByOf``, grouping-order.js; the cells stay in it, so
+    the counts are the server's). The collected small group is never off by an inner one (``offBy`` is empty for it)."""
+    if result is None or not any(off):
+        return result
+    keys = result["keys"]
+    result["shown"] = [bool(on) and (key == ["@small"] or not any(level in gone for level, gone in zip(key, off)))
+                       for key, on in zip(keys, result["shown"])]
+    return result
+
+
 def groups_build(function, value, step, inputs, ctx):
     _stop_on_old_forms(step, ctx)
     _check_rest(step)
@@ -241,21 +260,22 @@ def groups_build(function, value, step, inputs, ctx):
         if isinstance(value, dict) and value.get("edges") is not None:
             out["edges"] = value["edges"]
         return out
-    codes, levels = [], []
+    codes, levels, off = [], [], []
     for i in picked:
         resolved, clamps = _kinds(_steps_of_input(ctx, i))
         if not clamps:
             raise OutsideExcluded("a bin rule that leaves values out (outside exclude) is refused for a grouping")
-        made = _factor(inputs[i], True, with_na=not resolved, grouping=True, limit=_GROUP_LEVELS)
+        made = _factor(inputs[i], True, with_na=not resolved, grouping=True, limit=_GROUP_LEVELS, keep_off=True)
         if made is None:
             return None
         codes.append(made[0])
         levels.append(made[1])
+        off.append(_off_levels(inputs[i]))
     given = {k: step[k] for k in ("separator", "small", "visible") if step.get(k) is not None}
     visible = given.get("visible")
     if "visible" in given and not (isinstance(visible, dict) and visible.get("mode") in ("except", "only")):
         del given["visible"]                    # the page drops a visible of an unknown mode: every group on
-    return function(codes, levels, **given)
+    return _off_by_inner(function(codes, levels, **given), off)
 
 
 ADAPTERS = {

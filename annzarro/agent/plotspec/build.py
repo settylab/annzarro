@@ -333,6 +333,8 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads, lookup)
     if node["aspect"] == "score":
         _stored_pair(steps, settings, panel["cfg"])
+    if node["aspect"] == "mask":
+        _hidden_levels(settings, panel["cfg"])
     out = {"panel": node["panel"], "aspect": node["aspect"] + (f":{node['label']}" if node["label"] is not None else ""), "status": status, "inputs": inputs}
     if len(node["sources"]) == 1:
         out["source"] = node["sources"][0]
@@ -350,6 +352,15 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
         out["not_captured"] = panel["read"]["not_captured"]
         out["decided_at_open"] = panel["read"]["decided_at_open"]
     return out
+
+
+def _hidden_levels(settings, cfg):
+    """The levels the Color row hides (``hiddenLevels``, utils/hidden-levels.js), kept in ``settings`` of the mask for the adapter, which stops on
+    them; absent when the row hides none, so a document without them builds as before."""
+    row = cfg.get("color")
+    hidden = [v for v in row.get("hiddenLevels") or [] if isinstance(v, str)] if isinstance(row, dict) and isinstance(row.get("hiddenLevels"), list) else []
+    if hidden:
+        settings["hiddenLevels"] = hidden
 
 
 def _stored_pair(steps, settings, cfg):

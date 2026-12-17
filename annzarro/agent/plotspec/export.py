@@ -318,6 +318,18 @@ def _run(node_id):
     return value
 
 
+def _large_below(node_id, seen=()):
+    """The reason (above the large-plot line) when a node this one reads stopped for it, else None: its rows are not computed because of that."""
+    for name in _NODES[node_id].get("inputs") or []:
+        if _FAILED.get(name) == "above the large-plot line":
+            return _FAILED[name]
+        if name not in seen and name in _NODES:
+            found = _large_below(name, seen + (node_id,))
+            if found:
+                return found
+    return None
+
+
 def _compute(node_id):
     node = _NODES[node_id]
     names = node.get("inputs") or []
@@ -325,7 +337,7 @@ def _compute(node_id):
     rows = _rows_in(node_id)
     if rows is _UNSET:
         if not _needs_no_rows(node):
-            _FAILED[node_id] = "rows not computed"
+            _FAILED[node_id] = _large_below(node_id) or "rows not computed"
             return None
         rows = None
     if node.get("panel") in LARGE["panels"] and _aspect_base(node_id) in _LARGE_ASPECTS and LARGE["points"] is not None:
