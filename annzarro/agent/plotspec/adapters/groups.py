@@ -10,7 +10,7 @@ no level for an off group, except as an input of a ``groups.build`` node, which 
 An input the page's mode does not read (``MODES[mode]`` of the count-plot model: an ``x``, ``y`` or ``split`` it keeps stored, ``keptForOtherModes``) is no
 axis. Every axis is held to its grid limit and to the ``groups`` limit. A number too large for a double in ``thresholds`` is the bin node's stop.
 
-``grid.counts``, ``count.count``: ``counts`` over the factors as axes (``cell_grid``); ``mode`` is the page's or the grid's name, ``sets`` is None;
+``grid.counts``, ``count.count``: ``counts`` over the factors as axes (``cell_grid``); ``mode`` is the page's name (a stored one it does not know, null included, is a bar), ``sets`` is None;
 ``unticked``, ``ticked``, ``fixed``, ``levels`` and ``rest`` are the factor nodes'.
 
 ``groups.build`` on a ``groups`` node: ``group_cells`` of the factors (labels as text), with ``separator``, ``small``, ``visible``. On a ``factor:*``
@@ -244,8 +244,9 @@ def _value_kind(ctx):
     panel = (ctx.get("node") or {}).get("panel")
     for other in ((ctx.get("spec") or {}).get("nodes") or {}).values():
         for step in other.get("steps") or [] if other.get("panel") == panel else []:
-            if str(step.get("rule", "")).startswith("count.range") and step.get("kind") not in (None, "count"):
-                return step["kind"]
+            if str(step.get("rule", "")).startswith("count.range") and step.get("kind") in ("share", "measure", "top_level"):
+                if step["kind"] != "top_level" or "factor:value" in (ctx.get("aspects") or []):      # the page drops a top_level with no factor of its own
+                    return step["kind"]
 
 
 def _read_by_mode(ctx, i, page_mode):
@@ -297,7 +298,8 @@ def _check_rest(step):
 def grid_counts(function, value, step, inputs, ctx):
     _check_rest(step)
     mode = step.get("mode")
-    mode = mode if mode is None or mode in _WIRE else "bar"      # the page draws a mode it does not know as a bar
+    if "mode" in step and not (isinstance(mode, str) and mode in _WIRE):
+        mode = "bar"                  # a stored mode the page does not know (null, a list, a number, another name) is drawn as a bar
     axes = _axes(inputs, ctx, with_na=True, mode=_WIRE.get(mode, mode), page_mode=mode)
     if axes is None:
         return None

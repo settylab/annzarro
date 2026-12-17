@@ -213,7 +213,7 @@ def test_a_mode_with_the_wrong_number_of_axes_raises_the_references_error():
 
 
 def test_a_step_that_sets_nothing_is_the_reference_with_its_defaults():
-    step = {"rule": "grid.counts@1", "mode": None, "unticked": None, "ticked": None, "fixed": None, "levels": None, "rest": None}
+    step = {"rule": "grid.counts@1", "unticked": None, "ticked": None, "fixed": None, "levels": None, "rest": None}
     got = U.call(FAMILY, "grid.counts@1", "cell_grid", R, None, step, [RAW_TEXT, BINNED], aspects=["factor:x", "factor:y"])
     assert U.same(got, direct_grid([NA_TEXT[0], BINNED["codes"]], [NA_TEXT[1], BIN_LEVELS]))
 

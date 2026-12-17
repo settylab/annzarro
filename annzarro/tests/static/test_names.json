@@ -1267,6 +1267,32 @@
   "test_finding_an_obsm_or_gene_colour_whose_sample_is_all_nan_is_numbers_on_the_page",
   "test_minor_an_all_nan_obsm_or_gene_colour_with_hidden_levels_is_drawn_by_the_page"
  ],
+ "annzarro/tests/agent/plotspec/test_review7_export_grids.py": [
+  "test_a_count_plot_with_no_mode_is_a_bar",
+  "test_a_json_text_of_10_to_400_reads_as_an_int",
+  "test_a_node_with_no_panel_reads_no_other_panels_value",
+  "test_a_null_split_on_a_bar_is_no_axis",
+  "test_a_null_value_on_a_hist2d_keeps_the_split",
+  "test_a_whole_float_2d_split_holds_the_top_level_factor_as_the_product",
+  "test_a_whole_float_groups_limit_holds_the_bin_nodes_too",
+  "test_finding_a_sets_mode_with_a_stored_number_axis_names_no_axis_stop",
+  "test_finding_a_stored_mode_the_page_does_not_know_is_counted_as_a_bar",
+  "test_finding_a_threshold_too_large_for_a_double_is_the_stop_bad_number",
+  "test_finding_every_mode_and_value_counts_the_inputs_the_page_sends",
+  "test_finding_the_script_applies_a_site_limit_exactly_when_the_product_check_accepts_it",
+  "test_full_script_keeps_a_whole_float_limit",
+  "test_the_product_and_the_reference_refuse_a_threshold_too_large_as_bad_number",
+  "test_two_hist2d_panels_each_read_their_own_value"
+ ],
+ "annzarro/tests/agent/plotspec/test_review7_export_prune.py": [
+  "test_a_comment_inside_a_value_is_no_silent_change_after_the_cut",
+  "test_a_cut_script_compiles_is_ascii_within_the_limit_and_the_same_twice",
+  "test_a_module_cut_to_one_rule_defines_every_global_its_adapter_can_load",
+  "test_every_refs_lookup_of_an_adapter_names_its_function_as_a_constant_in_the_same_top_level_function",
+  "test_finding_a_cut_keeps_the_text_of_a_string_inside_an_adapter_value",
+  "test_finding_a_cut_script_computes_and_says_what_the_whole_one_does",
+  "test_rules_of_needs_and_adapters_are_compared_on_the_whole_module_before_the_cut"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
   "test_a_rule_that_is_pseudocode_has_a_reason_and_no_function",

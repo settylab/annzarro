@@ -175,7 +175,7 @@ def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
 
 
 def _without_off_groups(factor, result):
-    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out and counts them apart)."""
+    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out and counts them apart: the exclusive ``off`` count, not ``filterStats.offHidden``)."""
     shown = factor.get("shown")
     levels = factor["levels"]
     if shown is None or len(shown) != len(levels) or all(shown):
