@@ -26,7 +26,9 @@ Neither secret is ever written to a log, a URL or an error message, and both are
 """
 
 import hmac
+import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -56,6 +58,39 @@ def _safe_next(value) -> bool:
     """A path on this server: one leading slash, no second slash or backslash, no control character."""
     return (isinstance(value, str) and value.startswith("/") and not value.startswith(("//", "/\\"))
             and "\\" not in value and not any(ord(c) < 32 or ord(c) == 127 for c in value))
+
+
+_TICKET_PARAM = re.compile(r"([?&;]t=)[^&\s\"']*")
+
+
+class RedactTicket(logging.Filter):
+    """Write ``/desktop/enter?t=[redacted]`` wherever a request line with the browser ticket would be logged.
+
+    The ticket sits in the query, which the servers' own access lines (werkzeug, gunicorn) print whole.
+    Even single use and short lived, it is a credential, so no log keeps it.
+    """
+
+    def filter(self, record):
+        try:
+            message = record.getMessage()
+        except Exception:                                  # a malformed record is not ours to judge
+            return True
+        if ENTER_ROUTE in message:
+            record.msg = _TICKET_PARAM.sub(r"\1[redacted]", message)
+            record.args = ()
+        return True
+
+
+#: Loggers of the servers that print request lines, and the handlers every other message goes through.
+_REQUEST_LINE_LOGGERS = ("werkzeug", "gunicorn.access", "gunicorn.error", "waitress", "waitress.queue")
+
+
+def _redact_logs():
+    redact = RedactTicket()
+    for name in _REQUEST_LINE_LOGGERS:
+        logging.getLogger(name).addFilter(redact)
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(redact)
 
 
 def _desktop() -> bool:
@@ -99,6 +134,8 @@ def install(app) -> bool:
         return refuse(request)
 
     if desktop:
+        _redact_logs()
+
         def mint():
             from flask import jsonify, request
             if not _equal(request.headers.get(HEADER, ""), expected):    # the cookie cannot mint more cookies

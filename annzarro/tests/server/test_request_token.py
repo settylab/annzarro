@@ -196,3 +196,34 @@ def test_desktop_mode_without_a_token_is_unchanged(tmp_path, monkeypatch):
     assert client.get("/api/v1/config", base_url="http://localhost:1234").status_code == 200
     entered = client.get(f"{ENTER}?t=x")
     assert entered.status_code != 303 and "Set-Cookie" not in entered.headers
+
+
+def test_desktop_the_ticket_is_redacted_in_request_lines_of_every_logger(tmp_path, monkeypatch):
+    monkeypatch.setenv(ENV, TOKEN)
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    make_app(tmp_path)                          # sets up the root logger, replacing its handlers
+    kept = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            kept.append(record.getMessage())
+
+    keep = Keep()
+    logging.getLogger().addHandler(keep)
+    secret = "SECRETticket_0123456789abcdef"
+    for name in ("werkzeug", "gunicorn.access", "gunicorn.error", "waitress", "waitress.queue"):
+        logging.getLogger(name).warning('127.0.0.1 - - "GET /desktop/enter?t=%s&next=/%%3Fa%%3D1 HTTP/1.1" 303 -' % secret)
+        logging.getLogger(name).warning('%s - "GET %s HTTP/1.1" 303 -', "127.0.0.1", f"/desktop/enter?next=/&t={secret}")
+    logging.getLogger().removeHandler(keep)
+    seen = kept
+    assert len(seen) == 10 and not any(secret in m for m in seen)
+    assert "/desktop/enter?t=[redacted]&next=/%3Fa%3D1" in seen[0] and "/desktop/enter?next=/&t=[redacted]" in seen[1]
+
+    # a line from any other logger goes through the root handlers (the log file and the console), which hold the filter too
+    handlers = logging.getLogger().handlers
+    assert handlers
+    for handler in handlers:
+        record = logging.LogRecord("annzarro.other", logging.WARNING, __file__, 1, "GET /desktop/enter?t=%s", (secret,), None)
+        assert handler.filter(record) and secret not in record.getMessage()
+        other = logging.LogRecord("annzarro.other", logging.WARNING, __file__, 1, "GET /api/v1/config?t=%s", (secret,), None)
+        assert handler.filter(other) and secret in other.getMessage()          # only the ticket route is touched
