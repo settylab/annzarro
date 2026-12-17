@@ -1158,9 +1158,9 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
     if not values:
         _set_redaction(result, document, facts)
     schema = panel_schema()
-    _tier0_and_1(result, schema)
+    too_deep = _tier0_and_1(result, schema)
     result.tiers = [0, 1]
-    if facts is not None:
+    if facts is not None and not too_deep:       # past ``setDepth`` the set is not walked again (tier 2's walks recurse over any/all groups)
         view = document.get("view") if isinstance(document.get("view"), dict) else {}
         _tier2(schema, facts, view, result.walkers, result.add, values, site)
         result.tiers.append(2)
@@ -1234,19 +1234,24 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
     return result
 
 
-def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
+def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> bool:
+    """Tiers 0 and 1. True when the set nests deeper than ``setDepth`` (the one bound of every walk over the set: the walkers of tier 2 recurse
+    over any/all groups, and a set past the bound is not walked at all, so no walk is deeper than the bound)."""
     add, doc = result.add, result.document
     limits = schema["document"]["limits"]
     try:
         size = len(json.dumps(doc, ensure_ascii=False))
     except (TypeError, ValueError, RecursionError):
         add(finding("error", "not_json", "The set cannot be written as JSON."))
-        return
+        if _depth(doc) > limits["setDepth"]:          # a set too deep to be written (the encoder's own recursion) says so, and is not walked
+            add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
+            return True
+        return False
     if size > limits["setBytes"]:
         add(finding("error", "document_too_large", f"The set is larger than {limits['setBytes'] // 1024} KiB, the most a dataset keeps.", value=size))
     if _depth(doc) > limits["setDepth"]:
         add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
-        return                                       # nothing below is meaningful past the limit the app itself refuses, and the walkers recurse
+        return True                                  # nothing below is meaningful past the limit the app itself refuses, and the walkers recurse
     view = doc.get("view")
     configs, config_base, legacy = _panel_configs(doc)
     if not isinstance(view, dict):

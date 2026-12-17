@@ -41,6 +41,10 @@ NUMBERS_STATUSES = ("ok", "partial", "not_allowed", "off", "busy", "unavailable"
 _EVALUATOR = "annzarro.agent.plotspec.evaluate"
 
 
+class _TooDeep(Exception):
+    """The set nests deeper than ``setDepth``: it is not built (the check has said so)."""
+
+
 class NoSuchPanel(InputError):
     """``panel`` names no panel of the set."""
 
@@ -479,10 +483,14 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     document = checked.document if isinstance(checked.document, dict) else {}
     info = {"name": label(name or os.path.basename(os.path.normpath(dataset)) or "dataset", 100), "n_obs": checked.dataset.get("cells"),
             "n_var": checked.dataset.get("genes")}
+    too_deep = any(f.get("code") == "document_too_deep" for f in given["findings"])
     try:
+        if too_deep:                                    # past ``setDepth`` the set is not read again (the builder and the cleaning would recurse over it)
+            raise _TooDeep()
         spec = build(document, dataset=info, site=site, values=values)
-    except Exception:                                   # a set the check calls broken must still get its findings back
-        logger.exception("the plot specification of a panel set could not be built")
+    except Exception as error:                                   # a set the check calls broken must still get its findings back
+        if not isinstance(error, _TooDeep):
+            logger.exception("the plot specification of a panel set could not be built")
         spec = {"spec": "annzarro.plot-spec", "version": "1.0", "dataset": info, "nodes": {}, "graph": [], "order": [], "cycles": [], "rules": {},
                 "findings": [{"level": "error", "code": "not_specified", "panel": None, "path": "",
                               "message": "The set could not be specified; the findings of the check say what is wrong with it."}],
@@ -496,7 +504,10 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
         room = max(MAX_ANSWER_BYTES - _size({"set": given["set"], "findings": given_findings}) - growth, 0)
     except _MEASURE_ERRORS:                             # a tree that cannot be measured (a document the check calls not_json): the final boundary answers
         room = 0
-    spec = _numbers(spec, document, dataset, numbers, values, holder, room, site)   # on the raw ids and names, then cleaned
+    if too_deep:                                        # nothing was specified, so there is nothing to compute
+        spec = {**spec, "numbers": {"status": "unavailable" if numbers else "off"}}
+    else:
+        spec = _numbers(spec, document, dataset, numbers, values, holder, room, site)   # on the raw ids and names, then cleaned
     answer, builder = _cleaned(spec)
     answer["set"] = given["set"]
     answer["findings"] = sorted(_merge_findings(given["findings"], builder), key=lambda f: order.get(f.get("level"), 3))
