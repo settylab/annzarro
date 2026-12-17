@@ -5,15 +5,21 @@ planter writes strings at positions drawn uniformly over EVERY string slot of th
 inserts into random containers, wraps a leaf in a one-key object or a list, embeds a string inside a longer one, and renames keys. No position
 list stands anywhere in this file: what the redactor protects is not what a test author thought of.
 
+Every document is written into the store as the dataset's own set first (``store.store_set``) and asked for as ``dataset:<name>``: since ruling
+J4b-r2 only a stored set is redacted, by name or as free text. A document the caller passes is returned as written and no name is read for it
+(``test_a_document_the_caller_passes_is_returned_as_written``).
+
 * ``test_names_under_the_cap``: the dataset's cell names are read (``DatasetFacts.names("cells")``, patched to a set of mixed length with odd
   characters). A planted name of ``CONTAINED_MIN`` characters or more must not stand as a substring of any string or key of the answer, one
-  shorter must not stand as a whole string or key, in ``plot_spec(values=False)`` and in ``check_panel_set(values=False).as_dict()``.
+  shorter must not stand as a whole string or key, and no ``PREFIX_LEN``-character prefix of a planted name of ``PREFIX_FROM`` or more stands
+  anywhere (a name cut at a length the code writes), in ``plot_spec(values=False)`` and in ``check_panel_set(values=False).as_dict()``.
 * ``test_names_forced_none``: ``names("cells")`` is None (patched to None, or ``NAMES_CAP`` forced to 0), and planted free text (tokens and
   sentences, by construction no vocabulary of the schema nor a name of the dataset) must not survive anywhere; the answer carries exactly one
   ``free_text_withheld`` note.
 * ``test_very_deep_any_all_chains``: any/all chains 1,500 to 3,000 deep in ``subset.where``: nothing raises (a RecursionError counts), the answer
   is bounded and holds no planted string.
-* ``test_the_harness_sees_a_leak_when_the_redactor_is_the_identity``: a control that the leak detector does detect.
+* ``test_the_harness_sees_a_leak_when_the_redactor_is_the_identity`` and ``..._when_the_fallback_withholds_nothing``: controls that the leak
+  detectors (of the names, and of the free text alone) do detect.
 
 Every case is within a few hundred kilobytes (the wide lists are bounded by ``BUDGET``). The failure message names the seed and the case; rerun one
 with ``dump_case``. Synthetic data only.
@@ -36,6 +42,7 @@ SEED = 20261217                         # chosen: the day after the earlier fuzz
 CASES = 500                             # chosen: cases of each of the two main tests
 DEEP_CASES = 24                         # chosen: at least 20 chains of the very deep kind
 DEEP_RANGE = (1500, 3000)               # chosen: from the depth where the check's walk raised RecursionError to twice the nesting a page may hold
+PREFIX_LEN, PREFIX_FROM = 12, 20        # chosen: no 12-character prefix of a planted name of 20 characters or more may stand anywhere (a cut copy starts with one)
 CONTAINED_MIN = 4                       # the rule under test (redact.py): a name this long or longer is found inside any string
 BUDGET = 2500                           # chosen: strings in one document's wide lists stop growing past this (keeps a case within a few hundred KB)
 CELL_LABEL = "<cell name>"
@@ -292,7 +299,7 @@ def count_notes(answer, code):
 
 def leaks(names, answer):
     """The strings of ``names`` that stand in ``answer``: one of ``CONTAINED_MIN`` characters or more inside any string, key or the serialised
-    text (raw and JSON-escaped), a shorter one as a whole string or key."""
+    text (raw and JSON-escaped), a shorter one as a whole string or key, and the first ``PREFIX_LEN`` characters of one of ``PREFIX_FROM`` or more."""
     held = strings_of(answer)
     text = json.dumps(answer, ensure_ascii=False)
     joined = "\x00".join(held)
@@ -302,6 +309,8 @@ def leaks(names, answer):
         if len(n) >= CONTAINED_MIN:
             if n in joined or n in text or json.dumps(n, ensure_ascii=False)[1:-1] in text:
                 found.append(n)
+            elif len(n) >= PREFIX_FROM and (n[:PREFIX_LEN] in joined or json.dumps(n[:PREFIX_LEN], ensure_ascii=False)[1:-1] in text):
+                found.append(n)                                  # a cut copy: the name's first characters stand without the rest
         elif n in whole:
             found.append(n)
     return found
@@ -340,8 +349,13 @@ def _patch_names(monkeypatch, cells):
 
 
 def _answers(store, document, numbers):
-    return {"plot_spec": plot_spec(store, document, numbers=numbers, values=False),
-            "check": check_module.check_panel_set(store, document, values=False).as_dict()}
+    """The answers for ``document`` stored in the dataset (raises ``InputError`` when the store refuses to hold it)."""
+    try:
+        ref = store_module.store_set(store, document)
+    except Exception as error:                                    # a set the store refuses (too large, not a set): there is no answer to check
+        raise InputError("the store holds no such set") from error
+    return {"plot_spec": plot_spec(store, ref, numbers=numbers, values=False),
+            "check": check_module.check_panel_set(store, ref, values=False).as_dict()}
 
 
 def _document_and_strings(rng, pool):
@@ -391,11 +405,12 @@ def test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer(store, mon
     assert failures == [], f"{len(failures)} failures, first: {failures[:5]}"
 
 
-def test_names_forced_none_no_planted_free_text_stands_in_an_answer(store, monkeypatch):
-    rng = random.Random(SEED + 1)
-    failures, counter = [], 0
-    for index in range(CASES):
-        where = f"seed {SEED + 1}, case {index}"
+def free_text_failures(store, monkeypatch, cases, seed=SEED + 1):
+    """The failures of ``cases`` random documents with free text planted (the cell names unreadable)."""
+    rng = random.Random(seed)
+    failures, counter, stored = [], 0, 0
+    for index in range(cases):
+        where = f"seed {seed}, case {index}"
         counter_box = [counter]
 
         def free_text(r):
@@ -417,6 +432,7 @@ def test_names_forced_none_no_planted_free_text_stands_in_an_answer(store, monke
             except BaseException as error:
                 failures.append(f"{where}: {type(error).__name__}: {str(error)[:150]}")
                 continue
+        stored += 1
         for kind, answer in answers.items():
             try:
                 found, ok, notes = leaks(written, answer), bounded(answer), count_notes(answer, WITHHELD)
@@ -429,7 +445,38 @@ def test_names_forced_none_no_planted_free_text_stands_in_an_answer(store, monke
                 failures.append(f"{where}: {kind} over the bound")
             if written and notes != 1:
                 failures.append(f"{where}: {kind} has {notes} {WITHHELD} notes")
+    assert stored >= cases * 0.8, "too few documents were stored: the test checks nothing"
+    return failures
+
+
+def test_names_forced_none_no_planted_free_text_stands_in_an_answer(store, monkeypatch):
+    failures = free_text_failures(store, monkeypatch, CASES)
     assert failures == [], f"{len(failures)} failures, first: {failures[:5]}"
+
+
+def test_a_document_the_caller_passes_is_returned_as_written(store, monkeypatch):
+    """A dict document (the caller's own text) is not redacted whatever it holds, and no name is read for it: its answer equals the one given
+    by a redactor that does nothing, no label stands in it and the planted names stand as written."""
+    rng = random.Random(SEED + 3)
+    names = make_names(rng)
+    reads, planted = [], 0
+    original = check_module.DatasetFacts.names
+    monkeypatch.setattr(check_module.DatasetFacts, "names", lambda self, entity: reads.append(entity) or original(self, entity))
+    for index in range(40):
+        document, written = _document_and_strings(rng, lambda r: r.choice(names))
+        planted += bool(written)
+        try:
+            got = {"plot_spec": plot_spec(store, document, numbers=False, values=False), "check": check_module.check_panel_set(store, document, values=False).as_dict()}
+        except InputError:
+            continue
+        for kind, answer in got.items():
+            text = json.dumps(answer, ensure_ascii=False)
+            assert CELL_LABEL not in text and "<free text" not in text and WITHHELD not in text, f"case {index}: {kind} holds a label"
+        with monkeypatch.context() as m:
+            m.setattr(redact_module, "redact", lambda obj, names, **kw: obj)
+            same = plot_spec(store, document, numbers=False, values=False)
+        assert json.dumps(got["plot_spec"], sort_keys=True) == json.dumps(same, sort_keys=True), f"case {index}: a redactor that does nothing gives another answer"
+    assert planted >= 36 and "cells" not in reads and "genes" not in reads, (planted, reads[:3])
 
 
 def deep_where(rng, depth, leaf):
@@ -485,3 +532,11 @@ def dump_case(index, seed=SEED):
         document, written = _document_and_strings(rng, lambda r: r.choice(names))
         rng.random()
     return document, written
+
+
+def test_the_harness_sees_a_leak_when_the_fallback_withholds_nothing(store, monkeypatch):
+    """Control for the free-text detector alone: a fallback whose mapping is empty (nothing is withheld) is reported as leaking in most cases."""
+    monkeypatch.setattr(redact_module, "free_text", lambda document, facts=None, extra_allowed=(): {})
+    failures = free_text_failures(store, monkeypatch, 40)
+    leaking = [f for f in failures if "holds" in f]
+    assert len(leaking) >= 30, f"only {len(leaking)} leaks reported for 40 cases of two answers each: the fallback detector is blind"
