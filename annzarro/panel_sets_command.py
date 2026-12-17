@@ -139,12 +139,23 @@ def _site_of(config_path):
     return site_lines({f"ui_{key}": value for key, value in defaults.items()})
 
 
+def _render(answer) -> bytes:
+    """What ``panel-sets spec`` prints for ``answer``, as bytes: indented (a person reads it), the characters as they are, one newline. The one
+    function that prints and measures (``plot_spec(..., measure=_size_printed)``), so the bound is of what is printed."""
+    return (json.dumps(answer, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _size_printed(answer) -> int:
+    return len(_render(answer))
+
+
 def _spec_command(args: argparse.Namespace) -> int:
     from annzarro.agent.check import EXIT_ERRORS, EXIT_INPUT, EXIT_OK
     from annzarro.agent.plotspec.answer import plot_spec
     from annzarro.headless.errors import ExportError
     try:
-        answer = plot_spec(args.dataset, args.panel_set, panel=args.panel, numbers=not args.no_numbers, site=_site_of(getattr(args, "config", None)))
+        answer = plot_spec(args.dataset, args.panel_set, panel=args.panel, numbers=not args.no_numbers, site=_site_of(getattr(args, "config", None)),
+                           measure=_size_printed)
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
         return getattr(e, "exit_code", EXIT_INPUT)
@@ -152,7 +163,7 @@ def _spec_command(args: argparse.Namespace) -> int:
         logging.getLogger(__name__).error("panel-sets spec failed: %s", type(e).__name__)
         sys.stdout.write(json.dumps({"error": type(e).__name__, "message": str(e)[:300]}, ensure_ascii=False) + "\n")
         return EXIT_ERRORS
-    sys.stdout.write(json.dumps(answer, indent=2, ensure_ascii=False) + "\n")
+    sys.stdout.write(_render(answer).decode("utf-8"))
     return EXIT_ERRORS if any(f.get("level") == "error" for f in answer["findings"]) else EXIT_OK
 
 

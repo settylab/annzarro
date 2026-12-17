@@ -17,6 +17,7 @@ specification is already the panel and what it is computed from, and a second na
 """
 from __future__ import annotations
 
+import contextvars
 import importlib
 import importlib.util
 import json
@@ -202,16 +203,21 @@ _REDACT_ROUNDS = 3                                                         # cho
 _MEASURE_ERRORS = (RecursionError, ValueError, TypeError, OverflowError, MemoryError)    # what measuring can raise on a hostile tree: it is "does not fit"
 
 
+#: the measure the final boundary cuts to: ``answer -> bytes`` of what is SENT. The default is :func:`_size`; ``plot_spec(..., measure=)`` sets it for the
+#: duration of :func:`_finish` (the tool counts the JSON-RPC body, the command line its indented print).
+_MEASURE: contextvars.ContextVar = contextvars.ContextVar("plot_spec_measure", default=_size)
+
+
 def _fits(answer: Any) -> bool:
     try:
-        return _size(answer) <= MAX_ANSWER_BYTES
+        return _MEASURE.get()(answer) <= MAX_ANSWER_BYTES
     except _MEASURE_ERRORS:
         return False
 
 
 def _size_or_inf(value: Any) -> float:
     try:
-        return _size(value)
+        return _MEASURE.get()(value)
     except _MEASURE_ERRORS:
         return float("inf")
 
@@ -453,7 +459,8 @@ def _merge_findings(given: list, builder: list) -> list:
 
 
 def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = None, numbers: bool = True, values: bool = True,
-              name: Optional[str] = None, holder: str = "shell", site: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+              name: Optional[str] = None, holder: str = "shell", site: Optional[Dict[str, Any]] = None,
+              measure: Optional[Callable[[Dict[str, Any]], int]] = None) -> Dict[str, Any]:
     """The specification of a panel set (design-0100-plot-spec.md, format version 1).
 
     Args:
@@ -468,6 +475,9 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
             call of the same holder while one runs is answered ``busy``.
         site: The lines the page reads, as :func:`site_lines` gives them for the server's config (None: the built-in lines). The ONE dict the
             specification is built with and the numbers are computed with, so ``view.subset`` and every number are of the same cells.
+        measure: ``answer -> bytes`` of what the caller SENDS (default: compact JSON, :func:`_size`). The final cut fits the answer to
+            :data:`MAX_ANSWER_BYTES` by this measure, so the bound holds as sent: the tool counts its JSON-RPC body, the command line its
+            indented print. The evaluator's ``room`` is still computed with :func:`_size` (it is advisory: the final cut handles the rest).
 
     Returns:
         A dict: the specification (``spec``, ``version``, ``nodes``, ``graph``, ``order``, ``rules``...), ``set`` (which set), ``numbers``
@@ -511,7 +521,11 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     answer, builder = _cleaned(spec)
     answer["set"] = given["set"]
     answer["findings"] = sorted(_merge_findings(given["findings"], builder), key=lambda f: order.get(f.get("level"), 3))
-    return _finish(answer, redact=checked.redaction)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
+    token = _MEASURE.set(measure or _size)
+    try:
+        return _finish(answer, redact=checked.redaction)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
+    finally:
+        _MEASURE.reset(token)
 
 
 def _cleaned(spec: Dict[str, Any]) -> tuple:

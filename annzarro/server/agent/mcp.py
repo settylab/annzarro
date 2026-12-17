@@ -7,7 +7,7 @@ import base64
 import json
 import secrets
 
-from flask import current_app, g, jsonify, make_response, request
+from flask import Response, current_app, g, jsonify, make_response, request
 
 from annzarro import __version__
 from annzarro.server import client_gone
@@ -27,24 +27,44 @@ def _error(rid, code, message, status=200, data=None):
     return reply
 
 
+WIRE_MARGIN = 256       # chosen: bytes added to the measured body for the JSON-RPC id (client-chosen: a string or an integer) and anything the envelope may gain
+
+
+def _body(rid, result) -> bytes:
+    """The one serialisation of a JSON-RPC reply: compact, ASCII (a lone surrogate is written as an escape, never raised at the wire). What is sent
+    and what :func:`wire_size` measures are this call."""
+    return json.dumps({"jsonrpc": "2.0", "id": rid, "result": result}, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
 def _result(rid, result):
-    return jsonify({"jsonrpc": "2.0", "id": rid, "result": result})
+    return Response(_body(rid, result), mimetype="application/json")
+
+
+def _tool_content(payload, is_error=False, images=()):
+    """The ``result`` of a ``tools/call`` for ``payload``: its text (once as text, once as ``structuredContent``) and the attached ``images``."""
+    return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}, *images], "structuredContent": payload, "isError": is_error}
+
+
+def wire_size(payload) -> int:
+    """The bytes a tool reply of ``payload`` takes on the wire: the body of :func:`_body` for :func:`_tool_content` (the payload is sent twice, as text
+    and as ``structuredContent``) with ``id`` None, plus :data:`WIRE_MARGIN`. Needs no app context. Never under-counts for a reply whose id
+    is written in at most WIRE_MARGIN + 4 bytes (``null`` is the 4 it replaces; an id is a short integer or string in practice)."""
+    return len(_body(None, _tool_content(payload))) + WIRE_MARGIN
 
 
 def _tool_result(rid, payload, is_error=False, ctx=None):
     if ctx is not None and ctx.grant is not None:
         payload = datasets.for_agent(ctx.config, ctx.user_name, ctx.grant, payload)      # an agent is told no server path
-    content = []
+    images = []
     inline = payload.pop("_inline", None) if isinstance(payload, dict) else None
-    content.append({"type": "text", "text": json.dumps(payload, ensure_ascii=False)})
     for item in inline or ():      # small check images travel with the answer (A3); figures are only references
         try:
             import importlib
             render_tools = importlib.import_module(f"{__package__}.render_tools")
-            content.append({"type": "image", **render_tools.inline_image(ctx.config, ctx.user, ctx.grant, item)})
+            images.append({"type": "image", **render_tools.inline_image(ctx.config, ctx.user, ctx.grant, item)})
         except Exception:
             current_app.logger.warning("a drawing could not be attached to a tool result")
-    return _result(rid, {"content": content, "structuredContent": payload, "isError": is_error})
+    return _result(rid, _tool_content(payload, is_error, images))
 
 
 def _context():
