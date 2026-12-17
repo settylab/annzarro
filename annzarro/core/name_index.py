@@ -808,17 +808,42 @@ def scan_limit() -> int:
     return _scan_names
 
 
-def cached_bytes() -> int:
-    """Memory the cached indices hold."""
+#: name -> function giving the bytes of another cache that lives under this budget (``agent.names_cache``: the name sets the check reads).
+#: They count in :func:`cached_bytes`, so the health page and the metrics report them, and an index is evicted with them in the total.
+_external: "Dict[str, Callable[[], int]]" = {}
+
+
+def register_bytes(name: str, nbytes: Callable[[], int]) -> None:
+    """Count the memory of another cache under the budget of :func:`budget_bytes`. ``nbytes`` takes no lock of this module."""
+    _external[name] = nbytes
+
+
+def _external_bytes() -> int:
+    total = 0
+    for fn in list(_external.values()):
+        try:
+            total += int(fn())
+        except Exception:
+            pass
+    return total
+
+
+def indices_bytes() -> int:
+    """Memory the cached search indices hold (without the registered caches)."""
     with _lock:
         return sum(ix.nbytes() for _, ix in _cache.values())
+
+
+def cached_bytes() -> int:
+    """Memory the cached indices hold, and the caches registered under this budget (:func:`register_bytes`)."""
+    return indices_bytes() + _external_bytes()
 
 
 def _evict(room: int, keep: Optional[Tuple[str, str]] = None) -> None:
     """Drop least-recently-used indices until the cache plus ``room`` bytes
     fits the budget. Called with _lock held."""
     budget = budget_bytes()
-    total = sum(ix.nbytes() for _, ix in _cache.values())
+    total = sum(ix.nbytes() for _, ix in _cache.values()) + _external_bytes()
     for key in list(_cache):
         if total + room <= budget and len(_cache) <= _CACHE_SIZE:
             break

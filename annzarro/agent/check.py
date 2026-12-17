@@ -815,7 +815,9 @@ class DatasetFacts:
                 from annzarro.agent import names_cache
 
                 def read() -> Set[str]:
-                    return set(get_reader(self.path).get_cell_gene_names(self.path, entity))
+                    # past the reader's own cache of names (kept until a refresh): a read after the signature changed must see the store
+                    return set(get_reader(self.path).get_cell_gene_names(self.path, entity, disable_caching=True))
+                read.expected = count                       # type: ignore[attr-defined]   # the room for them is made before they are read
                 result = names_cache.names_of(self.path, entity, read)      # kept between calls while the store is unchanged (names_cache.py)
             except Exception:                                # a store that lists its structure but not its names
                 result = None
