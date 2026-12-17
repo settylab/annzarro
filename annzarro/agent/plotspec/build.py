@@ -165,7 +165,7 @@ def _whole(value):
 
 def _typed(given, findings):
     """The subset's ``where``, ``balance`` and ``part`` of the types the server reads; a value of another type, or a condition that is no
-    object, is left out of the specification with a finding (a wrong-typed value is not copied)."""
+    object, is left out of the specification with a finding (a wrong-typed value is not copied). ``part`` is read as ``n`` and ``seed`` are."""
     def drop(what):
         if findings is not None:
             findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's {what} is not of a type the server reads; it is left out of the specification."))
@@ -179,9 +179,8 @@ def _typed(given, findings):
     if balance is not None and not (isinstance(balance, str) and balance):
         drop("`balance`")
         balance = None
-    if part and not (isinstance(part, int) and not isinstance(part, bool)):
-        drop("`part`")
-        part = None
+    if part:
+        part = _whole(part)                            # as ``n`` and ``seed``: a whole float is its int, a value the server refuses is kept or marked
     return entries, balance, part
 
 
