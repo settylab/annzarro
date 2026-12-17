@@ -13,6 +13,7 @@ with the release after it. Older releases are listed on
 - **Choose the data folder in the desktop app.** **Change...** in **Settings** opens the folder dialog and asks you to confirm; AnnZarro saves the work of every window, restarts its server on the new folder and reloads every window. The choice is kept and used at every start; if the folder is gone at the next start (an unplugged drive) AnnZarro says so once, uses `~/annzarro-data` for that run and keeps your choice. When the server cannot start, the error page offers **Choose Data Folder...** beside **Retry**. Setting `ANNZARRO_DESKTOP_DATA_DIR` still decides the folder, and the row then says so.
 
 ### Changed
+- **The point style settings are in a new order with plainer words.** On the admin Settings page and in the desktop Settings window (Plots), **Crowded plots** (**Opacity level**, **Point size scale**) now comes first, then **Small plots** (**Point size**, **Point opacity**), which apply to plots of up to about 1,000 points. The settings and their values are unchanged.
 - **Edit names and order... keeps the groups you unticked.** On a Cell-Gene Plot or a Count Plot, the new Cell Grouping starts with the same groups unticked in its factor, so the plot looks the same and you untick or tick them in the grouping from then on. One Undo still brings the column back.
 
 ### Fixed

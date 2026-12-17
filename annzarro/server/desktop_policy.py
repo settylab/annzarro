@@ -16,6 +16,7 @@ when ``desktop_owner.is_owner_mode(app)`` (and nowhere else; the admin page of a
 * **Memory budgets** are the ``config``-scope keys of ``limits``; they stay shown and read-only (the page marks
   every key whose scope is ``config`` as fixed).
 """
+from annzarro.server import display
 
 SHOWN_AREAS = ("display", "outbound", "features", "data", "limits")
 HIDDEN_AREAS = ("panels", "site")
@@ -34,20 +35,7 @@ ON_OFF = [{"id": "all", "label": "On"}, {"id": "off", "label": "Off"}]
 CHOICES = {"dataset.refresh": ON_OFF, "dataset.panel_sets.write": ON_OFF}
 
 WORDS = {
-    "ui.defaults.point_size": (
-        "Point size",
-        "The size, in pixels, of the points of a new plot with few cells. A plot with many cells starts from this "
-        "size and shrinks it automatically. A size you set on a plot is not changed."),
-    "ui.defaults.point_opacity": (
-        "Point opacity",
-        "How solid the points of a new plot with few cells are, from nearly clear (0) to fully solid (1). A plot with "
-        "many cells is never more opaque than this. An opacity you set on a plot is not changed."),
-    "ui.defaults.auto_opacity_level": (
-        "Automatic opacity level",
-        "How opaque the points of a crowded plot are drawn when opacity is automatic. Higher is more opaque."),
-    "ui.defaults.auto_size_scale": (
-        "Automatic point size scale",
-        "Scales the automatic point size of crowded plots. Plots with few points keep the point size above."),
+    **display.TEXT,   # the same words as the admin Settings page
     "outbound.allow_external": (
         "Gene Set Analysis may contact outside services",
         "Turn this off to keep gene set analysis entirely on this computer. It overrides the choices below."),
