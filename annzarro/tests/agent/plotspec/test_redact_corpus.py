@@ -6,7 +6,7 @@ import re
 import pytest
 
 from annzarro.agent.plotspec.answer import plot_spec
-from annzarro.agent.plotspec.redact import cell_names
+from annzarro.agent.check import DatasetFacts
 from annzarro.tests.agent.plotspec import store as store_module
 from annzarro.tests.agent.plotspec.test_spec_reads_every_key import MIN_DOCUMENTS, corpus
 
@@ -28,26 +28,30 @@ def _quiet():
 
 
 def test_no_obs_name_stands_in_any_answer_without_values(store):
+    """The names are the dataset's (read, value-based): a name of the store stands in no answer. The barcodes the documents carry are not
+    names of this store, so they are not looked for here (the next test withholds them as free text)."""
     documents = corpus()
     assert len(documents) >= MIN_DOCUMENTS
-    leaks, with_names = {}, 0
+    leaks = {}
     for name, document in documents:
-        held = cell_names(document)
-        with_names += bool(held)
         text = json.dumps(plot_spec(store, document, values=False), ensure_ascii=False)
-        found = sorted({m for m in BARCODE.findall(text) + STORE_NAME.findall(text)} | {n for n in held if len(n) >= 8 and n in text})
+        found = sorted(set(STORE_NAME.findall(text)))
         if found:
             leaks[name] = found[:3]
     assert leaks == {}
-    assert with_names >= 1, "the corpus holds a document that names a cell, or this test checks nothing"
 
 
-def test_the_corpus_documents_that_name_cells_are_the_ones_that_held_a_barcode():
-    """Control: the barcode pattern finds names in the documents themselves, and the name set holds each of them."""
-    held = {}
+def test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read(store, monkeypatch):
+    """The fallback (names over the cap or unreadable): the barcodes the documents carry, and every name of the store, are in no answer."""
+    monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: None)
+    leaks, with_barcode = {}, 0
     for name, document in corpus():
         raw = set(BARCODE.findall(json.dumps(document)))
-        if raw:
-            held[name] = raw - {m for n in cell_names(document) for m in BARCODE.findall(n)}
-    assert held, "no document of the corpus carries a barcode: the control is empty"
-    assert {k: v for k, v in held.items() if v} == {}
+        with_barcode += bool(raw)
+        answer = plot_spec(store, document, values=False)
+        text = json.dumps(answer, ensure_ascii=False)
+        found = sorted(raw & set(BARCODE.findall(text)) | set(STORE_NAME.findall(text)))
+        if found:
+            leaks[name] = found[:3]
+    assert leaks == {}
+    assert with_barcode >= 1, "the corpus holds a document that names a cell, or this test checks nothing"

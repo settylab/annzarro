@@ -121,6 +121,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "fix the id, or write the configuration"),
     Row(("bad_format",), ("error",), "a text key does not match the format it reads (the hint names the expression)", "write the text in that format"),
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
+    Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (more cells than it reads names for, an unreadable "
+        "store, or no dataset), so no text the set holds is repeated: it is written as `<free text N>`", "say so when you report; with Values the text is shown"),
     Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), so names in "
         "the set are not looked up", "say so when you report"),
 )
@@ -238,7 +240,7 @@ class CheckResult:
     dataset: Dict[str, Any] = field(default_factory=dict)
     render: Dict[str, Any] = field(default_factory=dict)               # window, layout image and browser of the render check (tier 3)
     walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
-    cell_names: Optional[Set[str]] = field(default=None, repr=False)   # the cell names the document holds, set without Values: ``as_dict`` writes them as a label
+    redaction: Optional[Callable[[Any], Any]] = field(default=None, repr=False)   # set without Values: ``as_dict`` and the plot specification pass what they say through it
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -276,10 +278,7 @@ class CheckResult:
             out["panels"] = self.panels
         if self.render:
             out["render"] = self.render
-        if self.cell_names is not None:
-            from annzarro.agent.plotspec.redact import redact
-            out = redact(out, self.cell_names)
-        return out
+        return self.redaction(out) if self.redaction is not None else out
 
 
 # ------------------------------------------------------------------------------------------------ the document
@@ -1093,6 +1092,46 @@ def site_defaults() -> Dict[str, int]:
 
 # ------------------------------------------------------------------------------------------------ the entry points
 
+FREE_TEXT_CODE = "free_text_withheld"
+
+
+def _keeping_note(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """``redact_all`` applied to everything but the findings coded :data:`FREE_TEXT_CODE` (the sentence that says what was withheld stays whole)."""
+    def run(obj: Any) -> Any:
+        found = obj.get("findings") if isinstance(obj, dict) else None
+        if not isinstance(found, list):
+            return redact_all(obj)
+        kept = {i: f for i, f in enumerate(found) if isinstance(f, dict) and f.get("code") == FREE_TEXT_CODE}
+        out = redact_all({**obj, "findings": [f for i, f in enumerate(found) if i not in kept]})
+        rest = out["findings"]
+        for i in sorted(kept):
+            rest.insert(i, kept[i])
+        return out
+    return run
+
+
+def _set_redaction(result: "CheckResult", document: Any, facts: Optional[DatasetFacts]) -> None:
+    """Without Values a cell's name is a data value and is kept out of what the check says (plotspec/redact.py). The names are read through
+    ``DatasetFacts.names("cells")`` and used only to redact: nothing derived from them is said. When they cannot be read (the axis is over
+    :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of the set is withheld instead, and one note says so. The read
+    leaves ``skipped_names`` as it found it: the note below says what ``names_not_checked`` would."""
+    from annzarro.agent.plotspec.redact import free_text, redact
+    skipped = set(facts.skipped_names) if facts is not None else set()
+    names = facts.names("cells") if facts is not None else None
+    if facts is not None:
+        facts.skipped_names.clear()
+        facts.skipped_names.update(skipped)
+    if names is not None:
+        result.redaction = lambda obj: redact(obj, names)
+        return
+    mapping = free_text(document, facts)
+    result.redaction = _keeping_note(lambda obj: redact(obj, mapping))
+    result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
+                       f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
+                       "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
+
+
+
 def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...], bool]:
     """The configurations, where they are, and whether this is the pre-0.4 form."""
     view = doc.get("view")
@@ -1116,10 +1155,8 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         site: The lines the page reads (:func:`annzarro.agent.plotspec.answer.site_lines`); None: the built-in ones.
     """
     result = CheckResult(set_name=name, source=source, document=document)
-    if not values:                                      # the one place a cell's name is kept out of what the check says (plotspec/redact.py)
-        from annzarro.agent.plotspec.redact import cell_names
-        obs = (facts.structure.get("obs") or {}) if facts is not None and isinstance(facts.structure, dict) else {}
-        result.cell_names = cell_names(document, obs.get("index") if isinstance(obs, dict) else None)
+    if not values:
+        _set_redaction(result, document, facts)
     schema = panel_schema()
     _tier0_and_1(result, schema)
     result.tiers = [0, 1]

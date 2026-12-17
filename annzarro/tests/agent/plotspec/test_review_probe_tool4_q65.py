@@ -10,7 +10,7 @@ from annzarro.agent.plotspec.answer import plot_spec
 from annzarro.tests.agent.plotspec import cases as case_module
 from annzarro.tests.agent.plotspec import store as store_module
 
-ZZ = "CELL_ZZ"            # a made-up cell name
+ZZ = "cell_0042"          # a cell name of the test store (the names are read from the dataset: a made-up one is not a cell name)
 REAL = "cell_0007"        # a cell name of the test store (store.py: ``cell_{i:04d}``)
 
 

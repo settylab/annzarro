@@ -4,8 +4,7 @@ import random
 
 import pytest
 
-from annzarro.agent.plotspec.redact import CELL_LABEL, CONTAINED_MIN, MAX_DEPTH, cell_names, redact
-from annzarro.tests.agent.plotspec import cases as cm
+from annzarro.agent.plotspec.redact import CELL_LABEL, MAX_DEPTH, SUBSTRING_MIN, redact
 
 NAME = "AAACCTGAGAAACCAT-1"
 
@@ -34,14 +33,13 @@ def test_a_key_that_meets_an_unchanged_key_is_told_apart():
 
 
 @pytest.mark.parametrize("name", ["c7", "7", "a-b"])
-def test_a_short_name_is_found_as_a_whole_word_only(name):
-    out = redact([name, f"L: {name}", f"x{name}y", f"table {name}s"], [name])
-    assert out[:2] == [CELL_LABEL, f"L: {CELL_LABEL}"]
-    assert out[2] == f"x{name}y" and out[3] == f"table {name}s"
+def test_a_name_under_the_substring_length_is_found_as_a_whole_string_only(name):
+    assert len(name) < SUBSTRING_MIN
+    assert redact([name, f"L: {name}", f"x{name}y"], [name]) == [CELL_LABEL, f"L: {name}", f"x{name}y"]
 
 
 def test_a_long_name_is_found_inside_any_string():
-    assert len(NAME) >= CONTAINED_MIN
+    assert len(NAME) >= SUBSTRING_MIN
     assert redact(f"pre{NAME}post", [NAME]) == f"pre{CELL_LABEL}post"
 
 
@@ -98,57 +96,3 @@ def test_a_random_tree_never_keeps_a_planted_name_and_is_stable():
         text = json.dumps(out)
         assert not any(n in text for n in names)
         assert json.dumps(redact(tree, names)) == text
-
-
-# ------------------------------------------------------------------------------------------------ the name set
-
-def _doc(configs, subset=None):
-    doc = cm.panel_set("p", configs)
-    if subset is not None:
-        doc["view"]["subset"] = subset
-    return doc
-
-
-def test_the_name_set_holds_what_the_name_holding_keys_hold():
-    doc = _doc({"cell-table-a": {"id": "cell-table-a", "searchText": "ZZ-search", "currentEntries": ["ZZ-1", "ZZ-2"], "focusedCell": {"a": "ZZ-3"}}})
-    assert {"ZZ-search", "ZZ-1", "ZZ-2", "ZZ-3"} <= cell_names(doc)
-
-
-def test_the_name_set_holds_the_column_of_a_cell_named_slot_and_not_of_a_gene_named_one():
-    cell = _doc({"cell-plot-a": {"id": "cell-plot-a", "color": {"type": "obsp", "key": "L", "column": "ZZ-cell"}}})
-    gene = _doc({"cell-plot-a": {"id": "cell-plot-a", "color": {"type": "layer", "key": "X", "column": "gene_01"}}})
-    assert "ZZ-cell" in cell_names(cell) and "gene_01" not in cell_names(gene)
-
-
-def test_the_name_set_holds_the_values_of_a_condition_on_the_cell_names_and_on_the_named_index_at_any_depth():
-    where = [{"any": [{"all": [{"col": "cell_id", "op": "in", "values": ["ZZ-a"]}]}, {"col": "_index", "op": "contains", "value": "ZZ-b"}]},
-             {"col": "population", "op": "in", "values": ["group_a"]}]
-    names = cell_names(_doc({}, {"n": 10, "where": where}), "cell_id")
-    assert {"ZZ-a", "ZZ-b"} <= names and "group_a" not in names and "population" not in names and "cell_id" not in names
-
-
-@pytest.mark.parametrize("subset", [["ZZ-x"], "ZZ-x", {"where": "ZZ-x"}, {"where": [["ZZ-x"]]}, {"balance": ["ZZ-x"]}, {"part": "ZZ-x"}, {"ZZ-x": 1}])
-def test_a_subset_that_is_not_what_the_server_reads_gives_its_strings(subset):
-    assert "ZZ-x" in cell_names(_doc({}, subset))
-
-
-def test_a_criterion_on_a_listed_column_that_is_not_the_cell_names_gives_none_and_one_on_the_index_gives_its_values():
-    columns = [{"type": "obs", "key": "population"}]
-    on_column = {"condition": "=", "data": "population", "origData": "obs_population_main", "type": "string", "value": ["group_a"]}
-    on_index = {"condition": "=", "data": "Cell ID", "origData": "_index", "type": "string", "value": ["ZZ-i"]}
-    for criterion, expected in ((on_column, False), (on_index, True)):
-        doc = _doc({"cell-table-a": {"id": "cell-table-a", "columns": columns,
-                                      "searchBuilderConfig": {"logic": "AND", "criteria": [criterion]}}})
-        names = cell_names(doc)
-        assert ("ZZ-i" in names) is expected and "group_a" not in names
-
-
-@pytest.mark.parametrize("document", [None, [], "x", 3, {}, {"view": 3}, {"view": {"layout": []}}, {"view": {"layout": {"panelConfigs": {"cell-plot-a": 3}}}}])
-def test_a_document_of_any_shape_gives_a_set_and_no_exception(document):
-    assert isinstance(cell_names(document), set)
-
-
-@pytest.mark.parametrize("col", [["_index"], {"c": 1}, 7, None])
-def test_a_condition_whose_column_is_not_a_string_gives_its_values_and_no_exception(col):
-    where = [{"col": col, "op": "in", "values": ["ZZ-w-1"]}, {"any": [{"col": col, "op": "=", "value": "ZZ-w-2"}]}]
-    assert {"ZZ-w-1", "ZZ-w-2"} <= cell_names(_doc({}, {"where": where}))

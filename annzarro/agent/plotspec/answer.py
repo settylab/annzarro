@@ -27,7 +27,6 @@ from typing import Any, Callable, Dict, Optional
 from annzarro.agent import check as check_module
 from annzarro.agent.check import check_panel_set, panel_type_of
 from annzarro.agent.describe import escaped, label
-from annzarro.agent.plotspec.redact import redact
 from annzarro.headless.errors import InputError
 
 logger = logging.getLogger(__name__)
@@ -501,8 +500,7 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     answer, builder = _cleaned(spec)
     answer["set"] = given["set"]
     answer["findings"] = sorted(_merge_findings(given["findings"], builder), key=lambda f: order.get(f.get("level"), 3))
-    names = checked.cell_names
-    return _finish(answer, redact=(lambda a: redact(a, names)) if names is not None else None)   # without Values: the one place a cell's name is kept out (redact.py)
+    return _finish(answer, redact=checked.redaction)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
 
 
 def _cleaned(spec: Dict[str, Any]) -> tuple:

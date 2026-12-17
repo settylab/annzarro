@@ -1,51 +1,100 @@
-"""The one place a cell's name is kept out of an answer (Q65 (a): without Values a cell's name is a data value).
+"""The one place a cell's name, or text a user wrote, is kept out of an answer (Q65 (a): without Values a cell's name is a data value).
 
-:func:`redact` is a pure function over any JSON-able tree: every string that is, or contains, one of the ``names`` is written as a label
-(:data:`CELL_LABEL`), dict keys included. :func:`cell_names` is where the names come from, and what it can and cannot cover is the point of this
-module's docstring:
+:func:`redact` is a pure function over any JSON-able tree: every string that is, or contains, one of the ``names`` is written as a label, dict
+keys included. Where the names come from is the caller's business (``check.check_document``):
 
-**The name set.** Without Values no reader is opened (the check looks up no cell either: ``DatasetFacts.names("cells")`` is read only with
-Values), so the cell names of the dataset (the obs index) are NOT available and are not read here. What is available is every cell name the
-*document* itself carries, found by where the schema says a cell's name stands:
+* a dataset whose cell names the check reads: the names themselves, value-based, whatever position of the answer they stand at; they are used
+  only to redact, nothing is derived from them;
+* a dataset whose names cannot be read: :func:`free_text`, every string of the document that is not vocabulary, a dataset structure name or a
+  builder-generated id, each with its own label (``<free text N>``).
 
-* the keys that hold cell names (:data:`NAME_KEYS`: ``searchText``, ``focusedCell``...), every string under them;
-* the ``column`` of a data reference to a slot indexed by cells (``obsp``; ``layer`` in a panel that works on genes), whatever its type;
-* the values of a table criterion that does not resolve to a listed column other than the cell names (:func:`_on_listed_column`);
-* the values of a subset condition on the cell names (the column ``_index``, or the obs index's own name, e.g. ``cell_id``), and everything a
-  subset holds that is not of the type the server reads (a wrong-typed ``where``, ``balance``, ``part``, a key it does not know).
-
-What it cannot cover: a cell name the document writes somewhere that is not one of these positions (it is a string like any other there), and
-a name that comes from the dataset and not from the document (none does without Values: nothing is read). A name shorter than
-:data:`CONTAINED_MIN` characters is replaced where a string IS the name, or holds it between characters that are not letters or digits;
-a longer one wherever it stands inside a string.
+**Matching** (the same for both). A name matches as a whole string, and, when it is at least :data:`SUBSTRING_MIN` (4) characters long, also as
+a substring of any string, keys included; a shorter name matches whole strings only (inside a longer string it would match half the text).
+Substring matches are leftmost-longest. There is no regular expression of the names (three million of them do not compile): the scan tries, at each
+position, each distinct name length present in the set, longest first, and looks the slice up in a ``dict``; the cost is the string's length times
+the number of distinct lengths. The cleaned forms the answer writes of a name (``describe.label``: whitespace collapsed, control characters
+gone, cut at a limit with an ellipsis) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
+scanned, so the redaction of a redacted tree is the tree.
 """
 import re
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Set
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Set, Union
 
-__all__ = ["redact", "cell_names", "CELL_LABEL", "NAME_KEYS", "CONTAINED_MIN"]
+__all__ = ["redact", "free_text", "CELL_LABEL", "FREE_LABEL", "SUBSTRING_MIN"]
 
 CELL_LABEL = "<cell name>"
-CONTAINED_MIN = 8                                   # chosen: a name at least this long is found inside any string; a shorter one only as a whole word
+FREE_LABEL = "<free text {}>"
+SUBSTRING_MIN = 4                                   # chosen: a name of at least this many characters is found inside any string
 MAX_DEPTH = 300                                     # chosen: deeper than a document may nest (``setDepth``); below it a subtree is written as one label
-NAME_KEYS = ("searchText", "currentEntries", "closedSelection", "subsettedCells", "focusedCell")    # the keys whose value is, or holds, cell names
-_INDEX_TITLES = ("Cell ID", "_index")               # the titles the cell names' column goes by
+PREFIX = 32                                         # chosen: a free text longer than this is also found by its first PREFIX characters (a cut copy starts with them)
+_LABEL_RE = re.compile(r"(<cell name>|<free text \d+>)")
+_SHORT_OK = 3                                       # chosen: a string of at most this many digits, punctuation or spaces is not free text (``5``, ``#f``)
+_HEX = re.compile(r"#[0-9A-Fa-f]{3,8}")
 
 
-# ------------------------------------------------------------------------------------------------ the redactor
-
-def _pattern(names: Iterable[Any]) -> Optional["re.Pattern[str]"]:
-    names = sorted({n for n in names if isinstance(n, str) and n}, key=lambda n: (-len(n), n))
-    if not names:
-        return None
-    parts = [re.escape(n) for n in names if len(n) >= CONTAINED_MIN]
-    short = [re.escape(n) for n in names if len(n) < CONTAINED_MIN]
-    if short:
-        parts.append("(?<![0-9A-Za-z])(?:" + "|".join(short) + ")(?![0-9A-Za-z])")
-    return re.compile("|".join(parts))
+def _forms(name: str) -> Iterable[str]:
+    """``name`` and the forms ``describe.label`` writes of it (a name that is already one line of at most LABEL_CHARS has no other)."""
+    yield name
+    if not (name.isprintable() and name == name.strip() and "  " not in name and len(name) <= 100):
+        from annzarro.agent.describe import label
+        for limit in (10 ** 6, 100):
+            cleaned = label(name, limit)
+            if cleaned and cleaned != name:
+                yield cleaned
 
 
-def _keys_of(obj: Any, found: Dict[str, None], pattern: "re.Pattern[str]", exact: Set[str], depth: int = 0) -> None:
-    """The dict keys of ``obj`` that redaction changes, in the order met (iterative: ``obj`` may be deep)."""
+def _table(names: Union[Iterable[Any], Mapping[str, str]], label: str) -> Dict[str, str]:
+    given = names.items() if isinstance(names, Mapping) else ((n, label) for n in names)
+    table: Dict[str, str] = {}
+    for n, lab in given:
+        if isinstance(n, str) and n and not _LABEL_RE.fullmatch(n):
+            for form in _forms(n):
+                table.setdefault(form, lab)
+    return table
+
+
+def redact(obj: Any, names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CELL_LABEL) -> Any:
+    """``obj`` with every string that is, or contains, one of ``names`` replaced; keys included. Pure: ``obj`` is not changed.
+
+    ``names`` is an iterable of strings (each is written as ``label``) or a mapping ``name -> label``. Matching: see the module docstring.
+    Two keys that come to the same text are told apart deterministically (the later one, in the order of the tree, gets ``#<n>``), and the same
+    original is the same text everywhere: a key and the string that refers to it (``graph``, ``order``) stay equal. A subtree nested deeper than
+    :data:`MAX_DEPTH` is written as the label. Tuples come back as lists; a value that is not JSON is passed through."""
+    table = _table(names, label)
+    if not table:
+        return obj
+    lengths = sorted({len(n) for n in table if len(n) >= SUBSTRING_MIN}, reverse=True)
+    cache: Dict[str, str] = {}
+
+    def text(s: str) -> str:
+        if s in cache:
+            return cache[s]
+        if s in table:
+            out = table[s]
+        elif _LABEL_RE.fullmatch(s) or not lengths or len(s) < SUBSTRING_MIN:
+            out = s
+        else:
+            parts: List[str] = []
+            for piece in _LABEL_RE.split(s):
+                if _LABEL_RE.fullmatch(piece):
+                    parts.append(piece)
+                    continue
+                i, start, n = 0, 0, len(piece)
+                while i < n:
+                    for size in lengths:
+                        if i + size <= n and piece[i:i + size] in table:
+                            parts.append(piece[start:i])
+                            parts.append(table[piece[i:i + size]])
+                            i += size
+                            start = i
+                            break
+                    else:
+                        i += 1
+                parts.append(piece[start:])
+            out = "".join(parts)
+        cache[s] = out
+        return out
+
+    keys: Dict[str, None] = {}                                                    # every string key of the tree, in the order met
     stack = [(obj, 0)]
     while stack:
         item, d = stack.pop()
@@ -53,43 +102,16 @@ def _keys_of(obj: Any, found: Dict[str, None], pattern: "re.Pattern[str]", exact
             continue
         if isinstance(item, dict):
             for k, v in item.items():
-                if isinstance(k, str) and (k in exact or pattern.search(k)) and k not in found:
-                    found[k] = None
+                if isinstance(k, str):
+                    keys.setdefault(k, None)
                 if isinstance(v, (dict, list, tuple)):
                     stack.append((v, d + 1))
         elif isinstance(item, (list, tuple)):
             stack.extend((v, d + 1) for v in item if isinstance(v, (dict, list, tuple)))
-
-
-def redact(obj: Any, names: Iterable[Any], *, label: str = CELL_LABEL) -> Any:
-    """``obj`` with every string that is, or contains, one of ``names`` replaced by ``label``; keys included. Pure: ``obj`` is not changed.
-
-    Two keys that come to the same text are told apart deterministically (the later one, in the order of the tree, gets ``#<n>``), and the same
-    rewritten text stands for the same original everywhere: a key and the string that refers to it (``graph``, ``order``) stay equal. A subtree
-    nested deeper than :data:`MAX_DEPTH` is written as the label. Tuples come back as lists; a value that is not JSON is passed through."""
-    names = [n for n in names if isinstance(n, str) and n]
-    pattern = _pattern(names)
-    if pattern is None:
-        return obj
-    exact = set(names)
-
-    def text(s: str) -> str:
-        return label if s in exact else pattern.sub(label, s)
-
-    changed: Dict[str, None] = {}
-    _keys_of(obj, changed, pattern, exact)
     rename: Dict[str, str] = {}
+    changed = [k for k in keys if text(k) != k]
     if changed:
-        kept: Set[str] = set()                                               # the keys that do not change: a changed key may not take their text
-        stack = [obj]
-        while stack:
-            item = stack.pop()
-            if isinstance(item, dict):
-                kept.update(k for k in item if isinstance(k, str) and k not in changed)
-                stack.extend(v for v in item.values() if isinstance(v, (dict, list, tuple)))
-            elif isinstance(item, (list, tuple)):
-                stack.extend(v for v in item if isinstance(v, (dict, list, tuple)))
-        used = set(kept)
+        used = {k for k in keys if k not in set(changed)}                         # a changed key may not take the text of one that stays
         for k in changed:
             base = new = text(k)
             n = 1
@@ -111,7 +133,7 @@ def redact(obj: Any, names: Iterable[Any], *, label: str = CELL_LABEL) -> Any:
             out: Dict[Any, Any] = {}
             for pos, (k, x) in enumerate(v.items()):
                 nk = one(k) if isinstance(k, str) else k
-                while nk in out:                                             # a non-string key or an unchanged one met the same text
+                while nk in out:                                                  # a non-string key or an unchanged one met the same text
                     nk = f"{nk}#{pos}"
                 out[nk] = walk(x, depth + 1)
             return out
@@ -122,150 +144,94 @@ def redact(obj: Any, names: Iterable[Any], *, label: str = CELL_LABEL) -> Any:
     return walk(obj, 0)
 
 
-# ------------------------------------------------------------------------------------------------ the name set
+# ------------------------------------------------------------------------------------------------ free text
 
-def _leaves(value: Any, limit: int = 100_000) -> Iterator[str]:
-    """Every string in ``value``, a dict's keys included (iterative; at most ``limit`` containers)."""
-    stack, seen = [value], 0
-    while stack and seen < limit:
+_VOCAB: Optional[Set[str]] = None
+
+
+def _vocabulary() -> Set[str]:
+    """Every dict key and every string value of at most 64 characters of the panel schema (panel types, keys, enum values, codes)."""
+    global _VOCAB
+    if _VOCAB is None:
+        from annzarro.agent.schema import panel_schema
+        out: Set[str] = set()
+        stack = [panel_schema()]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, dict):
+                out.update(k for k in item if isinstance(k, str))
+                stack.extend(item.values())
+            elif isinstance(item, (list, tuple)):
+                stack.extend(item)
+            elif isinstance(item, str) and len(item) <= 64:
+                out.add(item)
+        _VOCAB = out
+    return _VOCAB
+
+
+def _structure_names(facts: Any) -> Set[str]:
+    """Every string under a key ``name`` or ``index`` of the dataset's structure (columns, slot items, layers)."""
+    out: Set[str] = set()
+    stack = [getattr(facts, "structure", None)]
+    while stack:
         item = stack.pop()
-        seen += 1
-        if isinstance(item, str):
-            yield item
-        elif isinstance(item, dict):
+        if isinstance(item, dict):
+            for k, v in item.items():
+                if k in ("name", "index") and isinstance(v, str):
+                    out.add(v)
+                else:
+                    stack.append(v)
+        elif isinstance(item, list):
+            stack.extend(item)
+    return out
+
+
+def free_text(document: Any, facts: Any = None) -> Dict[str, str]:
+    """``string -> "<free text N>"`` for every string of ``document`` (keys and values, any depth) that is not allowed to stand in an answer: not
+    schema vocabulary, not a dataset structure name (``facts.structure``), not a builder-generated panel id (a panel type, then ``-`` or ``_`` and
+    digits only), not a hex colour, not a string of at most three digits, punctuation or spaces. N is the order of first appearance. A free text
+    longer than :data:`PREFIX` characters also maps its first PREFIX characters and the cleaned forms, which a cut copy starts with."""
+    from annzarro.agent.describe import label as clean_label
+    vocab = _vocabulary()
+    allowed = vocab | (_structure_names(facts) if facts is not None else set())
+    types = sorted(_panel_types(), key=len, reverse=True)
+    generated = re.compile(r"(?:%s)(?:[-_][0-9]+)?" % "|".join(re.escape(t) for t in types)) if types else None
+    found: Dict[str, str] = {}
+
+    def add(s: str) -> None:
+        if s not in found and s not in allowed:
+            if len(s) <= _SHORT_OK and not any(c.isalpha() for c in s):
+                return
+            if _HEX.fullmatch(s) or (generated is not None and generated.fullmatch(s)):
+                return
+            found[s] = FREE_LABEL.format(len(found) + 1)
+
+    order: List[str] = []
+    stack = [(document, 0)]
+    while stack:
+        item, d = stack.pop()
+        if d > MAX_DEPTH:
+            continue
+        if isinstance(item, dict):
+            children = []
             for k, v in item.items():
                 if isinstance(k, str):
-                    yield k
-                stack.append(v)
+                    order.append(k)
+                children.append(v)
+            stack.extend((v, d + 1) for v in reversed(children))
         elif isinstance(item, (list, tuple)):
-            stack.extend(item)
+            stack.extend((v, d + 1) for v in reversed(item))
+        elif isinstance(item, str):
+            order.append(item)
+    for s in order:
+        add(s)
+    for s, lab in list(found.items()):
+        for form in {clean_label(s, 10 ** 6), clean_label(s), s[:PREFIX], clean_label(s[:PREFIX])}:
+            if form and form != s and form not in allowed:
+                found.setdefault(form, lab)
+    return found
 
 
-def _title(ref: Dict[str, Any]) -> str:
-    """The title of a listed column, as ``getColumnDisplayName`` writes it."""
-    key, column = ref.get("key"), ref.get("column")
-    if ref.get("type") in ("obsm", "varm"):
-        return f"{key}:{column}"
-    if ref.get("type") in ("obsp", "varp", "layer"):
-        return f"{key}: {column}" if column else f"{key}"
-    return f"{key}"
-
-
-def _on_listed_column(c: Dict[str, Any], known: Set[Any], titles: Set[Any]) -> bool:
-    """Whether the page can only match the criterion to a listed column that is not the cell names (its ``origData``, its ``data`` and every
-    listed column's title, as ``reference/rows.py`` finds the column)."""
-    orig, data = c.get("origData"), c.get("data")
-    if not all(isinstance(x, str) for x in (orig, data) if x is not None) or orig == "_index" or data in _INDEX_TITLES:
-        return False
-    if orig is not None and orig not in known:
-        return False
-    if data is not None and data not in titles and orig is None:
-        return False
-    return orig is not None or data is not None
-
-
-def _criteria(group: Any, known: Set[Any], titles: Set[Any], out: Set[str], depth: int = 0) -> None:
-    """The names a search-builder group holds: the values of each criterion that is not on a listed column other than the cell names."""
-    if not isinstance(group, dict) or depth > MAX_DEPTH:
-        out.update(_leaves(group))
-        return
-    members = group.get("criteria")
-    if not isinstance(members, list):
-        return
-    for c in members:
-        if not isinstance(c, dict):
-            out.update(_leaves(c))
-        elif isinstance(c.get("criteria"), list):
-            _criteria(c, known, titles, out, depth + 1)
-        elif not _on_listed_column(c, known, titles):
-            out.update(_leaves({k: v for k, v in c.items() if k not in ("condition", "data", "origData", "type", "logic")}))
-
-
-def _subset_names(subset: Any, index_names: Set[str], out: Set[str]) -> None:
-    """The names a subset holds: the values of a condition on the cell names, and whatever is not of the type the server reads."""
-    if not isinstance(subset, dict):
-        out.update(_leaves(subset))
-        return
-    for key, value in subset.items():
-        if key == "where":
-            _where_names(value, index_names, out, 0)
-        elif key == "balance":
-            if value is not None and not isinstance(value, str):
-                out.update(_leaves(value))
-        elif key == "part":
-            if not isinstance(value, (int, float)):
-                out.update(_leaves(value))
-        elif key not in ("n", "seed"):
-            out.update(_leaves({key: value}))
-        elif isinstance(value, (list, dict)):
-            out.update(_leaves(value))
-
-
-def _where_names(where: Any, index_names: Set[str], out: Set[str], depth: int) -> None:
-    if not isinstance(where, list) or depth > MAX_DEPTH:
-        out.update(_leaves(where))
-        return
-    for entry in where:
-        if not isinstance(entry, dict):
-            out.update(_leaves(entry))
-        elif "any" in entry or "all" in entry:
-            for logic, members in entry.items():
-                if logic in ("any", "all"):
-                    _where_names(members, index_names, out, depth + 1)
-                else:
-                    out.update(_leaves(members))
-        elif not isinstance(entry.get("col"), str) or entry["col"] in index_names:     # an unhashable col (a list) is not a column either
-            out.update(_leaves({k: v for k, v in entry.items() if k not in ("col", "op")}))
-
-
-def cell_names(document: Any, index_name: Optional[str] = None) -> Set[str]:
-    """The cell names ``document`` carries (see the module docstring for where it looks and what that cannot cover).
-
-    ``index_name`` is the obs index's own name (``DatasetFacts.structure["obs"]["index"]``): a subset condition on it is one on ``_index``."""
-    from annzarro.agent.check import panel_type_of
-    from annzarro.agent.plotspec import elements as el
-    from annzarro.agent.plotspec.build import _panels
+def _panel_types() -> List[str]:
     from annzarro.agent.schema import panel_schema
-    out: Set[str] = set()
-    if not isinstance(document, dict):
-        return out
-    schema = panel_schema()
-    index_names = {"_index"} | ({index_name} if isinstance(index_name, str) and index_name else set())
-
-    def walk(root: Any, entity: Optional[str], owner: Optional[Dict[str, Any]]) -> None:
-        stack = [(root, owner, 0)]
-        while stack:
-            item, own, d = stack.pop()
-            if d > MAX_DEPTH:
-                out.update(_leaves(item))
-                continue
-            if isinstance(item, list):
-                stack.extend((v, own, d + 1) for v in item)
-            elif isinstance(item, dict):
-                if isinstance(item.get("type"), str) and "column" in item and el._names_a_cell(schema, item, entity):
-                    out.update(_leaves(item["column"]))
-                for key, value in item.items():
-                    if key in NAME_KEYS:
-                        out.update(_leaves(value))
-                    elif key == "searchBuilderConfig":
-                        listed = [r for r in ((own or {}).get("columns") or []) if isinstance(r, dict)] if isinstance(own, dict) else []
-                        listed = [r for r in listed if r.get("key") not in index_names]
-                        _criteria(value, {el.column_key(r) for r in listed}, {_title(r) for r in listed} - set(_INDEX_TITLES), out)
-                    elif key == "panelConfigs" and own is None and entity is None:
-                        continue                                                 # read panel by panel, with the panel's entity
-                    elif key == "subset" and own is None:
-                        _subset_names(value, index_names, out)
-                    elif isinstance(value, (dict, list)):
-                        stack.append((value, own, d + 1))
-
-    walk(document, None, None)
-    try:
-        configs, ids = _panels(document)
-    except Exception:                                            # a document the builder cannot read still gets what the walk found
-        configs, ids = {}, []
-    for pid in ids:
-        cfg = configs.get(pid)
-        if isinstance(cfg, dict):
-            entry = schema["panelTypes"].get(panel_type_of(pid)) or {}
-            walk(cfg, entry.get("entity"), cfg)
-    return {n for n in out if n}
+    return [t for t in panel_schema()["panelTypes"] if isinstance(t, str)]
