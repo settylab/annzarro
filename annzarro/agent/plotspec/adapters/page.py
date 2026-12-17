@@ -96,7 +96,7 @@ def _page_kind(items, sample=1000):
     for v in items[::max(1, len(items) // (sample * 4))]:
         if present >= sample:
             break
-        if v is None or (isinstance(v, float) and v != v):
+        if v is None or (isinstance(v, (float, np.floating)) and v != v):
             continue
         present += 1
         if isinstance(v, (bool, np.bool_)):
@@ -111,19 +111,19 @@ def _page_kind(items, sample=1000):
 
 
 def _numeric(value):
-    """True for a colour the page draws as numbers:"""
+    """True for a colour the page draws as numbers: the page's own reading (``inferValueType``) of the column over every shown cell, which a
+    tagged colour carries as ``shown`` (a table filter cuts the colour to its rows, but the page classifies before that)."""
     if _is_factor(value) or getattr(value, "categories", None) is not None:
         return False
-    array = np.asarray(value)
+    shown = getattr(value, "shown", None)
+    array = np.asarray(value if shown is None else shown)
     if array.dtype.kind == "b":
         return False
-    if array.dtype.kind in "fiu":
-        return True
+    items = array.ravel()
+    if array.dtype.kind in "fiu" or (array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in items.tolist())):
+        return _page_kind(items) == "numerical"            # a column with no present value is categories (inferValueType: present 0)
     if array.dtype.kind not in "OU":
         return False
-    items = array.ravel().tolist()
-    if array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in items):
-        return True
     if _page_kind(items) == "numerical":
         raise TextColourReadAsNumbers("the page reads this text colour as numbers; how it draws them is not computed here")
     return False
@@ -157,7 +157,7 @@ def _log10(function, value, step, inputs, ctx):
 
 
 def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
-    """True when the page would draw a point the script drops:"""
+    """True when the page would draw a point the script drops: a point the table does not hold that the mask hides for a missing or outlying colour."""
     _, rows = _find(ctx, inputs, "rows")
     if rows is None:
         return False                    # the caller has stopped on a rows input that is not computed (it is no "no table")
@@ -172,7 +172,7 @@ def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
 
 
 def _without_off_groups(factor, result):
-    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out:"""
+    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out and counts them apart)."""
     shown = factor.get("shown")
     levels = factor["levels"]
     if shown is None or len(shown) != len(levels) or all(shown):

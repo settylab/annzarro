@@ -109,10 +109,14 @@ def _adata():
 
 
 class _Tagged(np.ndarray):
+    """A column with what the page knows of it besides its values: ``categories`` (an obs category's levels) and ``shown`` (the column over
+    every cell the view shows, before any table cut: the page classifies a colour as numbers or categories over that array)."""
     categories = None
+    shown = None
 
     def __array_finalize__(self, obj):
         self.categories = getattr(obj, "categories", None)
+        self.shown = getattr(obj, "shown", None)
 
 
 def _read_source(source):
@@ -293,6 +297,10 @@ def _start(node, inputs, row_input):
         return out[source["node"]]
     value = _read_source(source)
     per_cell = source["slot"] in ("obs", "obsm") or (source["slot"] in ("X", "layer") and source.get("axis") != "var")
+    if per_cell and isinstance(value, np.ndarray) and value.ndim == 1 and getattr(value, "categories", None) is None:
+        subset = out.get("view#subset")
+        value = value.view(_Tagged)                  # the colour's kind is read over every shown cell, which a table cut below removes
+        value.shown = np.asarray(value if subset is None else value[np.asarray(subset, dtype=np.int64)])
     if row_input is None and per_cell and any(_keeps_every_point(name) for name in node.get("inputs") or []):
         rows = _CTX["rows"]                          # the table keeps every point: the colour is over the view's rows, not the table's
         value = value if rows is None else value[np.asarray(rows, dtype=np.int64)]
