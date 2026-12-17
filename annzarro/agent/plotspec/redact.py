@@ -102,20 +102,14 @@ def _trim_cut(s: str, heads: Mapping[str, List[Any]]) -> str:
     return s
 
 
-def redact(obj: Any, names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CELL_LABEL,
-           protect: Optional[Callable[[str], bool]] = None) -> Any:
-    """``obj`` with every string that is, or contains, one of ``names`` replaced; keys included. Pure: ``obj`` is not changed.
-
-    ``names`` is an iterable of strings (each is written as ``label``) or a mapping ``name -> label``. Matching: see the module docstring.
-    Two keys that come to the same text are told apart deterministically (the later one, in the order of the tree, gets ``#<n>``), and the same
-    original is the same text everywhere: a key and the string that refers to it (``graph``, ``order``) stay equal. A subtree nested deeper than
-    :data:`MAX_DEPTH` is written as the label. Tuples come back as lists; a value that is not JSON is passed through.
-
-    ``protect`` (a predicate on a string, :func:`is_protected` for an answer) names the strings that are never rewritten as a whole, key or value:
-    the answer's own words. A text that ends in ``…`` and ends in the first :data:`MIN_PREFIX` characters or more of a name loses that part."""
+def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CELL_LABEL,
+             protect: Optional[Callable[[str], bool]] = None) -> Callable[[Any], Any]:
+    """:func:`redact` with ``names`` read once: the table, the distinct lengths and the heads of the cut names are built here, and the function
+    returned (``obj -> redacted obj``) only walks the tree it is given. One per call of a tool; it may be applied to any number of trees.
+    The function also remembers what it wrote for each string (the table is fixed, so a string is always written the same)."""
     table = _table(names, label)
     if not table:
-        return obj
+        return lambda obj: obj
     lengths = sorted({len(n) for n in table if len(n) >= SUBSTRING_MIN}, reverse=True)
     heads = _heads(table)
     cache: Dict[str, str] = {}
@@ -157,54 +151,71 @@ def redact(obj: Any, names: Union[Iterable[Any], Mapping[str, str]], *, label: s
             out = "".join(parts)
         return out
 
-    keys: Dict[str, None] = {}                                                    # every string key of the tree, in the order met
-    stack = [(obj, 0)]
-    while stack:
-        item, d = stack.pop()
-        if d > MAX_DEPTH:
-            continue
-        if isinstance(item, dict):
-            for k, v in item.items():
-                if isinstance(k, str):
-                    keys.setdefault(k, None)
-                if isinstance(v, (dict, list, tuple)):
-                    stack.append((v, d + 1))
-        elif isinstance(item, (list, tuple)):
-            stack.extend((v, d + 1) for v in item if isinstance(v, (dict, list, tuple)))
-    rename: Dict[str, str] = {}
-    changed = [k for k in keys if text(k) != k]
-    if changed:
-        used = {k for k in keys if k not in set(changed)}                         # a changed key may not take the text of one that stays
-        for k in changed:
-            base = new = text(k)
-            n = 1
-            while new in used:
-                n += 1
-                new = f"{base}#{n}"
-            used.add(new)
-            rename[k] = new
+    def run(obj: Any) -> Any:
+        keys: Dict[str, None] = {}                                                    # every string key of the tree, in the order met
+        stack = [(obj, 0)]
+        while stack:
+            item, d = stack.pop()
+            if d > MAX_DEPTH:
+                continue
+            if isinstance(item, dict):
+                for k, v in item.items():
+                    if isinstance(k, str):
+                        keys.setdefault(k, None)
+                    if isinstance(v, (dict, list, tuple)):
+                        stack.append((v, d + 1))
+            elif isinstance(item, (list, tuple)):
+                stack.extend((v, d + 1) for v in item if isinstance(v, (dict, list, tuple)))
+        rename: Dict[str, str] = {}
+        changed = [k for k in keys if text(k) != k]
+        if changed:
+            used = {k for k in keys if k not in set(changed)}                         # a changed key may not take the text of one that stays
+            for k in changed:
+                base = new = text(k)
+                n = 1
+                while new in used:
+                    n += 1
+                    new = f"{base}#{n}"
+                used.add(new)
+                rename[k] = new
 
-    def one(s: str) -> str:
-        return rename[s] if s in rename else text(s)
+        def one(s: str) -> str:
+            return rename[s] if s in rename else text(s)
 
-    def walk(v: Any, depth: int) -> Any:
-        if isinstance(v, str):
-            return one(v)
-        if depth > MAX_DEPTH and isinstance(v, (dict, list, tuple)):
-            return label
-        if isinstance(v, dict):
-            out: Dict[Any, Any] = {}
-            for pos, (k, x) in enumerate(v.items()):
-                nk = one(k) if isinstance(k, str) else k
-                while nk in out:                                                  # a non-string key or an unchanged one met the same text
-                    nk = f"{nk}#{pos}"
-                out[nk] = walk(x, depth + 1)
-            return out
-        if isinstance(v, (list, tuple)):
-            return [walk(x, depth + 1) for x in v]
-        return v
+        def walk(v: Any, depth: int) -> Any:
+            if isinstance(v, str):
+                return one(v)
+            if depth > MAX_DEPTH and isinstance(v, (dict, list, tuple)):
+                return label
+            if isinstance(v, dict):
+                out: Dict[Any, Any] = {}
+                for pos, (k, x) in enumerate(v.items()):
+                    nk = one(k) if isinstance(k, str) else k
+                    while nk in out:                                                  # a non-string key or an unchanged one met the same text
+                        nk = f"{nk}#{pos}"
+                    out[nk] = walk(x, depth + 1)
+                return out
+            if isinstance(v, (list, tuple)):
+                return [walk(x, depth + 1) for x in v]
+            return v
 
-    return walk(obj, 0)
+        return walk(obj, 0)
+
+    return run
+
+
+def redact(obj: Any, names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CELL_LABEL,
+           protect: Optional[Callable[[str], bool]] = None) -> Any:
+    """``obj`` with every string that is, or contains, one of ``names`` replaced; keys included. Pure: ``obj`` is not changed.
+
+    ``names`` is an iterable of strings (each is written as ``label``) or a mapping ``name -> label``. Matching: see the module docstring.
+    Two keys that come to the same text are told apart deterministically (the later one, in the order of the tree, gets ``#<n>``), and the same
+    original is the same text everywhere: a key and the string that refers to it (``graph``, ``order``) stay equal. A subtree nested deeper than
+    :data:`MAX_DEPTH` is written as the label. Tuples come back as lists; a value that is not JSON is passed through.
+
+    ``protect`` (a predicate on a string, :func:`is_protected` for an answer) names the strings that are never rewritten as a whole, key or value:
+    the answer's own words. A text that ends in ``…`` and ends in the first :data:`MIN_PREFIX` characters or more of a name loses that part."""
+    return redactor(names, label=label, protect=protect)(obj)
 
 
 # ------------------------------------------------------------------------------------------------ free text
@@ -369,6 +380,10 @@ def name_lengths(names: Any) -> List[int]:
     """The distinct lengths of ``names`` of at least :data:`SUBSTRING_MIN` characters, longest first (one slot of cache: the same set is asked again
     for every call on one dataset)."""
     global _NAME_LENGTHS
+    from annzarro.agent import names_cache
+    kept = names_cache.lengths(names)                 # a set the cache holds keeps its lengths with it
+    if kept is not None:
+        return kept
     held = _NAME_LENGTHS
     if held is not None and held[0] is names and held[1] == len(names):
         return held[2]

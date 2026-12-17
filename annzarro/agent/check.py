@@ -797,7 +797,11 @@ class DatasetFacts:
         if count <= NAMES_CAP:
             try:
                 from annzarro.core import get_reader
-                result = set(get_reader(self.path).get_cell_gene_names(self.path, entity))
+                from annzarro.agent import names_cache
+
+                def read() -> Set[str]:
+                    return set(get_reader(self.path).get_cell_gene_names(self.path, entity))
+                result = names_cache.names_of(self.path, entity, read)      # kept between calls while the store is unchanged (names_cache.py)
             except Exception:                                # a store that lists its structure but not its names
                 result = None
         if result is None:
@@ -1118,7 +1122,7 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     from them is said. When they cannot be read (the axis is over :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of
     the set is withheld instead, and one note says so; the gene names the store lists are dataset structure, not free text (Q15). The reads leave
     ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
-    from annzarro.agent.plotspec.redact import free_text, is_protected, redact, stored_table
+    from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table
     skipped = set(facts.skipped_names) if facts is not None else set()
     names = facts.names("cells") if facts is not None else None
     genes = facts.names("genes") if facts is not None and names is None else None
@@ -1130,10 +1134,10 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
         index = obs.get("index") if isinstance(obs, dict) else None
         table = stored_table(document, names, index_names=("_index", index) if isinstance(index, str) and index else ("_index",),
                              extra=(result.set_name, result.source))
-        result.redaction = lambda obj: redact(obj, table, protect=is_protected)
+        result.redaction = redactor(table, protect=is_protected)           # built once: every as_dict and the plot specification reuse it
         return
     mapping = free_text(document, facts, extra_allowed=genes or ())
-    result.redaction = _keeping_note(lambda obj: redact(obj, mapping, protect=is_protected))
+    result.redaction = _keeping_note(redactor(mapping, protect=is_protected))
     result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
                        f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
                        "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))

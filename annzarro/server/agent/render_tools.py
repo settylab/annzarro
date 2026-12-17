@@ -68,8 +68,9 @@ def render(config, user, user_name, grant, args) -> dict:
         checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given), site=site_lines(config))
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
-    if not checked.as_dict()["ok"]:
-        return {"status": "invalid", "findings": [f for f in checked.as_dict()["findings"] if f["level"] == "error"][:25]}
+    answer = checked.as_dict()                                   # once: it is redacted each time it is made
+    if not answer["ok"]:
+        return {"status": "invalid", "findings": [f for f in answer["findings"] if f["level"] == "error"][:25]}
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
