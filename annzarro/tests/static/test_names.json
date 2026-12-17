@@ -17505,6 +17505,7 @@
  ],
  "annzarro/tests/static/test_agents_user_guide.py": [
   "test_the_colour_theme_reference_lands_on_the_colour_theme_section",
+  "test_the_desktop_section_ties_drawing_to_the_last_window_not_to_one",
   "test_the_guide_says_that_a_drawing_need_not_ask_where_always_was_chosen",
   "test_the_page_exists_and_covers_what_a_person_does",
   "test_the_page_is_in_the_guide_and_linked_from_the_interface_page_and_the_front_page"
