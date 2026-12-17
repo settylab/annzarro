@@ -539,6 +539,7 @@ def test_the_harness_sees_a_leak_when_the_redactor_is_the_identity(store, monkey
     for module in (answer_module, redact_module, check_module):
         if hasattr(module, "redact"):
             monkeypatch.setattr(module, "redact", identity)
+    monkeypatch.setattr(redact_module, "redactor", lambda names, **kw: (lambda obj: obj))      # the check builds one redactor for a call (``redact.redactor``)
     failures = name_failures(store, monkeypatch, 60)
     leaking = [f for f in failures if "holds" in f]
     assert len(leaking) >= 30, f"only {len(leaking)} leaks reported for 60 cases of two answers each: the detector is blind"
