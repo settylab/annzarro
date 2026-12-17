@@ -1,10 +1,10 @@
 """The cell and gene names a check reads, kept between calls: a few datasets, each until its store changes.
 
 Reading three million names and putting them in a ``set`` takes seconds, and every call of the checker on one dataset would do it again. The
-sets are kept here, **at most** :data:`KEEP` of them (least recently used out first), each with the distinct lengths of its names
-(:func:`lengths`, which the redactor's scan reads) the first time they are asked for.
+sets are kept here, **at most** :data:`KEEP` of them (least recently used out first), each with the scan index of its names (:func:`index`)
+(:func:`index`, which the redactor's scan reads) the first time they are asked for.
 
-**Memory.** A set of 3,000,000 barcode-like names holds about 350 MB (the strings and the table), and the lengths are a few integers: with
+**Memory.** A set of 3,000,000 barcode-like names holds about 350 MB (the strings and the table), and the index is small unless the names start with very many different four-character prefixes: with
 :data:`KEEP` = 2 a process may hold about 700 MB of names between calls, which is why the number is small and why only axes of at most
 ``check.NAMES_CAP`` names are read at all (a larger axis is never cached). ``clear()`` drops them.
 
@@ -21,10 +21,9 @@ from typing import Any, Callable, List, Optional, Set, Tuple
 
 KEEP = 2                  # chosen: datasets whose names are kept (the memory consequence is in the module docstring)
 MAX_FILES = 20000         # chosen: an axis of more files than this is not fingerprinted, so its names are not cached
-SUBSTRING_MIN = 4         # the redactor's: a name shorter than this is matched whole only (``redact.SUBSTRING_MIN``)
 
 _lock = threading.Lock()
-_entries: "OrderedDict[Tuple[str, str], list]" = OrderedDict()      # (resolved path, entity) -> [signature, names, lengths or None]
+_entries: "OrderedDict[Tuple[str, str], list]" = OrderedDict()      # (resolved path, entity) -> [signature, names, scan index or None]
 
 
 def signature(path: str, entity: str) -> Optional[Tuple[Any, ...]]:
@@ -60,7 +59,7 @@ def signature(path: str, entity: str) -> Optional[Tuple[Any, ...]]:
 
 def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> Optional[Set[str]]:
     """The names ``read()`` gives, from the cache when the store is unchanged since they were read. ``None`` from ``read`` is not kept. The
-    same set object is returned for the same store, so ``redact.name_lengths`` and :func:`lengths` can tell it again."""
+    same set object is returned for the same store, so ``redact.name_index`` and :func:`index` can tell it again."""
     try:
         key = (os.path.realpath(path), entity)
         sig = signature(path, entity)
@@ -84,17 +83,17 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
     return found
 
 
-def lengths(names: Any) -> Optional[List[int]]:
-    """The distinct lengths of ``names`` of at least :data:`SUBSTRING_MIN` characters, longest first, when ``names`` is a cached set (computed once,
-    kept with it); None for any other object."""
+def index(names: Any) -> Any:
+    """The scan index of ``names`` (``redact.LengthIndex``: the distinct lengths of the names and, for many lengths, the first characters of its names)
+    when ``names`` is a cached set (built once, kept with it); None for any other object."""
     with _lock:
-        for entry in _entries.values():
-            if entry[1] is names:
-                held = entry[2]
-                if held is None:
-                    held = entry[2] = sorted({len(n) for n in names if len(n) >= SUBSTRING_MIN}, reverse=True)
-                return held
-    return None
+        entry = next((e for e in _entries.values() if e[1] is names), None)
+    if entry is None:
+        return None
+    if entry[2] is None:
+        from annzarro.agent.plotspec.redact import LengthIndex
+        entry[2] = LengthIndex(names)
+    return entry[2]
 
 
 def clear() -> None:

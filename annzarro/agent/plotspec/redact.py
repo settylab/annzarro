@@ -26,8 +26,9 @@ as key and as value. A cell named like one of them is shown as that word: it is 
 a substring of any string, keys included; a shorter name matches whole strings only (inside a longer string it would match half the text).
 Substring matches are leftmost-longest. There is no regular expression of the names (three million of them do not compile): the scan tries, at each
 position, each distinct name length present in the set, longest first, and looks the slice up in a ``dict``; the cost is the string's length times
-the number of distinct lengths. The cleaned forms the answer writes of a name (``describe.label``: whitespace collapsed, control characters
-gone, cut at a limit with an ellipsis) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
+the number of distinct lengths; for a set of more than :data:`PREFIX_INDEX_LENGTHS` lengths the lengths are tried only where the next four
+characters start a name (:class:`LengthIndex`): the same matches, at a cost that does not grow with the lengths. The cleaned forms the answer
+writes of a name (``describe.label``: whitespace collapsed, control characters gone, cut at a limit with an ellipsis) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
 scanned, so the redaction of a redacted tree is the tree.
 """
 import re
@@ -102,6 +103,45 @@ def _trim_cut(s: str, heads: Mapping[str, List[Any]]) -> str:
     return s
 
 
+PREFIX_KEY = SUBSTRING_MIN                          # a name's key in the prefix index: its first SUBSTRING_MIN characters
+PREFIX_INDEX_LENGTHS = 8                            # chosen: past this many distinct lengths the scan first asks whether the next characters start a name
+
+
+class LengthIndex:
+    """What a scan of strings for ``names`` needs of the set: the distinct lengths of its names of at least :data:`SUBSTRING_MIN` characters (longest
+    first) and, when there are more than :data:`PREFIX_INDEX_LENGTHS` of them, ``heads``: the first :data:`PREFIX_KEY` characters of every name.
+    At a position of the scanned string the scan then tries the lengths only if the next four characters are the head of some name (a name that
+    starts there has its head there): the same matches as trying every length at every position, at a cost that does not grow with the number
+    of distinct lengths except at the positions that start a head. Built in two C-speed passes over the set (about a second for 3,000,000
+    names); memory: one string for each distinct head."""
+
+    __slots__ = ("lengths", "heads")
+
+    def __init__(self, names: Iterable[str]) -> None:
+        self.lengths: List[int] = sorted((n for n in set(map(len, names)) if n >= SUBSTRING_MIN), reverse=True)
+        self.heads: Optional[Set[str]] = {n[:PREFIX_KEY] for n in names} if len(self.lengths) > PREFIX_INDEX_LENGTHS else None
+
+    def at(self, s: str, i: int) -> Iterable[int]:
+        """The lengths a name that starts at ``i`` of ``s`` may have, longest first."""
+        if self.heads is None or s[i:i + PREFIX_KEY] in self.heads:
+            return self.lengths
+        return ()
+
+
+def scan(s: str, names: Any, index: LengthIndex) -> Iterable[Any]:
+    """``(start, end)`` of each leftmost-longest match of a name of ``names`` of at least :data:`SUBSTRING_MIN` characters in ``s``, in order,
+    not overlapping."""
+    i, n = 0, len(s)
+    while i < n:
+        for size in index.at(s, i):
+            if i + size <= n and s[i:i + size] in names:
+                yield i, i + size
+                i += size
+                break
+        else:
+            i += 1
+
+
 def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CELL_LABEL,
              protect: Optional[Callable[[str], bool]] = None) -> Callable[[Any], Any]:
     """:func:`redact` with ``names`` read once: the table, the distinct lengths and the heads of the cut names are built here, and the function
@@ -110,7 +150,7 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
     table = _table(names, label)
     if not table:
         return lambda obj: obj
-    lengths = sorted({len(n) for n in table if len(n) >= SUBSTRING_MIN}, reverse=True)
+    index = LengthIndex(table)
     heads = _heads(table)
     cache: Dict[str, str] = {}
 
@@ -128,7 +168,7 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
             return s
         if s in table:
             out = table[s]
-        elif _LABEL_RE.fullmatch(s) or not lengths or len(s) < SUBSTRING_MIN:
+        elif _LABEL_RE.fullmatch(s) or not index.lengths or len(s) < SUBSTRING_MIN:
             out = s
         else:
             parts: List[str] = []
@@ -136,17 +176,11 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
                 if _LABEL_RE.fullmatch(piece):
                     parts.append(piece)
                     continue
-                i, start, n = 0, 0, len(piece)
-                while i < n:
-                    for size in lengths:
-                        if i + size <= n and piece[i:i + size] in table:
-                            parts.append(piece[start:i])
-                            parts.append(table[piece[i:i + size]])
-                            i += size
-                            start = i
-                            break
-                    else:
-                        i += 1
+                start = 0
+                for i, j in scan(piece, table, index):
+                    parts.append(piece[start:i])
+                    parts.append(table[piece[i:j]])
+                    start = j
                 parts.append(piece[start:])
             out = "".join(parts)
         return out
@@ -373,23 +407,23 @@ def is_protected(s: str) -> bool:
 
 # ------------------------------------------------------------------------------------------------ the names a stored document holds
 
-_NAME_LENGTHS: Optional[Any] = None
+_NAME_INDEX: Optional[Any] = None
 
 
-def name_lengths(names: Any) -> List[int]:
-    """The distinct lengths of ``names`` of at least :data:`SUBSTRING_MIN` characters, longest first (one slot of cache: the same set is asked again
-    for every call on one dataset)."""
-    global _NAME_LENGTHS
+def name_index(names: Any) -> LengthIndex:
+    """The :class:`LengthIndex` of ``names``, built once for a set the names cache holds (``names_cache.index``, kept with the set) or, for any
+    other set, once for the last one asked (one slot, keyed on the object and its length: the same set is asked again by every call)."""
+    global _NAME_INDEX
     from annzarro.agent import names_cache
-    kept = names_cache.lengths(names)                 # a set the cache holds keeps its lengths with it
+    kept = names_cache.index(names)
     if kept is not None:
         return kept
-    held = _NAME_LENGTHS
+    held = _NAME_INDEX
     if held is not None and held[0] is names and held[1] == len(names):
         return held[2]
-    lengths = sorted({len(n) for n in names if len(n) >= SUBSTRING_MIN}, reverse=True)
-    _NAME_LENGTHS = (names, len(names), lengths)
-    return lengths
+    index = LengthIndex(names)
+    _NAME_INDEX = (names, len(names), index)
+    return index
 
 
 def document_strings(document: Any, extra: Iterable[str] = ()) -> List[str]:
@@ -417,22 +451,14 @@ def document_strings(document: Any, extra: Iterable[str] = ()) -> List[str]:
 
 def find_names(strings: Iterable[str], names: Any) -> Set[str]:
     """The ``names`` that ``strings`` hold: a string that is one, or (a name of :data:`SUBSTRING_MIN` characters or more) leftmost-longest inside one.
-    Cost: the strings' lengths times the number of distinct lengths of the names (as :func:`redact` scans)."""
-    lengths = name_lengths(names)
+    Cost: the strings' lengths (times the number of distinct lengths of the names when there are few, see :class:`LengthIndex`)."""
+    index = name_index(names)
     hits: Set[str] = set()
     for s in strings:
         if s in names:
             hits.add(s)
-        elif len(s) >= SUBSTRING_MIN and lengths and not _LABEL_RE.fullmatch(s):
-            i, n = 0, len(s)
-            while i < n:
-                for size in lengths:
-                    if i + size <= n and s[i:i + size] in names:
-                        hits.add(s[i:i + size])
-                        i += size
-                        break
-                else:
-                    i += 1
+        elif len(s) >= SUBSTRING_MIN and index.lengths and not _LABEL_RE.fullmatch(s):
+            hits.update(s[i:j] for i, j in scan(s, names, index))
     return hits
 
 
