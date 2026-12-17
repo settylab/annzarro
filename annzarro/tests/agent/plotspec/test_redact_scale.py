@@ -184,8 +184,24 @@ def test_the_equivalence_test_sees_a_head_left_out_of_the_index(monkeypatch):
     monkeypatch.setattr(redact_module, "PREFIX_INDEX_LENGTHS", 8)
     names = {"ijklmnopqrstuvwxyz"[:k] for k in range(4, 16)}              # twelve lengths, one head
     index = redact_module.LengthIndex(names)
-    assert index.heads == {"ijkl"}
+    slot = hash("ijkl") & redact_module._HEAD_MASK
+    assert sum(index.heads) == 1 and index.heads[slot] == 1
     text = "xxijklmnopqrstuvwxx"
     assert list(redact_module.scan(text, names, index)) == _naive(text, names, index.lengths) != []
-    index.heads.discard("ijkl")
+    index.heads[slot] = 0
     assert list(redact_module.scan(text, names, index)) != _naive(text, names, index.lengths)
+
+
+def test_the_head_filter_has_a_fixed_size_and_a_collision_changes_no_match(monkeypatch):
+    """The filter is 2**24 bytes whatever the heads; with the mask cut to 4 bits nearly every head collides, and the matches are still those of
+    trying every length at every position (a collision only costs a try)."""
+    import random
+    monkeypatch.setattr(redact_module, "PREFIX_INDEX_LENGTHS", 8)
+    assert len(redact_module.LengthIndex({"x" * k for k in range(4, 16)}).heads) == 2 ** 24
+    monkeypatch.setattr(redact_module, "_HEAD_MASK", 15)                  # chosen: 16 slots
+    rng = random.Random(11)                         # chosen
+    for _ in range(200):                            # chosen
+        names, text = _random_case(rng, "abcdefg_", list(range(4, 16)))
+        index = redact_module.LengthIndex(names)
+        assert index.heads is None or (len(index.heads) == 2 ** 24 and sum(index.heads) <= 16)
+        assert list(redact_module.scan(text, names, index)) == _naive(text, names, index.lengths), (sorted(names), text)

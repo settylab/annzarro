@@ -28,10 +28,11 @@ a substring of any string, keys included; a shorter name matches whole strings o
 Substring matches are leftmost-longest. There is no regular expression of the names (three million of them do not compile): the scan tries, at each
 position, each distinct name length present in the set, longest first, and looks the slice up in a ``dict``; the cost is the string's length times
 the number of distinct lengths; for a set of more than :data:`PREFIX_INDEX_LENGTHS` lengths the lengths are tried only where the next four
-characters start a name (:class:`LengthIndex`): the same matches, at a cost that does not grow with the lengths. The cleaned forms the answer
+characters start a name (:class:`LengthIndex`, a fixed 16 MB filter): the same matches, at a cost that does not grow with the lengths. The cleaned forms the answer
 writes of a name (``describe.label``: whitespace collapsed, control characters gone) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
 scanned, so the redaction of a redacted tree is the tree.
 """
+import operator
 import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Union
 
@@ -78,25 +79,39 @@ PREFIX_KEY = SUBSTRING_MIN                          # a name's key in the prefix
 PREFIX_INDEX_LENGTHS = 64                           # chosen (measured: 60 lengths cost 0.6 s cold at 3,000,000 names without the index, 1.6 s with it; 300 lengths 7 s without, 0.9 s with): past this many distinct lengths the scan first asks whether the next characters start a name
 
 
+HEAD_BITS = 24                                      # chosen: 2**24 bytes (16 MB) for the head filter, whatever the number of heads (measured: 2.7 million distinct heads as a set were 245 MB)
+_HEAD_MASK = (1 << HEAD_BITS) - 1
+
+
 class LengthIndex:
     """What a scan of strings for ``names`` needs of the set: the distinct lengths of its names of at least :data:`SUBSTRING_MIN` characters (longest
-    first) and, when there are more than :data:`PREFIX_INDEX_LENGTHS` of them, ``heads``: the first :data:`PREFIX_KEY` characters of every name.
-    At a position of the scanned string the scan then tries the lengths only if the next four characters are the head of some name (a name that
-    starts there has its head there): the same matches as trying every length at every position, at a cost that does not grow with the number
-    of distinct lengths except at the positions that start a head. Built in two C-speed passes over the set (about a second for 3,000,000
-    names); memory: one string for each distinct head."""
+    first) and, when there are more than :data:`PREFIX_INDEX_LENGTHS` of them, ``heads``: a fixed filter (a ``bytearray`` of :data:`HEAD_BITS` bits'
+    worth of slots, 16 MB) marked at ``hash(head) & mask`` for the first :data:`PREFIX_KEY` characters of every name.
+    At a position of the scanned string the scan then tries the lengths only if the filter has the next four characters marked (a name that
+    starts there has its head marked): a collision only makes the scan try the lengths where no name starts, so the matches are the same as trying
+    every length at every position, at a cost that does not grow with the number of distinct lengths except at the positions that start a head.
+    Built in two passes over the set that make no collection of the heads (about a second for 3,000,000 names); the memory is the filter's, not
+    one string for each distinct head."""
 
     __slots__ = ("lengths", "heads")
 
     def __init__(self, names: Iterable[str]) -> None:
         self.lengths: List[int] = sorted((n for n in set(map(len, names)) if n >= SUBSTRING_MIN), reverse=True)
-        self.heads: Optional[Set[str]] = {n[:PREFIX_KEY] for n in names} if len(self.lengths) > PREFIX_INDEX_LENGTHS else None
+        self.heads: Optional[bytearray] = None
+        if len(self.lengths) > PREFIX_INDEX_LENGTHS:
+            heads = self.heads = bytearray(1 << HEAD_BITS)
+            for h in map(hash, map(operator.itemgetter(slice(0, PREFIX_KEY)), names)):
+                heads[h & _HEAD_MASK] = 1
 
     def at(self, s: str, i: int) -> Iterable[int]:
         """The lengths a name that starts at ``i`` of ``s`` may have, longest first."""
-        if self.heads is None or s[i:i + PREFIX_KEY] in self.heads:
+        if self.heads is None or self.heads[hash(s[i:i + PREFIX_KEY]) & _HEAD_MASK]:
             return self.lengths
         return ()
+
+    def nbytes(self) -> int:
+        """The memory the index holds (the lengths and the filter)."""
+        return (len(self.heads) if self.heads is not None else 0) + 8 * len(self.lengths) + 200
 
 
 def scan(s: str, names: Any, index: LengthIndex) -> Iterable[Any]:
@@ -368,23 +383,15 @@ def is_protected(s: str) -> bool:
 
 # ------------------------------------------------------------------------------------------------ the names a stored document holds
 
-_NAME_INDEX: Optional[Any] = None
+_NAME_INDEX = None                                  # no longer a slot: an index of a set the names cache does not hold is built for the call and freed with it
 
 
 def name_index(names: Any) -> LengthIndex:
-    """The :class:`LengthIndex` of ``names``, built once for a set the names cache holds (``names_cache.index``, kept with the set) or, for any
-    other set, once for the last one asked (one slot, keyed on the object and its length: the same set is asked again by every call)."""
-    global _NAME_INDEX
+    """The :class:`LengthIndex` of ``names``: the one the names cache keeps with a set it holds (``names_cache.index``, built once), or, for any
+    other set (a store read each time, or a set larger than the cache's budget), a new one that the caller frees with the call: nothing is kept."""
     from annzarro.agent import names_cache
     kept = names_cache.index(names)
-    if kept is not None:
-        return kept
-    held = _NAME_INDEX
-    if held is not None and held[0] is names and held[1] == len(names):
-        return held[2]
-    index = LengthIndex(names)
-    _NAME_INDEX = (names, len(names), index)
-    return index
+    return kept if kept is not None else LengthIndex(names)
 
 
 def document_strings(document: Any, extra: Iterable[str] = ()) -> List[str]:
