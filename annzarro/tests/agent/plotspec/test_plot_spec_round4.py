@@ -50,11 +50,13 @@ def test_the_bound_holds_for_a_ring_of_groupings_and_names_the_cycles(store):
     assert "cycles" in answer["left_out"] and answer["cycles"] == [] and answer["cycles_total"] == 1
 
 
-def test_an_answer_over_the_bound_that_nothing_can_cut_fails_loudly(store, monkeypatch):
-    """Mutation: the assertion at the end of `_fit` removed (an answer over the limit is returned)."""
+def test_an_answer_over_the_bound_that_nothing_can_cut_is_the_fixed_minimal_answer(store, monkeypatch):
+    """Replaces `..._fails_loudly` (the assert it expected is gone: the final boundary returns the fixed minimal answer and never raises).
+    Mutation: the minimal fallback removed (the cut answer is returned over the limit) or an assert put back."""
     monkeypatch.setattr(answer_module, "MAX_ANSWER_BYTES", 10)
-    with pytest.raises(AssertionError):
-        plot_spec(store, case_module.CASES[0]["document"], numbers=False)
+    answer = plot_spec(store, case_module.CASES[0]["document"], numbers=False)
+    assert answer["status"] == "truncated" and answer["truncated"] is True and answer["nodes"] == {}
+    assert [f["code"] for f in answer["findings"]] == ["answer_truncated"] and answer["errors_total"] == 0
 
 
 # ------------------------------------------------------------------------------------------------ B2: the site's lines
