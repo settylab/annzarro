@@ -149,7 +149,10 @@ def _git(root, *args):
 
 # Edits made after a tag before this check existed, accepted as they stand (the first 16 hex digits of the
 # SHA-256 of the section body). A further edit to any of them fails like any other.
-ACCEPTED = {"0.8.1": "13b291bb325bcefd", "0.5.2": "4364e1612ac471aa", "0.5.1": "814ac40c1dd9bf02"}
+# 0.8.2: the Count Plot grouping fix shipped in 0.8.2 but was first filed under 0.8.1 (moved 2026-12-17).
+# 0.5.2: the upgrade note corrected at the 0.5.3 release (in-app updates start with 0.5.3).
+# 0.5.1: what Default keeps, corrected to what the release does.
+ACCEPTED = {"0.8.2": "1e6c0faaca9eaef8", "0.5.2": "4364e1612ac471aa", "0.5.1": "814ac40c1dd9bf02"}
 
 
 def edited_releases(root, accepted=ACCEPTED):
