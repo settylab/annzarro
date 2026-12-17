@@ -320,3 +320,59 @@ def test_the_focus_labels_cannot_be_selected_in_the_browser_either(open_page):
     page = open_page(None)
     assert page.evaluate("getComputedStyle(document.querySelector('#app-header .focus-col > label')).userSelect") == "none"
     assert page.evaluate("getComputedStyle(document.querySelector('#app-header .focus-col > label')).webkitAppRegion") != "drag"
+
+
+MODALS = [("#dataset-button", "#dataset-browser"), ("#about-modal", "#about-modal")]
+
+
+def _open_modal(page, sel):
+    """Open a modal by id the way Bootstrap does (the about and panel set dialogs have no stable button)."""
+    page.evaluate("document.addEventListener('shown.bs.modal', () => { window.__shown = true; })")
+    page.evaluate("window.__shown = false")
+    if sel == "#dataset-browser":
+        page.click("#dataset-button")
+    else:
+        page.evaluate("(s) => bootstrap.Modal.getOrCreateInstance(document.querySelector(s)).show()", sel)
+    page.wait_for_function("() => window.__shown === true")
+
+
+def _dialog_box(page, sel):
+    return page.evaluate("""(s) => { const r = document.querySelector(s + ' .modal-dialog').getBoundingClientRect();
+        const c = document.querySelector(s + ' .modal-content').getBoundingClientRect();
+        return {x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, cy1: c.bottom, h: innerHeight}; }""", sel)
+
+
+@pytest.mark.parametrize("size", [(800, 600), (1280, 800)])
+@pytest.mark.parametrize("sel", ["#dataset-browser", "#about-modal", "#session-modal"])
+def test_windows_dialogs_stay_below_the_window_controls(open_page, size, sel):
+    width, height = size
+    page = open_page("win", width, height)
+    _open_modal(page, sel)
+    box = _dialog_box(page, sel)
+    controls = (width - OVERLAY_W, 0, width, OVERLAY_H)
+    assert not _hits(box, controls), (sel, size, box)
+    assert box["y0"] >= OVERLAY_H + 8 - 0.5, (sel, size, box)
+    assert box["cy1"] <= height + 0.5, f"clipped at the bottom: {box}"
+    # full screen has no controls: the dialog is where the browser puts it
+    page.evaluate("document.documentElement.setAttribute('data-desktop-fullscreen', '')")
+    assert _dialog_box(page, sel)["y0"] < OVERLAY_H + 8
+    assert not page.errors
+
+
+@pytest.mark.parametrize("frame", [None, "mac"])
+@pytest.mark.parametrize("sel", ["#dataset-browser", "#about-modal", "#session-modal"])
+def test_dialogs_are_unchanged_outside_the_windows_frame(open_page, frame, sel):
+    page = open_page(frame, 800, 600)
+    _open_modal(page, sel)
+    # Bootstrap's own margin: 1.75rem from 576 px (the dataset browser is full screen below 992 px: 0)
+    top = _dialog_box(page, sel)["y0"]
+    assert top < OVERLAY_H + 8, (frame, sel, top)
+    assert not page.errors
+
+
+def test_windows_modal_screenshot(open_page, tmp_path):
+    import os
+    page = open_page("win", 800, 600)
+    _open_modal(page, "#dataset-browser")
+    out = os.environ.get("AZ_MODAL_PNG") or str(tmp_path / "win-modal.png")
+    page.screenshot(path=out)
