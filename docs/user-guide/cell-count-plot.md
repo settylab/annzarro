@@ -539,7 +539,7 @@ In the line under the plot: **Other: 9 levels**, or **Other: collected per slice
 
 ## Save as grouping and CSV
 
-**Save as grouping** (on the toolbar, or a click on a bar, slice or rectangle) makes a {doc}`cell-grouping` of the plot's
+**Save as grouping** (on the toolbar, or in 2D a click on a bar, slice or rectangle; in 3D the toolbar button only, so turning the view never opens it) makes a {doc}`cell-grouping` of the plot's
 inputs, X, Y and Color by, so its bars become groups for other plots, tables and the {doc}`cell-gene-plot`. The
 dialog states what it makes ("Factors: total_counts (50 bins), age. 214 groups.") and, when the plot left cells out of
 a range, that the grouping keeps them: "41 cells outside the range will go into the end bins (a grouping keeps every
