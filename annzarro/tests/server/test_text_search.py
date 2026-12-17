@@ -222,9 +222,9 @@ def test_a_restricted_user_is_told_the_path_of_what_they_may_open_and_the_name_f
     bob = client(granted, "bob")
     reply = search(bob, granted, "atlas")
     rows = {r["name"]: r for r in reply.get_json()["results"]}
-    # the path their listings give for the same store: it is what opens the row
-    assert rows["liver.zarr"]["path"] == os.path.realpath(f"{granted.data}/liver.zarr")
-    assert rows["heart.zarr"]["path"] == os.path.realpath(f"{granted.data}/sub/heart.zarr")
+    # the path their listings give for the same store (the name from the grant down, never the server's path): it opens the row
+    assert rows["liver.zarr"]["path"] == "liver.zarr"
+    assert rows["heart.zarr"]["path"] == os.path.join("sub", "heart.zarr")
     assert rows["liver.zarr"]["rel_path"] == "liver.zarr" and rows["heart.zarr"]["rel_path"] == os.path.join("sub", "heart.zarr")
     assert bob.get("/api/v1/datasets/details", query_string={"path": rows["heart.zarr"]["path"]}).status_code == 200
     text = reply.get_data(as_text=True)

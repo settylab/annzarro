@@ -60,7 +60,7 @@ def test_the_dropdown_lists_the_granted_stores_and_the_first_level_of_granted_fo
     entries = client(granted, "bob").get("/api/v1/datasets").get_json()
     assert names(entries) == ["in.zarr", "p1.zarr"]       # not out.zarr, hidden/, the link out, or the nested p2
     by_name = {e["name"]: e for e in entries}
-    assert by_name["in.zarr"]["path"] == os.path.realpath(f"{granted.data}/in.zarr")
+    assert by_name["in.zarr"]["path"] == "in.zarr"       # shown by name from the grant down, never the server path
     assert by_name["in.zarr"]["rel_path"] == "in.zarr" and by_name["p1.zarr"]["rel_path"] == "pub/p1.zarr"
     assert by_name["in.zarr"]["cells"] and by_name["p1.zarr"]["cells"]
 
@@ -110,7 +110,7 @@ def test_a_granted_folder_lists_normally_and_drops_what_leads_out(granted):
     assert page["parent"] is None                         # the folder above a grant is not theirs
     assert page["rel_path"] == "pub"
     sub = bob.get("/api/v1/datasets/folder", query_string={"folder": f"{granted.data}/pub/sub"}).get_json()
-    assert names(sub["entries"]) == ["p2.zarr"] and sub["parent"] == f"{granted.data}/pub"
+    assert names(sub["entries"]) == ["p2.zarr"] and sub["parent"] == "pub"
     assert sub["entries"][0]["rel_path"] == "pub/sub/p2.zarr"
 
 
