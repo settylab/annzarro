@@ -165,8 +165,9 @@ def _random_case(rng, alphabet, lengths_wanted):
     return names, "".join(pieces)
 
 
-def test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds():
+def test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds(monkeypatch):
     import random
+    monkeypatch.setattr(redact_module, "PREFIX_INDEX_LENGTHS", 8)         # chosen: the index of heads is used from twelve lengths on, which a small fuzz reaches
     rng = random.Random(5)                          # chosen
     many = list(range(4, 16))                       # twelve lengths: past PREFIX_INDEX_LENGTHS, so the index of heads is used
     used = 0
@@ -178,11 +179,13 @@ def test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds():
     assert used > 100, "the fuzz has to reach the indexed path"
 
 
-def test_the_equivalence_test_sees_a_head_left_out_of_the_index():
+def test_the_equivalence_test_sees_a_head_left_out_of_the_index(monkeypatch):
     """Control: an index that forgets the head of a name must make the scan miss it, and the comparison above must notice."""
-    names = {"abcd", "abcde", "bcdef", "cdefg", "defgh", "efghi", "fghij", "ghijk", "hijkl", "ijklm", "jklmn", "klmno", "lmnop"}
+    monkeypatch.setattr(redact_module, "PREFIX_INDEX_LENGTHS", 8)
+    names = {"ijklmnopqrstuvwxyz"[:k] for k in range(4, 16)}              # twelve lengths, one head
     index = redact_module.LengthIndex(names)
-    assert index.heads is not None
+    assert index.heads == {"ijkl"}
+    text = "xxijklmnopqrstuvwxx"
+    assert list(redact_module.scan(text, names, index)) == _naive(text, names, index.lengths) != []
     index.heads.discard("ijkl")
-    text = "xxijklmxx"
     assert list(redact_module.scan(text, names, index)) != _naive(text, names, index.lengths)

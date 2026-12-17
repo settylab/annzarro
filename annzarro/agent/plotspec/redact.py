@@ -104,7 +104,7 @@ def _trim_cut(s: str, heads: Mapping[str, List[Any]]) -> str:
 
 
 PREFIX_KEY = SUBSTRING_MIN                          # a name's key in the prefix index: its first SUBSTRING_MIN characters
-PREFIX_INDEX_LENGTHS = 8                            # chosen: past this many distinct lengths the scan first asks whether the next characters start a name
+PREFIX_INDEX_LENGTHS = 64                           # chosen (measured: 60 lengths cost 0.6 s cold at 3,000,000 names without the index, 1.6 s with it; 300 lengths 7 s without, 0.9 s with): past this many distinct lengths the scan first asks whether the next characters start a name
 
 
 class LengthIndex:
