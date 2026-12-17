@@ -523,7 +523,7 @@
   "test_a_gene_named_on_both_sides_counts_as_up",
   "test_a_mutation_of_the_function_makes_its_case_fail",
   "test_a_mutation_that_changes_nothing_changes_no_case",
-  "test_detection_rate_counts_the_non_zero_values_and_a_missing_one_as_detected",
+  "test_detection_rate_leaves_a_missing_value_out_and_counts_an_infinity_as_detected",
   "test_every_method_has_a_mutation_and_a_case",
   "test_every_method_of_the_product_has_a_marker",
   "test_explicit_stored_zeros_give_the_product_other_control_genes_than_the_reference",
