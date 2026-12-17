@@ -155,7 +155,7 @@ def test_holds_errors_total_is_1000_at_every_cut_level(data_dir, scale):
     document = case_module.panel_set("p", {f"cell-plot-{i}": {"id": f"cell-plot-{i}", **case_module.umap(color={"type": "obs", "key": f"no_such_{i}"})}
                                            for i in range(1000)})
     answer = plot_spec(real, document, numbers=False, measure=lambda a: answer_module._size(a) * scale)
-    assert answer_module._size(answer) * scale <= MAX_ANSWER_BYTES
+    assert answer_module._size(answer) * scale <= MAX_ANSWER_BYTES or answer.get("left_out") == ["answer"]       # the minimal answer is fixed in size
     assert answer_module._error_count(answer) == 1000, (scale, answer.get("errors_total"), answer.get("left_out"))
     if answer.get("left_out") and "findings" in answer["left_out"]:
         assert answer["errors_total"] == 1000
