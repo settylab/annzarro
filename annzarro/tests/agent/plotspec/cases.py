@@ -180,12 +180,12 @@ def grid_64():
 def top_level_factor():
     """A top_level value on a hist2d and a heatmap, its factor a store column (the plain and the binned grid) and a Cell Grouping panel."""
     def counted(panel_id, mode, factor):
-        axes = {"x": source("t12"), "y": source("t9")} if mode == "heatmap" else {"x": source("ties", method="equal_width", bins=3), "y": source("signed", method="equal_width", bins=2)}
+        axes = {"x": source("population"), "y": source("with_na")} if mode == "heatmap" else {"x": source("ties", method="equal_width", bins=3), "y": source("signed", method="equal_width", bins=2)}
         return {"id": panel_id, "version": 1, "mode": mode, **axes, "value": {"kind": "top_level", "factor": {"source": factor}}}
-    grouping = {"id": "cell-grouping-g", "version": 1, "partitionings": [{"source": obs("population")}]}
+    grouping = {"id": "cell-grouping-g", "version": 1, "partitionings": [{"source": obs("rare")}]}
     return case("top_level_factor", {
         "cell-grouping-g": grouping,
-        "cell-count-a": counted("cell-count-a", "hist2d", obs("population")), "cell-count-b": counted("cell-count-b", "heatmap", obs("population")),
+        "cell-count-a": counted("cell-count-a", "hist2d", obs("rare")), "cell-count-b": counted("cell-count-b", "heatmap", obs("rare")),
         "cell-count-c": counted("cell-count-c", "hist2d", {"type": "cell-group", "key": "cell-grouping-g"}),
         "cell-count-d": counted("cell-count-d", "heatmap", {"type": "cell-group", "key": "cell-grouping-g"})}, [])
 

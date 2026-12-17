@@ -826,9 +826,9 @@ def _aspect_of(nodes, virtual, name):
 
 
 def _unreadable_value_factor(node, why):
-    """Whether ``node`` is the ``factor:value`` input of a top_level value whose factor the page drops (the builder's ``keeps`` is False, the rule of the grid adapter's
+    """Whether ``node`` is the ``factor:value`` input of a top_level value whose factor the page drops (the builder's ``keeps`` is not True, the rule of the grid adapter's
     ``_value_factor_dropped``): the page drops the value, so the counts do not read this node and it does not make them pseudocode."""
-    return bool(node) and str(node.get("aspect", "")) == "factor:value" and node.get("keeps") is False and why in (
+    return bool(node) and str(node.get("aspect", "")) == "factor:value" and node.get("keeps") is not True and why in (
         "it has nothing to compute", "its source cannot be read here")
 
 

@@ -247,7 +247,7 @@ def _value_factor_dropped(ctx):
     if "factor:value" not in aspects or aspects.index("factor:value") >= len(names):
         return False
     made = ((ctx.get("spec") or {}).get("nodes") or {}).get(names[aspects.index("factor:value")])
-    return made is not None and made.get("keeps") is False
+    return made is not None and made.get("keeps") is not True        # no record: the factor has no source of its own
 
 
 def _value_kind(ctx):

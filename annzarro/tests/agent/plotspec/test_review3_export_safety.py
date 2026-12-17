@@ -149,7 +149,7 @@ def test_the_bytes_are_the_same_under_three_hash_seeds_and_reversed_document_key
                               timeout=900)
         assert done.returncode == 0, done.stderr[-2000:]
         seen.append(json.loads(done.stdout))
-    assert len(seen[0]) == 14 and all(s == seen[0] for s in seen), seen
+    assert len(seen[0]) == 15 and all(s == seen[0] for s in seen), seen
 
 
 def test_every_case_script_is_within_the_size_budget():

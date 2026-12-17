@@ -119,7 +119,7 @@ def test_check_the_bytes_with_hidden_levels_and_site_limits_are_the_same_under_h
                               timeout=900)
         assert done.returncode == 0, done.stderr[-2000:]
         seen.append(json.loads(done.stdout))
-    assert len(seen[0]) == 14 and all(s == seen[0] for s in seen), seen
+    assert len(seen[0]) == 15 and all(s == seen[0] for s in seen), seen
 
 
 # --- C: the class name of a reference refusal (bins._named) ---------------------------------------------------------------------------------
