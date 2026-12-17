@@ -297,10 +297,10 @@ def _start(node, inputs, row_input):
         return out[source["node"]]
     value = _read_source(source)
     per_cell = source["slot"] in ("obs", "obsm") or (source["slot"] in ("X", "layer") and source.get("axis") != "var")
-    if per_cell and isinstance(value, np.ndarray) and value.ndim == 1 and getattr(value, "categories", None) is None:
-        subset = out.get("view#subset")
-        value = value.view(_Tagged)                  # the colour's kind is read over every shown cell, which a table cut below removes
-        value.shown = np.asarray(value if subset is None else value[np.asarray(subset, dtype=np.int64)])
+    if source["slot"] in ("obs", "var") and isinstance(value, np.ndarray) and value.ndim == 1 and getattr(value, "categories", None) is None:
+        subset = out.get("view#subset") if source["slot"] == "obs" else None
+        value = value.view(_Tagged)                  # only an obs or var colour is read by the page's inferValueType, over every shown cell
+        value.shown = np.asarray(value if subset is None else value[np.asarray(subset, dtype=np.int64)])   # (a table cut below removes cells)
     if row_input is None and per_cell and any(_keeps_every_point(name) for name in node.get("inputs") or []):
         rows = _CTX["rows"]                          # the table keeps every point: the colour is over the view's rows, not the table's
         value = value if rows is None else value[np.asarray(rows, dtype=np.int64)]
