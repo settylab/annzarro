@@ -1256,6 +1256,46 @@
  "annzarro/tests/agent/plotspec/test_review_probe_tool67_names.py": [
   "test_without_values_the_answer_does_not_tell_a_cell_name_from_other_text"
  ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_cost.py": [
+  "test_a_name_written_in_place_is_seen",
+  "test_a_symlink_swapped_to_another_store_reads_the_new_names",
+  "test_an_index_renamed_to_another_column_is_read_again",
+  "test_cold_cost_at_three_million_names_read_from_the_store",
+  "test_concurrent_cold_checks_read_the_names_once",
+  "test_signature_walk_cost_and_the_fallback_past_max_files",
+  "test_work_per_plot_spec_and_per_check"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_cuts.py": [
+  "test_a_cell_name_shaped_like_a_rule_id_is_withheld",
+  "test_a_name_cut_below_min_prefix_at_the_end_of_a_wrong_typed_value_is_withheld",
+  "test_a_name_inside_a_list_value_cut_at_thirty_in_the_middle_of_a_join_is_withheld",
+  "test_a_name_with_a_quote_in_a_wrong_typed_value_is_withheld",
+  "test_a_short_sample_prefix_cut_at_the_end_of_a_join_is_withheld",
+  "test_free_text_mode_a_text_inside_a_list_value_cut_at_thirty_mid_join_is_withheld",
+  "test_integer_cell_names_do_not_rewrite_the_embedding_columns",
+  "test_numeric_cell_names_do_not_rewrite_the_document_sha256",
+  "test_the_structure_guard_sees_a_new_answer_key"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_scope.py": [
+  "test_a_panel_argument_does_not_confirm_a_redacted_cell_name_of_a_stored_set",
+  "test_a_search_text_inside_the_documents_hash_does_not_corrupt_document_sha256",
+  "test_a_search_text_like_the_format_version_does_not_rewrite_the_answers_version",
+  "test_a_search_text_like_the_program_version_does_not_rewrite_the_answers_annzarro",
+  "test_a_set_name_is_shown_whole_by_the_listing_and_by_the_check",
+  "test_propose_view_of_a_stored_set_does_not_return_its_cell_names_without_values",
+  "test_the_render_reply_of_a_stored_set_does_not_return_its_cell_names_without_values",
+  "test_two_panels_whose_ids_hold_typed_text_stay_two_panels"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_wire.py": [
+  "test_defect_a_falsy_part_the_server_refuses_is_dropped_silently",
+  "test_defect_a_long_jsonrpc_id_puts_the_body_past_the_bound",
+  "test_defect_a_non_finite_subset_value_makes_the_reply_not_json",
+  "test_defect_for_agent_grows_the_body_past_the_bound",
+  "test_holds_errors_total_is_1000_at_every_cut_level",
+  "test_holds_most_name_fuzz_cases_are_stored",
+  "test_holds_the_measure_is_reset_after_a_raise_and_not_seen_by_another_thread",
+  "test_holds_the_prefix_control_bites_on_the_prefix_rule"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
   "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",
   "test_a_rule_with_no_reference_gives_its_numbers_by_page",
