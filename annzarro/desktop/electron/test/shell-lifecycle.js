@@ -144,18 +144,23 @@ async function main() {
             const el = document.getElementById('keyboard-shortcuts-modal');
             return !!el && el.classList.contains('show');
         });
+        // Close it with its own button: a key press needs the keyboard focus inside the dialog, and a window on a CI machine
+        // may not have the operating system's focus, so the key would go nowhere (Esc is tested in a browser, test_page_bridge.py)
+        const closeShortcuts = async (page) => {
+            await page.locator('#keyboard-shortcuts-modal .modal-footer button').click();
+            await until('the dialog closing', async () => !(await shortcutsShown(page)));
+        };
         await focus(app, pageB);
         check(await menuClick(app, 'shortcuts'), 'Help > Keyboard Shortcuts exists');
         await until('Keyboard Shortcuts in window B', () => shortcutsShown(pageB));
         check(!(await shortcutsShown(pageA)), 'the focused window B took the command; window A did not');
-        await pageB.keyboard.press('Escape');
-        await until('the dialog closing', async () => !(await shortcutsShown(pageB)));
+        await closeShortcuts(pageB);
+        check(!(await shortcutsShown(pageB)), 'the dialog closes with its button');
         await focus(app, pageA);
         await menuClick(app, 'shortcuts');
         await until('Keyboard Shortcuts in window A', () => shortcutsShown(pageA));
         check(!(await shortcutsShown(pageB)), 'then the focused window A took it; window B did not');
-        await pageA.keyboard.press('Escape');
-        await until('the dialog closing', async () => !(await shortcutsShown(pageA)));
+        await closeShortcuts(pageA);
 
         // 4. The menu button: the native menu pops up under it on Windows and Linux; macOS has a menu bar
         const button = pageA.locator('#btn-app-menu');
@@ -167,7 +172,8 @@ async function main() {
             await until('the menu popup (button)', () => printedLine('ANNZARRO_DESKTOP_MENU popup'));
             check(true, `the menu button asks for the application menu (${printedLine('ANNZARRO_DESKTOP_MENU popup')})`);
             const before = printed.filter((l) => l.startsWith('ANNZARRO_DESKTOP_MENU popup')).length;
-            await pageA.keyboard.press('F10');
+            // the page's own key handler, reached without depending on which window the system focuses
+            await pageA.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', bubbles: true, cancelable: true })));
             await until('the menu popup (F10)', () => printed.filter((l) => l.startsWith('ANNZARRO_DESKTOP_MENU popup')).length > before);
             check(true, 'F10 asks for it too');
         }

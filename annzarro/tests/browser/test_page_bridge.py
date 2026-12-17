@@ -120,3 +120,24 @@ def test_leave_and_view_url_answer_with_the_address_of_the_view(server, browser)
         assert not errors, errors
     finally:
         context.close()
+
+
+def test_escape_closes_the_shortcuts_dialog_a_menu_command_opened(server, browser):
+    """The menu opens the dialog from outside the page (no click on it): the key still closes it when the page has the focus."""
+    context, page, errors = _page(browser)
+    try:
+        page.goto(server + "/")
+        page.wait_for_function("() => window.annzarro && window.annzarro.run")
+        assert page.evaluate("() => window.annzarro.run('shortcuts')") is True
+        page.wait_for_selector("#keyboard-shortcuts-modal.show", timeout=10000)
+        until(page, "() => document.getElementById('keyboard-shortcuts-modal').contains(document.activeElement)", timeout=10)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#keyboard-shortcuts-modal", state="hidden", timeout=10000)
+        # and its own close button, which needs no focus at all
+        assert page.evaluate("() => window.annzarro.run('shortcuts')") is True
+        page.wait_for_selector("#keyboard-shortcuts-modal.show", timeout=10000)
+        page.locator("#keyboard-shortcuts-modal .modal-footer button").click()
+        page.wait_for_selector("#keyboard-shortcuts-modal", state="hidden", timeout=10000)
+        assert not errors, errors
+    finally:
+        context.close()
