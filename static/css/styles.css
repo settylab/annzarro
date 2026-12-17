@@ -309,6 +309,10 @@ body {
     color: var(--az-link-alt);
 }
 
+/* The ☰ button of the desktop app on Windows and Linux (app/page-bridge.js): beside the title */
+.app-menu-btn[hidden] { display: none; }
+.col-auto:has(> .app-menu-btn:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+
 .global-controls {
     width: 100%;
 }

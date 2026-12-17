@@ -75,6 +75,7 @@ import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
+import { pageEntries, installMenuButton } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -447,6 +448,9 @@ const App = (function() {
         DatasetState.subscribe(_followDatasetState);
         window.annzarro = Object.assign(window.annzarro || {}, {
             ready: _booted,
+            // run(command, arg), leave(), viewUrl(): what the desktop app's menu and windows ask (app/page-bridge.js)
+            ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, addPanel: (type) => Policy.panelEnabled(type) && PanelManager.createPanelInLayout(type),
+                saveNow: () => Config.AUTOSAVE.ENABLED && SessionManager.saveToLocalStorage(), flushAddress: () => _history.writeNow() }),
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
             openBrowser: (options = {}) => _showChangeDataset({ browse: true, ...options }),
@@ -472,6 +476,7 @@ const App = (function() {
                 }
             }
         });
+        installMenuButton();                    // ☰, on desktop Windows and Linux
     }
 
     /** The tab title, the dataset button and the dataset bar follow the state. @private */
