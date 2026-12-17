@@ -155,7 +155,7 @@ def test_a_condition_that_may_name_a_cell_loses_its_values_without_values(store,
     nested = {"searchBuilderConfig": {"logic": "AND", "criteria": [{"logic": "OR", "criteria": [CRITERIA[which]]}]}}
     for extra in (config, nested):
         doc = cell_table(**extra)
-        assert "cell_0042" not in json.dumps(plot_spec(store, doc, values=False)), which
+        assert "cell_0042" not in json.dumps(plot_spec(store, store_module.store_set(store, doc), values=False)), which
         assert "cell_0042" in json.dumps(plot_spec(store, doc, numbers=False, values=True)), "with Values the condition is as written"
 
 
@@ -169,9 +169,10 @@ def test_a_condition_on_a_listed_column_keeps_its_values_without_values(store):
 def test_a_search_text_is_withheld_without_values(store):
     """Mutation: `searchText` copied (it may be a cell name typed in the box)."""
     doc = cell_table(searchText="cell_0042")
-    assert "cell_0042" not in json.dumps(plot_spec(store, doc, values=False))
+    ref = store_module.store_set(store, doc)
+    assert "cell_0042" not in json.dumps(plot_spec(store, ref, values=False))
     assert "cell_0042" in json.dumps(plot_spec(store, doc, numbers=False, values=True))
-    assert "cell_0042" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
+    assert "cell_0042" not in json.dumps(check_panel_set(store, ref, values=False).as_dict())
 
 
 # ------------------------------------------------------------------------------------------------ Minor 2: cleaning does not merge

@@ -51,6 +51,6 @@ def test_without_values_no_criterion_carries_a_cell_name(tmp_path_factory, monke
     from annzarro.tests.agent.plotspec import store as store_module
     docs = dict(corpus())
     path = store_module.make_store(tmp_path_factory.mktemp("tool5shared") / "plot.zarr")
-    spec = plot_spec(path, docs["cells-and-genes-d.json"], values=False)
+    spec = plot_spec(path, store_module.store_set(path, docs["cells-and-genes-d.json"]), values=False)
     found = sorted(set(re.findall(r"[ACGT]{16}-1", json.dumps(spec))))
     assert found == [], found

@@ -236,8 +236,10 @@
   "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted"
  ],
  "annzarro/tests/agent/plotspec/test_answer_fit.py": [
+  "test_a_part_the_server_refuses_is_kept_or_marked_as_n_and_seed_are",
   "test_a_subset_key_that_is_a_list_or_object_becomes_its_count_in_fit",
   "test_a_subset_n_or_seed_the_server_refuses_is_kept_or_marked_and_the_answer_fits",
+  "test_a_whole_float_part_is_its_int_and_is_not_reported",
   "test_a_whole_n_and_seed_are_kept_and_not_reported",
   "test_an_error_is_kept_when_everything_lesser_goes",
   "test_the_size_returned_is_the_size_measured_with_left_out_and_the_totals"
@@ -732,8 +734,10 @@
   "test_no_obs_name_stands_in_any_answer_without_values"
  ],
  "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
+  "test_a_document_the_caller_passes_is_returned_as_written",
   "test_names_forced_none_no_planted_free_text_stands_in_an_answer",
   "test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer",
+  "test_the_harness_sees_a_leak_when_the_fallback_withholds_nothing",
   "test_the_harness_sees_a_leak_when_the_redactor_is_the_identity",
   "test_very_deep_any_all_chains"
  ],
@@ -749,6 +753,25 @@
   "test_without_values_a_name_read_from_the_dataset_stands_in_no_answer_and_adds_no_finding",
   "test_without_values_and_unreadable_names_free_text_is_withheld_with_one_note",
   "test_without_values_the_cell_names_are_read_once_through_the_dataset_facts"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_stored.py": [
+  "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",
+  "test_a_cell_name_cut_at_thirty_in_a_stored_subset_value_leaves_no_prefix",
+  "test_a_document_the_caller_passes_is_not_redacted_and_no_name_is_read",
+  "test_a_fragment_of_a_cell_name_typed_to_find_cells_in_a_stored_set_is_withheld",
+  "test_a_name_cut_at_a_length_the_code_writes_loses_its_trailing_part",
+  "test_cell_names_joined_and_cut_at_the_value_limit_of_a_stored_set_leave_no_prefix",
+  "test_the_default_set_and_a_named_set_are_stored_sets",
+  "test_the_table_is_the_names_the_stored_document_holds_and_the_typed_text_not_all_the_names",
+  "test_the_text_typed_to_find_cells_is_the_search_the_criteria_and_the_conditions_on_the_index_at_any_depth"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_structure.py": [
+  "test_a_cell_named_like_a_word_of_the_answer_keeps_the_answers_structure",
+  "test_every_code_the_code_writes_is_protected",
+  "test_free_text_mode_keeps_the_answers_structure_for_a_title_that_is_one_of_its_words",
+  "test_is_protected_covers_the_vocabulary_the_levels_the_codes_and_a_rule_id",
+  "test_the_proposal_gate_reads_the_errors_of_a_redacted_answer",
+  "test_the_protected_words_cover_every_word_the_answers_write"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
@@ -1192,6 +1215,18 @@
   "test_a_subset_the_server_refuses_is_refused_for_the_evaluator_too",
   "test_a_whole_float_n_or_seed_reaches_the_evaluator_as_the_server_applies_it",
   "test_without_values_no_criterion_carries_a_cell_name"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool67_bound.py": [
+  "test_a_cell_named_findings_does_not_break_the_answer",
+  "test_a_cut_keeps_the_count_of_errors_past_the_per_code_cap",
+  "test_a_lone_surrogate_in_a_column_name_does_not_raise",
+  "test_cli_spec_prints_at_most_the_bound",
+  "test_free_text_error_keeps_the_error_level",
+  "test_free_text_findings_does_not_break_the_answer",
+  "test_tool_result_on_the_wire_is_at_most_the_bound"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool67_names.py": [
+  "test_without_values_the_answer_does_not_tell_a_cell_name_from_other_text"
  ],
  "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
   "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",

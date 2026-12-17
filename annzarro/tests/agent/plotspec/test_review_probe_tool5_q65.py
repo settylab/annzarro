@@ -41,8 +41,9 @@ def where_in(answer, name):
 
 
 def assert_no_name(doc, store, names=(ZZ, REAL)):
-    spec = plot_spec(store, doc, values=False)
-    checked = check_panel_set(store, doc, values=False).as_dict()
+    ref = store_module.store_set(store, doc)               # only a stored set is redacted (ruling J4b-r2): the document is the dataset's own set
+    spec = plot_spec(store, ref, values=False)
+    checked = check_panel_set(store, ref, values=False).as_dict()
     for name in names:
         assert where_in(spec, name) == [], ("plot_spec", name, where_in(spec, name))
         assert where_in(checked, name) == [], ("check", name, where_in(checked, name))
@@ -200,5 +201,5 @@ def test_control_a_cell_named_column_of_the_right_type_is_not_echoed(store):
     doc = case_module.panel_set("p", {"cell-plot-c": {"id": "cell-plot-c", **case_module.umap(),
                                                       "color": {"type": "obsp", "key": "L", "column": ZZ, "locked": True}}})
     assert_no_name(doc, store, (ZZ,))
-    spec = plot_spec(store, doc, values=False)
+    spec = plot_spec(store, store_module.store_set(store, doc), values=False)
     assert where_in(spec, ZZ) == []
