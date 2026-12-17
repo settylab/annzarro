@@ -2,6 +2,7 @@
 check's per-code cap are counted through every cut. Synthetic data only (the plot-spec test store)."""
 import json
 import logging
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -42,9 +43,10 @@ def tool_call(store, monkeypatch, document):
     monkeypatch.setattr(tools, "_in_scope", lambda ctx, args: store)
     monkeypatch.setattr(tools, "_log", lambda *a, **k: None)
     monkeypatch.setattr(datasets, "values_allowed", lambda *a: True)
-    ctx = SimpleNamespace(config={}, grant={"id": "g"}, dataset="plot.zarr", user_name="u")
+    ctx = SimpleNamespace(config={"data_dir": os.path.dirname(store)}, grant={"id": "g", "datasets": ["plot.zarr"], "scopes": {}}, dataset="plot.zarr",
+                          user_name=None, user="u")          # a real grant, so ``for_agent`` runs in the measure and in the reply (round 9)
     answer = tools.plot_spec(ctx, {"set": document, "numbers": False})
-    return answer, mcp._tool_result(1, answer).get_data()
+    return answer, mcp._tool_result(1, answer, ctx=ctx).get_data()
 
 
 @pytest.mark.parametrize("n, suffix, cut", [(400, "-" + ASTRAL * 400, True), (80, "", True), (20, "", False)],      # sizes chosen: the first two are over the bound as sent
