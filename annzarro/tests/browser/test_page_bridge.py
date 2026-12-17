@@ -7,6 +7,8 @@ on Windows and Linux only. A stub `window.api` stands in for the preload.
 Headless Chromium on the committed 200-cell fixture. Needs Playwright with Chromium; skipped
 otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
+import time
+
 import pytest
 
 from annzarro.tests.browser.test_crash_restore import (  # noqa: F401  (fixtures)
@@ -106,9 +108,12 @@ def test_leave_and_view_url_answer_with_the_address_of_the_view(server, browser)
     try:
         page.goto(_link(server, ids=("cell-plot-a",)))
         _drawn(page, "cell-plot-a")
-        url = page.evaluate("() => window.annzarro.viewUrl()")
-        assert "#view=" in url and url == page.url, (url, page.url)
+        url = page.evaluate("() => window.annzarro.viewUrl()")      # the share link's encoding: a view, no local path
+        assert "#view=" in url and "dataset_path=" in url, url
+        assert page.evaluate("async () => { const s = await window.annzarro.viewUrl(); return s.includes('\"abs\"'); }") is False
+        started = time.time()
         left = page.evaluate("() => window.annzarro.leave()")
+        assert time.time() - started < 1.0, "leave resolves within the shell's cap"
         assert left == page.url and "#view=" in left
         # the final autosave was written for this window
         assert page.evaluate("() => Object.keys(localStorage).some(k => k.startsWith('annzarro_autosave:'))")

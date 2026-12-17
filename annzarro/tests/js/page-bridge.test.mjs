@@ -87,8 +87,11 @@ test('leave saves, writes the address and answers with it; viewUrl only writes a
     assert.equal(await e.leave(), 'http://x/?a=1#view=2');
     assert.deepEqual(e.log, ['save', 'flush']);
     e.log.length = 0;
-    assert.equal(e.viewUrl(), 'http://x/?a=1#view=2');
+    assert.equal(await e.viewUrl(), 'http://x/?a=1#view=2', 'without an encoder: the address');
     assert.deepEqual(e.log, ['flush']);
+    const shared = pageEntries({ shortcuts() {}, panels: {}, policy: {}, sessions: {}, autosave: { ENABLED: false }, history: () => ({ writeNow() {} }),
+        shareUrl: async () => 'http://x/?dataset_path=d#view=portable', location: { href: 'http://x/#view=with-abs' }, ...NO_PAGE });
+    assert.equal(await shared.viewUrl(), 'http://x/?dataset_path=d#view=portable', 'the share link encoder, not the address bar');
 });
 
 test('leave does not wait longer than LEAVE_MS for a save that hangs, a failing save does not stop it, and autosave off saves nothing', async () => {
