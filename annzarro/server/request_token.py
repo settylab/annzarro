@@ -21,7 +21,8 @@ the window and "Open in Browser" can both reach it and nothing else can:
   to ``next``. The header or the cookie opens every other route; a page request without either gets a short page
   that says to use Open in Browser, any other request a plain 403.
 * The header (never the cookie) is also what ``desktop_owner.py`` accepts in place of a login for five admin routes of
-  the Settings window, when login is off and the server is loopback only; every other admin route stays refused.
+  the Settings window, when login is off and the server is loopback only; every other admin route stays refused. The
+  cookie opens none of the five (documented in ``docs/reference/http-api.md``, "Owner mode").
 * Neither route exists, and nothing else changes, when the variable is not set or the server is not the desktop's.
 
 Neither secret is ever written to a log, a URL or an error message, and both are compared in constant time.

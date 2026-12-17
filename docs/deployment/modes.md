@@ -17,7 +17,7 @@ chunks it needs, so the data never have to be copied to the viewer's machine.
 | Panel sets | yours | yours | shared by all users, with owners |
 | Panel sets saved in a dataset (**Save in dataset**) | on | off; `--allow-dataset-writes` turns it on for a run | off; an administrator sets {ref}`dataset.panel_sets.write <policy-dataset-panel-sets-write>` to `admins` or `all` |
 | Refresh dataset | yes | yes; `--no-dataset-refresh` turns it off | `dataset.refresh`: `all` (default), `admins` or `off` |
-| Admin page | no | no, unless you turn login on | yes ({doc}`admin`) |
+| Admin page | no; a Settings window with a subset of its settings ({ref}`desktop-settings`) | no, unless you turn login on | yes ({doc}`admin`) |
 | Set-up page | {doc}`../getting-started/desktop-app` | {doc}`personal-server` | {doc}`lab-server`, {doc}`authentication` |
 
 ## Choosing

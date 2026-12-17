@@ -112,7 +112,9 @@ def settings(browser, owner):
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and "favicon" not in r.url else None)
+    # a refused change is the server's 400 on the policy route, shown on its row; every other failed request is an error
+    refusal = lambda r: r.status == 400 and r.request.method == "PUT" and r.url.endswith("/api/v1/admin/policy")  # noqa: E731
+    page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not refusal(r) and "favicon" not in r.url else None)
     yield page, context, errors
     changed = list(owner.stored())
     if changed:
@@ -173,6 +175,7 @@ def test_every_pane_renders_with_its_words(settings, owner):
     assert _row(page, "limits.max_requests").count() == 0                              # a worker setting is not offered
 
     _open(page, owner, "diagnostics", "#admin-cache-clear")
+    page.wait_for_function("() => document.querySelector('#admin-main').innerText.includes('Memory')")
     text = page.inner_text("#admin-main")
     assert "Memory" in text and "Cache" in text
     assert "Read budget" not in text and "Active users" not in text and page.locator("#admin-health-workers").count() == 0

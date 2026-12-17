@@ -25,7 +25,13 @@ stores goes into one small directory. Where the two disagree, the rule depends o
 
 1. **Login must be on.** The admin routes exist whether or not login is on; with login off every
    one answers `404` `admin_requires_login`, and the `annzarro` command line is the only way to
-   manage users ({doc}`authentication`).
+   manage users ({doc}`authentication`). There is one exception, and it is not a way to administer a server: the
+   {ref}`desktop app <desktop-settings>` runs its own server for one person and shows 73 of the settings in a Settings
+   window. That server lets the holder of its per-run token, sent in the header `X-AnnZarro-Token`, use five routes of
+   this interface and nothing else ({ref}`http-admin-owner`). It does so only when the desktop app started it
+   (`ANNZARRO_ELECTRON_MODE=1` with `ANNZARRO_REQUIRE_TOKEN`), login is off, it is not shared (it listens on loopback, with no
+   `server.hosted` and no `proxy_count`) and its users file has an absolute location. A server you run with `annzarro start`,
+   `annzarro serve` or a container never does, whatever its configuration.
 2. **Make a first admin** with the command line, as the account that runs the server and with
    the same configuration:
 
