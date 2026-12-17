@@ -352,6 +352,11 @@ def _column_labels(items):
     return labels
 
 
+def _page_keeps_source(source):
+    """The page's ``normalizeSource``: a source object with a non-empty text type and a non-empty text key is kept, whatever the type (a panel reference too)."""
+    return isinstance(source, dict) and all(isinstance(source.get(k), str) and source[k] != "" for k in ("type", "key"))
+
+
 def _take_source(schema, nodes, refs, it, nid):
     """Record what a data or panel reference reads: a store source on the element, or a reference to another panel (``refs``). True when read."""
     spec, value, kind = it["spec"], it["value"], it["spec"]["kind"]
@@ -363,6 +368,8 @@ def _take_source(schema, nodes, refs, it, nid):
     if not isinstance(value, dict):
         return False
     if kind == "factor" and "source" in value:
+        if it["norm"].endswith("value.factor"):
+            nodes[nid]["keeps"] = _page_keeps_source(value["source"])   # the page's own rule, decided here from the stored document
         return True                                      # read through its ``source``, an item of its own
     if not isinstance(value.get("type"), str):
         return False

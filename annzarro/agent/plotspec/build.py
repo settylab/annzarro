@@ -344,6 +344,8 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     out["steps"] = steps
     if node.get("choice"):
         out["choice"] = node["choice"]
+    if "keeps" in node:
+        out["keeps"] = node["keeps"]                 # a top_level value's factor: whether the page keeps its source (``normalizeSource``)
     if settings:
         out["settings"] = settings
     if not_applied:

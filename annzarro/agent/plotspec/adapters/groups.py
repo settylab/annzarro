@@ -240,17 +240,14 @@ _TOP_LEVEL_MODES = ("hist2d", "heatmap")
 
 
 def _value_factor_dropped(ctx):
-    """Whether the ``factor:value`` input names a source the page's ``normalizeSource`` drops (it needs a text type and a text key): the page then
-    drops the whole value (``normalizeValue``), as it does a top_level with no factor of its own."""
+    """Whether the page drops the value's factor: ``normalizeSource`` keeps a source with a text type and a text key, whatever the type, and the builder records
+    that on the ``factor:value`` node (``keeps``); the page then drops the whole value (``normalizeValue``), as it does a top_level with no factor of its own."""
     aspects = ctx.get("aspects") or []
     names = (ctx.get("node") or {}).get("inputs") or []
     if "factor:value" not in aspects or aspects.index("factor:value") >= len(names):
         return False
     made = ((ctx.get("spec") or {}).get("nodes") or {}).get(names[aspects.index("factor:value")])
-    if made is None:
-        return False
-    source = made.get("source")
-    return not (isinstance(source, dict) and isinstance(source.get("key"), str) and source["key"] and isinstance(source.get("slot"), str) and source["slot"])
+    return made is not None and made.get("keeps") is False
 
 
 def _value_kind(ctx):

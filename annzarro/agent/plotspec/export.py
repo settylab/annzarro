@@ -826,11 +826,24 @@ def _aspect_of(nodes, virtual, name):
 
 
 def _unreadable_value_factor(node, why):
-    """Whether ``node`` is the ``factor:value`` input of a top_level value whose factor the page cannot read (no source, or one with no text key): the page drops the
-    value, so the counts do not read this node and it does not make them pseudocode (the grid adapter leaves it out)."""
-    key = (node.get("source") or {}).get("key") if node else None
-    return bool(node) and str(node.get("aspect", "")) == "factor:value" and not (isinstance(key, str) and key) and why in (
+    """Whether ``node`` is the ``factor:value`` input of a top_level value whose factor the page drops (the builder's ``keeps`` is False, the rule of the grid adapter's
+    ``_value_factor_dropped``): the page drops the value, so the counts do not read this node and it does not make them pseudocode."""
+    return bool(node) and str(node.get("aspect", "")) == "factor:value" and node.get("keeps") is False and why in (
         "it has nothing to compute", "its source cannot be read here")
+
+
+def _named_stop(node, nodes, kind):
+    """The reason a pseudocode node of a top_level value is named on stderr (the script would otherwise end with no word on it), else None: the counts that read a kept factor
+    the script cannot read (type ``none``), and the levels and colour range of the value, which are pseudocode here."""
+    steps = [str(step.get("rule", "")) for step in node.get("steps") or []]
+    if any(r.startswith("count.top_level") for r in steps) or any(
+            r.startswith("count.range") and step.get("kind") == "top_level" for r, step in zip(steps, node.get("steps") or [])):
+        return "a top_level value's levels and colour range are not computed here"
+    for name in node.get("inputs") or []:
+        read = nodes.get(name) or {}
+        if str(read.get("aspect", "")) == "factor:value" and read.get("keeps") is True and kind.get(name) != "code":
+            return "the value's factor source cannot be read here"
+    return None
 
 
 def _classify(spec, by_rule, needs=None, unfed=()):
@@ -991,6 +1004,9 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
             shown = step.get("rule") if _RULE_ID.fullmatch(str(step.get("rule"))) else "unknown rule"
             lines.append("# " + _comment(shown) + (": " + _comment(math) if math else ""))
         lines.append("out[%s] = None" % literal)
+        named = _named_stop(nodes[node_id], nodes, kind)
+        if named:
+            lines.append("print(%s, file=sys.stderr)" % ascii("not computed: %s (%s)" % (json.dumps(node_id), named)))
     for n, node_id in enumerate(stops, len(ids) + 1):
         status = spec["nodes"][node_id].get("status")
         lines.append("# node %d: stop" % n)

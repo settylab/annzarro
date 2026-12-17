@@ -990,6 +990,13 @@
   "test_the_vectors_and_the_module_name_the_same_bases_and_statistics",
   "test_the_vectors_have_the_channel_threshold_edge_between_the_features_for_the_fraction"
  ],
+ "annzarro/tests/agent/plotspec/test_review10_export_full.py": [
+  "test_a_factor_the_page_drops_counts_what_the_page_sends",
+  "test_a_top_level_values_colour_range_names_its_reason",
+  "test_a_type_none_source_is_a_stop_that_names_its_reason",
+  "test_the_builder_records_what_the_page_keeps",
+  "test_the_kept_factor_adds_its_axis_to_the_counts"
+ ],
  "annzarro/tests/agent/plotspec/test_review2_export_grids.py": [
   "test_a_categorical_axis_counts_in_category_order_with_empty_categories_and_na",
   "test_a_grouping_under_each_rest_is_the_products",
@@ -1364,6 +1371,13 @@
   "test_finding_a_balance_without_n_is_a_subset_the_page_drops_not_one_the_server_refuses",
   "test_finding_a_list_balance_whose_text_is_empty_stops_though_the_page_shows_the_plain_subset",
   "test_the_differentials_by_design_is_the_pages_answer_and_exempts_no_balance_the_page_ignores"
+ ],
+ "annzarro/tests/agent/plotspec/test_review9_export_full.py": [
+  "test_finding_a_factor_with_an_empty_type_counts_what_the_page_sends",
+  "test_finding_a_grouping_factor_counts_the_pages_x_y_and_factor",
+  "test_finding_a_grouping_factor_is_not_read_as_dropped",
+  "test_the_page_drops_a_factor_with_an_empty_type",
+  "test_the_page_keeps_a_top_level_value_whose_factor_names_a_panel"
  ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
