@@ -1118,6 +1118,21 @@ def _keeping_note(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
     return run
 
 
+def _keeping_set(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """``redact_all`` applied to everything but the answer's top-level ``set`` (the set's name and source): a set's name is the user's handle,
+    which the agent needs to call the set and which the listing shows whole, so the check shows it whole too. A cell name inside the stored
+    document's own values is still redacted wherever else it stands."""
+    def run(obj: Any) -> Any:
+        if not isinstance(obj, dict) or "set" not in obj:
+            return redact_all(obj)
+        kept = obj["set"]
+        out = redact_all({k: v for k, v in obj.items() if k != "set"})
+        if not isinstance(out, dict):
+            return out
+        return {**out, "set": kept} if "set" in obj else out
+    return run
+
+
 def _set_redaction(result: "CheckResult", document: Any, facts: Optional[DatasetFacts]) -> None:
     """Without Values a cell's name is a data value and is kept out of what the check says (plotspec/redact.py), for a set the dataset STORES (a
     document the caller passes is text the caller wrote: nothing is read for it and nothing is redacted, ``check_document``). The names are read
@@ -1135,12 +1150,11 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     if names is not None:
         obs = (facts.structure.get("obs") or {}) if isinstance(facts.structure, dict) else {}
         index = obs.get("index") if isinstance(obs, dict) else None
-        table = stored_table(document, names, index_names=("_index", index) if isinstance(index, str) and index else ("_index",),
-                             extra=(result.set_name, result.source))
-        result.redaction = redactor(table, protect=is_protected)           # built once: every as_dict and the plot specification reuse it
+        table = stored_table(document, names, index_names=("_index", index) if isinstance(index, str) and index else ("_index",))
+        result.redaction = _keeping_set(redactor(table, protect=is_protected))           # built once: every as_dict and the plot specification reuse it
         return
     mapping = free_text(document, facts, extra_allowed=genes or ())
-    result.redaction = _keeping_note(redactor(mapping, protect=is_protected))
+    result.redaction = _keeping_set(_keeping_note(redactor(mapping, protect=is_protected)))
     result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
                        f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
                        "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
@@ -1206,6 +1220,8 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
         yes: Answer yes to "Load all N cells?" in the render; nothing else is ever answered for the user.
         values: False when the caller (an agent without the Values scope) may not learn data values: a focused cell is then not looked up.
         site: The lines the page reads, for the subset and large-plot notes (None: the built-in ones).
+        stored: True when ``panel_set`` is a dict the caller loaded from the dataset's own stored sets (not text the caller wrote), so it
+            is redacted without Values like a set named in the dataset.
         render_options: ``timeout``, ``browser``, ``gpu``, ``sandbox``, ``config``, ``verbose``, ``log`` as in ``render_check``.
 
     Returns:
@@ -1220,8 +1236,6 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
     """
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import resolve_panel_set
-        stored: True when ``panel_set`` is a dict the caller loaded from the dataset's own stored sets (not text the caller wrote), so it
-            is redacted without Values like a set named in the dataset.
     del strict
     if render is None and (window is not None or yes or render_options):
         raise InputError("--window, --yes and the render options need --render DIR.")

@@ -40,7 +40,7 @@ CELL_LABEL = "<cell name>"
 FREE_LABEL = "<free text {}>"
 SUBSTRING_MIN = 4                                   # chosen: a name of at least this many characters is found inside any string
 MAX_DEPTH = 300                                     # chosen: deeper than a document may nest (``setDepth``); below it a subtree is written as one label
-CUTS = (30, 64, 100, 200, 300, 400)                 # chosen: the cut lengths the code writes a string at (``describe.LABEL_CHARS``, ``answer.TEXT_CHARS``, the findings' 30 and 200...)
+CUTS = (30, 40, 64, 100, 200, 300, 400)                # chosen: the cut lengths the code writes a string at (``describe.LABEL_CHARS``, ``answer.TEXT_CHARS``, the findings' 30 and 200...)
 MIN_PREFIX = 8                                      # chosen: a text that ends in ``…`` loses its trailing part when that part (this long or longer) starts a matched name
 PREFIX_MAX = 400                                    # the longest cut the code writes (``CUTS``): a trailing part of a name is never longer
 PREFIX = 32                                         # chosen: a free text longer than this is also found by its first PREFIX characters (a cut copy starts with them)
@@ -526,7 +526,7 @@ def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",)) -> Se
 
 def stored_table(document: Any, names: Any, *, index_names: Iterable[str] = ("_index",), extra: Iterable[str] = ()) -> Dict[str, str]:
     """``name -> "<cell name>"`` for what a STORED document holds of the ``names``: the names its strings are or hold, and the text typed to find
-    cells (:func:`typed_to_find`), each with the forms the code cuts it at. ``extra``: strings that stand beside the document (the set's name and
+    cells (:func:`typed_to_find`), each with the forms the code cuts it at. ``extra``: strings that stand beside the document (not the set's name and
     source). A word of the answer is never a name here (a cell named ``error`` is the answer's own word)."""
     strings = document_strings(document, extra)
     hits = find_names(strings, names) | typed_to_find(document, index_names)
