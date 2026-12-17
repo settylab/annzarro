@@ -16070,6 +16070,7 @@
   "test_gunicorn_writes_json_and_no_access_log_in_json_mode",
   "test_the_default_is_unchanged",
   "test_the_environment_switches_both",
+  "test_the_gunicorn_logging_test_leaves_the_access_logger_as_it_found_it",
   "test_the_log_file_stays_text"
  ],
  "annzarro/tests/server/test_layer_x.py": [
