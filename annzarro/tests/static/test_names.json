@@ -9813,9 +9813,11 @@
   "agents switched on that could not start: the menu item is there, and nothing else is set up",
   "every module main.js needs is shipped",
   "never unseen: it goes with the last main window and with the server",
+  "on the desktop server, which wants its token on every route, the handshake and the agent requests carry it",
   "the app's own requests carry the owner token; nothing else does",
   "the lane window: hidden, never throttled, its own navigation carries the token, and it goes when not wanted",
   "the token is replaced when a quarter of its time is left",
+  "the windows keep the server token after agents start: one header listener, composed in main.js",
   "with agents off nothing is there: no handshake, no listener, no window"
  ],
  "annzarro/tests/js/desktop-agents.test.mjs": [

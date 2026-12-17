@@ -12,6 +12,9 @@ const require = createRequire(import.meta.url);
 const ELECTRON = '../../desktop/electron';
 const { createAgents } = require(`${ELECTRON}/agents-main.js`);
 const { HEADER, mac } = require(`${ELECTRON}/agents-logic.js`);
+const shellLogic = require(`${ELECTRON}/shell-logic.js`);
+const TOKEN_HEADER = 'X-AnnZarro-Token';
+const SERVER_TOKEN = 'ab'.repeat(32);
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
 const SECRET = '11'.repeat(32);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -20,8 +23,8 @@ async function until(check, what) {
     assert.fail(`never: ${what}`);
 }
 
-/** The server's half: `on` is agents on; `tokens` are the valid owner tokens. */
-async function stub({ on = true, expiresIn = 3600, blocked = false } = {}) {
+/** The server's half: `on` is agents on; `tokens` are the valid owner tokens; `serverToken`, as the desktop server, refuses a request without it. */
+async function stub({ on = true, expiresIn = 3600, blocked = false, serverToken = null } = {}) {
     const server = { handshakes: 0, tokens: new Set(), log: [], held: null };      // held: the first local/hello waits for it
     const listener = http.createServer((req, res) => {
         let data = '';
@@ -30,6 +33,11 @@ async function stub({ on = true, expiresIn = 3600, blocked = false } = {}) {
             const body = data ? JSON.parse(data) : {};
             const send = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
             server.log.push(`${req.method} ${req.url}`);
+            if (serverToken && req.headers[TOKEN_HEADER.toLowerCase()] !== serverToken) {
+                server.refused = (server.refused || 0) + 1;
+                res.writeHead(403, { 'Content-Type': 'text/plain' });
+                return res.end('forbidden\n');
+            }
             if (req.url === '/api/v1/agent/local/hello' && server.held) { const wait = server.held; server.held = null; await wait; }
             if (blocked && req.url === '/api/v1/agent/cannot-start') return send(200, { cannot_start: true, reason: 'r', fix: 'f', advice: null });
             if (!on || blocked) return send(404, {});
@@ -84,9 +92,15 @@ async function app(t, options = {}) {
     runFile(dir, options.recordUrl || server.url, options.mode);
     const parts = electron();
     let mains = 1;
-    const agents = createAgents({ BrowserWindow: parts.BrowserWindow, session: parts.session, log: { info() {}, warn() {} }, stateDir: () => dir, mainWindows: () => mains, ...options.deps });
+    const serverHeaders = options.serverToken ? (url, h) => shellLogic.headersWithToken(url, server.url, options.serverToken, h) : undefined;
+    const agents = createAgents({ BrowserWindow: parts.BrowserWindow, session: parts.session, log: { info() {}, warn() {} }, stateDir: () => dir, mainWindows: () => mains, serverHeaders, ...options.deps });
     t.after(() => { agents.stop(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-    const headers = (details) => { let out; parts.session.before({ requestHeaders: {}, resourceType: 'xhr', frame: { origin: server.url }, ...details }, (reply) => { out = reply.requestHeaders; }); return out; };
+    // main.js's one listener: the server token (with serverToken), then the owner header from the agent wiring
+    const headers = (details) => {
+        const d = { requestHeaders: {}, resourceType: 'xhr', frame: { origin: server.url }, ...details };
+        const base = options.serverToken ? shellLogic.headersWithToken(d.url, server.url, options.serverToken, d.requestHeaders) : d.requestHeaders;
+        return agents.requestHeaders(d, base);
+    };
     return { server, agents, parts, headers, closeMain: () => { mains = 0; agents.reconcile(); } };
 }
 
@@ -95,6 +109,7 @@ test('with agents off nothing is there: no handshake, no listener, no window', a
     assert.equal(await a.agents.start(a.server.url), false);
     a.agents.setWanted(true);
     assert.equal(a.parts.session.before, undefined);
+    assert.deepEqual(a.headers({ url: `${a.server.url}/api/v1/agent/state`, requestHeaders: { a: '1' } }), { a: '1' }, 'headers pass unchanged');
     assert.equal(a.parts.made.length, 0);
     assert.equal(a.server.handshakes, 0);
 });
@@ -237,4 +252,33 @@ test('a restart during a handshake gets its own token at once', async (t) => {
     release();
     await first;
     assert.equal(a.headers(state)[HEADER], 'azown_1', 'the one of the stopped server changes nothing');
+});
+
+test('on the desktop server, which wants its token on every route, the handshake and the agent requests carry it', async (t) => {
+    let at = Date.now();
+    const a = await app(t, { serverToken: SERVER_TOKEN, deps: { now: () => at } });
+    assert.equal(await a.agents.start(a.server.url), true);
+    assert.equal(a.server.handshakes, 1, 'the handshake went through');
+    assert.equal(a.server.refused || 0, 0, 'no request went without the token');
+    a.server.tokens.clear();
+    at += 60000;
+    a.parts.session.completed({ url: `${a.server.url}/api/v1/agent/state`, statusCode: 403 });
+    await until(() => a.server.handshakes === 2, 'the probe and a new handshake');
+    assert.equal(a.server.refused || 0, 0);
+});
+
+test('the windows keep the server token after agents start: one header listener, composed in main.js', async (t) => {
+    const a = await app(t, { serverToken: SERVER_TOKEN });
+    await a.agents.start(a.server.url);
+    assert.equal(a.parts.session.before, undefined, 'the agent wiring registers no header listener of its own');
+    const state = a.headers({ url: `${a.server.url}/api/v1/agent/state` });
+    assert.deepEqual([state[TOKEN_HEADER], state[HEADER]], [SERVER_TOKEN, 'azown_1']);
+    const data = a.headers({ url: `${a.server.url}/api/v1/datasets` });
+    assert.deepEqual([data[TOKEN_HEADER], data[HEADER]], [SERVER_TOKEN, undefined]);
+    assert.equal(a.headers({ url: 'https://example.org/x' })[TOKEN_HEADER], undefined, 'another origin gets neither');
+    const main = fs.readFileSync(path.resolve(import.meta.dirname, ELECTRON, 'main.js'), 'utf8');
+    assert.equal(main.match(/onBeforeSendHeaders\(/g).length, 1, 'main.js has the one listener');
+    assert.match(main, /agents\.requestHeaders\(details, headers\)/);
+    const wiring = fs.readFileSync(path.resolve(import.meta.dirname, ELECTRON, 'agents-main.js'), 'utf8');
+    assert.doesNotMatch(wiring, /onBeforeSendHeaders\(/);
 });

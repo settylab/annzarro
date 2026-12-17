@@ -126,6 +126,8 @@ function setupAgents() {
     agents = createAgents({
         BrowserWindow, log, stateDir, session: session.defaultSession,
         mainWindows: () => registry.size,
+        // the app's server wants its token on every request, the agent routes included
+        serverHeaders: (url, headers) => shellLogic.headersWithToken(url, serverUrl, serverToken, headers),
     });
 }
 
@@ -924,8 +926,10 @@ if (!app.requestSingleInstanceLock()) {
         }
         // The server answers only requests that carry this run's token: add it to every request of a window to the app's own
         // server, and to no other (shell-logic.headersWithToken decides by origin)
+        // Electron keeps one listener per session: this one also asks the agent wiring for the owner header (agents-main.js)
         session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-            callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders) });
+            const headers = shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders);
+            callback({ requestHeaders: agents ? agents.requestHeaders(details, headers) : headers });
         });
         setupIpcHandlers();
         setupAgents();
