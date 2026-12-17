@@ -147,8 +147,13 @@ async function main() {
         // Close it with its own button: a key press needs the keyboard focus inside the dialog, and a window on a CI machine
         // may not have the operating system's focus, so the key would go nowhere (Esc is tested in a browser, test_page_bridge.py)
         const closeShortcuts = async (page) => {
-            await page.locator('#keyboard-shortcuts-modal .modal-footer button').click();
-            await until('the dialog closing', async () => !(await shortcutsShown(page)));
+            // a hide is ignored while the dialog fades in, so click again until it is gone
+            await until('the dialog closing', async () => {
+                if (!(await shortcutsShown(page))) return true;
+                await page.locator('#keyboard-shortcuts-modal .modal-footer button').click({ timeout: 5000 }).catch(() => {});
+                await new Promise((r) => setTimeout(r, 400));
+                return !(await shortcutsShown(page));
+            });
         };
         await focus(app, pageB);
         check(await menuClick(app, 'shortcuts'), 'Help > Keyboard Shortcuts exists');
