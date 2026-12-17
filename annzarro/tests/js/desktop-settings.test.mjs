@@ -2,6 +2,9 @@
 // source labels, the admin page's call unchanged, the General pane on the bridge, the owner-mode API client.
 // Run: `node --test annzarro/tests/js/desktop-settings.test.mjs`.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import test, { beforeEach, afterEach } from "node:test";
 import { find, findAll, installFakeDocument, uninstallFakeDocument, reply } from "./fake-dom.mjs";
 import { renderPolicy } from "../../../static/js/admin/policy-widgets.js";
@@ -209,4 +212,41 @@ test("Diagnostics leaves out the active users and the worker tile, and adds the 
   await health.mount(admin, api, {});
   assert.match(admin.textContent, /Active users/);
   assert.ok(byId(admin, "admin-health-workers"));
+});
+
+// What the Settings entry imports, followed through static imports.
+function importClosure(entry) {
+  const seen = new Set();
+  const walk = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const text = readFileSync(file, "utf8");
+    for (const m of text.matchAll(/^(?:import|export)\s[^'"]*?from\s+'(\.[^']+)'/gm)) walk(resolve(dirname(file), m[1]));
+  };
+  walk(entry);
+  return [...seen].map((f) => f.split("/").pop());
+}
+
+test("the Settings entry does not import the admin page's entry or its sections", () => {
+  const entry = fileURLToPath(new URL("../../../static/js/admin/desktop-settings-main.js", import.meta.url));
+  const files = importClosure(entry);
+  for (const bad of ["admin-main.js", "users.js", "data-roots.js", "panel-sets.js", "site-settings.js", "audit.js", "reauth-modal.js"]) {
+    assert.ok(!files.includes(bad), `${bad} is in the Settings entry's imports`);
+  }
+});
+
+test("importing the shared router boots nothing and asks the server for nothing", async () => {
+  const main = doc.createElement("main");
+  main.setAttribute("id", "admin-main");
+  doc.body.appendChild(main);
+  let asked = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { asked += 1; return reply(200, {}); };
+  try {
+    await import("../../../static/js/admin/admin-router.js?again");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(asked, 0);
+  assert.equal(main.childNodes.length, 0);
 });

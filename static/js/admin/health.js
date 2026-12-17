@@ -98,7 +98,7 @@ let versionBox = null;
 let bar = null;
 let apiRef = null;
 let ctxRef = null;
-let options = {};   // ctx.health at mount: {noUsers, noWorkerTile} for the desktop Settings page
+let options = {};   // ctx.health at mount: {noUsers, noWorkerTile, noVersionCheck} for the desktop Settings page
 
 function askToClear() {
     setChildren(bar,
@@ -210,7 +210,7 @@ export default {
         setChildren(target, bar, versionBox, body);
         drawButton();
         await load();
-        showVersion();
+        if (!options.noVersionCheck) showVersion();
     },
     refresh: () => load(),
 };

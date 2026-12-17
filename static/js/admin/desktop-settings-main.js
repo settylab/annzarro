@@ -23,7 +23,7 @@
  */
 
 import { createAdminApi } from './admin-api.js';
-import { createRouter, sectionFromHash, showToast } from './admin-main.js';
+import { createRouter, sectionFromHash, showToast } from './admin-router.js';
 import { policySection } from './settings.js';
 import health from './health.js';
 import general from './desktop-general.js';
@@ -103,7 +103,7 @@ export const diagnostics = {   // export-unused-ok: the Node test (desktop-setti
                 // the pane works without the bridge's versions
             }
         }
-        await health.mount(rest, api, { ...ctx, health: { noUsers: true, noWorkerTile: true } });
+        await health.mount(rest, api, { ...ctx, health: { noUsers: true, noWorkerTile: true, noVersionCheck: true } });
     },
     refresh: () => health.refresh(),
 };
