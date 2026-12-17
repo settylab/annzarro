@@ -28,7 +28,8 @@ import {
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
-import { slotKey, windowId, rememberWindowId, claimWindowId, sweepSlots, removeAllSlots } from './utils/window-slots.js';
+import { windowId, rememberWindowId, createAutosaveSlot } from './utils/window-slots.js';
+import { autosaveDocument } from './utils/autosave-document.js';
 import { writeHistory as _writeHistory, dropMarkerWhenQuiet } from './utils/session-marker.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
@@ -266,8 +267,7 @@ const SessionManager = (function() {
      * @returns {Promise<Array>}
      */
     async function listSessions(includeLast = Config.AUTOSAVE.SHOW_IN_LIST && Config.AUTOSAVE.ENABLED) {
-        // a window that closed since the list was last drawn is a last session now
-        if (includeLast) await sweepLastSessions().catch(() => {});
+        if (includeLast) await _slot.sweep().catch(() => {});      // a window that closed since is a last session now
         const last = includeLast ? lastSessions().map((entry, lastIndex) => ({
             name: `${LAST_PREFIX}${entry.key}`, isLastSession: true, isLocalOnly: true, entry, lastIndex,
             timestamp: entry.session.timestamp, dataset: entry.session.dataset, datasetName: entry.dataset,
@@ -547,8 +547,7 @@ const SessionManager = (function() {
         try {
             // Check if this is the autosave session
             if (name === Config.AUTOSAVE.SESSION_NAME) {
-                const autosaveData = _adopted || loadFromLocalStorage();
-                _adopted = null;
+                const autosaveData = _slot.adoptedSession() || loadFromLocalStorage();
                 
                 if (!autosaveData) {
                     throw new Error('Autosave data not found');
@@ -805,71 +804,17 @@ const SessionManager = (function() {
                 return { status: 'skipped', message: 'No panels to autosave' };
             }
             
-            // Create the autosave data structure
-            const autosaveData = {};
-            autosaveData.name = Config.AUTOSAVE.SESSION_NAME;
-            autosaveData.timestamp = new Date().toISOString();
-            autosaveData.isAutosave = true;
-            // the page that wrote it: the next page lists it as a last session
-            autosaveData.page = PAGE_ID;
-            // and the window, so a slot swept while its tab was discarded is found again by that tab
-            autosaveData.wid = windowId();
-            
-            // Save dataset information
             const store = storeOfView();
-            autosaveData.dataset = store ? store.path : DataManager.getCurrentDataset();
-            // Get dataset name from URL parameter if available
-            const urlParams = new URLSearchParams(window.location.search);
-            const datasetName = urlParams.get('dataset_name');
-            autosaveData.datasetName = datasetName || '';
-            
-            // Save focus state
-            autosaveData.constants = _constants();
-            
-            // Save panel configurations
-            const panelConfigs = {};
-            
-            allPanels.forEach(panel => {
-                const id = panel.getId();
-                if (!id) {
-                    console.warn('Panel missing ID, skipping in autosave');
-                    return;
-                }
-                
-                const type = panel.getType();
-                if (!type) {
-                    console.warn(`Panel ${id} missing type, skipping in autosave`);
-                    return;
-                }
-                
-                try {
-                    // Get panel configuration and associated data
-                    const config = serializableConfig(panel.getConfig() || {});
-                    const title = panel.getTitle() || `${type.charAt(0).toUpperCase() + type.slice(1)}`;
-                    
-                    // For each panel, store only its configuration
-                    panelConfigs[id] = {
-                        id: id,
-                        type: type,
-                        title: title,
-                        config: config,
-                        isSelectionTile: false
-                    };
-                } catch (err) {
-                    console.error(`Error in autosave for panel ${id}:`, err);
-                }
-            });
-            
-            // Store only the panel configurations in the autosave data
-            autosaveData.panelConfigs = panelConfigs;
-            autosaveData.view = captureView();
+            const autosaveData = autosaveDocument({ panels: allPanels, name: Config.AUTOSAVE.SESSION_NAME, page: PAGE_ID, wid: windowId(),
+                dataset: store ? store.path : DataManager.getCurrentDataset(), datasetName: new URLSearchParams(window.location.search).get('dataset_name') || '',
+                constants: _constants(), view: captureView(), serialize: serializableConfig });
             
             // Save to localStorage; an earlier page's autosave it replaces is kept as a last session
             try {
                 const existing = loadFromLocalStorage();
                 if (existing && existing.page !== PAGE_ID) _retire(existing);
                 _writeAutosave(JSON.stringify(autosaveData));
-                if (_adoptedKey) { _dropFromHistory(_adoptedKey); _adoptedKey = null; }
+                _slot.saved((key) => _writeHistory(_readHistory().filter(e => sessionKey(e) !== key)));
                 return { status: 'success', message: 'Autosaved to browser storage' };
             } catch (e) {
                 // Handle localStorage errors (quota exceeded, etc.)
@@ -889,7 +834,7 @@ const SessionManager = (function() {
     function loadFromLocalStorage() {
         try {
             dropPersistentConvenience(Config.SERVER_CONFIG, Config.AUTOSAVE.STORAGE_KEY);
-            const data = convenienceStorage(Config.SERVER_CONFIG).getItem(_ownSlot());
+            const data = convenienceStorage(Config.SERVER_CONFIG).getItem(_slot.key());
             if (!data) return null;
             
             return JSON.parse(data);
@@ -959,23 +904,12 @@ const SessionManager = (function() {
         return loadFromLocalStorage();
     }
 
-    /**
-     * The session a starting page restores by itself: this window's own slot (a reload),
-     * and in auto_restore 'always' the newest last session when it has none (a fresh
-     * visit). That one leaves the history when this window first autosaves.
-     */
+    /** The session a starting page restores by itself: this window's own slot, else an adopted last session (window-slots.js adopt). */
     function autoRestoreCandidate({ navigation = 'reload' } = {}) {
         const own = loadFromLocalStorage();
         if (own || !Config.AUTOSAVE.ENABLED || !shouldAutoRestore({ mode: Config.AUTOSAVE.AUTO_RESTORE, navigation })) return own;
-        // the slot of this window, swept while its tab was discarded or reloading
-        const mine = _readHistory().find(e => e && e.wid === windowId() && !unfinishedReason(e, _deadMarker, crashedLastTime()));
-        if (mine) { _adoptedKey = sessionKey(mine); _adopted = mine; return mine; }
-        if (autoRestoreMode(Config.AUTOSAVE.AUTO_RESTORE) !== 'always') return null;
-        const newest = lastSessions().find(e => !e.unfinished);
-        if (!newest) return null;
-        _adoptedKey = newest.key;
-        _adopted = newest.session;
-        return newest.session;
+        return _slot.adopt({ history: _readHistory().filter(e => !didNotFinish(e)), always: autoRestoreMode(Config.AUTOSAVE.AUTO_RESTORE) === 'always',
+            newest: lastSessions().find(e => !e.unfinished) });
     }
     
     /**
@@ -990,7 +924,7 @@ const SessionManager = (function() {
         if (!store) return;
         try {
             if (all) {
-                removeAllSlots(store, Config.AUTOSAVE.STORAGE_KEY);
+                _slot.removeAll();
                 store.removeItem(HISTORY_KEY);
                 store.removeItem(RESTORING_KEY);
                 return;
@@ -998,34 +932,8 @@ const SessionManager = (function() {
             const existing = loadFromLocalStorage();
             if (!existing || existing.page !== PAGE_ID) return;
             _retire(existing);
-            store.removeItem(_ownSlot());
+            store.removeItem(_slot.key());
         } catch { /* storage blocked */ }
-    }
-
-    /** The key of this window's autosave slot (utils/window-slots.js). @private */
-    function _ownSlot() {
-        return slotKey(Config.AUTOSAVE.STORAGE_KEY, windowId());
-    }
-
-    /** The key of this window's autosave slot, kept for a reload of the tab (for code that writes the slot itself, tests). */
-    function ownSlotKey() {
-        rememberWindowId();
-        return _ownSlot();
-    }
-
-    // the last session an 'always' page restored by itself, until this window saves its own
-    let _adoptedKey = null;
-    let _adopted = null;       // its document, which loadSession(Autosave) restores
-
-    function _dropFromHistory(key) {
-        _writeHistory(_readHistory().filter(e => sessionKey(e) !== key));
-    }
-
-    /** Move the slots of closed windows, and the key of earlier versions, into the history. */
-    async function sweepLastSessions() {
-        if (!Config.AUTOSAVE.ENABLED) return 0;
-        const store = convenienceStorage(Config.SERVER_CONFIG);
-        return sweepSlots({ store, base: Config.AUTOSAVE.STORAGE_KEY, readHistory: _readHistory, writeHistory: _writeHistory });
     }
 
     // -- the last sessions (utils/last-sessions.js) --------------------------
@@ -1045,12 +953,16 @@ const SessionManager = (function() {
         return Array.isArray(h) ? h : [];
     }
 
+    // this window's autosave slot, and the last sessions the slots of closed windows become (utils/window-slots.js)
+    const _slot = createAutosaveSlot({ base: () => Config.AUTOSAVE.STORAGE_KEY, store: () => convenienceStorage(Config.SERVER_CONFIG),
+        readHistory: _readHistory, writeHistory: _writeHistory, enabled: () => Config.AUTOSAVE.ENABLED });
+
     /** The autosave; when the storage is full, the last sessions make room. @private */
     function _writeAutosave(json) {
         const store = convenienceStorage(Config.SERVER_CONFIG);
         for (;;) {
             try {
-                store.setItem(_ownSlot(), json);
+                store.setItem(_slot.key(), json);
                 rememberWindowId();
                 return;
             } catch (e) {
@@ -1081,11 +993,7 @@ const SessionManager = (function() {
     async function initLastSessions() {
         if (_initialised) return;
         _initialised = true;
-        // this window's id and lock first, then the slots of windows that closed
-        try {
-            await claimWindowId({ store: convenienceStorage(Config.SERVER_CONFIG) });
-            await sweepLastSessions();
-        } catch (e) { console.warn('Sweeping the autosave slots failed:', e); }
+        await _slot.start();
         try {
             _previousPage = (window.history.state && window.history.state.azPage) || null;
             ownNavigation(() => window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, ''));
@@ -1124,14 +1032,10 @@ const SessionManager = (function() {
         if (changed) _writeHistory(history);
     }
 
-    /**
-     * Whether nothing may open by itself at start: the session this page would restore, or the newest last session, did
-     * not finish loading (its dataset is the one that ran the page out of memory).
-     */
+    /** Whether nothing may open by itself at start: the session to restore, or the newest last session, did not finish loading. */
     function startHeldBack(autosave) {
-        if (autosave && didNotFinish(autosave)) return true;
         const newest = lastSessions()[0];
-        return !!(newest && newest.unfinished);
+        return !!((autosave && didNotFinish(autosave)) || (newest && newest.unfinished));
     }
 
     /** Whether `session` did not finish loading last time (it is then never restored by itself). */
@@ -1202,7 +1106,7 @@ const SessionManager = (function() {
         const store = convenienceStorage(Config.SERVER_CONFIG);
         try {
             const autosave = loadFromLocalStorage();
-            if (autosave && sessionKey(autosave) === key && store) store.removeItem(_ownSlot());
+            if (autosave && sessionKey(autosave) === key && store) store.removeItem(_slot.key());
         } catch { /* storage blocked */ }
         _writeHistory(_readHistory().filter(e => sessionKey(e) !== key));
     }
@@ -1351,8 +1255,8 @@ const SessionManager = (function() {
         holdAutosave,
         getAutosaveSession,
         autoRestoreCandidate,
-        ownSlotKey,
-        sweepLastSessions,
+        ownSlotKey: _slot.ownKey,
+        sweepLastSessions: _slot.sweep,
         clearAutosave,
         initLastSessions,
         lastSessions,

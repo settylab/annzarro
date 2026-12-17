@@ -24,6 +24,7 @@ const BUTTONS = {
     about: 'about-open'
 };
 
+// export-unused-ok: the Node test (page-bridge.test.mjs)
 export const COMMANDS = [...Object.keys(BUTTONS), 'shortcuts', 'add-panel'];
 
 /**
@@ -33,6 +34,7 @@ export const COMMANDS = [...Object.keys(BUTTONS), 'shortcuts', 'add-panel'];
  * @param {function(string): any} p.addPanel - adds a panel of this type; null when it cannot
  * @returns {function(string, any=): boolean} run
  */
+// export-unused-ok: the Node test (page-bridge.test.mjs)
 export function createRunBridge({ doc = document, shortcuts, addPanel }) {
     const press = (id) => {
         const el = doc.getElementById(id);
@@ -53,22 +55,31 @@ export function createRunBridge({ doc = document, shortcuts, addPanel }) {
 }
 
 /** How long the main process waits for leave() before it closes the window anyway. */
+// export-unused-ok: the Node test (page-bridge.test.mjs)
 export const LEAVE_MS = 1000;
 
 /**
- * run, leave and viewUrl for window.annzarro.
- * @param {Object} p - createRunBridge's, and:
- * @param {function(): any} p.saveNow - the final autosave (a promise), or null where autosave is off
- * @param {function(): void} p.flushAddress - write the address now
+ * run, leave and viewUrl for window.annzarro, and the menu button's wiring.
+ * @param {Object} p
+ * @param {function(): void} p.shortcuts - opens Keyboard Shortcuts
+ * @param {Object} p.panels - PanelManager (createPanelInLayout)
+ * @param {Object} p.policy - Policy (panelEnabled)
+ * @param {Object} p.sessions - SessionManager (saveToLocalStorage)
+ * @param {{ENABLED: boolean}} p.autosave - Config.AUTOSAVE
+ * @param {function(): {writeNow: function(): void}} p.history - the address that follows the view
  * @param {{href: string}} [p.location]
+ * @param {Document} [p.doc]
+ * @param {Window} [p.win]
  */
-export function pageEntries({ saveNow, flushAddress, location: where = window.location, ...bridge }) {
+export function pageEntries({ shortcuts, panels, policy, sessions, autosave, history, doc, win, location: where = window.location }) {
+    const flushAddress = () => history().writeNow();
+    installMenuButton({ doc, win });
     return {
-        run: createRunBridge(bridge),
+        run: createRunBridge({ doc, shortcuts, addPanel: (type) => policy.panelEnabled(type) && panels.createPanelInLayout(type) }),
         leave: async () => {
             let timer;
             try {
-                const saved = Promise.resolve(saveNow ? saveNow() : null).catch(() => {});
+                const saved = Promise.resolve(autosave.ENABLED ? sessions.saveToLocalStorage() : null).catch(() => {});
                 await Promise.race([saved, new Promise((resolve) => { timer = setTimeout(resolve, LEAVE_MS); })]);
             } finally {
                 clearTimeout(timer);
@@ -81,11 +92,13 @@ export function pageEntries({ saveNow, flushAddress, location: where = window.lo
 }
 
 /** Whether the page shows the menu button: the desktop app on Windows or Linux, whose preload offers showMenu. */
+// export-unused-ok: the Node test (page-bridge.test.mjs)
 export function menuButtonWanted(api) {
     return !!api && typeof api.showMenu === 'function' && !!api.platform && api.platform !== 'darwin';
 }
 
 /** The button's place, as the plain object the main process puts the popup under. */
+// export-unused-ok: the Node test (page-bridge.test.mjs)
 export function popupRect(rect) {
     return { x: Math.round(rect.left), y: Math.round(rect.bottom), width: Math.round(rect.width), height: Math.round(rect.height) };
 }
@@ -95,7 +108,7 @@ export function popupRect(rect) {
  * @param {{doc?: Document, win?: Window}} [where]
  * @returns {{open: function(): Promise<void>, shown: boolean}}
  */
-export function installMenuButton({ doc = document, win = window } = {}) {
+function installMenuButton({ doc = document, win = window } = {}) {
     const button = doc.getElementById('btn-app-menu');
     const api = win.api;
     if (!button || !menuButtonWanted(api)) return { open: async () => {}, shown: false };

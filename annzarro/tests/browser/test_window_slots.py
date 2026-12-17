@@ -15,6 +15,7 @@ otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 import json
 
 from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE
+from annzarro.tests.browser.waits import expect_stays
 from annzarro.tests.browser.test_crash_restore import (  # noqa: F401  (fixtures)
     _drawn, _link, browser, server, until,
 )
@@ -43,7 +44,8 @@ def test_two_tabs_do_not_overwrite_each_other_and_a_reload_restores_its_own(serv
         wids = [p.evaluate("() => sessionStorage.getItem('annzarro_window')") for p in (a, b)]
         assert wids[0] and wids[1] and wids[0] != wids[1], wids
         # several autosave ticks later each slot still holds only its own plot
-        a.wait_for_timeout(1500)
+        expect_stays(lambda: _own_panels(a) == ["cell-plot-a"] and _own_panels(b) == ["cell-plot-b"],
+                     "a negative claim: nothing may write another window's slot, however many autosave ticks pass", page=a, seconds=1.5)
         assert _own_panels(a) == ["cell-plot-a"] and _own_panels(b) == ["cell-plot-b"]
         keys = a.evaluate("() => Object.keys(localStorage).filter(k => k.startsWith('annzarro_autosave'))")
         assert sorted(keys) == sorted(f"annzarro_autosave:{w}" for w in wids), keys

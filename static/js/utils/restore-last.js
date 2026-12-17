@@ -17,6 +17,7 @@ import { sessionSummary, savedWhen } from './last-sessions.js';
  * @param {Date} [now]
  * @returns {{name: string, key: string, detail: string, others: number}|null}
  */
+// export-unused-ok: the Node test (restore-last.test.mjs)
 export function restoreLastModel(sessions, now = new Date()) {
     const last = (sessions || []).filter(s => s && s.isLastSession && s.entry);
     const newest = last[0];
@@ -30,8 +31,26 @@ export function restoreLastModel(sessions, now = new Date()) {
 }
 
 /** The sessions the welcome list still shows: all but the one promoted to the action. */
-export function withoutPromoted(sessions, model) {
+function withoutPromoted(sessions, model) {
     return model ? (sessions || []).filter(s => s.name !== model.name) : sessions;
+}
+
+/**
+ * Show the action for `sessions` (SessionManager.listSessions) in `host` and return what the list below still shows.
+ * It runs whenever the panels change: the same offer is left as it is.
+ * @param {HTMLElement|null} host
+ * @param {Array} sessions
+ * @param {{restore: Function}} actions - restore(key) => Promise<{status, message}>
+ */
+export function showRestoreLast(host, sessions, { restore }) {
+    const model = restoreLastModel(sessions);
+    const sig = JSON.stringify(model);
+    if (host && host.dataset.sig !== sig) {
+        host.dataset.sig = sig;
+        const more = () => { const open = document.getElementById('btn-load-session'); if (open) open.click(); };
+        renderRestoreLast(host, model, { restore, more });
+    }
+    return withoutPromoted(sessions, model);
 }
 
 /**
@@ -40,7 +59,7 @@ export function withoutPromoted(sessions, model) {
  * @param {Object|null} model - restoreLastModel()
  * @param {{restore: Function, more: Function}} actions - restore(key) => Promise<{status, message}>; more() opens Load Panel Set
  */
-export function renderRestoreLast(host, model, { restore, more }) {
+function renderRestoreLast(host, model, { restore, more }) {
     host.replaceChildren();
     host.hidden = !model;
     if (!model) return;
@@ -64,7 +83,7 @@ export function renderRestoreLast(host, model, { restore, more }) {
                 note.textContent = result.message || 'The session was not restored.';
             }
         } finally {
-            if (button.isConnected) button.disabled = false;
+            if (host.contains(button)) button.disabled = false;
         }
     });
     const row = document.createElement('div');

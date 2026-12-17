@@ -74,24 +74,39 @@ test('the popup goes under the button as a plain object', () => {
     assert.deepEqual(popupRect({ left: 10.4, bottom: 40.6, width: 30.2, height: 28.7 }), { x: 10, y: 41, width: 30, height: 29 });
 });
 
+const NO_PAGE = { doc: { getElementById: () => null }, win: {} };
+/** pageEntries' collaborators: a SessionManager that logs its saves, a history that logs its writes. */
+function entries({ save, enabled = true, href = 'u', log = [] } = {}) {
+    return { log, ...pageEntries({ shortcuts() {}, panels: { createPanelInLayout: () => null }, policy: { panelEnabled: () => true },
+        sessions: { saveToLocalStorage: save || (async () => { log.push('save'); }) }, autosave: { ENABLED: enabled },
+        history: () => ({ writeNow: () => log.push('flush') }), location: { href }, ...NO_PAGE }) };
+}
+
 test('leave saves, writes the address and answers with it; viewUrl only writes and answers', async () => {
-    const log = [];
-    const e = pageEntries({ doc: doc({}), shortcuts() {}, addPanel() {}, saveNow: async () => { log.push('save'); }, flushAddress: () => log.push('flush'),
-        location: { href: 'http://x/?a=1#view=2' } });
+    const e = entries({ href: 'http://x/?a=1#view=2' });
     assert.equal(await e.leave(), 'http://x/?a=1#view=2');
-    assert.deepEqual(log, ['save', 'flush']);
-    log.length = 0;
+    assert.deepEqual(e.log, ['save', 'flush']);
+    e.log.length = 0;
     assert.equal(e.viewUrl(), 'http://x/?a=1#view=2');
-    assert.deepEqual(log, ['flush']);
+    assert.deepEqual(e.log, ['flush']);
 });
 
-test('leave does not wait longer than LEAVE_MS for a save that hangs, and a failing save does not stop it', async () => {
-    const hung = pageEntries({ doc: doc({}), shortcuts() {}, addPanel() {}, saveNow: () => new Promise(() => {}), flushAddress() {}, location: { href: 'u' } });
+test('leave does not wait longer than LEAVE_MS for a save that hangs, a failing save does not stop it, and autosave off saves nothing', async () => {
     const t0 = Date.now();
-    assert.equal(await hung.leave(), 'u');
+    assert.equal(await entries({ save: () => new Promise(() => {}), href: 'u' }).leave(), 'u');
     assert.ok(Date.now() - t0 < LEAVE_MS + 500);
-    const failing = pageEntries({ doc: doc({}), shortcuts() {}, addPanel() {}, saveNow: () => Promise.reject(new Error('full')), flushAddress() {}, location: { href: 'v' } });
-    assert.equal(await failing.leave(), 'v');
-    const off = pageEntries({ doc: doc({}), shortcuts() {}, addPanel() {}, saveNow: null, flushAddress() {}, location: { href: 'w' } });
+    assert.equal(await entries({ save: () => Promise.reject(new Error('full')), href: 'v' }).leave(), 'v');
+    const off = entries({ enabled: false, href: 'w' });
     assert.equal(await off.leave(), 'w');
+    assert.deepEqual(off.log, ['flush']);
+});
+
+test('add-panel through the entries: only an enabled type that the panels could create', () => {
+    const made = [];
+    const e = pageEntries({ shortcuts() {}, panels: { createPanelInLayout: (t) => { made.push(t); return t === 'cell-plot' ? {} : null; } },
+        policy: { panelEnabled: (t) => t !== 'off' }, sessions: {}, autosave: { ENABLED: false }, history: () => ({ writeNow() {} }), location: { href: '' }, ...NO_PAGE });
+    assert.equal(e.run('add-panel', 'cell-plot'), true);
+    assert.equal(e.run('add-panel', 'off'), false);
+    assert.equal(e.run('add-panel', 'other'), false);
+    assert.deepEqual(made, ['cell-plot', 'other']);
 });

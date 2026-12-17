@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { restoreLastModel, withoutPromoted } = await import('../../../static/js/utils/restore-last.js');
+const { restoreLastModel, showRestoreLast } = await import('../../../static/js/utils/restore-last.js');
 
 const now = new Date(2026, 11, 16, 15, 0);
 const last = (key, min, extra = {}, session = {}) => ({
@@ -43,6 +43,8 @@ test('a link that was not opened is not the last session', () => {
 test('the list below leaves out only the promoted session', () => {
     const list = [last('a', 32), last('b', 5), saved];
     const m = restoreLastModel(list, now);
-    assert.deepEqual(withoutPromoted(list, m).map(s => s.name), ['last-session:b', 'my set']);
-    assert.equal(withoutPromoted(list, null), list);
+    assert.ok(m);
+    assert.deepEqual(showRestoreLast(null, list, { restore() {} }).map(s => s.name), ['last-session:b', 'my set']);
+    const none = [saved];
+    assert.equal(showRestoreLast(null, none, { restore() {} }), none, 'no last session: the list as it is');
 });
