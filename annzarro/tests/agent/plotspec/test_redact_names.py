@@ -51,17 +51,18 @@ def test_with_values_no_name_is_read_for_redaction_and_nothing_is_redacted(store
 
 
 def test_without_values_the_cell_names_are_read_once_through_the_dataset_facts(store, spy):
-    doc = _doc(title=REAL)
-    check_panel_set(store, doc, values=False)
+    ref = store_module.store_set(store, _doc(title=REAL))               # a stored set: only that is redacted, by name (ruling J4b-r2)
+    check_panel_set(store, ref, values=False)
     assert spy == ["cells"]
 
 
 def test_without_values_a_name_read_from_the_dataset_stands_in_no_answer_and_adds_no_finding(store):
     doc = _doc()
     doc["view"]["subset"] = {"where": [{"col": "_index", "op": "in", "values": [REAL, f"x{REAL}y"]}]}
-    answer = json.dumps(plot_spec(store, doc, values=False))
+    ref = store_module.store_set(store, doc)
+    answer = json.dumps(plot_spec(store, ref, values=False))
     assert REAL not in answer and CELL_LABEL in answer
-    codes = {f["code"] for f in check_panel_set(store, doc, values=False).as_dict()["findings"]}
+    codes = {f["code"] for f in check_panel_set(store, ref, values=False).as_dict()["findings"]}
     assert not codes & {"free_text_withheld", "names_not_checked"}
 
 
@@ -91,7 +92,8 @@ def test_without_values_and_unreadable_names_free_text_is_withheld_with_one_note
     doc = _doc(title="My Secret Title", unknownKey="hello world", color={"type": "obs", "key": "population"})
     doc["view"]["layout"]["panelConfigs"]["cell-plot-zq"] = {"id": "cell-plot-zq", **cm.umap()}
     doc["view"]["layout"]["hierarchy"].append({"type": "tile", "id": "cell-plot-zq"})
-    for answer in (plot_spec(store, doc, values=False), check_panel_set(store, doc, values=False).as_dict()):
+    ref = store_module.store_set(store, doc)
+    for answer in (plot_spec(store, ref, values=False), check_panel_set(store, ref, values=False).as_dict()):
         text = json.dumps(answer)
         assert "cell-plot" in text
         for secret in ("My Secret Title", "unknownKey", "hello world", "zq"):
