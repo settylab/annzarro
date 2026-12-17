@@ -148,7 +148,7 @@ A finding is an object `{level, code, panel, path, message, hint, allowed?, valu
   as a column name or the offending value, is in the separate `value` field and never inside the `message`.
 - `allowed`, when present, is the list of values that would have been accepted (at most {limit}`check.MAX_ALLOWED`; `allowed_truncated` then
   says how many were left out).
-- The same code is listed at most {limit}`check.MAX_FINDINGS_PER_CODE` times; a `findings_truncated` note then names the code and how many were left out.
+- The same code is listed at most {limit}`check.MAX_FINDINGS_PER_CODE` times; a `findings_truncated` note then names the code (`value`) and says how many were left out (`count`).
 
 (agents-check-findings)=
 The codes you will meet most often:

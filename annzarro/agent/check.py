@@ -159,7 +159,7 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
-    "findings_truncated": ("note", "more findings with one code were left out; `value` names the code"),
+    "findings_truncated": ("note", "more findings with one code were left out; `value` names the code and `count` says how many"),
 }
 
 
@@ -210,8 +210,9 @@ def pointer(*parts: Any) -> str:
 
 def finding(level: str, code: str, message: str, *, panel: Optional[str] = None, path: str = "", hint: str = "",
             allowed: Optional[Sequence[Any]] = None, value: Any = None, has_value: bool = False,
-            suggest: Optional[Sequence[Any]] = None) -> Dict[str, Any]:
-    """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None."""
+            suggest: Optional[Sequence[Any]] = None, count: Optional[int] = None) -> Dict[str, Any]:
+    """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None. ``count`` (a number) is
+    written only by the ``findings_truncated`` note: how many findings of the code ``value`` were left out."""
     assert level in LEVELS, level
     out: Dict[str, Any] = {"level": level, "code": code, "panel": clean(panel) if panel is not None else None,
                            "path": clean(path, 300), "message": message, "hint": hint}
@@ -224,6 +225,8 @@ def finding(level: str, code: str, message: str, *, panel: Optional[str] = None,
         out["value"] = clean(value)
     if suggest:  # names from the dataset stand alone as labels, never inside a sentence (item 6 C2)
         out["suggest"] = [clean(x) for x in list(suggest)[:3]]
+    if count is not None:
+        out["count"] = int(count)
     return out
 
 
@@ -255,7 +258,7 @@ class CheckResult:
         for code, n in self._seen.items():
             if n > MAX_FINDINGS_PER_CODE:
                 self.findings.append(finding("note", "findings_truncated", f"{n - MAX_FINDINGS_PER_CODE} more findings with this code are not listed.",
-                                             value=code))
+                                             value=code, count=n - MAX_FINDINGS_PER_CODE))
         self._seen = {}
 
     def count(self, level: str) -> int:

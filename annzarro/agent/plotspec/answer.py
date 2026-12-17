@@ -23,6 +23,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 from typing import Any, Callable, Dict, Optional
 
 from annzarro.agent import check as check_module
@@ -222,10 +223,24 @@ def _size_or_inf(value: Any) -> float:
         return float("inf")
 
 
+def _left_out_count(note: Dict[str, Any]) -> int:
+    """How many findings a ``findings_truncated`` note says were left out: its ``count``, else the number its message begins with."""
+    count = note.get("count")
+    if isinstance(count, int) and not isinstance(count, bool):
+        return max(count, 0)
+    match = re.match(r"(\d+) more findings", str(note.get("message")))
+    return int(match.group(1)) if match else 0
+
+
 def _error_count(answer: Dict[str, Any]) -> int:
-    """How many errors the answer holds or says it held (``errors_total``): what a cut may never lose."""
+    """How many errors the answer holds or says it held (``errors_total``): what a cut may never lose. A ``findings_truncated`` note whose code
+    has an error among the kept findings adds the errors it says were left out past the cap of ``check.MAX_FINDINGS_PER_CODE`` (the check
+    lists no more of one code; the note is what remembers the rest)."""
     findings = answer.get("findings")
-    kept = sum(1 for f in findings if isinstance(f, dict) and f.get("level") == "error") if isinstance(findings, list) else 0
+    listed = [f for f in findings if isinstance(f, dict)] if isinstance(findings, list) else []
+    kept = sum(1 for f in listed if f.get("level") == "error")
+    wrong = {f.get("code") for f in listed if f.get("level") == "error"}
+    kept += sum(_left_out_count(f) for f in listed if f.get("code") == "findings_truncated" and f.get("value") in wrong)
     total = answer.get("errors_total")
     return max(kept, total if isinstance(total, int) and not isinstance(total, bool) else 0)
 
@@ -292,6 +307,7 @@ def _cut_lesser_findings(answer: Dict[str, Any]) -> None:
     """The findings that are not errors go (the cut's own note stays)."""
     keep = [f for f in answer["findings"] if isinstance(f, dict) and (f.get("level") == "error" or f.get("code") == "answer_truncated")]
     if len(keep) < len(answer["findings"]):
+        answer["errors_total"] = _error_count(answer)           # the ``findings_truncated`` notes go: what they count of errors stays here
         _went(answer, "findings")
         answer["findings"] = keep
 
@@ -454,7 +470,7 @@ def _merge_findings(given: list, builder: list) -> list:
             left[key[0]] = left.get(key[0], 0) + 1
         else:
             out.append(f)
-    out += [check_module.finding("note", "findings_truncated", f"{n} more findings with this code are not listed.", value=code) for code, n in left.items()]
+    out += [check_module.finding("note", "findings_truncated", f"{n} more findings with this code are not listed.", value=code, count=n) for code, n in left.items()]
     return out
 
 

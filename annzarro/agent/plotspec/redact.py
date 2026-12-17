@@ -361,7 +361,7 @@ def _panel_types() -> List[str]:
 ANSWER_WORDS = frozenset({
     # the check's answer
     "ok", "strict", "counts", "set", "name", "source", "tiers", "findings", "dataset", "panels", "render",
-    "level", "code", "panel", "path", "message", "hint", "allowed", "allowed_truncated", "value", "suggest",
+    "level", "code", "panel", "path", "message", "hint", "allowed", "allowed_truncated", "value", "suggest", "count",
     # the specification's answer
     "spec", "version", "annzarro", "document_sha256", "view", "nodes", "rules", "graph", "order", "cycles", "numbers", "status", "why",
     "truncated", "left_out", "errors_total", "n_obs", "n_var",
