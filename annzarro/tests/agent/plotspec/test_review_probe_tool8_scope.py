@@ -169,9 +169,9 @@ def _render_reply(store, monkeypatch, document, values):
     monkeypatch.setattr(render_tools, "resolve_set", tools.resolve_set)
     monkeypatch.setattr(activity, "record", lambda *a, **k: None)
 
-    def create(config, user, grant, *, document, **k):
-        plots = renders.plots_of(document)
-        return {"id": "r1", "grant": "g1", "agent": "agent", "dataset": "plot.zarr", "status": "queued", "why": "", "reason": "", "purpose": "figure",
+    def create(config, user, grant, *, document, shown=None, **k):
+        plots, agent_view = renders.split_shown(renders.plots_of(document, shown))      # the real create keeps the ids and titles as shown
+        return {"agent_view": agent_view, "id": "r1", "grant": "g1", "agent": "agent", "dataset": "plot.zarr", "status": "queued", "why": "", "reason": "", "purpose": "figure",
                 "panels": plots, "results": {}, "consent": True, "claim": None, "current": None, "created_ts": 0, "formats": ["png"],
                 "user": "u", "sha256": "0" * 64}
     monkeypatch.setattr(renders, "create", create)
