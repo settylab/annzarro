@@ -104,7 +104,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES,
     return {
         "spec": SPEC_FORMAT, "version": SPEC_VERSION, "annzarro": __version__, "document_sha256": _sha(document),
         "dataset": dict(dataset) if dataset else None,
-        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site, findings, values), "focus": {"gene": None, "cell": None}},
+        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site, findings), "focus": {"gene": None, "cell": None}},
         "nodes": out_nodes,
         "graph": [[a, b, what] for a, b, what in edges if a in out_nodes or a == SUBSET or a in FOCUS.values()],
         "order": [n for n in done["order"] if n == SUBSET or n in FOCUS.values() or n in out_nodes],
@@ -185,7 +185,7 @@ def _typed(given, findings):
     return entries, balance, part
 
 
-def _subset(given, named, dataset, site, findings=None, values=True):
+def _subset(given, named, dataset, site, findings=None):
     """The effective subset with the site's defaults written in (``default: true`` when the document names none). ``n`` and ``seed`` are
     written as the server reads them (``_whole``)."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
