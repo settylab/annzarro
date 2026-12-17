@@ -71,20 +71,20 @@ def test_propose_view_of_a_stored_set_does_not_return_its_cell_names_without_val
     assert REAL not in json.dumps(findings), "propose_view returns a stored set's cell name to an agent without Values"
 
 
-def test_the_listing_and_the_check_do_not_disagree_on_which_part_of_a_set_name_is_a_cell(store, monkeypatch):
-    """The check redacts a cell name inside the stored set's NAME (``extra=(set_name, source)``); list_panel_sets (and set_not_found's
-    ``sets``) returns the same name whole. Side by side they say which word of the name is a cell and which is not: membership of a stored
-    text the agent reads anyway."""
+def test_a_set_name_is_shown_whole_by_the_listing_and_by_the_check(store, monkeypatch):
+    """Ruling (round 9): a set's name is the user's handle, which the agent needs to call the set, so it is shown whole in the listing AND in
+    the check (``set.name``), never redacted; a cell name inside the stored document's own values still is. (Replaces
+    test_the_listing_and_the_check_do_not_disagree_on_which_part_of_a_set_name_is_a_cell, which accepted either way.)"""
     from annzarro.server.agent import tools
     name = f"Plots of {REAL} and {NOT_A_CELL}"
-    doc = _doc()
+    doc = _doc(title=[REAL])
     doc["name"] = name
     ref = store_module.store_set(store, doc, name=name)
     listed = [s["name"] for s in tools.list_panel_sets(_ctx(store, monkeypatch), {"dataset": "plot.zarr"})["sets"]]
-    checked = check_panel_set(store, ref, values=False).as_dict()["set"]["name"]
+    checked = check_panel_set(store, ref, values=False).as_dict()
     assert name in listed, listed
-    assert checked == name or REAL not in json.dumps(listed), (
-        f"the listing says {name!r}, the check {checked!r}: {REAL} is a cell and {NOT_A_CELL} is not")
+    assert checked["set"]["name"] == name, checked["set"]
+    assert REAL not in json.dumps(checked["findings"]) and "<cell name>" in json.dumps(checked["findings"]), "the document's own values stay redacted"
 
 
 def test_a_panel_argument_does_not_confirm_a_redacted_cell_name_of_a_stored_set(store):
@@ -157,3 +157,36 @@ def test_two_panels_whose_ids_hold_typed_text_stay_two_panels(store):
     answer = plot_spec(store, store_module.store_set(store, doc), values=False)
     panels = {n.get("panel") for n in answer["nodes"].values()}
     assert len(panels) == 4, f"four panels, the answer names {sorted(map(str, panels))}"
+
+
+# ---- round 9: the render reply of a stored set ----------------------------------------------------------------------------------------
+
+def _render_reply(store, monkeypatch, document, values):
+    from annzarro.server.agent import activity, datasets, render_tools, renders, tools
+    monkeypatch.setattr(datasets, "in_grant", lambda *a: store)
+    monkeypatch.setattr(datasets, "resolve", lambda *a: store)
+    monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: values)
+    monkeypatch.setattr(render_tools, "resolve_set", tools.resolve_set)
+    monkeypatch.setattr(activity, "record", lambda *a, **k: None)
+
+    def create(config, user, grant, *, document, **k):
+        plots = renders.plots_of(document)
+        return {"id": "r1", "grant": "g1", "agent": "agent", "dataset": "plot.zarr", "status": "queued", "why": "", "reason": "", "purpose": "figure",
+                "panels": plots, "results": {}, "consent": True, "claim": None, "current": None, "created_ts": 0, "formats": ["png"],
+                "user": "u", "sha256": "0" * 64}
+    monkeypatch.setattr(renders, "create", create)
+    monkeypatch.setattr(renders, "page_open", lambda *a: True)
+    grant = {"id": "g1", "name": "agent", "datasets": ["plot.zarr"]}
+    return render_tools.render({}, "u", None, grant, {"dataset": "plot.zarr", "set": document})
+
+
+def test_the_render_reply_of_a_stored_set_does_not_return_its_cell_names_without_values(store, monkeypatch):
+    """``renders.shown`` writes the panels (id, title) of the stored document unredacted: a set's own plot id or title can be a cell name."""
+    doc = cm.panel_set("p", {f"cell-plot-{REAL}": {"id": f"cell-plot-{REAL}", **cm.umap(), "title": REAL}})
+    ref = store_module.store_set(store, doc)
+    named = _render_reply(store, monkeypatch, ref[len("dataset:"):], values=True)
+    assert REAL in json.dumps(named), "control: with Values the reply names the panel"
+    hidden = _render_reply(store, monkeypatch, ref[len("dataset:"):], values=False)
+    assert REAL not in json.dumps(hidden), hidden
+    own = _render_reply(store, monkeypatch, doc, values=False)
+    assert REAL in json.dumps(own), "control: a document the caller wrote is returned as written"
