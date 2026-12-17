@@ -11,7 +11,7 @@ redacted by name: echoing it tells the caller nothing, and redacting it would an
   ``criteria``, and the values of a ``where`` condition on the cell names, at any any/all depth: :func:`typed_to_find`, a short list fixed by the
   ruling) is written as a label wherever a string is exactly that text (``exact``). The table holds the names the document uses, a small set: no
   table of all the names is built, the names only answer "is this string one?".
-* **The input side comes first.** The check and the plot specification redact each string of the stored document (``redactor(...).deep``, ``.text``)
+* **The input side comes first.** The check and the plot specification redact each string of the stored document (the function ``redactor`` returns)
   BEFORE they clean it, cut it, join it with others or JSON-encode it, so a name is never cut in the middle, escaped into another text or left
   as a short prefix: there is no guessing of the forms a cut gives. Keys and the validation still see the real document. :func:`redact` then runs
   over the answer as a second line, for what the code derives (a pointer, an id), and never over the fields the code writes by position
@@ -35,7 +35,7 @@ scanned, so the redaction of a redacted tree is the tree.
 import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Union
 
-__all__ = ["redact", "free_text", "stored_table", "is_protected", "CELL_LABEL", "FREE_LABEL", "SUBSTRING_MIN"]
+__all__ = ["redact", "free_text", "stored_table", "is_protected", "structure_names", "CELL_LABEL", "FREE_LABEL", "SUBSTRING_MIN"]
 
 CELL_LABEL = "<cell name>"
 FREE_LABEL = "<free text {}>"
@@ -120,15 +120,12 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
     also remembers what it wrote for each string (the table is fixed, so a string is always written the same).
 
     ``exact``: strings that are written as ``label`` only when a string is, as a whole, one of them (never found inside another string).
-    The function has two more faces, for the input side (the text of a document is redacted BEFORE it is cleaned, cut or joined): ``.text(s)``
-    is one string redacted, and ``.deep(value)`` is any JSON-able value with every string, keys included, redacted (no key is renamed)."""
+    The function applies to any JSON-able value, so it is also the input side's: the check and the plot specification write each string of the
+    stored document through it (a string, or a container of strings, keys included) BEFORE they clean, cut or join it."""
     table = _table(names, label)
     whole = {form: label for n in exact if isinstance(n, str) and n and not _LABEL_RE.fullmatch(n) for form in _forms(n)}
     if not table and not whole:
-        identity: Callable[[Any], Any] = lambda obj: obj
-        identity.text = identity                                                      # type: ignore[attr-defined]
-        identity.deep = identity                                                      # type: ignore[attr-defined]
-        return identity
+        return lambda obj: obj
     index = LengthIndex(table)
     cache: Dict[str, str] = {}
 
@@ -161,17 +158,6 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
                 parts.append(piece[start:])
             out = "".join(parts)
         return out
-
-    def deep(value: Any, depth: int = 0) -> Any:
-        if isinstance(value, str):
-            return text(value)
-        if depth > MAX_DEPTH and isinstance(value, (dict, list, tuple)):
-            return label
-        if isinstance(value, dict):
-            return {(text(k) if isinstance(k, str) else k): deep(v, depth + 1) for k, v in value.items()}
-        if isinstance(value, (list, tuple)):
-            return [deep(v, depth + 1) for v in value]
-        return value
 
     def run(obj: Any) -> Any:
         keys: Dict[str, None] = {}                                                    # every string key of the tree, in the order met
@@ -223,8 +209,6 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
 
         return walk(obj, 0)
 
-    run.text = text                                                                   # type: ignore[attr-defined]
-    run.deep = deep                                                                   # type: ignore[attr-defined]
     return run
 
 
@@ -267,7 +251,7 @@ def _vocabulary() -> Set[str]:
     return _VOCAB
 
 
-def _structure_names(facts: Any) -> Set[str]:
+def structure_names(facts: Any) -> Set[str]:
     """Every string under a key ``name`` or ``index`` of the dataset's structure (columns, slot items, layers)."""
     out: Set[str] = set()
     stack = [getattr(facts, "structure", None)]
@@ -290,7 +274,7 @@ def free_text(document: Any, facts: Any = None, extra_allowed: Iterable[str] = (
     digits only), not a hex colour, not a string of at most three digits, punctuation or spaces. N is the order of first appearance.
     ``extra_allowed``: more strings that are dataset structure (the gene names a store lists, Q15)."""
     vocab = _vocabulary()
-    allowed = vocab | (_structure_names(facts) if facts is not None else set()) | set(extra_allowed)
+    allowed = vocab | (structure_names(facts) if facts is not None else set()) | set(extra_allowed)
     types = sorted(_panel_types(), key=len, reverse=True)
     generated = re.compile(r"(?:%s)(?:[-_][0-9]+)?" % "|".join(re.escape(t) for t in types)) if types else None
     found: Dict[str, str] = {}

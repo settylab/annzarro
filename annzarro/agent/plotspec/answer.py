@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Optional
 from annzarro.agent import check as check_module
 from annzarro.agent.check import check_panel_set, panel_type_of
 from annzarro.agent.describe import escaped, label
+from annzarro.agent.plotspec.redact import is_protected
 from annzarro.headless.errors import InputError
 
 logger = logging.getLogger(__name__)
@@ -51,11 +52,22 @@ class NoSuchPanel(InputError):
     """``panel`` names no panel of the set."""
 
 
-#: What the code writes by POSITION, not from the document's text: the answer's own fields at the top, the numbers header (its ``subset_key`` is a hash), and
-#: of an element the source (slot, key, axis, column of the data it reads) and the aspect. A redaction, on the input side or the output side, never
-#: rewrites them: a short or numeric cell name (the pandas default index, ``0``..``n-1``) is not a column called ``0``.
+#: What the code writes by POSITION, not from the document's text: the answer's own fields at the top (the numbers header too: its ``subset_key`` is a
+#: hash), and of an element its aspect and the entries of its source (slot, key, axis, column of the data it reads) **that are structure**: a word of the
+#: answer, a name the dataset lists, an embedding's dimension number. Neither redaction (input side or output pass) rewrites them: a short or numeric cell
+#: name (the pandas default index, ``0``..``n-1``) is not a column called ``0``. An entry that is none of these is the document's own text (a wrong slot, a
+#: key it made up) and is redacted like any other.
 STRUCTURE_TOP = ("spec", "version", "annzarro", "document_sha256", "numbers")
-STRUCTURE_NODE = ("source", "sources", "aspect")
+_DIMENSION = re.compile(r"[0-9]{1,3}")
+
+
+def _structural(field: str, value: Any, structure: Any) -> bool:
+    """Whether the value ``value`` of the element's field ``field`` (``aspect``, or an entry of a source) is structure, by position and by what it is."""
+    if not isinstance(value, str):
+        return False
+    if field == "aspect":
+        return ":" not in value and is_protected(value)
+    return is_protected(value) or (field in ("key", "column") and value in structure) or (field == "column" and bool(_DIMENSION.fullmatch(value)))
 
 
 def _clean(value: Any, ids: Optional[Dict[str, str]] = None, limit: int = TEXT_CHARS, escape: bool = False, shown: Optional[Callable[[Any], Any]] = None) -> Any:
@@ -92,28 +104,53 @@ def _clean_ids(names: Any, shown: Optional[Callable[[Any], Any]] = None) -> Dict
     return out
 
 
-def keeping_structure(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
-    """``redact_all`` applied to an answer without the fields the code writes by position (:data:`STRUCTURE_TOP`, :data:`STRUCTURE_NODE`): they are
-    taken out before and put back, in their place, after."""
+_HELD = re.compile("\x00([0-9]+)\x00")
+
+
+def keeping_structure(redact_all: Callable[[Any], Any], structure: Any = frozenset()) -> Callable[[Any], Any]:
+    """``redact_all`` applied to an answer without the fields the code writes by position (:data:`STRUCTURE_TOP`, and an element's aspect and source entries
+    that :func:`_structural` calls structure): each is replaced by a placeholder before and put back, in its place, after. The answer is cleaned before
+    this (a control character is a space), so a placeholder is no text of the answer."""
     def run(answer: Any) -> Any:
         if not isinstance(answer, dict):
             return redact_all(answer)
-        top = {k: answer[k] for k in STRUCTURE_TOP if k in answer}
-        nodes = answer.get("nodes")
-        kept = [{f: v[f] for f in STRUCTURE_NODE if f in v} if isinstance(v, dict) else {} for v in nodes.values()] if isinstance(nodes, dict) else []
-        rest = {k: v for k, v in answer.items() if k not in top}
-        if kept:
-            rest["nodes"] = {n: ({f: x for f, x in v.items() if f not in part} if isinstance(v, dict) else v) for (n, v), part in zip(nodes.items(), kept)}
-        out = redact_all(rest)
-        if not isinstance(out, dict):
+        held: list = []
+
+        def hold(value: Any) -> str:
+            held.append(value)
+            return f"\x00{len(held) - 1}\x00"
+
+        def entry(source: Any) -> Any:
+            return {k: (hold(v) if _structural(k, v, structure) else v) for k, v in source.items()} if isinstance(source, dict) else source
+
+        def node(v: Any) -> Any:
+            if not isinstance(v, dict):
+                return v
+            out = dict(v)
+            if _structural("aspect", v.get("aspect"), structure):
+                out["aspect"] = hold(v["aspect"])
+            if isinstance(v.get("source"), dict):
+                out["source"] = entry(v["source"])
+            if isinstance(v.get("sources"), list):
+                out["sources"] = [entry(x) for x in v["sources"]]
             return out
-        if kept and isinstance(out.get("nodes"), dict) and len(out["nodes"]) == len(kept):
-            back = {}
-            for (n, v), part, original in zip(out["nodes"].items(), kept, nodes.values()):
-                back[n] = {f: (part[f] if f in part else v[f]) for f in original} if isinstance(original, dict) else v
-            out = {**out, "nodes": back}
-        return {k: (top[k] if k in top else out[k]) for k in answer if k in top or k in out}
+        rest = {k: (hold(v) if k in STRUCTURE_TOP else {n: node(x) for n, x in v.items()} if k == "nodes" and isinstance(v, dict) else v) for k, v in answer.items()}
+        return _put_back(redact_all(rest), held) if held else redact_all(rest)
     return run
+
+
+def _put_back(tree: Any, held: list, depth: int = 0) -> Any:
+    """``tree`` with each placeholder (a whole string) replaced by what it held."""
+    if isinstance(tree, str):
+        match = _HELD.fullmatch(tree)
+        return held[int(match.group(1))] if match and int(match.group(1)) < len(held) else tree
+    if depth > 300:
+        return tree
+    if isinstance(tree, dict):
+        return {k: _put_back(v, held, depth + 1) for k, v in tree.items()}
+    if isinstance(tree, list):
+        return [_put_back(v, held, depth + 1) for v in tree]
+    return tree
 
 
 def _evaluator():
@@ -565,7 +602,7 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     order = {"error": 0, "warning": 1, "note": 2}
     given_findings = sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))
     try:
-        growth = max(_size(_cleaned(spec, checked.shown)[0]) - _size({**spec, "findings": []}), 0)                     # what cleaning adds to the specification itself
+        growth = max(_size(_cleaned(spec, checked.shown, checked.structure)[0]) - _size({**spec, "findings": []}), 0)                     # what cleaning adds to the specification itself
         room = max(MAX_ANSWER_BYTES - _size({"set": given["set"], "findings": given_findings}) - growth, 0)
     except _MEASURE_ERRORS:                             # a tree that cannot be measured (a document the check calls not_json): the final boundary answers
         room = 0
@@ -573,26 +610,36 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
         spec = {**spec, "numbers": {"status": "unavailable" if numbers else "off"}}
     else:
         spec = _numbers(spec, document, dataset, numbers, values, holder, room, site)   # on the raw ids and names, then cleaned
-    answer, builder = _cleaned(spec, checked.shown)
+    answer, builder = _cleaned(spec, checked.shown, checked.structure)
     answer["set"] = given["set"]
     answer["findings"] = sorted(_merge_findings(given["findings"], builder), key=lambda f: order.get(f.get("level"), 3))
     token = _MEASURE.set(measure or _size)
     try:
-        return _finish(answer, redact=keeping_structure(checked.redaction) if checked.redaction is not None else None)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
+        return _finish(answer, redact=keeping_structure(checked.redaction, checked.structure) if checked.redaction is not None else None)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
     finally:
         _MEASURE.reset(token)
 
 
-def _cleaned(spec: Dict[str, Any], shown: Optional[Callable[[Any], Any]] = None) -> tuple:
+def _cleaned(spec: Dict[str, Any], shown: Optional[Callable[[Any], Any]] = None, structure: Any = frozenset()) -> tuple:
     """``spec`` cleaned (every id the same wherever it stands, panel ids told apart like element ids) and the builder's findings, cleaned apart.
-    ``shown``: the input-side redaction (see :func:`_clean`); it is not applied to the fields the code writes by position (:data:`STRUCTURE_TOP`, :data:`STRUCTURE_NODE`)."""
+    ``shown``: the input-side redaction (see :func:`_clean`); it is not applied to the fields the code writes by position (:data:`STRUCTURE_TOP`,
+    and :func:`_structural` of an element)."""
     builder = [_clean(f, limit=check_module.MAX_CHARS, shown=shown) for f in spec["findings"]]
     ids = _clean_ids({**{n: None for n in spec["nodes"]}, **{v.get("panel"): None for v in spec["nodes"].values() if isinstance(v.get("panel"), str)}}, shown)
 
     def node(v: Any) -> Any:
         if not isinstance(v, dict):
             return _clean(v, ids, shown=shown)
-        return {f: _clean({f: x}, ids, shown=None if f in STRUCTURE_NODE else shown)[_clean(f, ids)] for f, x in v.items()}
+        out = {}
+        for f, x in v.items():
+            if f in ("source", "sources"):
+                entries = [x] if isinstance(x, dict) else x
+                if isinstance(entries, list) and all(isinstance(e, dict) for e in entries):
+                    cleaned = [{_clean(k, ids, shown=shown): _clean(y, ids, shown=None if _structural(k, y, structure) else shown) for k, y in e.items()} for e in entries]
+                    out[_clean(f, ids)] = cleaned[0] if isinstance(x, dict) else cleaned
+                    continue
+            out[_clean(f, ids)] = _clean(x, ids, shown=None if _structural(f, x, structure) else shown, escape=f in ("steps", "numbers"))
+        return out
 
     def one(k: str, v: Any) -> Any:
         if k == "findings":

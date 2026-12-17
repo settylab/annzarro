@@ -608,18 +608,9 @@ def test_a_name_cut_at_a_length_the_code_writes_leaves_no_prefix(store, monkeypa
 
 
 def blind_input_side(monkeypatch):
-    """The mutation of the cut controls: the redactor still withholds every whole name (the output pass), but its input-side face (``.deep``, what
-    the check and the specification write each value through BEFORE they clean and cut it) is the identity."""
-    real = redact_module.redactor
-
-    def redactor(*args, **kwargs):
-        run = real(*args, **kwargs)
-
-        def again(obj):
-            return run(obj)
-        again.text, again.deep = run.text, (lambda value: value)
-        return again
-    monkeypatch.setattr(redact_module, "redactor", redactor)
+    """The mutation of the cut controls: the output pass still withholds every whole name, but the input side (``CheckResult.shown``, what the check
+    and the specification write each value through BEFORE they clean and cut it) is off."""
+    monkeypatch.setattr(check_module.CheckResult, "shown", property(lambda self: None, lambda self, value: None))
 
 
 def test_the_harness_sees_a_cut_name_when_the_input_side_is_not_redacted(store, monkeypatch):

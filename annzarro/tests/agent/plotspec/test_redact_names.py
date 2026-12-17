@@ -119,7 +119,7 @@ def test_a_long_free_text_is_withheld_whole_before_it_is_cut():
     from annzarro.agent.describe import label
     long = "A very long title that the answer would cut somewhere " * 3
     held = free_text({"title": long}, None)
-    shown = redactor(held).deep
+    shown = redactor(held)
     assert shown(long) == "<free text 1>" and label(shown(long), 40) == "<free text 1>" and "very long title" not in str(shown([long, {"k": long}]))
 
 

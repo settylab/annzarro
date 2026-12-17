@@ -255,6 +255,7 @@ class CheckResult:
     walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
     redaction: Optional[Callable[[Any], Any]] = field(default=None, repr=False)   # set without Values: ``as_dict`` and the plot specification pass what they say through it
     shown: Optional[Callable[[Any], Any]] = field(default=None, repr=False)       # the same redaction for one value of the document, before it is cleaned (the input side)
+    structure: Set[str] = field(default_factory=set, repr=False)                  # the dataset's own structure names (columns, slot items, layers): written as they are
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -1151,7 +1152,8 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     from them is said. When they cannot be read (the axis is over :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of
     the set is withheld instead, and one note says so; the gene names the store lists are dataset structure, not free text (Q15). The reads leave
     ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
-    from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table, typed_to_find
+    from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table, structure_names, typed_to_find
+    result.structure = structure_names(facts) if facts is not None else set()
     skipped = set(facts.skipped_names) if facts is not None else set()
     names = facts.names("cells") if facts is not None else None
     genes = facts.names("genes") if facts is not None and names is None else None
@@ -1164,10 +1166,10 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
         own = (index, describe.label(index), describe.label(index, 10 ** 6)) if isinstance(index, str) and index else ()       # the index's own name as stored and as shown
         typed = {t for t in typed_to_find(document, ("_index",) + own) if t and not is_protected(t)}
         made = redactor(stored_table(document, names), protect=is_protected, exact=typed)
-        result.redaction, result.shown = _keeping_set(made), made.deep                   # built once: every as_dict and the plot specification reuse it
+        result.redaction, result.shown = _keeping_set(made), made                   # built once: every as_dict and the plot specification reuse it
         return
     made = redactor(free_text(document, facts, extra_allowed=genes or ()), protect=is_protected)
-    result.redaction, result.shown = _keeping_set(_keeping_note(made)), made.deep
+    result.redaction, result.shown = _keeping_set(_keeping_note(made)), made
     result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
                        f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
                        "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
