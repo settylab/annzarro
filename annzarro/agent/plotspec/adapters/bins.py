@@ -69,6 +69,10 @@ def _bin(function, value, step, inputs, ctx):
     for key in _RECIPE_KEYS:
         if step.get(key) is not None:
             recipe[key] = step[key]
+    if method == "categories" and "edges_from" not in recipe:        # the builder keeps it aside for this method (its rule has no such setting); the page and the product take it
+        for key, entry in ((ctx.get("node") or {}).get("not_applied") or {}).items():
+            if key.endswith("binning.edges_from") and isinstance(entry, dict) and entry.get("value") in ("all", "shown"):
+                recipe["edges_from"] = entry["value"]
     values = np.asarray(value)
     if recipe.get("edges_within") == "kept":
         _check_within_kept(ctx)
@@ -91,7 +95,7 @@ def _named(error):
     """A reference refusal ``<reason>: <message>`` as a stop named by its reason; any other error as it is."""
     reason = str(error).split(":", 1)[0]
     if reason and reason.replace("_", "").isalpha() and reason.islower():
-        return type("".join(w.title() for w in reason.split("_")), (Exception,), {})(str(error))
+        return type("".join(w.title() for w in reason.split("_")), (ValueError,), {})(str(error))
     return error
 
 

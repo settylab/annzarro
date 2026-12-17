@@ -315,7 +315,7 @@ def _run(node_id):
             _FAILED[node_id] = "no focus is set"
         else:
             blocked = [n for n in node.get("inputs") or [] if n in _FAILED]
-            _FAILED[node_id] = (_CTX.get("quiet") or ["from " + blocked[0] + " (" + _FAILED[blocked[0]] + ")" if blocked else "no value"])[0]            # an adapter that gives None by design says why
+            _FAILED[node_id] = (_CTX.get("quiet") or [("after " + _FAILED[blocked[0]]).replace("after after ", "after ").replace("after no value", "no value") if blocked else "no value"])[0]            # an adapter that gives None by design says why
     return value
 
 

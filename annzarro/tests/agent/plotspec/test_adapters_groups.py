@@ -632,3 +632,27 @@ def test_a_visible_of_an_unknown_mode_is_dropped_as_the_page_does_and_every_grou
     got = groups_of(RAW_TEXT, visible={"mode": "hide", "keys": [["c:group_a"]]})
     assert U.same(got, groups_of(RAW_TEXT)) and all(got["shown"])
     assert not all(groups_of(RAW_TEXT, visible={"mode": "except", "keys": [["c:group_a"]]})["shown"])
+
+
+def _with_limits(limits, *factors, **step):
+    ctx = U.make_ctx(R, aspects=[f"factor:{k}" for k in "xyzw"[:len(factors)]])
+    ctx["limits"] = limits
+    return U.load(FAMILY).ADAPTERS["grid.counts@1"](ctx["refs"]["cell_grid"], None, {"rule": "grid.counts@1", **step}, list(factors), ctx)
+
+
+def test_a_limit_a_site_set_replaces_the_default_and_a_limit_it_does_not_name_stays():
+    text = np.array([f"t{i:02d}" for i in range(30)], dtype=object)
+    assert _with_limits({}, text, mode="bar")["shape"] == [30]
+    assert stop_name(lambda: _with_limits({"grid_categorical_levels": 20}, text, mode="bar")) == "TooManyLevels"
+    assert _with_limits({"grid_1d_split": 20}, text, mode="bar")["shape"] == [30]
+
+
+def test_a_text_axis_over_its_limit_and_a_binned_axis_over_its_bins_are_named_stops():
+    text = np.array([f"t{i:03d}" for i in range(300)], dtype=object)
+    assert stop_name(lambda: counts_of(text, mode="bar")) == "TooManyLevels"
+    ctx = U.make_ctx(R, aspects=["factor:x", "factor:y", "factor:z"], node={"inputs": ["a", "b", "c"]},
+                     spec={"nodes": {"c": {"steps": [{"rule": "bin.equal_width@1", "bins": 10}]}}})
+    two = {"codes": np.arange(18) % 2, "levels": ["bin:0", "bin:1"], "edges": [0, 1, 2]}
+    with pytest.raises(Exception) as caught:
+        U.load(FAMILY).ADAPTERS["grid.counts@1"](ctx["refs"]["cell_grid"], None, {"rule": "grid.counts@1", "mode": "hist2d"}, [two, two, two], ctx)
+    assert type(caught.value).__name__ == "TooManyBins"
