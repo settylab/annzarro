@@ -97,7 +97,8 @@ def propose_view(ctx, args):
     except ValueError:
         raise tools.ToolError("bad_arguments", "set holds a number that is not JSON.") from None
     try:
-        checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), site=site_lines(ctx.config), stored=stored).as_dict()
+        result = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), site=site_lines(ctx.config), stored=stored)
+        checked = result.as_dict()
     except InputError:
         raise tools.ToolError("cannot_check") from None
     errors = [f for f in checked["findings"] if f["level"] == "error"]
@@ -113,7 +114,7 @@ def propose_view(ctx, args):
             raise tools.ToolError("render_mismatch", data={"failed": failed})
     row, text = form.row(pid=secrets.token_hex(16), user=ctx.user, grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=ctx.dataset,
                          mode=wanted["mode"], description=wanted["description"], reason=wanted["reason"], document=prepared,
-                         findings=findings, now=proposals.clock(), render=wanted["render"])
+                         findings=findings, now=proposals.clock(), render=wanted["render"], shown=result.shown)
     row["account"] = ctx.grant.get("account")
     try:
         replaces = proposals.create(ctx.config, row, text, findings)

@@ -153,16 +153,29 @@ def has_subset(document) -> bool:
     return isinstance(document.get("view"), dict) and "subset" in document["view"]
 
 
-def row(*, pid, user, grant, agent, dataset, mode, description, reason, document, findings, now, render=None) -> tuple:
-    """``(row, text)`` of a new pending proposal: ``document`` is already prepared and checked."""
+def shown_ids(panels, shown) -> dict:
+    """``{id: id as the agent is told it}`` for the panels of a stored set proposed without Values (``shown``: ``CheckResult.shown``, the
+    input-side redaction of one value): redacted before the id is cut. Two ids that read alike stay two (``~2``, ``~3``)."""
+    out, seen = {}, {}
+    for p in panels:
+        told = label(shown(p["id"]), 100)
+        seen[told] = seen.get(told, 0) + 1
+        out[p["id"]] = told if seen[told] == 1 else f"{told}~{seen[told]}"
+    return out
+
+
+def row(*, pid, user, grant, agent, dataset, mode, description, reason, document, findings, now, render=None, shown=None) -> tuple:
+    """``(row, text)`` of a new pending proposal: ``document`` is already prepared and checked. ``shown``: set for a stored set without
+    Values; the row then keeps ``agent_view`` (the panel ids as the agent is told them) and the agent form tells only that."""
     text = canonical(document)
+    panels = panels_of(document)
     return {"id": pid, "user": user, "grant": grant, "agent": agent, "dataset": dataset, "mode": mode, "status": PENDING,
             "created_ts": now, "expires_ts": now + EXPIRES_S, "description": description, "reason": reason,
-            "sha256": digest(text), "panels": panels_of(document), "tiles": len(tiles_of(document)),
+            "sha256": digest(text), "panels": panels, "tiles": len(tiles_of(document)),
             "counted": counted_by_layout(document),
             "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
             "warnings": sum(1 for f in findings if f.get("level") == "warning"),
-            "render": render, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
+            "render": render, "agent_view": {"panels": shown_ids(panels, shown)} if shown is not None else None, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
             "bytes": len(text.encode("utf-8"))}, text
 
 
@@ -290,10 +303,14 @@ def _latest_result(record, detail):
     if not record["results"]:
         return None
     phase, got = max(record["results"].items(), key=lambda item: item[1]["at"])
-    panels = got["panels"]
+    panels, subset = got["panels"], got["subset"]
     if panels is not None and not detail:
         panels = {k: ({"state": v["state"]} if isinstance(v, dict) and "state" in v else {}) for k, v in panels.items()}
-    return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": got["subset"]}
+    view = record.get("agent_view")
+    if view:       # a stored set without Values: the panels are named as told at the start, and the filter's conditions (typed text) are left out
+        panels = None if panels is None else {view["panels"].get(k, "<panel>"): v for k, v in panels.items()}
+        subset = None if subset is None else {k: v for k, v in subset.items() if k in ("n", "n_total")}
+    return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": subset}
 
 
 def public(record, form, *, now, document=None, findings=None, detail=False) -> dict:
