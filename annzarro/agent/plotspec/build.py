@@ -6,6 +6,8 @@ panel's look and what is not captured, the order in which the elements can be co
 are ``null`` here; a later lane fills them. Nothing in this module names a panel type, a configuration key or a rule: a new setting reaches the
 specification through its descriptor, and ``reads`` (see ``build``) lets a test hold every data key to that.
 """
+import math
+
 from annzarro import __version__
 from annzarro.agent import facts
 from annzarro.agent.check import panel_type_of
@@ -154,6 +156,8 @@ def _whole(value):
     marker string, which is refused as well."""
     if isinstance(value, float) and value.is_integer():
         value = int(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return "<not a finite number>"                  # NaN and infinity are no JSON: a marker string, which the server refuses as well
     if value is None or isinstance(value, (bool, float)):
         return value
     if isinstance(value, int):
@@ -179,7 +183,7 @@ def _typed(given, findings):
     if balance is not None and not (isinstance(balance, str) and balance):
         drop("`balance`")
         balance = None
-    if part:
+    if part is not None:
         part = _whole(part)                            # as ``n`` and ``seed``: a whole float is its int, a value the server refuses is kept or marked
     return entries, balance, part
 
@@ -194,7 +198,7 @@ def _subset(given, named, dataset, site, findings=None):
         where, balance, part = _typed(given, findings)
         out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": where, "balance": balance,
                "default": False}
-        if part:                                                                # a part stepped to: written only then, as the product writes it
+        if part is not None and not (part == 0 and type(part) is int):      # a part stepped to: written only then, as the product writes it
             out["part"] = part
         return out
     if site is None:
