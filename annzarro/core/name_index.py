@@ -809,7 +809,8 @@ def scan_limit() -> int:
 
 
 #: name -> function giving the bytes of another cache that lives under this budget (``agent.names_cache``: the name sets the check reads).
-#: They count in :func:`cached_bytes`, so the health page and the metrics report them, and an index is evicted with them in the total.
+#: They count in :func:`cached_bytes`, so the health page and the metrics report them. The other cache yields to the indices (it reads
+#: :func:`indices_bytes` when it makes room); the indices' own eviction (:func:`_evict`) counts the indices only.
 _external: "Dict[str, Callable[[], int]]" = {}
 
 
@@ -843,7 +844,7 @@ def _evict(room: int, keep: Optional[Tuple[str, str]] = None) -> None:
     """Drop least-recently-used indices until the cache plus ``room`` bytes
     fits the budget. Called with _lock held."""
     budget = budget_bytes()
-    total = sum(ix.nbytes() for _, ix in _cache.values()) + _external_bytes()
+    total = sum(ix.nbytes() for _, ix in _cache.values())
     for key in list(_cache):
         if total + room <= budget and len(_cache) <= _CACHE_SIZE:
             break
