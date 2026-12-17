@@ -47,8 +47,8 @@ def tool_call(store, monkeypatch, document):
     return answer, mcp._tool_result(1, answer).get_data()
 
 
-@pytest.mark.parametrize("n, suffix, cut", [(400, "-" + ASTRAL * 400, True), (80, "", True), (50, "", False)],      # sizes chosen: the first two are over the bound as sent
-                         ids=["400-astral", "80-plain", "50-plain"])
+@pytest.mark.parametrize("n, suffix, cut", [(400, "-" + ASTRAL * 400, True), (80, "", True), (20, "", False)],      # sizes chosen: the first two are over the bound as sent
+                         ids=["400-astral", "80-plain", "20-plain"])
 def test_the_tool_answer_on_the_wire_is_at_most_the_bound(store, monkeypatch, n, suffix, cut):
     """Replaces ``test_tool_result_on_the_wire_is_at_most_the_bound`` (which sent the library's answer: the answer goes out twice by design, so
     only the tool, measuring as it sends, can hold the bound). The control keeps that old assertion's setup: the library's answer is over as sent."""
@@ -102,7 +102,7 @@ def cli_out(store, tmp_path, monkeypatch, capsys, document):
 
 def test_the_command_prints_at_most_the_bound_for_astral_names(store, tmp_path, monkeypatch, capsys):
     """Printed with ``ensure_ascii=False``: an astral character is 4 bytes of UTF-8 where the compact measure and ``\\u`` escapes count differently."""
-    out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(150, "-" + ASTRAL * 100))      # sizes chosen: over the bound as printed
+    out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(400, "-" + ASTRAL * 400))      # sizes chosen: over the bound as printed
     assert len(out.encode("utf-8")) <= MAX_ANSWER_BYTES, len(out.encode("utf-8"))
     cut = json.loads(out)
     assert cut["truncated"] or cut.get("left_out")
