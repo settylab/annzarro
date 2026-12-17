@@ -11,6 +11,12 @@ before a read:** the least recently used sets are dropped until the expected byt
 a set that would not fit the whole budget (or does not once read, or that the search indices leave no room for) is **not kept**: it is read for the
 call, its index is built for the call and both are freed with it. Axes of more than ``check.NAMES_CAP`` names are never read at all.
 
+**Cell names of a long axis are hashes, and a read that would be too large is not made.** An axis of :data:`CHUNKED_FROM` cell names or more is kept as a
+``name_set.NameSet`` (64-bit hashes, about :data:`HASHED_PER_NAME` bytes a name whatever its length: 56 MB at 3,000,000, against 400 to 770 MB as strings), built a
+window of a chunk at a time (``string_chunks.iter_pieces``, zarr format 2 and 3). **The guard:** before anything is read, :func:`read_set` adds what
+the largest chunk holds while it is parsed (``name_pieces_footprint``) to the set's peak; above :data:`NAMES_READ_LIMIT` (the 600 MB bound less a margin,
+chosen) it returns ``None``: the names are unreadable, ``check`` notes ``names_not_checked`` and a stored set's redaction uses its free-text mode.
+
 **One read at a time.** Concurrent misses on one dataset share one read (the first reads, the others wait for its set), so K cold checks of one
 store hold one set, not K.
 

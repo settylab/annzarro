@@ -790,6 +790,9 @@
   "test_the_head_filter_has_a_fixed_size_and_a_collision_changes_no_match",
   "test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds"
  ],
+ "annzarro/tests/agent/plotspec/test_redact_scale_layouts.py": [
+  "test_one_cold_plot_spec_holds_the_memory_bound_on_every_store_layout"
+ ],
  "annzarro/tests/agent/plotspec/test_redact_stored.py": [
   "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",
   "test_a_cell_name_cut_at_thirty_in_a_stored_subset_value_leaves_no_prefix",
@@ -1677,6 +1680,20 @@
   "test_not_normal_form_is_seen",
   "test_saved_layout_and_version_match_the_page",
   "test_saved_layout_is_idempotent_and_normal"
+ ],
+ "annzarro/tests/agent/test_name_set.py": [
+  "test_a_collision_makes_a_string_a_name_never_a_name_a_stranger",
+  "test_a_name_set_holds_its_names_and_nothing_else",
+  "test_a_piece_with_a_newline_inside_a_name_is_cut_by_the_lengths",
+  "test_a_read_estimated_above_the_limit_is_not_started_and_the_names_are_unreadable",
+  "test_pieces_that_were_not_committed_are_not_names",
+  "test_the_cell_names_of_a_long_axis_are_read_as_a_name_set",
+  "test_the_estimate_counts_the_chunk_of_a_store_laid_out_in_one_big_chunk",
+  "test_the_gene_names_of_a_long_axis_stay_strings",
+  "test_the_length_index_of_a_name_set_is_the_sets_own_and_adds_no_memory",
+  "test_the_set_finds_what_a_set_of_strings_finds_in_any_text",
+  "test_with_names_kept_as_hashes_a_stored_name_is_redacted",
+  "test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks"
  ],
  "annzarro/tests/agent/test_plot_spec_cli.py": [
   "test_a_clean_set_prints_its_specification_as_json_and_exits_0",
@@ -7118,6 +7135,20 @@
   "test_joined_items_is_exact_or_declines",
   "test_only_chunks_with_upper_case_keep_their_spelling",
   "test_synthetic_names_every_path"
+ ],
+ "annzarro/tests/core/test_name_pieces.py": [
+  "test_a_chunk_read_through_zarr_over_the_limit_is_refused_before_it_is_read",
+  "test_a_chunk_whose_boundaries_do_not_chain_is_void",
+  "test_a_format_3_array_is_not_read_raw_by_the_name_subset_reader",
+  "test_a_raw_parse_that_fails_halfway_is_void_and_the_chunk_is_read_through_zarr",
+  "test_iter_pieces_reads_both_formats_raw",
+  "test_pieces_are_exact_or_void_on_random_layouts",
+  "test_pieces_hold_the_items_in_order_whatever_the_window",
+  "test_pieces_of_a_padded_last_chunk_stop_at_the_valid_items",
+  "test_the_footprint_of_a_chunk_read_through_zarr_is_by_rows",
+  "test_the_footprint_of_a_raw_array_is_the_file_and_its_decompressed_bytes",
+  "test_the_json_of_the_chunk_layout_is_what_the_raw_reader_expects",
+  "test_the_pieces_hold_a_window_of_transient_memory_not_a_chunk_of_it"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",

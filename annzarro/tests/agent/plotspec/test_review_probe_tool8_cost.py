@@ -119,6 +119,7 @@ def _child(arg):
     r["cold_redaction_s"] = t["stored_table"] + t["redactor"]
     text = json.dumps(answer, ensure_ascii=False)
     r["leaked"] = [p for p in a["planted"] if p in text]
+    r["free_text_mode"] = "free text" in text                     # the answer says its free text is withheld (the names were unreadable)
     r["peak_added_mb"] = _status()["VmHWM"] - base
     del answer, text
     gc.collect()

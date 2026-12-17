@@ -13,6 +13,7 @@ set is exact where it matters for secrecy: it never misses a name it holds.
 
 The set is built piece by piece (:class:`Builder`): only a piece of decoded names (:data:`string_chunks.PIECE_ROWS`) exists at a time.
 """
+import operator
 from typing import Any, Iterable, List, Optional
 
 import numpy as np
@@ -67,7 +68,7 @@ class Builder:
 
     def __init__(self) -> None:
         from annzarro.agent.plotspec import redact
-        self._key, self._mask, self._min = redact.PREFIX_KEY, redact._HEAD_MASK, redact.SUBSTRING_MIN
+        self._head, self._mask, self._min = operator.itemgetter(slice(0, redact.PREFIX_KEY)), redact._HEAD_MASK, redact.SUBSTRING_MIN
         self.heads = bytearray(1 << redact.HEAD_BITS)
         self._marks = np.frombuffer(self.heads, dtype=np.uint8)
         self._hashes: List[np.ndarray] = []
@@ -91,8 +92,7 @@ class Builder:
             return
         self._pending.append(np.fromiter(map(hash, parts), dtype=np.int64, count=count))
         self._pending_lengths.update(np.unique(np.fromiter(map(len, parts), dtype=np.int64, count=count)).tolist())
-        key = self._key
-        marks = np.fromiter((hash(p[:key]) for p in parts), dtype=np.int64, count=count)
+        marks = np.fromiter(map(hash, map(self._head, parts)), dtype=np.int64, count=count)
         self._marks[marks & self._mask] = 1                              # the head filter only gains marks: a void chunk leaves harmless ones
 
     def commit(self) -> None:
