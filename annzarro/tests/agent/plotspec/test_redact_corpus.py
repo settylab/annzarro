@@ -58,11 +58,13 @@ def test_no_obs_name_stands_in_any_answer_without_values(store):
 def test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read(store, monkeypatch):
     """The fallback (names over the cap or unreadable): the barcodes the documents carry, and every name of the store, are in no answer."""
     monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: None)
-    leaks, with_barcode = {}, 0
-    for name, document in corpus():
+    leaks, with_barcode, kept = {}, 0, 0
+    documents = corpus()
+    for name, document in documents:
         ref = _stored(store, document)
         if ref is None:
             continue
+        kept += 1
         raw = set(BARCODE.findall(json.dumps(document)))
         with_barcode += bool(raw)
         answer = plot_spec(store, ref, values=False)
@@ -72,3 +74,4 @@ def test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read(st
             leaks[name] = found[:3]
     assert leaks == {}
     assert with_barcode >= 1, "the corpus holds a document that names a cell, or this test checks nothing"
+    assert kept >= max(MIN_DOCUMENTS, 0.8 * len(documents)), f"only {kept} of {len(documents)} documents could be stored"
