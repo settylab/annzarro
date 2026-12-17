@@ -38,13 +38,15 @@ def _quote(text):
     return text if re.fullmatch(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*", text) else shlex.quote(text)
 
 
-def of_panel(req, panel, with_document=None) -> dict:
-    """The linkage block of one drawn plot of ``req`` (a stored request)."""
+def of_panel(req, panel, with_document=None, told=None) -> dict:
+    """The linkage block of one drawn plot of ``req`` (a stored request). ``told``: the plot's entry of ``req["agent_view"]`` (a stored set
+    drawn without Values): the plot is then named by the id as shown and by its opaque ``handle``, which the lines below use."""
     got = req["results"].get(panel) or {}
     fmts = list((got.get("images") or {}))
     first = fmts[0] if fmts else "png"
-    out = {"panel": panel, "state": got.get("state", ""), "coverage": got.get("coverage"), "panel_set": {"sha256": req["sha256"]},
-           "recipe": "embedded", **snippet(req, panel, first),
+    name = told["handle"] if told else panel
+    out = {"panel": told["id"] if told else panel, **({"handle": told["handle"]} if told else {}), "state": got.get("state", ""), "coverage": got.get("coverage"), "panel_set": {"sha256": req["sha256"]},
+           "recipe": "embedded", **snippet(req, name, first),
            "drawn_by": {"browser": got.get("browser", ""), "annzarro": got.get("annzarro", ""), "for": req["agent"]}}
     if with_document is not None:
         out["panel_set"]["document"] = with_document
