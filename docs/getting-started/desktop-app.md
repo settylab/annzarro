@@ -68,6 +68,12 @@ The app then behaves like `annzarro start` on your own computer:
 
 - The server listens on `127.0.0.1` only, starting at port 39487 and taking the next free port
   if that one is busy, also when another program takes it while the server starts. Login is off.
+- Only the app's own window can use that port. Each run makes a secret that the window sends with
+  every request, and the server answers 403 to anything without it (another program on the
+  computer, another user's program, a web page that points a name at `127.0.0.1`). The address must
+  also be exactly `127.0.0.1` and the port, so a request under another name is refused. A browser
+  address copied from the app, or a share link pasted into a browser, therefore shows a page that
+  says to use **Open in Browser** in the app, which gives that one browser access for the run.
 - The data folder is `~/annzarro-data` (in your home folder), created if it is missing. Put or link
   datasets directly into it; the app only reads there (except for panel sets you choose to save in a dataset, {ref}`in-dataset-panel-sets`) and creates nothing else inside it. A
   `datasets` folder from an earlier version stays as it is and is listed as before. Saved panel
@@ -82,7 +88,7 @@ The app then behaves like `annzarro start` on your own computer:
 
 Everything else (panels, focus, panel sets, share links, export) works as described in the
 {doc}`../user-guide/index`. Share links from the desktop app contain a `127.0.0.1` address and a
-path on your disk, so they only reopen on the same computer.
+path on your disk, so they only reopen in the app on the same computer.
 
 ### Older versions
 

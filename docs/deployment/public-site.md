@@ -65,6 +65,8 @@ sets two, both first party and strictly necessary:
 | `session` | You sign in | The signed login: user, admin flag, login time, last activity, request token | Until the browser closes; the server ends it after `auth.session_timeout` (8 hours) idle. HttpOnly, SameSite=Lax, Secure over HTTPS |
 | `annzarro_login_csrf` | The sign-in form is shown | A random token that protects the form | 10 minutes. HttpOnly, SameSite=Strict |
 
+The desktop app's own server (never a site) sets one more, `annzarro_desktop_<port>`, only in the browser that the app's **Open in Browser** opened: a random secret of that run, until the browser closes or the app quits. HttpOnly, SameSite=Strict.
+
 ### Browser storage
 
 Everything is first party, stays in the visitor's browser, is never sent to the server and is never
