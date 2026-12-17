@@ -334,6 +334,9 @@ def _open_modal(page, sel):
     else:
         page.evaluate("(s) => bootstrap.Modal.getOrCreateInstance(document.querySelector(s)).show()", sel)
     page.wait_for_function("() => window.__shown === true")
+    # Bootstrap's shown comes on a timer of the fade's length; on a busy machine the slide in (translate -50px to 0)
+    # can still be running then, and the box is read a pixel or two high
+    page.wait_for_function("(s) => document.querySelector(s + ' .modal-dialog').getAnimations().length === 0", arg=sel)
 
 
 def _dialog_box(page, sel):
