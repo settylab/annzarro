@@ -101,6 +101,16 @@ def _documents():
     return [(c["name"], c["document"]) for c in cm.CASES] + corpus()
 
 
+#: the fields whose VALUE is a word the code writes (``aspect`` carries ``:<label>`` after it; a ``why`` of several words is a sentence of the code, not a status; the keys of a node's ``source`` are checked as keys, its set text ``source`` is the user's): a value that is not protected is a word the code forgot
+VALUE_FIELDS = ("level", "code", "status", "why", "aspect", "slot", "axis", "kind")
+
+
+def _derived(text, held):
+    """Whether ``text`` is the document's own string, or an id built from one (a panel or element id: ``<panel id>#<aspect>``). A key that merely CONTAINS
+    a short string every document holds (``tile_count`` holds ``tile``) is not derived: it is a new word of the answer."""
+    return text in held or ("#" in text and any(h in text for h in held))
+
+
 def test_the_protected_words_cover_every_word_the_answers_write(store):
     """The guard that keeps ``ANSWER_WORDS`` from rotting: answers without Values (the only ones that are redacted) are built over the plot-spec
     cases and the docs' corpus; every dict key and every ``level``, ``code``, ``status`` and ``why`` value that is not a string of the document
@@ -117,9 +127,9 @@ def test_the_protected_words_cover_every_word_the_answers_write(store):
                 item, shape = stack.pop()
                 if isinstance(item, dict):
                     for k, v in item.items():
-                        if isinstance(k, str) and not is_protected(k) and not any(h in k for h in held):
+                        if isinstance(k, str) and not is_protected(k) and not _derived(k, held):
                             unknown.setdefault(k, name)
-                        if k in ("level", "code", "status", "why") and isinstance(v, str) and not is_protected(v) and not any(h in v for h in held):
+                        if k in VALUE_FIELDS and isinstance(v, str) and not (k == "why" and " " in v) and not is_protected(v.split(":")[0]) and not _derived(v, held):
                             unknown.setdefault(v, name)
                         stack.append((v, False))
                 elif isinstance(item, list):
