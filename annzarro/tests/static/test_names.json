@@ -709,30 +709,36 @@
   "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
  ],
  "annzarro/tests/agent/plotspec/test_redact.py": [
-  "test_a_condition_whose_column_is_not_a_string_gives_its_values_and_no_exception",
-  "test_a_criterion_on_a_listed_column_that_is_not_the_cell_names_gives_none_and_one_on_the_index_gives_its_values",
-  "test_a_document_of_any_shape_gives_a_set_and_no_exception",
   "test_a_key_is_redacted_and_the_string_that_refers_to_it_reads_the_same",
   "test_a_key_that_meets_an_unchanged_key_is_told_apart",
   "test_a_long_name_is_found_inside_any_string",
   "test_a_name_of_the_wrong_type_or_empty_is_ignored",
+  "test_a_name_under_the_substring_length_is_found_as_a_whole_string_only",
   "test_a_random_tree_never_keeps_a_planted_name_and_is_stable",
   "test_a_regex_special_name_is_taken_literally",
-  "test_a_short_name_is_found_as_a_whole_word_only",
   "test_a_string_that_is_a_name_is_the_label_and_one_that_holds_it_keeps_its_rest",
-  "test_a_subset_that_is_not_what_the_server_reads_gives_its_strings",
   "test_a_very_deep_tree_does_not_raise",
   "test_no_names_returns_the_tree_and_nothing_is_changed_in_place",
   "test_the_longer_name_wins_over_the_one_it_contains",
-  "test_the_name_set_holds_the_column_of_a_cell_named_slot_and_not_of_a_gene_named_one",
-  "test_the_name_set_holds_the_values_of_a_condition_on_the_cell_names_and_on_the_named_index_at_any_depth",
-  "test_the_name_set_holds_what_the_name_holding_keys_hold",
   "test_two_keys_that_come_to_the_same_text_stay_two_deterministically",
   "test_values_that_hold_no_name_come_back_equal"
  ],
  "annzarro/tests/agent/plotspec/test_redact_corpus.py": [
-  "test_no_obs_name_stands_in_any_answer_without_values",
-  "test_the_corpus_documents_that_name_cells_are_the_ones_that_held_a_barcode"
+  "test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read",
+  "test_no_obs_name_stands_in_any_answer_without_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_names.py": [
+  "test_a_cut_copy_of_a_long_free_text_is_withheld_too",
+  "test_a_mapping_gives_each_name_its_own_label",
+  "test_a_name_of_four_characters_is_redacted_inside_a_key_and_a_value_and_a_shorter_one_as_a_whole_string_only",
+  "test_a_name_with_a_space_run_is_found_in_the_cleaned_form_the_answer_writes",
+  "test_a_set_of_3000_names_redacts_a_50_kb_answer_quickly",
+  "test_free_text_allows_vocabulary_structure_names_and_generated_ids_only",
+  "test_redaction_is_idempotent_and_never_alters_a_label",
+  "test_with_values_no_name_is_read_for_redaction_and_nothing_is_redacted",
+  "test_without_values_a_name_read_from_the_dataset_stands_in_no_answer_and_adds_no_finding",
+  "test_without_values_and_unreadable_names_free_text_is_withheld_with_one_note",
+  "test_without_values_the_cell_names_are_read_once_through_the_dataset_facts"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
