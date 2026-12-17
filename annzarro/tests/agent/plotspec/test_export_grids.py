@@ -225,3 +225,24 @@ def test_a_grouping_with_a_stored_rest_on_each_factor_is_the_products(which, num
     mine = numbers["cell-grouping-g#groups"]
     assert mine["sizes"] == [g["n"] for g in product.groups] and mine["keys"] == [g["key"] for g in product.groups]
     assert mine["cells_grouped"] == int(product.n_grouped)
+
+
+def test_the_site_limits_of_the_script_are_the_grid_and_group_limits_of_the_product_and_nothing_else():
+    """``full_script(site=)`` keeps a name only when it is one of the product's six axis and group limits (a key of ``cost_limits``) with a whole
+    number above 0; every other name, a hostile one too, never reaches the script. Without the filter this fails."""
+    import ast
+    import re
+    from annzarro.core import cost_limits
+    spec = build(C.panel_set("site_limits", HISTOGRAMS, SUBSET), dataset={"name": "plot_fixture", "n_obs": st.N_OBS, "n_var": st.N_VAR})
+
+    def limits_of(site):
+        text = adapters.full_script(spec, limit=10 ** 8, site=site)
+        (line,) = [ln for ln in text.split("\n") if ln.startswith("LIMITS = ")]
+        return json.loads(ast.literal_eval(re.fullmatch(r"LIMITS = json\.loads\((.*)\)", line).group(1)))
+
+    every = {name: 7 for name in cost_limits.defaults()}
+    assert limits_of({"limits": every}) == {name: 7 for name in ("grid_2d_bins", "grid_2d_split", "grid_1d_bins", "grid_1d_split", "grid_categorical_levels", "groups")}
+    hostile = {"limits": {"__import__('os').system('x')": 3, "unknown_limit": 3, "grid_cells": 5, "box_values": 9, "groups": True, "grid_1d_bins": "50",
+                          "grid_1d_split": 0, "grid_2d_bins": -4, "grid_2d_split": 2.0, "grid_categorical_levels": 12}}
+    assert limits_of(hostile) == {"grid_categorical_levels": 12}
+    assert limits_of({"limits": ["groups", 3]}) == limits_of({"limits": None}) == limits_of(None) == {}

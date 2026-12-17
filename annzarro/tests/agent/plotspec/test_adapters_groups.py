@@ -600,6 +600,25 @@ def test_a_categorical_axis_over_the_level_limit_with_more_occupied_levels_is_a_
     assert counts_of(many(300, 200), mode="bar")["shape"] == [200]
 
 
+def test_the_reserved_levels_count_for_the_axis_limit_of_a_grouping_and_not_of_a_column():
+    """The product's axis ids of a grouping are ``g:<key>``, so its @na / @small / "@na | ..." groups count; a column's @na / @zero do not."""
+    assert MODULE._n_levels(["bin:0", "@zero", "@na"]) == 1 and MODULE._n_levels(["bin:0", "@zero", "@na"], grouping=False) == 1
+    assert MODULE._n_levels(["g:a", "@na", "@small", "@na | g:b"], grouping=True) == 4
+    levels = [f"g{i:03d}" for i in range(200)] + ["@na"]
+    carried = {"codes": np.arange(201), "levels": levels}
+    node = {"inputs": ["f"]}
+    column = {"nodes": {"f": {"inputs": [], "steps": []}}}
+    grouping = {"nodes": {"f": {"inputs": ["g"], "steps": []}, "g": {"inputs": [], "steps": [{"rule": "groups.build@1"}]}}}
+
+    def count(spec):
+        return U.call(FAMILY, "grid.counts@1", "cell_grid", R, None, {"rule": "grid.counts@1", "mode": "bar"}, [carried], aspects=["factor:x"],
+                      node=node, spec=spec)
+    assert count(column)["shape"] == [201], "a column of 200 levels and a @na stays within the 200"
+    assert stop_name(lambda: count(grouping)) == "TooManyLevels", "a grouping of 200 groups and a @na group has 201"
+    assert count({"nodes": {"f": {"inputs": ["g"], "steps": [{"rule": "bin.equal_width@1"}]}, "g": grouping["nodes"]["g"]}})["shape"] == [201], \
+        "a binned column on a groups node's output is a column"
+
+
 def test_the_split_of_a_2d_grid_takes_8_levels_and_a_1d_split_200():
     two = {"codes": np.arange(18) % 2, "levels": ["bin:0", "bin:1"], "edges": [0, 1, 2]}
     nine = categorical([f"k{i}" for i in range(9)] * 2, [f"k{i}" for i in range(9)])

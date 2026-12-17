@@ -185,9 +185,20 @@ def _axis_limits(ctx, mode):
     return ()
 
 
-def _n_levels(levels):
-    """The levels that count for a limit: not the reserved ones (``@na``, ``@zero``, ``@small``...); an off level is already gone."""
-    return sum(1 for v in levels if not str(v).startswith("@"))
+def _n_levels(levels, grouping=False):
+    """The levels that count for a limit. A column's axis does not count the reserved ones (``@na``, ``@zero``...); a grouping's groups are axis
+    ids ``g:<key>`` in the product, so its ``@na``, ``@small`` and ``@na | ...`` groups all count (``grouping``). An off level is already gone."""
+    return len(levels) if grouping else sum(1 for v in levels if not str(v).startswith("@"))
+
+
+def _is_grouping(ctx, i):
+    """Whether input ``i`` is a grouping carried as a factor: a node with no bin rule of its own whose input is a ``groups.build`` node."""
+    names = (ctx.get("node") or {}).get("inputs") or []
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    mine = nodes.get(names[i]) or {} if i < len(names) else {}
+    if any(str(s.get("rule", "")).startswith(("bin.", "groups.build")) for s in mine.get("steps") or []):
+        return any(str(s.get("rule", "")).startswith("groups.build") for s in mine.get("steps") or [])
+    return any(str(s.get("rule", "")).startswith("groups.build") for above in mine.get("inputs") or [] for s in (nodes.get(above) or {}).get("steps") or [])
 
 
 def _check_bins(steps, limit):
@@ -198,7 +209,7 @@ def _check_bins(steps, limit):
             continue
         method = rule.split(".")[1]
         if method == "manual":
-            made = len(s.get("thresholds") or []) + 1
+            made = len(set(s.get("thresholds") or [])) + 1
         else:
             made = s.get("bins") if isinstance(s.get("bins"), int) else _DEFAULT_BINS.get(method, 0)
         if made + (1 if s.get("zero_bin") else 0) > limit:
@@ -219,8 +230,9 @@ def _axes(inputs, ctx, text=False, with_na=False, mode=None):
     if any(m is None for m in made):
         return None
     for n, m in enumerate(made):
-        if n < len(limits) and _n_levels(m[1]) > limits[n]:
-            raise TooManyLevels("axis %d has %d levels; a %s grid takes %d there" % (n + 1, _n_levels(m[1]), mode, limits[n]))
+        count = _n_levels(m[1], grouping=_is_grouping(ctx, picked[n]))
+        if n < len(limits) and count > limits[n]:
+            raise TooManyLevels("axis %d has %d levels; a %s grid takes %d there" % (n + 1, count, mode, limits[n]))
     return [m[0] for m in made], [m[1] for m in made]
 
 

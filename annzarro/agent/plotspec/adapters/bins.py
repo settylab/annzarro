@@ -77,8 +77,8 @@ def _bin(function, value, step, inputs, ctx):
     if recipe.get("edges_within") == "kept":
         _check_within_kept(ctx)
     try:
-        found = function(_edge_values(values, recipe, ctx), recipe)
-        levels, _ = ctx["refs"]["bin_index"](values, found, recipe)
+        found = function(_edge_values(values, recipe, ctx), recipe, max_bins=_max_bins(ctx))
+        levels, _ = ctx["refs"]["bin_index"](values, found, recipe, max_bins=_max_bins(ctx))
     except ValueError as error:
         raise _named(error) from None
     levels = np.asarray(levels).reshape(-1)
@@ -89,6 +89,23 @@ def _bin(function, value, step, inputs, ctx):
     if zero and not (codes == 0).any():                      # the axis lists @zero only when a cell is in it (cell_grid.py)
         names, codes = names[1:], np.where(codes > 0, codes - 1, codes)
     return {"codes": codes, "levels": names, "edges": edges.tolist(), "missing": _no_value(values, method, bool(recipe.get("zero_bin", False)), recipe.get("outside"))}
+
+
+def _max_bins(ctx):
+    """The most bins this node's consumer takes. A grouping takes the reference's own (1,000); a Count axis takes its grid's axis limit (2,000 on a
+    1-D x, 512 on a 2-D axis, 200 on a categorical one, or the site's own), so the most any mode takes is read here and the consumer's own
+    check of the declared bins (``TooManyBins``) is what holds an axis to the limit of its mode and place."""
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    me = ctx.get("node_id")
+    consumers = [n for n in nodes.values() if me in (n.get("inputs") or [])]
+    if not consumers or any(any(str(s.get("rule", "")).startswith("groups.build") for s in n.get("steps") or []) for n in consumers):
+        return 1000
+    given = ctx.get("limits") or {}
+
+    def limit(name, default):
+        v = given.get(name)
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
+    return max(limit("grid_2d_bins", 512), limit("grid_1d_bins", 2000), limit("grid_categorical_levels", 200))
 
 
 def _named(error):
