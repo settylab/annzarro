@@ -63,7 +63,7 @@ def test_check_hostile_site_limits_reach_only_the_limits_line_and_only_known_who
     site = {"large_plot_points": PAY, "limits": {PAY: 3, "groups": PAY, "grid_1d_bins": True, "grid_1d_split": 0, "grid_2d_bins": -4,
                                                  "grid_2d_split": 2.0, "grid_categorical_levels": 7, "__class__": 1, "grid_cells": 5}}
     text = adapters.full_script(spec, limit=10 ** 8, site=site)
-    assert [line for line in text.split("\n") if line.startswith("LIMITS = ")] == ['LIMITS = json.loads("{\\"grid_categorical_levels\\":7}")']
+    assert [line for line in text.split("\n") if line.startswith("LIMITS = ")] == ['LIMITS = json.loads("{\\"grid_2d_split\\":2,\\"grid_categorical_levels\\":7}")']
     assert MARK not in text
     compile(text, "site", "exec")
     assert not_ascii(text) == []

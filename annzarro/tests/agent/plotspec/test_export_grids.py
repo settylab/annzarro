@@ -244,5 +244,5 @@ def test_the_site_limits_of_the_script_are_the_grid_and_group_limits_of_the_prod
     assert limits_of({"limits": every}) == {name: 7 for name in ("grid_2d_bins", "grid_2d_split", "grid_1d_bins", "grid_1d_split", "grid_categorical_levels", "groups")}
     hostile = {"limits": {"__import__('os').system('x')": 3, "unknown_limit": 3, "grid_cells": 5, "box_values": 9, "groups": True, "grid_1d_bins": "50",
                           "grid_1d_split": 0, "grid_2d_bins": -4, "grid_2d_split": 2.0, "grid_categorical_levels": 12}}
-    assert limits_of(hostile) == {"grid_categorical_levels": 12}
+    assert limits_of(hostile) == {"grid_2d_split": 2, "grid_categorical_levels": 12}      # 2.0 is a whole number: the product's check accepts it
     assert limits_of({"limits": ["groups", 3]}) == limits_of({"limits": None}) == limits_of(None) == {}

@@ -116,7 +116,11 @@ def _is_number(v: Any) -> bool:
 
 
 def _finite_number(v: Any, what: str) -> float:
-    if not _is_number(v) or not math.isfinite(float(v)):
+    try:
+        ok = _is_number(v) and math.isfinite(float(v))
+    except OverflowError:          # an int too large for a double
+        ok = False
+    if not ok:
         raise BinningError("bad_number", f"{what} must be a finite number.", field=what)
     return float(v)
 
