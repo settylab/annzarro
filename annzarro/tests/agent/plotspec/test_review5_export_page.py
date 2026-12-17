@@ -194,10 +194,12 @@ def test_check_outer_visible_ids_of_awkward_text(tmp_path, store, i):
 
 
 @needs_run
-def test_check_a_control_character_in_a_key_is_the_named_stop_where_an_outer_id_is_read(tmp_path, store):
+def test_check_a_control_character_in_a_key_is_carried_where_an_outer_id_is_read(tmp_path, store, data):
+    """Round 6 (N3): the id of a key with a tab is the page's (JSON.stringify and json.dumps escape it alike), so the outer id is read."""
+    p = pop(data)
     configs = {B: grp(B, [obs("tabbed")]), C: grp(C, [cg(B)], visible={"mode": "except", "keys": [[gid(["c:tab\tx"])]]}), "cell-plot-a": plot(cg(C))}
     numbers, done = numbers_of(configs, tmp_path, store)
-    assert numbers["cell-plot-a#mask"] is None and "GroupKeyNotCarried" in done.stderr, done.stderr[-400:]
+    assert numbers["cell-plot-a#mask"]["drawn"] == int((p != "group_a").sum()), done.stderr[-400:]
 
 
 # --- B3: minor (over-cautious) --------------------------------------------------------------------------------------------------------------

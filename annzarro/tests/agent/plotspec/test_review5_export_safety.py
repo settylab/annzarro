@@ -96,7 +96,7 @@ def runtime():
 def test_the_stop_text_of_a_key_that_has_no_id_holds_no_data():
     ns = runtime()
     with pytest.raises(ns["GroupKeyNotCarried"]) as caught:
-        ns["_group_level_id"](["c:" + BAD])
+        ns["_group_level_id"](["c:line\ud800break"])
     assert "line" not in str(caught.value) and "break" not in str(caught.value)
     for key in (["c:\ud800"], [5], "c:a", [["c:a"]], [None]):
         with pytest.raises(ns["GroupKeyNotCarried"]):
@@ -125,18 +125,21 @@ def test_unicode_group_ids_are_the_products_and_everything_printed_is_ascii(tmp_
 
 
 @needs_run
-def test_a_key_with_a_control_character_is_the_named_stop_and_prints_no_data(tmp_path, bad_store):
-    path, _ = bad_store
+def test_a_key_with_a_control_character_is_carried_with_the_page_id_and_everything_printed_is_ascii(tmp_path, bad_store):
+    """Round 6 (N3): a control character is escaped alike by JSON.stringify and json.dumps, so the key is carried, not stopped; only a lone
+    surrogate is the stop GroupKeyNotCarried (test_the_stop_text_of_a_key_that_has_no_id_holds_no_data)."""
+    path, codes = bad_store
     done, numbers, _ = run(script_of(configs()), tmp_path, "--numbers", "x", store=path)
     assert done.returncode == 0, done.stderr[-2000:]
-    assert "GroupKeyNotCarried" in done.stderr, done.stderr[-800:]
-    assert "break" not in done.stderr and not_ascii(done.stderr) == []
-    assert numbers["cell-plot-a#mask"] is None
+    assert "GroupKeyNotCarried" not in done.stderr, done.stderr[-800:]
+    assert not_ascii(done.stdout) == [] and not_ascii(done.stderr) == []
+    assert numbers["cell-plot-a#mask"]["drawn"] == st.N_OBS
+    assert sorted(numbers[C + "#groups"]["groups"]) == sorted(gid(v) for v in ["ok", BAD])
 
 
 def test_finding_a_key_with_a_control_character_has_the_page_id():
     """level-id.js groupLevelId is ``g:`` + JSON.stringify(key); node prints ``["c:line\\nbreak\\u0001"]`` and json.dumps writes the same
-    escapes (\\b \\f \\n \\r \\t, lowercase \\u00xx), so the GroupKeyNotCarried stop for a control character is over-cautious (only a lone
-    surrogate differs: JSON.stringify escapes it, json.dumps with ensure_ascii=False does not)."""
+    escapes (\\b \\f \\n \\r \\t, lowercase \\u00xx), so a control character is carried (only a lone surrogate differs: JSON.stringify
+    escapes it, json.dumps with ensure_ascii=False does not, and stays the stop GroupKeyNotCarried)."""
     ns = runtime()
     assert ns["_group_level_id"](["c:line\nbreak\x01"]) == 'g:["c:line\\nbreak\\u0001"]'

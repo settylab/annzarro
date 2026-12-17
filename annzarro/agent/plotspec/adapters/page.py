@@ -28,6 +28,8 @@ What a node's value is, for each rule:
 
 Plain Python: numpy and the standard library only.
 """
+import re
+
 import numpy as np
 
 NEEDS = {
@@ -69,12 +71,65 @@ def _is_factor(value):
     return isinstance(value, dict) and "codes" in value and "levels" in value
 
 
+#: JavaScript's WhiteSpace and LineTerminator, which parseFloat skips before the number.
+_JS_SPACE = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+#: The prefix parseFloat reads: a sign, then Infinity or a decimal literal (digits with an optional point and exponent, or a point and digits).
+_JS_FLOAT = re.compile(r"[+-]?(?:Infinity|[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?|\.[0-9]+(?:[eE][+-]?[0-9]+)?)")
+
+
+class TextColourReadAsNumbers(Exception):
+    """A text colour that the page reads as numbers (array-stats.js inferValueType): what it then draws of the strings is not computed here."""
+
+
+class ColourValuesNotMirrored(Exception):
+    """A colour with a value of a type the page's inferValueType is not mirrored for."""
+
+
+def _parses(text):
+    """True when JavaScript's ``!Number.isNaN(parseFloat(text))``: the text, after leading white space, starts with a number."""
+    return _JS_FLOAT.match(text.lstrip(_JS_SPACE)) is not None
+
+
+def _page_kind(items, max_sample=1000):
+    """``inferValueType`` of array-stats.js over a list of values: 'numerical' or 'categorical'.
+
+    Present values only (None and a float NaN are missing; the text "NaN" is present), the sampling stride ``max(1, floor(n / (4 * max_sample)))``
+    from the start until ``max_sample`` present values were seen, booleans 80% or more: categorical, ``parseFloat`` not NaN for 80% or more:
+    numerical. A value that is no text, number, boolean or None is the stop ``ColourValuesNotMirrored``."""
+    n = len(items)
+    if not n:
+        return "categorical"
+    present = numeric = booleans = 0
+    for i in range(0, n, max(1, n // (max_sample * 4))):
+        if present >= max_sample:
+            break
+        v = items[i]
+        if v is None or (isinstance(v, float) and v != v):
+            continue
+        if isinstance(v, (bool, np.bool_)):
+            present += 1
+            booleans += 1
+        elif isinstance(v, str):
+            present += 1
+            numeric += _parses(v)
+        elif isinstance(v, (int, float, np.integer, np.floating)):
+            present += 1
+            numeric += 1
+        else:
+            raise ColourValuesNotMirrored("a colour value of type %s: the page's numerical-or-categorical rule is not mirrored for it" % type(v).__name__)
+    if present == 0 or booleans / present >= 0.8:
+        return "categorical"
+    return "numerical" if numeric / present >= 0.8 else "categorical"
+
+
 def _numeric(value):
     """True for a colour the page draws as numbers: a numeric array (or a list of numbers and None) that is no boolean and lists no categories.
 
     The page draws a boolean column as categories (array-stats.js inferValueType: booleans count as categorical; plot-make.js convertBooleans
     labels them "true"/"false") and a column with ``categories`` as categorical (plot-make.js ``data.categories[key]``), whatever the dtype of
-    its values: the reader tags such a column with ``categories`` (export.py ``_Tagged``)."""
+    its values: the reader tags such a column with ``categories`` (export.py ``_Tagged``). A column of text (or of text and booleans among
+    other values) is judged as the page judges it, ``_page_kind``: categories are False; numbers are the stop ``TextColourReadAsNumbers``, since
+    what the page then draws of a string (plot-make.js keeps the strings; Hide NaN coerces with ``isNaN``, which is no ``parseFloat``) is not computed."""
     if _is_factor(value) or getattr(value, "categories", None) is not None:
         return False
     array = np.asarray(value)
@@ -82,7 +137,14 @@ def _numeric(value):
         return False
     if array.dtype.kind in "fiu":
         return True
-    return array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in array.ravel().tolist())
+    if array.dtype.kind not in "OU":
+        return False
+    items = array.ravel().tolist()
+    if array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in items):
+        return True
+    if _page_kind(items) == "numerical":
+        raise TextColourReadAsNumbers("the page reads this text colour as numbers (at least 80% of its values start with a number); how it draws them is not computed here")
+    return False
 
 
 def _labels(value):
@@ -105,6 +167,8 @@ def _log10(function, value, step, inputs, ctx):
         return None
     if step.get("on") is False:
         return value
+    if not _numeric(value):
+        return value                    # the page logs a numerical colour only (plot-make.js applyLogColor); a categorical one stays as it is
     floor = step.get("floor")
     logs, used = function(value, floor)
     return logs
