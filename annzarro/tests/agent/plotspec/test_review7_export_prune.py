@@ -208,8 +208,8 @@ def test_a_module_cut_to_one_rule_defines_every_global_its_adapter_can_load(modu
 
 def test_every_refs_lookup_of_an_adapter_names_its_function_as_a_constant_in_the_same_top_level_function():
     """``named`` (export.py:938) keeps a reference helper only when a string of a kept adapter names it; ``ctx["refs"][x]`` and
-    ``x in ctx["refs"]`` must therefore name ``x`` as a constant inside the function that looks it up (a computed name would be pruned silently,
-    and counts.py's ``"set_regions" in ctx["refs"]`` would then fall back to no sizes at exit 0)."""
+    ``x in ctx["refs"]`` must therefore name ``x`` as a constant inside the function that looks it up (a computed name would be pruned silently;
+    counts.py looks ``set_regions`` up directly, so a pruned helper fails loudly)."""
     found = []
     for module, text in sorted(adapters.adapter_modules().items()):
         for top in ast.parse(text).body:
@@ -225,7 +225,7 @@ def test_every_refs_lookup_of_an_adapter_names_its_function_as_a_constant_in_the
                 found.append((module, getattr(top, "name", None), getattr(refs, "value", None)))
                 assert isinstance(top, ast.FunctionDef) and isinstance(refs, ast.Constant) and isinstance(refs.value, str), (module, ast.dump(refs))
     assert sorted(found) == [("bins", "_bin", "bin_index"), ("counts", "order_levels_adapter", "set_regions"),
-                             ("counts", "order_levels_adapter", "set_regions"), ("stats", "_scaling", "pooled_reference")], found
+                             ("stats", "_scaling", "pooled_reference")], found
 
 
 # --- 2: what the cut does to a value that is not a bare name -----------------------------------------------------------------------------

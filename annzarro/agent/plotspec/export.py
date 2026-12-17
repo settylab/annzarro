@@ -747,7 +747,7 @@ def _cut_to_rules(body, rules):
     lines = body.split("\n")
     for node in sorted((n for n in ast.parse(body).body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
                         and n.targets[0].id in ("NEEDS", "ADAPTERS")), key=lambda n: -n.lineno):
-        entries = ["    %s: %s," % (ast.get_source_segment(body, k), " ".join(ast.get_source_segment(body, v).split()))
+        entries = ["    %s: %s," % (ast.get_source_segment(body, k), ast.unparse(v))
                    for k, v in zip(node.value.keys, node.value.values) if k.value in rules]
         lines[node.lineno - 1:node.end_lineno] = ["%s = {" % node.targets[0].id] + entries + ["}"]
     return "\n".join(lines)
