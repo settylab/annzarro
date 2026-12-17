@@ -100,7 +100,7 @@ _DATASET_TYPES = ("obs", "var", "obsm", "varm", "obsp", "varp", "layer")
 
 
 def _typed(key, cells, kind):
-    """The type the page gives a column:"""
+    """The type the page gives a column: ``az-text`` over VALUE_LIST_MAX distinct values, ``az-num`` for a numeric score column, the type read otherwise."""
     if key.split("_")[0] not in _DATASET_TYPES:
         return "az-num" if kind == "num" else None
     if len(set(cells)) > VALUE_LIST_MAX:

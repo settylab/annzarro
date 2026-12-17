@@ -734,6 +734,20 @@ def _checked_modules(modules):
     return by_rule, source_of
 
 
+def _cut_to_rules(body, rules):
+    """``body`` with the entries of ``NEEDS`` and ``ADAPTERS`` of the rules not in ``rules`` left out (the adapters only they use go with ``_pruned``)."""
+    lines = body.split("\n")
+    for node in sorted((n for n in ast.parse(body).body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                        and n.targets[0].id in ("NEEDS", "ADAPTERS")), key=lambda n: -n.lineno):
+        entries = ["    %s: %s," % (ast.get_source_segment(body, k), " ".join(ast.get_source_segment(body, v).split()))
+                   for k, v in zip(node.value.keys, node.value.values) if k.value in rules]
+        lines[node.lineno - 1:node.end_lineno] = ["%s = {" % node.targets[0].id] + entries + ["}"]
+    return "\n".join(lines)
+
+
+_CUT_ADAPTERS = True      # a test turns it off to compare a cut script with the whole one
+
+
 def _top_level_functions(body):
     return sorted({n.name for n in ast.parse(body).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))})
 
@@ -912,15 +926,16 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
         adapter_names[name] = adapter_source[name]
     module_of, adapter_module_of = {}, {}
     index = 0
-    named = {c.value for body in adapter_names.values() for c in ast.walk(ast.parse(body)) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    cut = {name: _pruned(_cut_to_rules(body, used) if _CUT_ADAPTERS else body, {"ADAPTERS", "NEEDS"}) for name, body in adapter_names.items()}
+    named = {c.value for body in cut.values() for c in ast.walk(ast.parse(body)) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
     for body, names in needed.items():
         index += 1
         body = _pruned(body, set(names) | named)
         lines += ["", "", _wrapped(index, body, _top_level_functions(body))]
         module_of.update({name: index for name in names})
-    for name, body in adapter_names.items():
+    for name, body in cut.items():
         index += 1
-        lines += ["", "", _wrapped(index, _pruned(body, {"ADAPTERS", "NEEDS"}), ["ADAPTERS"])]
+        lines += ["", "", _wrapped(index, body, ["ADAPTERS"])]
         adapter_module_of[name] = index
     lines += ["", "", "FUNCTIONS = {"]
     for r in sorted(used):

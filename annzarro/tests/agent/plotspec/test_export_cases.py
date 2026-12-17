@@ -265,8 +265,8 @@ from annzarro.tests.agent.plotspec.test_spec_reads_every_key import corpus  # no
 
 NO_LIMIT = 10 ** 8
 CASE_NAMES = [c["name"] for c in case_module.CASES]
-#: The cases whose script is over the tool's 128 KiB (a document of ten Cell Counts): the tool reports ``truncated`` for these.
-OVER_THE_LIMIT = {"bar_split"}
+#: The cases whose script is over the tool's 128 KiB: the tool reports ``truncated`` for these (none now: a script holds the adapters its rules reach).
+OVER_THE_LIMIT = set()
 #: The nodes that are code and have no value in a run, by case: what the references cannot start from (moments, the levels a grouping lists)
 #: and what the document leaves unset (no gene in focus; a categorical colour has no range). Each is a gap, not an answer.
 NO_VALUE = {
@@ -331,6 +331,28 @@ def test_every_case_exports_a_script_that_compiles_and_the_size_limit_is_the_too
     else:
         assert len(text.encode("utf-8")) <= export.MAX_SCRIPT_BYTES
         assert adapters.full_script(spec) == text
+
+
+def test_a_script_over_a_lowered_limit_is_refused_and_no_text_is_made():
+    spec = spec_of("embedding_gene")
+    text = adapters.full_script(spec)
+    with pytest.raises(export.ExportTooLarge):
+        adapters.full_script(spec, limit=len(text.encode("utf-8")) - 1)
+    assert adapters.full_script(spec, limit=len(text.encode("utf-8"))) == text
+
+
+@needs_run
+@pytest.mark.parametrize("name", CASE_NAMES)
+def test_a_script_with_only_the_adapters_its_rules_reach_computes_the_numbers_of_the_whole_one(name, runs, store_path, tmp_path, monkeypatch):
+    spec, text, numbers = runs(name)
+    monkeypatch.setattr(export, "_CUT_ADAPTERS", False)
+    whole = adapters.full_script(spec, limit=NO_LIMIT)
+    monkeypatch.undo()
+    assert len(text) < len(whole), "the cut script is shorter"
+    stops = STOPS_OF_CASE.get(name)
+    done, whole_numbers, _ = run(whole, tmp_path, "--numbers", "x", *(() if stops else ("--strict",)), store=store_path)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert json.dumps(numbers, sort_keys=True) == json.dumps(whole_numbers, sort_keys=True)
 
 
 @needs_run
