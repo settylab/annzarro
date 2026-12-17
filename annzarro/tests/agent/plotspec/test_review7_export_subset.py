@@ -155,9 +155,10 @@ def test_check_a_value_the_page_ignores_gives_the_plain_subset(subset, tmp_path,
 
 
 @needs_run
-@pytest.mark.parametrize("balance", [True, 5, [""]], ids=["true", "5", "list of empty text"])
+@pytest.mark.parametrize("balance", [True, 5, ["population"]], ids=["true", "5", "list naming a column"])
 def test_check_a_truthy_balance_that_is_no_text_stops(balance, tmp_path, store_path):
-    """The page sends "true" / "5" (a column the document did not name) or drops [""] (String is ""): no number either way (the report's Open)."""
+    """The page sends "true" / "5" / "population" as the balance column (a column the document did not name, or one it reads from a list): no number
+    (the report's Open). [""] is not here any more: String([""]) is "", the page sends no balance and the export computes the plain subset."""
     got = outcome({"n": 100, "seed": 0, "balance": balance}, tmp_path, store_path, DEFAULT_ROWS)
     assert got.startswith("stop ") and ok(got), got
 

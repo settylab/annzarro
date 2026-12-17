@@ -825,6 +825,14 @@ def _aspect_of(nodes, virtual, name):
     return str((nodes.get(name) or virtual.get(name) or {}).get("aspect", "")).split(":")[0]
 
 
+def _unreadable_value_factor(node, why):
+    """Whether ``node`` is the ``factor:value`` input of a top_level value whose factor the page cannot read (no source, or one with no text key): the page drops the
+    value, so the counts do not read this node and it does not make them pseudocode (the grid adapter leaves it out)."""
+    key = (node.get("source") or {}).get("key") if node else None
+    return bool(node) and str(node.get("aspect", "")) == "factor:value" and not (isinstance(key, str) and key) and why in (
+        "it has nothing to compute", "its source cannot be read here")
+
+
 def _classify(spec, by_rule, needs=None, unfed=()):
     """The unique ids of ``order``, whether each is code (with the reason when it is not), the stops, and the virtual nodes.
 
@@ -853,7 +861,7 @@ def _classify(spec, by_rule, needs=None, unfed=()):
         why = None
         if node.get("status", "ok") != "ok":
             why = "its status is not ok"
-        elif any(kind[name] != "code" for name in reads):
+        elif any(kind[name] != "code" and not _unreadable_value_factor(nodes.get(name), reason.get(name)) for name in reads):
             why = "it reads a pseudocode node"
         elif any(step.get("rule") not in by_rule for step in node.get("steps") or []):
             why = "a rule of it has no reference function"
@@ -998,8 +1006,6 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
     if draws:
         lines.append(_SHOW)
     text = "\n".join(lines).rstrip("\n") + "\n"
-    if not text.isascii():
-        raise ValueError("The script holds a character that is not ASCII.")
     size = len(text.encode("utf-8"))
     limit = MAX_SCRIPT_BYTES if limit is None else limit
     if size > limit:

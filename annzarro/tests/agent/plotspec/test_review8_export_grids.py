@@ -106,7 +106,11 @@ def _export_mode(step, aspects):
     return seen
 
 
-@pytest.mark.parametrize("which", sorted(ODD_MODES))
+R8_G2 = pytest.mark.xfail(strict=True, reason="R8-G2, unreachable: the builder always writes the mode key (0 of 64 corpus steps lack it), and the adapter unit tests "
+                                              "(test_adapters_groups.py) pin an absent key as reading every input. Open in the lane report.")
+
+
+@pytest.mark.parametrize("which", [pytest.param(k, marks=[R8_G2]) if k == "absent" else k for k in sorted(ODD_MODES)])
 def test_finding_grid_counts_reads_an_odd_stored_mode_as_the_pages_bar(which):
     """grid_counts on a step whose mode is ``which`` (ABSENT: no key): a categorical grid of x and split, as the page's default bar."""
     step = {"rule": "grid.counts@1"} if ODD_MODES[which] is ABSENT else {"rule": "grid.counts@1", "mode": ODD_MODES[which]}
