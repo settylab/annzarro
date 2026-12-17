@@ -333,3 +333,13 @@ def test_the_token_is_in_no_log_line_reply_or_audit_record(owner):
         assert TOKEN not in handle.read()
     with open(owner.config["log_file"]) as handle:
         assert TOKEN not in handle.read()
+
+
+def test_a_relative_users_file_gets_no_owner_and_writes_nothing_in_the_program_files(tmp_path, monkeypatch, records):
+    app = build(tmp_path, monkeypatch, electron=True, token=True, user_file="users.json")
+    assert desktop_owner.is_owner_mode(app) is False
+    assert "desktop_settings" not in app.view_functions
+    assert not any("SECURITY" in r.getMessage() for r in records)
+    assert any("--state-dir" in r.getMessage() for r in records)
+    response = app.test_client().get("/api/v1/admin/health", headers={HEADER: TOKEN}, base_url=BASE)
+    assert response.status_code == 404

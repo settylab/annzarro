@@ -9,10 +9,12 @@ environment. It is on only when all of these hold:
 
 * ``ANNZARRO_ELECTRON_MODE=1`` and ``ANNZARRO_REQUIRE_TOKEN`` is set (``request_token`` installed its desktop branch);
 * login is off;
+* the users file has an absolute location (the app's ``--state-dir`` gives it one; the admin state, with the
+  overlay and audit file, lives beside it);
 * the server is not hosted (``confinement.is_hosted``: no ``server.hosted``, a loopback bind host) and has no
   ``server.proxy_count``.
 
-When both variables are set and either of the last two fails, one ``SECURITY`` line is logged and owner mode stays off.
+When both variables are set and login is on or the server is shared, one ``SECURITY`` line is logged and owner mode stays off (a relative users file logs a plain warning).
 
 **The header, never the cookie.** ``request_token`` also lets the Open in Browser cookie through its outer gate, but
 the cookie is sent to every other program on 127.0.0.1 in that browser. Here only the header counts
@@ -27,6 +29,7 @@ called from ``admin/settings.py`` when ``is_owner_mode(app)``; nothing of it is 
 """
 
 import logging
+import os
 
 from flask import current_app, render_template, request
 
@@ -57,6 +60,14 @@ def decide(app):
             problems.append("login is on")
         elif confinement.is_hosted(config) or config.get("proxy_count", 0):
             problems.append("the server is shared or behind a proxy")
+        elif not os.path.isabs(config.get("user_file") or "users.json"):
+            # the overlay, audit file and health snapshots go beside the users file; a relative one resolves
+            # into the installed package, so without the app's --state-dir there is nowhere fit to write
+            logger.warning("The desktop Settings window is off: the users file (%r) has no absolute location, so "
+                           "settings would be written inside the program files. Start the server with --state-dir.",
+                           config.get("user_file") or "users.json")
+            app.extensions[EXTENSION] = False
+            return False
         if problems:
             logger.warning("SECURITY: the desktop Settings window is off because %s. The admin routes keep requiring "
                            "login, and the run's token opens none of them.", " and ".join(problems))
