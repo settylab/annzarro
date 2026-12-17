@@ -153,7 +153,7 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "bad_color": ("warning", "a color is not written #rgb, #rrggbb or #rrggbbaa"),
     "too_long": ("warning", "a text is longer than the key reads"),
     "too_many_items": ("warning", "a list holds more entries than the panel reads"),
-    "bad_subset": ("warning", "a subset is not an object or null"),
+    "bad_subset": ("warning", "a subset is not an object, null or \"all\""),
     "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
@@ -1297,8 +1297,8 @@ def _document_keys(result: CheckResult, schema: Dict[str, Any], doc: Dict[str, A
         if key in doc and not isinstance(doc[key], str):
             result.add(finding("error", "wrong_type", "This key holds text.", path=pointer(key), value=doc[key]))
     subset = view.get("subset")
-    if subset is not None and "subset" in view and not isinstance(subset, dict):
-        result.add(finding("warning", "bad_subset", "A subset is an object (or null for every cell); the page drops anything else.", path=pointer("view", "subset"), value=subset))
+    if subset is not None and subset != "all" and "subset" in view and not isinstance(subset, dict):
+        result.add(finding("warning", "bad_subset", "A subset is an object, or null or \"all\" for every cell; the page drops anything else.", path=pointer("view", "subset"), value=subset))
     elif isinstance(subset, dict):
         sub = schema["document"]["view"]["keys"]["subset"]["keys"]
         for key in subset:

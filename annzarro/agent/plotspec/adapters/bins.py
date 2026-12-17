@@ -123,7 +123,8 @@ def _named(error):
 
 
 def _check_within_kept(ctx):
-    """``edges_within:"""
+    """``edges_within: kept`` cuts the edges over the cells the factors above leave in a group, which this node does not know: a stop where
+    a factor above can leave cells out (``rest: exclude``), and on a Count axis, where the product refuses it (no factors above)."""
     nodes = (ctx.get("spec") or {}).get("nodes") or {}
     me = ctx.get("node_id")
     for node in nodes.values():
@@ -153,7 +154,8 @@ def _edge_values(values, recipe, ctx):
 
 
 def _no_value(values, method, zero_bin, outside=None):
-    """Which cells have no value as the grid counts them (its level ``@na``):"""
+    """Which cells have no value as the grid counts them (its level ``@na``): NaN; under outside clamp an infinity too (it is moved to
+    the first or last bin only when finite); under log bins without the zero bin a value at or below 0."""
     v = np.asarray(values, dtype=np.float64)
     missing = np.isnan(v)
     if outside != "exclude":
@@ -193,11 +195,13 @@ def _checked_subset(step, ctx):
         raise SubsetValueDropped("the page drops a subset whose n or seed is no whole number and opens the site's default subset")
     raw_n, raw_seed = step.get("n"), step.get("seed", 0)
     n = None if raw_n is None else _whole(raw_n, 1, 2 ** 62)
+    if n is not None and float(n) >= 2 ** 62:                # JSON.parse holds it as the double 2**62, which the page writes as 4611686018427388000
+        n = None
     seed = _whole(raw_seed, 0, 2 ** 32 - 1)
     if (raw_n is not None and n is None) or seed is None:
         raise SubsetValueDropped("the page drops a subset whose n or seed is out of range or no whole number")
     balance, part = step.get("balance"), step.get("part")
-    if balance is not None and (not isinstance(balance, str) or not balance):
+    if balance and not isinstance(balance, str):             # a falsy balance is ignored by the page (``if (spec.balance)``)
         raise SubsetValueDropped("the server refuses a subset balance that is no column name")
     if n is None and (balance or (part is not None and not isinstance(part, bool) and isinstance(part, (int, float)) and part > 0)):
         raise SubsetValueDropped("the page drops a subset that balances or takes a part without a number of cells")
@@ -210,24 +214,28 @@ def _subset(function, value, step, inputs, ctx):
     n, seed = _checked_subset(step, ctx)
     n_obs = int(np.asarray(value).size)
     eligible = None
-    if step.get("where"):
+    if isinstance(step.get("where"), list) and step["where"]:      # the page reads a where that is no list as none
         passing = _input_of(ctx, inputs, ("filter",))
         if passing is None:
             return None
         eligible = np.zeros(n_obs, dtype=bool)
         eligible[np.asarray(passing, dtype=np.int64)] = True
     balance = None
-    if step.get("balance") is not None:
+    if step.get("balance"):
         balance = _input_of(ctx, inputs, ("column", "factor"))
         if balance is None or isinstance(balance, dict):
             return None
     part = step.get("part")
     if part is not None:
-        if isinstance(part, bool) or not isinstance(part, (int, float)) or (isinstance(part, float) and not part.is_integer()) or not 0 <= part <= 2 ** 62:
+        if isinstance(part, bool) or not isinstance(part, (int, float)) or (isinstance(part, float) and not part.is_integer()) or not 0 <= part < 2 ** 62 or float(part) >= 2 ** 62:
             raise PartRefused("the subset part must be a whole number from 0")
         part = int(part)
-    return function(n_obs, n, seed, eligible,
-                    part=0 if part is None else part, balance=balance)
+    try:
+        return function(n_obs, n, seed, eligible, part=0 if part is None else part, balance=balance)
+    except ValueError as error:
+        if str(error).startswith("part "):
+            raise PartRefused("the subset part does not exist for this many cells: " + str(error)) from None
+        raise
 
 
 ADAPTERS = {
