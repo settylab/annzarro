@@ -58,23 +58,29 @@ export function openAboutAt(kind, doc = document, win = window) {
     return true;
 }
 
+/**
+ * Put the version, the site's own name and (desktop) the privacy statement into the About content, the dialog's or the
+ * desktop About window's: one function, so the two read alike. Returns the version line.
+ */
+export function fillAbout(doc, siteName) {
+    const text = aboutText(siteName, appVersion());
+    doc.getElementById('about-version').textContent = text.version;
+    const site = doc.getElementById('about-site');
+    site.hidden = !text.site;
+    site.textContent = text.site ? `This is ${text.site}, a site running AnnZarro.` : '';
+    // The desktop app says what it sends where
+    const privacy = doc.getElementById('about-desktop-privacy');
+    if (privacy) privacy.hidden = !isDesktop(doc);
+    return text.version;
+}
+
 /** Fill the dialog when it opens. */
 export function initAboutDialog(doc = document) {
     const modal = doc.getElementById('about-modal');
     const opener = doc.getElementById('about-open');
     if (!modal || !opener) return;
     const siteName = (opener.textContent || '').trim();
-    const fill = () => {
-        const text = aboutText(siteName, appVersion());
-        doc.getElementById('about-version').textContent = text.version;
-        const site = doc.getElementById('about-site');
-        site.hidden = !text.site;
-        site.textContent = text.site ? `This is ${text.site}, a site running AnnZarro.` : '';
-        // The desktop app says what it sends where
-        const privacy = doc.getElementById('about-desktop-privacy');
-        if (privacy) privacy.hidden = !isDesktop(doc);
-        return text.version;
-    };
+    const fill = () => fillAbout(doc, siteName);
     // Fill it now and once the server's config has arrived, not only on
     // opening: the name can be clicked before this script has loaded, and
     // Bootstrap then opens the dialog without a show event this code sees.

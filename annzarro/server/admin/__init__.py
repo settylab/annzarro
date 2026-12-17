@@ -98,3 +98,5 @@ def register_admin_routes(app):
         section.register(blueprint)
     app.register_blueprint(blueprint)
     desktop_owner.register_page(app)
+    from .. import desktop_about
+    desktop_about.register_page(app)

@@ -13,6 +13,7 @@ with the release after it. Older releases are listed on
 - **Choose the data folder in the desktop app.** **Change...** in **Settings** opens the folder dialog and asks you to confirm; AnnZarro saves the work of every window, restarts its server on the new folder and reloads every window. The choice is kept and used at every start; if the folder is gone at the next start (an unplugged drive) AnnZarro says so once, uses `~/annzarro-data` for that run and keeps your choice. When the server cannot start, the error page offers **Choose Data Folder...** beside **Retry**. Setting `ANNZARRO_DESKTOP_DATA_DIR` still decides the folder, and the row then says so.
 
 ### Changed
+- **About AnnZarro is a small window of its own in the desktop app.** The menu item (the **AnnZarro** menu on macOS, **Help** on Windows and Linux) opens one About window with the same content as the web page's About dialog, instead of opening a whole app window for the dialog. It works with no dataset window open, a second click brings it to the front, and closing it never quits the app. While the server is down it shows the version in a system message.
 - **Edit names and order... keeps the groups you unticked.** On a Cell-Gene Plot or a Count Plot, the new Cell Grouping starts with the same groups unticked in its factor, so the plot looks the same and you untick or tick them in the grouping from then on. One Undo still brings the column back.
 
 ### Fixed

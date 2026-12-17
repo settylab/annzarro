@@ -262,6 +262,21 @@ jobs:
           run=(node annzarro/desktop/electron/test/settings-window.js "$app" annzarro/tests/data/fixture_small.zarr)
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
 
+      - name: About window test (one window, a second About raises it, closes cleanly, no app window needed)
+        # Drives the packaged app like the Settings test: About AnnZarro opens one small About window on /desktop/about
+        # (the running version and the About text, no dataset UI, links that leave the window), a second About raises it,
+        # closing it leaves the app and its window, a dead server closes it and About then falls back to a native message;
+        # closing the last app window with About open ends the app (Windows, Linux) or leaves it, and About then opens
+        # with no app window (macOS).
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   app=$(ls -d annzarro/desktop/electron/dist/mac*/AnnZarro.app)/Contents/MacOS/AnnZarro ;;
+            Windows) app=annzarro/desktop/electron/dist/win-unpacked/AnnZarro.exe ;;
+            Linux)   app=$(find annzarro/desktop/electron/dist/linux-unpacked -maxdepth 1 -type f -name 'annzarro*' -perm -u+x | head -1) ;;
+          esac
+          run=(node annzarro/desktop/electron/test/about-window.js "$app")
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
       - name: Port clash and restart tests
         # The default port held by a program that never answers, the port
         # taken while the server starts (macOS/Linux), and a restart after
