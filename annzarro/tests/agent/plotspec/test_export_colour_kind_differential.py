@@ -44,6 +44,7 @@ TEXT = ["", " ", "abc", "n/a", "NaN", "nan", "infinity", "INF", "e5", ".", "-", 
 def _token_column(rng, n):
     pool = rng.sample(NUMERIC, rng.randint(1, 8)) + rng.sample(TEXT, rng.randint(0, 6))
     extras = [None, True, False, 3, 2.5] if rng.random() < 0.4 else [None]
+    extras += [float("nan")] if rng.random() < 0.5 else []          # a float NaN is missing for the page (the server sends null)
     return [rng.choice(pool + extras) for _ in range(n)]
 
 
@@ -90,7 +91,7 @@ def columns():
         weights = [rng.random() for _ in range(5)]
         classes = [NUMERIC, TEXT, [None], [True, False], [1, 2.5, -4]]
         out.append(("mixed", [rng.choice(rng.choices(classes, weights)[0]) for _ in range(n)]))
-    return [(kind, col) for kind, col in out if any(v is not None for v in col)]
+    return [(kind, col) for kind, col in out if any(v is not None and v == v for v in col)]
 
 
 NODE_SCRIPT = """
@@ -105,7 +106,8 @@ def page_kinds(tmp_path, cols):
     node = shutil.which("node")
     assert node is not None, "node is not on PATH; the page's own rule cannot be run (install Node.js 22+ rather than skipping this test)"
     (tmp_path / "run.mjs").write_text(NODE_SCRIPT, encoding="utf-8")
-    (tmp_path / "cols.json").write_text(json.dumps(cols), encoding="utf-8")
+    sent = [[None if isinstance(v, float) and v != v else v for v in col] for col in cols]            # JSON has no NaN: the server sends null
+    (tmp_path / "cols.json").write_text(json.dumps(sent), encoding="utf-8")
     done = subprocess.run([node, str(tmp_path / "run.mjs"), MODULE.as_uri(), str(tmp_path / "cols.json"), str(tmp_path / "kinds.json")],
                           capture_output=True, text=True, timeout=120, cwd=REPO)
     assert done.returncode == 0, done.stderr[-1500:]
