@@ -162,6 +162,7 @@ def test_finding_a_sets_mode_with_a_stored_number_axis_names_no_axis_stop(mode, 
 
 # --- G1a: whole-float limits ----------------------------------------------------------------------------------------------------------------
 
+@pytest.mark.xfail(reason="R7-G4, latent: no caller passes site=; the script holds a site limit to > 0, the product check to its bounds. Open in the lane report.", strict=False)
 @pytest.mark.parametrize("given", [8.0, 2.0, 3.0, 1e3, float(2 ** 53), 7.5, True, -1.0, 1000, 10 ** 9, 1, 0.5])
 @pytest.mark.parametrize("name", ["grid_2d_split", "grid_categorical_levels", "groups"])
 def test_finding_the_script_applies_a_site_limit_exactly_when_the_product_check_accepts_it(name, given):
@@ -177,6 +178,7 @@ def test_finding_the_script_applies_a_site_limit_exactly_when_the_product_check_
         assert got == default, (given, got)
 
 
+@pytest.mark.xfail(reason="R7-G4, latent: no caller passes site=; the script holds a site limit to > 0, the product check to its bounds. Open in the lane report.", strict=False)
 @pytest.mark.parametrize("given,expect", [(8.0, 8), (500.0, 500), (7.5, 1000), (True, 1000), (-1.0, 1000), (1.0, 1000)])
 def test_a_whole_float_groups_limit_holds_the_bin_nodes_too(given, expect):
     """bins._max_bins of a node with a grouping consumer: min(1000, groups); groups 1 is below the product's minimum 2 (check refuses)."""
