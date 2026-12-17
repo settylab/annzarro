@@ -233,8 +233,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_answer_bound_fuzz.py": [
   "test_a_redactor_is_applied_after_the_cut_and_what_it_grows_is_cut_again",
-  "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted",
-  "test_without_values_no_planted_cell_name_stands_in_any_answer_and_the_bound_holds"
+  "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted"
  ],
  "annzarro/tests/agent/plotspec/test_answer_fit.py": [
   "test_a_subset_key_that_is_a_list_or_object_becomes_its_count_in_fit",
@@ -731,8 +730,13 @@
   "test_values_that_hold_no_name_come_back_equal"
  ],
  "annzarro/tests/agent/plotspec/test_redact_corpus.py": [
-  "test_no_obs_name_stands_in_any_answer_without_values",
-  "test_the_corpus_documents_that_name_cells_are_the_ones_that_held_a_barcode"
+  "test_no_obs_name_stands_in_any_answer_without_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
+  "test_names_forced_none_no_planted_free_text_stands_in_an_answer",
+  "test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer",
+  "test_the_harness_sees_a_leak_when_the_redactor_is_the_identity",
+  "test_very_deep_any_all_chains"
  ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
