@@ -53,6 +53,7 @@
       "menu.js",
       "tray.js",
       "settings-logic.js",
+      "data-folder-logic.js",
       "settings-window.js",
       "settings-preload.js",
       "server-env.json",
