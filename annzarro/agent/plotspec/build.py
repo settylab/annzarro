@@ -149,8 +149,18 @@ def _sha(document):
 
 
 def _whole(value):
-    """``value`` when it is a whole number (a bool is not one), else None."""
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
+    """The subset's ``n``/``seed`` as the server reads it: a whole float is its int (JS sends 3000.0 as 3000); any other scalar the server
+    refuses (3000.5, a bool, a string) is kept as given, so the evaluator refuses it too; what is too large or not a scalar becomes a bounded
+    marker string, which is refused as well."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if value is None or isinstance(value, (bool, float)):
+        return value
+    if isinstance(value, int):
+        return value if value.bit_length() <= 64 else "<integer too large>"
+    if isinstance(value, str):
+        return value if len(value) <= 64 else f"<string of {len(value)}>"
+    return f"<{type(value).__name__} of {len(value)}>" if hasattr(value, "__len__") else "<value>"
 
 
 def _where(where, values):
@@ -168,15 +178,12 @@ def _where(where, values):
 
 
 def _subset(given, named, dataset, site, findings=None, values=True):
-    """The effective subset with the site's defaults written in (``default: true`` when the document names none). A ``n`` or ``seed`` that
-    is not a whole number is written as null, with a finding: the page does not read it either, and it is not copied into the answer."""
+    """The effective subset with the site's defaults written in (``default: true`` when the document names none). ``n`` and ``seed`` are
+    written as the server reads them (``_whole``)."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
     if named and given is None:
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        for key in ("n", "seed"):
-            if given.get(key) is not None and _whole(given[key]) is None and findings is not None:
-                findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's `{key}` is not a whole number; it is left out of the specification as null."))
         out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": _where(given.get("where") or [], values), "balance": given.get("balance"),
                "default": False}
         if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it

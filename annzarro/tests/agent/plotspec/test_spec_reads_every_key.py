@@ -117,3 +117,29 @@ def test_a_key_the_builder_cannot_place_is_named():
     reads.discard(("cell-count-a", "value.of"))          # ... so a builder that did not would be named
     missing = sorted(present_data_keys(document) - reads)
     assert ("cell-count-a", "value.of") in missing
+
+
+SUBSET_VALUES = [(3000.0, 3000), (7.0, 7), (50, 50), (3000.5, 3000.5), (True, True), ("3000", "3000"), (1.5, 1.5),
+                 ([1] * 1000, "<list of 1000>"), ({"a": 1}, "<dict of 1>"), (10 ** 5000, "<integer too large>")]
+
+
+@pytest.mark.parametrize("key", ["n", "seed"])
+@pytest.mark.parametrize("given,written", SUBSET_VALUES, ids=[f"{type(g).__name__}-{i}" for i, (g, _) in enumerate(SUBSET_VALUES)])
+def test_a_subset_n_or_seed_is_written_as_the_server_reads_it_and_a_refused_one_stays_refused(key, given, written):
+    """A whole float is its int, a scalar the server refuses is kept as given, a list or object or a huge int is a bounded marker. The
+    evaluator parses what is written with the server's ``core.subset.parse_spec``: it takes what the page takes and is refused where the page is."""
+    from annzarro.agent.plotspec.evaluators.subset import _body
+    from annzarro.core import subset as core_subset
+    document = json.loads(json.dumps(case_module.CASES[0]["document"]))
+    document["view"]["subset"] = {key: given}
+    got = build(document, dataset={"name": "x", "n_obs": 500_000, "n_var": 5})["view"]["subset"][key]
+    assert got == written and type(got) is type(written) and len(json.dumps(got)) < 100
+
+    def server_takes(value):
+        try:
+            core_subset.parse_spec(json.dumps({key: value}))
+            return True
+        except core_subset.SubsetError:
+            return False
+    page = False if isinstance(given, int) and given.bit_length() > 64 else server_takes(given)     # past json's own limit and past ``hi``
+    assert server_takes(_body({"rule": "r", key: got}).get(key)) == page

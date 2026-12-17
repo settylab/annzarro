@@ -177,7 +177,7 @@ def _check_command(args: argparse.Namespace) -> int:
         options["log"] = lambda text: print(text, file=sys.stderr)
     try:
         result = check_panel_set(args.dataset, args.panel_set, strict=args.strict, render=args.render, window=args.window,
-                                 yes=args.yes, **options)
+                                 yes=args.yes, site=_site_of(getattr(args, "config", None)), **options)
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
         return getattr(e, "exit_code", EXIT_INPUT)

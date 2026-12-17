@@ -32,14 +32,16 @@ def one_plot(subset=None, **envelope):
     return doc
 
 
-@pytest.mark.parametrize("bad", [True, 1.5, "7", [LONG] * 1000, {"a": LONG}])
+@pytest.mark.parametrize("bad,written", [(True, True), (1.5, 1.5), ("7", "7"), ([LONG] * 1000, "<list of 1000>"), ({"a": LONG}, "<dict of 1>")])
 @pytest.mark.parametrize("key", ["n", "seed"])
 @pytest.mark.parametrize("numbers", [False, True])
-def test_a_subset_n_or_seed_that_is_not_a_whole_number_is_null_with_a_finding(store, key, bad, numbers):
+def test_a_subset_n_or_seed_the_server_refuses_is_kept_or_marked_and_the_answer_fits(store, key, bad, written, numbers):
+    """Replaces ``..._is_null_with_a_finding``: the answer no longer says the value was dropped (the page does not drop it, it refuses it and opens on
+    its default); the value is kept as given, or is a bounded marker the evaluator refuses as well (test_spec_reads_every_key)."""
     answer = plot_spec(store, one_plot({key: bad}), numbers=numbers)
     assert answer_module._size(answer) <= MAX_ANSWER_BYTES
-    assert answer["view"]["subset"][key] is None
-    assert [f["code"] for f in answer["findings"] if f["code"] == "subset_value_dropped"] == ["subset_value_dropped"]
+    assert answer["view"]["subset"][key] == written
+    assert not [f for f in answer["findings"] if f["code"] == "subset_value_dropped"]
 
 
 def test_a_whole_n_and_seed_are_kept_and_not_reported():

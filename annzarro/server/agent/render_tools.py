@@ -53,6 +53,7 @@ def _refuse(error):
 def render(config, user, user_name, grant, args) -> dict:
     """Queue a drawing. ``user`` is the user key, ``user_name`` the signed-in name (None for the owner)."""
     from annzarro.agent.check import check_panel_set
+    from annzarro.agent.plotspec.answer import site_lines
     real = datasets.in_grant(config, user_name, grant, args.get("dataset"))
     if real is None:
         raise ToolRefusal("dataset_not_in_grant", sentence("dataset_not_in_grant"), 403)
@@ -64,7 +65,7 @@ def render(config, user, user_name, grant, args) -> dict:
         raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
     given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
     try:
-        checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given))
+        checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given), site=site_lines(config))
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
     if not checked.as_dict()["ok"]:

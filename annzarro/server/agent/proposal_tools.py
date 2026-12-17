@@ -83,6 +83,7 @@ def propose_view(ctx, args):
         raise tools.ToolError(error.code, error.message) from None
     document = _set_document(ctx, real, wanted["set"])
     from annzarro.agent.check import check_panel_set, finding
+    from annzarro.agent.plotspec.answer import site_lines
     from annzarro.headless.errors import InputError
     if form.names_panels_outside(document):
         raise tools.ToolError("legacy_panels_refused")
@@ -95,7 +96,7 @@ def propose_view(ctx, args):
     except ValueError:
         raise tools.ToolError("bad_arguments", "set holds a number that is not JSON.") from None
     try:
-        checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset)).as_dict()
+        checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), site=site_lines(ctx.config)).as_dict()
     except InputError:
         raise tools.ToolError("cannot_check") from None
     errors = [f for f in checked["findings"] if f["level"] == "error"]

@@ -305,9 +305,10 @@ def check_panel_set(ctx, args):
     if missing is not None:
         raise ToolError("set_not_found", data={"sets": missing})
     from annzarro.agent import check_panel_set as check
+    from annzarro.agent.plotspec.answer import site_lines
     from annzarro.headless.errors import InputError
     try:
-        result = check(real, source, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset))
+        result = check(real, source, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), site=site_lines(ctx.config))
     except InputError:
         raise ToolError("cannot_check") from None
     _log(ctx, "checked a panel set of", ctx.dataset)
