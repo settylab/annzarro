@@ -392,6 +392,22 @@ function dropBrokenFilter(settings) {
 }
 
 /**
+ * Mark the AND / OR buttons of a table's filter so the stylesheet can colour them apart.
+ * @param {Function} $  jQuery
+ * @param {HTMLElement} container  the table's box
+ */
+export function markLogicButtons($, container) {
+    $(container).find('.dtsb-logicButton').each(function () {
+        const $button = $(this);
+        if ($button.text().trim() === 'AND') {
+            $button.addClass('dtsb-logic-and');
+        } else if ($button.text().trim() === 'OR') {
+            $button.addClass('dtsb-logic-or');
+        }
+    });
+}
+
+/**
  * After a build failed: drop the saved filter and build again with `build`, then say so on the table.
  * @param {Object} settings
  * @param {Error} error

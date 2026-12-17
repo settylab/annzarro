@@ -3,7 +3,7 @@
  */
 import { notify } from '../../utils/notify.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
+import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, markLogicButtons, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -1134,15 +1134,19 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             // If search input found, create a wrapper and add buttons
             if ($searchInput.length) {
                 console.log('Found search input for custom buttons');
+                
                 // Find the search container in Bootstrap 5 integration
                 const $searchParent = $(tableContainer).find('div.dataTables_filter');
+                
                 // Create the search options container 
                 const $searchOptions = $('<div class="dt-search-options"></div>');
+                
                 // Generate unique IDs for buttons based on table ID or a random number
                 const tableId = this.api().table().node().id || Math.floor(Math.random() * 10000);
                 const btnRegexId = `btnRegex_${tableId}`;
                 const btnSmartId = `btnSmart_${tableId}`;
                 const btnCaseId = `btnCase_${tableId}`;
+                
                 // Add the search control buttons with tooltips - initial state matching our variables
                 // Using more intuitive symbols that match the functionality
                 $searchOptions.append(`
@@ -1159,6 +1163,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                         Aa
                     </button>
                 `);
+                
                 // the line-selection tool (line-select-ui.js), before the search box
                 const lineButton = settings.id ? lineSelectButton(settings.id, entityType) : null;
 
@@ -1298,17 +1303,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         dataTable.settings()[0]._azOptions = tableOptions;
         dataTable.settings()[0]._azBox = tableContainer;
         
-        if (!headless) setTimeout(() => {
-            // Make logic buttons more visible by adding custom classes
-            $(tableContainer).find('.dtsb-logicButton').each(function() {
-                const $button = $(this);
-                if ($button.text().trim() === 'AND') {
-                    $button.addClass('dtsb-logic-and');
-                } else if ($button.text().trim() === 'OR') {
-                    $button.addClass('dtsb-logic-or');
-                }
-            });
-        }, 100);
+        if (!headless) setTimeout(() => markLogicButtons($, tableContainer), 100);
         
     } catch (error) {
         console.error('Error initializing DataTable with SearchBuilder criteria:', error);
