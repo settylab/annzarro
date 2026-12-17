@@ -3279,6 +3279,36 @@ class ZarrReader(CacheSettings):
             local_dir = os.path.join(dataset_path, obj, index_column)
         return string_chunks.iter_chunks(member, local_dir, dataset_path)
 
+    def _name_array(self, dataset_path: str, entity: Literal["cells", "genes"]):
+        """``(array, local directory or None)`` of a plain string index, or None when the names are by position, a group, or the axis is missing."""
+        root = self._get_root(dataset_path=dataset_path)
+        if root is None:
+            raise ValueError(f"Unable to access dataset at path: {dataset_path}")
+        obj = 'var' if entity == 'genes' else 'obs'
+        if obj not in root:
+            return None
+        index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
+        if index_column not in root[obj]:
+            return None
+        member = root[obj][index_column]
+        if self._is_group(member):
+            return None
+        local_dir = None
+        if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
+            local_dir = os.path.join(dataset_path, obj, index_column)
+        return member, local_dir
+
+    def iter_cell_gene_name_pieces(self, dataset_path: str, entity: Literal["cells", "genes"], limit: Optional[int] = None):
+        """The names of the axis as pieces (``string_chunks.iter_pieces``: bounded slices of a chunk, with COMMIT and RESTART markers), for a reader
+        that keeps a summary of the names; None when the index is not a plain array (the caller reads the list)."""
+        found = self._name_array(dataset_path, entity)
+        return None if found is None else string_chunks.iter_pieces(found[0], found[1], dataset_path, limit)
+
+    def name_pieces_footprint(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
+        """About how many bytes ``iter_cell_gene_name_pieces`` holds at its peak (``string_chunks.pieces_footprint``); None when it has no pieces."""
+        found = self._name_array(dataset_path, entity)
+        return None if found is None else string_chunks.pieces_footprint(found[0], found[1], dataset_path)
+
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array
         (what iter_cell_gene_name_chunks reads); None when the index is not a

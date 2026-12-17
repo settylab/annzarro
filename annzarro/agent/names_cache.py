@@ -34,6 +34,11 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 MAX_FILES = 20000         # chosen: an axis of more files than this is not fingerprinted, so its names are not cached
 CHUNKED_FROM = 500_000    # chosen: an axis of at least this many names is read one chunk at a time (see :func:`read_set`); a shorter one through the reader's ``get_cell_gene_names``
 PER_NAME = 140            # chosen (measured: 3,000,000 names of 5 to 104 characters hold 401 MB, 134 bytes a name): bytes a name is expected to take, before it is read
+HASHED_PER_NAME = 20      # chosen (measured: a NameSet of 3,000,000 names holds 56 MB, 19 bytes a name): bytes a name takes once the cell names are kept as hashes
+HASHED_PEAK_PER_NAME = 32       # chosen: bytes a name takes while the hashes are joined, sorted and made distinct (the pieces, the joined array, the mask, the distinct array)
+HASHED_FIXED = 40 << 20         # chosen: the head filter (16 MB), the bucket table (16 MB) and the pieces being decoded
+WHOLE_READ_PER_NAME = 340       # chosen: bytes a name takes when the reader's whole list is made and then the set (PER_NAME and 200 for the list and its decoding)
+NAMES_READ_LIMIT = 500 << 20    # chosen: the bound of 600 MB added memory for a whole cold call, less a margin of 100 MB for the rest of the call (the check, the redactor, the answer); a read estimated above it is not done
 
 _lock = threading.Lock()
 _index_lock = threading.Lock()                       # one index is built at a time (a second asker waits and finds it built)
@@ -105,28 +110,74 @@ def _add_joined(out: Set[str], joined: bytes, lengths: Any) -> None:
         out.update(parts)
 
 
-def read_set(path: str, entity: str, count: int = 0) -> Set[str]:
-    """The names of ``entity`` at ``path`` as a set, read past the reader's own cache (``disable_caching``). An axis of :data:`CHUNKED_FROM` names or more
-    is read one chunk at a time and the set built chunk by chunk: ``get_cell_gene_names`` first reads the whole array and then a list of it, which at
-    3,000,000 names of 5 to 104 characters held about 200 MB beside the finished set (measured: 110 bytes a name at 500,000, in the reader's read);
-    the chunks hold what they need and no more. A store whose names are not a plain string array (a categorical group), a chunk that cannot be decoded
-    as UTF-8 and any other failure fall back to ``get_cell_gene_names``."""
+def hashed_peak(count: int) -> int:
+    """The bytes the cell names of ``count`` names hold at their peak while they are kept as hashes (:mod:`annzarro.agent.name_set`)."""
+    return HASHED_FIXED + HASHED_PEAK_PER_NAME * count
+
+
+def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
+    """The names of ``entity`` at ``path``, read past the reader's own cache (``disable_caching``), or ``None`` when reading them would take more than
+    :data:`NAMES_READ_LIMIT` bytes (the caller then treats the names as unreadable: the free-text mode of the redaction).
+
+    An axis of fewer than :data:`CHUNKED_FROM` names is read as a ``set`` of strings through ``get_cell_gene_names``. A longer one is read a piece
+    of a chunk at a time (``string_chunks.iter_pieces``: a window of the chunk is parsed, also for zarr format 3) and, for the cells, kept as a
+    :class:`~annzarro.agent.name_set.NameSet` (64-bit hashes, about 19 bytes a name, any length); the genes of such an axis (none is known) stay
+    strings, read a chunk at a time.
+
+    **The guard comes before the read.** The estimate is what the largest chunk holds while it is parsed (``name_pieces_footprint``: the file, its
+    decompressed bytes, a few windows; or the rows times the bytes zarr takes to decode them) plus the set's peak; above :data:`NAMES_READ_LIMIT` the
+    read is not started. A chunk that cannot be parsed raw and would be read through zarr is checked against the same limit before it is read.
+    A store whose names are not a plain string array (a categorical group), a piece that cannot be decoded as UTF-8 and any other failure fall back to
+    ``get_cell_gene_names``, which is read only when ``count`` names as a list and a set fit :data:`NAMES_READ_LIMIT`."""
     from annzarro.core import get_reader
+    from annzarro.core.string_chunks import COMMIT, RESTART, TooLarge
     reader = get_reader(path)
-    if count >= CHUNKED_FROM and hasattr(reader, "iter_cell_gene_name_chunks"):
-        try:
-            chunks = reader.iter_cell_gene_name_chunks(path, entity)
-            if chunks is not None:
-                out: Set[str] = set()
-                for chunk in chunks:
-                    if isinstance(chunk, tuple):                            # (joined, lengths): the items of a raw chunk, newline-joined
-                        joined, lengths = chunk
-                        _add_joined(out, joined, lengths)
-                    else:
-                        out.update(chunk)
-                return out
-        except Exception:
-            pass
+    if count >= CHUNKED_FROM:
+        hashed = entity == "cells" and hasattr(reader, "iter_cell_gene_name_pieces")
+        chunk = None
+        if hasattr(reader, "name_pieces_footprint"):
+            try:
+                chunk = reader.name_pieces_footprint(path, entity)
+            except Exception:
+                chunk = None
+        if hashed and chunk is not None:
+            if chunk + hashed_peak(count) > NAMES_READ_LIMIT:
+                return None                                                  # the guard: not read, the caller falls back
+            try:
+                pieces = reader.iter_cell_gene_name_pieces(path, entity, NAMES_READ_LIMIT - hashed_peak(count))
+                if pieces is not None:
+                    from annzarro.agent.name_set import Builder
+                    builder = Builder()
+                    for piece in pieces:
+                        if piece is COMMIT:
+                            builder.commit()
+                        elif piece is RESTART:
+                            builder.restart()
+                        else:
+                            builder.add(piece)
+                    return builder.finish()
+            except TooLarge:
+                return None
+            except Exception:
+                pass
+        elif chunk is not None and chunk + PER_NAME * count > NAMES_READ_LIMIT:
+            return None
+        if chunk is not None and hasattr(reader, "iter_cell_gene_name_chunks") and not hashed:
+            try:
+                chunks = reader.iter_cell_gene_name_chunks(path, entity)
+                if chunks is not None:
+                    out: Set[str] = set()
+                    for part in chunks:
+                        if isinstance(part, tuple):                         # (joined, lengths): the items of a raw chunk, newline-joined
+                            joined, lengths = part
+                            _add_joined(out, joined, lengths)
+                        else:
+                            out.update(part)
+                    return out
+            except Exception:
+                pass
+        if WHOLE_READ_PER_NAME * count > NAMES_READ_LIMIT:
+            return None
     return set(reader.get_cell_gene_names(path, entity, disable_caching=True))
 
 
@@ -136,7 +187,10 @@ def nbytes() -> int:
 
 
 def _size(names: Any) -> int:
-    """The bytes of a set of strings: the table, the string objects (49 bytes each and their characters; a name with other than ASCII text takes more)."""
+    """The bytes of a set of strings: the table, the string objects (49 bytes each and their characters; a name with other than ASCII text takes more).
+    A ``NameSet`` knows its own."""
+    if hasattr(names, "nbytes"):
+        return names.nbytes()
     return sys.getsizeof(names) + 49 * len(names) + sum(map(len, names))
 
 
@@ -189,7 +243,8 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
         expected = getattr(read, "expected", None)
         keep = True
         if isinstance(expected, int) and expected > 0:
-            keep = _make_room(expected * PER_NAME, key)             # room first: the old sets go before the new one is read, never beside it
+            per = HASHED_PER_NAME if entity == "cells" and expected >= CHUNKED_FROM else PER_NAME      # the cell names of a long axis are kept as hashes
+            keep = _make_room(expected * per, key)                  # room first: the old sets go before the new one is read, never beside it
         found = read()
         if found is None:
             return None

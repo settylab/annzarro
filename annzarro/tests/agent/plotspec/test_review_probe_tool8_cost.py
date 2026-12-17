@@ -144,7 +144,9 @@ def _child(arg):
         heads = [e[2].heads for e in NC._entries.values() if e[2] is not None]
         r["heads_per_entry"] = [None if h is None else len(h) for h in heads]
         r["heads_bytes_per_entry_mb"] = [None if h is None else (sys.getsizeof(h) + sum(sys.getsizeof(x) for x in h)) / 2 ** 20 for h in heads]
-        r["names_set_bytes_mb"] = [(sys.getsizeof(e[1]) + sum(sys.getsizeof(x) for x in e[1])) / 2 ** 20 for e in NC._entries.values()]
+        r["names_set_bytes_mb"] = [(e[1].nbytes() if hasattr(e[1], "nbytes") else sys.getsizeof(e[1]) + sum(sys.getsizeof(x) for x in e[1])) / 2 ** 20
+                                   for e in NC._entries.values()]          # a NameSet (hashes) knows its size; a set of strings is summed
+        r["set_kinds"] = [type(e[1]).__name__ for e in NC._entries.values()]
         r["name_index_slot_holds_a_set"] = R._NAME_INDEX is not None
     print("RESULT " + json.dumps(r), flush=True)
 

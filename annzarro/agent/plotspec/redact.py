@@ -97,9 +97,13 @@ class LengthIndex:
     Built in two passes over the set that make no collection of the heads (about a second for 3,000,000 names); the memory is the filter's, not
     one string for each distinct head."""
 
-    __slots__ = ("lengths", "heads")
+    __slots__ = ("lengths", "heads", "shared")
 
     def __init__(self, names: Iterable[str]) -> None:
+        self.shared = hasattr(names, "all_lengths")                          # a ``name_set.NameSet``: it has the lengths and the filter already (always built)
+        if self.shared:
+            self.lengths, self.heads = names.lengths, names.heads
+            return
         self.lengths: List[int] = sorted((n for n in set(map(len, names)) if n >= SUBSTRING_MIN), reverse=True)
         self.heads: Optional[bytearray] = None
         if len(self.lengths) > PREFIX_INDEX_LENGTHS:
@@ -121,6 +125,8 @@ class LengthIndex:
 
     def nbytes(self) -> int:
         """The memory the index holds (the lengths and the filter)."""
+        if self.shared:
+            return 200                                                       # the set holds them and counts them
         return (len(self.heads) if self.heads is not None else 0) + 8 * len(self.lengths) + 200
 
 
