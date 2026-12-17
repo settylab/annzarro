@@ -218,25 +218,19 @@ def test_an_outer_groupings_group_overrides_keyed_by_a_page_id_stop_by_name(tmp_
     assert numbers["cell-plot-a#mask"] is None or numbers["cell-plot-a#mask"]["drawn"] == st.N_OBS - 4000
 
 
-@needs_run
-def test_a_statistics_panel_over_an_outer_grouping_with_a_page_id_visible_stops_by_name(tmp_path, store_path):
-    """The stats read the outer grouping's ``visible`` whatever its key form: a group turned off by ``g:<json key>`` is the stop GroupsTurnedOff."""
-    dots = {"id": "cell-gene-a", "version": 1, "mode": "dots", "scale": "z_groups", "color": {"stat": "mean", "layer": "X"},
-            "size": {"stat": "fraction_of_cells", "layer": "counts"}, "cellAxis": cg(C),
-            "sections": [{"source": "gene-signature-up", "rows": "genes"}]}
-    configs = {"gene-signature-up": cm.signature("gene-signature-up", cm.UP), B: grp(B, [obs("population")]),
-               C: grp(C, [cg(B)], visible={"mode": "except", "keys": [['g:["c:group_a"]']]}), "cell-gene-a": dots}
-    _, numbers, done = numbers_of(configs, tmp_path, store_path)
-    assert "GroupsTurnedOff" in done.stderr, ({k: str(v)[:80] for k, v in numbers.items() if "cell-gene-a" in k or k.startswith(C)}, done.stderr[-800:])
+def test_a_statistics_rule_over_an_outer_grouping_with_a_page_id_visible_stops_by_name():
+    """The stats read an outer grouping's ``visible`` whatever the form of its keys: a group turned off by ``g:<json key>`` is GroupsTurnedOff
+    (the stats panel itself is not computed by the script, so this is read at the adapter, as test_adapters_stats does)."""
+    from annzarro.tests.agent.plotspec.test_adapters_stats import page_spec, stopped
+    for key in (['g:["c:a"]'], ['g:["c:a","c:b"]']):
+        assert stopped("stat.mean", page_spec(visible={"mode": "except", "keys": [key]})) == "GroupsTurnedOff", key
+        assert stopped("stat.mean", page_spec(visible={"mode": "only", "keys": [key]})) == "GroupsTurnedOff", key
 
 
 @needs_run
-def test_an_outer_grouping_without_visible_names_its_groups_by_the_page_ids(tmp_path, store_path):
-    """The stats' groups of an outer grouping are the inner groups: three of them, whatever the names."""
-    dots = {"id": "cell-gene-a", "version": 1, "mode": "dots", "scale": "z_groups", "color": {"stat": "mean", "layer": "X"},
-            "size": {"stat": "fraction_of_cells", "layer": "counts"}, "cellAxis": cg(C),
-            "sections": [{"source": "gene-signature-up", "rows": "genes"}]}
-    configs = {"gene-signature-up": cm.signature("gene-signature-up", cm.UP), B: grp(B, [obs("population")]), C: grp(C, [cg(B)]), "cell-gene-a": dots}
+def test_an_outer_grouping_names_its_groups_by_the_page_ids(tmp_path, store_path):
+    """An outer grouping's groups are the inner groups, keyed by the page's ``g:`` ids (the names a count or an order reads)."""
+    configs = {B: grp(B, [obs("population")]), C: grp(C, [cg(B)]), "cell-plot-a": plot(cg(C))}
     _, numbers, done = numbers_of(configs, tmp_path, store_path)
     assert numbers[C + "#groups"]["sizes"] == [4000, 3000, 2000], numbers[C + "#groups"]
     assert numbers[C + "#groups"]["groups"] == ['g:["c:group_a"]', 'g:["c:group_b"]', 'g:["c:group_c"]']
