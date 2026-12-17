@@ -86,6 +86,9 @@ const KEEP_RUNNING_LABEL = 'Keep Running When the Window Is Closed';
 /** Settings...: the window of the app's own settings (settings-window.js). Cmd+, on macOS, Ctrl+, elsewhere. */
 const settingsItem = (id, extra = {}) => ({ id, label: 'Settings...', accelerator: 'CmdOrCtrl+,', action: 'open-settings', ...extra });
 
+/** About AnnZarro: the About window (about-window.js), a small window of its own that needs no app window. */
+const aboutItem = (id) => ({ id, label: 'About AnnZarro', action: 'open-about' });
+
 // ── Menus ────────────────────────────────────────────────────────────────
 
 const DOCS_URL = 'https://annzarro.readthedocs.io/en/stable/';
@@ -242,7 +245,7 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
     const mac = platform === 'darwin';
     const url = (id, label, target) => ({ id, label, action: 'open-url', url: target });
     return [
-        ...(mac ? [] : [page('about', 'About AnnZarro', 'about', { opens: true }), { type: 'separator' }]),
+        ...(mac ? [] : [aboutItem('about'), { type: 'separator' }]),
         page('shortcuts', 'Keyboard Shortcuts', 'shortcuts', { accelerator: mac ? 'Cmd+/' : 'F1', opens: true }),
         { type: 'separator' },
         url('help-user-guide', 'AnnZarro User Guide', `${docs}user-guide/index.html`),
@@ -258,7 +261,7 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
  * enabled, submenu, role, ...} (`action` names what menu.js runs). The state: `hasWindow` (any window
  * is open) and `hasDataset` (the target window shows a dataset). Items marked `opens` stay enabled with
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
- * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens the page's dialog.
+ * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens its own window (about-window.js), with the page's dialog content.
  */
 function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL }) {
     const mac = platform === 'darwin';
@@ -267,7 +270,7 @@ function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents
         ...(mac ? [{
             label: 'AnnZarro',
             submenu: [
-                page('about', 'About AnnZarro', 'about', { opens: true }),
+                aboutItem('about'),
                 { type: 'separator' },
                 settingsItem('settings'),
                 { type: 'separator' },

@@ -47,6 +47,8 @@ const shellLogic = require('./shell-logic');
 const settingsLogic = require('./settings-logic');
 const dataFolder = require('./data-folder-logic');
 const { createSettingsWindow } = require('./settings-window');
+const { createAboutWindow } = require('./about-window');
+const aboutLogic = require('./about-logic');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
 const { createTray } = require('./tray');
@@ -106,6 +108,8 @@ let appMenu = null;
 let tray = null;
 // The Settings window (settings-window.js): one auxiliary window, not in the registry
 let settingsWin = null;
+// The About window (about-window.js): the same kind of window, showing the About dialog's content
+let aboutWin = null;
 // Windows and Linux: closing the last window leaves the app and its server running, with a tray icon (shell-settings.json)
 let shellSettings = shellLogic.normaliseShellSettings(null, process.platform);
 // A browser was given access to the server during this run (Open in Browser): Quit asks once
@@ -287,6 +291,7 @@ async function startServerOn(port, dataDir) {
             settingsToken = null;
             // the Settings page needs the server: it closes with it (Settings... then shows the error page, see openSettings)
             if (settingsWin) settingsWin.close();
+            if (aboutWin) aboutWin.close();
         }
         if (!isQuitting && registry.size && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
@@ -715,16 +720,36 @@ function setKeepRunning(on) {
     if (settingsWin) settingsWin.notify();
     // Off with no window open: nothing is left to see, so the app ends. An open Settings window is something to see: the
     // app ends when it closes (window-all-closed), not under the hand that just turned the setting off.
-    if (!shellSettings.keepRunning && !registry.size && !(settingsWin && settingsWin.isOpen) && !isQuitting && !SMOKE) app.quit();
+    if (!shellSettings.keepRunning && !registry.size && !(settingsWin && settingsWin.isOpen) && !(aboutWin && aboutWin.isOpen) && !isQuitting && !SMOKE) app.quit();
 }
 
-/** The last app window closed: with the Settings window open, where the platform rule says quit, close it so the app can end. */
+/** The last app window closed: with the Settings or the About window open, where the platform rule says quit, close it so the app can end. */
 function afterLastAppWindowClosed() {
-    if (isQuitting || !settingsWin || !settingsWin.isOpen) return;
-    const next = settingsLogic.afterLastAppWindow({
-        platform: process.platform, keepRunning: shellSettings.keepRunning, smoke: SMOKE, settingsOpen: true,
+    const settingsOpen = Boolean(settingsWin && settingsWin.isOpen);
+    const aboutOpen = Boolean(aboutWin && aboutWin.isOpen);
+    if (isQuitting || (!settingsOpen && !aboutOpen)) return;
+    const next = aboutLogic.afterLastAppWindow({
+        platform: process.platform, keepRunning: shellSettings.keepRunning, smoke: SMOKE, settingsOpen, aboutOpen,
     }, shellLogic.afterAllClosed);
     if (next.closeSettings) settingsWin.close();
+    if (next.closeAbout) aboutWin.close();
+}
+
+/** About AnnZarro: the About window; while the server is down there is no page, so a native dialog with the version. */
+function openAbout() {
+    return aboutWin.open();
+}
+
+/** The server is down: About says the version in a native dialog (no page to show). */
+function showAboutFallback() {
+    const text = aboutLogic.fallbackDetail({ version: app.getVersion(), platform: process.platform });
+    const printed = shellLogic.printedDialog(process.env, 'about-fallback');   // ANNZARRO_DESKTOP_DIALOG=print: printed, not shown
+    if (printed) {
+        console.log(`${printed} ${text.message}`);
+        return Promise.resolve();
+    }
+    return dialog.showMessageBox({ type: 'info', noLink: true, title: text.title, message: text.message, detail: text.detail })
+        .catch((err) => log.warn(`About dialog failed: ${err.message}`));
 }
 
 /** Settings...: the Settings window; while the server is down, an app window (which shows the error page, with Retry). */
@@ -801,6 +826,7 @@ function restartAll() {
         await ensureServer();
         await Promise.all(registry.all().map((e) => loadUi(e.win)));
         if (settingsWin) await settingsWin.reload();
+        if (aboutWin) await aboutWin.reload();
     })().finally(() => { restarting = null; });
 }
 
@@ -1107,6 +1133,13 @@ if (!app.requestSingleInstanceLock()) {
             actions: settingsActions,
             show: !SMOKE,
         });
+        aboutWin = createAboutWindow({
+            BrowserWindow, shell, nativeTheme, log,
+            icon: path.join(__dirname, 'icons', 'icon.png'),
+            getServerUrl: () => serverUrl,
+            fallback: showAboutFallback,
+            show: !SMOKE,
+        });
         opener = createDatasetOpener({
             app, dialog, log,
             registry,
@@ -1120,6 +1153,7 @@ if (!app.requestSingleInstanceLock()) {
             openInBrowser,
             setKeepRunning,
             openSettings,
+            openAbout,
             keepRunning: shellSettings.keepRunning,
             // the updater adds its items to whichever menu is current
             onBuilt: () => { if (updater) updater.installMenu(); },

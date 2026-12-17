@@ -407,3 +407,36 @@ def test_hosted_false_with_a_network_bind_host_keeps_owner_mode_off(tmp_path, mo
     assert desktop_owner.is_owner_mode(app) is False
     assert "desktop_settings" not in app.view_functions
     assert any(r.levelname == "WARNING" and "SECURITY" in r.getMessage() for r in records)
+
+
+# ---- the desktop About window page (server/desktop_about.py): not an admin route, token required, same content ----------
+
+def test_the_about_page_needs_the_token_and_no_owner_rights(tmp_path, monkeypatch):
+    app = build(tmp_path, monkeypatch, electron=True, token=True, hosted=True)      # owner mode is off here
+    assert desktop_owner.is_owner_mode(app) is False
+    client = app.test_client()
+    assert client.get("/desktop/about", base_url=BASE).status_code == 403
+    page = client.get("/desktop/about", headers={HEADER: TOKEN}, base_url=BASE)
+    assert page.status_code == 200
+    assert page.headers["Cache-Control"] == "no-store"
+    assert "script-src 'self'" in page.headers["Content-Security-Policy"]
+    assert "desktop_about" in app.view_functions
+    assert client.post("/desktop/about", headers={HEADER: TOKEN}, json={}, base_url=BASE).status_code == 405
+
+
+def test_the_about_page_is_the_dialogs_content(tmp_path, monkeypatch):
+    app = build(tmp_path, monkeypatch, electron=True, token=True)
+    client = app.test_client()
+    window = client.get("/desktop/about", headers={HEADER: TOKEN}, base_url=BASE).get_data(as_text=True)
+    index = client.get("/", headers={HEADER: TOKEN}, base_url=BASE).get_data(as_text=True)
+    assert "desktop-about-main.js" in window and "<html lang=\"en\" data-desktop>" in window
+    for fragment in ("id=\"about-version\"", "https://annzarro.readthedocs.io", "doi:10.5281/zenodo.23222216", "id=\"about-desktop-privacy\""):
+        assert fragment in window and fragment in index, fragment
+    for forbidden in ("about-modal", "annzarro-csrf", "dataset-select"):
+        assert forbidden not in window, forbidden
+
+
+@pytest.mark.parametrize("kwargs", [{"electron": False, "token": True}, {"electron": True, "token": False}])
+def test_the_about_page_exists_only_on_a_server_the_desktop_shell_started(tmp_path, monkeypatch, kwargs):
+    app = build(tmp_path, monkeypatch, **kwargs)
+    assert "desktop_about" not in app.view_functions

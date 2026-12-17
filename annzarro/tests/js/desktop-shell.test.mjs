@@ -282,13 +282,13 @@ test('the menu keeps the platform\'s standard menus; macOS has the AnnZarro menu
     assert.equal(app.at(-1).role, 'quit');
 });
 
-test('About is the page\'s dialog on every platform, never the native panel', () => {
+test('About is the app\'s own About window on every platform (one item), never the native panel', () => {
     for (const platform of PLATFORMS) {
         const items = flat(tmpl(platform));
         assert.equal(items.some((i) => i.role === 'about'), false, platform);
         const about = items.filter((i) => i.label === 'About AnnZarro');
         assert.equal(about.length, 1, platform);
-        assert.deepEqual([about[0].action, about[0].command, about[0].opens], ['run', 'about', true], platform);
+        assert.deepEqual([about[0].action, about[0].command, about[0].opens], ['open-about', undefined, undefined], platform);
     }
     // on Windows and Linux it sits in Help, on macOS in the AnnZarro menu
     assert.ok(menuOf('win32', 'Help').some((i) => i.id === 'about'));
@@ -355,7 +355,7 @@ test('enabled state: W needs a window, D a dataset in the target, O items work w
     const none = flags(false, false);
     const win = flags(true, false);
     const data = flags(true, true);
-    // O: open a window first, so always enabled
+    // O: open a window first, so always enabled (About has a window of its own and is always enabled too)
     for (const id of ['about', 'open-dataset', 'open-path', 'open-link', 'open-recent', 'load-panel-set', 'shortcuts', 'new-window', 'open-in-browser']) {
         for (const f of [none, win, data]) assert.equal(f[id], true, id);
     }
@@ -507,7 +507,7 @@ function menuHarness(platform = 'linux', env = {}) {
     };
     const shellApi = { openExternal: (u) => { calls.push(['openExternal', u]); } };
     const log = { info() {}, warn() {}, error() {} };
-    const menu = createAppMenu({ Menu, shell: shellApi, app: { getVersion: () => '0.9.6', isPackaged: true }, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), setKeepRunning: (on) => calls.push(['setKeepRunning', on]), platform, env });
+    const menu = createAppMenu({ Menu, shell: shellApi, app: { getVersion: () => '0.9.6', isPackaged: true }, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), setKeepRunning: (on) => calls.push(['setKeepRunning', on]), openAbout: () => calls.push('openAbout'), platform, env });
     return { menu, Menu, built, calls, registry, opened, newWindow };
 }
 
@@ -542,10 +542,15 @@ test('menu.js: a click acts on the target window; an opening item makes a window
     // W item with no window does nothing
     await clickItem(h, 'close-all-panels');
     assert.deepEqual(h.calls, []);
-    // O item with no window: a window is made, then the page is asked
+    // About opens its own window and makes no app window
     await clickItem(h, 'about');
+    assert.equal(h.opened.length, 0);
+    assert.deepEqual(h.calls, ['openAbout']);
+    h.calls.length = 0;
+    // O item with no window: a window is made, then the page is asked
+    await clickItem(h, 'load-panel-set');
     assert.equal(h.opened.length, 1);
-    assert.deepEqual(h.calls.at(-1), ['run', 'about', undefined, h.opened[0].win]);
+    assert.deepEqual(h.calls.at(-1), ['run', 'load-panel-set', undefined, h.opened[0].win]);
     // with two windows the focused one gets the command
     const b = h.newWindow();
     b.win.focus();

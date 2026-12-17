@@ -57,3 +57,22 @@ test("a kind the dialog has no section for is left to the link", () => {
   assert.equal(openAboutAt("imprint", doc, win), false);
   assert.equal(openAboutAt("../x", doc, win), false);
 });
+
+const { fillAbout } = await import("../../../static/js/utils/about-dialog.js");
+
+function fillDocument({ desktop }) {
+  const els = { "about-version": { textContent: "" }, "about-site": { hidden: true, textContent: "" }, "about-desktop-privacy": { hidden: true } };
+  return { els, doc: { getElementById: (id) => els[id] || null, documentElement: { hasAttribute: (n) => desktop && n === "data-desktop" } } };
+}
+
+test("fillAbout fills the site line and shows the privacy statement only in the desktop app (the window and the dialog share it)", () => {
+  const web = fillDocument({ desktop: false });
+  fillAbout(web.doc, "Lab Atlas");
+  assert.equal(web.els["about-site"].hidden, false);
+  assert.equal(web.els["about-site"].textContent, "This is Lab Atlas, a site running AnnZarro.");
+  assert.equal(web.els["about-desktop-privacy"].hidden, true);
+  const app = fillDocument({ desktop: true });
+  fillAbout(app.doc, "AnnZarro");
+  assert.equal(app.els["about-site"].hidden, true);
+  assert.equal(app.els["about-desktop-privacy"].hidden, false);
+});

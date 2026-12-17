@@ -137,7 +137,11 @@ window you are in; items that need a window or a dataset are greyed out until th
 - **Help**: **Keyboard Shortcuts** (`Cmd+/` on macOS, `F1` elsewhere), **AnnZarro User Guide** with a link for each
   topic, **Release Notes** and **Report an Issue**; on Windows and Linux also **About AnnZarro** and the update items. On
   macOS, **About AnnZarro** and the update items are in the **AnnZarro** menu, and the Help search finds menu items
-  by name.
+  by name. **About AnnZarro** opens a small window of its own (about 480 pixels wide) with the version, the links, the
+  citation and the privacy statement: the same text as the About dialog of the web page, which it shows from the same
+  source. It needs no dataset window (on macOS it opens after the last window was closed), a second **About AnnZarro**
+  brings it to the front, and closing it never quits the app. While the server is not running it shows the version in a
+  system message instead.
 
 The Help links open this documentation in your browser (the pages of the version you run, or the latest release's for
 a development build), so they need the internet; the app itself does not.

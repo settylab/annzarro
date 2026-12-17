@@ -333,6 +333,9 @@ body {
 
 /* ---- About AnnZarro ---- */
 .about-dialog { max-width: 30rem; }
+/* The desktop app's About window (desktop_about.html): the dialog's content as the page, no frame of its own */
+.about-window { max-width: none; padding: 0.5rem 0.75rem; }
+body.desktop-about-page { display: block; height: auto; min-height: 100vh; overflow-y: auto; }
 .about-dialog .modal-body { font-size: 0.9rem; }
 .about-dialog p { margin-bottom: 0.65rem; }
 .about-version { font-size: 1.15rem; margin-bottom: 0.25rem !important; }
