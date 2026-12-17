@@ -18,6 +18,7 @@ import { RECENTS_KEY_PREFIX, LEGACY_KEY_PREFIX } from './dataset-recents.js';
 import { LISTINGS_KEY_PREFIX } from './dataset-listing-cache.js';
 import { HISTORY_KEY, RESTORING_KEY } from './last-sessions.js';
 import { OFFER_TICK_KEY } from './dataset-sets.js';
+import { widOfSlot, BEAT_PREFIX } from './window-slots.js';
 
 /** Whether the site lets convenience storage persist between visits (the default). */
 export function persistentConvenience(serverConfig) {
@@ -43,7 +44,7 @@ export function dropPersistentConvenience(serverConfig, autosaveKey, win = globa
         const keys = [];
         for (let i = 0; i < storage.length; i++) keys.push(storage.key(i));
         for (const key of keys) {
-            if (key === autosaveKey || key === HISTORY_KEY || key === RESTORING_KEY || key === OFFER_TICK_KEY
+            if (key === autosaveKey || widOfSlot(autosaveKey, key) || key.startsWith(BEAT_PREFIX) || key === HISTORY_KEY || key === RESTORING_KEY || key === OFFER_TICK_KEY
                 || key.startsWith(RECENTS_KEY_PREFIX) || key.startsWith(LEGACY_KEY_PREFIX)
                 || key.startsWith(LISTINGS_KEY_PREFIX)) {
                 storage.removeItem(key);

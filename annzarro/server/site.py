@@ -71,7 +71,12 @@ STORAGE_INVENTORY = (
      "default panel set when they open; it only stops the question and never opens anything by itself", "Your choice"),
     ("annzarro:external-ok", "Your \u201cAlways\u201d or \u201cNever\u201d for each outside service of the Gene Set panel",
      "Your choice"),
-    ("annzarro_autosave", "The panel layout, dataset and focus, offered at your next visit", "Convenience"),
+    ("annzarro_autosave", "The panel layout, dataset and focus of one window or tab, offered at your next visit (one key "
+     "per window, annzarro_autosave:<window id>; one that closed is kept with the earlier sessions)", "Convenience"),
+    ("annzarro_window", "A random id of this tab (session storage), so a reload finds the tab's own autosave again; "
+     "written when the tab first autosaves", "Technical"),
+    ("annzarro_beat:<window id>", "Where this browser has no Web Locks (a plain http address), the time this window last "
+     "showed it was open, so its autosave is not taken for a closed window's", "Technical"),
     ("annzarro_last_sessions", "Earlier autosaved sessions (up to three)", "Convenience"),
     ("annzarro_restoring", "A marker that a session was being restored, so one that did not finish is not "
                            "restored by itself again", "Technical"),

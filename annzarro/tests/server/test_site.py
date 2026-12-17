@@ -439,6 +439,8 @@ STORAGE_KEYS = {
     "annzarro.structure-search": "static/js/utils/structure-search.js",
     "annzarro-theme": "static/js/utils/theme.js",
     "annzarro_autosave": "static/js/config.js",
+    "annzarro_window": "static/js/utils/window-slots.js",
+    "annzarro_beat:": "static/js/utils/window-slots.js",
     "annzarro_session_style": "static/js/utils/session-style.js",
     "annzarro_last_sessions": "static/js/utils/last-sessions.js",
     "annzarro_restoring": "static/js/utils/last-sessions.js",
@@ -456,11 +458,11 @@ STORAGE_KEYS = {
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
-NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro-build", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
+NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-build", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
                "annzarro:memory-changed", "annzarro:notify", "annzarro:try-3d", "annzarro:panels-changed", "annzarro:table-filtered", "annzarro:themechange", "annzarro_plot", "annzarro-recipe",
                "annzarro-view"}   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps
-STORAGE_USERS = {"static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
+STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
                  "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js",

@@ -75,6 +75,7 @@ import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
 import { isDesktop, applyHostWords, hw } from './utils/host-words.js';
+import { pageEntries } from './app/page-bridge.js';
 import { firstDatasetChoice, keysUsedByPanels, isRemote } from './utils/dataset-browser-model.js';
 import { loadPins, togglePin } from './utils/dataset-pins.js';
 import { mountDatasetButton, backOffer } from './utils/dataset-button.js';
@@ -252,12 +253,12 @@ const App = (function() {
             }
             // A page that ended while it drew a session (out of memory, most
             // likely) left a marker: that session is not drawn by itself again
-            SessionManager.initLastSessions();
+            await SessionManager.initLastSessions();
             _refreshPlaceFacts().catch(() => {});      // the words of the panel set lists: this server or this computer, who sees what
-            const autosave = SessionManager.getAutosaveSession();
+            const autosave = SessionManager.autoRestoreCandidate({ navigation });
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
-            let holdBack = !!autosave && SessionManager.didNotFinish(autosave);
+            let holdBack = SessionManager.startHeldBack(autosave);
             if (deepLink && deepLink.view && SessionManager.linkDidNotFinishHere()) {
                 holdBack = true;
                 // the reload of a tab that ended while it drew this view: it is
@@ -372,7 +373,6 @@ const App = (function() {
                 PanelManager.ensureWelcomeFallback();
             }
 
-            
             // From here the address bar follows the view (app/view-history.js)
             _history.start();
 
@@ -385,7 +385,6 @@ const App = (function() {
             window.addEventListener('beforeunload', async () => {
                 await SessionManager.saveToLocalStorage();
             });
-
 
             _isInitialized = true;
             _bootNavigation.type = 'navigate';          // the start-up is over: the page's own opens are no history
@@ -447,6 +446,7 @@ const App = (function() {
         DatasetState.subscribe(_followDatasetState);
         window.annzarro = Object.assign(window.annzarro || {}, {
             ready: _booted,
+            ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history }),   // run, leave, viewUrl (app/page-bridge.js)
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
             openBrowser: (options = {}) => _showChangeDataset({ browse: true, ...options }),

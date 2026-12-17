@@ -309,6 +309,10 @@ body {
     color: var(--az-link-alt);
 }
 
+/* The ☰ button of the desktop app on Windows and Linux (app/page-bridge.js): beside the title */
+.app-menu-btn[hidden] { display: none; }
+.col-auto:has(> .app-menu-btn:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+
 .global-controls {
     width: 100%;
 }
@@ -4621,6 +4625,13 @@ button.dtsb-button.dtsb-clear:hover {
 .account-links .auth-indicator {
     margin-right: 4px;
 }
+
+/* Restore last session, the first thing the welcome screen offers (utils/restore-last.js) */
+.welcome-restore-last[hidden] { display: none; }
+.welcome-restore-row { display: flex; align-items: center; justify-content: center; gap: 0.75rem; flex-wrap: wrap; }
+.welcome-restore-detail { color: var(--az-muted); font-size: 0.85rem; }
+.welcome-restore-note { text-align: center; font-size: 0.85rem; color: var(--az-muted); margin-top: 0.35rem; }
+.welcome-restore-note:empty { display: none; }
 
 /* The welcome screen's "Open a dataset" section (selection-tile.js), shown while no dataset is open */
 .welcome-open-dataset[hidden] { display: none; }
