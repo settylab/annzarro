@@ -52,8 +52,8 @@ def make_names(rng, n=400):
         length = rng.choice([1, 2, 3, 3, 4, 4, 5, 8, 16, 30, 40])
         chars = [rng.choice(LETTERS) for _ in range(length)]
         chars[0] = rng.choice("ZQXJWK")                                  # an upper-case letter first: never a word of the schema
-        if rng.random() < 0.3:
-            chars[rng.randrange(length)] = rng.choice(ODD)
+        if length > 1 and rng.random() < 0.3:
+            chars[rng.randrange(1, length)] = rng.choice(ODD)       # never the first character: a name of one is a letter
         name = "".join(chars)
         if name.strip():
             names.add(name)
