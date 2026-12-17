@@ -124,15 +124,17 @@ async function launch(dirs, env = {}) {
         env: full,
     });
     const printed = [];
-    app.process().stdout.on('data', (chunk) => {
+    // the child process, taken once: Playwright's app.process() throws once the app has gone (seen on Windows)
+    const proc = app.process();
+    proc.stdout.on('data', (chunk) => {
         for (const line of String(chunk).split(/\r?\n/)) if (line.startsWith('ANNZARRO_DESKTOP_')) printed.push(line);
     });
-    const exited = new Promise((resolve) => app.process().once('exit', resolve));
+    const exited = new Promise((resolve) => proc.once('exit', resolve));
     const page = await app.firstWindow();
     page.setDefaultTimeout(STEP_TIMEOUT);
     await appReady(page);
     return {
-        app, page, printed, exited,
+        app, proc, page, printed, exited,
         count: (prefix) => printed.filter((l) => l.startsWith(prefix)).length,
         waitLine: (prefix, from = 0) => until(`the line ${prefix}`, () => printed.slice(from).find((l) => l.startsWith(prefix))),
     };
@@ -143,13 +145,19 @@ async function appReady(page) {
     await page.waitForFunction(() => window.annzarro && typeof window.annzarro.run === 'function');
 }
 
-/** Quit and wait; kills the process when it does not end. */
+/** Whether the app's process is still running (the child process taken at launch, never asked of Playwright again). */
+const isAlive = (run) => run.proc.exitCode === null && run.proc.signalCode === null;
+
+/** Quit and wait; kills the process by the stored handle when it does not end. An app that is already gone is done. */
 async function finish(run) {
-    if (run.app.process().exitCode === null && !run.app.process().killed) {
+    if (isAlive(run)) {
+        // the app may already be gone, or Playwright may have dropped its connection: either way there is nothing to ask
         await run.app.evaluate(({ app }) => { setTimeout(() => app.quit(), 0); }).catch(() => {});
         await Promise.race([run.exited, sleep(30000)]);
     }
-    if (run.app.process().exitCode === null) run.app.process().kill();
+    if (isAlive(run)) {
+        try { run.proc.kill(); } catch (err) { /* it ended meanwhile */ }
+    }
 }
 
 async function closeWindow(run, page) {
@@ -558,14 +566,14 @@ async function lastWindow(dirs) {
         if (MAC) {
             await until('the app window gone', () => appPages(run).length === 0);
             await sleep(1500);
-            check(run.app.process().exitCode === null && settingsPages(run).length === 1, 'macOS: closing the last app window leaves the app and the Settings window');
+            check(isAlive(run) && settingsPages(run).length === 1, 'macOS: closing the last app window leaves the app and the Settings window');
             check((await request(`${origin}/`).catch(() => ({ status: 0 }))).status === 403, 'macOS: and the server still answers');
             await closeWindow(run, settings);
             await sleep(1500);
-            check(run.app.process().exitCode === null, 'macOS: closing Settings too still leaves the app (the Dock)');
+            check(isAlive(run), 'macOS: closing Settings too still leaves the app (the Dock)');
         } else {
             await Promise.race([run.exited, sleep(30000)]);
-            check(run.app.process().exitCode !== null, 'closing the last app window with Settings open ends the process');
+            check(!isAlive(run), 'closing the last app window with Settings open ends the process');
             await until('the port freed', async () => request(`${origin}/`).then(() => false, () => true), 30000);
             check(true, 'and the server is gone (its port refuses connections)');
         }
@@ -586,15 +594,15 @@ async function lastWindow(dirs) {
         await closeApp(run);
         await until('the app window gone', () => appPages(run).length === 0);
         await sleep(1500);
-        check(run.app.process().exitCode === null && settingsPages(run).length === 1, 'keep-running on: closing the last app window leaves the app and Settings');
+        check(isAlive(run) && settingsPages(run).length === 1, 'keep-running on: closing the last app window leaves the app and Settings');
         await box.uncheck();
         await until('the setting stored', () => (readShell(dirs) || {}).keepRunning === false);
         await sleep(1500);
-        check(run.app.process().exitCode === null && settingsPages(run).length === 1, 'turning keep-running off with no app window open does not quit under the user\'s hand');
+        check(isAlive(run) && settingsPages(run).length === 1, 'turning keep-running off with no app window open does not quit under the user\'s hand');
         check((await request(`${origin}/`).catch(() => ({ status: 0 }))).status === 403, 'the server still answers');
         await closeWindow(run, settings);
         await Promise.race([run.exited, sleep(30000)]);
-        check(run.app.process().exitCode !== null, 'closing the Settings window then ends the app');
+        check(!isAlive(run), 'closing the Settings window then ends the app');
     } finally {
         await finish(run);
     }
