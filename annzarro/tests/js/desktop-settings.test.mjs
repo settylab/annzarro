@@ -204,6 +204,9 @@ test("Diagnostics leaves out the active users and the worker tile, and adds the 
   await diagnostics.mount(el, api, {});
   assert.doesNotMatch(el.textContent, /Active users/);
   assert.equal(byId(el, "admin-health-workers"), null);
+  // one process: no worker table (A4); the memory and cache tiles stay
+  assert.doesNotMatch(el.textContent, /Read budget|Requests/);
+  assert.match(el.textContent, /Memory/);
   assert.match(byId(el, "diagnostics-versions").textContent, /AnnZarro 0\.9\.7, server 0\.9\.7/);
   await byId(el, "diagnostics-show-log").dispatch("click");
   assert.equal(shown, 1);
@@ -212,6 +215,12 @@ test("Diagnostics leaves out the active users and the worker tile, and adds the 
   await health.mount(admin, api, {});
   assert.match(admin.textContent, /Active users/);
   assert.ok(byId(admin, "admin-health-workers"));
+  assert.match(admin.textContent, /Read budget/);
+});
+
+test("the Plots pane says what a change reaches", () => {
+  const plots = REGISTRY_PANES.find((p) => p.id === "plots");
+  assert.equal(plots.view.intro, "Plots you create from now on use these, in open windows too. Plots already open keep their style.");
 });
 
 // What the Settings entry imports, followed through static imports.

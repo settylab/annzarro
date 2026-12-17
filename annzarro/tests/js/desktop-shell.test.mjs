@@ -699,7 +699,7 @@ test('whenWindow resolves as soon as a window opens', async () => {
 
 const { createTray } = require('../../desktop/electron/tray.js');
 
-function trayHarness(platform, initial) {
+function trayHarness(platform, initial, env = {}) {
     const state = { keepRunning: initial };
     const made = [];
     const calls = [];
@@ -719,7 +719,7 @@ function trayHarness(platform, initial) {
         quit: () => calls.push('quit'),
     };
     const log = { info() {}, warn() {}, error() {} };
-    const tray = createTray({ Tray, Menu, nativeImage, iconDir: '/icons', log, platform, getKeepRunning: () => state.keepRunning, actions });
+    const tray = createTray({ Tray, Menu, nativeImage, iconDir: '/icons', log, platform, env, getKeepRunning: () => state.keepRunning, actions });
     return { tray, state, made, calls };
 }
 const settle = () => new Promise((r) => setImmediate(r));
@@ -742,6 +742,31 @@ test('tray.js: created while the setting is on, gone when it is off, never on ma
     const mac = trayHarness('darwin', true);
     mac.tray.sync();
     assert.equal(mac.made.length, 0);
+});
+
+test('tray.js: under ANNZARRO_DESKTOP_MENU=print every sync prints what the packaged check reads, and otherwise nothing', () => {
+    const lines = [];
+    const original = console.log;
+    console.log = (line) => lines.push(String(line));
+    try {
+        const quiet = trayHarness('linux', true);
+        quiet.tray.sync();
+        assert.deepEqual(lines, []);
+        const h = trayHarness('linux', false, { ANNZARRO_DESKTOP_MENU: 'print' });
+        h.tray.sync();
+        h.state.keepRunning = true;
+        h.tray.sync();
+        h.state.keepRunning = false;
+        h.tray.sync();
+    } finally {
+        console.log = original;
+    }
+    assert.deepEqual(lines.map((l) => l.replace('ANNZARRO_DESKTOP_TRAY ', '')).map(JSON.parse), [
+        { want: false, shown: false, keepRunning: false },
+        { want: true, shown: true, keepRunning: true },
+        { want: false, shown: false, keepRunning: false },
+    ]);
+    assert.ok(lines.every((l) => l.startsWith('ANNZARRO_DESKTOP_TRAY ')));
 });
 
 test('tray.js: a click opens a window, and the menu runs its five actions', async () => {

@@ -304,3 +304,48 @@ def test_systemd_directory_takes_the_first_of_several_and_ignores_relative(monke
 
 def test_without_systemd_the_default_stands(isolated):
     assert _load().origins["server.state_dir"].startswith("defaults:")
+
+
+def test_the_apps_launch_puts_the_users_file_and_the_overlay_under_its_state_dir(isolated, monkeypatch):
+    """What the desktop app runs (`annzarro start --data-dir D --state-dir S --auth-disabled`, token and desktop variables
+    set) gives the server an absolute users file inside S, so owner mode is on and a Settings change lands in the profile,
+    never in the program files or the data folder."""
+    from annzarro.server import desktop_owner
+    from annzarro.server.admin import state_dir as admin_state_dir
+    from annzarro.server.core import create_app
+    from annzarro.server.request_token import ENV, HEADER
+
+    data, state = isolated / "data", isolated / "profile" / "state"
+    data.mkdir()
+    monkeypatch.setattr(paths, "source_checkout_root", lambda: None)   # as in the packaged app: no checkout beside the package
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    monkeypatch.setenv(ENV, "t" * 43)
+    started = []
+    monkeypatch.setattr(cli, "run_server", lambda **kw: started.append(kw))
+    args = argparse.Namespace(host="127.0.0.1", port=39562, data_dir=str(data), state_dir=str(state), auth_disabled=True,
+                              detach=False, no_browser=True, development=False, venv_path=None, config=None)
+    assert cli.start_server(args) == 0
+    flask_config = started[0]["config_file"]
+    assert os.path.isabs(flask_config["user_file"])
+    assert flask_config["user_file"] == str(state / "auth" / "users.json")
+    assert admin_state_dir(flask_config) == str(state / "auth" / "annzarro_admin")
+
+    app = create_app({**flask_config, "TESTING": True, "log_file": str(isolated / "t.log")})
+    assert desktop_owner.is_owner_mode(app) is True
+    client = app.test_client()
+    base = "http://127.0.0.1:39562"
+    reply = client.put("/api/v1/admin/policy", base_url=base, headers={HEADER: "t" * 43}, json={"ui.defaults.point_size": 7})
+    assert reply.status_code == 200, reply.get_data(as_text=True)
+    assert sorted(p.relative_to(isolated) for p in isolated.rglob("overlay.json")) == [
+        (state / "auth" / "annzarro_admin" / "overlay.json").relative_to(isolated)]   # in the profile, nowhere else
+    assert not list(paths.PACKAGE_DIR.rglob("overlay.json"))
+
+
+def test_paths_reports_the_users_file_and_admin_state_inside_the_state_dir_flag(isolated, capsys, monkeypatch):
+    monkeypatch.setattr(paths, "source_checkout_root", lambda: None)
+    state = isolated / "profile" / "state"
+    code, out = _run_paths(capsys, "--data-dir", str(isolated / "data"), "--state-dir", str(state), "--format", "json")
+    assert code == 0
+    by_label = {loc["label"]: loc for loc in json.loads(out)["locations"]}
+    assert by_label["users file"]["path"] == str(state / "auth" / "users.json")
+    assert by_label["admin state"]["path"] == str(state / "auth" / "annzarro_admin")
