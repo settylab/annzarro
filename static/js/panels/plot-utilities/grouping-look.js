@@ -14,7 +14,6 @@ import { opaqueColour } from '../../utils/opaque-colour.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { GROUP_COLOURS } from '../../utils/categories.js';
 import { setGlColors } from '../../utils/gl-scene.js';
-import { relistLegend } from '../../utils/legend-shorten.js';
 import { syncLegendColumns } from '../../utils/legend-options.js';
 
 /**
@@ -80,11 +79,6 @@ function moveToDrawOrder(gd, byId, ids, rank, Plotly, large = false) {
         byId.clear();
         for (const [id, own] of tracesOf(gd.data)) byId.set(id, own);
     }
-}
-
-/** Re-list the legend of `gd` after its entries moved or were renamed in place, and settle its columns; the plot is not waited for. */
-function refreshLegend(gd) {
-    relistLegend(gd).then((changed) => (changed ? syncLegendColumns(gd) : undefined)).catch((err) => console.warn('Legend not re-listed:', err && err.message));
 }
 
 /**
@@ -155,7 +149,7 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false, sc
     // reorder restyles the legend's ranks only (a browser on the draw-order fallback keeps its first order until the next full draw)
     if (diff.rank && !scene) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly, large);
     // the legend lists the first entries in its order, under their names: a reorder or a rename may change which (utils/legend-shorten.js)
-    if (diff.rank || diff.names.length) refreshLegend(gd);
+    if (diff.rank || diff.names.length) syncLegendColumns(gd).catch((err) => console.warn('Legend not re-listed:', err && err.message));
     return true;
 }
 

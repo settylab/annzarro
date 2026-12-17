@@ -7,6 +7,7 @@
 import { el } from './el.js';
 import { LEGEND_LENGTH_WORDS as W } from '../../utils/vocabulary-legend-length.js';
 import { LEGEND_ALL } from '../../utils/legend-length.js';
+import { defaultOf } from './options-schema.js';
 
 /**
  * The tick of `field`, to sit beside its box `input`.
@@ -52,4 +53,10 @@ export function paintAllTick(tick, input, value, placeholder, off) {
         input.removeAttribute('title');
         delete input.dataset.allOn;
     }
+}
+
+/** The number an All-tick field's box shows, and stores on unticking when it has none of its own: the field's `numberDefault`, else the kind's default. */
+export function numberFallback(field, kind, config) {
+    const d = defaultOf(field, kind, config);
+    return typeof field.numberDefault === 'number' ? field.numberDefault : typeof d === 'number' ? d : field.min;
 }

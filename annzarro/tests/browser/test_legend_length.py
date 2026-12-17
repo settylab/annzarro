@@ -21,6 +21,7 @@ else:
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser import test_many_categories as M  # noqa: E402
 from annzarro.tests.browser import test_large_one_trace_per_group as LG  # noqa: E402
+from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import page as cell_page  # noqa: E402,F401  (the fixture)
 from annzarro.tests.browser.test_many_categories import server  # noqa: E402,F401  (the fixture)
@@ -89,9 +90,7 @@ def test_a_click_on_the_more_line_changes_neither_the_figure_nor_the_settings(pa
     config = cc._config(page)
     page.locator(f"{cc.S} .ccnt-plot .legend g.traces").nth(2).click()
     page.locator(f"{cc.S} .ccnt-plot .legend g.traces").nth(2).dblclick()
-    page.wait_for_timeout(600)
-    after = page.evaluate(LEGEND, cc.S)
-    assert after == before
+    waits.expect_stays(lambda: page.evaluate(LEGEND, cc.S) == before, "a click on the line leaves the figure as it was", page=page, seconds=0.8)
     assert cc._config(page) == config
     assert page.evaluate("(s) => document.querySelector(s + ' .ccnt-plot').data.filter(t => t.meta === 'az-legend').every(t => t.visible !== 'legendonly')", cc.S)
 
@@ -130,7 +129,7 @@ def _go(page, root, store, **extra):
     view["layout"]["panelConfigs"]["cell-plot-M"].update(extra)
     page.goto(head + "#view=" + base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("="))
     page.wait_for_function("() => document.querySelectorAll('%s .legend g.traces').length >= 3" % CELL, timeout=60000)
-    page.wait_for_timeout(1200)
+    until(page, "(sel) => { const g = document.querySelector(sel); return !!g._fullLayout.legend && g._fullLayout.legend._width > 0; }", CELL)
 
 
 CELL_STATE = """() => { const gd = document.querySelector('%s');
@@ -182,13 +181,16 @@ def test_a_click_on_the_cell_plots_line_changes_nothing(cell_page, server):
     line = cell_page.locator(f"{CELL} .legend g.traces").nth(10)
     line.click()
     line.dblclick()
-    cell_page.wait_for_timeout(700)
-    assert cell_page.evaluate(CELL_STATE) == before
-    assert cell_page.evaluate("() => window.PanelManager.getPanel('cell-plot-M').getConfig()") == config
+    waits.expect_stays(lambda: cell_page.evaluate(CELL_STATE) == before and cell_page.evaluate(
+        "() => window.PanelManager.getPanel('cell-plot-M').getConfig()") == config, "a click on the line changes neither figure nor settings", page=cell_page, seconds=0.8)
+
+
+def _listed_is(page, n):
+    until(page, "(n) => { const g = document.querySelector('%s'); return g.data.filter(t => t.meta === 'az-legend' && !t.azMore && t.showlegend !== false).length === n; }" % CELL, n)
 
 
 def _set_max(page, value):
-    """Type a number into Entries, at most, or tick/untick All, in Plot Options."""
+    """Type a number into Entries, at most, or tick/untick All, in Plot Options; waits until the legend lists as many."""
     if not page.is_visible("#legend-max-cell-plot-M"):
         page.click("#aesthetics-menu-btn-cell-plot-M")
         if not page.is_visible("#legend-max-cell-plot-M"):
@@ -200,7 +202,7 @@ def _set_max(page, value):
             page.uncheck("#legend-max-cell-plot-M-all")
         page.fill("#legend-max-cell-plot-M", str(value))
         page.press("#legend-max-cell-plot-M", "Tab")
-    page.wait_for_timeout(900)
+    _listed_is(page, 64 if value == "all" else min(int(value), 64))
 
 
 def test_the_all_tick_and_the_box_in_plot_options(cell_page, server):
@@ -213,7 +215,7 @@ def test_the_all_tick_and_the_box_in_plot_options(cell_page, server):
     assert cell_page.get_attribute("#legend-max-cell-plot-M", "title") == "All entries are listed."
     assert cell_page.get_attribute("#legend-max-cell-plot-M", "placeholder") == "20"
     cell_page.uncheck("#legend-max-cell-plot-M-all")
-    cell_page.wait_for_timeout(900)
+    _listed_is(cell_page, 20)
     assert cell_page.evaluate("() => window.PanelManager.getPanel('cell-plot-M').getConfig().legendMax") == 20
     got = cell_page.evaluate(CELL_STATE)
     assert len(got["listed"]) == 20 and got["more"][0]["name"] == "+ 44 more"
@@ -230,8 +232,7 @@ def test_a_level_hidden_before_it_fell_past_the_cap_stays_hidden_and_is_counted(
     _go(cell_page, root, store)
     first = cell_page.evaluate(CELL_STATE)["listed"][5]
     cell_page.locator(f"{CELL} .legend g.traces").nth(5).click()
-    cell_page.wait_for_timeout(800)
-    assert first in cell_page.evaluate(CELL_STATE)["hidden"]
+    until(cell_page, "(n) => document.querySelector('%s').data.some(t => t.name === n && t.visible === 'legendonly')" % CELL, first)
     status = "() => (document.querySelector('.tile[data-tile-id=\"cell-plot-M\"] .plot-status') || {}).textContent || ''"
     counted = cell_page.evaluate(status)
     _set_max(cell_page, 3)
@@ -247,14 +248,14 @@ def test_a_double_click_on_a_listed_entry_isolates_against_the_unlisted_ones_too
     root, store = server
     _go(cell_page, root, store, legendMax=5)
     cell_page.locator(f"{CELL} .legend g.traces").nth(1).dblclick()
-    cell_page.wait_for_timeout(900)
+    until(cell_page, "() => (window.PanelManager.getPanel('cell-plot-M').getConfig().color.hiddenLevels || []).length === 63", None)
     got = cell_page.evaluate(CELL_STATE)
     shown = cell_page.evaluate("() => window.PanelManager.getPanel('cell-plot-M').getConfig().color.hiddenLevels")
     assert shown and len(shown) == 63, "every other level is hidden, the unlisted ones with them"
     assert len(got["hidden"]) >= 63
     cell_page.locator(f"{CELL} .legend g.traces").nth(1).dblclick()
-    cell_page.wait_for_timeout(900)
-    assert not cell_page.evaluate(CELL_STATE)["hidden"]
+    until(cell_page, "() => !(window.PanelManager.getPanel('cell-plot-M').getConfig().color.hiddenLevels || []).length", None)
+    until(cell_page, "(sel) => !document.querySelector(sel).data.some(t => t.visible === 'legendonly')", CELL)
 
 
 # ------------------------------------------------------------------------------------------------ large plots

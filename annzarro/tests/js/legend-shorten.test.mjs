@@ -7,11 +7,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { planLegendLength, withLegendLength, capOf } = await import('../../../static/js/utils/legend-shorten.js');
-const { withLegendColumns, legendOptionsIntoLayout, legendOptionKeys, legendMaxOf, proxiesInOrder } = await import('../../../static/js/utils/legend-options.js');
+const { planLegendLength, withLegendLength, capOf, relistPlan, isMoreLine } = await import('../../../static/js/utils/legend-shorten.js');
+const { withLegendColumns, legendOptionsIntoLayout, legendOptionKeys, planLegendColumns, proxiesInOrder } = await import('../../../static/js/utils/legend-options.js');
 const { normalizePlotOptions, pickStyle, applyPreset, STYLE_KEYS } = await import('../../../static/js/panels/plot-utilities/plot-options.js');
 const { applyGroupingLook, lookOf } = await import('../../../static/js/panels/plot-utilities/grouping-look.js');
-const { moreHover } = await import('../../../static/js/utils/legend-length.js');
+const { moreHover, legendMaxOf } = await import('../../../static/js/utils/legend-length.js');
 
 /** A categorical figure as the Cell Plot builds it: per level a point trace and a proxy (legend order = legendrank). */
 function figure(n, { type = 'scattergl', max } = {}) {
@@ -168,4 +168,35 @@ test('the plan is pure: it says what is listed and what the line would say, and 
     assert.equal(plan.more.name, '+ 3 more');
     assert.equal(planLegendLength(f.data, Infinity).more, null);
     assert.equal(planLegendLength(f.data, 0).listed.filter((x) => !x).length, 4, 'a cap under 1 is 1');
+});
+
+test('a drawn graph is brought to its cap in the columns\' plan: restyles for the listing, the new line as a trace to add, and nothing once it is as asked', () => {
+    const f = figure(6);
+    const gd = { data: f.data, layout: f.layout, _fullLayout: { _size: { w: 400, h: 300, l: 80, r: 80 }, width: 600, font: {} } };
+    assert.deepEqual(relistPlan(gd), { restyle: [], add: null }, 'all: nothing to do');
+    gd.layout.meta.azLegendMax = 2;
+    const plan = relistPlan(gd);
+    assert.equal(plan.add.trace.name, '+ 4 more');
+    assert.equal(plan.add.at, f.data.findLastIndex((t) => t.meta === 'az-legend') + 1);
+    assert.deepEqual(plan.restyle, [[{ showlegend: [false, false, false, false] }, [8, 9, 10, 11]]]);
+    assert.equal(listed(gd.data).length, 2, 'the data is brought to the plan as the restyle will');
+    gd.data.splice(plan.add.at, 0, plan.add.trace);                      // what addTraces does
+    assert.deepEqual(relistPlan(gd), { restyle: [], add: null }, 'as asked: nothing more');
+    gd.layout.meta.azLegendMax = 3;                                        // a larger cap: one more listed, the line says 3
+    const more = relistPlan(gd);
+    assert.equal(more.restyle.length, 2);
+    assert.deepEqual(more.restyle[1][0].name, ['+ 3 more']);
+    gd.layout.meta.azLegendMax = 'all';
+    const back = relistPlan(gd);
+    assert.deepEqual(back.restyle.at(-1), [{ showlegend: [false] }, [gd.data.findIndex((t) => t.azMore)]], 'the line is switched off, not removed');
+    assert.ok(planLegendColumns(gd) === null || typeof planLegendColumns(gd) === 'object');
+});
+
+test('a click on the line is told apart from a click on an entry', () => {
+    const f = figure(4, { max: 2 });
+    withLegendLength(f.data, f.layout);
+    const at = f.data.findIndex((t) => t.azMore);
+    assert.equal(isMoreLine(f, { curveNumber: at }), true);
+    assert.equal(isMoreLine(f, { curveNumber: 0 }), false);
+    assert.equal(isMoreLine(null, { curveNumber: 0 }), false);
 });

@@ -29,7 +29,8 @@ import { legendKey } from './legend-entries.js';
 import { arrayMax } from './array-stats.js';
 import { plotlyText } from './escape-html.js';
 import { setGlVisible } from './gl-scene.js';
-import { withLegendLength, relistLegend } from './legend-shorten.js';
+import { withLegendLength, relistPlan, isMoreLine, showFullNames } from './legend-shorten.js';
+import { legendMaxOf } from './legend-length.js';
 
 /** Legend symbols: Plotly draws them at the marker size up to 16 px; 12 px is what the constant legend draws. */
 export const DOT_SIZE_MIN = 2;
@@ -126,12 +127,6 @@ export function legendDotSize(settings) {
  */
 export function proxyMarkerSize(settings) {
     return legendDotSize(settings) ?? DOT_SIZE_AUTO;
-}
-
-/** The cap on the entries a legend lists (Plot Options, Entries, at most): a number, or "all" (the default of the Cell Plot and Gene Plot). */
-export function legendMaxOf(settings) {
-    const n = settings && settings.legendMax;
-    return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.round(n) : 'all';
 }
 
 /** The number of legend columns: 1 unless set to 2 or more. */
@@ -264,9 +259,7 @@ export function applyLegendOptions(gd, settings, orientation) {
     gd.data.forEach((t, i) => { if (t && t.meta === PROXY && !(t.marker && t.marker.size === size)) idx.push(i); });
     const keys = legendOptionKeys(settings);
     if (orientation) keys['legend.orientation'] = legendOrientation(orientation, settings);
-    const work = [Plotly.relayout(gd, keys)];
-    if (idx.length) work.push(Plotly.restyle(gd, { 'marker.size': size }, idx));
-    return Promise.all(work).then(() => relistLegend(gd)).then(() => syncLegendColumns(gd));
+    return Plotly.update(gd, idx.length ? { 'marker.size': size } : {}, keys, idx).then(() => syncLegendColumns(gd));
 }
 
 /** The legend proxies of `traces` in the order the legend shows them (Plotly's default legend rank is 1000). */
@@ -557,7 +550,7 @@ const hidden = (t) => t.visible === 'legendonly';
 export function legendDoubleClick(gd, event) {
     const columns = (gd.layout && gd.layout.meta && gd.layout.meta.azLegendColumns) || 1;
     const clicked = gd.data[event.curveNumber];
-    if (clicked && clicked.azMore) return false;      // the "+ k more" line stands for no entry: a double click does nothing either
+    if (isMoreLine(gd, event)) return false;      // the "+ k more" line stands for no entry: a double click does nothing either
     if (columns < 2 || !clicked || clicked.meta !== PROXY) return true;
     const key = legendKey(clicked);
     const entries = new Set(gd.data.filter((t) => t && t.meta === PROXY && !t.azMore).map(legendKey));      // the entries not listed (utils/legend-shorten.js) too
@@ -625,6 +618,14 @@ function withoutPlace(o) {
  * @returns {{relayout: Object, restyle: Array}|null}
  */
 export function planLegendColumns(gd) {
+    // the entries listed first (Entries, at most: utils/legend-shorten.js), then the columns they fall into
+    const listing = gd && gd.layout && gd._fullLayout && gd._fullLayout._size ? relistPlan(gd) : { restyle: [], add: null };
+    const plan = planColumns(gd);
+    if (!listing.restyle.length && !listing.add) return plan;
+    return { relayout: plan ? plan.relayout : {}, restyle: [...listing.restyle, ...(plan ? plan.restyle : [])], add: listing.add };
+}
+
+function planColumns(gd) {
     const L = gd.layout, FL = gd._fullLayout;
     if (!L || !FL || !FL._size || !Array.isArray(gd.data)) return null;
     const meta = L.meta || {};
@@ -809,22 +810,6 @@ function titleNote(gd, relayout, active, settled) {
     if (!same2) relayout.annotations = [...list.filter(x => x !== mine), want];
 }
 
-/** A cut entry shows its full name on hover (an SVG title on the entry). */
-function showFullNames(gd) {
-    try {
-        for (const el of gd.querySelectorAll('g.traces')) {
-            const full0 = el.__data__ && el.__data__[0] && el.__data__[0].trace;
-            const trace = full0 && gd.data[full0.index];
-            // the "+ k more" line says which entries it hides (utils/legend-length.js moreHover); a cut label its full name
-            const full = trace && typeof trace.azHover === 'string' ? trace.azHover : trace && trace.azName !== undefined && trace.azName !== trace.name ? trace.azName : null;
-            let title = el.querySelector(':scope > title');
-            if (!full) { if (title) title.remove(); continue; }
-            if (!title) { title = document.createElementNS('http://www.w3.org/2000/svg', 'title'); el.appendChild(title); }
-            if (title.textContent !== full) title.textContent = full;
-        }
-    } catch { /* a hover hint only */ }
-}
-
 /** Bring the legends of a drawn graph to its columns and their places; resolves when they are settled. */
 export async function syncLegendColumns(gd, pass = 0) {
     if (!gd || !Array.isArray(gd.data) || !gd.layout || !gd._fullLayout || _setting.has(gd) || typeof Plotly === 'undefined') return;
@@ -833,6 +818,7 @@ export async function syncLegendColumns(gd, pass = 0) {
     _setting.add(gd);
     try {
         for (const [update, idx] of plan.restyle) await Plotly.restyle(gd, update, idx);
+        if (plan.add) await Plotly.addTraces(gd, [plan.add.trace], plan.add.at);       // the legend's "+ k more" line, new to this figure
         if (Object.keys(plan.relayout).length) await Plotly.relayout(gd, plan.relayout);
     } catch (err) {
         console.warn('Legend columns not set:', err && err.message);
@@ -869,11 +855,8 @@ export function watchLegendColumns(gd) {
         gd.removeListener('plotly_legenddoubleclick', fns.dbl);
         gd.removeListener('plotly_legendclick', fns.click);
     }
-    fns = {
-        after: () => { shiftLegendTitles(gd); syncLegendColumns(gd); }, dbl: (e) => legendDoubleClick(gd, e),
-        // a click on the "+ k more" line does nothing (it would grey the line, and it must not write a Plot Option)
-        click: (e) => !(gd.data && gd.data[e.curveNumber] && gd.data[e.curveNumber].azMore)
-    };
+    // a click on the "+ k more" line does nothing (it would grey the line, and it must not write a Plot Option)
+    fns = { after: () => { shiftLegendTitles(gd); syncLegendColumns(gd); }, dbl: (e) => legendDoubleClick(gd, e), click: (e) => !isMoreLine(gd, e) };
     _listeners.set(gd, fns);
     gd.on('plotly_afterplot', fns.after);
     gd.on('plotly_legenddoubleclick', fns.dbl);

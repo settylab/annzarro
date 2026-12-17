@@ -44,7 +44,6 @@ import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { formatFraction, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { moreLine, moreHover } from '../../utils/legend-length.js';
-import { COLUMNS_MAX } from '../../utils/legend-options.js';
 import { PLOT_PALETTES, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { annotateFigure, matrixPixels, rowCoordinates, MODEBAR_PX } from './draw-annotations.js';
@@ -52,6 +51,7 @@ import { bars3d, footprintFromSize } from '../../utils/bars-3d.js';
 import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scene-3d.js';
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
 import { boxFigure } from './draw-box.js';
+import { fitStripLegend } from './legend-fit.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -93,9 +93,6 @@ const LEGEND_SLOT_MAX = 0.3;
 const LEGEND_SLOT_FILL = 0.82;
 const LEGEND_SLOT_FLOOR = 0.18;
 /** Most columns a strip legend wraps into by itself, and the fewest characters a label keeps in one. */
-const LEGEND_AUTO_COLUMNS = 4;
-const LEGEND_COLUMNS_MAX = COLUMNS_MAX;
-const LEGEND_MIN_LABEL_CHARS = 8;
 const DEFAULT_HEIGHT = 600;
 const MAIN = 'main';
 /** A character's width in em, on average (as draw-annotations.js measures labels), and the most lines a title wraps to. */
@@ -846,22 +843,8 @@ function stripLegendParts(model, strip, entry, n, th) {
     const fit = Math.max(1, Math.floor(((entry.height - titleRoom) * plotPx) / LEGEND_LINE_PX));
     // Plot Options' columns and cap (WP-5a, model.legendLayout): the levels fill the columns top to bottom, at most
     // `max` of them, and the last line says how many more there are
-    const { columns: set = 1, max = Infinity } = model.legendLayout || {};
     const all = strip.legend;
-    // what the cap allows that one column cannot hold wraps into more columns (as far as a label keeps a few characters),
-    // so the levels the setting allows are drawn; only past that does the last line say how many more there are
-    let columns = set;
-    const wanted = Math.min(all.length, max);
-    // "Entries, at most: All" may wrap into as many columns as Columns takes; a number, into the usual few
-    const wrapTo = max === Infinity ? LEGEND_COLUMNS_MAX : LEGEND_AUTO_COLUMNS;
-    if (wanted > fit * columns) {
-        const widest = Number.isFinite(entry.chars) ? Math.max(1, Math.floor(entry.chars / (LEGEND_MIN_LABEL_CHARS + 3))) : wrapTo;
-        columns = Math.max(columns, Math.min(wrapTo, widest, Math.ceil(wanted / fit)));
-    }
-    const room = fit * columns;
-    const keep = Math.min(all.length, max);
-    const shown = keep === all.length && keep <= room ? all : all.slice(0, Math.min(keep, room - 1));
-    const more = all.length - shown.length;
+    const { columns, shown, more, keep } = fitStripLegend(all, model.legendLayout || {}, { fit, chars: entry.chars });
     const lines = shown.length + (more ? 1 : 0);
     const perColumn = Math.max(1, Math.ceil(lines / columns));
     const step = 6.6 / columns;

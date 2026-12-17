@@ -14,6 +14,7 @@ export const LEGEND_ALL = 'all';
 export const LEGEND_MAX_LEAST = 1;
 export const LEGEND_MAX_MOST = 500;
 /** The most names the hover of the "+ N more" line lists. */
+// export-unused-ok: the Node tests pin it
 export const HOVER_NAMES = 30;
 
 const asCap = (v) => {
@@ -51,4 +52,10 @@ export function moreHover(hidden, opts = {}) {
     if (hidden.length > HOVER_NAMES) lines.push(W.andMore(hidden.length - HOVER_NAMES));
     lines.push(noRoom ? W.noRoom : W.wayOut);
     return lines.join(join);
+}
+
+/** The cap a plot's settings ask for in its layout's `meta.azLegendMax`: a number, or "all" (the default of the Cell Plot and Gene Plot). */
+export function legendMaxOf(settings) {
+    const n = settings && settings.legendMax;
+    return typeof n === 'number' && Number.isFinite(n) && n >= LEGEND_MAX_LEAST ? Math.min(LEGEND_MAX_MOST, Math.round(n)) : LEGEND_ALL;
 }

@@ -9,6 +9,7 @@
  * Plotly's behaviour.
  */
 import { legendKey } from '../../utils/legend-entries.js';
+import { isMoreLine } from '../../utils/legend-shorten.js';
 import { hiddenOf, toggledLevel, isolatedLevel } from '../../utils/hidden-levels.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { restateLevelsGap } from '../../utils/panel-surface.js';
@@ -98,14 +99,13 @@ export function watchLegendLevels(gd, panelId) {
         return clicked && clicked.meta === PROXY && clicked.azMore !== true && panel && setting(panel) ? { clicked, panel } : null;
     };
     // the "+ k more" line is no level: a click on it does nothing, and Plotly's toggle is cancelled
-    const isMoreLine = (e) => !!(gd.data && gd.data[e.curveNumber] && gd.data[e.curveNumber].azMore);
     // Plotly waits `doubleClickDelay` after a click for a second one before it acts (a double click is not a click and then another
     // click); the toggle waits the same, and a double click in that time cancels it
     let pending = null;
     const delay = () => (gd._context && Number.isFinite(gd._context.doubleClickDelay) ? gd._context.doubleClickDelay : 300);
     const fns = {
         click: (e) => {
-            if (isMoreLine(e)) return false;
+            if (isMoreLine(gd, e)) return false;
             const got = level(e);
             if (!got) return true;
             const key = legendKey(got.clicked);
@@ -118,7 +118,7 @@ export function watchLegendLevels(gd, panelId) {
             return false;
         },
         dbl: (e) => {
-            if (isMoreLine(e)) return false;
+            if (isMoreLine(gd, e)) return false;
             const got = level(e);
             if (!got) return true;
             clearTimeout(pending);

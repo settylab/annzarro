@@ -38,7 +38,8 @@ import { PLOT_PALETTES } from '../../utils/plot-theme.js';
 import { stepBox } from '../../ui/step-box.js';
 import { exportOptions } from './plot-options.js';
 import { el } from './el.js';
-import { allTickOf, paintAllTick } from './options-all-tick.js';
+import { allTickOf, paintAllTick, numberFallback } from './options-all-tick.js';
+import { textOrNumberBox } from './options-text-box.js';
 import { registerPlotCopy, unregisterPlotCopy, copyKeyHint } from '../../utils/plot-copy.js';
 import { exportSizeActions } from './export-size.js';
 import { setSessionStyle, clearSessionStyle, hasSessionStyle, onSessionStyleChange, followLook } from '../../utils/session-style.js';
@@ -125,12 +126,6 @@ export function mountPlotOptions(ctx) {
         const next = writeField(now, field, value, kind);
         if (field.copy !== false && field.look !== false && now.styleDefault === true) delete next.styleDefault;
         return next;
-    }
-
-    /** The number an All-tick field's box shows and stores on unticking when it has none of its own: the field's `numberDefault`, else the kind's default. */
-    function numberFallback(field, c = config()) {
-        const d = defaultOf(field, kind, c);
-        return typeof field.numberDefault === 'number' ? field.numberDefault : typeof d === 'number' ? d : field.min;
     }
 
     function set(field, value) {
@@ -267,25 +262,9 @@ export function mountPlotOptions(ctx) {
                 box.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitBox(); } });
                 auto = box;          // painted with the slider
             } else {
-                const number = field.type === 'number';
-                input = el('input', { type: number ? 'number' : 'text', id, class: `form-control form-control-sm ${number ? 'az-pop-num' : 'az-pop-text'}`,
-                    data: { option: field.id }, autocomplete: 'off',
-                    ...(number ? { min: field.min, max: field.max, step: field.step ?? 'any' } : { maxlength: field.maxlength }) });
-                const commitIt = () => {
-                    const raw = input.value.trim();
-                    if (!number) { set(field, raw); return; }
-                    if (raw === '') { set(field, null); return; }
-                    const v = Number(raw);
-                    // `ignoreBelow`: a value under the least is not taken (the box goes back), rather than made the least
-                    if (!Number.isFinite(v) || (field.ignoreBelow && v < field.min)) { paint(); return; }
-                    set(field, v);
-                };
-                input.addEventListener('change', commitIt);
-                // `live`: the plot follows each keystroke (the Cell Plot and Gene Plot's boxes always did); with ignoreBelow a half-typed value under the least is not taken
-                if (field.live) input.addEventListener('input', commitIt);
-                input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitIt(); } });
+                input = textOrNumberBox(field, id, (v) => set(field, v), paint);
             }
-            if (field.allTick) tick = allTickOf(field, id, input, (v) => set(field, v), () => numberFallback(field));
+            if (field.allTick) tick = allTickOf(field, id, input, (v) => set(field, v), () => numberFallback(field, kind, config()));
             wrap = el('div', { class: `az-pop-field az-pop-field--${field.type}` },
                 el('label', { class: 'az-pop-field__label', for: id, text: field.label }),
                 el('span', { class: 'az-pop-field__control' }, input, auto, tick && tick.label), helpEl);
@@ -538,7 +517,7 @@ export function mountPlotOptions(ctx) {
                 if (ph !== null) input.placeholder = String(ph); else input.removeAttribute('placeholder');
                 const from = typeof field.stepFrom === 'function' ? field.stepFrom(c, env) : typeof field.stepFrom === 'number' ? field.stepFrom : field.stepFrom ? ph : null;
                 if (from !== null) input.dataset.stepFrom = String(from); else delete input.dataset.stepFrom;
-                if (tick) paintAllTick(tick, input, v, numberFallback(field, c), !!off);
+                if (tick) paintAllTick(tick, input, v, numberFallback(field, kind, c), !!off);
             }
         }
         for (const [id, details] of sectionEls) {
