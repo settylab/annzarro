@@ -329,20 +329,23 @@
   "test_a_number_split_by_its_values_is_read_by_its_codes_and_level_ids_with_nan_missing",
   "test_a_raw_column_and_the_same_factor_in_codes_give_the_same_grid",
   "test_a_raw_number_column_is_no_factor_the_product_bins_it_by_default_and_that_is_not_modelled",
-  "test_a_raw_text_column_is_factorized_in_code_point_order_with_the_empty_text_missing",
+  "test_a_raw_text_column_is_factorized_in_code_point_order_with_a_none_missing",
   "test_a_rest_the_product_refuses_is_a_named_stop",
   "test_a_step_that_sets_nothing_is_the_reference_with_its_defaults",
   "test_a_step_that_sets_nothing_on_a_groups_node_is_the_reference_with_its_defaults",
   "test_a_text_axis_over_its_limit_and_a_binned_axis_over_its_bins_are_named_stops",
   "test_a_visible_list_of_mode_only_that_names_no_group_is_a_stop",
   "test_a_visible_of_an_unknown_mode_is_dropped_as_the_page_does_and_every_group_is_on",
+  "test_an_input_the_page_mode_does_not_read_is_no_axis",
   "test_an_override_entry_that_switches_nothing_off_is_no_stop",
   "test_any_other_visible_list_is_no_stop",
+  "test_every_axis_is_held_to_the_groups_limit_the_third_one_and_a_lowered_site_limit_included",
   "test_every_param_the_registry_names_is_read_or_excused_with_a_reason",
   "test_every_step_of_the_family_in_every_case_is_accepted_on_synthetic_inputs",
   "test_needs_and_adapters_name_the_same_rules_and_every_reference_rule_is_adapted_or_excused",
   "test_none_or_missing_inputs_give_none",
   "test_the_default_rest_puts_a_cell_with_no_value_in_a_group_of_its_own_and_exclude_leaves_it_in_none",
+  "test_the_empty_text_is_the_level_c_first_in_code_point_order_not_missing",
   "test_the_grid_of_two_factors_is_the_reference_grid_with_the_first_axis_slowest",
   "test_the_grid_reads_only_the_factor_inputs_and_in_their_order",
   "test_the_group_names_are_text_when_the_levels_are_numbers",
@@ -355,6 +358,7 @@
   "test_the_results_are_encodable_and_the_list_levels_are_plain_python",
   "test_the_sets_mode_is_not_computed_from_factors",
   "test_the_split_of_a_2d_grid_takes_8_levels_and_a_1d_split_200",
+  "test_thresholds_are_distinct_as_doubles_and_a_non_number_is_left_to_the_bin_node",
   "test_visible_is_matched_by_the_stored_level_ids"
  ],
  "annzarro/tests/agent/plotspec/test_adapters_page.py": [
@@ -643,6 +647,10 @@
   "test_the_view_nodes_are_made_from_the_view_and_a_source_reads_only_the_rows_it_is_given",
   "test_two_adapter_modules_that_serve_one_rule_are_refused"
  ],
+ "annzarro/tests/agent/plotspec/test_export_colour_kind_differential.py": [
+  "test_the_adapter_agrees_with_the_pages_own_rule_or_stops_by_name",
+  "test_the_text_rule_as_javascript_parsefloat_reads_it"
+ ],
  "annzarro/tests/agent/plotspec/test_export_core.py": [
   "test_a_code_node_with_no_value_is_named_on_stderr_unless_the_run_is_strict",
   "test_a_grouping_of_an_older_link_that_turns_groups_off_says_so_in_the_export",
@@ -685,6 +693,11 @@
   "test_check_a_nested_filter_over_a_subset_is_the_subset_rows_that_pass_by_numpy_and_by_the_reference_over_every_column",
   "test_typed_bounds_of_an_unlocked_range_are_kept_when_the_document_opens"
  ],
+ "annzarro/tests/agent/plotspec/test_export_score_options_gate.py": [
+  "test_a_gene_table_reads_its_score_options",
+  "test_a_stray_score_options_on_a_signature_is_not_read",
+  "test_the_schema_names_the_panel_that_declares_score_options"
+ ],
  "annzarro/tests/agent/plotspec/test_export_scores.py": [
   "test_a_negative_detect_above_is_the_pages_0",
   "test_a_node_over_groups_the_page_narrows_is_not_computed_and_the_stderr_names_the_stop",
@@ -714,6 +727,10 @@
   "test_the_marker_import_is_taken_out_only_where_it_is_code",
   "test_the_product_word_in_bytes_an_f_string_or_a_non_docstring_string_is_refused",
   "test_the_script_of_every_case_is_ascii_through_the_copied_reference_code"
+ ],
+ "annzarro/tests/agent/plotspec/test_export_subset_differential.py": [
+  "test_the_adapter_agrees_with_the_page_or_stops_by_name",
+  "test_the_page_drops_or_the_server_refuses_every_stop"
  ],
  "annzarro/tests/agent/plotspec/test_export_subset_null.py": [
   "test_a_null_n_scores_every_cell",
@@ -1134,6 +1151,53 @@
   "test_finding_a_signature_with_a_stray_score_options_key_is_scored_as_the_page_reads_it",
   "test_note_a_control_adjusted_seed_the_page_reads_as_infinity_scores_with_the_default_seed",
   "test_note_a_signature_with_a_stray_score_options_key_keeps_its_older_layer"
+ ],
+ "annzarro/tests/agent/plotspec/test_review5_export_grids.py": [
+  "test_a_bar_over_201_groups_with_groups_turned_off_is_as_the_product_with_groups_off",
+  "test_a_bar_over_a_grouping_at_and_one_over_the_axis_limit_is_as_the_product",
+  "test_a_bar_over_a_grouping_of_a_grouping_is_as_the_product",
+  "test_a_grouping_axis_under_a_lowered_site_limit_is_as_the_product",
+  "test_a_grouping_partitioning_of_1001_bins_is_refused_as_the_product",
+  "test_a_heatmaps_top_level_factor_of_12_values_is_counted_as_the_product",
+  "test_a_hist2d_split_over_a_grouping_of_8_and_9_groups_is_as_the_product",
+  "test_finding_a_bad_threshold_is_a_named_stop_as_the_product_refuses",
+  "test_finding_a_bar_over_200_text_values_and_the_empty_text_is_refused_as_the_product",
+  "test_finding_a_bar_over_text_with_the_empty_text_lists_it_as_the_product",
+  "test_finding_a_count_axis_over_the_groups_limit_is_refused_as_the_product",
+  "test_finding_a_heatmaps_top_level_factor_of_2001_values_is_refused_as_the_product",
+  "test_finding_a_stored_input_the_mode_does_not_read_is_not_an_axis_as_on_the_page",
+  "test_finding_a_stored_split_on_a_heatmap_is_not_an_axis_as_on_the_page",
+  "test_finding_manual_thresholds_at_the_split_limit_are_counted_as_the_product",
+  "test_the_bins_a_count_axis_takes_are_the_products"
+ ],
+ "annzarro/tests/agent/plotspec/test_review5_export_page.py": [
+  "test_check_a_control_character_in_a_key_is_carried_where_an_outer_id_is_read",
+  "test_check_hidden_levels_on_a_categorical_colour_stop_and_no_scale_without_them",
+  "test_check_outer_ids_at_three_levels_and_for_reserved_and_two_factor_keys",
+  "test_check_outer_visible_ids_of_awkward_text",
+  "test_check_the_categories_tag_survives_a_subset_and_a_table_cut",
+  "test_finding_a_log_flag_on_a_colour_the_page_draws_as_categories_loses_the_hidden_levels_stop",
+  "test_finding_a_log_flag_on_a_colour_the_page_draws_as_categories_prints_a_colour_scale",
+  "test_finding_a_text_column_of_numbers_is_drawn_as_numbers_by_the_page",
+  "test_minor_a_control_character_in_a_category_stops_every_carried_grouping"
+ ],
+ "annzarro/tests/agent/plotspec/test_review5_export_safety.py": [
+  "test_a_key_with_a_control_character_is_carried_with_the_page_id_and_everything_printed_is_ascii",
+  "test_finding_a_key_with_a_control_character_has_the_page_id",
+  "test_the_script_of_unicode_and_hostile_group_keys_is_printable_ascii_and_byte_identical",
+  "test_the_stop_text_of_a_key_that_has_no_id_holds_no_data",
+  "test_unicode_group_ids_are_the_products_and_everything_printed_is_ascii"
+ ],
+ "annzarro/tests/agent/plotspec/test_review5_export_stats.py": [
+  "test_check_a_gene_table_whose_score_options_is_no_dict_takes_nothing_from_its_top_level",
+  "test_check_a_gene_table_with_flat_keys_and_score_options_reads_score_options",
+  "test_check_a_signature_ignores_a_stray_score_options_dict",
+  "test_check_a_valid_stored_subset_is_the_products",
+  "test_check_huge_integers_take_the_default_as_the_page_does",
+  "test_check_only_the_gene_table_declares_score_options_among_the_score_panels",
+  "test_finding_a_dropped_subset_on_a_site_whose_default_is_a_sample",
+  "test_finding_a_null_n_the_page_refuses_with_balance_or_part",
+  "test_finding_a_stored_subset_the_page_drops_prints_no_number_of_its_own"
  ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
