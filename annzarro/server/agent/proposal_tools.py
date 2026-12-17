@@ -59,17 +59,18 @@ def _render_failed(ctx, rid, sha256, description):
 
 
 def _set_document(ctx, real, wanted):
-    """The document the agent's ``set`` names: the object itself, or the set the dataset stores under that name."""
+    """The document the agent's ``set`` names (the object itself, or the set the dataset stores under that name) and whether the dataset
+    stored it (the caller did not write it: without Values its cell names are redacted by the check)."""
     source = tools.resolve_set(ctx.config, ctx.user_name, real, wanted)
     missing = datasets.missing_set(real, source)
     if missing is not None:
         raise tools.ToolError("set_not_found", data={"sets": missing})
     if isinstance(source, dict):
-        return source
+        return source, False
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import resolve_panel_set
     try:
-        return resolve_panel_set(source, real).document
+        return resolve_panel_set(source, real).document, True
     except InputError:
         raise tools.ToolError("cannot_check") from None
 
@@ -81,7 +82,7 @@ def propose_view(ctx, args):
         wanted = form.propose_args(args)
     except form.FormError as error:
         raise tools.ToolError(error.code, error.message) from None
-    document = _set_document(ctx, real, wanted["set"])
+    document, stored = _set_document(ctx, real, wanted["set"])
     from annzarro.agent.check import check_panel_set, finding
     from annzarro.agent.plotspec.answer import site_lines
     from annzarro.headless.errors import InputError
@@ -96,7 +97,7 @@ def propose_view(ctx, args):
     except ValueError:
         raise tools.ToolError("bad_arguments", "set holds a number that is not JSON.") from None
     try:
-        checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), site=site_lines(ctx.config)).as_dict()
+        checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), site=site_lines(ctx.config), stored=stored).as_dict()
     except InputError:
         raise tools.ToolError("cannot_check") from None
     errors = [f for f in checked["findings"] if f["level"] == "error"]

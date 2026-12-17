@@ -1191,7 +1191,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
 
 def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None,
                     render: Optional[str] = None, window: Any = None, yes: bool = False, values: bool = True,
-                    site: Optional[Dict[str, Any]] = None, **render_options: Any) -> CheckResult:
+                    site: Optional[Dict[str, Any]] = None, stored: bool = False, **render_options: Any) -> CheckResult:
     """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn unless ``render`` is given.
 
     Args:
@@ -1220,6 +1220,8 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
     """
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import resolve_panel_set
+        stored: True when ``panel_set`` is a dict the caller loaded from the dataset's own stored sets (not text the caller wrote), so it
+            is redacted without Values like a set named in the dataset.
     del strict
     if render is None and (window is not None or yes or render_options):
         raise InputError("--window, --yes and the render options need --render DIR.")
@@ -1243,7 +1245,7 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             raise InputError(f"The dataset cannot be read: {e}" if ours else "The dataset cannot be read.") from e
     # ``dataset`` is a set the dataset stores (None, ``dataset:<name>`` or a bare name that finds one): its text is not the caller's
     result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values, site=site,
-                            stored=resolved.kind == "dataset")
+                            stored=stored or resolved.kind == "dataset")
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
     if render is not None and not result.count("error"):

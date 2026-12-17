@@ -81,7 +81,9 @@ def render(config, user, user_name, grant, args) -> dict:
                                                            dataset=given, n=str(len(made["panels"]))),
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None, dataset=given,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
-    return {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
+    reply = {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
+    # without Values the panels come from a set the dataset stores: a cell's name in an id or title is kept out, as in the check (same redactor)
+    return checked.redaction(reply) if checked.redaction is not None else reply
 
 
 def subset_not_applied(record) -> bool:
