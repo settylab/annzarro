@@ -341,7 +341,7 @@ def test_a_wrong_method_fails_the_equality():
 
 
 def test_swapped_arguments_of_the_subset_fail_the_equality():
-    ns = mutated('step.get("n"), step.get("seed", 0) if step.get("seed") is not None else 0', 'step.get("seed") or 0, step.get("n")')
+    ns = mutated('step.get("n"), step.get("seed", 0), eligible', 'step.get("seed") or 0, step.get("n"), eligible')
     got = mutant_call(ns, SUBSET, "subset_rows", np.arange(N_OBS, dtype=np.int64), subset_step(n=120, seed=7))
     assert not same(got, R.subset_rows(N_OBS, 120, 7, None))
 
