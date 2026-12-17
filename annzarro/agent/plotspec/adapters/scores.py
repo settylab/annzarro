@@ -25,7 +25,8 @@ THE RECIPE is read as the page reads a stored signature (``normalizeOptions`` of
 10; a ``detect_above`` that is not a finite number from 0 up is 0; a ``seed`` that is not a whole number from 0 up is the default seed (not
 passed); ``bins`` outside [2, 200] is 25 and ``controls`` outside [1, 1000] is 50 (a whole number is required); a ``down_weight`` that is not
 ``gene`` or ``side`` is ``gene``. A param the step does not hold is not passed (the function's default). A seed above 2**53 in size is a stop for the control-adjusted method, the only one that reads it
-(``SeedBeyondDouble``): the page sends the double it parsed, not the stored number.
+(``SeedBeyondDouble``): the page sends the double it parsed, not the stored number. For every method, a seed that is 2**63 or more as that double
+is a stop too (``SeedRefusedByServer``): the server refuses it, so the page shows no score.
 """
 
 NEEDS = {
@@ -54,6 +55,10 @@ class SeedBeyondDouble(Exception):
     pass
 
 
+class SeedRefusedByServer(Exception):
+    pass
+
+
 _CLEAN = {
     "clip": lambda v: None if v is None else _clean(v, 10.0, 0, above=True),
     "detect_above": lambda v: _clean(v, 0.0, 0),
@@ -75,6 +80,17 @@ def _stop_on_offered(method, offered):
     """An older link's ``offered`` list gives the method the page scores (the first of its known ids in menu order, ``legacyPair``): another one is a stop."""
     if isinstance(offered, list) and ([m for m in _MENU if m in offered] or [method])[0] != method:
         raise OfferedNamesAnotherMethod("an older link's offered list names another method")
+
+
+def _server_refuses(seed):
+    """The page sends the seed of every method as the double it parsed (a whole number from 0 up), and ``parse_recipe`` refuses one of 2**63 or more."""
+    if isinstance(seed, bool) or not isinstance(seed, (int, float)):
+        return False
+    try:
+        sent = float(seed)
+    except OverflowError:
+        return False                    # the page parses it as infinity, which is no whole number: the default seed
+    return 2 ** 63 <= sent < float("inf")
 
 
 def _input_of(ctx, inputs, names):
@@ -114,6 +130,9 @@ def _score(function, value, step, inputs, ctx):
     seed = step.get("seed")
     if method == "control_adjusted" and isinstance(seed, (int, float)) and not isinstance(seed, bool) and 2 ** 53 < seed < float("inf"):
         raise SeedBeyondDouble("the page sends a seed as a double")
+    kept = ((ctx.get("node") or {}).get("not_applied") or {}).get("seed")      # a method that reads no seed: the builder keeps the stored one here
+    if _server_refuses(step["seed"] if "seed" in step else kept.get("value") if isinstance(kept, dict) else None):
+        raise SeedRefusedByServer("the page sends this seed and the server refuses a seed of 2**63 or more")
     options = {k: _CLEAN[k](step[k]) for k in _PARAMS if k in step}
     rows_at = _input_of(ctx, inputs, _ROWS)
     rows = None if rows_at is None else inputs[rows_at]
