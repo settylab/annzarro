@@ -19,12 +19,12 @@ def _fresh():
     limits.reset()
 
 
-@pytest.fixture
-def evaluator(monkeypatch):
-    calls = []
-    fake = types.SimpleNamespace(evaluate=lambda spec, *a, **k: calls.append(k) or {**spec, "numbers": {"status": "ok"}})
-    monkeypatch.setattr(answer_module, "_evaluator", lambda *a, **k: fake)
-    return calls
+from annzarro.tests.server.test_agent_plot_spec import evaluator  # noqa: E402,F401  the stand-in that answers by the gates it is asked with
+
+
+def shut(calls):
+    """True when no call was made with a gate open."""
+    return not any(c["values_setting"] or c["grant_tick"] for c in calls)
 
 
 @pytest.mark.parametrize("auth", [False, True])
@@ -37,15 +37,15 @@ def test_probe_default_values(tmp_path, evaluator, auth):
     grant_scope = None
     answer, err = call(client, token, "plot_spec", ASK)
     print(f"PROBE auth={auth} untick status={answer['numbers']} evaluator_calls={len(evaluator)}")
-    assert answer["numbers"]["status"] == "not_allowed" and evaluator == []
+    assert answer["numbers"]["status"] == "not_allowed" and shut(evaluator)
     reply = page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "values": True})
     print(f"PROBE auth={auth} tick reply={reply.status_code} {reply.get_json()}")
     answer, err = call(client, token, "plot_spec", ASK)
     print(f"PROBE auth={auth} after tick status={answer['numbers']} evaluator_calls={len(evaluator)}")
     if auth:
-        assert reply.status_code == 403 and answer["numbers"]["status"] == "not_allowed" and evaluator == []
+        assert reply.status_code == 403 and answer["numbers"]["status"] == "not_allowed" and shut(evaluator)
     else:
-        assert reply.status_code == 200 and answer["numbers"]["status"] == "ok" and len(evaluator) == 1
+        assert reply.status_code == 200 and answer["numbers"]["status"] == "ok" and len(evaluator) == 2 and not shut(evaluator)
     rows = [r["text"] for r in page.get("activity").get_json()["records"]]
     mine = [t for t in rows if "specified the plots" in t]
     print(f"PROBE auth={auth} audit={mine}")
@@ -59,4 +59,4 @@ def test_probe_root_admin_login_cannot_tick_without_setting(tmp_path, evaluator)
     reply = page.post(f"grants/{gid}/scope", {"dataset": on_disk(app, "a.zarr"), "values": True})
     answer, _ = call(client, token, "plot_spec", ASK)
     print(f"PROBE admin tick={reply.status_code} status={answer['numbers']}")
-    assert reply.status_code == 403 and answer["numbers"]["status"] == "not_allowed" and evaluator == []
+    assert reply.status_code == 403 and answer["numbers"]["status"] == "not_allowed" and shut(evaluator)
