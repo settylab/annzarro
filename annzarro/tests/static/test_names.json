@@ -1083,12 +1083,19 @@
   "test_the_round3_input_is_a_named_stop"
  ],
  "annzarro/tests/agent/plotspec/test_review4_export_page.py": [
+  "test_a_boolean_or_integer_category_colour_has_no_colour_scale",
+  "test_a_statistics_rule_over_an_outer_grouping_with_a_page_id_visible_stops_by_name",
+  "test_an_outer_grouping_names_its_groups_by_the_page_ids",
+  "test_an_outer_groupings_group_overrides_keyed_by_a_page_id_stop_by_name",
+  "test_an_outer_groupings_visible_in_the_page_id_form_turns_the_group_off_in_a_count_plot",
+  "test_an_outer_groupings_visible_only_in_the_page_id_form",
   "test_check_a_count_plot_over_the_outer_grouping_leaves_the_off_groups_out",
   "test_check_an_axis_by_a_grouping_and_the_large_plot_line_are_named",
   "test_check_an_inner_off_level_in_every_form",
   "test_check_hidden_levels_stop_where_the_page_hides_and_compute_where_it_does_not",
   "test_finding_hidden_levels_of_a_boolean_or_integer_category_colour_are_drawn",
-  "test_finding_the_outer_groupings_own_visible_in_the_page_id_form_is_ignored"
+  "test_finding_the_outer_groupings_own_visible_in_the_page_id_form_is_ignored",
+  "test_hidden_levels_on_an_integer_number_colour_without_categories_are_a_stop_or_the_page_numbers"
  ],
  "annzarro/tests/agent/plotspec/test_review4_export_safety.py": [
   "test_check_a_gene_tables_score_options_and_a_non_text_input",

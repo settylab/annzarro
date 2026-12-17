@@ -169,3 +169,68 @@ def test_check_an_axis_by_a_grouping_and_the_large_plot_line_are_named(tmp_path,
     for aspect in ("mask", "color", "colorScale"):
         assert numbers["cell-plot-a#" + aspect] is None
         assert '"cell-plot-a#%s" (above the large-plot line)' % aspect in done.stderr, (aspect, done.stderr)
+
+
+# --- round 5: the page's own classification of a colour, and the outer grouping's ids ---------------------------------------------------------
+
+
+@needs_run
+@pytest.mark.parametrize("key", ["flag", "intcat"])
+def test_a_boolean_or_integer_category_colour_has_no_colour_scale(tmp_path, flag_store, key):
+    """The page draws these as a legend with no range (array-stats.js inferValueType; plot-make.js data.categories), so no [0, 1] scale is printed."""
+    _, numbers, _ = numbers_of({"cell-plot-a": plot(obs(key))}, tmp_path, flag_store)
+    assert numbers["cell-plot-a#colorScale"] is None, numbers["cell-plot-a#colorScale"]
+    assert numbers["cell-plot-a#mask"]["drawn"] == st.N_OBS
+
+
+@needs_run
+def test_hidden_levels_on_an_integer_number_colour_without_categories_are_a_stop_or_the_page_numbers(tmp_path, store_path):
+    """A numeric column that is no category draws one trace with no legend entry: nothing is hidden, the mask is computed."""
+    _, numbers, done = numbers_of({"cell-plot-a": plot({**obs("measure"), "hiddenLevels": ["0"]})}, tmp_path, store_path)
+    assert numbers["cell-plot-a#mask"]["drawn"] == st.N_OBS and "HiddenLevels" not in done.stderr
+
+
+@needs_run
+def test_an_outer_groupings_visible_in_the_page_id_form_turns_the_group_off_in_a_count_plot(tmp_path, store_path, data):
+    """The bar over the outer grouping leaves out the group its ``visible`` names by the page's id ``g:<json key>``."""
+    configs = {B: grp(B, [obs("population")]), C: grp(C, [cg(B)], visible={"mode": "except", "keys": [['g:["c:group_a"]']]}),
+               "cell-count-a": {"id": "cell-count-a", "version": 1, "mode": "bar", "x": {"source": cg(C)}}}
+    _, numbers, _ = numbers_of(configs, tmp_path, store_path)
+    p = pop(data)
+    assert numbers["cell-count-a#counts"]["counts"] == [int((p == "group_b").sum()), int((p == "group_c").sum())]
+
+
+@needs_run
+def test_an_outer_groupings_visible_only_in_the_page_id_form(tmp_path, store_path, data):
+    configs = {B: grp(B, [obs("population")]), C: grp(C, [cg(B)], visible={"mode": "only", "keys": [['g:["c:group_b"]']]}),
+               "cell-plot-a": plot(cg(C))}
+    _, numbers, _ = numbers_of(configs, tmp_path, store_path)
+    assert numbers["cell-plot-a#mask"]["drawn"] == int((pop(data) == "group_b").sum())
+
+
+@needs_run
+def test_an_outer_groupings_group_overrides_keyed_by_a_page_id_stop_by_name(tmp_path, store_path):
+    """An override that switches an outer group off, keyed by its ``g:`` id, is the named stop OffByOverride, never a number that keeps the group."""
+    override = [{"name": "A", "key": ['g:["c:group_a"]'], "off": True}]
+    configs = {B: grp(B, [obs("population")]), C: grp(C, [cg(B)], groupOverrides=override), "cell-plot-a": plot(cg(C))}
+    _, numbers, done = numbers_of(configs, tmp_path, store_path)
+    assert numbers[C + "#groups"] is None and "OffByOverride" in done.stderr, done.stderr[-600:]
+    assert numbers["cell-plot-a#mask"] is None or numbers["cell-plot-a#mask"]["drawn"] == st.N_OBS - 4000
+
+
+def test_a_statistics_rule_over_an_outer_grouping_with_a_page_id_visible_stops_by_name():
+    """The stats read an outer grouping's ``visible`` whatever the form of its keys: a group turned off by ``g:<json key>`` is GroupsTurnedOff
+    (the stats panel itself is not computed by the script, so this is read at the adapter, as test_adapters_stats does)."""
+    from annzarro.tests.agent.plotspec.test_adapters_stats import page_spec, stopped
+    for key in (['g:["c:a"]'], ['g:["c:a","c:b"]']):
+        assert stopped("stat.mean", page_spec(visible={"mode": "except", "keys": [key]})) == "GroupsTurnedOff", key
+        assert stopped("stat.mean", page_spec(visible={"mode": "only", "keys": [key]})) == "GroupsTurnedOff", key
+
+
+@needs_run
+def test_an_outer_grouping_names_its_groups_by_the_page_ids(tmp_path, store_path):
+    """An outer grouping's groups are the inner groups, keyed by the page's ``g:`` ids (the names a count or an order reads)."""
+    configs = {B: grp(B, [obs("population")]), C: grp(C, [cg(B)]), "cell-plot-a": plot(cg(C))}
+    _, numbers, done = numbers_of(configs, tmp_path, store_path)
+    assert numbers[C + "#groups"]["sizes"] == [4000, 3000, 2000], numbers[C + "#groups"]
+    assert numbers[C + "#groups"]["groups"] == ['g:["c:group_a"]', 'g:["c:group_b"]', 'g:["c:group_c"]']
