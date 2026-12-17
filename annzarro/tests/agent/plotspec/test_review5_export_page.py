@@ -109,10 +109,13 @@ def test_finding_a_log_flag_on_a_colour_the_page_draws_as_categories_loses_the_h
 @needs_run
 @pytest.mark.parametrize("key", [k for k, _ in LOGGED])
 def test_finding_a_log_flag_on_a_colour_the_page_draws_as_categories_prints_a_colour_scale(tmp_path, store, key):
-    """Same root: the page draws a legend with no range; the script prints a log colour range and the logged colours."""
-    numbers, _ = numbers_of({"cell-plot-a": plot(obs(key, log=True))}, tmp_path, store)
+    """Same root: the page draws a legend with no range; the script prints a log colour range and the logged colours.
+
+    Round 6: the colours must be those of the same colour with no Log (a float-category column is floats either way, so "not floats" was no test)."""
+    numbers, _ = numbers_of({"cell-plot-a": plot(obs(key, log=True))}, tmp_path / "log", store)
+    plain, _ = numbers_of({"cell-plot-a": plot(obs(key))}, tmp_path / "plain", store)
     assert numbers["cell-plot-a#colorScale"] is None, numbers["cell-plot-a#colorScale"]
-    assert numbers["cell-plot-a#color"] is None or not all(isinstance(v, float) for v in numbers["cell-plot-a#color"][:50])
+    assert numbers["cell-plot-a#color"] == plain["cell-plot-a#color"]
 
 
 @needs_run
@@ -194,10 +197,12 @@ def test_check_outer_visible_ids_of_awkward_text(tmp_path, store, i):
 
 
 @needs_run
-def test_check_a_control_character_in_a_key_is_the_named_stop_where_an_outer_id_is_read(tmp_path, store):
+def test_check_a_control_character_in_a_key_is_carried_where_an_outer_id_is_read(tmp_path, store, data):
+    """Round 6 (N3): the id of a key with a tab is the page's (JSON.stringify and json.dumps escape it alike), so the outer id is read."""
+    p = pop(data)
     configs = {B: grp(B, [obs("tabbed")]), C: grp(C, [cg(B)], visible={"mode": "except", "keys": [[gid(["c:tab\tx"])]]}), "cell-plot-a": plot(cg(C))}
     numbers, done = numbers_of(configs, tmp_path, store)
-    assert numbers["cell-plot-a#mask"] is None and "GroupKeyNotCarried" in done.stderr, done.stderr[-400:]
+    assert numbers["cell-plot-a#mask"]["drawn"] == int((p != "group_a").sum()), done.stderr[-400:]
 
 
 # --- B3: minor (over-cautious) --------------------------------------------------------------------------------------------------------------

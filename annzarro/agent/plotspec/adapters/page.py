@@ -69,12 +69,52 @@ def _is_factor(value):
     return isinstance(value, dict) and "codes" in value and "levels" in value
 
 
-def _numeric(value):
-    """True for a colour the page draws as numbers: a numeric array (or a list of numbers and None) that is no boolean and lists no categories.
+#: JavaScript's white space (parseFloat skips it) and the ASCII digits.
+_JS_SPACE = "\t\n\v\f\r \xa0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(map(chr, range(0x2000, 0x200B)))
+_DIGITS = tuple("0123456789")
 
-    The page draws a boolean column as categories (array-stats.js inferValueType: booleans count as categorical; plot-make.js convertBooleans
-    labels them "true"/"false") and a column with ``categories`` as categorical (plot-make.js ``data.categories[key]``), whatever the dtype of
-    its values: the reader tags such a column with ``categories`` (export.py ``_Tagged``)."""
+
+class TextColourReadAsNumbers(Exception):
+    """A text colour the page reads as numbers (array-stats.js inferValueType); what it draws of the strings is not computed."""
+
+
+class ColourValueNotMirrored(Exception):
+    """A colour value of a type inferValueType is not mirrored for."""
+
+
+def _parses(text):
+    """``!Number.isNaN(parseFloat(text))``: after white space and a sign, Infinity, a digit, or a point and a digit."""
+    s = text.lstrip(_JS_SPACE)
+    s = s[1:] if s[:1] in ("+", "-") else s
+    return s.startswith("Infinity") or s[:1] in _DIGITS or (s[:1] == "." and s[1:2] in _DIGITS)
+
+
+def _page_kind(items, sample=1000):
+    """``inferValueType`` (array-stats.js): present values only (None and a float NaN are missing), stride ``max(1, n // (4 * sample))``,
+    until ``sample`` are present; booleans 80% or more: categorical; ``parseFloat`` not NaN for 80% or more: numerical."""
+    present = numeric = booleans = 0
+    for v in items[::max(1, len(items) // (sample * 4))]:
+        if present >= sample:
+            break
+        if v is None or (isinstance(v, float) and v != v):
+            continue
+        present += 1
+        if isinstance(v, (bool, np.bool_)):
+            booleans += 1
+        elif isinstance(v, str):
+            numeric += _parses(v)
+        elif isinstance(v, (int, float, np.integer, np.floating)):
+            numeric += 1
+        else:
+            raise ColourValueNotMirrored("a colour value of type %s" % type(v).__name__)
+    return "numerical" if present and booleans / present < 0.8 and numeric / present >= 0.8 else "categorical"
+
+
+def _numeric(value):
+    """True for a colour the page draws as numbers: a numeric array (or numbers and None) that is no boolean and lists no categories.
+
+    A boolean column and one with ``categories`` (the reader's ``_Tagged``) are categories, whatever the dtype. A column of text (or with
+    booleans) is judged as the page judges it (``_page_kind``): categories are False; numbers are the stop ``TextColourReadAsNumbers``."""
     if _is_factor(value) or getattr(value, "categories", None) is not None:
         return False
     array = np.asarray(value)
@@ -82,7 +122,14 @@ def _numeric(value):
         return False
     if array.dtype.kind in "fiu":
         return True
-    return array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in array.ravel().tolist())
+    if array.dtype.kind not in "OU":
+        return False
+    items = array.ravel().tolist()
+    if array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in items):
+        return True
+    if _page_kind(items) == "numerical":
+        raise TextColourReadAsNumbers("the page reads this text colour as numbers; how it draws them is not computed here")
+    return False
 
 
 def _labels(value):
@@ -105,6 +152,8 @@ def _log10(function, value, step, inputs, ctx):
         return None
     if step.get("on") is False:
         return value
+    if not _numeric(value):
+        return value                    # the page logs a numerical colour only (plot-make.js applyLogColor); a categorical one stays as it is
     floor = step.get("floor")
     logs, used = function(value, floor)
     return logs

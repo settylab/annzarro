@@ -246,11 +246,11 @@ class GroupKeyNotCarried(Exception):
 
 def _group_level_id(key):
     """The id of a group as a level of a grouping built on it: ``g:`` and ``JSON.stringify(key)`` (level-id.js groupLevelId; the product's
-    ``group_key_json``). ``json.dumps`` writes the same text for a list of strings with no control character, which is all this writes; any other
-    key is the stop ``GroupKeyNotCarried``, and no id is guessed."""
+    ``group_key_json``). ``json.dumps`` writes the same text for a list of strings with no lone surrogate (control characters are escaped alike, checked
+    with node), which is all this writes; any other key is the stop ``GroupKeyNotCarried``, and no id is guessed."""
     if not isinstance(key, (list, tuple)) or not all(
-            isinstance(k, str) and not any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in k) for k in key):
-        raise GroupKeyNotCarried("a group key with a control character or a non-text entry has no id here")
+            isinstance(k, str) and not any(0xD800 <= ord(c) <= 0xDFFF for c in k) for k in key):
+        raise GroupKeyNotCarried("a group key with a lone surrogate or a non-text entry has no id here")
     return "g:" + json.dumps(list(key), separators=(",", ":"), ensure_ascii=False)
 
 
