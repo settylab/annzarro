@@ -1236,17 +1236,15 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
 
 def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> bool:
     """Tiers 0 and 1. True when the set nests deeper than ``setDepth`` (the one bound of every walk over the set: the walkers of tier 2 recurse
-    over any/all groups, and a set past the bound is not walked at all, so no walk is deeper than the bound)."""
+    over any/all groups, and a set past the bound is not walked at all, so no walk is deeper than the bound). The error is ``document_too_deep``,
+    or ``not_json`` when it is too deep for the encoder to write."""
     add, doc = result.add, result.document
     limits = schema["document"]["limits"]
     try:
         size = len(json.dumps(doc, ensure_ascii=False))
     except (TypeError, ValueError, RecursionError):
         add(finding("error", "not_json", "The set cannot be written as JSON."))
-        if _depth(doc) > limits["setDepth"]:          # a set too deep to be written (the encoder's own recursion) says so, and is not walked
-            add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
-            return True
-        return False
+        return _depth(doc) > limits["setDepth"]       # a set too deep to be written (the encoder's own recursion) is one error, ``not_json``, and is not walked
     if size > limits["setBytes"]:
         add(finding("error", "document_too_large", f"The set is larger than {limits['setBytes'] // 1024} KiB, the most a dataset keeps.", value=size))
     if _depth(doc) > limits["setDepth"]:

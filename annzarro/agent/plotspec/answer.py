@@ -483,9 +483,9 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
     document = checked.document if isinstance(checked.document, dict) else {}
     info = {"name": label(name or os.path.basename(os.path.normpath(dataset)) or "dataset", 100), "n_obs": checked.dataset.get("cells"),
             "n_var": checked.dataset.get("genes")}
-    too_deep = any(f.get("code") == "document_too_deep" for f in given["findings"])
+    too_deep = any(f.get("code") in ("document_too_deep", "not_json") for f in given["findings"])
     try:
-        if too_deep:                                    # past ``setDepth`` the set is not read again (the builder and the cleaning would recurse over it)
+        if too_deep:                                    # past ``setDepth`` (or unwritable) the set is not read again (the builder and the cleaning would recurse over it)
             raise _TooDeep()
         spec = build(document, dataset=info, site=site, values=values)
     except Exception as error:                                   # a set the check calls broken must still get its findings back

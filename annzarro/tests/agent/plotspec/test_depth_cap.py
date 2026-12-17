@@ -1,4 +1,5 @@
-"""A set nested past ``setDepth`` (64) gets the finding ``document_too_deep`` and a bounded answer, not a RecursionError: the check's walk over the
+"""A set nested past ``setDepth`` (64) gets the finding ``document_too_deep`` (``not_json`` when it is too deep for the encoder, about 500 groups)
+and a bounded answer, not a RecursionError: the check's walk over the
 any/all groups of ``view.subset.where`` is the recursion, and a set past the bound is not walked. A set at the bound exactly is read as ever."""
 import json
 import logging
@@ -12,6 +13,7 @@ from annzarro.tests.agent.plotspec import store as store_module
 
 LIMIT = 64                              # ``setDepth`` of the panel schema (static/js/panels/panel-schema.json)
 VERY_DEEP = 5000                        # chosen: more than three times the depth where the walk raised RecursionError (about 1,500)
+TOO_DEEP = 300                          # chosen: past the bound (about 32 groups) and writable as JSON: the finding is ``document_too_deep``
 MISSING = "no_such_column_zq"           # a column the store lacks: tier 2 says so only when its walk reaches the condition
 
 
@@ -52,15 +54,17 @@ def test_the_limit_is_the_schemas():
     assert check_module.panel_schema()["document"]["limits"]["setDepth"] == LIMIT
 
 
+@pytest.mark.parametrize("groups", [TOO_DEEP, VERY_DEEP])
 @pytest.mark.parametrize("values", [True, False])
-def test_very_deep_where_gives_the_finding_and_no_exception(store, values):
-    doc = document(VERY_DEEP)
+def test_very_deep_where_gives_the_finding_and_no_exception(store, values, groups):
+    doc = document(groups)
     result = check_module.check_panel_set(store, doc, values=values)
-    assert "document_too_deep" in codes(result.findings) and result.exit_code() == 1
+    expected = "document_too_deep" if groups == TOO_DEEP else "not_json"
+    assert [f["code"] for f in result.findings if f["level"] == "error"] == [expected] and result.exit_code() == 1
     assert result.tiers == [0, 1]
     for numbers in (False, True):
         answer = plot_spec(store, doc, numbers=numbers, values=values)
-        assert "document_too_deep" in codes(answer["findings"])
+        assert expected in codes(answer["findings"])
         assert answer["nodes"] == {} and answer["numbers"]["status"] in ("off", "unavailable")
         assert len(json.dumps(answer)) <= MAX_ANSWER_BYTES
 
@@ -76,6 +80,3 @@ def test_at_the_limit_the_set_is_read_untouched(store):
     assert "document_too_deep" in codes(over["findings"]) and "subset_not_in_dataset" not in codes(over["findings"])
 
 
-def test_a_set_too_deep_to_be_written_says_too_deep_too(store):
-    result = check_module.check_panel_set(store, document(VERY_DEEP * 2), values=True)
-    assert "document_too_deep" in codes(result.findings)
