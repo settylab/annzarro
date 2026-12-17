@@ -346,6 +346,16 @@ def select_panels(document, wanted, shown=None) -> list:
     return chosen
 
 
+def split_shown(chosen) -> tuple:
+    """``(plots, agent_view)``: the plots as the request keeps them, and (for plots read with ``shown``) the view the agent is told: each plot's
+    handle, id and title as shown, and the redacted titles the drawing is to carry (None for plots read without ``shown``)."""
+    if not any("_shown" in c for c in chosen):
+        return chosen, None
+    view = {"panels": [{"handle": f"p{i}", "id": c["_shown"]["id"], "title": c["_shown"]["title"]} for i, c in enumerate(chosen)],
+            "titles": {c["id"]: c["_shown"]["image_title"] for c in chosen if c["_shown"]["image_title"] is not None}}
+    return [{k: v for k, v in c.items() if k != "_shown"} for c in chosen], view
+
+
 def document_hash(document) -> str:
     return hashlib.sha256(json.dumps(document, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
@@ -374,11 +384,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         if side is not None and side * (scale or 1) > render_images.MAX_SIDE:
             raise RenderError(f"bad_{name}")          # the export refuses a side times its scale over the limit; so does the upload, after the browser did the work
     chosen = select_panels(document, panels, shown)
-    agent_view = None
-    if shown is not None:
-        agent_view = {"panels": [{"handle": f"p{i}", "id": c["_shown"]["id"], "title": c["_shown"]["title"]} for i, c in enumerate(chosen)],
-                      "titles": {c["id"]: c["_shown"]["image_title"] for c in chosen if c["_shown"]["image_title"] is not None}}
-        chosen = [{k: v for k, v in c.items() if k != "_shown"} for c in chosen]
+    chosen, agent_view = split_shown(chosen)
     if lim["images"] == "off":
         raise RenderError("images_not_offered", 403)
     verdict = may_draw(config, grant, dataset)
