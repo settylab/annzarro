@@ -332,7 +332,7 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     aspect_rules = entry["aspects"].get(node["aspect"], [])
     steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads, lookup)
     if node["aspect"] == "score":
-        _stored_pair(steps, settings, panel["cfg"])
+        _stored_pair(steps, settings, panel["cfg"], "scoreOptions" in (entry.get("keys") or {}))
     if node["aspect"] == "mask":
         _hidden_levels(settings, panel["cfg"])
     out = {"panel": node["panel"], "aspect": node["aspect"] + (f":{node['label']}" if node["label"] is not None else ""), "status": status, "inputs": inputs}
@@ -363,11 +363,12 @@ def _hidden_levels(settings, cfg):
         settings["hiddenLevels"] = hidden
 
 
-def _stored_pair(steps, settings, cfg):
+def _stored_pair(steps, settings, cfg, has_score_options):
     """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an ``input`` that is not text, or an
     empty one, is the first text of an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings`` for the adapter,
-    which stops when it names another method. A gene table keeps these options under ``scoreOptions`` (gene-table.js)."""
-    options = cfg.get("scoreOptions")
+    which stops when it names another method. A panel whose schema has a ``scoreOptions`` key (the gene table, gene-table.js) keeps these options there; a gene signature keeps
+    them flat and the page never reads a ``scoreOptions`` key on it (gene-signature.js), so there it is ignored."""
+    options = cfg.get("scoreOptions") if has_score_options else None
     if not isinstance(options, dict):
         options = cfg
     layers = options.get("layers")

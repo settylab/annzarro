@@ -103,6 +103,10 @@ element graph. `format` is `"spec"` (default) or `"python"`.
   are level ids, which are document content.
 - **`settings`** (on a node): the configuration values of the node that no step reads, keyed by their normalised name. A
   statistic the builder could not match to a step (for example Cell-Gene `color.stat`) is kept here, so it is not lost.
+  `settings.hiddenLevels` (a mask node) lists the levels the Color row hides, as text ids; it is part of the spec for every
+  reader, absent when the row hides none. A score node keeps `settings.offered`, the older link's list of offered methods,
+  and its steps' `input` is the layer the page reads from the stored pair (`input`/`layers`, or for a gene table
+  `scoreOptions`); a Gene Signature keeps these flat and a `scoreOptions` key on it is ignored, as the page does.
 - **Encodings** are the aspects themselves: `x`, `y`, `z`, `color`, `size`, `facet` (`split`), `order` (levels, bars,
   draw order), each a node, joined by the panel's `draw` node, which lists them.
 - **Colour scales** give domain (the rule, or the locked bounds in data units), range (the palette by name plus its

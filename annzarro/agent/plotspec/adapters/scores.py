@@ -43,8 +43,16 @@ _ROWS = ("subset", "rows", "filter")
 _PARAMS = ("clip", "down_weight", "bins", "controls", "seed", "detect_above")
 
 
+def _as_double(value):
+    """What the page holds of a stored number: the double ``JSON.parse`` makes of it, None for a number no double holds (it parses as Infinity)."""
+    try:
+        return float(value)
+    except OverflowError:
+        return None
+
+
 def _clean(value, fallback, low, high=float("inf"), whole=False, above=False):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or abs(value) == float("inf"):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or _as_double(value) is None or abs(value) == float("inf"):
         return fallback
     if (whole and value != int(value)) or value > high or value < low or (above and value == low):
         return fallback
@@ -128,7 +136,7 @@ def _score(function, value, step, inputs, ctx):
     method = str(step["rule"]).split("@")[0].split(".", 1)[1]
     _stop_on_offered(method, ((ctx.get("node") or {}).get("settings") or {}).get("offered"))
     seed = step.get("seed")
-    if method == "control_adjusted" and isinstance(seed, (int, float)) and not isinstance(seed, bool) and 2 ** 53 < seed < float("inf"):
+    if method == "control_adjusted" and isinstance(seed, (int, float)) and not isinstance(seed, bool) and _as_double(seed) is not None and 2 ** 53 < seed < float("inf"):
         raise SeedBeyondDouble("the page sends a seed as a double")
     kept = ((ctx.get("node") or {}).get("not_applied") or {}).get("seed")      # a method that reads no seed: the builder keeps the stored one here
     if _server_refuses(step["seed"] if "seed" in step else kept.get("value") if isinstance(kept, dict) else None):

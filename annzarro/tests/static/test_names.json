@@ -242,6 +242,8 @@
   "test_a_dropped_part_fails_the_equality",
   "test_a_float_category_has_the_level_id_the_page_writes",
   "test_a_manual_step_with_only_thresholds_and_a_categories_step_with_nothing_equal_the_reference",
+  "test_a_null_n_is_every_cell_as_the_page_reads_it",
+  "test_a_null_seed_is_a_named_stop",
   "test_a_number_split_by_its_values_has_the_level_id_of_each_value",
   "test_a_part_the_product_refuses_is_a_named_stop",
   "test_a_part_written_as_a_whole_float_is_the_integer_part",
@@ -250,6 +252,7 @@
   "test_a_subset_result_is_written_by_the_script",
   "test_a_subset_that_needs_a_column_it_has_not_gives_none",
   "test_a_subset_that_sets_nothing_is_every_row",
+  "test_a_subset_the_builder_says_it_dropped_a_value_of_is_a_named_stop",
   "test_a_subset_with_every_param_set_equals_the_reference",
   "test_a_wrong_method_fails_the_equality",
   "test_an_input_picked_by_the_wrong_aspect_fails_the_equality",
@@ -711,6 +714,10 @@
   "test_the_marker_import_is_taken_out_only_where_it_is_code",
   "test_the_product_word_in_bytes_an_f_string_or_a_non_docstring_string_is_refused",
   "test_the_script_of_every_case_is_ascii_through_the_copied_reference_code"
+ ],
+ "annzarro/tests/agent/plotspec/test_export_subset_null.py": [
+  "test_a_null_n_scores_every_cell",
+  "test_a_null_seed_is_a_named_stop_and_no_number"
  ],
  "annzarro/tests/agent/plotspec/test_graph.py": [
   "test_24_panels_of_8_aspects_order_in_under_50_ms",
