@@ -668,6 +668,7 @@
   "test_above_the_large_plot_line_a_store_of_a_million_and_one_cells_gives_no_colour_range",
   "test_above_the_large_plot_line_the_nodes_of_a_cell_plot_are_a_stop_and_below_it_they_are_not",
   "test_the_builder_carries_a_stored_part_of_the_subset_and_writes_none_for_part_zero",
+  "test_the_builder_writes_a_stored_part_that_is_no_number_so_the_adapter_can_stop_it",
   "test_the_score_node_reads_the_subset_as_its_row_input",
   "test_the_script_names_the_site_line_and_the_panels_of_the_large_plot_mode",
   "test_the_statistics_of_a_cell_count_and_the_colour_bar_of_a_cell_gene_panel_are_pseudocode_in_a_built_specification"
@@ -1253,6 +1254,19 @@
   "test_finding_a_where_that_is_no_list_the_page_ignores",
   "test_finding_an_n_the_server_refuses_after_the_page_rounds_it_is_computed",
   "test_finding_the_text_all_is_every_cell_on_the_page"
+ ],
+ "annzarro/tests/agent/plotspec/test_review7_export_subset.py": [
+  "test_check_a_part_in_the_rounding_window_stops_as_part_refused",
+  "test_check_a_stored_subset_that_is_no_object_is_the_pages",
+  "test_check_a_truthy_balance_that_is_no_text_stops",
+  "test_check_a_value_the_page_ignores_gives_the_plain_subset",
+  "test_check_all_and_null_build_the_same_step",
+  "test_check_bad_subset_warns_exactly_where_the_page_drops_the_subset",
+  "test_check_n_and_part_around_2_62_are_the_page_and_servers_or_stop_by_name",
+  "test_check_the_script_on_an_n_in_the_rounding_window",
+  "test_finding_a_falsy_part_the_page_drops_is_computed",
+  "test_finding_a_part_without_n_is_named_as_a_subset_the_page_drops",
+  "test_finding_an_empty_object_balance_the_page_sends_as_text_is_not_balanced"
  ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",

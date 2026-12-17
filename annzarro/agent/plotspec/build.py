@@ -158,8 +158,9 @@ def _subset(given, named, dataset, site):
     if isinstance(given, dict):
         out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
                "default": False}
-        if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it
-            out["part"] = given["part"]
+        part = given.get("part")
+        if part is not None and (isinstance(part, bool) or not isinstance(part, (int, float)) or part != 0):   # a part stepped to (not 0), or one the page drops: the adapter stops it
+            out["part"] = part
         return out
     if site is None:
         from annzarro.agent.check import site_defaults

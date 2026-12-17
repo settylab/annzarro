@@ -189,6 +189,15 @@ def _whole(value, low, high):
     return value
 
 
+def _js_truthy(value):
+    """What the page sends as a balance: None, false, 0, -0.0, "" and [] (sent as "") are no balance; {} is the text "[object Object]" (unlike Python)."""
+    if value is None or value is False or value == "" or (isinstance(value, list) and not value):   # [] is truthy in JS, but String([]) is "" and the page's second pass drops it
+        return False
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value != 0
+    return True
+
+
 def _checked_subset(step, ctx):
     """The ``(n, seed)`` the page and the server both take, or the stop ``SubsetValueDropped`` (see the module's text)."""
     findings = ((ctx.get("spec") or {}).get("findings")) or []
@@ -202,10 +211,12 @@ def _checked_subset(step, ctx):
     if (raw_n is not None and n is None) or seed is None:
         raise SubsetValueDropped("the page drops a subset whose n or seed is out of range or no whole number")
     balance, part = step.get("balance"), step.get("part")
-    if balance and not isinstance(balance, str):             # a falsy balance is ignored by the page (``if (spec.balance)``)
+    if _js_truthy(balance) and not isinstance(balance, str):  # the page ignores a balance JS reads as falsy (``if (spec.balance)``); {} and [] are truthy there
         raise SubsetValueDropped("the server refuses a subset balance that is no column name")
-    if n is None and (balance or (part is not None and not isinstance(part, bool) and isinstance(part, (int, float)) and part > 0)):
-        raise SubsetValueDropped("the page drops a subset that balances or takes a part without a number of cells")
+    if n is None and _js_truthy(balance):
+        raise SubsetValueDropped("the server refuses a subset that balances without a number of cells")
+    if n is None and part is not None and not isinstance(part, bool) and isinstance(part, (int, float)) and part > 0:
+        raise PartRefused("the server refuses a subset part without a number of cells")
     return n, seed
 
 
@@ -222,7 +233,7 @@ def _subset(function, value, step, inputs, ctx):
         eligible = np.zeros(n_obs, dtype=bool)
         eligible[np.asarray(passing, dtype=np.int64)] = True
     balance = None
-    if step.get("balance"):
+    if _js_truthy(step.get("balance")):
         balance = _input_of(ctx, inputs, ("column", "factor"))
         if balance is None or isinstance(balance, dict):
             return None
