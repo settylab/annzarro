@@ -11467,7 +11467,8 @@
   "the order is the legend rank: a reordered list keeps its first n",
   "the plan is pure: it says what is listed and what the line would say, and edits nothing",
   "the setting becomes the layout\\'s cap: a number, or \"all\" for the default",
-  "the setting is cleaned: a number from 1 to 500, \"all\", or absent"
+  "the setting is cleaned: a number from 1 to 500, \"all\", or absent",
+  "what an agent reads of a drawn graph counts the entries the legend lists, never the \"+ k more\" line"
  ],
  "annzarro/tests/js/level-id-vectors.test.mjs": [
   "canonLabel matches every vector",
