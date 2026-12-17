@@ -87,7 +87,7 @@ def test_the_four_keys_are_in_the_plot_display_group_of_the_settings(admin):
     keys = {k["name"]: k for k in admin.policy()["keys"]}
     for name in KEYS:
         assert keys[name]["area"] == "display", keys[name]
-    assert keys[LEVEL]["subgroup"] == "Automatic point style"
+    assert keys[LEVEL]["subgroup"] == "Crowded plots"
 
 
 def test_a_changed_level_changes_the_automatic_opacity_after_a_reload(server, browser, admin):

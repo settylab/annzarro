@@ -122,6 +122,11 @@ export function keyState(key, { frozen = '' } = {}) {
     return { editable: true, note: '' };
 }
 
+/** Keys shown in this order ahead of the alphabetical rest of their area (the point style, size before opacity). */
+const KEY_ORDER = ['ui.defaults.auto_opacity_level', 'ui.defaults.auto_size_scale', 'ui.defaults.point_size',
+    'ui.defaults.point_opacity'];
+const keyRank = (key) => (KEY_ORDER.includes(key.name) ? KEY_ORDER.indexOf(key.name) : KEY_ORDER.length);
+
 /**
  * Keys by area, in AREAS order and then by name; areas with no key are left out.
  * @param {Array<Object>} keys
@@ -145,7 +150,7 @@ export function groupByArea(keys) {
         .map((area) => ({
             area,
             title: names[area] || area.charAt(0).toUpperCase() + area.slice(1),
-            keys: byArea.get(area).sort((a, b) => a.name.localeCompare(b.name)),
+            keys: byArea.get(area).sort((a, b) => keyRank(a) - keyRank(b) || a.name.localeCompare(b.name)),
         }));
 }
 
@@ -476,7 +481,7 @@ export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll
                 title: 'Remove every limit set on this page; each returns to the config file\'s value or its default',
                 onclick: () => onResetAll(changed),
             }) : null;
-        const rows = limits
+        const rows = group.keys.some((k) => k.subgroup)
             ? subgroupsOf(group.keys).map((sub) => h('div', { class: 'policy-subgroup', data: { subgroup: sub.title } },
                 sub.title ? h('h3', { class: 'h6 mt-3', text: sub.title }) : null,
                 sub.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }))))

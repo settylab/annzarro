@@ -14,6 +14,7 @@ with the release after it. Older releases are listed on
 
 ### Changed
 - **About AnnZarro is a small window of its own in the desktop app.** The menu item (the **AnnZarro** menu on macOS, **Help** on Windows and Linux) opens one About window with the same content as the web page's About dialog, instead of opening a whole app window for the dialog. It works with no dataset window open, a second click brings it to the front, and closing it never quits the app. While the server is down it shows the version in a system message.
+- **The point style settings are in a new order with plainer words.** On the admin Settings page and in the desktop Settings window (Plots), **Crowded plots** (**Opacity level**, **Point size scale**) now comes first, then **Small plots** (**Point size**, **Point opacity**), which apply to plots of up to about 1,000 points. The settings and their values are unchanged.
 - **Edit names and order... keeps the groups you unticked.** On a Cell-Gene Plot or a Count Plot, the new Cell Grouping starts with the same groups unticked in its factor, so the plot looks the same and you untick or tick them in the grouping from then on. One Undo still brings the column back.
 
 ### Fixed
