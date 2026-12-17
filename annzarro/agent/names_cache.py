@@ -32,6 +32,7 @@ from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 MAX_FILES = 20000         # chosen: an axis of more files than this is not fingerprinted, so its names are not cached
+CHUNKED_FROM = 500_000    # chosen: an axis of at least this many names is read one chunk at a time (see :func:`read_set`); a shorter one through the reader's ``get_cell_gene_names``
 PER_NAME = 140            # chosen (measured: 3,000,000 names of 5 to 104 characters hold 401 MB, 134 bytes a name): bytes a name is expected to take, before it is read
 
 _lock = threading.Lock()
@@ -79,6 +80,37 @@ def signature(path: str, entity: str) -> Optional[Tuple[Any, ...]]:
         except OSError:
             continue
     return (token, tuple(sorted(files)))
+
+
+def read_set(path: str, entity: str, count: int = 0) -> Set[str]:
+    """The names of ``entity`` at ``path`` as a set, read past the reader's own cache (``disable_caching``). An axis of :data:`CHUNKED_FROM` names or more
+    is read one chunk at a time and the set built chunk by chunk: ``get_cell_gene_names`` first reads the whole array and then a list of it, which at
+    3,000,000 names of 5 to 104 characters held about 200 MB beside the finished set (measured: 110 bytes a name at 500,000, in the reader's read);
+    the chunks hold what they need and no more. A store whose names are not a plain string array (a categorical group), a chunk that cannot be decoded
+    as UTF-8 and any other failure fall back to ``get_cell_gene_names``."""
+    from annzarro.core import get_reader
+    reader = get_reader(path)
+    if count >= CHUNKED_FROM and hasattr(reader, "iter_cell_gene_name_chunks"):
+        try:
+            chunks = reader.iter_cell_gene_name_chunks(path, entity)
+            if chunks is not None:
+                out: Set[str] = set()
+                for chunk in chunks:
+                    if isinstance(chunk, tuple):                            # (joined, lengths): the items of a raw chunk, newline-joined
+                        joined, lengths = chunk
+                        parts = joined.decode("utf-8").split("\n") if len(lengths) else []
+                        if len(parts) != len(lengths):                       # an item holds a newline: the lengths delimit them
+                            parts, at = [], 0
+                            for size in lengths.tolist():
+                                parts.append(joined[at:at + size].decode("utf-8"))
+                                at += size + 1
+                        out.update(parts)
+                    else:
+                        out.update(chunk)
+                return out
+        except Exception:
+            pass
+    return set(reader.get_cell_gene_names(path, entity, disable_caching=True))
 
 
 def nbytes() -> int:

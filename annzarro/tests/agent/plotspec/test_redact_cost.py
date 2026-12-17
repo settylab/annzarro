@@ -213,3 +213,28 @@ def test_a_name_rewritten_in_place_with_its_times_restored_is_read_again(tmp_pat
         f.write(data)
     os.utime(files[0], ns=(stat.st_atime_ns, stat.st_mtime_ns))
     assert names_cache.signature(store, "cells") != first
+
+
+@pytest.mark.parametrize("odd", [False, True])
+def test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists(tmp_path, odd, monkeypatch):
+    """Past ``CHUNKED_FROM`` names the set is built from the chunks; it must be the set ``get_cell_gene_names`` gives, for names with a newline
+    (the lengths delimit the items), a non-ASCII name and a repeated one too."""
+    from annzarro.agent import names_cache
+    from annzarro.tests.agent.plotspec import test_review_probe_tool8_cost as probe
+    store = store_module.make_store(tmp_path / "plot.zarr")
+    names = [f"cell_{i:04d}" for i in range(store_module.N_OBS)]
+    if odd:
+        names[3], names[5], names[7] = "two\nlines", "caf\u00e9_\u00fc", names[9]
+    probe._replace_index(store, names)
+    expected = set(core_module.get_reader(store).get_cell_gene_names(store, "cells", disable_caching=True))
+    seen = []
+    real = core_module.get_reader(store).iter_cell_gene_name_chunks
+    monkeypatch.setattr(type(core_module.get_reader(store)), "iter_cell_gene_name_chunks", lambda self, *a: (seen.append(1), real(*a))[1])
+    assert names_cache.read_set(store, "cells", count=len(names)) == expected, "below CHUNKED_FROM: the reader's list"
+    assert not seen
+    monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
+    got = names_cache.read_set(store, "cells", count=len(names))
+    assert seen, "the chunked path ran"
+    assert got == expected and len(got) == len(set(names))
+    if odd:
+        assert {"two\nlines", "caf\u00e9_\u00fc"} <= got
