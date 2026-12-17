@@ -408,6 +408,12 @@ export function markLogicButtons($, container) {
 }
 
 /**
+ * A call to make later, made here and not where the caller is: a closure made inside the table's own function would share its
+ * scope with every handler of the table, and each would then keep the table's rows alive after the table is destroyed.
+ */
+export const retryWith = (build, ...args) => () => build(...args);
+
+/**
  * After a build failed: drop the saved filter and build again with `build`, then say so on the table.
  * @param {Object} settings
  * @param {Error} error

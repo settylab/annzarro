@@ -3,7 +3,7 @@
  */
 import { notify } from '../../utils/notify.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, markLogicButtons, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
+import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -951,15 +951,6 @@ export function searchSmart(regex, smart) {
 }
 
 /**
- * The call that builds a table again, made here and not inside initializeDataTable: a closure made there
- * would share that function's scope with every handler of the table, and each would then keep its rows
- * (tableData, settings) alive after the table is destroyed.
- */
-function tableBuildAgain(tableContainer, tableData, settings, entityType, headless) {
-    return () => initializeDataTable(tableContainer, tableData, settings, entityType, { headless, retry: true });
-}
-
-/**
  * Build a DataTable from loaded rows.
  *
  * `headless`: the detached table of a background build (utils/table-resolver.js,
@@ -1318,7 +1309,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         console.error('Error initializing DataTable with SearchBuilder criteria:', error);
         // a saved filter that cannot be built is dropped: built again with an empty, working filter editor
         const rebuilt = retry ? null : rebuildWithoutFilter(settings, error, tableContainer,
-            tableBuildAgain(tableContainer, tableData, settings, entityType, headless));
+            retryWith(initializeDataTable, tableContainer, tableData, settings, entityType, { headless, retry: true }));
         if (rebuilt) return rebuilt;
         failedFilterNotice(tableContainer, error);
         dataTable = $(table).DataTable();
