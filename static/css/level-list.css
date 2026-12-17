@@ -1,0 +1,11 @@
+/* The levels list of a Choose levels pop-over, one look for every panel (ui/level-list.js puts the az-level* classes beside the panel's own
+   prefixed ones: ccnt Count Plot, sub subset conditions, cgene Cell-Gene Plot, cgrp the level editor). Panel-specific rules stay in the panel's sheet. */
+.az-levels__list { list-style: none; margin: 0; padding: 0; max-height: 12rem; overflow: auto; }
+.az-level { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
+.az-level__tick { display: inline-flex; align-items: center; gap: 4px; margin: 0; flex: 1 1 auto; min-width: 0; }
+.az-level__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.az-level__n { margin-left: auto; flex: 0 0 auto; color: var(--az-muted); font-variant-numeric: tabular-nums; }
+.az-level--empty .az-level__label { color: var(--az-muted); }
+.az-levels__search { margin-bottom: 4px; }
+.az-levels__more { display: block; color: var(--az-muted); font-size: 0.75rem; }
+.az-levels__actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
