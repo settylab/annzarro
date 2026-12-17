@@ -253,8 +253,9 @@ def test_a_stored_part_is_the_part_of_the_subset_and_a_part_that_does_not_exist_
     parts = [run_subset(subset_step(n=120, seed=7, part=part)) for part in (0, 1, 2)]
     assert not same(parts[0], parts[1]) and not same(parts[1], parts[2]) and not same(parts[0], parts[2])
     assert same(run_subset(subset_step(n=120, seed=7, part=None)), parts[0]) and same(run_subset(subset_step(n=120, seed=7)), parts[0])
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(Exception, match="does not exist") as caught:
         run_subset(subset_step(n=120, seed=7, part=5))
+    assert type(caught.value).__name__ == "PartRefused"          # named, not the builtin ValueError of the reference
 
 
 def test_a_subset_that_sets_nothing_is_every_row():

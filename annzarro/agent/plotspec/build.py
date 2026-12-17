@@ -153,7 +153,7 @@ def _sha(document):
 def _subset(given, named, dataset, site):
     """The effective subset with the site's defaults written in (``default: true`` when the document names none)."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
-    if named and given is None:
+    if named and (given is None or given == "all"):                              # null and "all" are every cell on the page, written explicitly
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
         out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
