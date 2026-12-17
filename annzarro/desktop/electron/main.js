@@ -705,6 +705,11 @@ async function showKeepRunningNotice() {
 
 /** Ask once whether to end the app while a browser uses it. Resolves to whether to go on. */
 async function confirmQuit(parent) {
+    const printed = shellLogic.printedDialog(process.env, 'quit-browser-prompt');   // ANNZARRO_DESKTOP_DIALOG=print: answered with Quit
+    if (printed) {
+        console.log(printed);
+        return true;
+    }
     const q = shellLogic.QUIT_PROMPT;
     const options = { type: 'question', noLink: true, message: q.message, detail: q.detail, buttons: q.buttons, defaultId: 1, cancelId: 1 };
     const { response } = parent && !parent.isDestroyed()

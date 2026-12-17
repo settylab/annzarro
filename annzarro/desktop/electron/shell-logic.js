@@ -373,6 +373,15 @@ function trayTemplate({ keepRunning }) {
  * view open there stops working. `via` is 'quit' (Quit, Cmd+Q, the tray) or 'close' (a window's close button), which ends
  * the app only for the last window on Windows and Linux with keep-running off.
  */
+/**
+ * Test switch ANNZARRO_DESKTOP_DIALOG=print: a prompt the app would show is printed as
+ * "ANNZARRO_DESKTOP_DIALOG <name>" and answered with its going-on button, so a driver need not click a native dialog.
+ * Returns that line, or null (the dialog is shown) with the variable unset or any other value.
+ */
+function printedDialog(env, name) {
+    return env && env.ANNZARRO_DESKTOP_DIALOG === 'print' ? `ANNZARRO_DESKTOP_DIALOG ${name}` : null;
+}
+
 function needsQuitPrompt({ platform, keepRunning, browserUsed, windowsOpen, via }) {
     if (!browserUsed) return false;
     if (via === 'quit') return true;
@@ -442,7 +451,7 @@ function enterUrl({ serverUrl, ticket, href }) {
 module.exports = {
     TOKEN_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
-    normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt,
+    normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
     normalisePath, samePath, routeOpen, cascadePosition,
     docsBase, helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,

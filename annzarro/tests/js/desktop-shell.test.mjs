@@ -839,3 +839,10 @@ test('main.js keeps the secret out of the command line and the log, and sends it
     const raw = src.split('\n').filter((l) => /\bfetch\(/.test(l) && !/serverFetch\(|function serverFetch|return fetch\(url, \{ \.\.\.init/.test(l));
     assert.equal(raw.length, 2, raw.join('\n'));
 });
+
+test('the dialog print switch prints the prompt only when asked to', () => {
+    assert.equal(shell.printedDialog({ ANNZARRO_DESKTOP_DIALOG: 'print' }, 'quit-browser-prompt'), 'ANNZARRO_DESKTOP_DIALOG quit-browser-prompt');
+    for (const env of [{}, { ANNZARRO_DESKTOP_DIALOG: '' }, { ANNZARRO_DESKTOP_DIALOG: '1' }, { ANNZARRO_DESKTOP_DIALOG: 'PRINT' }, null, undefined]) {
+        assert.equal(shell.printedDialog(env, 'quit-browser-prompt'), null);
+    }
+});

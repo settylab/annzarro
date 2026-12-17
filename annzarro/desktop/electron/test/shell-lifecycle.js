@@ -13,6 +13,7 @@
  *    jar, redirects (303) to the view; the page and the API then answer; the same ticket a second time is refused;
  *    the cookie on another host name is refused; the cookie never opens the ticket route.
  * 6. Closing one window leaves the other and the server.
+ * 7. Quitting after Open in Browser asks (ANNZARRO_DESKTOP_DIALOG=print prints the prompt and answers Quit) and the app exits.
  *
  * The test needs no token: the one thing it learns about the server is its address, from the window. The token
  * is never exposed outside the app, so every request made here from Node is tokenless or uses the cookie of step 5,
@@ -104,12 +105,14 @@ async function main() {
             ANNZARRO_DESKTOP_USER_DATA: path.join(tmp, 'profile'),
             ANNZARRO_DESKTOP_BROWSER: 'print',
             ANNZARRO_DESKTOP_MENU: 'print',
+            ANNZARRO_DESKTOP_DIALOG: 'print',
         },
     });
     const printed = [];
     app.process().stdout.on('data', (chunk) => {
         for (const line of String(chunk).split(/\r?\n/)) if (line.startsWith('ANNZARRO_DESKTOP_')) printed.push(line);
     });
+    const exited = new Promise((resolve) => app.process().once('exit', resolve));
     const printedLine = (prefix) => printed.find((l) => l.startsWith(prefix));
     process.on('unhandledRejection', () => {});
 
@@ -219,11 +222,20 @@ async function main() {
         check(afterClose === 200, `the server still answers window A (${afterClose})`);
         const stillRefusing = await request(`${base}/api/v1/datasets`);
         check(stillRefusing.status === 403, `and still refuses a tokenless request (${stillRefusing.status})`);
+
+        // 7. Quit: a browser was given access, so the app asks first; the switch answers Quit
+        await app.evaluate(({ app: electronApp }) => { setTimeout(() => electronApp.quit(), 0); }).catch(() => {});
+        await Promise.race([exited, new Promise((_, rej) => setTimeout(() => rej(new Error('the app did not exit after Quit')), 30000))]);
+        check(!!printedLine('ANNZARRO_DESKTOP_DIALOG quit-browser-prompt'), 'quitting after Open in Browser asks first');
+        check(true, 'the app exits after the prompt is answered');
     } catch (err) {
         problems.push(String(err && err.message || err).split('\n').slice(0, 3).join(' '));
         console.error(err);
     } finally {
-        await app.close().catch(() => {});
+        if (app.process().exitCode === null && !app.process().killed) {
+            await Promise.race([app.close().catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
+            if (app.process().exitCode === null) app.process().kill();
+        }
         fs.rmSync(tmp, { recursive: true, force: true });
     }
 

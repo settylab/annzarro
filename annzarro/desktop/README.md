@@ -98,6 +98,7 @@ loads the UI, checks that Plotly loaded and `/api/v1/datasets` answers, prints
 self-test and the offline test always use a temporary one, so they never hand
 a user's launch to a test window or leave state in the user's profile),
 `ANNZARRO_DESKTOP_BROWSER=print` (Open in Browser prints `ANNZARRO_DESKTOP_BROWSER <url>` instead of opening a browser),
+`ANNZARRO_DESKTOP_DIALOG=print` (the quit prompt after Open in Browser is printed as `ANNZARRO_DESKTOP_DIALOG quit-browser-prompt` and answered with Quit),
 `ANNZARRO_DESKTOP_MENU=print` (the menu button prints `ANNZARRO_DESKTOP_MENU popup {...}` instead of showing the menu),
 `ANNZARRO_SERVER_BINARY` (server to run). The app prints `ANNZARRO_DESKTOP_READY <url>` once the server
 answers. In this mode every request the window makes beyond 127.0.0.1 is
