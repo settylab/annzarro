@@ -733,6 +733,13 @@
   "test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read",
   "test_no_obs_name_stands_in_any_answer_without_values"
  ],
+ "annzarro/tests/agent/plotspec/test_redact_cost.py": [
+  "test_a_store_that_is_rewritten_is_read_again",
+  "test_a_store_whose_names_file_is_touched_is_read_again",
+  "test_one_check_builds_the_scan_and_the_table_once_however_often_it_is_asked",
+  "test_one_plot_spec_builds_the_scan_and_the_table_once",
+  "test_the_names_are_read_once_while_the_store_is_unchanged"
+ ],
  "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
   "test_a_document_the_caller_passes_is_returned_as_written",
   "test_a_name_cut_at_a_length_the_code_writes_leaves_no_prefix",
@@ -757,6 +764,12 @@
   "test_without_values_a_name_read_from_the_dataset_stands_in_no_answer_and_adds_no_finding",
   "test_without_values_and_unreadable_names_free_text_is_withheld_with_one_note",
   "test_without_values_the_cell_names_are_read_once_through_the_dataset_facts"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_scale.py": [
+  "test_a_64_kilobyte_document_is_scanned_for_a_million_names_of_three_hundred_lengths_in_under_two_seconds",
+  "test_one_plot_spec_without_values_at_three_million_names_costs_seconds_and_megabytes_of_the_document",
+  "test_the_equivalence_test_sees_a_head_left_out_of_the_index",
+  "test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds"
  ],
  "annzarro/tests/agent/plotspec/test_redact_stored.py": [
   "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",
