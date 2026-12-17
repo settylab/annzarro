@@ -508,6 +508,7 @@ def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = No
             raise TooLarge(f"a chunk of {valid} rows would take about {valid * THROUGH_ZARR_ROW:,} bytes through zarr")
         values = np.asarray(array[lo:lo + valid])
         for a in range(0, valid, PIECE_ROWS):
-            yield ["" if v is None else str(v) for v in values[a:a + PIECE_ROWS].tolist()]
+            part = values[a:a + PIECE_ROWS].tolist()                 # a fixed-width ``<U`` array gives str already
+            yield part if values.dtype.kind == "U" else ["" if v is None else str(v) for v in part]
         values = None
         yield COMMIT
