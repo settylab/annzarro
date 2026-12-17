@@ -20,7 +20,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 import urllib.parse
 import urllib.request
 
@@ -82,9 +81,11 @@ def owner():
                 assert urllib.request.urlopen(request, timeout=2).status == 200
                 break
             except OSError:
-                if proc.poll() is not None:
-                    pytest.fail("the owner-mode server ended before it listened")
-                time.sleep(min(0.5, 0.1 * (step + 1)))
+                try:                       # waits on the process, so an early exit ends the loop at once
+                    proc.wait(timeout=min(0.5, 0.1 * (step + 1)))
+                except subprocess.TimeoutExpired:
+                    continue
+                pytest.fail("the owner-mode server ended before it listened")
         else:
             pytest.fail("the owner-mode server did not start")
         yield Owner(url, token, state)
