@@ -42,7 +42,7 @@ def tool_call(store, monkeypatch, document):
     monkeypatch.setattr(tools, "_in_scope", lambda ctx, args: store)
     monkeypatch.setattr(tools, "_log", lambda *a, **k: None)
     monkeypatch.setattr(datasets, "values_allowed", lambda *a: True)
-    ctx = SimpleNamespace(config={}, grant={"id": "g"}, dataset="plot.zarr")
+    ctx = SimpleNamespace(config={}, grant={"id": "g"}, dataset="plot.zarr", user_name="u")
     answer = tools.plot_spec(ctx, {"set": document, "numbers": False})
     return answer, mcp._tool_result(1, answer).get_data()
 
@@ -105,14 +105,14 @@ def test_the_command_prints_at_most_the_bound_for_astral_names(store, tmp_path, 
     out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(150, "-" + ASTRAL * 100))      # sizes chosen: over the bound as printed
     assert len(out.encode("utf-8")) <= MAX_ANSWER_BYTES, len(out.encode("utf-8"))
     cut = json.loads(out)
-    assert cut["truncated"] or cut["left_out"]
+    assert cut["truncated"] or cut.get("left_out")
 
 
 def test_the_command_cut_answer_says_so_and_keeps_its_errors(store, tmp_path, monkeypatch, capsys):
     out = cli_out(store, tmp_path, monkeypatch, capsys, umaps(120))                          # chosen: 120 plain panels print to over 256 KiB
     assert len(out.encode("utf-8")) <= MAX_ANSWER_BYTES
     answer = json.loads(out)
-    assert answer["truncated"] or answer["left_out"]
+    assert answer["truncated"] or answer.get("left_out")
     assert any(f.get("level") == "error" for f in answer["findings"])
 
 
