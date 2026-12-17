@@ -326,6 +326,12 @@
   "test_two_builds_of_one_seed_give_the_same_arrays_and_another_seed_does_not",
   "test_two_stores_written_from_one_seed_hold_the_same_bytes"
  ],
+ "annzarro/tests/agent/plotspec/test_depth_cap.py": [
+  "test_a_set_too_deep_to_be_written_says_too_deep_too",
+  "test_at_the_limit_the_set_is_read_untouched",
+  "test_the_limit_is_the_schemas",
+  "test_very_deep_where_gives_the_finding_and_no_exception"
+ ],
  "annzarro/tests/agent/plotspec/test_export.py": [
   "test_a_figure_is_drawn_when_no_numbers_are_asked_for",
   "test_a_module_is_copied_whole_and_once_though_two_functions_of_it_are_used",
@@ -726,6 +732,12 @@
  "annzarro/tests/agent/plotspec/test_redact_corpus.py": [
   "test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read",
   "test_no_obs_name_stands_in_any_answer_without_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
+  "test_names_forced_none_no_planted_free_text_stands_in_an_answer",
+  "test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer",
+  "test_the_harness_sees_a_leak_when_the_redactor_is_the_identity",
+  "test_very_deep_any_all_chains"
  ],
  "annzarro/tests/agent/plotspec/test_redact_names.py": [
   "test_a_cut_copy_of_a_long_free_text_is_withheld_too",
