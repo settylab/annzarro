@@ -745,9 +745,9 @@ async function openInBrowser() {
     }
     try {
         const response = await serverFetch(`${serverUrl}${shellLogic.TICKET_PATH}`, { method: 'POST', signal: AbortSignal.timeout(5000) });
-        if (!response.ok) throw new Error(`the server answered ${response.status}`);
+        if (!response.ok) throw new Error(`AnnZarro answered ${response.status}`);
         const { ticket } = await response.json();
-        if (typeof ticket !== 'string' || !ticket) throw new Error('the server gave no ticket');
+        if (typeof ticket !== 'string' || !ticket) throw new Error('AnnZarro gave no ticket');
         const target = registry.target();
         const url = shellLogic.enterUrl({ serverUrl, ticket, href: await viewHref(target && target.win) });
         browserUsed = true;
