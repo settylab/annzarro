@@ -35,6 +35,13 @@ _HEX = re.compile(r"#[0-9A-Fa-f]{3,8}")
 def _forms(name: str) -> Iterable[str]:
     """``name`` and the forms ``describe.label`` writes of it (a name that is already one line of at most LABEL_CHARS has no other)."""
     yield name
+    joined = re.sub(r"\s+", "_", name.strip())                            # the form an element id writes a name with spaces in
+    for form in (name.replace("~", "~0").replace("/", "~1"), joined):      # and the form a finding's JSON pointer writes it in
+        if form != name:
+            yield form
+    pointer = joined.replace("~", "~0").replace("/", "~1")
+    if pointer not in (name, joined):
+        yield pointer
     if not (name.isprintable() and name == name.strip() and "  " not in name and len(name) <= 100):
         from annzarro.agent.describe import label
         for limit in (10 ** 6, 100):

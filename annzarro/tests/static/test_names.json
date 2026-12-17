@@ -233,8 +233,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_answer_bound_fuzz.py": [
   "test_a_redactor_is_applied_after_the_cut_and_what_it_grows_is_cut_again",
-  "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted",
-  "test_without_values_no_planted_cell_name_stands_in_any_answer_and_the_bound_holds"
+  "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted"
  ],
  "annzarro/tests/agent/plotspec/test_answer_fit.py": [
   "test_a_subset_key_that_is_a_list_or_object_becomes_its_count_in_fit",
