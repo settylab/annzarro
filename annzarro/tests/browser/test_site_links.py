@@ -28,6 +28,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_close_all import _link  # noqa: E402
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE_ANY, OWN_KEY  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -399,10 +400,9 @@ def _autosaved(page, root):
     page.goto(url)
     for i in ids:
         page.wait_for_selector(f".tile[data-tile-id='{i}'] .js-plotly-plot", timeout=60000)
-    page.wait_for_function("() => sessionStorage.getItem('annzarro_autosave') || localStorage.getItem('annzarro_autosave')",
-                           timeout=30000)
-    return page.evaluate("() => ({local: localStorage.getItem('annzarro_autosave') !== null, "
-                         "session: sessionStorage.getItem('annzarro_autosave') !== null})")
+    page.wait_for_function(f"() => {OWN_AUTOSAVE_ANY}", timeout=30000)
+    return page.evaluate(f"() => ({{local: localStorage.getItem({OWN_KEY}) !== null, "
+                         f"session: sessionStorage.getItem({OWN_KEY}) !== null}})")
 
 
 FAST_AUTOSAVE = "ui:\n  autosave:\n    interval_ms: 300\n"

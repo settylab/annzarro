@@ -252,12 +252,12 @@ const App = (function() {
             }
             // A page that ended while it drew a session (out of memory, most
             // likely) left a marker: that session is not drawn by itself again
-            SessionManager.initLastSessions();
+            await SessionManager.initLastSessions();
             _refreshPlaceFacts().catch(() => {});      // the words of the panel set lists: this server or this computer, who sees what
-            const autosave = SessionManager.getAutosaveSession();
+            const autosave = SessionManager.autoRestoreCandidate({ navigation });
             let deepLink = earlyLink;
             // nothing is opened by itself after a session that did not finish: the welcome screen offers it
-            let holdBack = !!autosave && SessionManager.didNotFinish(autosave);
+            let holdBack = SessionManager.startHeldBack(autosave);
             if (deepLink && deepLink.view && SessionManager.linkDidNotFinishHere()) {
                 holdBack = true;
                 // the reload of a tab that ended while it drew this view: it is

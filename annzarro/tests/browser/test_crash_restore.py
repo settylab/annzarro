@@ -43,6 +43,8 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE, seed_own_js  # noqa: E402
+
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 DATA_DIR = os.path.join(os.path.dirname(HERE), "data")
 STORE = os.path.join(DATA_DIR, "fixture_small.zarr")
@@ -327,8 +329,10 @@ def test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore(ser
     assert item.locator(".last-session__unfinished").count() == 0
     page.wait_for_timeout(1500)
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 0, "a clean link draws nothing by itself"
-    # the page with no panels autosaves nothing over it
-    assert json.loads(page.evaluate("() => localStorage.getItem('annzarro_autosave')"))["page"] == "earlier-page"
+    # the page with no panels autosaves nothing over it: the earlier session is a last session (the old single key is swept into the history)
+    assert page.evaluate("() => localStorage.getItem('annzarro_autosave')") is None
+    assert json.loads(page.evaluate("() => localStorage.getItem('annzarro_last_sessions')"))[0]["page"] == "earlier-page"
+    assert page.evaluate(f"() => {OWN_AUTOSAVE}") is None
     _shot(page, "welcome-last-session.png", ".selection-section:has(.sessions-list)")
 
     assert "dataset_path" not in page.url, "nothing is open: the address names no dataset"
@@ -338,7 +342,7 @@ def test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore(ser
     # restored, the address names its dataset and view: a reload is the same
     page.wait_for_function(NAMED, timeout=15000)
     # it is now this page's: the Load Panel Set dialog does not offer what is open
-    page.wait_for_function("() => (JSON.parse(localStorage.getItem('annzarro_autosave') || '{}').page || 'earlier-page') !== 'earlier-page'",
+    page.wait_for_function(f"() => (JSON.parse({OWN_AUTOSAVE} || '{{}}').page || 'earlier-page') !== 'earlier-page'",
                            timeout=10000)
     until(page, "() => window.sessionManager.restoreMarker() === null")
     page.click("#btn-load-session")
@@ -371,7 +375,9 @@ def test_the_load_dialog_lists_the_last_sessions_in_their_own_place_below_the_sa
 
 
 def test_a_reload_of_the_tab_restores_it(server, page):
-    _seed(page, server, {"annzarro_autosave": _autosave("earlier-page", ids=("cell-plot-a",))})
+    # this tab's own autosave (its slot, found again by its window id): the single key of an earlier version is a last session only
+    page.goto(server + "/static/css/styles.css")
+    page.evaluate(seed_own_js(_autosave("earlier-page", ids=("cell-plot-a",))))
     page.goto(server + "/")
     page.locator(LAST).first.wait_for(timeout=30000)
     assert page.locator('.tile[data-tile-id^="cell-plot"]').count() == 0
@@ -382,7 +388,7 @@ def test_a_reload_of_the_tab_restores_it(server, page):
     # the address names the dataset and view it restored, so the next reload opens them from there
     page.wait_for_function(NAMED, timeout=15000)
     # restored whole, it continues in this page: listed no more, and kept once
-    until(page, "() => (JSON.parse(localStorage.getItem('annzarro_autosave') || '{}').page || 'earlier-page') !== 'earlier-page'")
+    until(page, f"() => (JSON.parse({OWN_AUTOSAVE} || '{{}}').page || 'earlier-page') !== 'earlier-page'")
     assert page.evaluate("() => window.sessionManager.lastSessions().length") == 0
     # and so does the next reload
     page.reload()

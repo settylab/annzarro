@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Added
+- **Two windows or tabs of AnnZarro keep their own last session.** Each window now autosaves into a slot of its own, so two tabs of one browser (or two windows of the desktop app) no longer overwrite each other's autosave, and a reload of a tab restores that tab's view, not whichever tab saved last. When a window closes, its session becomes a last session that the welcome screen and Load Panel Set offer; the session of a window that is still open is never offered, so a new window does not offer a copy of the one beside it. The autosave an earlier version kept is moved into the last sessions once, on first start.
+
 ### Changed
 - **Opening AnnZarro again, or reloading, no longer asks the server for any of its files.** Every script, style, font and image a page names now sits under an address that carries the release (and, in a source checkout, the edit), and the browser keeps it for a year, so a repeat visit makes no request for the 580 or so files a first visit needs (it used to ask about each one). On a server with login on or a network address (`compress_responses` decides) the text files are also sent compressed, so a first visit moves much less data. The new `server.static_cache: revalidate` returns to the old behaviour. After an upgrade, a page that was already open says **AnnZarro on the server was updated; reload to continue.** with a Reload button that keeps your view in the address; it never reloads by itself, and saving still works until you do. The admin and account pages say it too. A script that imports `/static/js/...` by its plain name still works. **When you upgrade a server**: stop it, install, start it; behind several hosts, use session affinity or stop all hosts before starting the new ones. The deployment checklist says why, and that HTTP/2 at the proxy is what shortens a first visit.
 

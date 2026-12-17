@@ -24,10 +24,11 @@ import { modeOptions } from './utils/panelset-load.js';
 import { knownStore, settleStore, appVersion } from './utils/store-identity.js';
 import { convenienceStorage, dropPersistentConvenience } from './utils/convenience-storage.js';
 import {
-    HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, deadMarker, linkDidNotFinish,
+    HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, autoRestoreMode, shouldAutoRestore, deadMarker, linkDidNotFinish,
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
+import { slotKey, windowId, rememberWindowId, claimWindowId, sweepSlots, removeAllSlots } from './utils/window-slots.js';
 import { writeHistory as _writeHistory, dropMarkerWhenQuiet } from './utils/session-marker.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
@@ -265,6 +266,8 @@ const SessionManager = (function() {
      * @returns {Promise<Array>}
      */
     async function listSessions(includeLast = Config.AUTOSAVE.SHOW_IN_LIST && Config.AUTOSAVE.ENABLED) {
+        // a window that closed since the list was last drawn is a last session now
+        if (includeLast) await sweepLastSessions().catch(() => {});
         const last = includeLast ? lastSessions().map((entry, lastIndex) => ({
             name: `${LAST_PREFIX}${entry.key}`, isLastSession: true, isLocalOnly: true, entry, lastIndex,
             timestamp: entry.session.timestamp, dataset: entry.session.dataset, datasetName: entry.dataset,
@@ -452,6 +455,7 @@ const SessionManager = (function() {
             const doc = { ...entry.session, name };
             delete doc.isAutosave;      // a file is a panel set, not this browser's autosave
             delete doc.page;
+            delete doc.wid;
             return _writePanelSetFile(name, doc);
         } catch (error) {
             console.error('Error downloading the last session:', error);
@@ -543,7 +547,8 @@ const SessionManager = (function() {
         try {
             // Check if this is the autosave session
             if (name === Config.AUTOSAVE.SESSION_NAME) {
-                const autosaveData = loadFromLocalStorage();
+                const autosaveData = _adopted || loadFromLocalStorage();
+                _adopted = null;
                 
                 if (!autosaveData) {
                     throw new Error('Autosave data not found');
@@ -807,6 +812,8 @@ const SessionManager = (function() {
             autosaveData.isAutosave = true;
             // the page that wrote it: the next page lists it as a last session
             autosaveData.page = PAGE_ID;
+            // and the window, so a slot swept while its tab was discarded is found again by that tab
+            autosaveData.wid = windowId();
             
             // Save dataset information
             const store = storeOfView();
@@ -862,6 +869,7 @@ const SessionManager = (function() {
                 const existing = loadFromLocalStorage();
                 if (existing && existing.page !== PAGE_ID) _retire(existing);
                 _writeAutosave(JSON.stringify(autosaveData));
+                if (_adoptedKey) { _dropFromHistory(_adoptedKey); _adoptedKey = null; }
                 return { status: 'success', message: 'Autosaved to browser storage' };
             } catch (e) {
                 // Handle localStorage errors (quota exceeded, etc.)
@@ -881,7 +889,7 @@ const SessionManager = (function() {
     function loadFromLocalStorage() {
         try {
             dropPersistentConvenience(Config.SERVER_CONFIG, Config.AUTOSAVE.STORAGE_KEY);
-            const data = convenienceStorage(Config.SERVER_CONFIG).getItem(Config.AUTOSAVE.STORAGE_KEY);
+            const data = convenienceStorage(Config.SERVER_CONFIG).getItem(_ownSlot());
             if (!data) return null;
             
             return JSON.parse(data);
@@ -950,6 +958,25 @@ const SessionManager = (function() {
     function getAutosaveSession() {
         return loadFromLocalStorage();
     }
+
+    /**
+     * The session a starting page restores by itself: this window's own slot (a reload),
+     * and in auto_restore 'always' the newest last session when it has none (a fresh
+     * visit). That one leaves the history when this window first autosaves.
+     */
+    function autoRestoreCandidate({ navigation = 'reload' } = {}) {
+        const own = loadFromLocalStorage();
+        if (own || !Config.AUTOSAVE.ENABLED || !shouldAutoRestore({ mode: Config.AUTOSAVE.AUTO_RESTORE, navigation })) return own;
+        // the slot of this window, swept while its tab was discarded or reloading
+        const mine = _readHistory().find(e => e && e.wid === windowId() && !unfinishedReason(e, _deadMarker, crashedLastTime()));
+        if (mine) { _adoptedKey = sessionKey(mine); _adopted = mine; return mine; }
+        if (autoRestoreMode(Config.AUTOSAVE.AUTO_RESTORE) !== 'always') return null;
+        const newest = lastSessions().find(e => !e.unfinished);
+        if (!newest) return null;
+        _adoptedKey = newest.key;
+        _adopted = newest.session;
+        return newest.session;
+    }
     
     /**
      * This page has no panels any more: its autosave becomes a last session
@@ -963,7 +990,7 @@ const SessionManager = (function() {
         if (!store) return;
         try {
             if (all) {
-                store.removeItem(Config.AUTOSAVE.STORAGE_KEY);
+                removeAllSlots(store, Config.AUTOSAVE.STORAGE_KEY);
                 store.removeItem(HISTORY_KEY);
                 store.removeItem(RESTORING_KEY);
                 return;
@@ -971,8 +998,28 @@ const SessionManager = (function() {
             const existing = loadFromLocalStorage();
             if (!existing || existing.page !== PAGE_ID) return;
             _retire(existing);
-            store.removeItem(Config.AUTOSAVE.STORAGE_KEY);
+            store.removeItem(_ownSlot());
         } catch { /* storage blocked */ }
+    }
+
+    /** The key of this window's autosave slot (utils/window-slots.js). @private */
+    function _ownSlot() {
+        return slotKey(Config.AUTOSAVE.STORAGE_KEY, windowId());
+    }
+
+    // the last session an 'always' page restored by itself, until this window saves its own
+    let _adoptedKey = null;
+    let _adopted = null;       // its document, which loadSession(Autosave) restores
+
+    function _dropFromHistory(key) {
+        _writeHistory(_readHistory().filter(e => sessionKey(e) !== key));
+    }
+
+    /** Move the slots of closed windows, and the key of earlier versions, into the history. */
+    async function sweepLastSessions() {
+        if (!Config.AUTOSAVE.ENABLED) return 0;
+        const store = convenienceStorage(Config.SERVER_CONFIG);
+        return sweepSlots({ store, base: Config.AUTOSAVE.STORAGE_KEY, readHistory: _readHistory, writeHistory: _writeHistory });
     }
 
     // -- the last sessions (utils/last-sessions.js) --------------------------
@@ -997,7 +1044,8 @@ const SessionManager = (function() {
         const store = convenienceStorage(Config.SERVER_CONFIG);
         for (;;) {
             try {
-                store.setItem(Config.AUTOSAVE.STORAGE_KEY, json);
+                store.setItem(_ownSlot(), json);
+                rememberWindowId();
                 return;
             } catch (e) {
                 const h = _readHistory();
@@ -1024,9 +1072,14 @@ const SessionManager = (function() {
      * memory guard's crash marker names) is marked "did not finish loading"
      * for good, and the marker is removed.
      */
-    function initLastSessions() {
+    async function initLastSessions() {
         if (_initialised) return;
         _initialised = true;
+        // this window's id and lock first, then the slots of windows that closed
+        try {
+            await claimWindowId({ store: convenienceStorage(Config.SERVER_CONFIG) });
+            await sweepLastSessions();
+        } catch (e) { console.warn('Sweeping the autosave slots failed:', e); }
         try {
             _previousPage = (window.history.state && window.history.state.azPage) || null;
             ownNavigation(() => window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, ''));
@@ -1063,6 +1116,16 @@ const SessionManager = (function() {
             if (keys.has(sessionKey(e)) && !e.unfinished) { e.unfinished = reason; changed = true; }
         });
         if (changed) _writeHistory(history);
+    }
+
+    /**
+     * Whether nothing may open by itself at start: the session this page would restore, or the newest last session, did
+     * not finish loading (its dataset is the one that ran the page out of memory).
+     */
+    function startHeldBack(autosave) {
+        if (autosave && didNotFinish(autosave)) return true;
+        const newest = lastSessions()[0];
+        return !!(newest && newest.unfinished);
     }
 
     /** Whether `session` did not finish loading last time (it is then never restored by itself). */
@@ -1133,7 +1196,7 @@ const SessionManager = (function() {
         const store = convenienceStorage(Config.SERVER_CONFIG);
         try {
             const autosave = loadFromLocalStorage();
-            if (autosave && sessionKey(autosave) === key && store) store.removeItem(Config.AUTOSAVE.STORAGE_KEY);
+            if (autosave && sessionKey(autosave) === key && store) store.removeItem(_ownSlot());
         } catch { /* storage blocked */ }
         _writeHistory(_readHistory().filter(e => sessionKey(e) !== key));
     }
@@ -1281,6 +1344,8 @@ const SessionManager = (function() {
         stopAutosave,
         holdAutosave,
         getAutosaveSession,
+        autoRestoreCandidate,
+        sweepLastSessions,
         clearAutosave,
         initLastSessions,
         lastSessions,
@@ -1288,6 +1353,7 @@ const SessionManager = (function() {
         deleteLastSession,
         downloadLastSession,
         didNotFinish,
+        startHeldBack,
         offerLink,
         linkDidNotFinishHere,
         beginRestore,

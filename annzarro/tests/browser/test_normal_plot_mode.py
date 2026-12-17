@@ -16,6 +16,7 @@ from annzarro.tests.browser.test_axis_title_restore import _start  # noqa: E402
 from annzarro.tests.browser.test_large_3d import CELL_TYPE, PID, Z, page  # noqa: E402,F401  (the fixture)
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_plot_options import _menu  # noqa: E402
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE  # noqa: E402
 
 TILE = f'.tile[data-tile-id="{PID}"]'
 GD = f"{TILE} .js-plotly-plot"
@@ -213,7 +214,7 @@ def test_the_drawing_mode_is_in_what_autosave_a_panel_set_and_a_duplicate_copy(p
     # the config: what a panel set and Duplicate (a deep copy of getConfig) carry
     assert page.evaluate("(id) => JSON.parse(JSON.stringify(window.PanelManager.getPanel(id).getConfig())).drawMode", PID) == "normal"
     # autosave stores the panel configs with it
-    until(page, "() => { const s = localStorage.getItem('annzarro_autosave'); return !!s && s.includes('\"drawMode\":\"normal\"'); }", None, timeout=60)
+    until(page, f"() => {{ const s = {OWN_AUTOSAVE}; return !!s && s.includes('\"drawMode\":\"normal\"'); }}", None, timeout=60)
 
 
 def test_a_normal_3d_plot_is_held_back_by_memory_and_drawn_large_in_3d(page, server):

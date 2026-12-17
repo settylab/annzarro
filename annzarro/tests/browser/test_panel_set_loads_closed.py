@@ -1031,6 +1031,7 @@ def test_help_popover_shows_the_two_by_two(server, browser):
 # ---- the autosave never switches datasets -------------------------------------
 
 AUTOSAVE_KEY = "annzarro_autosave"
+from annzarro.tests.browser.autosave_slots import OWN_KEY, seed_own_js  # noqa: E402
 
 
 def _autosave_doc(store_name):
@@ -1045,9 +1046,9 @@ def test_the_autosave_restores_its_own_dataset_at_start(server, browser):
         page = ctx.new_page()
         seen = _guard(page)
         # the page was left on other_small, which is not the data directory's first store
-        page.add_init_script(
-            f"if (!localStorage.getItem('{AUTOSAVE_KEY}')) "
-            f"localStorage.setItem('{AUTOSAVE_KEY}', {json.dumps(json.dumps(_autosave_doc('other_small.zarr')))});")
+        # this tab's own autosave (its slot): a reload of the tab restores it
+        page.add_init_script(f"if (!localStorage.getItem('{AUTOSAVE_KEY}:test-window')) {{ "
+                             f"{seed_own_js(_autosave_doc('other_small.zarr'))} }}")
         page.goto(DATA["root"] + "/")
         # a fresh visit lists it first (ui.autosave.auto_restore: reload); the reload of the tab restores it
         page.locator(".sessions-list .last-session").first.wait_for(timeout=30000)
@@ -1063,7 +1064,7 @@ def test_the_autosave_restores_its_own_dataset_at_start(server, browser):
 def test_the_autosave_never_switches_an_open_dataset(server, browser):
     ctx, page, seen = _page(browser, server, "fixture_small.zarr")
     try:
-        page.evaluate(f"localStorage.setItem('{AUTOSAVE_KEY}', {json.dumps(json.dumps(_autosave_doc('other_small.zarr')))})")
+        page.evaluate(f"localStorage.setItem({OWN_KEY}, {json.dumps(json.dumps(_autosave_doc('other_small.zarr')))})")
         result = page.evaluate("() => window.sessionManager.loadSession('Autosave')")
         assert result["status"] == "success", result
         _wait_tiles(page, 2)
