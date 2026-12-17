@@ -213,7 +213,7 @@ def _checked_subset(step, ctx):
     balance, part = step.get("balance"), step.get("part")
     if _js_truthy(balance) and not isinstance(balance, str):  # the page ignores a balance JS reads as falsy (``if (spec.balance)``); {} and [] are truthy there
         raise SubsetValueDropped("the server refuses a subset balance that is no column name")
-    if n is None and _js_truthy(balance):
+    if n is None and (_js_truthy(balance) or balance == []):   # [] is truthy in the page's first pass: with no n the page drops the subset
         raise SubsetValueDropped("the server refuses a subset that balances without a number of cells")
     if n is None and part is not None and not isinstance(part, bool) and isinstance(part, (int, float)) and part > 0:
         raise PartRefused("the server refuses a subset part without a number of cells")
