@@ -11,6 +11,7 @@
  *   newWindow()       open a window on Welcome beside the target and return its entry
  *   openInBrowser()   File > Open in Browser
  *   setKeepRunning(on) the "Keep Running When the Window Is Closed" checkbox (Windows and Linux)
+ *   openSettings()    Settings... (menu, Dock): the Settings window, or an app window with the error page while the server is down
  *   onBuilt()         called after the application menu was replaced (the updater adds its items to the new one)
  *   platform, env     process.platform and process.env (tests)
  *
@@ -22,7 +23,7 @@
 const shellLogic = require('./shell-logic');
 
 function createAppMenu(deps) {
-    const { Menu, shell, app, log, registry, opener, newWindow, openInBrowser, setKeepRunning, onBuilt } = deps;
+    const { Menu, shell, app, log, registry, opener, newWindow, openInBrowser, setKeepRunning, openSettings, onBuilt } = deps;
     const platform = deps.platform || process.platform;
     const env = deps.env || process.env;
     // From the server once it runs: the Refresh item and the Panel menu's types
@@ -74,6 +75,7 @@ function createAppMenu(deps) {
             }
             case 'open-url': return shell.openExternal(item.url);
             case 'open-in-browser': return openInBrowser();
+            case 'open-settings': return openSettings();
             case 'toggle-keep-running': return setKeepRunning(Boolean(menuItem && menuItem.checked));
             default: throw new Error(`no action ${item.action}`);
         }

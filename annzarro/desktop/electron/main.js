@@ -44,6 +44,8 @@ const logic = require('./dataset-open-logic');
 const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
 const shellLogic = require('./shell-logic');
+const settingsLogic = require('./settings-logic');
+const { createSettingsWindow } = require('./settings-window');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
 const { createTray } = require('./tray');
@@ -78,7 +80,10 @@ if (PROFILE_DIR) {
 const registry = createWindowRegistry({
     onFlush: (entry, paths) => { if (opener) opener.flushQueued(entry, paths); },
     // the menu's enabled state follows the focused window and its dataset
-    onChange: () => { if (appMenu) appMenu.update(); },
+    onChange: () => {
+        if (appMenu) appMenu.update();
+        if (!registry.size) afterLastAppWindowClosed();
+    },
 });
 // The server's start and a restart are shared by every window that waits for them
 let starting = null;
@@ -94,6 +99,8 @@ let updater = null;
 let opener = null;
 let appMenu = null;
 let tray = null;
+// The Settings window (settings-window.js): one auxiliary window, not in the registry
+let settingsWin = null;
 // Windows and Linux: closing the last window leaves the app and its server running, with a tray icon (shell-settings.json)
 let shellSettings = shellLogic.normaliseShellSettings(null, process.platform);
 // A browser was given access to the server during this run (Open in Browser): Quit asks once
@@ -264,6 +271,8 @@ async function startServerOn(port, dataDir) {
         if (serverProcess === proc) {
             serverProcess = null;
             serverToken = null;
+            // the Settings page needs the server: it closes with it (Settings... then shows the error page, see openSettings)
+            if (settingsWin) settingsWin.close();
         }
         if (!isQuitting && registry.size && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
@@ -434,6 +443,14 @@ function readPanelSetsSettings() {
     }
 }
 
+function writePanelSetsSettings(next) {
+    try {
+        fs.writeFileSync(panelSetsSettingsFile(), JSON.stringify(next, null, 2));
+    } catch (err) {
+        log.warn(`Could not save the panel-set settings: ${err.message}`);
+    }
+}
+
 /**
  * An install from before panel sets had a folder of their own keeps them in <data folder>/sessions
  * and the server goes on using that. Offer, once per launch, to copy them to the app's state
@@ -459,13 +476,7 @@ async function offerPanelSetsCopy() {
             + 'The originals stay where they are; nothing is deleted.',
     });
     const next = stateLogic.afterAnswer(settings, response);
-    if (next.panelSetsOffer !== settings.panelSetsOffer) {
-        try {
-            fs.writeFileSync(panelSetsSettingsFile(), JSON.stringify(next, null, 2));
-        } catch (err) {
-            log.warn(`Could not save the panel-set settings: ${err.message}`);
-        }
-    }
+    if (next.panelSetsOffer !== settings.panelSetsOffer) writePanelSetsSettings(next);
     if (stateLogic.CHOICES[response] !== 'copy') return;
     const result = await runCli(['panel-sets', 'migrate']);
     const summary = stateLogic.migrationSummary(result.code, result.stdout, result.stderr);
@@ -669,8 +680,7 @@ function loadShellSettings() {
 function saveShellSettings(patch) {
     shellSettings = shellLogic.normaliseShellSettings({ ...shellSettings, ...patch }, process.platform);
     try {
-        fs.mkdirSync(path.dirname(shellSettingsFile()), { recursive: true });
-        fs.writeFileSync(shellSettingsFile(), JSON.stringify(shellSettings, null, 2));
+        settingsLogic.writeFileAtomic(fs, shellSettingsFile(), JSON.stringify(shellSettings, null, 2));
     } catch (err) {
         log.warn(`Could not save the shell settings: ${err.message}`);
     }
@@ -682,9 +692,87 @@ function setKeepRunning(on) {
     saveShellSettings({ keepRunning: Boolean(on) });
     if (appMenu) appMenu.setKeepRunning(shellSettings.keepRunning);
     if (tray) tray.sync();
-    // Off with no window open: nothing is left to see, so the app ends
-    if (!shellSettings.keepRunning && !registry.size && !isQuitting && !SMOKE) app.quit();
+    if (settingsWin) settingsWin.notify();
+    // Off with no window open: nothing is left to see, so the app ends. An open Settings window is something to see: the
+    // app ends when it closes (window-all-closed), not under the hand that just turned the setting off.
+    if (!shellSettings.keepRunning && !registry.size && !(settingsWin && settingsWin.isOpen) && !isQuitting && !SMOKE) app.quit();
 }
+
+/** The last app window closed: with the Settings window open, where the platform rule says quit, close it so the app can end. */
+function afterLastAppWindowClosed() {
+    if (isQuitting || !settingsWin || !settingsWin.isOpen) return;
+    const next = settingsLogic.afterLastAppWindow({
+        platform: process.platform, keepRunning: shellSettings.keepRunning, smoke: SMOKE, settingsOpen: true,
+    }, shellLogic.afterAllClosed);
+    if (next.closeSettings) settingsWin.close();
+}
+
+/** Settings...: the Settings window; while the server is down, an app window (which shows the error page, with Retry). */
+function openSettings() {
+    if (settingsWin.open()) return;
+    focusEntry(registry.target() || openNewWindow());
+}
+
+/** What window.appSettings.get() returns (settings-logic.settingsState). */
+function settingsState() {
+    return settingsLogic.settingsState({
+        platform: process.platform,
+        shellSettings,
+        autoCheck: updater ? updater.getAutoCheck() : true,
+        updatesReason: updater ? updater.disabledReason() : null,
+        panelSetsOffer: readPanelSetsSettings().panelSetsOffer,
+        dataDir: appDataPath,
+        dataDirFixed: Boolean(process.env.ANNZARRO_DESKTOP_DATA_DIR),
+        // Lane E2 removes this note when the folder can be changed
+        dataDirNote: 'Changing the data folder is not available yet.',
+        appVersion: app.getVersion(),
+        logFile: log.transports.file.getFile().path,
+    });
+}
+
+/** window.appSettings.set(patch): the patch is validated (settings-logic.validateSettingsPatch); all of it applies or none. */
+async function applySettingsPatch(patch) {
+    if ('autoCheck' in patch && (!updater || updater.disabledReason())) {
+        return { ok: false, error: (updater && updater.disabledReason()) || 'Updates are not ready yet' };
+    }
+    if ('keepRunning' in patch) setKeepRunning(patch.keepRunning);
+    if ('autoCheck' in patch) updater.setAutoCheck(patch.autoCheck);
+    if ('panelSetsOffer' in patch) writePanelSetsSettings({ panelSetsOffer: patch.panelSetsOffer ? 'ask' : 'never' });
+    return { ok: true };
+}
+
+/** Show a folder or file in the system's file manager. ANNZARRO_DESKTOP_BROWSER=print prints the path instead (the packaged test). */
+function reveal(target, { select = false } = {}) {
+    if (process.env.ANNZARRO_DESKTOP_BROWSER === 'print') {
+        console.log(`ANNZARRO_DESKTOP_REVEAL ${target}`);
+        return { ok: true };
+    }
+    if (select) shell.showItemInFolder(target);
+    else shell.openPath(target);
+    return { ok: true };
+}
+
+/** The Settings window's actions: none takes an argument, so the page never names a path. */
+const settingsActions = {
+    // Lane E2 (the data folder: dialog, confirmation, restart) replaces this
+    chooseDataFolder: async () => ({ ok: false, error: 'Changing the data folder is not available yet.' }),
+    showDataFolder: async () => reveal(appDataPath),
+    showLogFile: async () => reveal(log.transports.file.getFile().path, { select: true }),
+    checkForUpdates: async () => {
+        if (!updater || updater.disabledReason()) return { ok: false, error: (updater && updater.disabledReason()) || 'Updates are not ready yet' };
+        await updater.check({ manual: true });
+        return { ok: true };
+    },
+    // Show All Messages Again: the first-close notice, the panel-set offer and a skipped update version
+    resetMessages: async () => {
+        keepRunningNoticeShown = false;
+        saveShellSettings({ keepRunningNotice: 'show' });
+        writePanelSetsSettings({ panelSetsOffer: 'ask' });
+        if (updater) updater.resetSkippedVersion();
+        if (settingsWin) settingsWin.notify();
+        return { ok: true };
+    },
+};
 
 /** A window for the tray's Open Window: the one in use, raised, or a new one. */
 function openWindowNow() {
@@ -813,6 +901,7 @@ function setupIpcHandlers() {
                     await stopServer();
                     await ensureServer();
                     await Promise.all(registry.all().map((e) => loadUi(e.win)));
+                    if (settingsWin) await settingsWin.reload();
                 })().finally(() => { restarting = null; });
             }
             await restarting;
@@ -903,7 +992,18 @@ if (!app.requestSingleInstanceLock()) {
         session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
             callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders) });
         });
+        loadShellSettings();
         setupIpcHandlers();
+        settingsWin = createSettingsWindow({
+            BrowserWindow, ipcMain, shell, nativeTheme, log,
+            preload: path.join(__dirname, 'settings-preload.js'),
+            icon: path.join(__dirname, 'icons', 'icon.png'),
+            getServerUrl: () => serverUrl,
+            getState: settingsState,
+            apply: applySettingsPatch,
+            actions: settingsActions,
+            show: !SMOKE,
+        });
         opener = createDatasetOpener({
             app, dialog, log,
             registry,
@@ -916,11 +1016,11 @@ if (!app.requestSingleInstanceLock()) {
             newWindow: openNewWindow,
             openInBrowser,
             setKeepRunning,
+            openSettings,
             keepRunning: shellSettings.keepRunning,
             // the updater adds its items to whichever menu is current
             onBuilt: () => { if (updater) updater.installMenu(); },
         });
-        loadShellSettings();
         opener.start();
         appMenu.start();
         tray = createTray({
@@ -930,6 +1030,7 @@ if (!app.requestSingleInstanceLock()) {
             actions: {
                 openWindow: openWindowNow,
                 openInBrowser,
+                openSettings,
                 setKeepRunning,
                 quit: () => app.quit(),
             },
@@ -944,6 +1045,7 @@ if (!app.requestSingleInstanceLock()) {
             getWindow: () => { const t = registry.target(); return t ? t.win : null; },
             whenWindow: () => registry.whenWindow(),
             testProfile: SMOKE || Boolean(PROFILE_DIR),
+            onSettingsChanged: () => { if (settingsWin) settingsWin.notify(); },
         });
         updater.start();
         app.on('activate', () => {

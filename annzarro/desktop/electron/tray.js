@@ -1,14 +1,14 @@
 /**
  * The tray icon of "Keep Running When the Window Is Closed" (Windows and Linux; macOS has the Dock and no setting).
  * It shows for the whole run while the setting is on and goes when it is turned off. A click on the icon opens a window;
- * the menu has Open Window, Open in Browser, the setting and Quit AnnZarro (shell-logic.trayTemplate).
+ * the menu has Open Window, Open in Browser, Settings, the setting and Quit AnnZarro (shell-logic.trayTemplate).
  *
  * Dependencies are passed in, as updates.js does:
  *   Tray, Menu, nativeImage   Electron modules
  *   iconDir                   the folder with the icons
  *   platform, log
  *   getKeepRunning()          the setting
- *   actions                   {openWindow(), openInBrowser(), setKeepRunning(on), quit()}
+ *   actions                   {openWindow(), openInBrowser(), openSettings(), setKeepRunning(on), quit()}
  *
  * `sync()` makes the tray match the setting (create, update the checkbox, or destroy). A desktop with no tray host (GNOME
  * without an extension) shows nothing and Electron cannot tell; starting AnnZarro again always opens a window.
@@ -32,6 +32,7 @@ function createTray(deps) {
                         switch (item.action) {
                             case 'open-window': return actions.openWindow();
                             case 'open-in-browser': return actions.openInBrowser();
+                            case 'open-settings': return actions.openSettings();
                             case 'toggle-keep-running': return actions.setKeepRunning(Boolean(menuItem && menuItem.checked));
                             case 'quit': return actions.quit();
                             default: throw new Error(`no tray action ${item.action}`);

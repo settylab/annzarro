@@ -218,3 +218,14 @@
     min-width: 0;
     max-width: 100%;
 }
+
+/* The desktop Settings page (static/js/admin/desktop-settings-main.js): panes fit an 820 x 640 window. */
+.desktop-settings-page .admin-title { font-size: 1.1rem; }
+.desktop-settings-page main { max-width: 52rem; }
+.desktop-general-row { padding: 0.75rem 0; border-bottom: 1px solid var(--bs-border-color, #dee2e6); }
+.desktop-general-row:last-child { border-bottom: 0; }
+.desktop-general-row h2 { margin-bottom: 0.5rem; }
+.policy-intro { max-width: 40rem; }
+@media (max-width: 640px) {
+    .desktop-settings-page .policy-row { grid-template-columns: 1fr; }
+}
