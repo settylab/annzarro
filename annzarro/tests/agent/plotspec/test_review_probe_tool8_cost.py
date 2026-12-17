@@ -189,7 +189,8 @@ def test_cold_cost_at_three_million_names_read_from_the_store(scenario, tmp_path
     print("\n" + message)
     warnings.warn(message, stacklevel=1)
     bad = []
-    assert rss["cached_set_sizes"].count(N) == 2, f"precondition: the cell names were read from the store and cached | {message}"
+    # round 9: the cache is bounded by the name-index budget (bytes), not by two entries, so as many of the three sets as the budget holds are kept
+    assert rss["cached_set_sizes"].count(N) >= 1, f"precondition: the cell names were read from the store and cached | {message}"
     assert rss["cold_parts_s"]["stored_table"] > 0, f"precondition: the stored-set path ran | {message}"
     if rss["leaked"] or trace["leaked"]:
         bad.append(f"leaked {rss['leaked']}")

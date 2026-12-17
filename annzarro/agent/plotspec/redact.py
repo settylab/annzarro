@@ -32,9 +32,12 @@ characters start a name (:class:`LengthIndex`, a fixed 16 MB filter): the same m
 writes of a name (``describe.label``: whitespace collapsed, control characters gone) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
 scanned, so the redaction of a redacted tree is the tree.
 """
+import itertools
 import operator
 import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Union
+
+import numpy as np
 
 __all__ = ["redact", "free_text", "stored_table", "is_protected", "structure_names", "CELL_LABEL", "FREE_LABEL", "SUBSTRING_MIN"]
 
@@ -81,6 +84,7 @@ PREFIX_INDEX_LENGTHS = 64                           # chosen (measured: 60 lengt
 
 HEAD_BITS = 24                                      # chosen: 2**24 bytes (16 MB) for the head filter, whatever the number of heads (measured: 2.7 million distinct heads as a set were 245 MB)
 _HEAD_MASK = (1 << HEAD_BITS) - 1
+HEAD_BLOCK = 1 << 18                                # chosen: names hashed together while the filter is built (a block's hashes are 2 MB)
 
 
 class LengthIndex:
@@ -100,8 +104,14 @@ class LengthIndex:
         self.heads: Optional[bytearray] = None
         if len(self.lengths) > PREFIX_INDEX_LENGTHS:
             heads = self.heads = bytearray(1 << HEAD_BITS)
-            for h in map(hash, map(operator.itemgetter(slice(0, PREFIX_KEY)), names)):
-                heads[h & _HEAD_MASK] = 1
+            marks = np.frombuffer(heads, dtype=np.uint8)                       # the same memory: the filter is marked a block of names at a time, in C
+            head = operator.itemgetter(slice(0, PREFIX_KEY))
+            source = iter(names)
+            while True:
+                block = np.fromiter(map(hash, map(head, itertools.islice(source, HEAD_BLOCK))), dtype=np.int64)
+                if not block.size:
+                    break
+                marks[block & _HEAD_MASK] = 1
 
     def at(self, s: str, i: int) -> Iterable[int]:
         """The lengths a name that starts at ``i`` of ``s`` may have, longest first."""

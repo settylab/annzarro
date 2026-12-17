@@ -82,6 +82,29 @@ def signature(path: str, entity: str) -> Optional[Tuple[Any, ...]]:
     return (token, tuple(sorted(files)))
 
 
+PIECE = 65536             # chosen: items decoded together from a raw chunk (the text and the list of its parts are this many names, not the chunk's)
+
+
+def _add_joined(out: Set[str], joined: bytes, lengths: Any) -> None:
+    """Add the items of a raw chunk (newline-joined bytes, and each item's byte length) to ``out``, :data:`PIECE` items at a time. An item that holds
+    a newline makes its piece split into other than its count: that piece is cut by the lengths."""
+    import numpy as np
+    lengths = np.asarray(lengths, dtype=np.int64)
+    ends = np.cumsum(lengths + 1)            # where each item and its separator end
+    n = len(ends)
+    for lo in range(0, n, PIECE):
+        hi = min(lo + PIECE, n)
+        a = int(ends[lo - 1]) if lo else 0
+        b = int(ends[hi - 1]) - 1                                         # without the last separator
+        parts = joined[a:b].decode("utf-8").split("\n")
+        if len(parts) != hi - lo:
+            parts, at = [], a
+            for size in np.asarray(lengths)[lo:hi].tolist():
+                parts.append(joined[at:at + size].decode("utf-8"))
+                at += size + 1
+        out.update(parts)
+
+
 def read_set(path: str, entity: str, count: int = 0) -> Set[str]:
     """The names of ``entity`` at ``path`` as a set, read past the reader's own cache (``disable_caching``). An axis of :data:`CHUNKED_FROM` names or more
     is read one chunk at a time and the set built chunk by chunk: ``get_cell_gene_names`` first reads the whole array and then a list of it, which at
@@ -98,13 +121,7 @@ def read_set(path: str, entity: str, count: int = 0) -> Set[str]:
                 for chunk in chunks:
                     if isinstance(chunk, tuple):                            # (joined, lengths): the items of a raw chunk, newline-joined
                         joined, lengths = chunk
-                        parts = joined.decode("utf-8").split("\n") if len(lengths) else []
-                        if len(parts) != len(lengths):                       # an item holds a newline: the lengths delimit them
-                            parts, at = [], 0
-                            for size in lengths.tolist():
-                                parts.append(joined[at:at + size].decode("utf-8"))
-                                at += size + 1
-                        out.update(parts)
+                        _add_joined(out, joined, lengths)
                     else:
                         out.update(chunk)
                 return out
