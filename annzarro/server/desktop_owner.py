@@ -24,8 +24,8 @@ rest: Origin and JSON for unsafe methods, a rate limit keyed on the owner, no CS
 
 ``OWNER_ENDPOINTS`` is the whole list; ``test_desktop_owner.py`` pins it, so a sixth view fails there.
 
-W2 seam: the desktop view of the policy (the shown keys, the choices, the words) belongs in this module and is
-called from ``admin/settings.py`` when ``is_owner_mode(app)``; nothing of it is here yet.
+The desktop view of the policy (the shown keys, the choices, the words) is ``desktop_policy.py``; ``admin/settings.py``
+applies it when ``is_owner_mode(app)``.
 """
 
 import logging
