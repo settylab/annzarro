@@ -218,13 +218,12 @@ def test_holds_most_name_fuzz_cases_are_stored():
 
 
 def test_holds_the_prefix_control_bites_on_the_prefix_rule(monkeypatch):
-    """The cut control (``..when_the_trailing_part_and_the_cut_forms_are_not_withheld``) must report leaks BECAUSE of the prefix rule: with the
-    rule degenerate (PREFIX_LEN past every name: a prefix is the whole name) the same mutated run reports (almost) none."""
-    from annzarro.agent.plotspec import redact as redact_module
+    """The cut control (``..when_the_input_side_is_not_redacted``) must report leaks BECAUSE of the prefix rule: with the
+    rule degenerate (PREFIX_LEN past every name: a prefix is the whole name) the same mutated run reports (almost) none.
+    (Round 9: the mutation is the blind input side; the guessing of cut forms it replaced is gone.)"""
     from annzarro.tests.agent.plotspec import test_redact_fuzz as fuzz
     import tempfile
-    monkeypatch.setattr(redact_module, "_trim_cut", lambda s, heads: s)
-    monkeypatch.setattr(redact_module, "cut_forms", lambda s: set())
+    fuzz.blind_input_side(monkeypatch)
     with tempfile.TemporaryDirectory() as tmp:
         path = store_module.make_store(os.path.join(tmp, "plot.zarr"))
         with_rule = fuzz.cut_failures(path, monkeypatch, fuzz.CUT_CASES)

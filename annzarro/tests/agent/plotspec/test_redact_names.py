@@ -7,7 +7,7 @@ import pytest
 
 from annzarro.agent.check import DatasetFacts, check_panel_set
 from annzarro.agent.plotspec.answer import plot_spec
-from annzarro.agent.plotspec.redact import CELL_LABEL, free_text, redact
+from annzarro.agent.plotspec.redact import CELL_LABEL, free_text, redact, redactor
 from annzarro.tests.agent.plotspec import cases as cm
 from annzarro.tests.agent.plotspec import store as store_module
 
@@ -113,12 +113,14 @@ def test_free_text_allows_vocabulary_structure_names_and_generated_ids_only(stor
     assert "cell-plot-zq" in free_text(_doc() | {"x2": "cell-plot-zq"}, facts)
 
 
-def test_a_cut_copy_of_a_long_free_text_is_withheld_too():
+def test_a_long_free_text_is_withheld_whole_before_it_is_cut():
+    """Round 9 (replaces test_a_cut_copy_of_a_long_free_text_is_withheld_too, which tested the guessed cut forms of the output pass): the input side
+    writes the free text as its label before the value is cleaned and cut, so no cut copy of it exists."""
+    from annzarro.agent.describe import label
     long = "A very long title that the answer would cut somewhere " * 3
     held = free_text({"title": long}, None)
-    cut = long[:40] + "…"
-    out = redact([cut, long], held)
-    assert out[1] == "<free text 1>" and "very long title" not in out[0]
+    shown = redactor(held).deep
+    assert shown(long) == "<free text 1>" and label(shown(long), 40) == "<free text 1>" and "very long title" not in str(shown([long, {"k": long}]))
 
 
 def test_a_set_of_3000_names_redacts_a_50_kb_answer_quickly():

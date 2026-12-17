@@ -6,20 +6,21 @@ keys included. Where the names come from is the caller's business (``check.check
 redacted by name: echoing it tells the caller nothing, and redacting it would answer whether a guess is a cell name, a membership oracle):
 
 * a dataset whose cell names the check reads: :func:`stored_table`. The table is built from the STORED document's own strings, keys and values at
-  any depth, the set's name and its source: a string that is a name, or (for a name of :data:`SUBSTRING_MIN` characters or more) holds one, puts
-  that name, its cleaned, pointer and underscore forms and the forms the code cuts it at into the table, and so does every string typed to FIND
-  cells (a ``searchText``, the values of a table's ``criteria``, and the values of a ``where`` condition on the cell names, at any any/all depth;
-  a short list fixed by the ruling, not a growing one). The table holds the names the document uses, a small set: no table of all the names is
-  built, the names only answer "is this string one?". "Input side" means the table is read off the document before anything is cleaned or cut;
-  the check itself still runs on the real document (a substring-redacted copy would change what it says of a column key that holds a name) and
-  :func:`redact` then runs over the answer with that small table, which also finds the same text in what the code derives (a pointer, a
-  joined list, a value cut at a length the code writes: a text that ends in ``…`` loses a trailing part of a name of :data:`MIN_PREFIX`
-  characters or more);
+  any depth: a string that is a name, or (for a name of :data:`SUBSTRING_MIN` characters or more) holds one, puts that name, its pointer and
+  underscore forms and the panel type a tile id encodes into the table. The text typed to FIND cells (a ``searchText``, the values of a table's
+  ``criteria``, and the values of a ``where`` condition on the cell names, at any any/all depth: :func:`typed_to_find`, a short list fixed by the
+  ruling) is written as a label wherever a string is exactly that text (``exact``). The table holds the names the document uses, a small set: no
+  table of all the names is built, the names only answer "is this string one?".
+* **The input side comes first.** The check and the plot specification redact each string of the stored document (``redactor(...).deep``, ``.text``)
+  BEFORE they clean it, cut it, join it with others or JSON-encode it, so a name is never cut in the middle, escaped into another text or left
+  as a short prefix: there is no guessing of the forms a cut gives. Keys and the validation still see the real document. :func:`redact` then runs
+  over the answer as a second line, for what the code derives (a pointer, an id), and never over the fields the code writes by position
+  (``answer.keeping_structure``);
 * a dataset whose names cannot be read: :func:`free_text`, every string of the document that is not vocabulary, a dataset structure name (the
   cell annotation columns, the slots and the gene names the store lists) or a builder-generated id, each with its own label (``<free text N>``).
 
 **The answer's own words stay.** :func:`redact` never rewrites the structure of the answer: a string that is one of its words (:func:`is_protected`: the
-schema vocabulary, the finding levels and codes, the keys of the check's and the specification's answers, the status words, a rule id) is kept,
+schema vocabulary, the finding levels and codes, the keys of the check's and the specification's answers, the status words, a rule id the registry lists) is kept,
 as key and as value. A cell named like one of them is shown as that word: it is the answer's own word, not the cell's data.
 
 **Matching** (the same for both). A name matches as a whole string, and, when it is at least :data:`SUBSTRING_MIN` (4) characters long, also as
@@ -28,22 +29,18 @@ Substring matches are leftmost-longest. There is no regular expression of the na
 position, each distinct name length present in the set, longest first, and looks the slice up in a ``dict``; the cost is the string's length times
 the number of distinct lengths; for a set of more than :data:`PREFIX_INDEX_LENGTHS` lengths the lengths are tried only where the next four
 characters start a name (:class:`LengthIndex`): the same matches, at a cost that does not grow with the lengths. The cleaned forms the answer
-writes of a name (``describe.label``: whitespace collapsed, control characters gone, cut at a limit with an ellipsis) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
+writes of a name (``describe.label``: whitespace collapsed, control characters gone) match as well. A label is atomic: a string that is one, or the part of a string that is one, is never
 scanned, so the redaction of a redacted tree is the tree.
 """
 import re
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Set, Union
 
-__all__ = ["redact", "free_text", "stored_table", "is_protected", "CELL_LABEL", "FREE_LABEL", "SUBSTRING_MIN", "MIN_PREFIX"]
+__all__ = ["redact", "free_text", "stored_table", "is_protected", "CELL_LABEL", "FREE_LABEL", "SUBSTRING_MIN"]
 
 CELL_LABEL = "<cell name>"
 FREE_LABEL = "<free text {}>"
 SUBSTRING_MIN = 4                                   # chosen: a name of at least this many characters is found inside any string
 MAX_DEPTH = 300                                     # chosen: deeper than a document may nest (``setDepth``); below it a subtree is written as one label
-CUTS = (30, 40, 64, 100, 200, 300, 400)                # chosen: the cut lengths the code writes a string at (``describe.LABEL_CHARS``, ``answer.TEXT_CHARS``, the findings' 30 and 200...)
-MIN_PREFIX = 8                                      # chosen: a text that ends in ``…`` loses its trailing part when that part (this long or longer) starts a matched name
-PREFIX_MAX = 400                                    # the longest cut the code writes (``CUTS``): a trailing part of a name is never longer
-PREFIX = 32                                         # chosen: a free text longer than this is also found by its first PREFIX characters (a cut copy starts with them)
 _LABEL_RE = re.compile(r"(<cell name>|<free text \d+>)")
 _SHORT_OK = 3                                       # chosen: a string of at most this many digits, punctuation or spaces is not free text (``5``, ``#f``)
 _HEX = re.compile(r"#[0-9A-Fa-f]{3,8}")
@@ -75,32 +72,6 @@ def _table(names: Union[Iterable[Any], Mapping[str, str]], label: str) -> Dict[s
             for form in _forms(n):
                 table.setdefault(form, lab)
     return table
-
-
-def _heads(table: Mapping[str, str]) -> Dict[str, List[Any]]:
-    """The keys of ``table`` of more than :data:`MIN_PREFIX` characters (cut to :data:`PREFIX_MAX`) by their first MIN_PREFIX characters, each with
-    its label; a key that starts another one of its bucket adds nothing and is left out."""
-    heads: Dict[str, List[Any]] = {}
-    for key in sorted((k for k in table if len(k) > MIN_PREFIX), key=len, reverse=True):
-        head = key[:PREFIX_MAX]
-        bucket = heads.setdefault(head[:MIN_PREFIX], [])
-        if not any(h.startswith(head) for h, _ in bucket):
-            bucket.append((head, table[key]))
-    return heads
-
-
-def _trim_cut(s: str, heads: Mapping[str, List[Any]]) -> str:
-    """``s`` (a text that ends in ``…``) without the trailing part of a name: the longest tail of at least MIN_PREFIX characters that starts one of
-    the ``heads`` is written as that name's label."""
-    body = s[:-1]
-    for i in range(max(0, len(body) - PREFIX_MAX), len(body) - MIN_PREFIX + 1):
-        bucket = heads.get(body[i:i + MIN_PREFIX])
-        if bucket:
-            tail = body[i:]
-            for head, lab in bucket:
-                if head.startswith(tail):
-                    return body[:i] + lab
-    return s
 
 
 PREFIX_KEY = SUBSTRING_MIN                          # a name's key in the prefix index: its first SUBSTRING_MIN characters
@@ -143,24 +114,28 @@ def scan(s: str, names: Any, index: LengthIndex) -> Iterable[Any]:
 
 
 def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CELL_LABEL,
-             protect: Optional[Callable[[str], bool]] = None) -> Callable[[Any], Any]:
-    """:func:`redact` with ``names`` read once: the table, the distinct lengths and the heads of the cut names are built here, and the function
-    returned (``obj -> redacted obj``) only walks the tree it is given. One per call of a tool; it may be applied to any number of trees.
-    The function also remembers what it wrote for each string (the table is fixed, so a string is always written the same)."""
+             protect: Optional[Callable[[str], bool]] = None, exact: Iterable[str] = ()) -> Callable[[Any], Any]:
+    """:func:`redact` with ``names`` read once: the table and the distinct lengths of its names are built here, and the function returned
+    (``obj -> redacted obj``) only walks the tree it is given. One per call of a tool; it may be applied to any number of trees. The function
+    also remembers what it wrote for each string (the table is fixed, so a string is always written the same).
+
+    ``exact``: strings that are written as ``label`` only when a string is, as a whole, one of them (never found inside another string).
+    The function has two more faces, for the input side (the text of a document is redacted BEFORE it is cleaned, cut or joined): ``.text(s)``
+    is one string redacted, and ``.deep(value)`` is any JSON-able value with every string, keys included, redacted (no key is renamed)."""
     table = _table(names, label)
-    if not table:
-        return lambda obj: obj
+    whole = {form: label for n in exact if isinstance(n, str) and n and not _LABEL_RE.fullmatch(n) for form in _forms(n)}
+    if not table and not whole:
+        identity: Callable[[Any], Any] = lambda obj: obj
+        identity.text = identity                                                      # type: ignore[attr-defined]
+        identity.deep = identity                                                      # type: ignore[attr-defined]
+        return identity
     index = LengthIndex(table)
-    heads = _heads(table)
     cache: Dict[str, str] = {}
 
     def text(s: str) -> str:
         if s in cache:
             return cache[s]
-        out = _text(s)
-        if heads and out.endswith("…") and out not in table:
-            out = _trim_cut(out, heads)
-        cache[s] = out
+        out = cache[s] = _text(s)
         return out
 
     def _text(s: str) -> str:
@@ -168,6 +143,8 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
             return s
         if s in table:
             out = table[s]
+        elif s in whole:
+            out = whole[s]
         elif _LABEL_RE.fullmatch(s) or not index.lengths or len(s) < SUBSTRING_MIN:
             out = s
         else:
@@ -184,6 +161,17 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
                 parts.append(piece[start:])
             out = "".join(parts)
         return out
+
+    def deep(value: Any, depth: int = 0) -> Any:
+        if isinstance(value, str):
+            return text(value)
+        if depth > MAX_DEPTH and isinstance(value, (dict, list, tuple)):
+            return label
+        if isinstance(value, dict):
+            return {(text(k) if isinstance(k, str) else k): deep(v, depth + 1) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [deep(v, depth + 1) for v in value]
+        return value
 
     def run(obj: Any) -> Any:
         keys: Dict[str, None] = {}                                                    # every string key of the tree, in the order met
@@ -235,6 +223,8 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
 
         return walk(obj, 0)
 
+    run.text = text                                                                   # type: ignore[attr-defined]
+    run.deep = deep                                                                   # type: ignore[attr-defined]
     return run
 
 
@@ -248,7 +238,7 @@ def redact(obj: Any, names: Union[Iterable[Any], Mapping[str, str]], *, label: s
     :data:`MAX_DEPTH` is written as the label. Tuples come back as lists; a value that is not JSON is passed through.
 
     ``protect`` (a predicate on a string, :func:`is_protected` for an answer) names the strings that are never rewritten as a whole, key or value:
-    the answer's own words. A text that ends in ``…`` and ends in the first :data:`MIN_PREFIX` characters or more of a name loses that part."""
+    the answer's own words."""
     return redactor(names, label=label, protect=protect)(obj)
 
 
@@ -297,8 +287,7 @@ def _structure_names(facts: Any) -> Set[str]:
 def free_text(document: Any, facts: Any = None, extra_allowed: Iterable[str] = ()) -> Dict[str, str]:
     """``string -> "<free text N>"`` for every string of ``document`` (keys and values, any depth) that is not allowed to stand in an answer: not
     schema vocabulary, not a dataset structure name (``facts.structure``), not a builder-generated panel id (a panel type, then ``-`` or ``_`` and
-    digits only), not a hex colour, not a string of at most three digits, punctuation or spaces. N is the order of first appearance. A free text
-    longer than :data:`PREFIX` characters also maps its first PREFIX characters and the cleaned forms, which a cut copy starts with.
+    digits only), not a hex colour, not a string of at most three digits, punctuation or spaces. N is the order of first appearance.
     ``extra_allowed``: more strings that are dataset structure (the gene names a store lists, Q15)."""
     vocab = _vocabulary()
     allowed = vocab | (_structure_names(facts) if facts is not None else set()) | set(extra_allowed)
@@ -333,19 +322,7 @@ def free_text(document: Any, facts: Any = None, extra_allowed: Iterable[str] = (
             order.append(item)
     for s in order:
         add(s)
-    for s, lab in list(found.items()):
-        for form in cut_forms(s):
-            if form not in allowed:
-                found.setdefault(form, lab)
     return found
-
-
-def cut_forms(s: str) -> Set[str]:
-    """The texts the code may write ``s`` as other than ``s``: cleaned (``describe.label``), cut at a length it uses (:data:`CUTS`), and its first
-    :data:`PREFIX` characters (a cut copy starts with them)."""
-    from annzarro.agent.describe import label as clean_label
-    cuts = {f for n in CUTS if len(s) >= n for f in (clean_label(s, n), clean_label(s, n)[:-1], s[:n - 1])}      # a copy cut at a length the code uses
-    return {f for f in {clean_label(s, 10 ** 6), clean_label(s), s[:PREFIX], clean_label(s[:PREFIX])} | cuts if f and f != s}
 
 
 def _panel_types() -> List[str]:
@@ -371,7 +348,6 @@ ANSWER_WORDS = frozenset({
     # the codes that no table lists (``test_every_code_the_code_writes_is_protected`` finds them by their source)
     "loop", "not_specified", "subset_not_applied", "not_a_set", "reference_unreadable", "subset_ignored_in_add", "subset_value_dropped", "answer_truncated", "errors_not_listed",
 })
-_RULE_ID = re.compile(r"[a-z_.]+@\d+")
 _WORDS: Optional[frozenset] = None
 
 
@@ -385,6 +361,7 @@ def _answer_words() -> frozenset:
         for row in check.FINDING_ROWS:
             words.update(row.codes)
         from annzarro.agent import facts
+        words.update(f"{rid}@{info.get('version')}" for rid, info in facts.rules().items() if isinstance(info, dict))      # the ids the answer's ``rules`` lists
         stack = [facts.rules()]                                      # the rule registry the answer's ``rules`` copies: its keys and short strings
         while stack:
             item = stack.pop()
@@ -401,8 +378,8 @@ def _answer_words() -> frozenset:
 
 def is_protected(s: str) -> bool:
     """Whether ``s`` is a word of the answer (it is never rewritten, key or value): the schema vocabulary, a finding level or code, a key of an
-    answer, a status word, or a rule id (``table.filter@1``)."""
-    return s in _answer_words() or bool(_RULE_ID.fullmatch(s))
+    answer, a status word, or an id the rule registry lists (``table.filter@1``; a string that only looks like one is not protected)."""
+    return s in _answer_words()
 
 
 # ------------------------------------------------------------------------------------------------ the names a stored document holds
@@ -524,17 +501,16 @@ def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",)) -> Se
     return found
 
 
-def stored_table(document: Any, names: Any, *, index_names: Iterable[str] = ("_index",), extra: Iterable[str] = ()) -> Dict[str, str]:
-    """``name -> "<cell name>"`` for what a STORED document holds of the ``names``: the names its strings are or hold, and the text typed to find
-    cells (:func:`typed_to_find`), each with the forms the code cuts it at. ``extra``: strings that stand beside the document (not the set's name and
-    source). A word of the answer is never a name here (a cell named ``error`` is the answer's own word)."""
-    strings = document_strings(document, extra)
-    hits = find_names(strings, names) | typed_to_find(document, index_names)
+def stored_table(document: Any, names: Any, *, extra: Iterable[str] = ()) -> Dict[str, str]:
+    """``name -> "<cell name>"`` for the ``names`` a STORED document holds: the strings of its keys and values that are, or hold, one. ``extra``:
+    strings that stand beside the document. A word of the answer is never a name here (a cell named ``error`` is the answer's own word). The text
+    typed to find cells (:func:`typed_to_find`) is not a name of the set and is not in this table: it is written where it stands, whole."""
+    hits = find_names(document_strings(document, extra), names)
     table: Dict[str, str] = {}
     for hit in hits:
         if hit and not is_protected(hit):
             table[hit] = CELL_LABEL
-            for form in cut_forms(hit) | {"-".join(hit.split("-")[:-1])}:       # the last: the panel type a tile id encodes (``check.panel_type_of``)
-                if form and not is_protected(form):
-                    table.setdefault(form, CELL_LABEL)
+            form = "-".join(hit.split("-")[:-1])                                   # the panel type a tile id encodes (``check.panel_type_of``)
+            if form and not is_protected(form):
+                table.setdefault(form, CELL_LABEL)
     return table

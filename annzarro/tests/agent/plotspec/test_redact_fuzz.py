@@ -371,7 +371,7 @@ def name_failures(store, monkeypatch, cases, seed=SEED):
     """The failures of ``cases`` random documents with cell names planted (names under the cap)."""
     rng = random.Random(seed)
     names = make_names(rng)
-    failures, planted = [], 0
+    failures, planted, stored = [], 0, 0
     with monkeypatch.context() as m:
         _patch_names(m, names)
         for index in range(cases):
@@ -387,6 +387,7 @@ def name_failures(store, monkeypatch, cases, seed=SEED):
             except BaseException as error:                   # a RecursionError is a failure, not an escape of the test
                 failures.append(f"{where}: {type(error).__name__}: {str(error)[:150]}")
                 continue
+            stored += 1
             for kind, answer in answers.items():
                 try:
                     found, ok = leaks(written, answer), bounded(answer)
@@ -398,6 +399,7 @@ def name_failures(store, monkeypatch, cases, seed=SEED):
                 if not ok:
                     failures.append(f"{where}: {kind} over the bound")
     assert planted >= cases * 0.9, "too few cases planted a name: the test checks nothing"
+    assert stored >= cases * 0.8, "too few documents were stored: the test checks nothing"
     return failures
 
 
@@ -605,10 +607,25 @@ def test_a_name_cut_at_a_length_the_code_writes_leaves_no_prefix(store, monkeypa
     assert failures == [], f"{len(failures)} failures, first: {failures[:5]}"
 
 
-def test_the_harness_sees_a_cut_name_when_the_trailing_part_and_the_cut_forms_are_not_withheld(store, monkeypatch):
-    """Control for the prefix detector alone: without the trailing-part rule and the cut forms every whole name is still withheld, so a leak
-    reported is a name cut at a length the code writes (a ``PREFIX_LEN``-character prefix of a planted name)."""
-    monkeypatch.setattr(redact_module, "_trim_cut", lambda s, heads: s)
-    monkeypatch.setattr(redact_module, "cut_forms", lambda s: set())
+def blind_input_side(monkeypatch):
+    """The mutation of the cut controls: the redactor still withholds every whole name (the output pass), but its input-side face (``.deep``, what
+    the check and the specification write each value through BEFORE they clean and cut it) is the identity."""
+    real = redact_module.redactor
+
+    def redactor(*args, **kwargs):
+        run = real(*args, **kwargs)
+
+        def again(obj):
+            return run(obj)
+        again.text, again.deep = run.text, (lambda value: value)
+        return again
+    monkeypatch.setattr(redact_module, "redactor", redactor)
+
+
+def test_the_harness_sees_a_cut_name_when_the_input_side_is_not_redacted(store, monkeypatch):
+    """Control for the prefix detector alone: without the input-side redaction every whole name is still withheld, so a leak reported is a name
+    cut at a length the code writes (a ``PREFIX_LEN``-character prefix of a planted name). Replaces
+    test_the_harness_sees_a_cut_name_when_the_trailing_part_and_the_cut_forms_are_not_withheld (the guessing of cut forms is gone)."""
+    blind_input_side(monkeypatch)
     failures = cut_failures(store, monkeypatch, CUT_CASES)
     assert len(failures) >= 10, f"only {len(failures)} cut names reported for {CUT_CASES} cases: the prefix detector is blind"

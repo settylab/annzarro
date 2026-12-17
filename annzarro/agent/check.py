@@ -32,6 +32,7 @@ per-panel records in ``result.panels`` and the derived findings (and ``panel_not
 """
 from __future__ import annotations
 
+import contextvars
 import copy
 import difflib
 import json
@@ -190,8 +191,17 @@ def level_of(code: str) -> Optional[str]:
 
 # ------------------------------------------------------------------------------------------------ findings
 
+#: The redaction of the INPUT side (``check_document``, a stored set without Values): ``clean`` writes every string, and every string inside a container,
+#: through it BEFORE the string is cleaned, cut, joined or JSON-encoded, so no name is ever cut in the middle or escaped into another text.
+_SHOWN: contextvars.ContextVar = contextvars.ContextVar("check_shown", default=None)
+
+
 def clean(value: Any, limit: int = MAX_CHARS) -> Any:
-    """A document or dataset value made safe to show: control characters out, strings cut, containers summarised."""
+    """A document or dataset value made safe to show: control characters out, strings cut, containers summarised. Where a stored set's text is
+    redacted (``_SHOWN``) it is redacted first, whole, and only then cleaned and cut."""
+    shown = _SHOWN.get()
+    if shown is not None and not isinstance(value, (bool, int, float)) and value is not None:
+        value = shown(value)
     if isinstance(value, str):
         return describe.label(value, limit)  # one rule for every string out of a dataset or a document (M2-CONTRACT 3h item 6 C1)
     if isinstance(value, (bool, int, float)) or value is None:
@@ -244,6 +254,7 @@ class CheckResult:
     render: Dict[str, Any] = field(default_factory=dict)               # window, layout image and browser of the render check (tier 3)
     walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
     redaction: Optional[Callable[[Any], Any]] = field(default=None, repr=False)   # set without Values: ``as_dict`` and the plot specification pass what they say through it
+    shown: Optional[Callable[[Any], Any]] = field(default=None, repr=False)       # the same redaction for one value of the document, before it is cleaned (the input side)
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -1140,7 +1151,7 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     from them is said. When they cannot be read (the axis is over :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of
     the set is withheld instead, and one note says so; the gene names the store lists are dataset structure, not free text (Q15). The reads leave
     ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
-    from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table
+    from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table, typed_to_find
     skipped = set(facts.skipped_names) if facts is not None else set()
     names = facts.names("cells") if facts is not None else None
     genes = facts.names("genes") if facts is not None and names is None else None
@@ -1150,11 +1161,13 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     if names is not None:
         obs = (facts.structure.get("obs") or {}) if isinstance(facts.structure, dict) else {}
         index = obs.get("index") if isinstance(obs, dict) else None
-        table = stored_table(document, names, index_names=("_index", index) if isinstance(index, str) and index else ("_index",))
-        result.redaction = _keeping_set(redactor(table, protect=is_protected))           # built once: every as_dict and the plot specification reuse it
+        own = (index, describe.label(index), describe.label(index, 10 ** 6)) if isinstance(index, str) and index else ()       # the index's own name as stored and as shown
+        typed = {t for t in typed_to_find(document, ("_index",) + own) if t and not is_protected(t)}
+        made = redactor(stored_table(document, names), protect=is_protected, exact=typed)
+        result.redaction, result.shown = _keeping_set(made), made.deep                   # built once: every as_dict and the plot specification reuse it
         return
-    mapping = free_text(document, facts, extra_allowed=genes or ())
-    result.redaction = _keeping_set(_keeping_note(redactor(mapping, protect=is_protected)))
+    made = redactor(free_text(document, facts, extra_allowed=genes or ()), protect=is_protected)
+    result.redaction, result.shown = _keeping_set(_keeping_note(made)), made.deep
     result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
                        f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
                        "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
@@ -1189,17 +1202,21 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
     if not values and stored:
         _set_redaction(result, document, facts)
     schema = panel_schema()
-    too_deep = _tier0_and_1(result, schema)
-    result.tiers = [0, 1]
-    if facts is not None and not too_deep:       # past ``setDepth`` the set is not walked again (tier 2's walks recurse over any/all groups)
-        view = document.get("view") if isinstance(document.get("view"), dict) else {}
-        _tier2(schema, facts, view, result.walkers, result.add, values, site)
-        result.tiers.append(2)
-        result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
-        for entity in sorted(facts.skipped_names):
-            result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
-                               f"({NAMES_CAP:,} names is the most this check reads), so names in the set are not looked up."))
-    result.close()
+    token = _SHOWN.set(result.shown)
+    try:
+        too_deep = _tier0_and_1(result, schema)
+        result.tiers = [0, 1]
+        if facts is not None and not too_deep:       # past ``setDepth`` the set is not walked again (tier 2's walks recurse over any/all groups)
+            view = document.get("view") if isinstance(document.get("view"), dict) else {}
+            _tier2(schema, facts, view, result.walkers, result.add, values, site)
+            result.tiers.append(2)
+            result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
+            for entity in sorted(facts.skipped_names):
+                result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
+                                   f"({NAMES_CAP:,} names is the most this check reads), so names in the set are not looked up."))
+        result.close()
+    finally:
+        _SHOWN.reset(token)
     return result
 
 

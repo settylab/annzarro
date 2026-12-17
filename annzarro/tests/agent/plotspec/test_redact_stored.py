@@ -8,7 +8,7 @@ import pytest
 from annzarro.agent.check import DatasetFacts, check_panel_set
 from annzarro.agent.plotspec import redact as redact_module
 from annzarro.agent.plotspec.answer import plot_spec
-from annzarro.agent.plotspec.redact import MIN_PREFIX, stored_table, typed_to_find
+from annzarro.agent.plotspec.redact import redactor, stored_table, typed_to_find
 from annzarro.tests.agent.plotspec import cases as cm
 from annzarro.tests.agent.plotspec import store as store_module
 
@@ -129,7 +129,10 @@ def test_the_text_typed_to_find_cells_is_the_search_the_criteria_and_the_conditi
     assert "keep1" not in found and "population" not in found and "obs_population_main" not in found
 
 
-def test_a_name_cut_at_a_length_the_code_writes_loses_its_trailing_part():
-    heads = redact_module.redact({"v": ["x" * 30 + " " + LONG[:MIN_PREFIX + 4] + "…", "short…", LONG[:MIN_PREFIX - 1] + "…"]}, {LONG: "<cell name>"})
-    assert heads["v"][0].endswith("<cell name>") and LONG[:MIN_PREFIX] not in heads["v"][0]
-    assert heads["v"][1] == "short…" and heads["v"][2] == LONG[:MIN_PREFIX - 1] + "…"          # under MIN_PREFIX nothing is taken
+def test_a_value_is_redacted_whole_before_it_is_joined_or_cut():
+    """Round 9 (replaces test_a_name_cut_at_a_length_the_code_writes_loses_its_trailing_part, which tested the guessing of cut forms): the input
+    side redacts a name wherever it stands in a value, in a container too, before anything cuts it; the output pass guesses no cut."""
+    shown = redactor({LONG: "<cell name>"}).deep
+    out = shown(["x" * 30 + " " + LONG, {"k": [LONG, "zz"]}, 'q"' + LONG])
+    assert LONG[:6] not in json.dumps(out) and out[0].endswith("<cell name>") and out[1] == {"k": ["<cell name>", "zz"]}
+    assert redact_module.redact({"v": LONG[:12] + "…"}, {LONG: "<cell name>"}) == {"v": LONG[:12] + "…"}, "a cut copy is not guessed at"
