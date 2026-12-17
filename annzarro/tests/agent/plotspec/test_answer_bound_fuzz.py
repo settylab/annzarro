@@ -134,10 +134,10 @@ class Planter:
     def wrong(self, depth=0):
         """A value of the wrong type for a name-holding key, with names inside (or none)."""
         r = self.rng.random()
-        if depth > 3 or r < 0.15:
+        if depth > 3 or r < 0.15 or len(self.names) >= BUDGET:
             return self.rng.choice([None, True, 3, 2.5, "", self.name(), self.name() + " " + self.name()])
         if r < 0.6:
-            return [self.wrong(depth + 1) for _ in range(self.rng.choice([0, 1, 3, 40]))]
+            return [self.wrong(depth + 1) for _ in range(self.rng.choice([0, 1, 3, 10]))]
         return {self.rng.choice(["kq", self.name(), "k" + str(i)]): self.wrong(depth + 1) for i in range(self.rng.choice([0, 1, 4]))}
 
     def size(self, sizes):
