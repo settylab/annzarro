@@ -329,7 +329,7 @@ def _order_refusals(eng, stored, changes) -> Dict[str, str]:
 
 # -- views --------------------------------------------------------------------
 
-@require_admin
+@require_admin(owner=True)
 def policy():
     """GET /api/v1/admin/policy, PUT /api/v1/admin/policy {name: value | null}."""
     eng = engine()
