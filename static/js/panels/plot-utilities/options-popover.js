@@ -38,6 +38,7 @@ import { PLOT_PALETTES } from '../../utils/plot-theme.js';
 import { stepBox } from '../../ui/step-box.js';
 import { exportOptions } from './plot-options.js';
 import { el } from './el.js';
+import { allTickOf, paintAllTick } from './options-all-tick.js';
 import { registerPlotCopy, unregisterPlotCopy, copyKeyHint } from '../../utils/plot-copy.js';
 import { exportSizeActions } from './export-size.js';
 import { setSessionStyle, clearSessionStyle, hasSessionStyle, onSessionStyleChange, followLook } from '../../utils/session-style.js';
@@ -126,6 +127,12 @@ export function mountPlotOptions(ctx) {
         return next;
     }
 
+    /** The number an All-tick field's box shows and stores on unticking when it has none of its own: the field's `numberDefault`, else the kind's default. */
+    function numberFallback(field, c = config()) {
+        const d = defaultOf(field, kind, c);
+        return typeof field.numberDefault === 'number' ? field.numberDefault : typeof d === 'number' ? d : field.min;
+    }
+
     function set(field, value) {
         const now = config();
         const next = fieldNext(field, value);
@@ -212,6 +219,7 @@ export function mountPlotOptions(ctx) {
         let wrap;
         let auto = null;
         let rangeDrag = null;
+        let tick = null;
         if (field.type === 'check') {
             input = el('input', { type: 'checkbox', id, class: 'form-check-input', data: { option: field.id }, on: { change: () => set(field, input.checked) } });
             wrap = el('div', { class: 'az-pop-field az-pop-field--check' }, el('label', { class: 'az-pop-check', for: id }, input, ` ${field.label}`), helpEl);
@@ -277,13 +285,14 @@ export function mountPlotOptions(ctx) {
                 if (field.live) input.addEventListener('input', commitIt);
                 input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitIt(); } });
             }
+            if (field.allTick) tick = allTickOf(field, id, input, (v) => set(field, v), () => numberFallback(field));
             wrap = el('div', { class: `az-pop-field az-pop-field--${field.type}` },
                 el('label', { class: 'az-pop-field__label', for: id, text: field.label }),
-                el('span', { class: 'az-pop-field__control' }, input, auto), helpEl);
+                el('span', { class: 'az-pop-field__control' }, input, auto, tick && tick.label), helpEl);
             if (field.type === 'range') { rangeDrag.row(wrap); stepBox(auto, field.label.toLowerCase()); }
         }
         if (field.concept) wrap.dataset.concept = field.concept;      // one name per concept on every plot (options-vocabulary.js)
-        controls.set(field.id, { field, input, wrap, auto });
+        controls.set(field.id, { field, input, wrap, auto, tick });
         return wrap;
     }
 
@@ -462,7 +471,7 @@ export function mountPlotOptions(ctx) {
         const c = config();
         // what the panel drew (its 3D gate may have drawn a stored 3D in 2D): the controls follow the view on screen, not the stored one
         const env = { panelId, kind, ...(ctx.facts ? ctx.facts() : {}) };
-        for (const { field, input, wrap, auto, margins } of controls.values()) {
+        for (const { field, input, wrap, auto, margins, tick } of controls.values()) {
             const hide = typeof field.when === 'function' ? !field.when(c, kind, env) : false;
             wrap.hidden = hide;
             const off = disabledOf(field, c, env, kind);
@@ -529,6 +538,7 @@ export function mountPlotOptions(ctx) {
                 if (ph !== null) input.placeholder = String(ph); else input.removeAttribute('placeholder');
                 const from = typeof field.stepFrom === 'function' ? field.stepFrom(c, env) : typeof field.stepFrom === 'number' ? field.stepFrom : field.stepFrom ? ph : null;
                 if (from !== null) input.dataset.stepFrom = String(from); else delete input.dataset.stepFrom;
+                if (tick) paintAllTick(tick, input, v, numberFallback(field, c), !!off);
             }
         }
         for (const [id, details] of sectionEls) {

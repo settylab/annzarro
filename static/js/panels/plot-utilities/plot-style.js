@@ -27,6 +27,7 @@
 import { LEGEND_POSITIONS as PLACES } from '../../utils/legend-options.js';
 import { isRealName } from '../../utils/legend-entries.js';
 import { resolveStyle } from './options-schema.js';
+import { readLegendMax, moreLine } from '../../utils/legend-length.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { axisLook, labelFlags } from './axis-style.js';
 import { sceneLabels, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
@@ -35,10 +36,6 @@ import { modebarOf } from '../../utils/plot-theme.js';
 const PROXY = 'az-legend';
 // a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js)
 const esc = plotlyText;
-const fmt = (n) => n.toLocaleString('en-US');
-
-/** The "+ k more" line of a capped legend. */
-const moreLine = (k) => `+ ${fmt(k)} more`;
 
 /** The title's size: set, else 4 px above the text. */
 function titleSizeOf(style) {
@@ -61,7 +58,7 @@ export function styleTheme(style, palette) {
 
 /** The Cell-Gene Plot's legend column as its builder takes it: the space (a fraction, or null), the columns, the cap. */
 export function cellGeneLegend(style) {
-    return { space: style.legendSpace ? style.legendSpace / 100 : null, columns: style.legendColumns || 1, max: style.legendMax || Infinity };
+    return { space: style.legendSpace ? style.legendSpace / 100 : null, columns: style.legendColumns || 1, max: readLegendMax(style.legendMax, 20) };
 }
 
 /**
@@ -126,7 +123,7 @@ function countLegend(figure, s) {
     const pie = data.find((t) => t && t.type === 'pie' && t.showlegend !== false);
     const traces = data.filter((t) => t && t.type !== 'pie' && t.showlegend !== false && t.visible !== false && isRealName(t.name));
     const n = pie ? (pie.labels || []).length : traces.length;
-    const max = Math.max(1, s.legendMax || Infinity);
+    const max = readLegendMax(s.legendMax, 25);
     const capped = n > max;
     const pos = PLACES[s.legendPosition] ? s.legendPosition : 'right';
     const columns = Math.max(1, s.legendColumns || 1);

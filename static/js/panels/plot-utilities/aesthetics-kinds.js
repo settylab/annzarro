@@ -17,6 +17,8 @@ import { legendTitleSize, defaultTitleGap, DOT_SIZE_MIN, DOT_SIZE_MAX, DOT_SIZE_
 import { FOCUS_DEFAULTS, FOCUS_SCALE_MAX, FOCUS_EDGE_MAX } from '../../utils/focus-style.js';
 import { PAST_CHOICES } from '../../utils/colour-entries.js';
 import { COLOUR_ENTRY_WORDS } from '../../utils/vocabulary-colour-entries.js';
+import { LEGEND_LENGTH_WORDS } from '../../utils/vocabulary-legend-length.js';
+import { LEGEND_ALL, LEGEND_MAX_LEAST, LEGEND_MAX_MOST } from '../../utils/legend-length.js';
 import { plotColour } from '../../utils/plot-theme.js';
 import { FONT_CHOICES, DEFAULT_FONT } from '../../utils/fonts.js';
 
@@ -148,6 +150,8 @@ const FIELDS = Object.freeze([
         help: 'The entries in order down each column; labels too long for the room are cut short.' }),
     f('legendColumnGap', 'legend', 'number', 'Column gap (px)', null, { min: 0, max: COLUMN_GAP_MAX, step: 1, domId: 'legend-column-gap',
         placeholder: COLUMN_GAP_DEFAULT, stepFrom: true }),
+    f('legendMax', 'legend', 'number', LEGEND_LENGTH_WORDS.label, LEGEND_ALL, { min: LEGEND_MAX_LEAST, max: LEGEND_MAX_MOST, step: 1, domId: 'legend-max', allTick: true,
+        numberDefault: 20, help: LEGEND_LENGTH_WORDS.help }),
     // a column with more than 64 categories: what the plot does past the 64 colors (utils/colour-entries.js); shown only while the plot draws one
     f('colorsPast', 'legend', 'select', COLOUR_ENTRY_WORDS.option, null, { domId: 'colors-past', look: false, copy: false,
         choices: PAST_CHOICES.map((c) => [c, COLOUR_ENTRY_WORDS.choices[c]]),
