@@ -70,13 +70,19 @@ def _is_factor(value):
 
 
 def _numeric(value):
-    """True for a colour that is numbers: a numeric array (or a list of numbers and None)."""
-    if _is_factor(value):
+    """True for a colour the page draws as numbers: a numeric array (or a list of numbers and None) that is no boolean and lists no categories.
+
+    The page draws a boolean column as categories (array-stats.js inferValueType: booleans count as categorical; plot-make.js convertBooleans
+    labels them "true"/"false") and a column with ``categories`` as categorical (plot-make.js ``data.categories[key]``), whatever the dtype of
+    its values: the reader tags such a column with ``categories`` (export.py ``_Tagged``)."""
+    if _is_factor(value) or getattr(value, "categories", None) is not None:
         return False
     array = np.asarray(value)
-    if array.dtype.kind in "fiub":
+    if array.dtype.kind == "b":
+        return False
+    if array.dtype.kind in "fiu":
         return True
-    return array.dtype.kind == "O" and not any(isinstance(v, str) for v in array.ravel().tolist())
+    return array.dtype.kind == "O" and not any(isinstance(v, (str, bool, np.bool_)) for v in array.ravel().tolist())
 
 
 def _labels(value):
@@ -156,7 +162,7 @@ def _mask(function, value, step, inputs, ctx):
         raise TableFilterNotComputed("the table's points are not known, so which grey points the page hides is not")
     kind = "numerical" if color is None or _numeric(color) else "categorical"
     hidden = (ctx.get("node") or {}).get("settings", {}).get("hiddenLevels")
-    if hidden and kind == "categorical":
+    if hidden and color is not None and kind == "categorical":
         raise HiddenLevels("the colour's legend hides levels (%d); the page leaves their points out and counts them apart, which is not computed" % len(hidden))
     colors = _labels(color) if kind == "categorical" else color
     units = _scale_units(ctx)

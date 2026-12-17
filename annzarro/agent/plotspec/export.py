@@ -240,6 +240,20 @@ def _aligned(node_id, inputs):
     return [value if _aspect_base(name) in _ROW_ASPECTS else _cut(value, _rows_in(name), mine) for name, value in zip(names, inputs)]
 
 
+class GroupKeyNotCarried(Exception):
+    """A group key whose page id (``g:`` and the key's JSON) this script cannot write as the page does."""
+
+
+def _group_level_id(key):
+    """The id of a group as a level of a grouping built on it: ``g:`` and ``JSON.stringify(key)`` (level-id.js groupLevelId; the product's
+    ``group_key_json``). ``json.dumps`` writes the same text for a list of strings with no control character, which is all this writes; any other
+    key is the stop ``GroupKeyNotCarried``, and no id is guessed."""
+    if not isinstance(key, (list, tuple)) or not all(
+            isinstance(k, str) and not any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in k) for k in key):
+        raise GroupKeyNotCarried("a group key with a control character or a non-text entry has no id here")
+    return "g:" + json.dumps(list(key), separators=(",", ":"), ensure_ascii=False)
+
+
 def _carry(node_id, inputs):
     """The value of a node that has no source and no step: its first input that is no row input (inputs are already on its rows).
 
@@ -253,7 +267,7 @@ def _carry(node_id, inputs):
             continue
         value = inputs[i]
         if isinstance(value, dict) and "codes" in value and "groups" in value:
-            value = {"codes": value["codes"], "levels": value["groups"], "shown": value.get("shown")}
+            value = {"codes": value["codes"], "levels": [_group_level_id(k) for k in value["keys"]], "shown": value.get("shown")}
         return value
     return None
 
