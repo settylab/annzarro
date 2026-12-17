@@ -197,9 +197,9 @@ def test_F4c_an_answer_with_numbers_is_logged_with_them(store):
 
 def test_F5a_an_unlocked_cell_reference_keeps_its_cell_name_without_values(store):
     """F5. An obsp colour that follows the focus stores the last focused cell in `column`; _take_source withholds it only when locked."""
-    doc = case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap(color={"type": "obsp", "key": "L", "column": "CELL_ZZ"})}})
-    assert "CELL_ZZ" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
-    assert "CELL_ZZ" not in json.dumps(plot_spec(store, doc, values=False))
+    doc = case_module.panel_set("p", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap(color={"type": "obsp", "key": "L", "column": "cell_0042"})}})
+    assert "cell_0042" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
+    assert "cell_0042" not in json.dumps(plot_spec(store, doc, values=False))
 
 
 def test_F5b_a_condition_on_cell_ids_keeps_its_cell_names_without_values(store):
@@ -207,7 +207,7 @@ def test_F5b_a_condition_on_cell_ids_keeps_its_cell_names_without_values(store):
     doc = case_module.panel_set("p", {
         "cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "population"}], "searchBuilderEnabled": True,
                          "searchBuilderConfig": {"logic": "AND", "criteria": [{"condition": "=", "data": "Cell ID", "origData": "_index",
-                                                                               "type": "string", "value": ["CELL_ZZ"]}]}},
+                                                                               "type": "string", "value": ["cell_0042"]}]}},
         "cell-plot-c": {"id": "cell-plot-c", **case_module.umap(), "tableFilter": "cell-table-a"}})
-    assert "CELL_ZZ" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
-    assert "CELL_ZZ" not in json.dumps(plot_spec(store, doc, values=False))
+    assert "cell_0042" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
+    assert "cell_0042" not in json.dumps(plot_spec(store, doc, values=False))

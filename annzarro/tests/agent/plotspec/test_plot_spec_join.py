@@ -129,6 +129,8 @@ def test_no_reader_is_opened_without_values_and_the_evaluator_is_asked_with_both
     import annzarro.core as core
     opened = []
     monkeypatch.setattr(core, "get_reader", lambda path: opened.append(path))
+    from annzarro.agent.check import DatasetFacts     # the one read without Values is the cell names, for redaction (redact.py): kept apart, no other reader
+    monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: set())
     plot_spec(store, CASES["linked_panels"]["document"], values=False)
     assert len(seam) == 1 and (seam[0].kwargs["values_setting"], seam[0].kwargs["grant_tick"], seam[0].kwargs["numbers"]) == (False, False, True)
     plot_spec(store, CASES["linked_panels"]["document"], numbers=False)

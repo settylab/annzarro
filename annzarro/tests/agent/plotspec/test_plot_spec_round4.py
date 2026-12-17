@@ -142,9 +142,9 @@ def cell_table(**more):
 
 
 CRITERIA = {
-    "origData": {"condition": "=", "data": "Cell ID", "origData": "_index", "type": "string", "value": ["CELL_ZZ"]},
-    "by_title": {"condition": "=", "data": "Cell ID", "type": "string", "value": ["CELL_ZZ"]},
-    "stale": {"condition": "=", "data": "Cell ID", "origData": "obs_gone_main", "type": "string", "value": ["CELL_ZZ"]},
+    "origData": {"condition": "=", "data": "Cell ID", "origData": "_index", "type": "string", "value": ["cell_0042"]},
+    "by_title": {"condition": "=", "data": "Cell ID", "type": "string", "value": ["cell_0042"]},
+    "stale": {"condition": "=", "data": "Cell ID", "origData": "obs_gone_main", "type": "string", "value": ["cell_0042"]},
 }
 
 
@@ -155,8 +155,8 @@ def test_a_condition_that_may_name_a_cell_loses_its_values_without_values(store,
     nested = {"searchBuilderConfig": {"logic": "AND", "criteria": [{"logic": "OR", "criteria": [CRITERIA[which]]}]}}
     for extra in (config, nested):
         doc = cell_table(**extra)
-        assert "CELL_ZZ" not in json.dumps(plot_spec(store, doc, values=False)), which
-        assert "CELL_ZZ" in json.dumps(plot_spec(store, doc, numbers=False, values=True)), "with Values the condition is as written"
+        assert "cell_0042" not in json.dumps(plot_spec(store, doc, values=False)), which
+        assert "cell_0042" in json.dumps(plot_spec(store, doc, numbers=False, values=True)), "with Values the condition is as written"
 
 
 def test_a_condition_on_a_listed_column_keeps_its_values_without_values(store):
@@ -168,10 +168,10 @@ def test_a_condition_on_a_listed_column_keeps_its_values_without_values(store):
 
 def test_a_search_text_is_withheld_without_values(store):
     """Mutation: `searchText` copied (it may be a cell name typed in the box)."""
-    doc = cell_table(searchText="CELL_ZZ")
-    assert "CELL_ZZ" not in json.dumps(plot_spec(store, doc, values=False))
-    assert "CELL_ZZ" in json.dumps(plot_spec(store, doc, numbers=False, values=True))
-    assert "CELL_ZZ" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
+    doc = cell_table(searchText="cell_0042")
+    assert "cell_0042" not in json.dumps(plot_spec(store, doc, values=False))
+    assert "cell_0042" in json.dumps(plot_spec(store, doc, numbers=False, values=True))
+    assert "cell_0042" not in json.dumps(check_panel_set(store, doc, values=False).as_dict())
 
 
 # ------------------------------------------------------------------------------------------------ Minor 2: cleaning does not merge

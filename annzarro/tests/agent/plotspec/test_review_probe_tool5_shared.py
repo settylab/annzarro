@@ -41,9 +41,12 @@ def test_a_subset_the_server_refuses_is_refused_for_the_evaluator_too(sub):
         cs.parse_spec(_evaluator_spec(sub))
 
 
-def test_without_values_no_criterion_carries_a_cell_name(tmp_path_factory):
+def test_without_values_no_criterion_carries_a_cell_name(tmp_path_factory, monkeypatch):
     """Replaces the round-5 probe, which called ``build(values=False)``: the cell names are kept out at the answer's boundary now
-    (``plotspec/redact.py``), so the probe asks for the answer. Same document, same assertion."""
+    (``plotspec/redact.py``), so the probe asks for the answer. Same document, same assertion. The barcodes of the document are not names of
+    the test store, so the names are taken as unreadable: the answer then holds no free text of the document."""
+    from annzarro.agent.check import DatasetFacts
+    monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: None)
     from annzarro.agent.plotspec.answer import plot_spec
     from annzarro.tests.agent.plotspec import store as store_module
     docs = dict(corpus())
