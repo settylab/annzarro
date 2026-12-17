@@ -99,14 +99,15 @@ def _max_bins(ctx):
     nodes = (ctx.get("spec") or {}).get("nodes") or {}
     me = ctx.get("node_id")
     consumers = [n for n in nodes.values() if me in (n.get("inputs") or [])]
-    if not consumers or any(any(str(s.get("rule", "")).startswith("groups.build") for s in n.get("steps") or []) for n in consumers):
-        return 1000
     given = ctx.get("limits") or {}
 
     def limit(name, default):
         v = given.get(name)
         return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
-    return max(limit("grid_2d_bins", 512), limit("grid_1d_bins", 2000), limit("grid_categorical_levels", 200))
+    groups = limit("groups", 2000)          # every axis and grouping is held to it as well
+    if not consumers or any(any(str(s.get("rule", "")).startswith("groups.build") for s in n.get("steps") or []) for n in consumers):
+        return min(1000, groups)            # a node with a grouping consumer (with or without a Count axis too) takes the smaller, the grouping's
+    return min(groups, max(limit("grid_2d_bins", 512), limit("grid_1d_bins", 2000), limit("grid_categorical_levels", 200)))
 
 
 def _named(error):
