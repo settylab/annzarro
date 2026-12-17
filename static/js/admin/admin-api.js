@@ -52,6 +52,7 @@ const REASON_TEXT = {
     admin_user: 'Administrators have no per-user overrides.',
     admin_unrestricted: 'Administrators are never restricted. Remove their admin right first.',
     unknown_key: 'Unknown setting.',
+    not_on_desktop: 'This setting is not available in the desktop app.',
     bad_type: 'The value has the wrong type.',
     out_of_range: 'The value is out of range.',
     login_required: 'Your login has expired.',
@@ -148,10 +149,13 @@ async function readBody(response) {
  * @param {function(number|null): void} [options.onSlowDown] - on 429
  * @param {function(string): void} [options.navigate] - login redirect
  * @param {Object} [options.location] - provides href and origin
+ * @param {boolean} [options.ownerMode] - the desktop Settings page: the run's token travels in a header the app
+ *        adds itself, so no CSRF header is sent and a `reauth_required` reply is never retried (there is no
+ *        session and no password); the page passes it, the admin page does not
  * @returns {Object} adminFetch, reauth and one namespace per section
  */
 export function createAdminApi({
-    fetchImpl, root, csrf, requestReauth, onSlowDown, navigate, location,
+    fetchImpl, root, csrf, requestReauth, onSlowDown, navigate, location, ownerMode = false,
 } = {}) {
     const doFetch = fetchImpl || ((...a) => globalThis.fetch(...a));
     const mount = root === undefined ? appRoot() : root;
@@ -182,7 +186,10 @@ export function createAdminApi({
         const unsafe = UNSAFE.has(verb);
         const headers = { Accept: 'application/json' };
         const init = { method: verb, headers, credentials: 'same-origin', cache: 'no-store' };
-        if (unsafe) {
+        if (unsafe && ownerMode) {
+            headers['Content-Type'] = 'application/json';
+            init.body = JSON.stringify(body === undefined ? {} : body);
+        } else if (unsafe) {
             const t = token();
             if (!t) {
                 throw new AdminError(REASON_TEXT.csrf_failed, { status: 0, reason: 'csrf_missing' });
@@ -208,7 +215,7 @@ export function createAdminApi({
                 const go = navigate || ((url) => loc.assign(url));
                 go(loginUrlFor(loc.href, mount, loc.origin));
             }
-        } else if (response.status === 403 && reason === 'reauth_required' && !retried && !noReauth) {
+        } else if (response.status === 403 && reason === 'reauth_required' && !retried && !noReauth && !ownerMode) {
             try {
                 await reauthOnce(data);
             } catch (e) {
