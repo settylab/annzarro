@@ -145,6 +145,15 @@ const TABLE_CASES = [
     { name: 'a markup column: Equals with an empty value is filled (a null and an empty cell)', config: { logic: 'AND', criteria: [crit('obs_hnum', '=', [''])] } },
     { name: 'between with one bound missing is unfilled', config: { logic: 'AND', criteria: [crit('obs_n', 'between', ['3']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'between with an empty bound is unfilled', config: { logic: 'AND', criteria: [crit('obs_n', 'between', ['', '5']), crit('obs_celltype', '=', ['B'])] } },
+    // a saved value that is there and is not a list cannot be built: the page clears the whole filter and every row stays (v0.9.6)
+    { name: 'a saved value of null stops the build, whatever else is asked', config: { logic: 'AND', criteria: [crit('obs_celltype', 'contains', null), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of text, not a list, stops the build', config: { logic: 'AND', criteria: [crit('obs_n', '>', '5'), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of null on a date condition stops the build', config: { logic: 'AND', criteria: [crit('obs_date', '<', null), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of null inside a nested group stops the build', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_n', '>', null)] }] } },
+    { name: 'a saved value of null on Empty', config: { logic: 'AND', criteria: [crit('obs_celltype', 'null', null), crit('obs_n', '>', ['5'])] } },
+    { name: 'a saved value of null on a column the table lacks', config: { logic: 'AND', criteria: [{ condition: '=', data: 'gone', origData: 'obs_gone', type: 'string', value: null }, crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of null on a condition its column lacks', config: { logic: 'AND', criteria: [crit('obs_celltype', 'starts_with', null), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'no saved value is not a stop: the criterion is unfilled', config: { logic: 'AND', criteria: [{ condition: '<', data: 'day', origData: 'obs_date', type: 'date' }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'a criterion on a column the table lacks is skipped', config: { logic: 'AND', criteria: [{ condition: '=', data: 'gone', origData: 'obs_gone', type: 'string', value: ['x'] }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'a condition the column type has no key for is skipped', config: { logic: 'AND', criteria: [crit('obs_n', 'contains', ['1']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'the column is found by title when origData differs, and by origData when the title differs', config: { logic: 'OR', criteria: [
@@ -392,6 +401,11 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['an unfilled criterion is skipped under OR, the filled one decides'], by['an unfilled criterion (a typed box with an empty value) is skipped under AND'], 'an unfilled criterion is out of both logics');
     assert.equal(by['every criterion unfilled under OR: all rows'].length, 10);
     assert.deepEqual(by['a criterion on a column the table lacks is skipped'], [0, 4], 'the missing column is skipped, the other decides');
+    // a saved value that is not a list stops the build: the page clears the whole filter (v0.9.6)
+    assert.deepEqual(by['a saved value of null stops the build, whatever else is asked'], all);
+    assert.deepEqual(by['a saved value of null inside a nested group stops the build'], all);
+    assert.deepEqual(by['a saved value of null on a column the table lacks'], [0, 4], 'skipped before its value is read');
+    assert.deepEqual(by['no saved value is not a stop: the criterion is unfilled'], [0, 4]);
     // finding 2: the page treats an empty Equals value as a filled criterion
     assert.deepEqual(by['Equals with an empty value, alone'], [5, 6], 'celltype is empty: the null cell and the empty one');
     assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND'], [], 'the filled criterion is not skipped under AND');

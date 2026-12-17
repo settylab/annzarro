@@ -30,6 +30,8 @@ when nothing is filled; any other logic passes. The parts, each read from the co
 * a cell reaches the condition as text: ``null`` is ``''``, a number as JavaScript writes it, a boolean column's cell ``Yes`` or ``No``
   (a boolean column is one of booleans and nulls: the page makes it a ``string`` column and translates saved conditions to ``Yes``/``No``),
   a line break a space. A number condition reads text with JavaScript's unary plus, so ``''`` (a null cell) is 0.
+* a criterion on a column the table has, of a condition its type has, whose saved ``value`` is there and is not a list (null, a text) cannot be built: the build
+  throws, the page clears the whole filter (``rebuildWithoutFilter``, named in a notice) and EVERY row passes, whatever else it asks.
 Returns the passing row indices, ascending, as int64.
 
 Left out: the live search text (a regular expression, the smart word match, case folding: DataTables' own, ``Ht`` in the vendored
@@ -329,7 +331,7 @@ class _Criterion:
     """One restored criterion: the column, the condition, its values, and whether it is filled."""
 
     def __init__(self, node, columns):
-        self.column, self.filled, self.test, self.values, self.strip = None, False, None, node.get("value"), False
+        self.column, self.filled, self.test, self.values, self.strip, self.fails = None, False, None, node.get("value"), False, False
         # the column as the vendored ``rebuild`` and ``_populateValue`` find it, two lookups (the page's own run shows them apart): the TYPE
         # (the condition family, the tag strip, the list of Equals) is the FIRST column whose title is the criterion's ``data`` or whose key is
         # its ``origData``; the DATA (the cells tested) is the LAST column whose title is ``data``, and with no title match that same first column
@@ -345,6 +347,8 @@ class _Criterion:
         condition = node.get("condition")
         if not isinstance(condition, str) or condition not in table:
             return
+        # a saved value that is there and is not a list throws in the build (the page then clears the whole filter)
+        self.fails = "value" in node and not isinstance(node["value"], list)
         # the tags go where SearchBuilder strips them (the type column is of markup) and where DataTables prepares the cell (the data column is)
         self.test, self.strip = table[condition], "html" in column_type or "html" in columns[self.column]["type"]
         needed = 2 if condition in ("between", "!between") else 0 if condition in ("null", "!null") else 1
@@ -388,6 +392,11 @@ class _Group:
     def filled(self):
         return any(c.filled for c in self.children)
 
+    @property
+    def fails(self):
+        """Whether building the group throws: a criterion in it, at any depth, with a saved value that is not a list."""
+        return any(c.fails for c in self.children)
+
     def passes(self, texts, row):
         logic = self.logic
         if logic == "AND":
@@ -426,6 +435,9 @@ def table_rows(n_rows, columns, config):
     if boolean_keys:
         criteria = [_translate(c, boolean_keys) for c in criteria]
     top = _Group({"logic": "OR" if isinstance(config, dict) and config.get("logic") == "OR" else "AND", "criteria": criteria}, columns)
+    if top.fails:
+        # initializeDataTable catches the throw and builds the table again with the filter cleared: every row stays
+        return np.arange(n_rows, dtype=np.int64)
     texts = [[filter_text(v, c["key"] in boolean_keys) for v in c["values"]] for c in columns]
     return np.array([r for r in range(n_rows) if top.passes(texts, r)], dtype=np.int64)
 

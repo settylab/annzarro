@@ -210,7 +210,7 @@ def test_every_condition_of_the_reference_is_run_by_some_vector_on_a_filled_crit
 def test_a_date_condition_compares_days_and_every_date_vector_builds():
     """The page's date conditions (``plainDateConditions``, v0.9.6) build: no vector throws in the builder any more, and a date filter
     keeps only the rows on the days it asks for. A cell's time part is dropped as written; a cell with no real day matches none."""
-    assert not [t["name"] for t in TABLES.values() if t.get("builder_error")]
+    assert not [t["name"] for t in TABLES.values() if t.get("builder_error") and "saved value" not in t["name"]]
     assert TABLES["date days: = 2024-02-10, a time part is dropped"]["rows"] == [0, 1, 8]
     assert TABLES["date days: < 2024-02-10, a time on that day is not before it"]["rows"] == [2, 4]
     assert TABLES["date days: != 2024-02-10, a cell with no day matches none"]["rows"] == [2, 3, 4]
@@ -219,6 +219,23 @@ def test_a_date_condition_compares_days_and_every_date_vector_builds():
         "2024-02-10", "2024-02-09", None, None, None, "2024-02-10", "2024-02-29", None, "2000-02-29", None]
     assert [ref.typed_day(t) for t in ("2024-02-10", "2024-2-10", "2024/02/10", "2024-02-10T08:00")] == ["2024-02-10", None, None, None]
     assert VECTORS["condition_keys"]["date"] == ["=", "!=", "<", ">", "between", "!between", "null", "!null"]
+
+
+def test_a_saved_value_that_is_not_a_list_clears_the_filter_and_every_row_stays():
+    """The page's own run (v0.9.6): a criterion whose saved ``value`` is there and is not a list (null, a text) throws in the build, at any
+    depth and of any type, Empty included; ``initializeDataTable`` then builds the table again with the filter cleared, so every row stays.
+    A criterion with no ``value`` key is unfilled, and one on a column the table lacks or of a condition its type lacks is skipped first."""
+    stops = [t for t in TABLES.values() if t["name"].startswith("a saved value of") and t.get("builder_error")]
+    assert {t["name"] for t in stops} == {
+        "a saved value of null stops the build, whatever else is asked", "a saved value of text, not a list, stops the build",
+        "a saved value of null on a date condition stops the build", "a saved value of null inside a nested group stops the build",
+        "a saved value of null on Empty"}
+    assert all(t["rows"] == list(range(t["n_rows"])) for t in stops)
+    for name in ("a saved value of null on a column the table lacks", "a saved value of null on a condition its column lacks",
+                 "no saved value is not a stop: the criterion is unfilled"):
+        assert TABLES[name]["rows"] == [0, 4] and not TABLES[name].get("builder_error"), name
+    for t in stops + [TABLES["a saved value of null on a column the table lacks"]]:
+        assert table_diff(ref, t) is None
 
 
 def test_an_empty_value_of_equals_is_a_filled_criterion_the_page_applies():
@@ -410,6 +427,12 @@ MUTATIONS = {
     "table_rows: a typed Equals is a list too": (
         "table_rows", "Equals of a typed number column (many values) with an empty value is a box: unfilled", table_diff,
         '_TYPED = ("az-text", "az-num")', "_TYPED = ()"),
+    "table_rows: a saved value that is not a list is skipped, not a stop": (
+        "table_rows", "a saved value of null stops the build, whatever else is asked", table_diff,
+        "        return np.arange(n_rows, dtype=np.int64)\n", "        pass\n"),
+    "table_rows: a saved value on a column the table lacks stops the build": (
+        "table_rows", "a saved value of null on a column the table lacks", table_diff,
+        "        if first is None:\n            return\n", "        if first is None:\n            self.fails = \"value\" in node and not isinstance(node[\"value\"], list)\n            return\n"),
     "table_rows: a date compares as text, not as a day": (
         "table_rows", "date days: < 2024-02-10, a time on that day is not before it", table_diff,
         "k, typed = day_key(t), [typed_day(x) for x in (v or [])]", "k, typed = (t or None), [typed_day(x) for x in (v or [])]"),
