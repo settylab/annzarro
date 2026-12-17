@@ -30,7 +30,7 @@
  *   ANNZARRO_DISABLE_UPDATES=1 never look for updates (managed installs); see updates.js.
  *                            Smoke and test profiles do not look for them either.
  */
-const { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, net: electronNet, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, net: electronNet, screen: electronScreen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -43,6 +43,8 @@ const chrome = require('./window-chrome');
 const logic = require('./dataset-open-logic');
 const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
+const shellLogic = require('./shell-logic');
+const { createWindowRegistry, leavePage } = require('./windows');
 
 log.transports.file.level = 'info';
 log.transports.console.level = 'info';
@@ -70,7 +72,14 @@ if (PROFILE_DIR) {
     log.transports.file.resolvePathFn = () => path.join(PROFILE_DIR, 'logs', 'main.log');
 }
 
-let mainWindow = null;
+// Every window shows the one server (windows.js); an outside open that needs a window makes one
+const registry = createWindowRegistry({
+    onFlush: (entry, paths) => { if (opener) opener.flushQueued(entry, paths); },
+});
+// The server's start and a restart are shared by every window that waits for them
+let starting = null;
+let restarting = null;
+let startupProgress = null;
 let serverProcess = null;
 let serverUrl = null;
 let isQuitting = false;
@@ -232,7 +241,7 @@ async function startServerOn(port, dataDir) {
     proc.on('exit', (code, signal) => {
         log.info(`Server exited (code ${code}, signal ${signal || 'none'})`);
         if (serverProcess === proc) serverProcess = null;
-        if (!isQuitting && mainWindow && serverUrl) {
+        if (!isQuitting && registry.size && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
         }
         serverUrl = null;
@@ -295,10 +304,13 @@ function stopServer() {
     });
 }
 
-function showErrorScreen(message) {
+/** Put the error page in one window, or in every window (the server is shared: it fails for all). */
+function showErrorScreen(message, win = null) {
     log.error(message);
-    if (mainWindow) {
-        mainWindow.loadFile(path.join(__dirname, 'error.html'), { query: { error: message } });
+    const wins = win ? [win] : registry.all().map((e) => e.win);
+    for (const w of wins) {
+        if (w.isDestroyed()) continue;
+        w.loadFile(path.join(__dirname, 'error.html'), { query: { error: message } });
     }
 }
 
@@ -309,7 +321,7 @@ function showErrorScreen(message) {
 function showStartupProgress() {
     const started = Date.now();
     const timer = setInterval(() => {
-        if (!mainWindow || serverUrl) return;
+        if (serverUrl) return;
         const s = Math.round((Date.now() - started) / 1000);
         let text = `Starting AnnZarro (${s} s)`;
         if (s >= 15) {
@@ -318,8 +330,11 @@ function showStartupProgress() {
         if (s >= 90) {
             text += ` The app gives up after ${SERVER_START_TIMEOUT_MS / 1000} s and shows the log.`;
         }
-        mainWindow.webContents.executeJavaScript(
-            `window.setStatus && window.setStatus(${JSON.stringify(text)})`).catch(() => {});
+        for (const { win } of registry.all()) {
+            if (win.isDestroyed()) continue;
+            win.webContents.executeJavaScript(
+                `window.setStatus && window.setStatus(${JSON.stringify(text)})`).catch(() => {});
+        }
     }, 1000);
     return () => clearInterval(timer);
 }
@@ -328,9 +343,8 @@ function showStartupProgress() {
  * Load the UI; if it has not finished loading within UI_LOAD_TIMEOUT_MS,
  * or fails to load, show the error page instead.
  */
-function loadUi() {
-    if (!mainWindow) return Promise.resolve();
-    const win = mainWindow;
+function loadUi(win) {
+    if (!win || win.isDestroyed()) return Promise.resolve();
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
             reject(new Error(`the interface did not finish loading within ${UI_LOAD_TIMEOUT_MS / 1000} s`));
@@ -386,8 +400,9 @@ async function offerPanelSetsCopy() {
     const paths = await runCli(['paths'], ['--format', 'json']);
     if (!stateLogic.shouldOffer({ legacy: stateLogic.isLegacy(paths.stdout), settings, askedThisLaunch: askedAboutPanelSets })) return;
     askedAboutPanelSets = true;
-    if (!mainWindow) return;
-    const { response } = await dialog.showMessageBox(mainWindow, {
+    const parent = () => { const t = registry.target(); return t && !t.win.isDestroyed() ? t.win : null; };
+    if (!parent()) return;
+    const { response } = await dialog.showMessageBox(parent(), {
         type: 'question',
         noLink: true,
         buttons: ['Copy now', 'Not now', "Don't ask again"],
@@ -410,8 +425,8 @@ async function offerPanelSetsCopy() {
     const result = await runCli(['panel-sets', 'migrate']);
     const summary = stateLogic.migrationSummary(result.code, result.stdout, result.stderr);
     log.info(`Panel-set copy ${summary.ok ? 'finished' : 'failed'}: ${summary.detail}`);
-    if (mainWindow) {
-        await dialog.showMessageBox(mainWindow, {
+    if (parent()) {
+        await dialog.showMessageBox(parent(), {
             type: summary.ok ? 'info' : 'warning',
             noLink: true,
             message: summary.ok ? 'Panel sets copied' : 'Could not copy all panel sets',
@@ -420,17 +435,34 @@ async function offerPanelSetsCopy() {
     }
 }
 
-async function launch() {
-    const stopProgress = showStartupProgress();
+/**
+ * Start the server once for every window that needs it: the windows opened before it is ready share
+ * this one start. Rejects for each of them if it fails.
+ */
+function ensureServer() {
+    if (serverUrl) return Promise.resolve();
+    if (!starting) {
+        startupProgress = showStartupProgress();
+        starting = startServer().finally(() => {
+            starting = null;
+            if (startupProgress) startupProgress();
+            startupProgress = null;
+        });
+    }
+    return starting;
+}
+
+/** Bring one window to the app's page: the server first, then the page. */
+async function loadWindow(entry) {
+    const { win } = entry;
     try {
-        await startServer();
-        stopProgress();
-        await loadUi();
-        log.info(`Interface loaded from ${serverUrl}`);
-        if (SMOKE) await smokeCheck();
+        await ensureServer();
+        if (win.isDestroyed()) return;
+        await loadUi(win);
+        log.info(`Interface loaded from ${serverUrl} (window ${entry.id})`);
+        if (SMOKE) await smokeCheck(win);
         else offerPanelSetsCopy().catch((err) => log.warn(`Panel-set offer failed: ${err.message}`));
     } catch (err) {
-        stopProgress();
         log.error(`Failed to start: ${err.message}`);
         if (SMOKE) {
             console.log(`ANNZARRO_DESKTOP_SMOKE failed: ${err.message}`);
@@ -439,7 +471,7 @@ async function launch() {
             app.exit(1);
             return;
         }
-        showErrorScreen(`AnnZarro could not start: ${err.message}`);
+        if (!win.isDestroyed()) showErrorScreen(`AnnZarro could not start: ${err.message}`, win);
     }
 }
 
@@ -447,9 +479,9 @@ async function launch() {
  * ANNZARRO_DESKTOP_SMOKE=1: the window has loaded the UI from the bundled
  * server; check the page and the dataset list, then quit.
  */
-async function smokeCheck() {
-    const title = await mainWindow.webContents.executeJavaScript('document.title');
-    const hasPlotly = await mainWindow.webContents.executeJavaScript(
+async function smokeCheck(win) {
+    const title = await win.webContents.executeJavaScript('document.title');
+    const hasPlotly = await win.webContents.executeJavaScript(
         'new Promise(r => { const t = Date.now(); (function w() { if (window.Plotly) r(true); ' +
         'else if (Date.now() - t > 30000) r(false); else setTimeout(w, 200); })(); })');
     const response = await fetch(`${serverUrl}/api/v1/datasets`);
@@ -458,7 +490,7 @@ async function smokeCheck() {
         throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`);
     }
     // The preload marks <html> for the frame this platform has (no frame flag on Linux)
-    const frame = await mainWindow.webContents.executeJavaScript(
+    const frame = await win.webContents.executeJavaScript(
         "document.documentElement.getAttribute('data-desktop-frame') || ''");
     if (frame !== (chrome.frameFlag(process.platform) || '')) {
         throw new Error(`<html data-desktop-frame> is "${frame}" on ${process.platform}`);
@@ -472,12 +504,24 @@ async function smokeCheck() {
     app.exit(0);
 }
 
-function createWindow() {
-    mainWindow = new BrowserWindow({
+/**
+ * Open a window (on the loading page, then the app's page as soon as the server is ready) and register
+ * it. `from` is the window a new one is made from: it sits offset from that one. Returns the entry.
+ */
+function createWindow({ from = null } = {}) {
+    let position = {};
+    if (from && !from.isDestroyed()) {
+        const [x, y] = from.getPosition();
+        const [width, height] = from.getSize();
+        const area = electronScreen.getDisplayMatching(from.getBounds()).workArea;
+        position = shellLogic.cascadePosition({ x, y }, area, { width, height });
+    }
+    const win = new BrowserWindow({
         width: 1200,
         height: 800,
         minWidth: 800,
         minHeight: 600,
+        ...position,
         show: !SMOKE,
         // No white flash before the page paints. nativeTheme.themeSource stays "system":
         // the page follows the OS through prefers-color-scheme (static/css/theme.css)
@@ -493,69 +537,107 @@ function createWindow() {
             preload: path.join(__dirname, 'preload.js'),
         },
     });
-    mainWindow.loadFile(path.join(__dirname, 'loading.html'));
+    const entry = registry.add(win);
+    win.loadFile(path.join(__dirname, 'loading.html'));
 
     // The window controls follow the page: loading.html and error.html have their own colours,
     // the app's page sets those of its header (static/js/utils/desktop-frame.js)
-    const win = mainWindow;
     win.webContents.on('did-finish-load', () => {
-        if (win.webContents.getURL().startsWith('file:')) setOverlay(chrome.pageOverlay(nativeTheme.shouldUseDarkColors));
+        if (win.webContents.getURL().startsWith('file:')) setOverlay(win, chrome.pageOverlay(nativeTheme.shouldUseDarkColors));
     });
-    // Datasets asked for by the OS wait until the app's page is loaded (dataset-open.js)
+    // Datasets asked for by the OS wait until this window's app page is loaded (dataset-open.js)
     win.webContents.on('did-start-navigation', (event, url, isInPlace, isMainFrame) => {
-        if (isMainFrame && !isInPlace && opener) opener.markPageBusy();
+        if (isMainFrame && !isInPlace && opener) opener.markPageBusy(entry);
     });
     win.webContents.on('did-finish-load', () => {
         const url = win.webContents.getURL();
-        if (opener && serverUrl && (url === serverUrl || url.startsWith(serverUrl + '/'))) opener.markPageReady();
+        if (opener && serverUrl && (url === serverUrl || url.startsWith(serverUrl + '/'))) opener.markPageReady(entry);
     });
     win.on('enter-full-screen', () => win.webContents.send('app:fullscreen', true));
     win.on('leave-full-screen', () => win.webContents.send('app:fullscreen', false));
 
     // Links to anything but the local server open in the system browser.
     const isLocal = (url) => Boolean(serverUrl) && (url === serverUrl || url.startsWith(serverUrl + '/'));
-    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    win.webContents.setWindowOpenHandler(({ url }) => {
         if (isLocal(url)) return { action: 'allow' };
         if (/^https?:\/\//.test(url)) shell.openExternal(url);
         return { action: 'deny' };
     });
-    mainWindow.webContents.on('will-navigate', (event, url) => {
+    win.webContents.on('will-navigate', (event, url) => {
         if (isLocal(url) || url.startsWith('file:')) return;
         event.preventDefault();
         if (/^https?:\/\//.test(url)) shell.openExternal(url);
     });
 
-    mainWindow.webContents.on('render-process-gone', (event, details) => {
-        if (!isQuitting) showErrorScreen(`The window's renderer stopped (${details.reason}).`);
+    win.webContents.on('render-process-gone', (event, details) => {
+        if (!isQuitting) showErrorScreen(`The window's renderer stopped (${details.reason}).`, win);
     });
 
-    mainWindow.on('closed', () => {
-        mainWindow = null;
+    // Closing a window lets its page save first (window.annzarro.leave, 1 s at most), then destroys it
+    let closing = false;
+    win.on('close', (event) => {
+        if (isQuitting || closing) return;
+        event.preventDefault();
+        closing = true;
+        leavePage(win).finally(() => { if (!win.isDestroyed()) win.destroy(); });
     });
+
+    loadWindow(entry);
+    return entry;
 }
 
-function setOverlay(colors) {
-    if (process.platform !== 'win32' || !mainWindow || mainWindow.isDestroyed()) return;
+/** A new window on Welcome, beside the target. */
+function openNewWindow() {
+    const target = registry.target();
+    return createWindow({ from: target ? target.win : null });
+}
+
+function setOverlay(win, colors) {
+    if (process.platform !== 'win32' || !win || win.isDestroyed()) return;
     try {
-        mainWindow.setTitleBarOverlay({ ...colors, height: chrome.WIN_OVERLAY_HEIGHT_PX });
+        win.setTitleBarOverlay({ ...colors, height: chrome.WIN_OVERLAY_HEIGHT_PX });
     } catch (err) {
         log.warn(`Could not set the title bar colours: ${err.message}`);
     }
 }
 
+/**
+ * Register an IPC handler that serves the app's own windows only: `fn(entry, event, ...args)` gets the
+ * window the call came from, found through the registry from the sender, and a call from anything the
+ * registry does not know is refused with `refused`.
+ */
+function handleFromWindow(channel, refused, fn) {
+    ipcMain.handle(channel, (event, ...args) => {
+        const entry = registry.fromSender(event);
+        if (!entry || entry.win.isDestroyed()) return refused;
+        return fn(entry, event, ...args);
+    });
+}
+
 function setupIpcHandlers() {
-    ipcMain.handle('app:isFullScreen', () => Boolean(mainWindow && mainWindow.isFullScreen()));
-    ipcMain.handle('app:setTitleBarOverlay', (event, colors) => {
+    handleFromWindow('app:isFullScreen', false, (entry) => entry.win.isFullScreen());
+    handleFromWindow('app:setTitleBarOverlay', false, (entry, event, colors) => {
         const clean = chrome.sanitizeOverlay(colors);
-        if (clean) setOverlay(clean);
+        if (clean) setOverlay(entry.win, clean);
         return Boolean(clean);
     });
-    ipcMain.handle('app:getVersion', () => app.getVersion());
-    ipcMain.handle('app:restartServer', async () => {
+    handleFromWindow('app:getVersion', null, () => app.getVersion());
+    // Retry on the error page, from any window: the server restarts once for all of them and every
+    // window loads the page again. A window that asks after another one has already done it just loads.
+    handleFromWindow('app:restartServer', { error: 'Unknown window' }, async (entry) => {
         try {
-            await stopServer();
-            await startServer();
-            await loadUi();
+            if (!restarting) {
+                if (serverUrl) {
+                    await loadUi(entry.win);
+                    return { success: true };
+                }
+                restarting = (async () => {
+                    await stopServer();
+                    await ensureServer();
+                    await Promise.all(registry.all().map((e) => loadUi(e.win)));
+                })().finally(() => { restarting = null; });
+            }
+            await restarting;
             return { success: true };
         } catch (err) {
             log.error(`Failed to restart server: ${err.message}`);
@@ -565,30 +647,27 @@ function setupIpcHandlers() {
     // The File menu's dialogs, the browser's "open a file or folder" button and a drop all end
     // here. {which: 'h5ad' | 'zarr'} shows a dialog (none: the platform's best: one for a file or
     // a folder on macOS); {path} opens a local path. Both validate in the main process and then
-    // run window.annzarro.openDataset(path) in the page. Resolves to {path, kind, result} (result:
+    // run window.annzarro.openDataset(path) in the page of the window that asked, replacing its dataset.
+    // Resolves to {path, kind, result} (result:
     // the page's answer) or {path, kind, error}; null when the dialog was cancelled.
-    ipcMain.handle('app:openDataset', async (event, request) => {
-        if (!mainWindow || event.sender !== mainWindow.webContents) return null;
+    handleFromWindow('app:openDataset', null, async (entry, event, request) => {
         const req = request && typeof request === 'object' ? request : {};
-        if (typeof req.path === 'string' && req.path) return opener.open(req.path, { allowFolder: Boolean(req.allowFolder) });
-        return opener.openDialog(req.which === 'h5ad' || req.which === 'zarr' ? req.which : undefined);
+        if (typeof req.path === 'string' && req.path) return opener.open(req.path, { allowFolder: Boolean(req.allowFolder), win: entry.win });
+        return opener.openDialog(req.which === 'h5ad' || req.which === 'zarr' ? req.which : undefined, entry.win);
     });
-    // Files dropped on the window (preload.js resolves their paths)
-    ipcMain.handle('app:dropPaths', async (event, paths) => {
-        if (!mainWindow || event.sender !== mainWindow.webContents || !Array.isArray(paths)) return null;
-        return opener.openDropped(paths);
+    // Files dropped on a window (preload.js resolves their paths)
+    handleFromWindow('app:dropPaths', null, async (entry, event, paths) => {
+        if (!Array.isArray(paths)) return null;
+        return opener.openDropped(paths, entry.win);
     });
     // The page reports the dataset it has open, wherever it was opened from
-    ipcMain.handle('app:datasetOpened', (event, p) => {
-        if (!mainWindow || event.sender !== mainWindow.webContents) return false;
-        return opener.datasetOpened(p);
-    });
+    handleFromWindow('app:datasetOpened', false, (entry, event, p) => opener.datasetOpened(p, entry.win));
     // Kept until the page's folder button moves to app:openDataset
-    ipcMain.handle('app:selectDirectory', async () => {
-        const result = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] });
+    handleFromWindow('app:selectDirectory', null, async (entry) => {
+        const result = await dialog.showOpenDialog(entry.win, { properties: ['openDirectory'] });
         return result.canceled ? null : result.filePaths[0];
     });
-    ipcMain.handle('app:getInfo', () => ({
+    handleFromWindow('app:getInfo', null, () => ({
         version: app.getVersion(),
         isPackaged: app.isPackaged,
         serverUrl,
@@ -596,7 +675,7 @@ function setupIpcHandlers() {
         serverCommand: serverCommand().command,
         logFile: log.transports.file.getFile().path,
     }));
-    ipcMain.handle('app:getSystemInfo', () => ({
+    handleFromWindow('app:getSystemInfo', null, () => ({
         platform: process.platform,
         arch: process.arch,
         osVersion: os.release(),
@@ -606,24 +685,28 @@ function setupIpcHandlers() {
     }));
 }
 
-// One instance per profile: a second launch focuses the existing window
-// instead of starting a second server.
+/** Show a window: restore, raise, focus. */
+function focusEntry(entry) {
+    if (!entry || entry.win.isDestroyed()) return;
+    if (entry.win.isMinimized()) entry.win.restore();
+    entry.win.show();
+    entry.win.focus();
+}
+
+// One instance per profile: a second launch hands its paths to the running app, which routes each to a
+// window (shell-logic.routeOpen) and otherwise just shows a window.
 if (!app.requestSingleInstanceLock()) {
     log.info('AnnZarro is already running; handing this launch to its window');
     app.quit();
 } else {
     app.on('second-instance', (event, argv) => {
-        log.info('Second launch: focusing the existing window');
-        if (opener) opener.openFromOs(logic.argvPaths(argv, process.defaultApp));
-        if (!mainWindow) {
-            createWindow();
-            if (serverUrl) mainWindow.loadURL(serverUrl);
-            else launch();
+        log.info('Second launch');
+        const paths = logic.argvPaths(argv, process.defaultApp);
+        if (paths.length && opener) {
+            opener.openFromOs(paths);
             return;
         }
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
+        focusEntry(registry.target() || openNewWindow());
     });
 
     app.whenReady().then(() => {
@@ -640,28 +723,25 @@ if (!app.requestSingleInstanceLock()) {
         setupIpcHandlers();
         opener = createDatasetOpener({
             app, dialog, Menu, log,
-            getWindow: () => mainWindow,
+            registry,
+            newWindow: openNewWindow,
             userDataDir: app.getPath('userData'),
             // the updater adds its items to whichever menu is current
             onMenuBuilt: () => { if (updater) updater.installMenu(); },
         });
         opener.start();
+        // Datasets the launch was asked to open make the first window (or share one): see routeOpen
         opener.openFromOs(pendingOsPaths.splice(0));
         opener.openFromOs(logic.argvPaths(process.argv, process.defaultApp));
-        createWindow();
-        launch();
+        if (!registry.size) createWindow();
         updater = createUpdater({
             app, dialog, shell, Menu, MenuItem, net: electronNet, log, prepareToQuit,
-            getWindow: () => mainWindow,
+            getWindow: () => { const t = registry.target(); return t ? t.win : null; },
             testProfile: SMOKE || Boolean(PROFILE_DIR),
         });
         updater.start();
         app.on('activate', () => {
-            if (!mainWindow) {
-                createWindow();
-                if (serverUrl) mainWindow.loadURL(serverUrl);
-                else launch();
-            }
+            if (!registry.size) createWindow();
         });
     });
 }
@@ -680,14 +760,14 @@ app.on('window-all-closed', () => {
 });
 
 /**
- * Get ready to exit: let the page autosave (preload.js), stop the server and
+ * Get ready to exit: let every page autosave (preload.js), stop the server and
  * mark the app as quitting, so the before-quit handler below lets the quit
  * through. The updater calls this before it installs an update.
  */
 async function prepareToQuit() {
     isQuitting = true;
-    if (mainWindow && mainWindow.webContents) {
-        mainWindow.webContents.send('app:will-quit');
+    for (const { win } of registry.all()) {
+        if (!win.isDestroyed() && win.webContents) win.webContents.send('app:will-quit');
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
     await stopServer();
