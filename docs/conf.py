@@ -92,3 +92,19 @@ html_theme_options = {
 }
 copybutton_prompt_text = r"\$ |>>> "
 copybutton_prompt_is_regexp = True
+
+
+def _changelog_with_unreleased(app, docname, source):
+    """The Changelog page is CHANGELOG.md with the next release's section composed from changelog.d/."""
+    if docname != "reference/changelog":
+        return
+    import importlib.util as _util
+    root = _Path(__file__).resolve().parents[1]
+    spec = _util.spec_from_file_location("changelog", root / "scripts" / "changelog.py")
+    module = _util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    source[0] = module.with_preview((root / "CHANGELOG.md").read_text(), root)
+
+
+def setup(app):
+    app.connect("source-read", _changelog_with_unreleased)

@@ -1,0 +1,1 @@
+**The Cell-Gene Plot's Choose levels list is tidy again.** With Groups set to an observation column, the list showed bullets and ran each count into its level name ("HSC319"). It now looks like the Count Plot's list: no bullets, long names cut short, and the cell counts muted and aligned to the right.
