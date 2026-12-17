@@ -562,11 +562,52 @@ def test_the_harness_sees_a_leak_when_the_fallback_withholds_nothing(store, monk
     assert len(leaking) >= 30, f"only {len(leaking)} leaks reported for 40 cases of two answers each: the fallback detector is blind"
 
 
+CUT_CASES = 80                          # chosen: cases of the cut-name test and of its control
+
+
+def cut_failures(store, monkeypatch, cases, seed=SEED + 4):
+    """The failures of ``cases`` documents that put long cell names where the code cuts them: the values of a condition on a column (each cut at 30
+    and the list at 100), a wrong-typed value (JSON cut at 100), the ``searchText`` of a table. Every name is 31 to 80 characters (chosen), so
+    every one is cut somewhere; the detector is the prefix rule of ``leaks``."""
+    rng = random.Random(seed)
+    names = make_names(rng) + ["".join(rng.choice(LETTERS) for _ in range(rng.randrange(31, 81))) for _ in range(60)]
+    names = [n if n[0] in "ZQXJWK" else "Z" + n for n in names]
+    failures = []
+    with monkeypatch.context() as m:
+        _patch_names(m, names)
+        for index in range(cases):
+            where = f"seed {seed}, case {index}"
+            document = Gen(rng).document()
+            long = rng.sample([n for n in names if len(n) >= PREFIX_FROM + 11], rng.choice([1, 2, 6]))
+            shape = rng.choice(["values", "wrong_typed", "search"])
+            if shape == "values":
+                document["view"]["subset"] = {"where": [{"col": "population", "op": "in", "values": long}]}
+            elif shape == "wrong_typed":
+                configs = document["view"]["layout"]["panelConfigs"]
+                for config in configs.values():
+                    config["title"] = ["x" * rng.randrange(40, 90) + " " + long[0]]
+            else:
+                document["view"]["layout"]["panelConfigs"]["cell-table-z"] = {"id": "cell-table-z", "searchText": "".join(long)}
+            try:
+                answers = _answers(store, document, False)
+            except InputError:
+                continue
+            for kind, answer in answers.items():
+                found = leaks(long, answer)
+                if found:
+                    failures.append(f"{where}: {kind} holds {[f[:30] for f in sorted(found)[:2]]}")
+    return failures
+
+
+def test_a_name_cut_at_a_length_the_code_writes_leaves_no_prefix(store, monkeypatch):
+    failures = cut_failures(store, monkeypatch, CUT_CASES)
+    assert failures == [], f"{len(failures)} failures, first: {failures[:5]}"
+
+
 def test_the_harness_sees_a_cut_name_when_the_trailing_part_and_the_cut_forms_are_not_withheld(store, monkeypatch):
-    """Control for the prefix detector alone: without the trailing-part rule and the cut forms every whole name is still withheld, so any leak
-    reported is a name cut at a length the code writes (a ``PREFIX_LEN``-character prefix of a planted name of ``PREFIX_FROM`` or more)."""
+    """Control for the prefix detector alone: without the trailing-part rule and the cut forms every whole name is still withheld, so a leak
+    reported is a name cut at a length the code writes (a ``PREFIX_LEN``-character prefix of a planted name)."""
     monkeypatch.setattr(redact_module, "_trim_cut", lambda s, heads: s)
     monkeypatch.setattr(redact_module, "cut_forms", lambda s: set())
-    failures = name_failures(store, monkeypatch, 120)
-    leaking = [f for f in failures if "holds" in f]
-    assert len(leaking) >= 5, f"only {len(leaking)} cut names reported for 120 cases: the prefix detector is blind"
+    failures = cut_failures(store, monkeypatch, CUT_CASES)
+    assert len(failures) >= 10, f"only {len(failures)} cut names reported for {CUT_CASES} cases: the prefix detector is blind"

@@ -735,6 +735,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
   "test_a_document_the_caller_passes_is_returned_as_written",
+  "test_a_name_cut_at_a_length_the_code_writes_leaves_no_prefix",
   "test_names_forced_none_no_planted_free_text_stands_in_an_answer",
   "test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer",
   "test_the_harness_sees_a_cut_name_when_the_trailing_part_and_the_cut_forms_are_not_withheld",
