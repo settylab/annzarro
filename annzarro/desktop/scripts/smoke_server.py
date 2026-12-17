@@ -3,7 +3,7 @@
 
 Uses only the standard library, so it runs on a bare CI runner. Checks:
 
-* ``GET /api/v1/datasets`` answers with JSON;
+* ``GET /api/v1/datasets`` answers with JSON when it carries the per-run token, and 403 without it;
 * ``GET /`` serves the UI page, and its vendored Plotly bundle is served;
 * with ``--dataset``, the store is opened by path (as the app's dataset
   browser does), one gene's expression column is read, and a regular-expression
@@ -19,12 +19,14 @@ import argparse
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -40,8 +42,12 @@ def free_port(start):
     raise SystemExit(f"no free port in {start}..{start + 49}")
 
 
-def get(url, timeout=30):
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+TOKEN = None      # set in main(): the app's per-run secret, sent as the app's window sends it
+
+
+def get(url, timeout=30, token=True):
+    request = urllib.request.Request(url, headers={"X-AnnZarro-Token": TOKEN} if token and TOKEN else {})
+    with urllib.request.urlopen(request, timeout=timeout) as r:
         return r.status, r.headers.get("Content-Type", ""), r.read()
 
 
@@ -67,7 +73,9 @@ def main(argv=None):
     # The variables the app sets, from the file the app reads (electron/server-env.json).
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "electron", "server-env.json")) as f:
         app_env = json.load(f)
-    env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"), **app_env)
+    global TOKEN
+    TOKEN = secrets.token_urlsafe(32)
+    env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"), ANNZARRO_REQUIRE_TOKEN=TOKEN, **app_env)
     # Same arguments as annzarro/desktop/electron/main.js.
     cmd = [os.path.abspath(args.server), "start", "--host", "127.0.0.1", "--port", str(port),
            "--data-dir", data_dir, "--auth-disabled", "--no-browser"]
@@ -91,6 +99,13 @@ def main(argv=None):
         check(status == 200 and "json" in ctype,
               f"/api/v1/datasets answered after {time.time() - started:.1f}s: {body[:200]!r}")
         json.loads(body)
+
+        try:
+            get(base + "/api/v1/datasets", token=False)
+            refused = False
+        except urllib.error.HTTPError as e:
+            refused = e.code == 403
+        check(refused, "a request without the app's token is refused (403)")
 
         status, _, body = get(base + "/api/v1/config")
         check(status == 200 and json.loads(body).get("electron_mode") is True,
