@@ -113,7 +113,7 @@ def test_a_part_beyond_the_last_is_a_stop_that_names_the_error_and_nothing_downs
         rows_of({"n": 2000, "seed": 3, "part": 5})
     spec, numbers, done = script(BAR, {"n": 2000, "seed": 3, "part": 5})
     assert done.returncode == 0 and numbers["view#subset"] is None and numbers["cell-count-a#counts"] is None
-    assert stops(done)["view#subset"] == "ValueError"
+    assert stops(done)["view#subset"] == "PartRefused"
 
 
 @needs_run
