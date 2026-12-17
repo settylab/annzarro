@@ -802,6 +802,22 @@ test('menu.js: the keep-running checkbox calls the setting and follows it', asyn
     assert.deepEqual(h.calls.at(-1), ['setKeepRunning', true]);
 });
 
+test('the Settings secret goes only with the Settings window\'s requests to the app\'s own server', () => {
+    const go = (url, from, secret = 'S') => shell.headersWithToken(url, SERVER, 'T', {}, secret, from);
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, true)['X-AnnZarro-Settings'], 'S');
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, true)['X-AnnZarro-Token'], 'T');
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, false)['X-AnnZarro-Settings'], undefined, 'an app window gets none');
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, false)['X-AnnZarro-Token'], 'T', 'but the run token');
+    assert.equal(go('https://example.org/', true)['X-AnnZarro-Settings'], undefined, 'another origin gets none');
+    assert.equal(go(`${SERVER}/`, true, null)['X-AnnZarro-Settings'], undefined, 'no secret, none sent');
+    assert.equal(shell.headersWithToken(`${SERVER}/`, SERVER, 'T', {}, 'S')['X-AnnZarro-Settings'], undefined, 'default: not the Settings window');
+});
+
+test('main.js decides the Settings window by its webContents id', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /details\.webContentsId === win\.webContents\.id/);
+});
+
 // ── The token and Open in Browser ────────────────────────────────────────
 
 const SERVER = 'http://127.0.0.1:39487';
@@ -858,7 +874,7 @@ test('the next the server would refuse is never sent: one leading slash, no back
 test('main.js keeps the secret out of the command line and the log, and sends it only through the guarded paths', () => {
     const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
     // the environment, not the arguments, carries it
-    assert.match(src, /stateLogic\.serverEnv\(instanceId, token\)/);
+    assert.match(src, /stateLogic\.serverEnv\(instanceId, token, settingsToken\)/);
     // no log call names a token or a ticket variable
     for (const line of src.split('\n').filter((l) => /log\.(info|warn|error)\(/.test(l))) {
         assert.ok(!/\b(token|serverToken|ticket)\b/.test(line), line.trim());

@@ -144,6 +144,9 @@ def _check_owner(action):
                       "The admin interface needs login. Enable it, or use the annzarro CLI.")
     unsafe = request.method not in SAFE_METHODS
     if unsafe:
+        if not desktop_owner.is_settings_request():
+            logger.warning("Refused %s %s: not from the Settings window", request.method, request.path)
+            return refuse(403, "settings_window_only", "Settings can be changed from the Settings window only.")
         if not csrf.origin_ok():
             logger.warning("Refused %s %s: Origin or Sec-Fetch-Site is not this server's own", request.method, request.path)
             return refuse(403, "csrf_failed", "The page is out of date. Reload it and try again.")

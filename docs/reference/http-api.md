@@ -1078,7 +1078,7 @@ that does not parse (`overlay.json`, `access.json`) is `503` `overlay_unreadable
 The desktop app's own server (`ANNZARRO_ELECTRON_MODE=1` with `ANNZARRO_REQUIRE_TOKEN`) runs for one person with login off,
 so it has no administrators. Its Settings window ({doc}`../getting-started/desktop-app`) needs five admin routes, and for those
 the holder of the run's token is the owner. **Owner mode** is decided once, when the server starts, and is on only if login
-is off, the server is not shared (loopback, no `server.hosted`, no `server.proxy_count`) and the users file has an absolute
+is off, the server is not shared (a loopback bind host, no `server.hosted`, no `server.proxy_count`; `server.hosted: false` does not make another bind host count) and the users file has an absolute
 location (the app passes `--state-dir`). If the two variables are set and the server is shared, or login is on, the server
 logs one `SECURITY` line and owner mode stays off; with a relative users file it logs a warning and stays off.
 
@@ -1096,6 +1096,10 @@ check) answers `404` `admin_requires_login` as before. The rules for the five:
 - **The header only.** The request must carry `X-AnnZarro-Token` equal to the run's token, compared in constant time. The
   cookie that **Open in Browser** sets opens the app's view and none of these routes: the page answers `404` with "Settings are
   in the AnnZarro app", the API routes `404` `admin_requires_login`. A request with neither gets the `403` of the token gate.
+- **A second secret for changes.** Every app window holds the run token, so an unsafe method (`PUT`, `POST`, `DELETE`) also
+  needs `X-AnnZarro-Settings`, equal to the per-run `ANNZARRO_SETTINGS_TOKEN` that the app sets for its server and adds only to
+  requests of the Settings window itself. Without it, with a wrong value, or when the server was started without the variable,
+  the answer is `403` `settings_window_only` and nothing is written. A `GET` needs the run token alone.
 - An unsafe method needs an `Origin` equal to the server's own address, no `Sec-Fetch-Site: cross-site`, and a JSON body. There
   is no CSRF token and no re-authentication: there is no session to hold one and no password to ask for.
 - The rate limit is the admin one, keyed on the owner.

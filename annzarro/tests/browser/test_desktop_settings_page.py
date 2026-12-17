@@ -68,7 +68,7 @@ class Owner:
 def owner():
     root = tempfile.mkdtemp(prefix="desktop-settings-")
     state, port, token = os.path.join(root, "state"), _free_port(), "browser-" + os.urandom(16).hex()
-    env = dict(os.environ, ANNZARRO_ELECTRON_MODE="1", ANNZARRO_REQUIRE_TOKEN=token, ANNZARRO_HOME=os.path.join(root, "home"),
+    env = dict(os.environ, ANNZARRO_ELECTRON_MODE="1", ANNZARRO_REQUIRE_TOKEN=token, ANNZARRO_SETTINGS_TOKEN="second-" + token, ANNZARRO_HOME=os.path.join(root, "home"),
                ANNZARRO_HEADLESS="1", PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(port),
                              "--data-dir", DATA_DIR, "--state-dir", state, "--auth-disabled", "--no-browser"],
@@ -109,7 +109,7 @@ def browser():
 @pytest.fixture
 def settings(browser, owner):
     """A page with the token header, on /desktop/settings; after the test every key the owner changed is back at its default."""
-    context = browser.new_context(viewport={"width": 1000, "height": 900}, extra_http_headers={HEADER: owner.token})
+    context = browser.new_context(viewport={"width": 1000, "height": 900}, extra_http_headers={HEADER: owner.token, "X-AnnZarro-Settings": "second-" + owner.token})
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -273,6 +273,21 @@ def test_reset_all_clears_every_limit_the_owner_changed(settings, owner):
         assert _row(page, name).locator("input[type=number]").input_value() == value, name
         assert _row(page, name).locator(".badge").inner_text() == "default", name
     assert _effective(context, owner)["limits.matrix_values"] == 400000
+
+
+def test_an_app_window_holds_the_run_token_but_cannot_change_a_setting(browser, owner):
+    """The app windows send the run token, not the Settings secret: their PUT and POST are 403 settings_window_only."""
+    context = browser.new_context(extra_http_headers={HEADER: owner.token})
+    try:
+        for method, path in FIVE_ROUTES[1:]:
+            if method == "GET":
+                continue
+            reply = context.request.fetch(owner.url + path, method=method, data="{}",
+                                          headers={"Content-Type": "application/json", "Origin": owner.url})
+            assert reply.status == 403 and "settings_window_only" in reply.text(), (method, path, reply.status)
+        assert owner.stored() == {}
+    finally:
+        context.close()
 
 
 def test_without_the_header_the_page_is_the_403_text(browser, owner):

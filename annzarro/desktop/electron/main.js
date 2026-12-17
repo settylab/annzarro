@@ -93,6 +93,8 @@ let startupProgress = null;
 let serverProcess = null;
 // This run's secret for the server (ANNZARRO_REQUIRE_TOKEN): the windows and this process send it, nothing else does
 let serverToken = null;
+// The second secret: only the Settings window's requests carry it, and it is what lets a request change a setting
+let settingsToken = null;
 let serverUrl = null;
 let isQuitting = false;
 let appDataPath = null;
@@ -257,11 +259,12 @@ async function startServerOn(port, dataDir) {
     // 32 random bytes for this server start, in its environment only
     const token = crypto.randomBytes(32).toString('hex');
     serverToken = token;
+    settingsToken = crypto.randomBytes(32).toString('hex');
     const proc = spawn(command, fullArgs, {
         cwd: cwd || app.getPath('userData'),
         env: {
             ...process.env,
-            ...stateLogic.serverEnv(instanceId, token),
+            ...stateLogic.serverEnv(instanceId, token, settingsToken),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -281,6 +284,7 @@ async function startServerOn(port, dataDir) {
         if (serverProcess === proc) {
             serverProcess = null;
             serverToken = null;
+            settingsToken = null;
             // the Settings page needs the server: it closes with it (Settings... then shows the error page, see openSettings)
             if (settingsWin) settingsWin.close();
         }
@@ -357,6 +361,7 @@ function stopServer() {
     serverProcess = null;
     serverUrl = null;
     serverToken = null;
+    settingsToken = null;
     if (!proc || proc.exitCode !== null) return Promise.resolve();
     return new Promise((resolve) => {
         const timer = setTimeout(() => {
@@ -455,7 +460,7 @@ function readPanelSetsSettings() {
 
 function writePanelSetsSettings(next) {
     try {
-        fs.writeFileSync(panelSetsSettingsFile(), JSON.stringify(next, null, 2));
+        settingsLogic.writeFileAtomic(fs, panelSetsSettingsFile(), JSON.stringify(next, null, 2));
     } catch (err) {
         log.warn(`Could not save the panel-set settings: ${err.message}`);
     }
@@ -1086,7 +1091,9 @@ if (!app.requestSingleInstanceLock()) {
         // The server answers only requests that carry this run's token: add it to every request of a window to the app's own
         // server, and to no other (shell-logic.headersWithToken decides by origin)
         session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-            callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders) });
+            const win = settingsWin && settingsWin.window;
+            const fromSettings = Boolean(win) && !win.isDestroyed() && details.webContentsId === win.webContents.id;
+            callback({ requestHeaders: shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders, settingsToken, fromSettings) });
         });
         loadShellSettings();
         setupIpcHandlers();

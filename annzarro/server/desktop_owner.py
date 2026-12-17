@@ -16,6 +16,11 @@ environment. It is on only when all of these hold:
 
 When both variables are set and login is on or the server is shared, one ``SECURITY`` line is logged and owner mode stays off (a relative users file logs a plain warning).
 
+**A second secret for changes.** Every app window holds the run token (the shell adds it to each request to the server),
+so a script in one could call the five routes. An unsafe request (PUT, POST, DELETE) also needs ``X-AnnZarro-Settings``,
+equal to ``ANNZARRO_SETTINGS_TOKEN``, which the shell adds only to the Settings window's own requests. Without the
+variable, or with a wrong value, the answer is ``403`` ``settings_window_only``. A GET needs the run token alone.
+
 **The header, never the cookie.** ``request_token`` also lets the Open in Browser cookie through its outer gate, but
 the cookie is sent to every other program on 127.0.0.1 in that browser. Here only the header counts
 (``is_owner_request``), so a page in a browser opens none of the five. The guard (``admin/guard.py``) does the
@@ -28,6 +33,7 @@ The desktop view of the policy (the shown keys, the choices, the words) is ``des
 applies it when ``is_owner_mode(app)``.
 """
 
+import hmac
 import logging
 import os
 
@@ -41,6 +47,11 @@ ACTOR = "owner (desktop)"
 PAGE_ROUTE = "/desktop/settings"
 PAGE_ENDPOINT = "desktop_settings"
 HEADER = "X-AnnZarro-Token"
+#: The second per-run secret: only the Settings window sends it (the shell adds it by the window), and an unsafe owner
+#: request needs it, so a script in any other app window, which holds the run token, cannot change a setting.
+SETTINGS_HEADER = "X-AnnZarro-Settings"
+SETTINGS_ENV = "ANNZARRO_SETTINGS_TOKEN"
+SETTINGS_EXTENSION = "annzarro_desktop_owner_settings"
 
 #: The five views that take ``owner=True``, by endpoint. The page itself is registered only in owner mode.
 OWNER_ENDPOINTS = (PAGE_ENDPOINT, "admin.policy", "admin.health", "admin.cache_clear", "admin.text_index_rebuild")
@@ -51,6 +62,7 @@ BROWSER_MESSAGE = "Settings are in the AnnZarro app. Choose Settings... in its m
 def decide(app):
     """Decide owner mode for ``app`` (once, after its configuration is final) and return it."""
     from . import confinement, request_token
+    from .permissions import LOCAL_HOSTS
     info = app.extensions.get(request_token.EXTENSION)
     on = False
     if info and info.get("desktop"):
@@ -60,6 +72,9 @@ def decide(app):
             problems.append("login is on")
         elif confinement.is_hosted(config) or config.get("proxy_count", 0):
             problems.append("the server is shared or behind a proxy")
+        elif str(config.get("host") or "127.0.0.1") not in LOCAL_HOSTS:
+            # an explicit server.hosted: false overrides a network bind host in is_hosted; the bind decides here
+            problems.append(f"the server listens on {config.get('host')}, not on the loopback address")
         elif not os.path.isabs(config.get("user_file") or "users.json"):
             # the overlay, audit file and health snapshots go beside the users file; a relative one resolves
             # into the installed package, so without the app's --state-dir there is nowhere fit to write
@@ -73,6 +88,9 @@ def decide(app):
                            "login, and the run's token opens none of them.", " and ".join(problems))
         else:
             on = True
+            secret = (os.environ.get(SETTINGS_ENV) or "").encode("utf-8")
+            # read here, once; never logged. Without it no unsafe owner request is allowed (settings_window_only)
+            app.extensions[SETTINGS_EXTENSION] = (lambda value: hmac.compare_digest((value or "").encode("utf-8"), secret)) if secret else None
             logger.info("Desktop owner mode: the run's token opens the Settings window's five admin routes")
     app.extensions[EXTENSION] = on
     return on
@@ -90,6 +108,12 @@ def is_owner_request():
     from . import request_token
     info = current_app.extensions.get(request_token.EXTENSION)
     return bool(info) and info["header_ok"](request.headers.get(HEADER, ""))
+
+
+def is_settings_request():
+    """Whether this request carries the second secret, the Settings window's alone (constant-time compare)."""
+    check = current_app.extensions.get(SETTINGS_EXTENSION)
+    return bool(check) and check(request.headers.get(SETTINGS_HEADER, ""))
 
 
 def settings_page():
