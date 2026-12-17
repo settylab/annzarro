@@ -785,7 +785,6 @@
  "annzarro/tests/agent/plotspec/test_redact_scale.py": [
   "test_a_64_kilobyte_document_is_scanned_for_a_million_names_of_three_hundred_lengths_in_under_two_seconds",
   "test_one_cold_plot_spec_at_three_million_names_read_from_the_store_costs_under_two_seconds_and_600_megabytes",
-  "test_one_plot_spec_without_values_at_three_million_names_costs_seconds_and_megabytes_of_the_document",
   "test_the_equivalence_test_sees_a_head_left_out_of_the_index",
   "test_the_head_filter_has_a_fixed_size_and_a_collision_changes_no_match",
   "test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds"
