@@ -44,7 +44,7 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { makeDom } from './gene-set-utilities/dom.js';
 import { drawnGroups, narrowMoments, narrowGroups } from '../utils/drawn-groups.js';
-import { plotOrd, shownGroupOrder, withLevelState, levelFields, levelState, levelsNote } from '../utils/plot-levels.js';
+import { plotOrd, shownGroupOrder, withLevelState, levelState, levelsNote } from '../utils/plot-levels.js';
 import { createChooseLevels, levelsTag } from './cell-gene/levels-ui.js';
 import { createOverLevels, overState, learnRefusal } from '../utils/over-levels.js';
 import { LEVELS_WORDS } from './cell-gene/levels-words.js';
@@ -110,7 +110,8 @@ import { createBoxViews } from './cell-gene/box-views.js';
 import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
 import { withoutKey } from './cell-gene/entries.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
-import { effectiveSmall, normalizeGrouping } from '../utils/cell-grouping.js';
+import { effectiveSmall } from '../utils/cell-grouping.js';
+import { groupingOfAxis } from './cell-gene/axis-grouping.js';
 import { RESERVED } from '../utils/level-id.js';
 const TYPE = 'cell-gene';
 const GROUPING_TYPE = 'cell-grouping';
@@ -825,10 +826,9 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         function makeGrouping() {
             const axis = _config.cellAxis;
             if (!axis || axis.type !== 'obs') return;
-            const { recipe } = normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: axis.key } }] });
-            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, { ...recipe, title: axis.key });
+            const panel = PanelManager.createPanelNextTo(GROUPING_TYPE, _id, groupingOfAxis(axis));
             if (!panel) return;
-            setAxis({ type: GROUP_AXIS, key: panel.getId(), ...levelFields(axis) });      // the same ids: the choice carries over
+            setAxis({ type: GROUP_AXIS, key: panel.getId() });      // the choice moved into the grouping's factor (one place), so the axis starts clean
             if (typeof panel.focusGroupList === 'function') panel.focusGroupList();
         }
 
