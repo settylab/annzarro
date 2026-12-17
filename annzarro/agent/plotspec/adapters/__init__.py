@@ -56,6 +56,7 @@ def full_script(spec, numbers=None, classes=None, limit=None, site=None):
         line = site_defaults()["large_plot_points"]
     given = (site or {}).get("limits")
     names = ("grid_2d_bins", "grid_2d_split", "grid_1d_bins", "grid_1d_split", "grid_categorical_levels", "groups")
-    limits = {k: v for k, v in (given if isinstance(given, dict) else {}).items() if k in names and isinstance(v, int) and not isinstance(v, bool) and v > 0}
+    whole = {k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in (given if isinstance(given, dict) else {}).items()}      # a whole float is a limit, as the product's check says
+    limits = {k: v for k, v in whole.items() if k in names and isinstance(v, int) and not isinstance(v, bool) and v > 0}
     return export.script(spec, reference_modules(), numbers=numbers, classes=classes, adapters=adapter_modules(), limit=limit, unfed=unfed,
                          large=(line, _large_plot_panels(spec)), limits=limits)

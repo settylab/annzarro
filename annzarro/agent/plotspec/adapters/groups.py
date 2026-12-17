@@ -27,10 +27,9 @@ mode ``only`` with no key (the page turns every group off).
 """
 import numpy as np
 
-#: The grid's mode of each mode of the page (``MODES[...].wire`` of the count-plot model); the grid's own names stand for themselves.
+#: The grid's mode of each mode of the page (``MODES[...].wire`` of the count-plot model).
 _WIRE = {"bar": "categorical", "pie": "categorical", "heatmap": "categorical", "histogram": "1d", "density": "1d",
-         "hist2d": "2d", "density2d": "2d", "venn": "sets", "upset": "sets",
-         "categorical": "categorical", "1d": "1d", "2d": "2d", "sets": "sets"}
+         "hist2d": "2d", "density2d": "2d", "venn": "sets", "upset": "sets"}
 
 NEEDS = {
     "count.count@1": ("factor",),
@@ -170,6 +169,7 @@ _DEFAULT_BINS = {"equal_count": 4, "equal_width": 10, "log": 10}
 
 def _limit(ctx, name, default):
     v = (ctx.get("limits") or {}).get(name)
+    v = int(v) if isinstance(v, float) and v.is_integer() else v          # a whole float, as the product's check
     return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else default
 
 
@@ -233,16 +233,32 @@ def _check_bins(steps, limit):
             raise TooManyBins("%d bins (with the zero bin) on an axis that takes %d" % (made + (1 if s.get("zero_bin") else 0), limit))
 
 
-#: ``MODES[mode]`` of the count-plot model
+#: ``MODES[mode]`` of the count-plot model; ``TOP_LEVEL_MODES`` send the value's factor.
 _READS = {"bar": ("x", "split"), "pie": ("x",), "histogram": ("x", "split"), "density": ("x", "split"), "hist2d": ("x", "y", "split"),
           "density2d": ("x", "y", "split"), "heatmap": ("x", "y")}
+_TOP_LEVEL_MODES = ("hist2d", "heatmap")
+
+
+def _value_kind(ctx):
+    """The kind of the panel's value, from ``count.range`` (None: no value or a count)."""
+    panel = (ctx.get("node") or {}).get("panel")
+    for other in ((ctx.get("spec") or {}).get("nodes") or {}).values():
+        for step in other.get("steps") or [] if other.get("panel") == panel else []:
+            if str(step.get("rule", "")).startswith("count.range") and step.get("kind") not in (None, "count"):
+                return step["kind"]
 
 
 def _read_by_mode(ctx, i, page_mode):
-    """Whether the page reads input ``i`` in its mode."""
+    """Whether the page sends input ``i`` in its mode (``splitUsed``; the ``value`` factor only in ``TOP_LEVEL_MODES``)."""
     aspects = ctx.get("aspects") or []
     label = str(aspects[i]).partition(":")[2] if i < len(aspects) else ""
-    return page_mode not in _READS or label not in ("x", "y", "split") or label in _READS[page_mode]
+    if page_mode not in _READS:
+        return True
+    if label == "value":
+        return page_mode in _TOP_LEVEL_MODES
+    if label == "split" and page_mode == "hist2d" and _value_kind(ctx):
+        return False
+    return label in _READS[page_mode] or label not in ("x", "y", "split")
 
 
 def _axes(inputs, ctx, text=False, with_na=False, mode=None, page_mode=None):
@@ -281,6 +297,7 @@ def _check_rest(step):
 def grid_counts(function, value, step, inputs, ctx):
     _check_rest(step)
     mode = step.get("mode")
+    mode = mode if mode is None or mode in _WIRE else "bar"      # the page draws a mode it does not know as a bar
     axes = _axes(inputs, ctx, with_na=True, mode=_WIRE.get(mode, mode), page_mode=mode)
     if axes is None:
         return None
