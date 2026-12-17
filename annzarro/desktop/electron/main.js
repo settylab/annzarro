@@ -30,7 +30,7 @@
  *   ANNZARRO_DISABLE_UPDATES=1 never look for updates (managed installs); see updates.js.
  *                            Smoke and test profiles do not look for them either.
  */
-const { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeTheme, net: electronNet, screen: electronScreen, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, MenuItem, nativeImage, nativeTheme, net: electronNet, screen: electronScreen, session, shell, Tray } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -46,6 +46,7 @@ const stateLogic = require('./state-logic');
 const shellLogic = require('./shell-logic');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
+const { createTray } = require('./tray');
 
 log.transports.file.level = 'info';
 log.transports.console.level = 'info';
@@ -90,6 +91,13 @@ let appDataPath = null;
 let updater = null;
 let opener = null;
 let appMenu = null;
+let tray = null;
+// Windows and Linux: closing the last window leaves the app and its server running, with a tray icon (shell-settings.json)
+let shellSettings = shellLogic.normaliseShellSettings(null, process.platform);
+// A browser was given access to the server during this run (Open in Browser): Quit asks once
+let browserUsed = false;
+// The user answered Quit to the prompt: the quit that follows does not ask again
+let confirmedQuit = false;
 // SMOKE: requests the window tried to make beyond the local server.
 const externalRequests = [];
 
@@ -612,11 +620,84 @@ function createWindow({ from = null } = {}) {
         if (isQuitting || closing) return;
         event.preventDefault();
         closing = true;
-        leavePage(win).finally(() => { if (!win.isDestroyed()) win.destroy(); });
+        (async () => {
+            // Windows and Linux: closing the last window ends the app, which a browser may still use
+            if (shellLogic.needsQuitPrompt({
+                platform: process.platform, keepRunning: shellSettings.keepRunning, browserUsed, windowsOpen: registry.size, via: 'close',
+            })) {
+                if (!await confirmQuit(win)) {
+                    closing = false;
+                    return;
+                }
+                confirmedQuit = true;
+            }
+            await leavePage(win);
+            if (!win.isDestroyed()) win.destroy();
+        })().catch((err) => {
+            log.error(`Closing the window failed: ${err.message}`);
+            if (!win.isDestroyed()) win.destroy();
+        });
     });
 
     loadWindow(entry);
     return entry;
+}
+
+const shellSettingsFile = () => path.join(app.getPath('userData'), shellLogic.SHELL_SETTINGS_FILE);
+
+function loadShellSettings() {
+    try {
+        shellSettings = shellLogic.normaliseShellSettings(JSON.parse(fs.readFileSync(shellSettingsFile(), 'utf8')), process.platform);
+    } catch (err) {
+        shellSettings = shellLogic.normaliseShellSettings(null, process.platform);
+    }
+}
+
+function saveShellSettings(patch) {
+    shellSettings = shellLogic.normaliseShellSettings({ ...shellSettings, ...patch }, process.platform);
+    try {
+        fs.mkdirSync(path.dirname(shellSettingsFile()), { recursive: true });
+        fs.writeFileSync(shellSettingsFile(), JSON.stringify(shellSettings, null, 2));
+    } catch (err) {
+        log.warn(`Could not save the shell settings: ${err.message}`);
+    }
+}
+
+/** Turn "Keep Running When the Window Is Closed" on or off (Windows and Linux): the setting, the menu's checkbox and the tray follow. */
+function setKeepRunning(on) {
+    if (process.platform === 'darwin') return;
+    saveShellSettings({ keepRunning: Boolean(on) });
+    if (appMenu) appMenu.setKeepRunning(shellSettings.keepRunning);
+    if (tray) tray.sync();
+    // Off with no window open: nothing is left to see, so the app ends
+    if (!shellSettings.keepRunning && !registry.size && !isQuitting && !SMOKE) app.quit();
+}
+
+/** A window for the tray's Open Window: the one in use, raised, or a new one. */
+function openWindowNow() {
+    focusEntry(registry.target() || openNewWindow());
+}
+
+/** The first time the last window closes with keep-running on, say where the app went (until "Don't show again"). */
+let keepRunningNoticeShown = false;
+async function showKeepRunningNotice() {
+    if (keepRunningNoticeShown || shellSettings.keepRunningNotice === 'off') return;
+    keepRunningNoticeShown = true;
+    const n = shellLogic.KEEP_RUNNING_NOTICE;
+    const { checkboxChecked } = await dialog.showMessageBox({
+        type: 'info', noLink: true, message: n.message, detail: n.detail, buttons: ['OK'], checkboxLabel: n.checkbox,
+    });
+    if (checkboxChecked) saveShellSettings({ keepRunningNotice: 'off' });
+}
+
+/** Ask once whether to end the app while a browser uses it. Resolves to whether to go on. */
+async function confirmQuit(parent) {
+    const q = shellLogic.QUIT_PROMPT;
+    const options = { type: 'question', noLink: true, message: q.message, detail: q.detail, buttons: q.buttons, defaultId: 1, cancelId: 1 };
+    const { response } = parent && !parent.isDestroyed()
+        ? await dialog.showMessageBox(parent, options)
+        : await dialog.showMessageBox(options);
+    return response === 0;
 }
 
 /**
@@ -624,6 +705,7 @@ function createWindow({ from = null } = {}) {
  */
 async function openInBrowser() {
     if (!serverUrl) return;
+    browserUsed = true;
     await shell.openExternal(serverUrl);
 }
 
@@ -749,7 +831,7 @@ if (!app.requestSingleInstanceLock()) {
             opener.openFromOs(paths);
             return;
         }
-        focusEntry(registry.target() || openNewWindow());
+        openWindowNow();
     });
 
     app.whenReady().then(() => {
@@ -775,11 +857,26 @@ if (!app.requestSingleInstanceLock()) {
             Menu, shell, app, log, registry, opener,
             newWindow: openNewWindow,
             openInBrowser,
+            setKeepRunning,
+            keepRunning: shellSettings.keepRunning,
             // the updater adds its items to whichever menu is current
             onBuilt: () => { if (updater) updater.installMenu(); },
         });
+        loadShellSettings();
         opener.start();
         appMenu.start();
+        tray = createTray({
+            Tray, Menu, nativeImage, log,
+            iconDir: path.join(__dirname, 'icons'),
+            getKeepRunning: () => shellSettings.keepRunning,
+            actions: {
+                openWindow: openWindowNow,
+                openInBrowser,
+                setKeepRunning,
+                quit: () => app.quit(),
+            },
+        });
+        tray.sync();
         // Datasets the launch was asked to open make the first window (or share one): see routeOpen
         opener.openFromOs(pendingOsPaths.splice(0));
         opener.openFromOs(logic.argvPaths(process.argv, process.defaultApp));
@@ -787,6 +884,7 @@ if (!app.requestSingleInstanceLock()) {
         updater = createUpdater({
             app, dialog, shell, Menu, MenuItem, net: electronNet, log, prepareToQuit,
             getWindow: () => { const t = registry.target(); return t ? t.win : null; },
+            whenWindow: () => registry.whenWindow(),
             testProfile: SMOKE || Boolean(PROFILE_DIR),
         });
         updater.start();
@@ -805,8 +903,14 @@ app.on('open-file', (event, p) => {
     else pendingOsPaths.push(p);
 });
 
+// macOS stays in the Dock and the server keeps running, whatever the windows do; Windows and Linux quit unless keep-running is on
 app.on('window-all-closed', () => {
-    app.quit();
+    const next = shellLogic.afterAllClosed({ platform: process.platform, keepRunning: shellSettings.keepRunning, smoke: SMOKE });
+    if (next === 'quit') {
+        app.quit();
+        return;
+    }
+    if (process.platform !== 'darwin' && !isQuitting) showKeepRunningNotice().catch((err) => log.warn(`Keep-running notice failed: ${err.message}`));
 });
 
 /**
@@ -823,8 +927,25 @@ async function prepareToQuit() {
     await stopServer();
 }
 
+let quitAsking = false;
 app.on('before-quit', (event) => {
     if (isQuitting) return;
     event.preventDefault();
-    prepareToQuit().finally(() => app.exit(0));
+    if (quitAsking) return;
+    quitAsking = true;
+    (async () => {
+        const ask = !confirmedQuit && shellLogic.needsQuitPrompt({
+            platform: process.platform, keepRunning: shellSettings.keepRunning, browserUsed, windowsOpen: registry.size, via: 'quit',
+        });
+        if (ask) {
+            const target = registry.target();
+            if (!await confirmQuit(target && target.win)) return;
+        }
+        confirmedQuit = true;
+        await prepareToQuit();
+        app.exit(0);
+    })().catch((err) => {
+        log.error(`Quit failed: ${err.message}`);
+        app.exit(1);
+    }).finally(() => { quitAsking = false; });
 });

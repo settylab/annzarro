@@ -28,6 +28,8 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
     // ids, most recently focused first
     let order = [];
     let nextId = 1;
+    // callers of whenWindow() while no window is open
+    const windowWaiters = [];
     const changed = () => { if (onChange) onChange(); };
 
     function touch(id) {
@@ -49,6 +51,7 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
         entry.queue = logic.createOpenQueue((paths) => { if (onFlush) onFlush(entry, paths); });
         entries.set(id, entry);
         order.push(id);
+        for (const resolve of windowWaiters.splice(0)) resolve(true);
         win.on('focus', () => { if (entries.has(id)) { touch(id); changed(); } });
         win.on('blur', changed);
         win.on('closed', () => remove(id));
@@ -124,8 +127,14 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
         });
     }
 
+    /** Resolves as soon as a window is open (at once when one is): the update prompt waits for one on macOS. */
+    function whenWindow() {
+        if (entries.size) return Promise.resolve(true);
+        return new Promise((resolve) => windowWaiters.push(resolve));
+    }
+
     return {
-        add, remove, get, fromSender, target, all, routing, setDataset, setReady, whenReady,
+        whenWindow, add, remove, get, fromSender, target, all, routing, setDataset, setReady, whenReady,
         touch,
         get size() { return entries.size; },
     };

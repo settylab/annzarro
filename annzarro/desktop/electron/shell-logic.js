@@ -12,7 +12,9 @@
  *   - dockTemplate    the macOS Dock menu
  *   - popupPosition / isMenuKey   the menu popped up under the page's menu button, and the F10 key
  *
- * Later steps add the lifecycle rules and the tray here.
+ *   - afterAllClosed / needsQuitPrompt / trayShown / trayTemplate / normaliseShellSettings   the lifecycle and the tray
+ *
+ * The token rules for Open in Browser arrive with the last step.
  */
 'use strict';
 
@@ -79,6 +81,8 @@ function cascadePosition(from, area, size) {
 }
 
 
+const KEEP_RUNNING_LABEL = 'Keep Running When the Window Is Closed';
+
 // ── Menus ────────────────────────────────────────────────────────────────
 
 const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/';
@@ -127,7 +131,7 @@ const page = (id, label, command, extra = {}) => ({ id, label, action: 'run', co
  * The File menu's dataset items. macOS has one dialog for a file or a folder; Windows and Linux cannot
  * show one, so they get an item each. Opening items work with no window (`opens`): they make one.
  */
-function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh }) {
+function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, keepRunning }) {
     const mac = platform === 'darwin';
     const w = hasWindow;
     const wd = hasWindow && hasDataset;
@@ -164,7 +168,13 @@ function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh })
     items.push({ type: 'separator' });
     items.push({ id: 'open-in-browser', label: 'Open in Browser', accelerator: 'CmdOrCtrl+Shift+B', action: 'open-in-browser' });
     items.push({ type: 'separator' });
-    items.push(mac ? { id: 'close-window', role: 'close', enabled: w } : { id: 'quit', role: 'quit' });
+    if (mac) {
+        items.push({ id: 'close-window', role: 'close', enabled: w });
+    } else {
+        // Off by default; on, closing the last window leaves the server and a tray icon (macOS always stays: no setting)
+        items.push({ id: 'keep-running', label: KEEP_RUNNING_LABEL, type: 'checkbox', checked: Boolean(keepRunning), action: 'toggle-keep-running' });
+        items.push({ id: 'quit', role: 'quit' });
+    }
     return items;
 }
 
@@ -235,9 +245,9 @@ function helpMenuItems({ platform }) {
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens the page's dialog.
  */
-function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [] }) {
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false }) {
     const mac = platform === 'darwin';
-    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes };
+    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning };
     return [
         ...(mac ? [{
             label: 'AnnZarro',
@@ -299,7 +309,81 @@ function dockTemplate() {
     ];
 }
 
+// ── Lifecycle and tray ───────────────────────────────────────────────────
+
+const SHELL_SETTINGS_FILE = 'shell-settings.json';
+
+/**
+ * The shell settings file's content with every field valid. keepRunning is a Windows and Linux setting: on macOS
+ * the app always stays in the Dock after the last window closes, so the setting does not exist there.
+ * keepRunningNotice 'off' is "Don't show again" on the first-close message.
+ */
+function normaliseShellSettings(raw, platform) {
+    const r = raw && typeof raw === 'object' ? raw : {};
+    return {
+        keepRunning: platform !== 'darwin' && r.keepRunning === true,
+        keepRunningNotice: r.keepRunningNotice === 'off' ? 'off' : 'show',
+    };
+}
+
+/**
+ * What the app does when the last window has closed: 'stay' (the server keeps running, the Dock icon or the
+ * tray is the way back) or 'quit'. macOS stays; Windows and Linux quit unless the user turned keep-running on.
+ * A smoke run exits by itself.
+ */
+function afterAllClosed({ platform, keepRunning, smoke }) {
+    if (smoke) return 'quit';
+    if (platform === 'darwin') return 'stay';
+    return keepRunning ? 'stay' : 'quit';
+}
+
+/** Whether the tray icon shows: Windows and Linux with keep-running on, for the whole run. */
+function trayShown({ platform, keepRunning }) {
+    return platform !== 'darwin' && Boolean(keepRunning);
+}
+
+/** The icon file (in icons/) of the tray: 16 px on Windows, 24 px on Linux panels. */
+function trayIconFile(platform) {
+    return platform === 'win32' ? '16x16.png' : '24x24.png';
+}
+
+/** The tray's menu, as descriptors for tray.js: Open Window, Open in Browser, Keep Running, Quit. */
+function trayTemplate({ keepRunning }) {
+    return [
+        { id: 'tray-open-window', label: 'Open Window', action: 'open-window' },
+        { id: 'tray-open-in-browser', label: 'Open in Browser', action: 'open-in-browser' },
+        { id: 'tray-keep-running', label: KEEP_RUNNING_LABEL, type: 'checkbox', checked: Boolean(keepRunning), action: 'toggle-keep-running' },
+        { type: 'separator' },
+        { id: 'tray-quit', label: 'Quit AnnZarro', action: 'quit' },
+    ];
+}
+
+/**
+ * Whether ending the app asks first: only when a browser was given access during this run (Open in Browser), because the
+ * view open there stops working. `via` is 'quit' (Quit, Cmd+Q, the tray) or 'close' (a window's close button), which ends
+ * the app only for the last window on Windows and Linux with keep-running off.
+ */
+function needsQuitPrompt({ platform, keepRunning, browserUsed, windowsOpen, via }) {
+    if (!browserUsed) return false;
+    if (via === 'quit') return true;
+    return platform !== 'darwin' && !keepRunning && windowsOpen <= 1;
+}
+
+const QUIT_PROMPT = {
+    message: 'Quit AnnZarro?',
+    detail: 'The view open in your browser will stop working.',
+    buttons: ['Quit', 'Cancel'],
+};
+
+const KEEP_RUNNING_NOTICE = {
+    message: 'AnnZarro keeps running.',
+    detail: 'Open a window from the tray icon or by starting AnnZarro again; Quit is in the menu.',
+    checkbox: "Don't show again",
+};
+
 module.exports = {
+    KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
+    normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
     normalisePath, samePath, routeOpen, cascadePosition,
     helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,

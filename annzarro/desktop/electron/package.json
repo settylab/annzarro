@@ -51,6 +51,7 @@
       "shell-logic.js",
       "windows.js",
       "menu.js",
+      "tray.js",
       "server-env.json",
       "preload.js",
       "loading.html",

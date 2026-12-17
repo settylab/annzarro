@@ -10,6 +10,7 @@
  *   opener            the dataset opener (dataset-open.js): dialogs, recent list, the page bridge
  *   newWindow()       open a window on Welcome beside the target and return its entry
  *   openInBrowser()   File > Open in Browser
+ *   setKeepRunning(on) the "Keep Running When the Window Is Closed" checkbox (Windows and Linux)
  *   onBuilt()         called after the application menu was replaced (the updater adds its items to the new one)
  *   platform, env     process.platform and process.env (tests)
  *
@@ -21,12 +22,13 @@
 const shellLogic = require('./shell-logic');
 
 function createAppMenu(deps) {
-    const { Menu, shell, app, log, registry, opener, newWindow, openInBrowser, onBuilt } = deps;
+    const { Menu, shell, app, log, registry, opener, newWindow, openInBrowser, setKeepRunning, onBuilt } = deps;
     const platform = deps.platform || process.platform;
     const env = deps.env || process.env;
     // From the server once it runs: the Refresh item and the Panel menu's types
     let canRefresh = true;
     let panelTypes = [];
+    let keepRunning = Boolean(deps.keepRunning);
 
     function state() {
         const target = registry.target();
@@ -34,7 +36,7 @@ function createAppMenu(deps) {
     }
 
     function template() {
-        return shellLogic.menuTemplate({ platform, ...state(), recents: opener.recents, canRefresh, panelTypes });
+        return shellLogic.menuTemplate({ platform, ...state(), recents: opener.recents, canRefresh, panelTypes, keepRunning });
     }
 
     /** A window for an item that opens one: the target once its page is up, else a new one. Resolves to its entry. */
@@ -47,7 +49,7 @@ function createAppMenu(deps) {
         return entry;
     }
 
-    async function dispatch(item) {
+    async function dispatch(item, menuItem) {
         const target = registry.target();
         switch (item.action) {
             case 'new-window': {
@@ -72,6 +74,7 @@ function createAppMenu(deps) {
             }
             case 'open-url': return shell.openExternal(item.url);
             case 'open-in-browser': return openInBrowser();
+            case 'toggle-keep-running': return setKeepRunning(Boolean(menuItem && menuItem.checked));
             default: throw new Error(`no action ${item.action}`);
         }
     }
@@ -82,8 +85,8 @@ function createAppMenu(deps) {
             const out = { ...item };
             if (item.submenu) out.submenu = toElectron(item.submenu);
             if (item.action) {
-                out.click = () => {
-                    Promise.resolve(dispatch(item)).catch((err) => log.error(`${item.action} failed: ${err.message}`));
+                out.click = (menuItem) => {
+                    Promise.resolve(dispatch(item, menuItem)).catch((err) => log.error(`${item.action} failed: ${err.message}`));
                 };
                 delete out.action;
             }
@@ -141,6 +144,13 @@ function createAppMenu(deps) {
             const next = value !== false;
             if (next === canRefresh) return;
             canRefresh = next;
+            build();
+        },
+        /** The setting changed (the tray's checkbox, or the menu's own): show it in the File menu. */
+        setKeepRunning(on) {
+            const next = Boolean(on);
+            if (next === keepRunning) return;
+            keepRunning = next;
             build();
         },
         setPanelTypes(types) {
