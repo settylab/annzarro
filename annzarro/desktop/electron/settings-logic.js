@@ -1,6 +1,6 @@
 /**
  * The Settings window's decisions as pure functions (no Electron, no disk), so
- * annzarro/tests/js/desktop-settings.test.mjs can test them. settings-window.js and main.js do the I/O.
+ * annzarro/tests/js/desktop-settings-window.test.mjs can test them. settings-window.js and main.js do the I/O.
  *
  *   - SETTINGS_PATH / isSettingsUrl   the page's address, and whether a URL is it (a fragment is allowed)
  *   - validateSettingsPatch           the bridge's set(patch): three booleans, anything else refuses the whole patch
