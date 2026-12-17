@@ -1007,6 +1007,12 @@ const SessionManager = (function() {
         return slotKey(Config.AUTOSAVE.STORAGE_KEY, windowId());
     }
 
+    /** The key of this window's autosave slot, kept for a reload of the tab (for code that writes the slot itself, tests). */
+    function ownSlotKey() {
+        rememberWindowId();
+        return _ownSlot();
+    }
+
     // the last session an 'always' page restored by itself, until this window saves its own
     let _adoptedKey = null;
     let _adopted = null;       // its document, which loadSession(Autosave) restores
@@ -1345,6 +1351,7 @@ const SessionManager = (function() {
         holdAutosave,
         getAutosaveSession,
         autoRestoreCandidate,
+        ownSlotKey,
         sweepLastSessions,
         clearAutosave,
         initLastSessions,

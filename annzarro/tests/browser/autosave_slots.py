@@ -16,3 +16,7 @@ def seed_own_js(doc, wid="test-window"):
     """JS statements that make `doc` this window's autosave (a tab that autosaved before)."""
     return (f"sessionStorage.setItem('annzarro_window', {json.dumps(wid)}); "
             f"localStorage.setItem('annzarro_autosave:{wid}', {json.dumps(json.dumps(doc))});")
+
+
+#: JS expression: the key to WRITE this window's slot under (also keeps the window id for a reload); the page must be loaded
+OWN_KEY_FOR_WRITE = "window.sessionManager.ownSlotKey()"

@@ -19,6 +19,7 @@ import { escapeHtml } from './utils/escape-html.js';
 import { panelEntry, panelDetails, orderPanels, visibleIds, matchesFilter, FILTER_FROM } from './ui/panel-entry.js';
 import { createPopover } from './ui/popover.js';
 import { summaryOf } from './utils/panel-summary.js';
+import { restoreLastModel, withoutPromoted, renderRestoreLast } from './utils/restore-last.js';
 import './panels/summaries/index.js';
 
 export class SelectionTile {
@@ -115,7 +116,9 @@ export class SelectionTile {
             if (i > 0) native.after(b);
           });
         }
-        host.insertBefore(node, host.firstChild);
+        // under Restore last session, which is the first thing the welcome screen offers
+        const restore = host.querySelector('.welcome-restore-last');
+        host.insertBefore(node, restore ? restore.nextSibling : host.firstChild);
         return node;
       };
       // Every change of the state fills the section again, each with a lookup of its own; an answer is shown only if no
@@ -282,6 +285,7 @@ export class SelectionTile {
               <button class="tile-close-btn" id="close-selection-${this.selectionId}" title="Close">×</button>
             </div>
             <div class="selection-sections">
+              ${this.showSessions ? `<div class="selection-section welcome-restore-last" id="restore-last-${this.selectionId}" hidden></div>` : ''}
               <div class="selection-section">
                 <h3>Create New Panel</h3>
                 <div class="tile-selection-grid" id="panel-type-grid-${this.selectionId}"></div>
@@ -917,7 +921,11 @@ export class SelectionTile {
       if (!list.dataset.sessionsSig) list.innerHTML = '<div class="no-sessions">Loading sessions...</div>';
       
       // Get sessions list
-      sessionManager.listSessions().then(sessions => {
+      sessionManager.listSessions().then(all => {
+        // the newest last session is the Restore last session action above, not a card as well
+        const promoted = restoreLastModel(all);
+        this._showRestoreLast(promoted);
+        const sessions = withoutPromoted(all, promoted);
         // the same sessions as drawn: leave the cards (and a pop-over opened on one) alone. This runs whenever the panels change.
         const sig = JSON.stringify(sessions || [], (key, value) => (key === 'panelConfigs' || key === 'view' ? undefined : value));
         if (sessions && sessions.length > 0 && list.dataset.sessionsSig === sig && list.querySelector('.session-item')) return;
@@ -954,6 +962,19 @@ export class SelectionTile {
       });
     }
     
+    /** Restore last session: the newest last session as one action above the dataset choices (utils/restore-last.js). @private */
+    _showRestoreLast(model) {
+      const host = this.tileSelector.querySelector(`#restore-last-${this.selectionId}`);
+      if (!host) return;
+      const sig = JSON.stringify(model);        // this runs whenever the panels change: the same offer is left alone
+      if (host.dataset.sig === sig) return;
+      host.dataset.sig = sig;
+      renderRestoreLast(host, model, {
+        restore: (key) => this._sm.restoreLastSession(key),
+        more: () => { const open = document.getElementById('btn-load-session'); if (open) open.click(); }
+      });
+    }
+
     /**
      * Load panel previews for session items
      * @param {Array} sessions - List of session objects
@@ -1158,6 +1179,8 @@ export class SelectionTile {
       if (sessionsSection) {
         sessionsSection.style.display = show ? '' : 'none';
       }
+      const restore = this.tileSelector.querySelector(`#restore-last-${this.selectionId}`);
+      if (restore) restore.style.display = show ? '' : 'none';
     }
   
     /**
