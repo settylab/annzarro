@@ -515,8 +515,9 @@ def test_the_cookies_the_server_sets_are_the_documented_ones():
         for name in names:
             if name.endswith(".py"):
                 sources += open(os.path.join(folder, name), encoding="utf-8").read()
-    assert len(re.findall(r"set_cookie\(", sources)) == 1, "a new cookie: describe it in the docs, then update this count"
-    assert "annzarro_login_csrf" in sources
+    # the login form's cookie, and the desktop app's Open in Browser cookie (request_token.py; documented under the table)
+    assert len(re.findall(r"set_cookie\(", sources)) == 2, "a new cookie: describe it in the docs, then update this count"
+    assert "annzarro_login_csrf" in sources and "annzarro_desktop_" in docs
 
 
 CREDIT = ("settylab-logo", "fredhutch", "R35GM147125", "Citing AnnZarro", "AnnZarro is developed by the ")
