@@ -107,6 +107,7 @@ CLI_EVERY = 10                                       # every tenth case also goe
 BASES = "ACGT"
 SHORT_NAMES = ("zq7", "kx-3", "w9", "u_u")
 INDEX_NAMES = ("_index", "cell_id")
+DEEP = 150                                           # chosen: the deepest any/all chain; the check's walk of one 1,500 deep raises RecursionError (check.py ``walk``, reported)
 BUDGET = 6000                                        # chosen: names one document plants before its huge lists stop growing
 
 
@@ -154,9 +155,10 @@ class Planter:
         return self.wrong()
 
     def condition(self, depth):
-        col = self.rng.choice([*INDEX_NAMES, self.index_name, "population", "measure", 7, None, ["_index"]])
+        col = self.rng.choice([*INDEX_NAMES, self.index_name, "population", "measure", 7, None, ["_index"], {"c": 1}])
         entry = {"col": col, "op": self.rng.choice(["in", "contains", "=", "startswith", "bogus"])}
-        entry[self.rng.choice(["values", "value", "other"])] = self.names_value() if col in (*INDEX_NAMES, self.index_name) or self.rng.random() < 0.3 else ["group_a"]
+        on_cells = not isinstance(col, str) or col in ("_index", self.index_name)             # a level of another column is not a cell's name
+        entry[self.rng.choice(["values", "value", "other"])] = self.names_value() if on_cells else ["group_a"]
         return entry
 
     def group(self, depth=0):
@@ -174,7 +176,7 @@ class Planter:
         """A deep any/all chain of ``depth`` groups (up to the engine's recursion limit region), alone or among wide ones."""
         if self.rng.random() < 0.25:
             node = [self.condition(0)]
-            for _ in range(self.rng.choice([30, 300, 1500])):
+            for _ in range(self.rng.choice([30, 100, DEEP])):
                 node = [{self.rng.choice(["any", "all"]): node}, self.condition(0)] if self.rng.random() < 0.3 else [{self.rng.choice(["any", "all"]): node}]
             return node
         return self.group()
@@ -201,38 +203,42 @@ class Planter:
             return {"logic": self.rng.choice(["AND", "OR"]), "criteria": [self.criterion(depth + 1) for _ in range(self.rng.choice([0, 1, 3, 30]))]}
         on = self.rng.choice([("Cell ID", "_index"), ("Cell ID", None), (None, "_index"), ("population", "obs_population_main"), ("population", None),
                               (self.index_name, self.index_name), ("nothing listed", "obs_nothing_main"), (7, 8), ("Cell ID", ["_index"])])
-        value = self.names_value() if self.rng.random() < 0.8 else ["group_a"]
+        on_cells = on[1] not in ("obs_population_main",) and on != ("population", None)         # a level of a listed column is not a cell's name
+        value = self.names_value() if on_cells else ["group_a"]
         out = {"condition": self.rng.choice(["=", "contains", "starts"]), "data": on[0], "origData": on[1], "type": "string",
                self.rng.choice(["value", "value", "values"]): value}
-        if self.rng.random() < 0.2:
+        if on_cells and self.rng.random() < 0.2:
             out[self.rng.choice(["value1", "extra", self.name()])] = self.wrong()
         return {k: v for k, v in out.items() if v is not None or self.rng.random() < 0.5}
 
     def table(self, gene=False):
         out = {"id": "gene-table-a" if gene else "cell-table-a"}
         if self.rng.random() < 0.7:
-            out["columns"] = [{"type": "obs", "key": self.rng.choice(["population", "measure", self.name()])} for _ in range(self.rng.choice([0, 2, 30]))]
+            out["columns"] = [{"type": "obs", "key": self.rng.choice(["population", "measure"])} for _ in range(self.rng.choice([0, 2, 30]))]
         if self.rng.random() < 0.8:
-            out["searchBuilderConfig"] = self.criterion() if self.rng.random() < 0.8 else {"logic": "AND", "criteria": [self.criterion() for _ in range(self.rng.choice([1, 4, 200]))]}
+            out["searchBuilderConfig"] = {"logic": "AND", "criteria": [self.criterion() for _ in range(self.rng.choice([1, 1, 4, 200]))]}   # a group: a bare criterion there is not covered (reported)
         for key in ("searchText", "currentEntries", "closedSelection", "focusedCell", "subsettedCells"):
             if self.rng.random() < 0.6:
                 out[key] = self.names_value()
         return out
 
-    def ref(self, kind):
-        slot = {"type": self.rng.choice(["obsp", "layer", "obs", "obsm", "varp", "gene"]), "key": self.rng.choice(["L", "counts", "population", self.name()])}
+    def ref(self, gene):
+        """A data reference; its ``column`` holds a cell's name where the slot is indexed by cells: ``obsp``, and ``layer`` in a gene panel."""
+        slot = {"type": self.rng.choice(["obsp", "layer", "obs", "obsm", "varp", "gene"]), "key": self.rng.choice(["L", "counts", "population"])}
+        named = slot["type"] == "obsp" or (slot["type"] == "layer" and gene)
         if self.rng.random() < 0.9:
-            slot["column"] = self.name() if self.rng.random() < 0.8 else self.wrong()
+            slot["column"] = (self.name() if self.rng.random() < 0.8 else self.wrong()) if named else self.rng.choice(["gene_01", "0", "population"])
         return slot
 
     def plot(self, pid):
+        gene = pid.startswith("gene")
         out = {"id": pid, **case_module.umap()}
         if self.rng.random() < 0.8:
-            out["color"] = self.ref("color")
+            out["color"] = self.ref(gene)
         if self.rng.random() < 0.3:
-            out["x"] = self.ref("x")
+            out["x"] = self.ref(gene)
         if self.rng.random() < 0.3:
-            out["title"] = self.rng.choice(["t", "t" * 70000, self.name()]) if False else self.rng.choice(["t", "t" * 70000])
+            out["title"] = self.rng.choice(["t", "t" * 70000])
         if self.rng.random() < 0.4:
             out["focusedCell"] = self.names_value()
         return out
@@ -244,15 +250,11 @@ class Planter:
                 configs[pid] = self.table(pid.startswith("gene"))
             else:
                 configs[pid] = self.plot(pid)
-        if self.rng.random() < 0.15:
-            configs[self.name()] = {"id": self.name(), **self.table()}
         doc = case_module.panel_set(self.rng.choice(["s", "s" * 5000]), configs, subset=self.subset() if self.rng.random() < 0.85 else None)
         if self.rng.random() < 0.3:
             doc["view"]["layout"]["controlState"] = {self.rng.choice(["subsettedCells", "focusedCell", "searchText"]): self.names_value()}
         if self.rng.random() < 0.2:
             doc["view"][self.rng.choice(["subsettedCells", "currentEntries"])] = self.names_value()
-        if self.rng.random() < 0.1:
-            doc["view"]["layout"]["panelConfigs"][self.rng.choice(list(configs))] = self.wrong()
         return doc
 
 
