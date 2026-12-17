@@ -7,14 +7,13 @@
  * desktop contract); this module never reads a dataset itself.
  *
  * Dependencies are passed in, as updates.js does:
- *   app, dialog, Menu, log
+ *   app, dialog, log
  *   registry        the window registry (windows.js): which window a call acts on is the one it names
  *                   (`win`), else the registry's target
  *   newWindow()     open a window on Welcome and return its registry entry
  *   userDataDir     where recent-datasets.json lives
  *   platform        process.platform (tests)
- *   onMenuBuilt     called after the application menu was replaced (the
- *                   updater adds its items to the new one)
+ *   onRecentsChanged  called when the recent list changed (the Open Recent menu is rebuilt)
  */
 'use strict';
 
@@ -28,12 +27,11 @@ const RECENT_FILE = 'recent-datasets.json';
 const PAGE_WAIT_MS = 30 * 1000;
 
 function createDatasetOpener(deps) {
-    const { app, dialog, Menu, log, registry, newWindow, userDataDir, onMenuBuilt } = deps;
+    const { app, dialog, log, registry, newWindow, userDataDir, onRecentsChanged } = deps;
+    const recentsChanged = () => { if (onRecentsChanged) onRecentsChanged(); };
     const platform = deps.platform || process.platform;
     const recentFile = path.join(userDataDir, RECENT_FILE);
     let recents = [];
-    // whether the app's configuration leaves Refresh on (dataset.refresh); it cannot change while the app runs
-    let canRefresh = true;
 
     /** The window a call acts on: the one it names, else the target; null when there is none. */
     const winOf = (win) => {
@@ -84,7 +82,7 @@ function createDatasetOpener(deps) {
         recents = logic.addRecent(recents, p);
         saveRecents();
         app.addRecentDocument(p);
-        buildMenu();
+        recentsChanged();
     }
 
     /**
@@ -113,14 +111,14 @@ function createDatasetOpener(deps) {
     function forget(p) {
         recents = logic.removeRecent(recents, p);
         saveRecents();
-        buildMenu();
+        recentsChanged();
     }
 
     function clearRecents() {
         recents = [];
         saveRecents();
         app.clearRecentDocuments();
-        buildMenu();
+        recentsChanged();
     }
 
     // ── Talking to the page ──────────────────────────────────────────────
@@ -161,6 +159,48 @@ function createDatasetOpener(deps) {
                 document.dispatchEvent(e);
                 return e.defaultPrevented;
             })()`);
+        } catch (err) {
+            return false;
+        }
+    }
+
+    /**
+     * Run a command of the page's menu bridge, `window.annzarro.run(command, arg)` (static/js/main.js), and resolve to whether
+     * the page took it. The script runs as from a user gesture, so a clipboard write or a file dialog is allowed; it waits for a
+     * page that is still loading to install the bridge. Never rejects.
+     */
+    async function run(command, arg = null, window = null) {
+        const win = winOf(window);
+        if (!win) return false;
+        const code = `(async () => {
+            const t = Date.now();
+            while (!(window.annzarro && window.annzarro.run)) {
+                if (Date.now() - t > ${PAGE_WAIT_MS}) return false;
+                await new Promise((r) => setTimeout(r, 100));
+            }
+            return window.annzarro.run(${JSON.stringify(command)}, ${JSON.stringify(arg === undefined ? null : arg)});
+        })()`;
+        try {
+            return Boolean(await win.webContents.executeJavaScript(code, true));
+        } catch (err) {
+            log.warn(`The page did not take ${command}: ${err.message}`);
+            return false;
+        }
+    }
+
+    /** Resolve once the page of a window has installed its desktop contract (openDataset, openLink ...); false after PAGE_WAIT_MS. */
+    async function waitForPage(window = null) {
+        const win = winOf(window);
+        if (!win) return false;
+        try {
+            return Boolean(await win.webContents.executeJavaScript(`(async () => {
+                const t = Date.now();
+                while (!(window.annzarro && window.annzarro.openDataset)) {
+                    if (Date.now() - t > ${PAGE_WAIT_MS}) return false;
+                    await new Promise((r) => setTimeout(r, 100));
+                }
+                return true;
+            })()`));
         } catch (err) {
             return false;
         }
@@ -326,59 +366,8 @@ function createDatasetOpener(deps) {
             "(() => { const b = document.getElementById('refresh-dataset'); if (b) b.click(); })()").catch(() => {});
     }
 
-    // ── Menu ─────────────────────────────────────────────────────────────
-
-    const actions = {
-        'open-browser': () => openBrowser(),
-        'open-link': () => openLinkDialog(),
-        'open-path': () => openDialog(undefined),
-        'open-h5ad': () => openDialog('h5ad'),
-        'open-zarr': () => openDialog('zarr'),
-        'open-recent': (item) => openFromOs(item.path),
-        'clear-recent': () => clearRecents(),
-        refresh: () => refreshDataset(),
-        'edit-undo': () => editStep('undo'),
-        'edit-redo': () => editStep('redo'),
-        'edit-copy': () => editCopy(),
-    };
-
-    /** Descriptors from the logic become Electron menu items. */
-    function toElectron(items) {
-        return items.map((item) => {
-            const out = { ...item };
-            if (item.submenu) out.submenu = toElectron(item.submenu);
-            if (item.action) {
-                const run = actions[item.action];
-                out.click = () => {
-                    Promise.resolve(run(item)).catch((err) => log.error(`${item.action} failed: ${err.message}`));
-                };
-                delete out.action;
-            }
-            return out;
-        });
-    }
-
-    function buildMenu() {
-        const template = logic.menuTemplate({ platform, recents, canRefresh });
-        for (const label of ['File', 'Edit']) {
-            const menu = template.find((i) => i.label === label);
-            menu.submenu = toElectron(menu.submenu);
-        }
-        Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-        if (onMenuBuilt) onMenuBuilt();
-    }
-
-    /** Leave the Refresh Dataset item out of the File menu (or put it back) once the app has asked its own server. */
-    function setCanRefresh(value) {
-        const next = value !== false;
-        if (next === canRefresh) return;
-        canRefresh = next;
-        buildMenu();
-    }
-
     function start() {
         loadRecents();
-        buildMenu();
     }
 
     return {
@@ -393,14 +382,22 @@ function createDatasetOpener(deps) {
         setRepresented,
         flushQueued,
         focusWindow,
-        markPageReady: (entry) => entry.queue.markReady(),
+        openLinkDialog,
+        editStep,
+        editCopy,
+        clearRecents,
+        run,
+        waitForPage,
+        markPageReady: (entry) => {
+            registry.setReady(entry, true);
+            entry.queue.markReady();
+        },
         markPageBusy: (entry) => {
+            registry.setReady(entry, false);
             entry.queue.markBusy();
             registry.setDataset(entry.id, null);
             setRepresented(null, entry.win);
         },
-        buildMenu,
-        setCanRefresh,
         get recents() { return recents.slice(); },
     };
 }

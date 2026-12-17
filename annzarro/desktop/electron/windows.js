@@ -8,6 +8,7 @@
  *   claim    a path an outside open is about to put there (it counts as the window's dataset until the
  *            open ends, so two paths that arrive together do not land in one window)
  *   queue    paths from outside that wait until this window's page can open them (createOpenQueue)
+ *   ready    whether the window shows the app's page, loaded (setReady); whenReady() waits for it
  *
  * The target is the window menu commands act on: the focused window, else the last focused one that is
  * still open, else none.
@@ -42,6 +43,8 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
             dataset: null,
             claim: null,
             queue: null,
+            ready: false,
+            waiters: [],
         };
         entry.queue = logic.createOpenQueue((paths) => { if (onFlush) onFlush(entry, paths); });
         entries.set(id, entry);
@@ -98,8 +101,31 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
         changed();
     }
 
+    /** The window's page is loaded (or is loading again): releases whoever waits in whenReady. */
+    function setReady(entry, ready) {
+        entry.ready = Boolean(ready);
+        if (!entry.ready) return;
+        const waiting = entry.waiters;
+        entry.waiters = [];
+        for (const resolve of waiting) resolve(true);
+    }
+
+    /** Resolves true when the window's page is loaded, false after `ms` (or if the window closes first). */
+    function whenReady(entry, ms = 30000) {
+        if (entry.ready) return Promise.resolve(true);
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => {
+                entry.waiters = entry.waiters.filter((r) => r !== done);
+                resolve(false);
+            }, ms);
+            const done = (v) => { clearTimeout(timer); resolve(v); };
+            entry.waiters.push(done);
+            entry.win.once('closed', () => done(false));
+        });
+    }
+
     return {
-        add, remove, get, fromSender, target, all, routing, setDataset,
+        add, remove, get, fromSender, target, all, routing, setDataset, setReady, whenReady,
         touch,
         get size() { return entries.size; },
     };

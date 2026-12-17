@@ -6,10 +6,17 @@
  *   - samePath        whether two dataset paths name the same place
  *   - routeOpen       which window a dataset from outside opens in
  *   - cascadePosition where a new window goes, beside the one it was made from
+ *   - menuTemplate    the application menu per platform, with the enabled state of each item
+ *   - enabledById     the enabled flag of every item that has an id (to update a built menu in place)
+ *   - panelMenuTypes  the Panel menu's types from the server's registry and policy
+ *   - dockTemplate    the macOS Dock menu
+ *   - popupPosition / isMenuKey   the menu popped up under the page's menu button, and the F10 key
  *
- * Later steps add the menu template, the lifecycle rules and the tray here.
+ * Later steps add the lifecycle rules and the tray here.
  */
 'use strict';
+
+const { recentLabels } = require('./dataset-open-logic');
 
 /** Pixels a new window sits right of and below the window it was made from. */
 const CASCADE_OFFSET_PX = 24;
@@ -71,4 +78,229 @@ function cascadePosition(from, area, size) {
     return { x, y };
 }
 
-module.exports = { CASCADE_OFFSET_PX, normalisePath, samePath, routeOpen, cascadePosition };
+
+// ── Menus ────────────────────────────────────────────────────────────────
+
+const DOCS_URL = 'https://annzarro.readthedocs.io/en/latest/';
+const RELEASES_URL = 'https://github.com/settylab/annzarro/releases';
+const ISSUES_URL = 'https://github.com/settylab/annzarro/issues/new';
+
+/**
+ * Help > topics: the label and the page of the user guide (docs/user-guide/<slug>.md) each opens in the
+ * browser. A test checks every slug against the folder.
+ */
+const HELP_TOPICS = [
+    { label: 'Cell and Gene Plots', slug: 'cell-and-gene-plots' },
+    { label: 'Cell-Gene Plot', slug: 'cell-gene-plot' },
+    { label: 'Cell Count Plot', slug: 'cell-count-plot' },
+    { label: 'Cell Grouping', slug: 'cell-grouping' },
+    { label: 'Gene Set Analysis', slug: 'gene-set' },
+    { label: 'Gene Signature', slug: 'gene-signature' },
+    { label: 'Tables and Filters', slug: 'tables-and-filters' },
+    { label: 'Subsets', slug: 'subsets' },
+    { label: 'Focus and Lock', slug: 'focus-and-lock' },
+    { label: 'Colour Scales', slug: 'colour-scales' },
+    { label: 'Export', slug: 'export' },
+    { label: 'Panel Sets and Share Links', slug: 'panel-sets' },
+];
+
+const helpUrl = (slug) => `${DOCS_URL}user-guide/${slug}.html`;
+
+/**
+ * The Panel menu's types: the registry's entries (static/js/panels/panel-types.json) that a user may open,
+ * as the page's chooser decides it (static/js/config.js PANEL_TYPES: not reserved, not "released": false)
+ * and the server's policy allows (`panel.<type>.enabled` in GET /api/v1/policy/effective; not false).
+ * `registry` is the parsed JSON, `policyValues` the policy's `values` (null: no policy, every type).
+ */
+function panelMenuTypes(registry, policyValues) {
+    const values = policyValues && typeof policyValues === 'object' ? policyValues : {};
+    return (Array.isArray(registry) ? registry : [])
+        .filter((e) => e && typeof e.type === 'string' && e.label && !e.reserved && e.released !== false)
+        .filter((e) => values[`panel.${e.type}.enabled`] !== false)
+        .map((e) => ({ type: e.type, label: String(e.label) }));
+}
+
+/** An item that runs `command` in the page (window.annzarro.run); `opens`: it opens a window first when there is none. */
+const page = (id, label, command, extra = {}) => ({ id, label, action: 'run', command, ...extra });
+
+/**
+ * The File menu's dataset items. macOS has one dialog for a file or a folder; Windows and Linux cannot
+ * show one, so they get an item each. Opening items work with no window (`opens`): they make one.
+ */
+function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh }) {
+    const mac = platform === 'darwin';
+    const w = hasWindow;
+    const wd = hasWindow && hasDataset;
+    const items = [
+        { id: 'new-window', label: 'New Window', accelerator: 'CmdOrCtrl+N', action: 'new-window' },
+        { type: 'separator' },
+        { id: 'open-dataset', label: 'Open Dataset...', accelerator: 'CmdOrCtrl+O', action: 'open-browser', opens: true },
+    ];
+    if (mac) {
+        items.push({ id: 'open-path', label: 'Open File or Folder...', accelerator: 'CmdOrCtrl+Shift+O', action: 'open-path', opens: true });
+    } else {
+        items.push({ id: 'open-h5ad', label: 'Open .h5ad File...', accelerator: 'CmdOrCtrl+Shift+O', action: 'open-h5ad', opens: true });
+        items.push({ id: 'open-zarr', label: 'Open .zarr Folder...', action: 'open-zarr', opens: true });
+    }
+    // a link from any server or app, pasted: the page's Open link dialog (Cmd/Ctrl+L, the address-bar key, which the page does not use)
+    items.push({ id: 'open-link', label: 'Open Link...', accelerator: 'CmdOrCtrl+L', action: 'open-link', opens: true });
+    const labelled = recentLabels(recents || []);
+    const recentItems = labelled.length
+        ? labelled.map((r) => ({ label: r.label, toolTip: r.path, action: 'open-recent', path: r.path }))
+        : [{ label: 'No Recent Datasets', enabled: false }];
+    recentItems.push({ type: 'separator' });
+    recentItems.push({ id: 'clear-recent', label: 'Clear Menu', action: 'clear-recent', enabled: labelled.length > 0 });
+    items.push({ id: 'open-recent', label: 'Open Recent', submenu: recentItems });
+    items.push({ type: 'separator' });
+    // left out (with the separator before it) when the app's configuration turns Refresh off (dataset.refresh)
+    if (canRefresh) {
+        items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh', enabled: wd });
+        items.push({ type: 'separator' });
+    }
+    // Cmd/Ctrl+S and Cmd/Ctrl+Shift+L belong to the menu here, which calls the page; the page's own handlers stay for browsers
+    items.push(page('save-panel-set', 'Save Panel Set...', 'save-panel-set', { accelerator: 'CmdOrCtrl+S', enabled: wd }));
+    items.push(page('load-panel-set', 'Load Panel Set...', 'load-panel-set', { accelerator: 'CmdOrCtrl+Shift+L', opens: true }));
+    items.push(page('share-link', 'Copy Share Link', 'share-link', { accelerator: 'CmdOrCtrl+Shift+C', enabled: wd }));
+    items.push({ type: 'separator' });
+    items.push({ id: 'open-in-browser', label: 'Open in Browser', accelerator: 'CmdOrCtrl+Shift+B', action: 'open-in-browser' });
+    items.push({ type: 'separator' });
+    items.push(mac ? { id: 'close-window', role: 'close', enabled: w } : { id: 'quit', role: 'quit' });
+    return items;
+}
+
+/**
+ * The Edit menu. Undo, Redo and Copy ask the page first (Copy: the current panel's plot, static/js/app/copy-controls.js): the view's own Undo and Redo take them outside text fields and dialogs
+ * (static/js/app/undo-controls.js), and what it does not take is the text undo of the field (the main process's webContents.undo).
+ * The rest is the standard Edit menu. All of it needs a window.
+ */
+function editMenuItems({ platform, hasWindow }) {
+    const mac = platform === 'darwin';
+    const enabled = hasWindow;
+    return [
+        { id: 'edit-undo', label: 'Undo', accelerator: 'CmdOrCtrl+Z', action: 'edit-undo', enabled },
+        { id: 'edit-redo', label: 'Redo', accelerator: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y', action: 'edit-redo', enabled },
+        { type: 'separator' },
+        { id: 'edit-cut', role: 'cut', enabled },
+        { id: 'edit-copy', label: 'Copy', accelerator: 'CmdOrCtrl+C', action: 'edit-copy', enabled },
+        { id: 'edit-paste', role: 'paste', enabled },
+        ...(mac ? [{ id: 'edit-paste-match', role: 'pasteAndMatchStyle', enabled }] : []),
+        { id: 'edit-delete', role: 'delete', enabled },
+        { id: 'edit-select-all', role: 'selectAll', enabled },
+    ];
+}
+
+/** The Panel menu: one Add item per panel type the server offers, and Close All Panels. */
+function panelMenuItems({ hasWindow, hasDataset, panelTypes }) {
+    const items = (panelTypes || []).map((t) => page(`add-panel-${t.type}`, `Add ${t.label}`, 'add-panel',
+        { arg: t.type, enabled: hasWindow && hasDataset }));
+    if (items.length) items.push({ type: 'separator' });
+    items.push(page('close-all-panels', 'Close All Panels', 'close-all-panels', { enabled: hasWindow }));
+    return items;
+}
+
+/** The View menu: the standard items, which act on a window. */
+function viewMenuItems({ hasWindow }) {
+    const enabled = hasWindow;
+    return [
+        { id: 'view-reload', role: 'reload', enabled },
+        { id: 'view-actual-size', role: 'resetZoom', enabled },
+        { id: 'view-zoom-in', role: 'zoomIn', enabled },
+        { id: 'view-zoom-out', role: 'zoomOut', enabled },
+        { type: 'separator' },
+        { id: 'view-full-screen', role: 'togglefullscreen', enabled },
+        { id: 'view-devtools', role: 'toggleDevTools', enabled },
+    ];
+}
+
+/** Help: the shortcuts, the user guide and its topics, the release notes and the issue page; About on Windows and Linux. */
+function helpMenuItems({ platform }) {
+    const mac = platform === 'darwin';
+    const url = (id, label, target) => ({ id, label, action: 'open-url', url: target });
+    return [
+        ...(mac ? [] : [page('about', 'About AnnZarro', 'about', { opens: true }), { type: 'separator' }]),
+        page('shortcuts', 'Keyboard Shortcuts', 'shortcuts', { accelerator: mac ? 'Cmd+/' : 'F1', opens: true }),
+        { type: 'separator' },
+        url('help-user-guide', 'AnnZarro User Guide', `${DOCS_URL}user-guide/index.html`),
+        ...HELP_TOPICS.map((t) => url(`help-${t.slug}`, t.label, helpUrl(t.slug))),
+        { type: 'separator' },
+        url('help-release-notes', 'Release Notes', RELEASES_URL),
+        url('help-report-issue', 'Report an Issue', ISSUES_URL),
+    ];
+}
+
+/**
+ * The application menu, as plain descriptors: {id, label, accelerator, action, command, arg, url, opens,
+ * enabled, submenu, role, ...} (`action` names what menu.js runs). The state: `hasWindow` (any window
+ * is open) and `hasDataset` (the target window shows a dataset). Items marked `opens` stay enabled with
+ * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
+ * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens the page's dialog.
+ */
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [] }) {
+    const mac = platform === 'darwin';
+    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes };
+    return [
+        ...(mac ? [{
+            label: 'AnnZarro',
+            submenu: [
+                page('about', 'About AnnZarro', 'about', { opens: true }),
+                { type: 'separator' },
+                { role: 'services' },
+                { type: 'separator' },
+                { role: 'hide' },
+                { role: 'hideOthers' },
+                { role: 'unhide' },
+                { type: 'separator' },
+                { role: 'quit' },
+            ],
+        }] : []),
+        { label: 'File', submenu: fileMenuItems(state) },
+        { label: 'Edit', submenu: editMenuItems(state) },
+        { label: 'Panel', submenu: panelMenuItems(state) },
+        { label: 'View', submenu: viewMenuItems(state) },
+        { role: 'windowMenu' },
+        { label: 'Help', role: 'help', submenu: helpMenuItems(state) },
+    ];
+}
+
+/** Every item with an id, as {id: enabled}, through the submenus. An item that does not say is enabled. */
+function enabledById(items, out = {}) {
+    for (const item of items || []) {
+        if (item.id) out[item.id] = item.enabled !== false;
+        if (item.submenu) enabledById(item.submenu, out);
+    }
+    return out;
+}
+
+/**
+ * Where the application menu pops up: under the page's menu button, from its box `rect` in window coordinates
+ * ({left, bottom}, or {x, y, width, height}). With no usable box, the top left of the window, below the header.
+ */
+function popupPosition(rect) {
+    const fallback = { x: 8, y: 40 };
+    if (!rect || typeof rect !== 'object') return fallback;
+    const x = Number.isFinite(rect.left) ? rect.left : rect.x;
+    const bottom = Number.isFinite(rect.bottom) ? rect.bottom : (Number.isFinite(rect.y) ? rect.y + (Number.isFinite(rect.height) ? rect.height : 0) : NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(bottom) || x < 0 || bottom < 0 || x > 20000 || bottom > 20000) return fallback;
+    return { x: Math.round(x), y: Math.round(bottom) };
+}
+
+/** F10 alone opens the application menu on Windows and Linux (the menu bar key); Shift+F10 is the context menu key. */
+function isMenuKey(input, platform) {
+    return platform !== 'darwin' && Boolean(input) && input.type === 'keyDown' && input.key === 'F10'
+        && !input.shift && !input.control && !input.alt && !input.meta;
+}
+
+/** The macOS Dock menu (the system adds the recent datasets and Quit). */
+function dockTemplate() {
+    return [
+        { id: 'dock-new-window', label: 'New Window', action: 'new-window' },
+        { id: 'dock-open-dataset', label: 'Open Dataset...', action: 'open-browser', opens: true },
+        { id: 'dock-open-in-browser', label: 'Open in Browser', action: 'open-in-browser' },
+    ];
+}
+
+module.exports = {
+    CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
+    normalisePath, samePath, routeOpen, cascadePosition,
+    helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,
+};

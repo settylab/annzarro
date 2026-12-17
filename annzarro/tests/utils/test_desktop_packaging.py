@@ -476,7 +476,7 @@ def test_dataset_types_are_declared_and_wired_into_the_app():
         assert needle in main, needle
     with open(os.path.join(ELECTRON, "preload.js")) as f:
         preload = f.read()
-    for needle in ("webUtils.getPathForFile", "openDatasetDialog", "onMenuOpenDataset", "app:dropPaths", "datasetOpened"):
+    for needle in ("webUtils.getPathForFile", "openDatasetDialog", "onMenuOpenDataset", "app:dropPaths", "datasetOpened", "showMenu"):
         assert needle in preload, needle
 
 

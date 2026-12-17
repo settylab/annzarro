@@ -45,6 +45,7 @@ const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
 const shellLogic = require('./shell-logic');
 const { createWindowRegistry, leavePage } = require('./windows');
+const { createAppMenu } = require('./menu');
 
 log.transports.file.level = 'info';
 log.transports.console.level = 'info';
@@ -75,6 +76,8 @@ if (PROFILE_DIR) {
 // Every window shows the one server (windows.js); an outside open that needs a window makes one
 const registry = createWindowRegistry({
     onFlush: (entry, paths) => { if (opener) opener.flushQueued(entry, paths); },
+    // the menu's enabled state follows the focused window and its dataset
+    onChange: () => { if (appMenu) appMenu.update(); },
 });
 // The server's start and a restart are shared by every window that waits for them
 let starting = null;
@@ -86,6 +89,7 @@ let isQuitting = false;
 let appDataPath = null;
 let updater = null;
 let opener = null;
+let appMenu = null;
 // SMOKE: requests the window tried to make beyond the local server.
 const externalRequests = [];
 
@@ -173,7 +177,7 @@ function waitForServer(url, proc, instanceId) {
         const attempt = async () => {
             if (done) return;
             try {
-                const response = await fetch(`${url}/api/v1/datasets`,
+                const response = await serverFetch(`${url}/api/v1/datasets`,
                     { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
                 // Only our own server: another AnnZarro that took the same
                 // port a moment earlier answers without our token.
@@ -266,23 +270,43 @@ async function startServerOn(port, dataDir) {
     log.info(`Server ready at ${url}`);
     // A stable line for scripts that launch the app and wait for it.
     console.log(`ANNZARRO_DESKTOP_READY ${url}`);
-    await applyRefreshSetting(url);
+    await applyServerSettings(url);
 }
 
 /**
- * Ask the app's own server whether the configuration leaves Refresh on (can_refresh in auth/me) and leave the File menu's
- * Refresh Dataset item out when it does not. The value is fixed for the run; a failed read keeps the item (the server
- * refuses a refresh it does not allow).
+ * Read from the app's own server what the menus depend on, once it runs. Both values are fixed for the run;
+ * a failed read keeps the menu as it is.
+ *   - Refresh: `can_refresh` in auth/me; the File menu leaves Refresh Dataset out when the configuration turns it off
+ *     (the server refuses a refresh it does not allow, so a failed read keeps the item).
+ *   - Panel menu: the registry's types (static/js/panels/panel-types.json, the file the page's chooser reads) that the
+ *     policy leaves on (panel.<type>.enabled in policy/effective). No second list of panel names lives here.
  */
-async function applyRefreshSetting(url) {
+async function applyServerSettings(url) {
     try {
-        const response = await fetch(`${url}/api/v1/auth/me`);
-        if (!response.ok) return;
-        const me = await response.json();
-        if (opener) opener.setCanRefresh(me.can_refresh !== false);
+        const response = await serverFetch(`${url}/api/v1/auth/me`);
+        if (response.ok) {
+            const me = await response.json();
+            if (appMenu) appMenu.setCanRefresh(me.can_refresh !== false);
+        }
     } catch (err) {
         log.warn(`Could not read the Refresh setting: ${err.message}`);
     }
+    try {
+        const [types, policy] = await Promise.all([
+            serverFetch(`${url}/static/js/panels/panel-types.json`),
+            serverFetch(`${url}/api/v1/policy/effective`),
+        ]);
+        if (!types.ok) return;
+        const values = policy.ok ? (await policy.json()).values : null;
+        if (appMenu) appMenu.setPanelTypes(shellLogic.panelMenuTypes(await types.json(), values));
+    } catch (err) {
+        log.warn(`Could not read the panel types for the Panel menu: ${err.message}`);
+    }
+}
+
+/** A request from this process to the app's own server (the token header is added here). */
+function serverFetch(url, init = {}) {
+    return fetch(url, { ...init, headers: { ...(init.headers || {}) } });
 }
 
 /**
@@ -484,7 +508,7 @@ async function smokeCheck(win) {
     const hasPlotly = await win.webContents.executeJavaScript(
         'new Promise(r => { const t = Date.now(); (function w() { if (window.Plotly) r(true); ' +
         'else if (Date.now() - t > 30000) r(false); else setTimeout(w, 200); })(); })');
-    const response = await fetch(`${serverUrl}/api/v1/datasets`);
+    const response = await serverFetch(`${serverUrl}/api/v1/datasets`);
     const datasets = await response.json();
     if (!hasPlotly || !response.ok) {
         throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`);
@@ -523,6 +547,8 @@ function createWindow({ from = null } = {}) {
         minHeight: 600,
         ...position,
         show: !SMOKE,
+        // Linux keeps its native frame: the menu bar shows on Alt and under the page's menu button, not twice
+        autoHideMenuBar: process.platform === 'linux',
         // No white flash before the page paints. nativeTheme.themeSource stays "system":
         // the page follows the OS through prefers-color-scheme (static/css/theme.css)
         backgroundColor: nativeTheme.shouldUseDarkColors ? '#14171a' : '#ffffff',
@@ -569,6 +595,13 @@ function createWindow({ from = null } = {}) {
         if (/^https?:\/\//.test(url)) shell.openExternal(url);
     });
 
+    // F10 opens the application menu, as the menu bar key does (Windows and Linux)
+    win.webContents.on('before-input-event', (event, input) => {
+        if (!shellLogic.isMenuKey(input, process.platform)) return;
+        event.preventDefault();
+        if (appMenu) appMenu.popup(win, null);
+    });
+
     win.webContents.on('render-process-gone', (event, details) => {
         if (!isQuitting) showErrorScreen(`The window's renderer stopped (${details.reason}).`, win);
     });
@@ -584,6 +617,14 @@ function createWindow({ from = null } = {}) {
 
     loadWindow(entry);
     return entry;
+}
+
+/**
+ * File > Open in Browser. Until the token and the ticket exist (the next step) it opens the app's address.
+ */
+async function openInBrowser() {
+    if (!serverUrl) return;
+    await shell.openExternal(serverUrl);
 }
 
 /** A new window on Welcome, beside the target. */
@@ -621,6 +662,8 @@ function setupIpcHandlers() {
         if (clean) setOverlay(entry.win, clean);
         return Boolean(clean);
     });
+    // The page's menu button (Windows and Linux) pops the application menu up under itself
+    handleFromWindow('app:showMenu', false, (entry, event, rect) => appMenu.popup(entry.win, rect));
     handleFromWindow('app:getVersion', null, () => app.getVersion());
     // Retry on the error page, from any window: the server restarts once for all of them and every
     // window loads the page again. A window that asks after another one has already done it just loads.
@@ -722,14 +765,21 @@ if (!app.requestSingleInstanceLock()) {
         }
         setupIpcHandlers();
         opener = createDatasetOpener({
-            app, dialog, Menu, log,
+            app, dialog, log,
             registry,
             newWindow: openNewWindow,
             userDataDir: app.getPath('userData'),
+            onRecentsChanged: () => { if (appMenu) appMenu.build(); },
+        });
+        appMenu = createAppMenu({
+            Menu, shell, app, log, registry, opener,
+            newWindow: openNewWindow,
+            openInBrowser,
             // the updater adds its items to whichever menu is current
-            onMenuBuilt: () => { if (updater) updater.installMenu(); },
+            onBuilt: () => { if (updater) updater.installMenu(); },
         });
         opener.start();
+        appMenu.start();
         // Datasets the launch was asked to open make the first window (or share one): see routeOpen
         opener.openFromOs(pendingOsPaths.splice(0));
         opener.openFromOs(logic.argvPaths(process.argv, process.defaultApp));

@@ -50,6 +50,7 @@
       "state-logic.js",
       "shell-logic.js",
       "windows.js",
+      "menu.js",
       "server-env.json",
       "preload.js",
       "loading.html",

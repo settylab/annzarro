@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const shell = require('../../desktop/electron/shell-logic.js');
@@ -242,4 +243,359 @@ test('several paths at once go to one window', () => {
     opener.openFromOs([]);
     opener.openFromOs(null);
     assert.equal(made.length, 1);
+});
+
+// ── Menus ────────────────────────────────────────────────────────────────
+
+const PLATFORMS = ['darwin', 'win32', 'linux'];
+const tmpl = (platform, state = {}) => shell.menuTemplate({ platform, recents: [], ...state });
+const menuOf = (platform, label, state) => tmpl(platform, state).find((i) => i.label === label).submenu;
+const flat = (items) => items.flatMap((i) => [i, ...(i.submenu ? flat(i.submenu) : [])]);
+const labelsOf = (items) => items.filter((i) => i.label).map((i) => i.label);
+
+test('the File menu has one dialog on macOS and one item per kind elsewhere', () => {
+    const mac = menuOf('darwin', 'File');
+    assert.deepEqual(labelsOf(mac).slice(0, 3), ['New Window', 'Open Dataset...', 'Open File or Folder...']);
+    assert.equal(mac.find((i) => i.id === 'open-path').accelerator, 'CmdOrCtrl+Shift+O');
+    for (const platform of ['win32', 'linux']) {
+        const items = menuOf(platform, 'File');
+        assert.deepEqual(labelsOf(items).slice(0, 4), ['New Window', 'Open Dataset...', 'Open .h5ad File...', 'Open .zarr Folder...'], platform);
+        assert.equal(items.some((i) => i.action === 'open-path'), false);
+        assert.equal(items.find((i) => i.action === 'open-h5ad').accelerator, 'CmdOrCtrl+Shift+O');
+    }
+    for (const platform of PLATFORMS) {
+        const items = menuOf(platform, 'File');
+        assert.ok(items.some((i) => i.label === 'Open Recent'), platform);
+        assert.ok(items.some((i) => i.label === 'Refresh Dataset' && i.action === 'refresh'), platform);
+    }
+});
+
+test('the menu keeps the platform\'s standard menus; macOS has the AnnZarro menu, the others do not', () => {
+    const names = (platform) => tmpl(platform).map((i) => i.role || i.label);
+    assert.deepEqual(names('darwin'), ['AnnZarro', 'File', 'Edit', 'Panel', 'View', 'windowMenu', 'help']);
+    assert.deepEqual(names('win32'), ['File', 'Edit', 'Panel', 'View', 'windowMenu', 'help']);
+    assert.equal(menuOf('darwin', 'File').at(-1).role, 'close');
+    assert.equal(menuOf('win32', 'File').at(-1).role, 'quit');
+    assert.equal(menuOf('linux', 'File').at(-1).role, 'quit');
+    const app = menuOf('darwin', 'AnnZarro');
+    assert.equal(app[0].label, 'About AnnZarro');
+    assert.equal(app.at(-1).role, 'quit');
+});
+
+test('About is the page\'s dialog on every platform, never the native panel', () => {
+    for (const platform of PLATFORMS) {
+        const items = flat(tmpl(platform));
+        assert.equal(items.some((i) => i.role === 'about'), false, platform);
+        const about = items.filter((i) => i.label === 'About AnnZarro');
+        assert.equal(about.length, 1, platform);
+        assert.deepEqual([about[0].action, about[0].command, about[0].opens], ['run', 'about', true], platform);
+    }
+    // on Windows and Linux it sits in Help, on macOS in the AnnZarro menu
+    assert.ok(menuOf('win32', 'Help').some((i) => i.id === 'about'));
+    assert.ok(!menuOf('darwin', 'Help').some((i) => i.id === 'about'));
+});
+
+test('accelerators are unique per platform, and the menu\'s own keys are the ones the design names', () => {
+    for (const platform of PLATFORMS) {
+        const accelerators = flat(tmpl(platform)).map((i) => i.accelerator).filter(Boolean);
+        assert.equal(new Set(accelerators).size, accelerators.length, `${platform}: ${accelerators.join(' ')}`);
+    }
+    const file = menuOf('darwin', 'File');
+    const key = (id) => file.find((i) => i.id === id).accelerator;
+    assert.equal(key('new-window'), 'CmdOrCtrl+N');
+    assert.equal(key('save-panel-set'), 'CmdOrCtrl+S');
+    assert.equal(key('load-panel-set'), 'CmdOrCtrl+Shift+L');
+    assert.equal(key('share-link'), 'CmdOrCtrl+Shift+C');
+    assert.equal(key('open-in-browser'), 'CmdOrCtrl+Shift+B');
+    assert.equal(menuOf('darwin', 'Help').find((i) => i.id === 'shortcuts').accelerator, 'Cmd+/');
+    assert.equal(menuOf('win32', 'Help').find((i) => i.id === 'shortcuts').accelerator, 'F1');
+});
+
+test('Open Recent lists the paths, says when there are none, and clears', () => {
+    const empty = menuOf('darwin', 'File').find((i) => i.label === 'Open Recent').submenu;
+    assert.equal(empty[0].label, 'No Recent Datasets');
+    assert.equal(empty[0].enabled, false);
+    assert.equal(empty.find((i) => i.action === 'clear-recent').enabled, false);
+    const sub = menuOf('linux', 'File', { recents: ['/a/x.zarr', '/b/y.h5ad'] }).find((i) => i.label === 'Open Recent').submenu;
+    const entries = sub.filter((i) => i.action === 'open-recent');
+    assert.deepEqual(entries.map((i) => [i.label, i.path]), [['x.zarr', '/a/x.zarr'], ['y.h5ad', '/b/y.h5ad']]);
+    assert.equal(sub.find((i) => i.action === 'clear-recent').enabled, true);
+});
+
+test('the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off', () => {
+    for (const platform of PLATFORMS) {
+        const on = menuOf(platform, 'File');
+        assert.ok(on.some((i) => i.id === 'refresh-dataset'), `${platform}: the default still has it`);
+        const off = menuOf(platform, 'File', { canRefresh: false });
+        assert.equal(off.some((i) => i.id === 'refresh-dataset'), false, platform);
+        // no two separators in a row where the item was
+        off.forEach((item, n) => { if (item.type === 'separator') assert.notEqual(off[n + 1] && off[n + 1].type, 'separator', platform); });
+    }
+});
+
+test('the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu', () => {
+    for (const platform of PLATFORMS) {
+        const items = menuOf(platform, 'Edit', { hasWindow: true });
+        const [undo, redo] = items;
+        assert.deepEqual([undo.label, undo.accelerator, undo.action], ['Undo', 'CmdOrCtrl+Z', 'edit-undo'], platform);
+        assert.deepEqual([redo.label, redo.action], ['Redo', 'edit-redo'], platform);
+        assert.equal(redo.accelerator, platform === 'darwin' ? 'Shift+Cmd+Z' : 'Ctrl+Y', platform);
+        assert.equal(items[2].type, 'separator');
+        const copy = items[4];
+        assert.deepEqual([copy.label, copy.accelerator, copy.action, copy.role], ['Copy', 'CmdOrCtrl+C', 'edit-copy', undefined], platform);
+        const roles = items.slice(3).map((i) => i.role);
+        assert.deepEqual(roles, platform === 'darwin'
+            ? ['cut', undefined, 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll']
+            : ['cut', undefined, 'paste', 'delete', 'selectAll'], platform);
+    }
+});
+
+test('enabled state: W needs a window, D a dataset in the target, O items work with no window', () => {
+    const flags = (hasWindow, hasDataset, platform = 'darwin') => shell.enabledById(tmpl(platform, { hasWindow, hasDataset, panelTypes: [{ type: 'cell-plot', label: 'Cell Plot' }] }));
+    const none = flags(false, false);
+    const win = flags(true, false);
+    const data = flags(true, true);
+    // O: open a window first, so always enabled
+    for (const id of ['about', 'open-dataset', 'open-path', 'open-link', 'open-recent', 'load-panel-set', 'shortcuts', 'new-window', 'open-in-browser']) {
+        for (const f of [none, win, data]) assert.equal(f[id], true, id);
+    }
+    // W
+    for (const id of ['close-window', 'edit-undo', 'edit-copy', 'edit-paste', 'close-all-panels', 'view-reload', 'view-devtools']) {
+        assert.deepEqual([none[id], win[id], data[id]], [false, true, true], id);
+    }
+    // W and D
+    for (const id of ['refresh-dataset', 'save-panel-set', 'share-link', 'add-panel-cell-plot']) {
+        assert.deepEqual([none[id], win[id], data[id]], [false, false, true], id);
+    }
+    // a dataset with no window does not enable what needs a window
+    assert.equal(flags(false, true)['save-panel-set'], false);
+    // Help links need nothing
+    assert.equal(none['help-subsets'], true);
+    assert.equal(none['help-report-issue'], true);
+});
+
+test('the Panel menu has one Add item per type the server offers, then Close All Panels', () => {
+    const registry = [
+        { type: 'cell-plot', label: 'Cell Plot' },
+        { type: 'gene-plot', label: 'Gene Plot' },
+        { type: 'gene-set', label: 'Gene Set Analysis' },
+        { type: 'future', label: 'Future', released: false },
+        { type: 'gene-count', reserved: true },
+        { type: 'cell-table', label: 'Cell Table' },
+    ];
+    const types = shell.panelMenuTypes(registry, { 'panel.gene-set.enabled': false, 'panel.cell-plot.enabled': true });
+    assert.deepEqual(types.map((t) => t.type), ['cell-plot', 'gene-plot', 'cell-table']);
+    assert.deepEqual(shell.panelMenuTypes(registry, null).map((t) => t.type), ['cell-plot', 'gene-plot', 'gene-set', 'cell-table']);
+    assert.deepEqual(shell.panelMenuTypes(null, null), []);
+    const items = menuOf('darwin', 'Panel', { hasWindow: true, hasDataset: true, panelTypes: types });
+    assert.deepEqual(labelsOf(items), ['Add Cell Plot', 'Add Gene Plot', 'Add Cell Table', 'Close All Panels']);
+    const add = items[1];
+    assert.deepEqual([add.action, add.command, add.arg], ['run', 'add-panel', 'gene-plot']);
+    // before the server answers: Close All Panels only
+    assert.deepEqual(labelsOf(menuOf('darwin', 'Panel')), ['Close All Panels']);
+});
+
+test('the Panel menu lists the real registry\'s types, labelled as the page does', () => {
+    const registry = JSON.parse(fs.readFileSync(new URL('../../../static/js/panels/panel-types.json', import.meta.url), 'utf8'));
+    const types = shell.panelMenuTypes(registry, null);
+    assert.equal(types.length, 9);
+    assert.ok(types.some((t) => t.label === 'Cell Count Plot'));
+    assert.ok(!types.some((t) => t.type === 'gene-count' || t.type === 'group-stat'));
+});
+
+test('every Help topic is a page of the user guide', () => {
+    const dir = new URL('../../../docs/user-guide/', import.meta.url);
+    assert.equal(shell.HELP_TOPICS.length, 12);
+    for (const { slug, label } of shell.HELP_TOPICS) {
+        assert.ok(fs.existsSync(new URL(`${slug}.md`, dir)), `${label}: docs/user-guide/${slug}.md`);
+    }
+    assert.equal(new Set(shell.HELP_TOPICS.map((t) => t.slug)).size, 12);
+    for (const platform of PLATFORMS) {
+        const help = menuOf(platform, 'Help');
+        const links = help.filter((i) => i.action === 'open-url');
+        assert.ok(links.length >= 14, platform);
+        for (const link of links) assert.match(link.url, /^https:\/\/(annzarro\.readthedocs\.io|github\.com\/settylab\/annzarro)\//, link.label);
+        assert.ok(links.some((l) => l.label === 'Subsets' && l.url.endsWith('/user-guide/subsets.html')));
+    }
+});
+
+test('the Dock menu: New Window, Open Dataset and Open in Browser', () => {
+    const items = shell.dockTemplate();
+    assert.deepEqual(labelsOf(items), ['New Window', 'Open Dataset...', 'Open in Browser']);
+    assert.equal(items.find((i) => i.id === 'dock-open-dataset').opens, true);
+});
+
+test('the menu button pops the menu up under itself; F10 alone is the menu key', () => {
+    assert.deepEqual(shell.popupPosition({ left: 10.4, bottom: 40.6 }), { x: 10, y: 41 });
+    assert.deepEqual(shell.popupPosition({ x: 12, y: 8, width: 30, height: 30 }), { x: 12, y: 38 });
+    // anything unusable falls back to the top left of the window
+    for (const bad of [null, undefined, 5, {}, { left: NaN, bottom: NaN, x: NaN, y: NaN }, { left: -4, bottom: 10 }, { left: 1, bottom: 1e9 }]) {
+        assert.deepEqual(shell.popupPosition(bad), { x: 8, y: 40 }, JSON.stringify(bad));
+    }
+    const f10 = { type: 'keyDown', key: 'F10' };
+    assert.ok(shell.isMenuKey(f10, 'win32'));
+    assert.ok(shell.isMenuKey(f10, 'linux'));
+    assert.ok(!shell.isMenuKey(f10, 'darwin'));
+    assert.ok(!shell.isMenuKey({ ...f10, shift: true }, 'win32'));
+    assert.ok(!shell.isMenuKey({ ...f10, type: 'keyUp' }, 'win32'));
+    assert.ok(!shell.isMenuKey({ type: 'keyDown', key: 'F9' }, 'win32'));
+    assert.ok(!shell.isMenuKey(null, 'win32'));
+});
+
+// ── menu.js against a fake Menu ──────────────────────────────────────────
+
+const { createAppMenu } = require('../../desktop/electron/menu.js');
+
+function fakeMenuKit() {
+    const built = [];
+    const Menu = {
+        current: null,
+        setApplicationMenu(menu) { this.current = menu; },
+        getApplicationMenu() { return this.current; },
+        buildFromTemplate(template) {
+            const items = [];
+            const walk = (list) => list.map((t) => {
+                const item = { ...t, enabled: t.enabled !== false };
+                items.push(item);
+                if (t.submenu) item.submenu = { items: walk(t.submenu) };
+                return item;
+            });
+            const top = walk(template);
+            const menu = { items: top, getMenuItemById: (id) => items.find((i) => i.id === id) || null, popups: [], popup(o) { this.popups.push(o); } };
+            built.push(menu);
+            return menu;
+        },
+    };
+    return { Menu, built };
+}
+
+function menuHarness(platform = 'linux', env = {}) {
+    const { Menu, built } = fakeMenuKit();
+    const calls = [];
+    const registry = createWindowRegistry();
+    const opener = {
+        recents: [],
+        focusWindow() {},
+        waitForPage: async () => true,
+        openBrowser: async (f, w) => calls.push(['openBrowser', w]),
+        run: async (c, a, w) => { calls.push(['run', c, a, w]); return true; },
+        refreshDataset: async (w) => calls.push(['refresh', w]),
+        openFromOs: (p) => calls.push(['openFromOs', p]),
+        editStep: async (which) => calls.push(['editStep', which]),
+        clearRecents: () => calls.push(['clearRecents']),
+    };
+    const opened = [];
+    const newWindow = () => {
+        const win = new FakeWindow();
+        const entry = registry.add(win);
+        registry.setReady(entry, true);
+        opened.push(entry);
+        return entry;
+    };
+    const shellApi = { openExternal: (u) => { calls.push(['openExternal', u]); } };
+    const log = { info() {}, warn() {}, error() {} };
+    const menu = createAppMenu({ Menu, shell: shellApi, app: {}, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), platform, env });
+    return { menu, Menu, built, calls, registry, opened, newWindow };
+}
+
+const clickItem = async (h, id) => {
+    h.Menu.current.getMenuItemById(id).click();
+    await new Promise((r) => setImmediate(r));
+};
+
+test('menu.js: the enabled flags follow the windows and their datasets without rebuilding the menu', () => {
+    const h = menuHarness();
+    h.menu.start();
+    const built = h.Menu.current;
+    const enabled = (id) => h.Menu.current.getMenuItemById(id).enabled;
+    assert.equal(enabled('save-panel-set'), false);
+    assert.equal(enabled('open-dataset'), true);
+    const a = h.newWindow();
+    h.menu.update();
+    assert.equal(enabled('close-all-panels'), true);
+    assert.equal(enabled('save-panel-set'), false);
+    h.registry.setDataset(a.id, '/d/a.h5ad');
+    h.menu.update();
+    assert.equal(enabled('save-panel-set'), true);
+    a.win.close();
+    h.menu.update();
+    assert.equal(enabled('save-panel-set'), false);
+    assert.equal(h.Menu.current, built, 'the menu object is the same one');
+});
+
+test('menu.js: a click acts on the target window; an opening item makes a window when there is none', async () => {
+    const h = menuHarness();
+    h.menu.start();
+    // W item with no window does nothing
+    await clickItem(h, 'close-all-panels');
+    assert.deepEqual(h.calls, []);
+    // O item with no window: a window is made, then the page is asked
+    await clickItem(h, 'about');
+    assert.equal(h.opened.length, 1);
+    assert.deepEqual(h.calls.at(-1), ['run', 'about', undefined, h.opened[0].win]);
+    // with two windows the focused one gets the command
+    const b = h.newWindow();
+    b.win.focus();
+    h.registry.setDataset(b.id, '/d/b.h5ad');
+    h.menu.update();
+    await clickItem(h, 'save-panel-set');
+    assert.deepEqual(h.calls.at(-1), ['run', 'save-panel-set', undefined, b.win]);
+    h.opened[0].win.focus();
+    h.menu.update();
+    // the focused window shows Welcome: its Save is disabled again
+    assert.equal(h.Menu.current.getMenuItemById('save-panel-set').enabled, false);
+    await clickItem(h, 'open-dataset');
+    assert.deepEqual(h.calls.at(-1), ['openBrowser', h.opened[0].win]);
+    // New Window always opens one
+    const before = h.opened.length;
+    await clickItem(h, 'new-window');
+    assert.equal(h.opened.length, before + 1);
+});
+
+test('menu.js: Help links open in the browser, Open in Browser calls the shell', async () => {
+    const h = menuHarness();
+    h.menu.start();
+    await clickItem(h, 'help-subsets');
+    assert.deepEqual(h.calls.at(-1), ['openExternal', shell.helpUrl('subsets')]);
+    await clickItem(h, 'open-in-browser');
+    assert.deepEqual(h.calls.at(-1), ['openInBrowser']);
+});
+
+test('menu.js: the Panel menu fills in when the server\'s types arrive, and Add Panel carries the type', async () => {
+    const h = menuHarness();
+    h.menu.start();
+    assert.equal(h.Menu.current.getMenuItemById('add-panel-cell-plot'), null);
+    h.menu.setPanelTypes([{ type: 'cell-plot', label: 'Cell Plot' }]);
+    const a = h.newWindow();
+    h.registry.setDataset(a.id, '/d/a.h5ad');
+    h.menu.update();
+    await clickItem(h, 'add-panel-cell-plot');
+    assert.deepEqual(h.calls.at(-1), ['run', 'add-panel', 'cell-plot', a.win]);
+    // the Refresh setting rebuilds without the item
+    assert.ok(h.Menu.current.getMenuItemById('refresh-dataset'));
+    h.menu.setCanRefresh(false);
+    assert.equal(h.Menu.current.getMenuItemById('refresh-dataset'), null);
+});
+
+test('menu.js: the popup shows the menu under the button on Windows and Linux, and prints in test mode', () => {
+    const h = menuHarness('win32');
+    h.menu.start();
+    const a = h.newWindow();
+    assert.equal(h.menu.popup(a.win, { left: 5, bottom: 30 }), true);
+    assert.deepEqual(h.Menu.current.popups, [{ window: a.win, x: 5, y: 30 }]);
+    const mac = menuHarness('darwin');
+    mac.menu.start();
+    assert.equal(mac.menu.popup(mac.newWindow().win, { left: 5, bottom: 30 }), false);
+    const printed = [];
+    const log = console.log;
+    console.log = (line) => printed.push(line);
+    try {
+        const t = menuHarness('linux', { ANNZARRO_DESKTOP_MENU: 'print' });
+        t.menu.start();
+        assert.equal(t.menu.popup(t.newWindow().win, { left: 7, bottom: 9 }), true);
+        assert.deepEqual(t.Menu.current.popups, []);
+    } finally {
+        console.log = log;
+    }
+    assert.deepEqual(printed, ['ANNZARRO_DESKTOP_MENU popup {"x":7,"y":9}']);
 });
