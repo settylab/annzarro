@@ -25,6 +25,7 @@ import random
 import pytest
 
 from annzarro.agent import check as check_module
+from annzarro.headless.errors import InputError
 from annzarro.agent.plotspec import answer as answer_module
 from annzarro.agent.plotspec import redact as redact_module
 from annzarro.agent.plotspec.answer import MAX_ANSWER_BYTES, plot_spec
@@ -364,6 +365,10 @@ def name_failures(store, monkeypatch, cases, seed=SEED):
             planted += bool(written)
             try:
                 answers = _answers(store, document, rng.random() < 0.5)
+            except InputError as error:                      # a planted string replaced the view: the set is refused, in words that hold none of the strings
+                if leaks(written, str(error)):
+                    failures.append(f"{where}: the refusal holds a planted string")
+                continue
             except BaseException as error:                   # a RecursionError is a failure, not an escape of the test
                 failures.append(f"{where}: {type(error).__name__}: {str(error)[:150]}")
                 continue
@@ -405,6 +410,10 @@ def test_names_forced_none_no_planted_free_text_stands_in_an_answer(store, monke
                 _patch_names(m, None)                                         # unreadable
             try:
                 answers = _answers(store, document, rng.random() < 0.5)
+            except InputError as error:
+                if leaks(written, str(error)):
+                    failures.append(f"{where}: the refusal holds a planted string")
+                continue
             except BaseException as error:
                 failures.append(f"{where}: {type(error).__name__}: {str(error)[:150]}")
                 continue

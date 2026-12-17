@@ -25,6 +25,7 @@ CELL_LABEL = "<cell name>"
 FREE_LABEL = "<free text {}>"
 SUBSTRING_MIN = 4                                   # chosen: a name of at least this many characters is found inside any string
 MAX_DEPTH = 300                                     # chosen: deeper than a document may nest (``setDepth``); below it a subtree is written as one label
+CUTS = (30, 64, 100, 200, 300, 400)                 # chosen: the cut lengths the code writes a string at (``describe.LABEL_CHARS``, ``answer.TEXT_CHARS``, the findings' 30 and 200...)
 PREFIX = 32                                         # chosen: a free text longer than this is also found by its first PREFIX characters (a cut copy starts with them)
 _LABEL_RE = re.compile(r"(<cell name>|<free text \d+>)")
 _SHORT_OK = 3                                       # chosen: a string of at most this many digits, punctuation or spaces is not free text (``5``, ``#f``)
@@ -226,7 +227,8 @@ def free_text(document: Any, facts: Any = None) -> Dict[str, str]:
     for s in order:
         add(s)
     for s, lab in list(found.items()):
-        for form in {clean_label(s, 10 ** 6), clean_label(s), s[:PREFIX], clean_label(s[:PREFIX])}:
+        cuts = {f for n in CUTS if len(s) >= n for f in (clean_label(s, n), clean_label(s, n)[:-1], s[:n - 1])}      # a copy cut at a length the code uses
+        for form in {clean_label(s, 10 ** 6), clean_label(s), s[:PREFIX], clean_label(s[:PREFIX])} | cuts:
             if form and form != s and form not in allowed:
                 found.setdefault(form, lab)
     return found
