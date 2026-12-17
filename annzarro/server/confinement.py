@@ -208,16 +208,34 @@ def resolve_relative_dataset_paths():
         if "://" in value:
             continue   # file:// and other schemes are not names in the data dir: enforce refuses them
         candidate = os.path.join(base, os.path.normpath(value))
+        granted = _display_spelling(value)
+        if granted:
+            candidate = granted     # what a restricted user was shown (path_display.py)
         if confined or os.path.exists(candidate):
             if args is None:
                 args = request.args.copy()
             args[name] = candidate
             from . import access
             access.remember_spelling(candidate, value)
+    # a restricted user's folder arguments are what they were shown too (path_display.py): folder listing, search
+    for name in ("folder", "dir") + (("path",) if request.endpoint in DIRECTORY_PATH_ENDPOINTS else ()):
+        value = request.args.get(name)
+        granted = _display_spelling(value) if value and not os.path.isabs(value) else None
+        if granted:
+            if args is None:
+                args = request.args.copy()
+            args[name] = granted
     if args is not None:
         from werkzeug.datastructures import ImmutableMultiDict
         request.args = ImmutableMultiDict(args)
     return None
+
+
+def _display_spelling(value):
+    """The granted path a restricted requester's display spelling ``value`` names, else None."""
+    from . import access, path_display
+    user = access.restricted_user()
+    return path_display.resolve(user, value) if user else None
 
 
 def enforce():

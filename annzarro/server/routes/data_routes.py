@@ -29,7 +29,7 @@ from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
-from .. import http_cache, listing_probes
+from .. import http_cache, listing_probes, path_display
 from . import compute_stream, dataset_folders, dataset_lookup
 from ...core.array_response import wants_binary, wants_codes, numeric_json_text
 from ...core import obsp_row
@@ -645,6 +645,8 @@ def register_data_routes(app, api_version):
     cell_groups_routes.register_cell_groups_routes(app, api_version)
 
     http_cache.install_gzip(app)
+    # after the compression is registered, so it runs before it: a restricted user is shown display paths only
+    path_display.install(app)
 
     app.register_error_handler(DataRequestError, _data_request_error_response)
     app.register_error_handler(session_quota.QuotaRefused, _quota_refused_response)
@@ -2537,6 +2539,8 @@ def register_data_routes(app, api_version):
             unreadable = _unreadable_dataset_of(session_data)
             if unreadable is not None:
                 return access.not_found(unreadable)
+            if access.is_restricted_requester():
+                path_display.scrub_panel_set(session_data)     # no hint of where this server keeps the store
 
             with session_store.locked(sessions_dir):
                 # Saving over an existing set replaces it: same rule as delete
@@ -2676,6 +2680,8 @@ def register_data_routes(app, api_version):
             # Load session data
             with open(file_path, 'r') as f:
                 session_data = json.load(f)
+            if access.is_restricted_requester():
+                path_display.scrub_panel_set(session_data)
             
             return jsonify(session_data)
         except Exception as e:
@@ -2792,6 +2798,15 @@ def register_data_routes(app, api_version):
                 session_data = json.load(f)
                 download_name = session_data.get("name", os.path.basename(file_path))
             
+            if access.is_restricted_requester():
+                # the stored file names the server that saved it; a restricted user is given the set without that
+                path_display.scrub_panel_set(session_data)
+                from flask import Response
+                body = path_display.hide(json.dumps(session_data, indent=2), access.restricted_user())
+                reply = Response(body, mimetype='application/json')
+                reply.headers.set("Content-Disposition", "attachment", filename=f"{download_name}.json")
+                return reply
+
             # Send file as attachment
             from flask import send_file
             return send_file(
