@@ -83,6 +83,9 @@ function cascadePosition(from, area, size) {
 
 const KEEP_RUNNING_LABEL = 'Keep Running When the Window Is Closed';
 
+/** Settings...: the window of the app's own settings (settings-window.js). Cmd+, on macOS, Ctrl+, elsewhere. */
+const settingsItem = (id, extra = {}) => ({ id, label: 'Settings...', accelerator: 'CmdOrCtrl+,', action: 'open-settings', ...extra });
+
 // ── Menus ────────────────────────────────────────────────────────────────
 
 const DOCS_URL = 'https://annzarro.readthedocs.io/en/stable/';
@@ -181,6 +184,8 @@ function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, k
     if (mac) {
         items.push({ id: 'close-window', role: 'close', enabled: w });
     } else {
+        // Ctrl+, in File (no app menu on these platforms); always enabled, it needs no window
+        items.push(settingsItem('settings'));
         // Off by default; on, closing the last window leaves the server and a tray icon (macOS always stays: no setting)
         items.push({ id: 'keep-running', label: KEEP_RUNNING_LABEL, type: 'checkbox', checked: Boolean(keepRunning), action: 'toggle-keep-running' });
         items.push({ id: 'quit', role: 'quit' });
@@ -264,6 +269,8 @@ function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents
             submenu: [
                 page('about', 'About AnnZarro', 'about', { opens: true }),
                 { type: 'separator' },
+                settingsItem('settings'),
+                { type: 'separator' },
                 { role: 'services' },
                 { type: 'separator' },
                 { role: 'hide' },
@@ -316,6 +323,8 @@ function dockTemplate() {
         { id: 'dock-new-window', label: 'New Window', action: 'new-window' },
         { id: 'dock-open-dataset', label: 'Open Dataset...', action: 'open-browser', opens: true },
         { id: 'dock-open-in-browser', label: 'Open in Browser', action: 'open-in-browser' },
+        // no accelerator: the Cmd+, of the application menu is the shortcut
+        { id: 'dock-settings', label: 'Settings...', action: 'open-settings' },
     ];
 }
 
@@ -323,16 +332,25 @@ function dockTemplate() {
 
 const SHELL_SETTINGS_FILE = 'shell-settings.json';
 
+/** The version of shell-settings.json that is written. 1 had keepRunning and keepRunningNotice; 2 adds dataDir. */
+const SHELL_SETTINGS_VERSION = 2;
+
 /**
- * The shell settings file's content with every field valid. keepRunning is a Windows and Linux setting: on macOS
+ * The shell settings file's content with every field valid, as version 2 (a version 1 file reads unchanged: its fields
+ * are the same and the new one is empty). keepRunning is a Windows and Linux setting: on macOS
  * the app always stays in the Dock after the last window closes, so the setting does not exist there.
- * keepRunningNotice 'off' is "Don't show again" on the first-close message.
+ * keepRunningNotice 'off' is "Don't show again" on the first-close message. dataDir is the chosen data folder (an absolute
+ * path) or null for the default.
  */
 function normaliseShellSettings(raw, platform) {
     const r = raw && typeof raw === 'object' ? raw : {};
+    const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && !p.includes('\0')
+        && (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'));
     return {
+        version: SHELL_SETTINGS_VERSION,
         keepRunning: platform !== 'darwin' && r.keepRunning === true,
         keepRunningNotice: r.keepRunningNotice === 'off' ? 'off' : 'show',
+        dataDir: abs(r.dataDir) ? r.dataDir : null,
     };
 }
 
@@ -362,6 +380,7 @@ function trayTemplate({ keepRunning }) {
     return [
         { id: 'tray-open-window', label: 'Open Window', action: 'open-window' },
         { id: 'tray-open-in-browser', label: 'Open in Browser', action: 'open-in-browser' },
+        { id: 'tray-settings', label: 'Settings...', action: 'open-settings' },
         { id: 'tray-keep-running', label: KEEP_RUNNING_LABEL, type: 'checkbox', checked: Boolean(keepRunning), action: 'toggle-keep-running' },
         { type: 'separator' },
         { id: 'tray-quit', label: 'Quit AnnZarro', action: 'quit' },
@@ -451,7 +470,7 @@ function enterUrl({ serverUrl, ticket, href }) {
 module.exports = {
     TOKEN_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
-    normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
+    SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
     normalisePath, samePath, routeOpen, cascadePosition,
     docsBase, helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,

@@ -432,9 +432,9 @@ test('Help links point to the docs of the installed version, stable for a develo
     assert.ok(!JSON.stringify(shell.menuTemplate({ platform: 'linux', recents: [] })).includes('/en/latest/'));
 });
 
-test('the Dock menu: New Window, Open Dataset and Open in Browser', () => {
+test('the Dock menu: New Window, Open Dataset, Open in Browser and Settings', () => {
     const items = shell.dockTemplate();
-    assert.deepEqual(labelsOf(items), ['New Window', 'Open Dataset...', 'Open in Browser']);
+    assert.deepEqual(labelsOf(items), ['New Window', 'Open Dataset...', 'Open in Browser', 'Settings...']);
     assert.equal(items.find((i) => i.id === 'dock-open-dataset').opens, true);
 });
 
@@ -627,8 +627,9 @@ test('after the last window: macOS stays, Windows and Linux quit unless keep-run
 });
 
 test('the keep-running setting is off by default, and does not exist on macOS', () => {
-    assert.deepEqual(shell.normaliseShellSettings(null, 'win32'), { keepRunning: false, keepRunningNotice: 'show' });
-    assert.deepEqual(shell.normaliseShellSettings({ keepRunning: true }, 'linux'), { keepRunning: true, keepRunningNotice: 'show' });
+    // version 2 of the file adds `version` and `dataDir` (settings-logic tests cover reading a version 1 file)
+    assert.deepEqual(shell.normaliseShellSettings(null, 'win32'), { version: 2, keepRunning: false, keepRunningNotice: 'show', dataDir: null });
+    assert.deepEqual(shell.normaliseShellSettings({ keepRunning: true }, 'linux'), { version: 2, keepRunning: true, keepRunningNotice: 'show', dataDir: null });
     assert.equal(shell.normaliseShellSettings({ keepRunning: true }, 'darwin').keepRunning, false);
     // only a real true counts, and junk is ignored
     assert.equal(shell.normaliseShellSettings({ keepRunning: 'yes' }, 'win32').keepRunning, false);
@@ -650,14 +651,14 @@ test('the checkbox is in the File menu on Windows and Linux above Quit, and not 
     assert.equal(menuOf('darwin', 'File').some((i) => i.id === 'keep-running'), false);
 });
 
-test('the tray shows only on Windows and Linux with keep-running on, and has the four entries', () => {
+test('the tray shows only on Windows and Linux with keep-running on, and has the five entries', () => {
     assert.equal(shell.trayShown({ platform: 'win32', keepRunning: true }), true);
     assert.equal(shell.trayShown({ platform: 'linux', keepRunning: true }), true);
     assert.equal(shell.trayShown({ platform: 'linux', keepRunning: false }), false);
     assert.equal(shell.trayShown({ platform: 'darwin', keepRunning: true }), false);
     const items = shell.trayTemplate({ keepRunning: true });
     assert.deepEqual(items.filter((i) => i.label).map((i) => i.label),
-        ['Open Window', 'Open in Browser', 'Keep Running When the Window Is Closed', 'Quit AnnZarro']);
+        ['Open Window', 'Open in Browser', 'Settings...', 'Keep Running When the Window Is Closed', 'Quit AnnZarro']);
     assert.deepEqual(items.find((i) => i.id === 'tray-keep-running').checked, true);
     assert.equal(shell.trayTemplate({ keepRunning: false }).find((i) => i.id === 'tray-keep-running').checked, false);
     assert.equal(shell.trayIconFile('win32'), '16x16.png');
@@ -713,6 +714,7 @@ function trayHarness(platform, initial) {
     const actions = {
         openWindow: () => calls.push('openWindow'),
         openInBrowser: () => calls.push('openInBrowser'),
+        openSettings: () => calls.push('openSettings'),
         setKeepRunning: (on) => calls.push(['setKeepRunning', on]),
         quit: () => calls.push('quit'),
     };
@@ -742,7 +744,7 @@ test('tray.js: created while the setting is on, gone when it is off, never on ma
     assert.equal(mac.made.length, 0);
 });
 
-test('tray.js: a click opens a window, and the menu runs its four actions', async () => {
+test('tray.js: a click opens a window, and the menu runs its five actions', async () => {
     const h = trayHarness('linux', true);
     h.tray.sync();
     const icon = h.made[0];
@@ -752,10 +754,11 @@ test('tray.js: a click opens a window, and the menu runs its four actions', asyn
     const byId = (id) => icon.menu.items.find((i) => i.id === id);
     byId('tray-open-window').click();
     byId('tray-open-in-browser').click();
+    byId('tray-settings').click();
     byId('tray-keep-running').click({ checked: false });
     byId('tray-quit').click();
     await settle();
-    assert.deepEqual(h.calls, ['openWindow', 'openWindow', 'openInBrowser', ['setKeepRunning', false], 'quit']);
+    assert.deepEqual(h.calls, ['openWindow', 'openWindow', 'openInBrowser', 'openSettings', ['setKeepRunning', false], 'quit']);
     assert.equal(byId('tray-keep-running').checked, true);
     h.state.keepRunning = false;
     h.tray.sync();

@@ -33,6 +33,7 @@ const FETCH_TIMEOUT_MS = 20 * 1000;
  *                                             check waits for it (a Mac app can run with no window)
  *   prepareToQuit()                           async: autosave, stop the server, mark the app as quitting
  *   testProfile                               true in smoke and test runs
+ *   onSettingsChanged()                       optional: called after the update settings were saved (the Settings window follows)
  */
 function createUpdater(deps) {
     const { app, dialog, shell, Menu, MenuItem, net, log, getWindow, prepareToQuit } = deps;
@@ -71,6 +72,7 @@ function createUpdater(deps) {
         } catch (err) {
             log.warn(`Could not save the update settings: ${err.message}`);
         }
+        if (deps.onSettingsChanged) deps.onSettingsChanged();
     }
 
     function getAutoUpdater() {
@@ -271,7 +273,24 @@ function createUpdater(deps) {
         timer.unref();
     }
 
-    return { start, check, installMenu };
+    /** For the Settings window: the automatic check's setting, why updates are off (a sentence, or null), and the setters. */
+    const settingsApi = {
+        getAutoCheck: () => settings.autoCheck,
+        disabledReason: () => (reason ? describeReason() : null),
+        /** Turn the automatic check on or off, as the menu item does; the item follows. False while updates are off. */
+        setAutoCheck(on) {
+            if (reason) return false;
+            if (autoCheckItem) autoCheckItem.checked = Boolean(on);
+            saveSettings({ autoCheck: Boolean(on) });
+            return true;
+        },
+        /** "Show All Messages Again": a version skipped with "Skip this version" is offered again. */
+        resetSkippedVersion() {
+            if (settings.skippedVersion !== null) saveSettings({ skippedVersion: null });
+        },
+    };
+
+    return { start, check, installMenu, ...settingsApi };
 }
 
 module.exports = { createUpdater };
