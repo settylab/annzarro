@@ -313,7 +313,10 @@ def test_a_grouping_as_an_axis_is_a_category_axis_titled_by_it(page, served):
             && gd.data.some(d => (d.x || []).length > 1)); }""", C)
     assert page.evaluate("(t) => document.querySelector(t + ' .js-plotly-plot').layout.xaxis.type", C) == "category"
     xs = page.evaluate("(t) => [...new Set(document.querySelector(t + ' .js-plotly-plot').data.flatMap(d => Array.from(d.x || [])))].sort()", C)
-    assert xs == sorted(TYPES)
+    if xs != sorted(TYPES):   # a value outside the groups: say which trace holds it (a CI-only failure, 2026-12-17)
+        traces = page.evaluate("""(t) => document.querySelector(t + ' .js-plotly-plot').data.map(d => ({name: d.name, type: d.type, meta: d.meta,
+            showlegend: d.showlegend, n: (d.x || []).length, x: Array.from(d.x || []).slice(0, 3), y: Array.from(d.y || []).slice(0, 3)}))""", C)
+        raise AssertionError(f"x values {xs}; traces {traces}")
 
 
 def test_hover_lists_groupings_in_their_own_group_and_the_line_names_the_group(page, served):
