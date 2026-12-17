@@ -43,6 +43,8 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { formatFraction, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { moreLine, moreHover } from '../../utils/legend-length.js';
+import { COLUMNS_MAX } from '../../utils/legend-options.js';
 import { PLOT_PALETTES, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { annotateFigure, matrixPixels, rowCoordinates, MODEBAR_PX } from './draw-annotations.js';
@@ -92,6 +94,7 @@ const LEGEND_SLOT_FILL = 0.82;
 const LEGEND_SLOT_FLOOR = 0.18;
 /** Most columns a strip legend wraps into by itself, and the fewest characters a label keeps in one. */
 const LEGEND_AUTO_COLUMNS = 4;
+const LEGEND_COLUMNS_MAX = COLUMNS_MAX;
 const LEGEND_MIN_LABEL_CHARS = 8;
 const DEFAULT_HEIGHT = 600;
 const MAIN = 'main';
@@ -849,9 +852,11 @@ function stripLegendParts(model, strip, entry, n, th) {
     // so the levels the setting allows are drawn; only past that does the last line say how many more there are
     let columns = set;
     const wanted = Math.min(all.length, max);
+    // "Entries, at most: All" may wrap into as many columns as Columns takes; a number, into the usual few
+    const wrapTo = max === Infinity ? LEGEND_COLUMNS_MAX : LEGEND_AUTO_COLUMNS;
     if (wanted > fit * columns) {
-        const widest = Number.isFinite(entry.chars) ? Math.max(1, Math.floor(entry.chars / (LEGEND_MIN_LABEL_CHARS + 3))) : LEGEND_AUTO_COLUMNS;
-        columns = Math.max(columns, Math.min(LEGEND_AUTO_COLUMNS, widest, Math.ceil(wanted / fit)));
+        const widest = Number.isFinite(entry.chars) ? Math.max(1, Math.floor(entry.chars / (LEGEND_MIN_LABEL_CHARS + 3))) : wrapTo;
+        columns = Math.max(columns, Math.min(wrapTo, widest, Math.ceil(wanted / fit)));
     }
     const room = fit * columns;
     const keep = Math.min(all.length, max);
@@ -863,13 +868,15 @@ function stripLegendParts(model, strip, entry, n, th) {
     const chars = Number.isFinite(entry.chars) && columns > 1 ? Math.max(3, Math.floor(entry.chars / columns) - 3) : Infinity;
     const cut = (label) => (label.length > chars ? `${label.slice(0, chars - 1)}…` : label);
     const cutAny = shown.some((e) => String(e.label).length > chars);
+    // the "+ N more" line says which levels it hides; when the room, not the number, cut the list, it says so
+    const moreText = more ? moreHover(all.slice(shown.length).map((e) => String(e.label)), { join: '<br>', escape: esc, noRoom: shown.length < keep }) : '';
     const axisId = n + 2;
     const trace = {
-        type: 'scatter', mode: 'markers+text', name: 'strip legend', hoverinfo: cutAny ? 'text' : 'skip',
-        ...(cutAny ? { hovertext: [...shown.map((e) => esc(String(e.label))), ...(more ? [''] : [])] } : {}), showlegend: false,
+        type: 'scatter', mode: 'markers+text', name: 'strip legend', hoverinfo: cutAny || more ? 'text' : 'skip',
+        ...(cutAny || more ? { hovertext: [...shown.map((e) => (cutAny ? esc(String(e.label)) : '')), ...(more ? [moreText] : [])] } : {}), showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
         x: Array.from({ length: lines }, (_, j) => Math.floor(j / perColumn) * step), y: Array.from({ length: lines }, (_, j) => j % perColumn),
-        text: [...shown.map((e) => esc(cut(String(e.label)))), ...(more ? [esc(W.options.more(more))] : [])], textposition: 'middle right', cliponaxis: false,
+        text: [...shown.map((e) => esc(cut(String(e.label)))), ...(more ? [esc(moreLine(more))] : [])], textposition: 'middle right', cliponaxis: false,
         marker: { symbol: 'square', size: 10, color: [...shown.map((e) => e.colour), ...(more ? ['rgba(0,0,0,0)'] : [])], line: { width: 0 } },
         textfont: { color: th.textColor }
     };

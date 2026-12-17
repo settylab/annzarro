@@ -2,8 +2,6 @@
 const fmt = (n) => n.toLocaleString('en-US');
 
 export const LEGEND_LENGTH_WORDS = Object.freeze({
-    /** The last line of a shortened legend. */
-    more: (n) => `+ ${fmt(n)} more`,
     /** The hover's rest, past the names it lists, and its way out. */
     andMore: (n) => `and ${fmt(n)} more`,
     wayOut: 'Plot Options › Legend lists all.',

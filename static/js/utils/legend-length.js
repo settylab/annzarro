@@ -7,6 +7,7 @@
  * Shortening is display only: the plot draws every level whatever the legend lists.
  */
 import { LEGEND_LENGTH_WORDS as W } from './vocabulary-legend-length.js';
+import { VOCABULARY } from './vocabulary.js';
 
 /** The stored word for no cap, and the schema's range of a number. */
 export const LEGEND_ALL = 'all';
@@ -36,7 +37,7 @@ export function shorten(list, max) {
 }
 
 /** The last line of a shortened legend: "+ 12 more". */
-export const moreLine = (k) => W.more(k);
+export const moreLine = (k) => VOCABULARY.cellGene.options.more(k);
 
 /**
  * The hover of the "+ N more" line: the hidden names in order (at most 30, then "and 14 more") and the way to list them all.

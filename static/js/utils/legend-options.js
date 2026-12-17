@@ -548,6 +548,7 @@ const hidden = (t) => t.visible === 'legendonly';
 export function legendDoubleClick(gd, event) {
     const columns = (gd.layout && gd.layout.meta && gd.layout.meta.azLegendColumns) || 1;
     const clicked = gd.data[event.curveNumber];
+    if (clicked && clicked.azMore) return false;      // the "+ k more" line stands for no entry: a double click does nothing either
     if (columns < 2 || !clicked || clicked.meta !== PROXY) return true;
     const key = legendKey(clicked);
     const entries = new Set(proxiesInOrder(gd.data).map(legendKey));
@@ -805,7 +806,8 @@ function showFullNames(gd) {
         for (const el of gd.querySelectorAll('g.traces')) {
             const full0 = el.__data__ && el.__data__[0] && el.__data__[0].trace;
             const trace = full0 && gd.data[full0.index];
-            const full = trace && trace.azName !== undefined && trace.azName !== trace.name ? trace.azName : null;
+            // the "+ k more" line says which entries it hides (utils/legend-length.js moreHover); a cut label its full name
+            const full = trace && typeof trace.azHover === 'string' ? trace.azHover : trace && trace.azName !== undefined && trace.azName !== trace.name ? trace.azName : null;
             let title = el.querySelector(':scope > title');
             if (!full) { if (title) title.remove(); continue; }
             if (!title) { title = document.createElementNS('http://www.w3.org/2000/svg', 'title'); el.appendChild(title); }
@@ -856,9 +858,15 @@ export function watchLegendColumns(gd) {
     if (fns && typeof gd.removeListener === 'function') {
         gd.removeListener('plotly_afterplot', fns.after);
         gd.removeListener('plotly_legenddoubleclick', fns.dbl);
+        gd.removeListener('plotly_legendclick', fns.click);
     }
-    fns = { after: () => { shiftLegendTitles(gd); syncLegendColumns(gd); }, dbl: (e) => legendDoubleClick(gd, e) };
+    fns = {
+        after: () => { shiftLegendTitles(gd); syncLegendColumns(gd); }, dbl: (e) => legendDoubleClick(gd, e),
+        // a click on the "+ k more" line does nothing (it would grey the line, and it must not write a Plot Option)
+        click: (e) => !(gd.data && gd.data[e.curveNumber] && gd.data[e.curveNumber].azMore)
+    };
     _listeners.set(gd, fns);
     gd.on('plotly_afterplot', fns.after);
     gd.on('plotly_legenddoubleclick', fns.dbl);
+    gd.on('plotly_legendclick', fns.click);
 }

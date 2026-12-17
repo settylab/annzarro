@@ -27,7 +27,8 @@
 import { LEGEND_POSITIONS as PLACES } from '../../utils/legend-options.js';
 import { isRealName } from '../../utils/legend-entries.js';
 import { resolveStyle } from './options-schema.js';
-import { readLegendMax, moreLine } from '../../utils/legend-length.js';
+import { readLegendMax } from '../../utils/legend-length.js';
+import { shortList, exceeds } from './legend-list.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { axisLook, labelFlags } from './axis-style.js';
 import { sceneLabels, DEFAULT_CAMERA } from '../../utils/scene-3d.js';
@@ -122,9 +123,13 @@ function countLegend(figure, s) {
     if (L.scene) return none;
     const pie = data.find((t) => t && t.type === 'pie' && t.showlegend !== false);
     const traces = data.filter((t) => t && t.type !== 'pie' && t.showlegend !== false && t.visible !== false && isRealName(t.name));
-    const n = pie ? (pie.labels || []).length : traces.length;
+    const keyOf = (t) => (typeof t.legendgroup === 'string' && t.legendgroup !== '' ? t.legendgroup : `az:${t.name}`);
+    const entries = pie
+        ? (pie.labels || []).map((label, i) => ({ name: String(label), key: `az-slice:${i}`, color: ((pie.marker && pie.marker.colors) || [])[i] || '#888888' }))
+        : traces.map((t) => ({ name: t.name, key: keyOf(t), color: colourOf(t), trace: t }));
     const max = readLegendMax(s.legendMax, 25);
-    const capped = n > max;
+    // each list is cut to the cap: the whole legend, or a ring pie's section (headings are no entries)
+    const capped = exceeds(entries, max);
     const pos = PLACES[s.legendPosition] ? s.legendPosition : 'right';
     const columns = Math.max(1, s.legendColumns || 1);
     const useProxies = capped || columns > 1 || !!s.legendSpace;
@@ -132,33 +137,28 @@ function countLegend(figure, s) {
     if (s.legendTitle === false && L.legend && L.legend.title) L.legend = { ...L.legend, title: { ...L.legend.title, text: '' } };
     if (s.legendSpace) L.meta.azLegendShare = s.legendSpace / 100; else delete L.meta.azLegendShare;
     if (pos !== 'right' || useProxies) L.legend = { ...(L.legend || {}), ...PLACES[pos] };
-    if (!useProxies) return { entries: n, shown: n, more: 0, proxies: false };
+    if (!useProxies) return { entries: entries.length, shown: entries.length, more: 0, proxies: false };
 
-    let list;
-    if (pie) {
-        const colours = (pie.marker && pie.marker.colors) || [];
-        list = (pie.labels || []).map((label, i) => ({ name: String(label), key: `az-slice:${i}`, color: colours[i] || '#888888' }));
-        pie.showlegend = false;
-    } else {
-        list = traces.map((t) => {
-            if (typeof t.legendgroup !== 'string' || t.legendgroup === '') t.legendgroup = `az:${t.name}`;
-            t.showlegend = false;
-            return { name: t.name, key: t.legendgroup, color: colourOf(t) };
-        });
+    if (pie) pie.showlegend = false;
+    else {
+        for (const e of entries) { if (typeof e.trace.legendgroup !== 'string' || e.trace.legendgroup === '') e.trace.legendgroup = e.key; e.trace.showlegend = false; }
         // a stack drawn upside down (the first group on top) has its traces in reverse and its legend `reversed`: the entries are listed
         // here in the order the legend reads, and the proxies' own legend runs normally
-        if (L.legend && L.legend.traceorder === 'reversed') { list.reverse(); L.legend = { ...L.legend, traceorder: 'normal' }; }
+        if (L.legend && L.legend.traceorder === 'reversed') { entries.reverse(); L.legend = { ...L.legend, traceorder: 'normal' }; }
     }
-    const shown = capped ? list.slice(0, max) : list;
-    const more = list.length - shown.length;
-    shown.forEach((e, i) => data.push(proxy(e.name, e.key, e.color, i)));
-    if (more) data.push(proxy(moreLine(more), 'az-more', 'rgba(0,0,0,0)', shown.length));
+    const cut = shortList(entries, max);
+    cut.entries.forEach((e, i) => {
+        const t = proxy(e.name, e.key, e.color, i);
+        // the "+ k more" line: a click does nothing (utils/legend-options.js), and its hover names what it hides
+        if (e.more) Object.assign(t, { azMore: true, azHover: e.hover });
+        data.push(t);
+    });
     // a pie has no axes: the proxies' own stay out of sight
     if (!axisKeys(L, 'cell-count').length) {
         L.xaxis = { visible: false, fixedrange: true };
         L.yaxis = { visible: false, fixedrange: true };
     }
-    return { entries: n, shown: shown.length, more, proxies: true };
+    return { entries: entries.length, shown: cut.shown, more: cut.more, proxies: true };
 }
 
 /** The Axes fields on a 3D scene: its three axes, and its labels and titles (annotations, switched through the label spec). */
