@@ -58,6 +58,7 @@ def lim_path(tmp_path_factory):
     text = {
         "t12": [f"u{v:02d}" for v in i % 12], "t200": [f"t{v:03d}" for v in i % 200], "t201": [f"t{v:03d}" for v in i % 201],
         "g2000": [f"g{v:04d}" for v in i % 2000], "g2001": [f"g{v:04d}" for v in i % 2001],
+        "t200na": ["" if v % 37 == 0 else f"t{v % 200:03d}" for v in i],
         "a40": [f"a{v:02d}" for v in i % 40], "b50": [f"b{v:02d}" for v in (i // 40) % 50], "b51": [f"b{v:02d}" for v in (i // 40) % 51],
     }
     obs = pd.DataFrame({**text, "int8": (i % 8).astype(np.int64), "int9": (i % 9).astype(np.int64), "rarev": rarev,
@@ -381,3 +382,39 @@ def test_a_number_by_value_with_edges_from_all_lists_a_value_only_outside_the_su
     mine = node(numbers, "cell-count-a#counts")
     assert mine is not None, done.stderr[-800:]
     assert mine["counts"] == np.asarray(product.counts).tolist()
+
+
+# --- the reserved groups of a grouping on a Count axis: the product's axis ids are g:<key json>, so @na / @small groups count -------------
+
+def _count_over(parts, small=KEEP):
+    cfg = grouping(parts, count=True)
+    cfg["cell-grouping-g"]["small"] = small
+    recipe = {"source": {"type": "cell-group", "key": "cell-grouping-g", "recipe": {"partitionings": parts, "small": small}}}
+    return cfg, recipe
+
+
+@needs_run
+def test_finding_a_count_over_a_grouping_of_200_groups_and_a_na_group_is_refused_as_the_product(script, lim_path):
+    cfg, recipe = _count_over([{"source": O("t200na")}])
+    assert grid_or_refusal(lim_path, "categorical", [recipe]) is None
+    numbers, done = script(cfg, None, store=lim_path, dataset=LIM)
+    assert node(numbers, "cell-count-a#counts") is None, node(numbers, "cell-count-a#counts")["shape"]
+
+
+SITE_RESERVED = {
+    "na_group": ([{"source": O("with_na")}], KEEP),                                        # group_a, group_b, group_c, @na
+    "small_group": ([{"source": O("rare")}], {"threshold": 10, "mode": "collect"}),        # 3 groups + @small
+    "na_first_of_two": ([{"source": O("with_na")}, {"source": O("rare")}], KEEP),         # "@na | ..." groups
+}
+
+
+@needs_run
+@pytest.mark.parametrize("which", sorted(SITE_RESERVED))
+def test_finding_a_count_over_a_grouping_counts_its_reserved_groups_for_the_limit_as_the_product(which, script, store_path):
+    parts, small = SITE_RESERVED[which]
+    cfg, recipe = _count_over(parts, small)
+    res = groups_or_refusal(store_path, parts, None, small)
+    n = len(res.groups)
+    assert grid_or_refusal(store_path, "categorical", [recipe], grid_categorical_levels=n - 1) is None
+    numbers, done = script(cfg, None, site={"limits": {"grid_categorical_levels": n - 1}})
+    assert node(numbers, "cell-count-a#counts") is None, node(numbers, "cell-count-a#counts")["shape"]
