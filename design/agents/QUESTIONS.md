@@ -616,3 +616,30 @@ Also from the 0.9.5 replay (main095 report, drift D1 to D14): five cheap meaning
 items (a normaliser fed every key it reads; rule parameters against the reference signatures; descriptor defaults
 against the page's profiles; reference vectors through the real paths; builder cases for over-cells and set lock).
 They are proposed for slice 2; the M3b-owned items (D1, D3, D5, D6, D7, D11) go to their lanes.
+
+### Q72 (2026-12-17, integrator; from the review of M3b lane 12, round 6)
+
+**Q72. Is the Python export delivered inline or as a file?** The design limits the exported script's text to 128 KiB
+(design-0100-plot-spec.md section 2, "Size", chosen so the script fits one tool result). The limit bounds the agent's
+context, not the file, and it already bites: the ten-panel Cell Counts case (`bar_split`) is 165,549 bytes and cannot be
+exported; the largest single-panel case was 1.5 KB under the limit after its comments were trimmed by hand. Choices,
+with their cost:
+(a) inline, 128 KiB, unchanged; the export emits only the code a given specification reaches (lane 12 round 7, measured:
+about -14.6 KB on the largest case, `bar_split` down to 128,080 bytes, exportable). Cost: none beyond that change, but
+a large set still splits into per-panel exports.
+(b) deliver the script as a file or link with a larger file limit (for example 1 MiB), the inline answer staying at
+128 KiB with the file's name, size and hash. Cost: one file per export to store and serve (the scope rules of the
+answer apply to it), and a reader must open the file.
+(c) raise the inline limit (for example to 256 KiB, the size of the plot-specification answer). Cost: up to twice the
+agent context per call.
+(d) import shared helpers from the installed AnnZarro instead of embedding them (saves about 95 KB). Cost: the script
+is no longer an independent recomputation from the specification alone, needs the exact version installed, and hides
+the arithmetic from its reader. Not recommended.
+**Recommended:** (a) now, and (b) when sets larger than about ten panels are exported whole. **Meanwhile:** (a); lane 12
+round 7 builds it.
+
+Under Q65, ruling J4b (2026-12-17, integrator, from lane 11 round 6): without Values, the plot specification may read
+the cell names (and gene names) through the check's existing name read (at most 3,000,000) only to remove them from its
+answer; no count, lookup or number comes from that read, and the numbers stay shut. Above that size, or if the names
+cannot be read, the answer without Values repeats no text the user wrote, except ids the builder makes, the panel
+schema's own words and the dataset's column, layer and slot names. The operator may override this with Q65.
