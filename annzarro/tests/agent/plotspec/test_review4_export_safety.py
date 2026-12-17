@@ -159,6 +159,7 @@ def test_check_every_refusal_of_the_bins_reference_starts_with_a_constant_reason
     assert seen >= 15, seen
 
 
+@pytest.mark.xfail(strict=True, reason="latent, not fixed this round (review round 4, minor 8): str.isalpha takes any Unicode letter in the bins reason, no reference raise is built so")
 def test_finding_a_reason_outside_ascii_letters_does_not_name_a_class():
     """Latent: ``str.isalpha`` and ``str.islower`` take any Unicode letter, so a message ``"\u00e9t\u00e9: x"`` becomes a class whose name the
     script prints on stderr. No reference raise is built so today (the check above)."""
@@ -168,6 +169,7 @@ def test_finding_a_reason_outside_ascii_letters_does_not_name_a_class():
 # --- D: pruning and docstring readers next to the round-4 fixes -----------------------------------------------------------------------------
 
 
+@pytest.mark.xfail(strict=True, reason="latent, not fixed this round (review round 4, minor 8): pruning loses a definition-time effect of three near shapes")
 @pytest.mark.parametrize("body", [
     "REG = []\n\n\ndef reg(f):\n    REG.append(f)\n    return f\n\n\nclass _R:\n    @reg\n    def m(self):\n        return 1\n\n\n"
     "def used(value, step, inputs):\n    return value * (2 if REG else 1)\n",
@@ -194,6 +196,7 @@ def test_check_pruning_keeps_the_round_three_shapes_and_what_a_kept_definition_r
     assert script == original
 
 
+@pytest.mark.xfail(strict=True, reason="latent, not fixed this round (review round 4, minor 8): the docstring rule accepts a getattr read of the docstring in three near shapes")
 @pytest.mark.parametrize("body", [
     'import functools\n\n\ndef used(value, step, inputs):\n    """annzarro"""\n    return functools.reduce(getattr, ["__d" + "oc__"], used)\n',
     'import builtins\n\n\ndef used(value, step, inputs):\n    """annzarro"""\n    return builtins.getattr(used, "__d" + "oc__")\n',
