@@ -29,6 +29,7 @@ import { legendKey } from './legend-entries.js';
 import { arrayMax } from './array-stats.js';
 import { plotlyText } from './escape-html.js';
 import { setGlVisible } from './gl-scene.js';
+import { withLegendLength, relistLegend } from './legend-shorten.js';
 
 /** Legend symbols: Plotly draws them at the marker size up to 16 px; 12 px is what the constant legend draws. */
 export const DOT_SIZE_MIN = 2;
@@ -125,6 +126,12 @@ export function legendDotSize(settings) {
  */
 export function proxyMarkerSize(settings) {
     return legendDotSize(settings) ?? DOT_SIZE_AUTO;
+}
+
+/** The cap on the entries a legend lists (Plot Options, Entries, at most): a number, or "all" (the default of the Cell Plot and Gene Plot). */
+export function legendMaxOf(settings) {
+    const n = settings && settings.legendMax;
+    return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? Math.round(n) : 'all';
 }
 
 /** The number of legend columns: 1 unless set to 2 or more. */
@@ -225,7 +232,7 @@ export function legendOptionsIntoLayout(layout, settings) {
 
 /** What the legend's columns need to know of the settings, in the layout's `meta`. */
 function columnMeta(settings) {
-    return { azTitleAlign: legendTitleAlign(settings), azTitleShift: legendTitleShift(settings), azTitleSize: legendTitleSize(settings), azLegendColumns: legendColumns(settings), azLegendGap: legendColumnGap(settings), azLegendPosition: (settings && settings.legendPosition) || 'right' };
+    return { azTitleAlign: legendTitleAlign(settings), azTitleShift: legendTitleShift(settings), azTitleSize: legendTitleSize(settings), azLegendColumns: legendColumns(settings), azLegendGap: legendColumnGap(settings), azLegendMax: legendMaxOf(settings), azLegendPosition: (settings && settings.legendPosition) || 'right' };
 }
 
 /** The title's text, side and alignment as relayout keys (they change with the alignment, the gap and the position). */
@@ -241,6 +248,7 @@ export function legendOptionKeys(settings) {
         ...legendTitleKeys(settings),
         'legend.title.font.size': legendTitleFontSize(settings),
         'meta.azLegendColumns': legendColumns(settings),
+        'meta.azLegendMax': legendMaxOf(settings),
         'meta.azLegendGap': legendColumnGap(settings),
         'meta.azLegendPosition': (settings && settings.legendPosition) || 'right'
     };
@@ -258,7 +266,7 @@ export function applyLegendOptions(gd, settings, orientation) {
     if (orientation) keys['legend.orientation'] = legendOrientation(orientation, settings);
     const work = [Plotly.relayout(gd, keys)];
     if (idx.length) work.push(Plotly.restyle(gd, { 'marker.size': size }, idx));
-    return Promise.all(work).then(() => syncLegendColumns(gd));
+    return Promise.all(work).then(() => relistLegend(gd)).then(() => syncLegendColumns(gd));
 }
 
 /** The legend proxies of `traces` in the order the legend shows them (Plotly's default legend rank is 1000). */
@@ -332,6 +340,7 @@ export function assignColumns(traces, columns) {
 
 /** The figure about to be drawn with the columns its layout asks for (drawPlot, plotly-batch.js). */
 export function withLegendColumns(traces, layout) {
+    withLegendLength(traces, layout);       // shorten first, then deal the listed entries into the columns
     const columns = (layout && layout.meta && layout.meta.azLegendColumns) || 1;
     assignColumns(traces, columns);
     if (layout) {
@@ -551,7 +560,7 @@ export function legendDoubleClick(gd, event) {
     if (clicked && clicked.azMore) return false;      // the "+ k more" line stands for no entry: a double click does nothing either
     if (columns < 2 || !clicked || clicked.meta !== PROXY) return true;
     const key = legendKey(clicked);
-    const entries = new Set(proxiesInOrder(gd.data).map(legendKey));
+    const entries = new Set(gd.data.filter((t) => t && t.meta === PROXY && !t.azMore).map(legendKey));      // the entries not listed (utils/legend-shorten.js) too
     const all = [];
     gd.data.forEach((t, i) => { if (t && t.visible !== false && entries.has(legendKey(t))) all.push(i); });
     const own = all.filter(i => legendKey(gd.data[i]) === key);

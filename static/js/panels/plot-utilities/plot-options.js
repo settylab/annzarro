@@ -69,6 +69,9 @@ export function normalizePlotOptions(settings) {
   s.legendDotSize = isNum(s.legendDotSize) && s.legendDotSize >= DOT_SIZE_MIN
     ? Math.min(Math.round(s.legendDotSize), DOT_SIZE_MAX) : null;
   s.legendColumns = isNum(s.legendColumns) && s.legendColumns >= 2 ? Math.min(Math.round(s.legendColumns), COLUMNS_MAX) : null;
+  // Entries, at most: a number or "all"; absent is the plot's default, all (utils/legend-length.js)
+  if (s.legendMax !== undefined) s.legendMax = s.legendMax === 'all' ? 'all' : isNum(s.legendMax) && s.legendMax >= 1 ? Math.min(Math.round(s.legendMax), 500) : undefined;
+  if (s.legendMax === undefined) delete s.legendMax;
   s.legendColumnGap = isNum(s.legendColumnGap) ? Math.max(0, Math.min(COLUMN_GAP_MAX, Math.round(s.legendColumnGap))) : null;
   s.legendTitleAlign = TITLE_ALIGNS.includes(s.legendTitleAlign) ? s.legendTitleAlign : null;
   s.showLegendTitle = s.showLegendTitle !== false;
