@@ -100,11 +100,7 @@ _DATASET_TYPES = ("obs", "var", "obsm", "varm", "obsp", "varp", "layer")
 
 
 def _typed(key, cells, kind):
-    """The type the page gives a column: ``az-num`` (a number column) or ``az-text`` when it has more than VALUE_LIST_MAX distinct values
-    (table-data.js ``manyValuesType``), and ``az-num`` for a numeric score column (``scoreColumnDefinition``); the type read otherwise.
-
-    None for a categorical score column: whether its Equals lists the categories depends on the provider, which the specification does
-    not name, so the filter is not computed."""
+    """The type the page gives a column:"""
     if key.split("_")[0] not in _DATASET_TYPES:
         return "az-num" if kind == "num" else None
     if len(set(cells)) > VALUE_LIST_MAX:

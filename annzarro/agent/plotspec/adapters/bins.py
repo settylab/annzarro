@@ -12,6 +12,12 @@ and the step is the subset dict (``n``, ``seed``, ``where``, ``balance``, ``part
 A non-empty ``where`` is computed only when an input of aspect ``filter`` gives the rows that pass it (the mask is made
 from them); a ``balance`` only when an input of aspect ``column`` or ``factor`` gives the balance column (raw, one value
 for each dataset row). Without them the result is None.
+A stored ``view.subset`` is read as the page (static/js/utils/subset.js ``canonicalSubset``, ``normalizeViewSubset``) and the server (core/subset.py
+``_int``) read it, or stopped as ``SubsetValueDropped`` before any reference call. The page drops a stored subset whole and opens the site's default
+subset when ``n`` is neither null nor a whole number of at least 1, ``seed`` is no whole number in [0, 2**32 - 1] (a null seed too: only an absent
+one means 0), or ``balance`` has no ``n``. The server refuses an ``n`` above 2**62 and a ``balance`` that is no non-empty text, and a ``part``
+above 0 needs an ``n``. A whole float counts as the integer (``Number.isInteger``); a string, a bool, a fractional or non-finite float and a marker
+string do not. A ``subset_value_dropped`` finding of the build stops as well.
 """
 import numpy as np
 
@@ -93,9 +99,7 @@ def _bin(function, value, step, inputs, ctx):
 
 
 def _max_bins(ctx):
-    """The most bins this node's consumer takes. A grouping takes the reference's own (1,000); a Count axis takes its grid's axis limit (2,000 on a
-    1-D x, 512 on a 2-D axis, 200 on a categorical one, or the site's own), so the most any mode takes is read here and the consumer's own
-    check of the declared bins (``TooManyBins``) is what holds an axis to the limit of its mode and place."""
+    """The most bins this node's consumer takes."""
     nodes = (ctx.get("spec") or {}).get("nodes") or {}
     me = ctx.get("node_id")
     consumers = [n for n in nodes.values() if me in (n.get("inputs") or [])]
@@ -119,8 +123,7 @@ def _named(error):
 
 
 def _check_within_kept(ctx):
-    """``edges_within: kept`` cuts the edges over the cells the factors above leave in a group, which this node does not know: a stop where
-    a factor above can leave cells out (``rest: exclude``), and on a Count axis, where the product refuses it (no factors above)."""
+    """``edges_within:"""
     nodes = (ctx.get("spec") or {}).get("nodes") or {}
     me = ctx.get("node_id")
     for node in nodes.values():
@@ -150,10 +153,7 @@ def _edge_values(values, recipe, ctx):
 
 
 def _no_value(values, method, zero_bin, outside=None):
-    """Which cells have no value as the grid counts them (its level ``@na``): NaN; under outside clamp an infinity too (it is moved to
-    the first or last bin only when finite); under log bins without the zero bin a value at or below 0. Under outside exclude an
-    infinity is left out of every level (below or above the edges), except -inf of log bins, which is ``@na``. A value outside the edges
-    and a category nobody listed are left out of every level instead."""
+    """Which cells have no value as the grid counts them (its level ``@na``):"""
     v = np.asarray(values, dtype=np.float64)
     missing = np.isnan(v)
     if outside != "exclude":
@@ -174,8 +174,7 @@ def _input_of(ctx, inputs, aspects):
 
 
 def _whole(value, low, high):
-    """``value`` as a Python int when it is a non-bool whole number in [low, high] (a whole float too: JSON.parse reads 3000.0 as the integer 3000,
-    and ``Number.isInteger`` takes it), else None. A string, a bool, a fractional or non-finite float, and a marker string are None."""
+    """``value`` as an int when it is a non-bool whole number in [low, high] (a whole float too), else None."""
     if isinstance(value, bool):
         return None
     if isinstance(value, float):
@@ -188,11 +187,7 @@ def _whole(value, low, high):
 
 
 def _checked_subset(step, ctx):
-    """The ``(n, seed)`` the page and the server both take, or a stop. The page drops a stored subset whole (``canonicalSubset`` throws and
-    ``normalizeViewSubset`` reads it as absent, static/js/utils/subset.js) and opens the site's default subset when ``n`` is neither null nor a whole
-    number of at least 1, ``seed`` is no whole number in [0, 2**32 - 1] (a null seed too: only ``undefined`` means 0), or ``balance`` has no ``n``;
-    the server (core/subset.py ``_int``) refuses an ``n`` above 2**62 and a ``balance`` that is no non-empty text, and a ``part`` above 0 needs an ``n``. Each is ``SubsetValueDropped`` here, so the
-    script never computes rows the page would not show. A ``subset_value_dropped`` finding stops as well."""
+    """The ``(n, seed)`` the page and the server both take, or the stop ``SubsetValueDropped`` (see the module's text)."""
     findings = ((ctx.get("spec") or {}).get("findings")) or []
     if any(isinstance(f, dict) and f.get("code") == "subset_value_dropped" for f in findings):
         raise SubsetValueDropped("the page drops a subset whose n or seed is no whole number and opens the site's default subset")
@@ -200,12 +195,12 @@ def _checked_subset(step, ctx):
     n = None if raw_n is None else _whole(raw_n, 1, 2 ** 62)
     seed = _whole(raw_seed, 0, 2 ** 32 - 1)
     if (raw_n is not None and n is None) or seed is None:
-        raise SubsetValueDropped("the page drops a subset whose n is no whole number from 1 to 2**62 or whose seed is no whole number from 0 to 2**32-1, and opens the site's default subset")
+        raise SubsetValueDropped("the page drops a subset whose n or seed is out of range or no whole number")
     balance, part = step.get("balance"), step.get("part")
     if balance is not None and (not isinstance(balance, str) or not balance):
-        raise SubsetValueDropped("the server refuses a subset balance that is no column name, which the page reads as no balance, and opens the site's default subset")
+        raise SubsetValueDropped("the server refuses a subset balance that is no column name")
     if n is None and (balance or (part is not None and not isinstance(part, bool) and isinstance(part, (int, float)) and part > 0)):
-        raise SubsetValueDropped("the page drops a subset that balances or takes a part without a number of cells, and opens the site's default subset")
+        raise SubsetValueDropped("the page drops a subset that balances or takes a part without a number of cells")
     return n, seed
 
 

@@ -111,10 +111,7 @@ def _page_kind(items, sample=1000):
 
 
 def _numeric(value):
-    """True for a colour the page draws as numbers: a numeric array (or numbers and None) that is no boolean and lists no categories.
-
-    A boolean column and one with ``categories`` (the reader's ``_Tagged``) are categories, whatever the dtype. A column of text (or with
-    booleans) is judged as the page judges it (``_page_kind``): categories are False; numbers are the stop ``TextColourReadAsNumbers``."""
+    """True for a colour the page draws as numbers:"""
     if _is_factor(value) or getattr(value, "categories", None) is not None:
         return False
     array = np.asarray(value)
@@ -160,10 +157,7 @@ def _log10(function, value, step, inputs, ctx):
 
 
 def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
-    """True when the page would draw a point the script drops: a table that keeps the other points (removeNonTableEntries off).
-
-    The page then hides a missing or an outlying colour on the table's points only (plot-make.js:2193-2207), and the other points are
-    drawn grey. The reference has no such rule, so it is applied as it stands only when it drops no point outside the table."""
+    """True when the page would draw a point the script drops:"""
     _, rows = _find(ctx, inputs, "rows")
     if rows is None:
         return False                    # the caller has stopped on a rows input that is not computed (it is no "no table")
@@ -178,9 +172,7 @@ def _greys_differ(function, ctx, inputs, x, y, z, colors, kind, given, result):
 
 
 def _without_off_groups(factor, result):
-    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out: ``series.hide``,
-    plot-make.js offMask). ``off_hidden`` counts the cells that were otherwise drawn: the page's ``exclusive.off``, not its ``filterStats.offHidden``,
-    which counts every off cell, whether another rule dropped it or not."""
+    """The mask without the cells of a group turned off in the grouping that colours the plot (the page leaves them out:"""
     shown = factor.get("shown")
     levels = factor["levels"]
     if shown is None or len(shown) != len(levels) or all(shown):

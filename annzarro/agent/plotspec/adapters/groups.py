@@ -7,6 +7,9 @@ None, NaN and a nullable column's missing value are missing. A number no ``bin.*
 no level for an off group, except as an input of a ``groups.build`` node, which keeps the cells in its groups and turns off every group that has an off level (``_off_by_inner``). Only ``factor`` inputs are read, in order, on the node's rows. ``_factor``: ``with_na`` puts a cell with no value in
 ``@na``, last, when any is (a cell a bin rule left out by ``outside`` stays -1); ``grouping``: every cell with no level has no value.
 
+An input the page's mode does not read (``MODES[mode]`` of the count-plot model: an ``x``, ``y`` or ``split`` it keeps stored, ``keptForOtherModes``) is no
+axis. Every axis is held to its grid limit and to the ``groups`` limit. A number too large for a double in ``thresholds`` is the bin node's stop.
+
 ``grid.counts``, ``count.count``: ``counts`` over the factors as axes (``cell_grid``); ``mode`` is the page's or the grid's name, ``sets`` is None;
 ``unticked``, ``ticked``, ``fixed``, ``levels`` and ``rest`` are the factor nodes'.
 
@@ -184,14 +187,13 @@ def _axis_limits(ctx, mode):
 
 
 def _limit_of(limits, n, ctx):
-    """The limit of axis ``n``: its grid limit (none for a further axis) held to the site's ``groups`` limit, which every axis has."""
+    """The limit of axis ``n``: its grid limit (none for a further axis) held to the ``groups`` limit."""
     groups = _limit(ctx, "groups", _GROUP_LEVELS)
     return min(limits[n], groups) if n < len(limits) else groups
 
 
 def _n_levels(levels, grouping=False):
-    """The levels that count for a limit. A column's axis does not count the reserved ones (``@na``, ``@zero``...); a grouping's groups are axis
-    ids ``g:<key>`` in the product, so its ``@na``, ``@small`` and ``@na | ...`` groups all count (``grouping``). An off level is already gone."""
+    """The levels that count for a limit."""
     return len(levels) if grouping else sum(1 for v in levels if not str(v).startswith("@"))
 
 
@@ -206,7 +208,7 @@ def _is_grouping(ctx, i):
 
 
 def _is_number(t):
-    """A threshold the bin node reads as a number, as a double (an int too large for one is the bin node's stop)."""
+    """A threshold the bin node reads as a number."""
     if not isinstance(t, (int, float)):
         return False
     try:
@@ -231,21 +233,20 @@ def _check_bins(steps, limit):
             raise TooManyBins("%d bins (with the zero bin) on an axis that takes %d" % (made + (1 if s.get("zero_bin") else 0), limit))
 
 
-#: The inputs each mode of the page reads (``MODES[mode]`` of the count-plot model); the others it may keep stored are not sent (``keptForOtherModes``).
+#: ``MODES[mode]`` of the count-plot model
 _READS = {"bar": ("x", "split"), "pie": ("x",), "histogram": ("x", "split"), "density": ("x", "split"), "hist2d": ("x", "y", "split"),
           "density2d": ("x", "y", "split"), "heatmap": ("x", "y")}
 
 
 def _read_by_mode(ctx, i, page_mode):
-    """Whether the page reads input ``i`` in its mode: an ``x``, ``y`` or ``split`` the mode has no use for is not an axis; any other is."""
+    """Whether the page reads input ``i`` in its mode."""
     aspects = ctx.get("aspects") or []
     label = str(aspects[i]).partition(":")[2] if i < len(aspects) else ""
     return page_mode not in _READS or label not in ("x", "y", "split") or label in _READS[page_mode]
 
 
 def _axes(inputs, ctx, text=False, with_na=False, mode=None, page_mode=None):
-    """``(codes list, levels list)`` of the ``factor`` inputs in order, or None when there is none or one is not computed. An axis over the
-    limit of its mode and place is a stop: ``TooManyBins`` (a binned axis, by its declared bins) or ``TooManyLevels`` (by the levels it has)."""
+    """``(codes list, levels list)`` of the ``factor`` inputs in order, or None when there is none or one is not computed."""
     picked = [i for i in range(len(inputs)) if _aspect(ctx, i) == "factor" and _read_by_mode(ctx, i, page_mode)]
     if not picked:
         return None
@@ -326,7 +327,7 @@ def _off_levels(value):
 
 def _off_by_inner(result, off):
     """A group that has a level its inner grouping turned off is off too (the page's ``offByOf``, grouping-order.js; the cells stay in it, so
-    the counts are the server's). The collected small group is never off by an inner one (``offBy`` is empty for it)."""
+    the counts are the server's)."""
     if result is None or not any(off):
         return result
     keys = result["keys"]
