@@ -20,6 +20,8 @@ the window and "Open in Browser" can both reach it and nothing else can:
   ``HttpOnly`` ``SameSite=Strict`` cookie holding a second per-run secret (never the header's token), and answers 303
   to ``next``. The header or the cookie opens every other route; a page request without either gets a short page
   that says to use Open in Browser, any other request a plain 403.
+* The header (never the cookie) is also what ``desktop_owner.py`` accepts in place of a login for five admin routes of
+  the Settings window, when login is off and the server is loopback only; every other admin route stays refused.
 * Neither route exists, and nothing else changes, when the variable is not set or the server is not the desktop's.
 
 Neither secret is ever written to a log, a URL or an error message, and both are compared in constant time.
@@ -35,6 +37,7 @@ import time
 
 HEADER = "X-AnnZarro-Token"
 ENV = "ANNZARRO_REQUIRE_TOKEN"
+EXTENSION = "annzarro_request_token"
 
 
 #: Seconds a browser ticket stays valid, and how many may be waiting at once.
@@ -104,6 +107,8 @@ def install(app) -> bool:
         return False
     expected = token.encode("utf-8")
     desktop = _desktop()
+    # for desktop_owner: whether a request carries the header token (the cookie is not offered, on purpose)
+    app.extensions[EXTENSION] = {"desktop": desktop, "header_ok": lambda value: _equal(value, expected)}
     cookie_secret = secrets.token_urlsafe(32).encode("utf-8")
     tickets = {}                      # ticket -> time it expires (monotonic)
     lock = threading.Lock()

@@ -10,11 +10,11 @@ from .guard import require_admin
 MAX_PATH_CHARS = 4096
 
 
-@require_admin
+@require_admin(owner=True)
 def get_health():
     """GET /api/v1/admin/health: every worker's snapshot, merged (see server/health.py)."""
     monitor = health.monitor(current_app)
-    if monitor is None:       # only when login is off, where the guard has already refused
+    if monitor is None:       # only when neither login nor owner mode is on, where the guard has already refused
         return jsonify(error="Health needs login.", reason="admin_requires_login"), 404
     report = monitor.collect()
     report["panel_sets"] = panel_sets.describe(current_app.config)
@@ -39,7 +39,7 @@ def _description_search():
             **text_index.counts(view)}
 
 
-@require_admin(action="text_index.rebuild")
+@require_admin(action="text_index.rebuild", owner=True)
 def rebuild_text_index():
     """POST /api/v1/admin/text-index/rebuild: crawl the datasets now (the description index, read again for what
     changed). One crawl runs at a time across all workers; asking while one runs changes nothing."""
@@ -51,7 +51,7 @@ def rebuild_text_index():
     return jsonify({**_description_search(), "started": started})
 
 
-@require_admin(action="cache.clear")
+@require_admin(action="cache.clear", owner=True)
 def clear_cache():
     """POST /api/v1/admin/cache/clear {dataset_path?}: empty the caches of every
     worker (all datasets, or one), like ``POST /cache/reset``."""
