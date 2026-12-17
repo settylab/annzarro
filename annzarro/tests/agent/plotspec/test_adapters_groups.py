@@ -130,7 +130,30 @@ def test_an_input_the_page_mode_does_not_read_is_no_axis():
     assert counts_of(*both, mode="heatmap", labels=["x", "split"])["shape"] == [4]
     assert counts_of(*both, mode="bar", labels=["x", "split"])["shape"] == [4, 3]
     assert counts_of(*both, RAW_NUM, mode="heatmap", labels=["x", "y", "split"])["shape"] == [4, 3]
-    assert counts_of(*both, RAW_NUM, mode="heatmap", labels=["x", "y", "factor"])["shape"] == [4, 3, 4], "a top-level factor is read"
+    assert counts_of(*both, RAW_NUM, mode="heatmap", labels=["x", "y", "value"])["shape"] == [4, 3, 4], "a top-level factor is read"
+    assert counts_of(*both, RAW_NUM, mode="hist2d", labels=["x", "y", "value"])["shape"] == [4, 3, 4]
+    for mode, labels in (("bar", ["x", "value"]), ("pie", ["x", "value"]), ("histogram", ["x", "value"]), ("density", ["x", "value"])):
+        assert counts_of(*both, mode=mode, labels=labels)["shape"] == [4], mode + ": the page sends the value's factor only in hist2d and heatmap"
+    assert counts_of(*both, RAW_NUM, mode="density2d", labels=["x", "y", "value"])["shape"] == [4, 3]
+
+
+def _value_ctx(kind):
+    """A ctx whose panel's ``#color`` step carries the value ``kind`` (None: no value or a count), as the builder writes it."""
+    nodes = {"p#counts": {"panel": "p", "steps": []}, "p#color": {"panel": "p", "steps": [{"rule": "count.range@1", "kind": kind}]}}
+    return {"node": {"panel": "p"}, "spec": {"nodes": nodes}}
+
+
+@pytest.mark.parametrize("kind,labels,shape", [
+    (None, ["x", "y", "split"], [4, 3, 3]), ("count", ["x", "y", "split"], [4, 3, 3]),
+    ("share", ["x", "y", "split"], [4, 3]), ("measure", ["x", "y", "split"], [4, 3]),
+    ("top_level", ["x", "y", "split", "value"], [4, 3, 4]),
+])
+def test_a_hist2d_sends_its_split_only_while_it_shows_counts(kind, labels, shape):
+    """splitUsed (count-plot-model.js): the split is read when the value is absent or a count; the top-level value's factor is an axis of its own."""
+    factors = [RAW_TEXT, BINNED, BINNED, RAW_NUM][:len(labels)]
+    got = U.call(FAMILY, "grid.counts@1", "cell_grid", R, None, {"rule": "grid.counts@1", "mode": "hist2d"}, factors, aspects=[f"factor:{k}" for k in labels],
+                 node=_value_ctx(kind)["node"], spec=_value_ctx(kind)["spec"])
+    assert got["shape"] == shape
 
 
 def test_a_cell_a_bin_rule_left_out_is_in_no_level_and_a_cell_with_no_value_is_in_the_level_na():
@@ -173,8 +196,10 @@ def test_the_page_modes_become_the_grids_modes_and_only_check_the_axes():
         got = counts_of(*[RAW_TEXT, BINNED, RAW_NUM][:axes], mode=mode, labels=labels)
         wire = {"bar": "categorical", "pie": "categorical", "heatmap": "categorical", "histogram": "1d", "density": "1d", "hist2d": "2d", "density2d": "2d"}[mode]
         assert U.same(got, direct_grid([NA_TEXT[0], BINNED["codes"], NA_NUM[0]][:axes], [NA_TEXT[1], BIN_LEVELS, NA_NUM[1]][:axes], mode=wire)), mode
-    for mode in ("1d", "2d", "categorical"):
-        assert U.same(counts_of(RAW_TEXT, BINNED, mode=mode), direct_grid([NA_TEXT[0], BINNED["codes"]], [NA_TEXT[1], BIN_LEVELS], mode=mode))
+    for mode in ("1d", "2d", "categorical", "Bar", "sets"):      # a name outside the page's modes is drawn as a bar: x and split, a categorical grid
+        assert U.same(counts_of(RAW_TEXT, BINNED, mode=mode, labels=["x", "split"]),
+                      direct_grid([NA_TEXT[0], BINNED["codes"]], [NA_TEXT[1], BIN_LEVELS], mode="categorical")), mode
+        assert counts_of(RAW_TEXT, BINNED, mode=mode, labels=["x", "y"])["shape"] == [4], mode
 
 
 def test_a_mode_with_the_wrong_number_of_axes_raises_the_references_error():
@@ -207,7 +232,7 @@ def test_the_grid_reads_only_the_factor_inputs_and_in_their_order():
 
 
 def test_the_sets_mode_is_not_computed_from_factors():
-    assert counts_of(RAW_TEXT, BINNED, mode="venn") is None and counts_of(RAW_TEXT, BINNED, mode="sets") is None
+    assert counts_of(RAW_TEXT, BINNED, mode="venn") is None and counts_of(RAW_TEXT, BINNED, mode="upset") is None
 
 
 # ------------------------------------------------------------------------------------------------ groups.build
@@ -714,7 +739,7 @@ def test_every_axis_is_held_to_the_groups_limit_the_third_one_and_a_lowered_site
     assert limit_of(MODULE._axis_limits(big, "categorical"), 0, big) == 2000
     many, few = {"codes": np.arange(2001), "levels": [f"c:{i}" for i in range(2001)]}, {"codes": np.arange(2) % 2, "levels": ["c:a", "c:b"]}
     with pytest.raises(Exception) as caught:
-        MODULE._axes([few, few, many], U.make_ctx(R, aspects=["factor:x", "factor:y", "factor:factor"]), mode="categorical", page_mode="heatmap")
+        MODULE._axes([few, few, many], U.make_ctx(R, aspects=["factor:x", "factor:y", "factor:value"]), mode="categorical", page_mode="heatmap")
     assert type(caught.value).__name__ == "TooManyLevels"
 
 
