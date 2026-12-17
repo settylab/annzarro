@@ -329,12 +329,11 @@ def plot_spec(ctx, args):
     from annzarro.headless.errors import InputError
     from . import mcp          # here, not at the top: mcp imports this module
     try:
-        # the bound is of what is SENT: the JSON-RPC body of the reply (the answer goes out twice, as text and as structuredContent). ``for_agent``
-        # (applied by ``mcp._tool_result``) rewrites a server path to the agent's name of the dataset (the end of its path) or to its part
-        # below a root, so it shrinks an answer; the measure is taken before it (not proved for a short symlinked path of a long-named dataset).
+        # the bound is of what is SENT: the JSON-RPC body of the reply (the answer goes out twice, as text and as structuredContent), measured
+        # after ``for_agent`` (applied by ``mcp._tool_result``), which can lengthen a path (the agent's name of a dataset): ``wire_size`` applies it.
         answer = specify(real, source, panel=args.get("panel"), numbers=args.get("numbers") is not False, name=ctx.dataset,
                          values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset), holder=ctx.grant["id"],
-                         site=site_lines(ctx.config), measure=mcp.wire_size)
+                         site=site_lines(ctx.config), measure=lambda a: mcp.wire_size(a, ctx))
     except NoSuchPanel:
         raise ToolError("no_such_panel") from None
     except InputError:
