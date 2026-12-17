@@ -3,7 +3,7 @@
  */
 import { notify } from '../../utils/notify.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
+import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -1316,7 +1316,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         }, 100);
         
     } catch (error) {
-        console.error('Error initializing DataTable with SearchBuilder criteria:', error);
+        console.error('Error initializing DataTable with SearchBuilder criteria:', error); failedFilterNotice(tableContainer, error);
         dataTable = $(table).DataTable();
     }
 

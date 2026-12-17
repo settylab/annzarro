@@ -8,6 +8,9 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+### Fixed
+- **A date filter in a table keeps only the matching rows.** A condition such as Before, After or Between on a column of dates used to fail while the filter was built, and the table then showed every row although the filter was listed. The date is now typed as `YYYY-MM-DD` and compared by day: a time in the column (`2024-02-10T08:00`) counts as that day, so it is not Before 2024-02-10, Equals matches the same day, and Between includes both days. A typed value that is not a real date shows a "Use YYYY-MM-DD" hint and filters nothing. A filter that cannot be built says so on the table instead of showing every row quietly.
+
 ### Changed
 - **Opening AnnZarro again, or reloading, no longer asks the server for any of its files.** Every script, style, font and image a page names now sits under an address that carries the release (and, in a source checkout, the edit), and the browser keeps it for a year, so a repeat visit makes no request for the 580 or so files a first visit needs (it used to ask about each one). On a server with login on or a network address (`compress_responses` decides) the text files are also sent compressed, so a first visit moves much less data. The new `server.static_cache: revalidate` returns to the old behaviour. After an upgrade, a page that was already open says **AnnZarro on the server was updated; reload to continue.** with a Reload button that keeps your view in the address; it never reloads by itself, and saving still works until you do. The admin and account pages say it too. A script that imports `/static/js/...` by its plain name still works. **When you upgrade a server**: stop it, install, start it; behind several hosts, use session affinity or stop all hosts before starting the new ones. The deployment checklist says why, and that HTTP/2 at the proxy is what shortens a first visit.
 
