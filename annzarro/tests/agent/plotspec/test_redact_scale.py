@@ -1,18 +1,17 @@
 """Redaction without Values at the most names the check reads (``check.NAMES_CAP``, 3,000,000): the cost is the stored document's, not the set's.
-The names are synthetic and injected where the check reads them (``DatasetFacts.names``); the zarr store stays the small test store.
-The numbers are printed (seconds, MB) so a run's log carries them."""
+The first test reads the names from a real zarr store in a fresh process, cold. The numbers are printed (seconds, MB) so a run's log carries them."""
+import gc
 import json
 import logging
+import os
+import shutil
 import time
-import tracemalloc
 import warnings
 
 import pytest
 
 from annzarro.agent import check as check_module
-from annzarro.agent.check import DatasetFacts
 from annzarro.agent.plotspec import redact as redact_module
-from annzarro.agent.plotspec.answer import plot_spec
 from annzarro.tests.agent.plotspec import cases as cm
 from annzarro.tests.agent.plotspec import store as store_module
 
@@ -49,73 +48,48 @@ def _quiet():
     logging.disable(previous)
 
 
-@pytest.fixture(scope="module")
-def big():
-    names = synthetic_names()
-    assert len(names) == N_NAMES and len({len(n) for n in names}) > 3     # barcode-like plus a few thousand of other lengths
-    return names
-
-
-@pytest.fixture(scope="module")
-def store(tmp_path_factory):
-    return store_module.make_store(tmp_path_factory.mktemp("scale") / "plot.zarr")
-
-
 def _doc(planted):
     doc = cm.panel_set("p", {"cell-plot-1": {"id": "cell-plot-1", **cm.umap(), "title": [planted[0]]}})
     doc["view"]["subset"] = {"where": [{"col": "population", "op": "in", "values": [planted[1]]}]}
     return doc
 
 
-class Timer:
-    """The seconds spent in the scan of the stored document and in the redaction (the work between the names in hand and the redacted answer)."""
-
-    def __init__(self, monkeypatch):
-        self.seconds = 0.0
-        scan = redact_module.stored_table
-        monkeypatch.setattr(redact_module, "stored_table", self._timed(scan))
-        if hasattr(redact_module, "redactor"):                                   # one redactor for the call, applied to each tree
-            make = redact_module.redactor
-            monkeypatch.setattr(redact_module, "redactor", lambda *a, **k: self._timed(make(*a, **k)))
-        else:                                                                    # earlier code: ``redact`` for each tree
-            monkeypatch.setattr(redact_module, "redact", self._timed(redact_module.redact))
-
-    def _timed(self, function):
-        def run(*args, **kwargs):
-            start = time.perf_counter()
-            try:
-                return function(*args, **kwargs)
-            finally:
-                self.seconds += time.perf_counter() - start
-        return run
-
-
-def test_one_plot_spec_without_values_at_three_million_names_costs_seconds_and_megabytes_of_the_document(big, store, monkeypatch, capsys):
-    real = DatasetFacts.names
-    monkeypatch.setattr(DatasetFacts, "names", lambda self, entity: big if entity == "cells" else real(self, entity))
-    planted = (_barcode(1_234_567), next(n for n in sorted(big, key=len) if len(n) == 40))
-    ref = store_module.store_set(store, _doc(planted))
-    timer = Timer(monkeypatch)
-    answer = plot_spec(store, ref, values=False)                                  # cold: the lengths of the set are found here
-    cold = timer.seconds
-    text = json.dumps(answer, ensure_ascii=False)
-    assert all(p not in text for p in planted), "a name of the set stands in the answer"
-    assert "<cell name>" in text
-    timer.seconds = 0.0
-    tracemalloc.start()
-    try:
-        plot_spec(store, ref, values=False)                                       # warm: the set and its lengths are held by the test and the cache
-        peak = tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
-    megabytes = peak / 2 ** 20
-    message = (f"redact-scale: {N_NAMES:,} names, {len({len(n) for n in big})} distinct lengths: redaction {cold:.2f} s cold, "
-               f"{timer.seconds:.2f} s warm (traced run); peak added memory of one plot_spec {megabytes:.1f} MB (tracemalloc, names already held)")
+@pytest.mark.parametrize("scenario", ["sixty_lengths", "many_heads"])
+def test_one_cold_plot_spec_at_three_million_names_read_from_the_store_costs_under_two_seconds_and_600_megabytes(scenario, tmp_path_factory, capsys):
+    """The whole cold path (ruling J4b-r2): a stored set, Values off, the 3,000,000 names READ from a real zarr store (not injected) and the check's
+    names cache and scan index built, in a FRESH process (``test_review_probe_tool8_cost._child``; its numbers: peak RSS = VmHWM after a reset
+    through /proc/self/clear_refs, less the RSS before the call). The names read and the redaction are timed apart: the bound of 2 s is the
+    REDACTION's (the table of the stored document and the redactor, with the scan index built inside it), the names read is reported beside it;
+    the bound of 600 MB is the memory the whole cold call adds, the names read included.
+    ``sixty_lengths``: barcodes and names of 60 lengths (no head filter). ``many_heads``: 100 lengths and 2.7 million distinct 4-character heads (the
+    16 MB head filter is built)."""
+    from annzarro.tests.agent.plotspec import test_review_probe_tool8_cost as probe
+    base = tmp_path_factory.mktemp("scale_" + scenario)
+    small = store_module.make_store(base / "small" / "plot.zarr")
+    store_module.store_set(small, _doc(("cell_0042", "group_a")))
+    names, planted = probe._names(scenario)
+    assert len(names) == probe.N
+    lengths = len({len(n) for n in names})
+    big = str(base / "big" / "plot.zarr")
+    os.makedirs(os.path.dirname(big))
+    shutil.copytree(small, big)
+    probe._replace_index(big, sorted(names))
+    store_module.store_set(big, _doc(planted))
+    del names
+    gc.collect()
+    run = probe._run_child({"mode": "rss", "small": str(small), "big": [big], "planted": list(planted)})
+    read_s = run["cold_parts_s"]["read"]
+    redaction_s = run["cold_redaction_s"]
+    message = (f"redact-scale {scenario}: {probe.N:,} names of {lengths} lengths read from a zarr store, fresh process: names read {read_s:.2f} s, "
+               f"redaction {redaction_s:.2f} s (whole cold call {run['cold_s']:.2f} s), peak RSS added {run['peak_added_mb']:.0f} MB, "
+               f"retained {run['retained_after_1_mb']:.0f} MB, head filter {run['heads_per_entry']}; parts {json.dumps(run['cold_parts_s'])}")
     with capsys.disabled():
         print("\n" + message)
     warnings.warn(message, stacklevel=1)                                          # the warnings summary reaches the log of a run with workers
-    assert cold < SECONDS_BOUND, f"the redaction took {cold:.2f} s"
-    assert megabytes < MEGABYTES_BOUND, f"one plot_spec added {megabytes:.1f} MB at its peak"
+    assert run["cached_set_sizes"].count(probe.N) == 1, f"precondition: the names were read from the store and kept | {message}"
+    assert not run["leaked"], f"a name of the set stands in the answer | {message}"
+    assert redaction_s < SECONDS_BOUND, f"the redaction took {redaction_s:.2f} s | {message}"
+    assert run["peak_added_mb"] < MEGABYTES_BOUND, f"the cold call added {run['peak_added_mb']:.0f} MB at its peak | {message}"
 
 
 # ------------------------------------------------------------------------------------------------ many distinct lengths

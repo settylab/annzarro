@@ -746,10 +746,15 @@
   "test_no_obs_name_stands_in_any_answer_without_values"
  ],
  "annzarro/tests/agent/plotspec/test_redact_cost.py": [
+  "test_a_name_rewritten_in_place_with_its_times_restored_is_read_again",
+  "test_a_reset_clears_the_cached_names",
+  "test_a_set_larger_than_the_whole_budget_is_not_kept_and_drops_nothing",
   "test_a_store_that_is_rewritten_is_read_again",
   "test_a_store_whose_names_file_is_touched_is_read_again",
   "test_one_check_builds_the_scan_and_the_table_once_however_often_it_is_asked",
   "test_one_plot_spec_builds_the_scan_and_the_table_once",
+  "test_room_is_made_before_the_names_are_read",
+  "test_the_cached_names_count_in_the_name_index_bytes",
   "test_the_names_are_read_once_while_the_store_is_unchanged"
  ],
  "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
@@ -779,8 +784,10 @@
  ],
  "annzarro/tests/agent/plotspec/test_redact_scale.py": [
   "test_a_64_kilobyte_document_is_scanned_for_a_million_names_of_three_hundred_lengths_in_under_two_seconds",
+  "test_one_cold_plot_spec_at_three_million_names_read_from_the_store_costs_under_two_seconds_and_600_megabytes",
   "test_one_plot_spec_without_values_at_three_million_names_costs_seconds_and_megabytes_of_the_document",
   "test_the_equivalence_test_sees_a_head_left_out_of_the_index",
+  "test_the_head_filter_has_a_fixed_size_and_a_collision_changes_no_match",
   "test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds"
  ],
  "annzarro/tests/agent/plotspec/test_redact_stored.py": [
