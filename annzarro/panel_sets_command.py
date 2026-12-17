@@ -148,6 +148,10 @@ def _spec_command(args: argparse.Namespace) -> int:
     except ExportError as e:
         print(f"Error: {e}", file=sys.stderr)
         return getattr(e, "exit_code", EXIT_INPUT)
+    except Exception as e:                              # never a traceback: the one JSON line says what failed
+        logging.getLogger(__name__).error("panel-sets spec failed: %s", type(e).__name__)
+        sys.stdout.write(json.dumps({"error": type(e).__name__, "message": str(e)[:300]}, ensure_ascii=False) + "\n")
+        return EXIT_ERRORS
     sys.stdout.write(json.dumps(answer, indent=2, ensure_ascii=False) + "\n")
     return EXIT_ERRORS if any(f.get("level") == "error" for f in answer["findings"]) else EXIT_OK
 

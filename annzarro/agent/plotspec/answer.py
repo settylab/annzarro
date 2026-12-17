@@ -3,7 +3,7 @@
 :func:`plot_spec` reads a panel set and the metadata of its dataset, runs tiers 0 to 2 of the check first (their findings come back in
 ``findings``: a specification of a broken set must say where it is broken), builds the specification
 (:func:`annzarro.agent.plotspec.build.build`: rules and steps, no data read), optionally narrows it to one panel and what it is computed
-from, and fits the answer to :data:`MAX_ANSWER_BYTES`.
+from, and fits the answer to :data:`MAX_ANSWER_BYTES` (:func:`_finish`, the one final boundary).
 
 **The numbers** (what the data decides: a range, a count) come from one call into ``annzarro.agent.plotspec.evaluate``, made only when
 the caller asked for them. Without Values (``values``: ``agent.values`` and the grant's Values scope) the call is made with both gates shut: it
@@ -22,7 +22,7 @@ import importlib.util
 import json
 import logging
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional
 
 from annzarro.agent import check as check_module
 from annzarro.agent.check import check_panel_set, panel_type_of
@@ -191,62 +191,261 @@ def _strip_numbers(answer: Dict[str, Any]) -> None:
         answer["numbers"] = {**answer["numbers"], "status": "partial", "why": "size"}
 
 
-def _fit(answer: Dict[str, Any]) -> None:
-    """Over :data:`MAX_ANSWER_BYTES`: first the numbers go (cleaning can grow what the evaluator fit into its room); then the elements and the
-    rules go and one line per panel stays (with the graph and the order). Still over, the cycles and the subset's lists and objects become
-    their counts, then the graph, the order, the lines of the panels and the findings that are not errors go in turn, then the set and the
-    dataset; last, an error keeps its code, panel and path alone. ``left_out`` names each part that went once; a cut writes its name, and its
-    count where it has one, before the size is measured, so the size measured is the size returned. Numbers that left are no longer given:
-    the status is ``partial`` with ``why`` ``size``. Ask per ``panel``."""
-    if _size(answer) <= MAX_ANSWER_BYTES:
-        return
+_PROTECTED = ("findings", "truncated", "left_out", "numbers", "status")    # what the generic cut leaves at the top: the answer's own account of itself
+_LONG_TEXT = 2000                                                          # chosen: a string longer than this is cut to it when the answer is over
+_CUT_DEPTH = 6                                                             # chosen: how deep the generic cut looks for a list or object to replace by its count
+_REDACT_ROUNDS = 3                                                         # chosen: cut -> redact -> re-measure is repeated this often before the fixed minimal answer
+_MEASURE_ERRORS = (RecursionError, ValueError, TypeError, OverflowError, MemoryError)    # what measuring can raise on a hostile tree: it is "does not fit"
+
+
+def _fits(answer: Any) -> bool:
+    try:
+        return _size(answer) <= MAX_ANSWER_BYTES
+    except _MEASURE_ERRORS:
+        return False
+
+
+def _size_or_inf(value: Any) -> float:
+    try:
+        return _size(value)
+    except _MEASURE_ERRORS:
+        return float("inf")
+
+
+def _error_count(answer: Dict[str, Any]) -> int:
+    """How many errors the answer holds or says it held (``errors_total``): what a cut may never lose."""
+    findings = answer.get("findings")
+    kept = sum(1 for f in findings if isinstance(f, dict) and f.get("level") == "error") if isinstance(findings, list) else 0
+    total = answer.get("errors_total")
+    return max(kept, total if isinstance(total, int) and not isinstance(total, bool) else 0)
+
+
+def _minimal(errors: int) -> Dict[str, Any]:
+    """The answer of last resort, fixed in size whatever the input: its status, that it was cut, and how many errors there were."""
+    findings = [{"level": "note", "code": "answer_truncated", "panel": None, "path": "",
+                 "message": "The answer is too large for one call and nothing of it is left. Ask again with `panel` for one panel and what it is computed from."}]
+    if errors:
+        findings.append({"level": "error", "code": "errors_not_listed", "panel": None, "path": "", "message": f"The set has {errors} errors; none fit in one answer."})
+    return {"status": "truncated", "truncated": True, "numbers": {"status": "partial", "why": "size"}, "set": None, "dataset": None, "nodes": {}, "rules": {},
+            "graph": [], "order": [], "cycles": [], "findings": findings, "errors_total": errors, "left_out": ["answer"]}
+
+
+def _went(answer: Dict[str, Any], name: str) -> None:
+    left = answer.get("left_out")
+    if not isinstance(left, list):
+        left = answer["left_out"] = []
+    if name not in left:
+        left.append(name)
+
+
+def _cut_numbers(answer: Dict[str, Any]) -> None:
+    """Cleaning can grow what the evaluator fit into its room: the numbers go first."""
     _strip_numbers(answer)
-    if _size(answer) <= MAX_ANSWER_BYTES:
+
+
+def _cut_elements(answer: Dict[str, Any]) -> None:
+    """The elements and the rules go and one line per panel stays (with the graph and the order). Done once: a second cut finds it done."""
+    if answer.get("truncated") and answer.get("nodes") == {} and answer.get("rules") == {}:
         return
     answer["panels"] = _summary(answer)
     answer["nodes"], answer["rules"], answer["truncated"] = {}, {}, True
     answer["findings"].append({"level": "note", "code": "answer_truncated", "panel": None, "path": "",
                                "message": "The answer is too large for one call: the elements are left out. Ask again with `panel` for one panel and what it is computed from."})
-    left: list = []
 
-    def went(name: str) -> None:
-        if name not in left:
-            left.append(name)
-            answer["left_out"] = list(left)
 
-    def over() -> bool:
-        return _size(answer) > MAX_ANSWER_BYTES
-
-    if over() and answer.get("cycles"):
-        went("cycles")
+def _cut_cycles(answer: Dict[str, Any]) -> None:
+    if answer.get("cycles"):
+        _went(answer, "cycles")
         answer["cycles_total"], answer["cycles"] = len(answer["cycles"]), []
+
+
+def _cut_subset(answer: Dict[str, Any]) -> None:
     subset = (answer.get("view") or {}).get("subset")
     if isinstance(subset, dict):
         keys = [k for k in ("where", "balance", "part") if k in subset] + sorted(k for k in subset if k not in ("where", "balance", "part"))
         for key in keys:
             value = subset.get(key)
-            if over() and key != "numbers" and isinstance(value, (list, dict)) and value:
-                went(f"view.subset.{key}")
+            if not _fits(answer) and key != "numbers" and isinstance(value, (list, dict)) and value:
+                _went(answer, f"view.subset.{key}")
                 subset[f"{key}_total"] = len(value)
                 subset[key] = [] if key == "where" else None
+
+
+def _cut_graph(answer: Dict[str, Any]) -> None:
     for key in ("graph", "order", "panels"):
-        if over() and answer.get(key):
-            went(key)
+        if not _fits(answer) and answer.get(key):
+            _went(answer, key)
             answer[key] = {} if key == "panels" else []
-    if over():
-        note = [f for f in answer["findings"] if f.get("code") == "answer_truncated"]
-        errors = [f for f in answer["findings"] if f.get("level") == "error"]
-        if len(note) + len(errors) < len(answer["findings"]):
-            went("findings")
-            answer["findings"] = [f for f in answer["findings"] if f in errors or f in note]
+
+
+def _cut_lesser_findings(answer: Dict[str, Any]) -> None:
+    """The findings that are not errors go (the cut's own note stays)."""
+    keep = [f for f in answer["findings"] if isinstance(f, dict) and (f.get("level") == "error" or f.get("code") == "answer_truncated")]
+    if len(keep) < len(answer["findings"]):
+        _went(answer, "findings")
+        answer["findings"] = keep
+
+
+def _cut_set(answer: Dict[str, Any]) -> None:
     for key in ("set", "dataset"):
-        if over() and answer.get(key) is not None:
-            went(key)
+        if not _fits(answer) and answer.get(key) is not None:
+            _went(answer, key)
             answer[key] = None
-    if over():                                          # only errors are left, and they keep what names them
-        went("findings")
-        answer["findings"] = [{k: f[k] for k in ("level", "code", "panel", "path") if k in f} if f.get("level") == "error" else f for f in answer["findings"]]
-    assert _size(answer) <= MAX_ANSWER_BYTES, "an answer must fit in MAX_ANSWER_BYTES"
+
+
+def _cut_error_text(answer: Dict[str, Any]) -> None:
+    """Only errors are left, and they keep what names them: their level, code, panel and path."""
+    _went(answer, "findings")
+    answer["findings"] = [{k: f[k] for k in ("level", "code", "panel", "path") if k in f} if isinstance(f, dict) and f.get("level") == "error" else f for f in answer["findings"]]
+
+
+def _cut_long_text(answer: Dict[str, Any]) -> None:
+    """Any string longer than :data:`_LONG_TEXT`, anywhere but in ``findings``, is cut to it (walked without recursion)."""
+    stack: list = [(answer, k) for k in answer if k not in _PROTECTED]
+    while stack:
+        parent, key = stack.pop()
+        value = parent[key]
+        if isinstance(value, str) and len(value) > _LONG_TEXT:
+            parent[key] = value[:_LONG_TEXT]
+            _went(answer, "long_text")
+        elif isinstance(value, dict):
+            stack.extend((value, k) for k in value)
+        elif isinstance(value, list):
+            stack.extend((value, i) for i in range(len(value)))
+
+
+def _cut_containers(answer: Dict[str, Any]) -> None:
+    """Any list or object below the top, biggest first and shallowest level first, becomes its count (``<key>_total``) until the answer fits;
+    ``left_out`` names its path. ``findings`` and the answer's own account of itself (:data:`_PROTECTED`) are not touched."""
+    frontier: list = [("", answer)]
+    estimate = _size_or_inf(answer)
+    for depth in range(_CUT_DEPTH):
+        candidates = []
+        for path, holder in frontier:
+            for key, value in list(holder.items()):
+                if (depth == 0 and key in _PROTECTED) or not isinstance(value, (list, dict)) or not value:
+                    continue
+                candidates.append((_size_or_inf(value), f"{path}{key}", holder, key))
+        for cand, name, holder, key in sorted(candidates, key=lambda c: -c[0]):
+            if estimate <= MAX_ANSWER_BYTES and _fits(answer):
+                return
+            value = holder[key]
+            _went(answer, name)
+            holder[f"{key}_total"] = len(value)
+            holder[key] = [] if isinstance(value, list) else None
+            estimate = estimate - cand + 40 if cand != float("inf") and estimate != float("inf") else _size_or_inf(answer)      # measured again only when it may fit
+        if estimate <= MAX_ANSWER_BYTES and _fits(answer):
+            return
+        estimate = _size_or_inf(answer)
+        frontier = [(f"{name}.", item) for _, name, holder, key in candidates
+                    for item in ([holder[key]] if isinstance(holder.get(key), dict) else []) if isinstance(item, dict)]
+        frontier += [(f"{name}[].", item) for _, name, holder, key in candidates if isinstance(holder.get(key), list) for item in holder[key] if isinstance(item, dict)]
+        if not frontier:
+            return
+
+
+def _cut_errors(answer: Dict[str, Any]) -> None:
+    """The errors are kept last: the first K that fit, and ``errors_total`` says how many there were."""
+    findings = answer["findings"]
+    errors = [i for i, f in enumerate(findings) if isinstance(f, dict) and f.get("level") == "error"]
+    total = _error_count(answer)
+
+    is_error = set(errors)
+
+    def with_first(k: int) -> list:
+        first = set(errors[:k])
+        return [f for i, f in enumerate(findings) if i in first or i not in is_error]
+
+    low, high = 0, len(errors)                       # the largest k that fits (a prefix that fits keeps fitting when it is shorter)
+    while low < high:
+        mid = (low + high + 1) // 2
+        answer["findings"] = with_first(mid)
+        if _fits(answer):
+            low = mid
+        else:
+            high = mid - 1
+    answer["findings"] = with_first(low)
+    if low < len(errors):
+        _went(answer, "findings")
+    answer["errors_total"] = total
+
+
+#: the one cut policy, in order: each step runs only while the answer is over :data:`MAX_ANSWER_BYTES`
+_CUTS = (_cut_numbers, _cut_elements, _cut_cycles, _cut_subset, _cut_graph, _cut_lesser_findings, _cut_set, _cut_error_text, _cut_long_text,
+         _cut_containers, _cut_errors)
+
+
+def _cut(answer: Dict[str, Any]) -> Dict[str, Any]:
+    """``answer`` cut in place by :data:`_CUTS` until it fits, else the fixed minimal answer; what it returns always fits by :func:`_size`
+    (and is never over unless :data:`MAX_ANSWER_BYTES` is under the minimal answer's own size)."""
+    if _fits(answer):
+        return answer
+    errors = _error_count(answer)
+    if not isinstance(answer.get("findings"), list):
+        answer["findings"] = []
+    for step in _CUTS:
+        if _fits(answer):
+            return answer
+        try:
+            step(answer)
+        except Exception:                                # a step that cannot read a malformed part leaves it to the next
+            logger.warning("a cut of the plot specification failed: %s", step.__name__)
+    return answer if _fits(answer) else _minimal(errors)
+
+
+def _finish(answer: Dict[str, Any], redact: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """The one final boundary of ``plot_spec`` (library, tool and CLI share it): every field of ``answer`` is written, and this is the last
+    thing done to it. The order is **cut, redact, re-measure, re-cut if over, fixed minimal answer**: the answer is cut to fit
+    (:func:`_cut`), ``redact`` is applied to the cut answer and the result measured again (a redaction may grow it), and so on for at most
+    :data:`_REDACT_ROUNDS` rounds; then :func:`_minimal`. The bytes measured are the bytes returned (``_size`` of the result is at most
+    :data:`MAX_ANSWER_BYTES`); nothing here asserts or raises.
+
+    ``redact`` is the hook of the cell-name redactor: a callable ``answer dict -> answer dict`` (it may work in place; default: identity) that
+    must be idempotent. If it raises, the minimal answer is returned (it holds no name), never the unredacted one."""
+    errors = _error_count(answer)
+    current = _cut(answer)
+    if redact is None:
+        return current
+    try:
+        for _ in range(_REDACT_ROUNDS):
+            current = redact(current)
+            if _fits(current):
+                return current
+            current = _cut(current)
+    except Exception:
+        logger.warning("the redaction of a plot specification failed")
+    return _minimal(max(errors, _error_count(current) if isinstance(current, dict) else 0))
+
+
+def _fit(answer: Dict[str, Any]) -> None:
+    """:func:`_finish` in place (``answer`` becomes what it returns)."""
+    done = _finish(answer)
+    if done is not answer:
+        answer.clear()
+        answer.update(done)
+
+
+def _merge_findings(given: list, builder: list) -> list:
+    """The check's findings and the builder's as one list: a builder finding the check already made (same code, panel and path) is not
+    listed twice, and each code keeps at most ``check.MAX_FINDINGS_PER_CODE`` of them, as ``CheckResult.add`` does, with one
+    ``findings_truncated`` note saying how many of the builder's were left out."""
+    seen = {(f.get("code"), f.get("panel"), f.get("path")) for f in given}
+    count: Dict[Any, int] = {}
+    for f in given:
+        count[f.get("code")] = count.get(f.get("code"), 0) + 1
+    out, left = list(given), {}
+    for f in builder:
+        key = (f.get("code"), f.get("panel"), f.get("path"))
+        if key in seen:
+            continue
+        seen.add(key)
+        count[key[0]] = count.get(key[0], 0) + 1
+        if count[key[0]] > check_module.MAX_FINDINGS_PER_CODE:
+            left[key[0]] = left.get(key[0], 0) + 1
+        else:
+            out.append(f)
+    out += [check_module.finding("note", "findings_truncated", f"{n} more findings with this code are not listed.", value=code) for code, n in left.items()]
+    return out
 
 
 def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = None, numbers: bool = True, values: bool = True,
@@ -292,14 +491,16 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
         _narrow(spec, panel)
     order = {"error": 0, "warning": 1, "note": 2}
     given_findings = sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))
-    growth = max(_size(_cleaned(spec)[0]) - _size({**spec, "findings": []}), 0)                         # what cleaning adds to the specification itself
-    room = max(MAX_ANSWER_BYTES - _size({"set": given["set"], "findings": given_findings}) - growth, 0)
+    try:
+        growth = max(_size(_cleaned(spec)[0]) - _size({**spec, "findings": []}), 0)                     # what cleaning adds to the specification itself
+        room = max(MAX_ANSWER_BYTES - _size({"set": given["set"], "findings": given_findings}) - growth, 0)
+    except _MEASURE_ERRORS:                             # a tree that cannot be measured (a document the check calls not_json): the final boundary answers
+        room = 0
     spec = _numbers(spec, document, dataset, numbers, values, holder, room, site)   # on the raw ids and names, then cleaned
     answer, builder = _cleaned(spec)
     answer["set"] = given["set"]
-    answer["findings"] = sorted(given["findings"] + builder, key=lambda f: order.get(f.get("level"), 3))
-    _fit(answer)
-    return answer
+    answer["findings"] = sorted(_merge_findings(given["findings"], builder), key=lambda f: order.get(f.get("level"), 3))
+    return _finish(answer)
 
 
 def _cleaned(spec: Dict[str, Any]) -> tuple:
