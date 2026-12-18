@@ -113,7 +113,8 @@ def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane
     root, state, store = lane
     made, got, images = _draw_and_read(browser, root, state, store, values=False, set_value=set_value, formats=["png"])
     assert CELL not in json.dumps(made) and CELL not in json.dumps(got), "control: the replies themselves are redacted"
-    assert images and all(_recipe(f, d) is not None for f, d in images), "control: the page embedded a recipe"
+    assert images, "control: an image was read"
+    assert all(_recipe(f, d) is None for f, d in images), "an image of a stored set without Values carries no recipe"
     for fmt, data in images:
         recipe = _recipe(fmt, data)
         where = [k for k in ("panel", "panel_set") if CELL in json.dumps(recipe.get(k))]

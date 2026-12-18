@@ -104,7 +104,6 @@ def test_defect_get_render_passes_a_page_reason_that_names_the_raw_id(world):
 def test_defect_the_python_snippet_names_a_handle_that_export_panels_cannot_select(world):
     """render_linkage.of_panel puts the handle in ``panels=[...]``; export_panels selects by tile id or title (headless/panels.py
     select_panels), so the line the agent is given fails on the user's machine."""
-    import re
     from annzarro.headless import panels as P
     from annzarro.headless.errors import InputError
     from annzarro.server.agent import render_tools
@@ -113,12 +112,14 @@ def test_defect_the_python_snippet_names_a_handle_that_export_panels_cannot_sele
     rid = _render(world, gid, _stored(world, _doc()))["id"]
     _draw(world, gid, rid, lambda drawn: {PID_A: world.ok(png()), PID_B: world.ok(png())})
     item = render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)["results"][0]
-    named = json.loads(re.search(r"panels=(\[[^\]]*\])", item["python"]).group(1))
-    assert named == ["p0"], item["python"]
+    assert "python" not in item and "cli" not in item and item["recipe"] == "none", item      # no recipe is read, so no line that needs one
+    named = ["p0"]
     try:
         P.select_panels(P.list_panels(_doc()), named)
-    except InputError as error:
-        pytest.fail(f"export_panels(panels={named}) on the stored set fails: {str(error).splitlines()[0]}")
+    except InputError:
+        pass
+    else:
+        pytest.fail("control: the handle selects a plot by itself")
 
 
 # ---- 4. handles and guesses: one answer for right and wrong ---------------------------------------------------------------------------------
@@ -171,7 +172,7 @@ def test_the_shown_ids_of_render_and_proposal_differ_for_alike_plots(store, monk
 
 # ---- 5. proposals: what the agent form says -----------------------------------------------------------------------------------------------
 
-def test_characterise_get_proposal_with_detail_passes_the_pages_panel_text_unredacted(store, monkeypatch):
+def test_get_proposal_with_detail_tells_the_pages_panel_text_with_the_shown_ids(store, monkeypatch):
     """``_latest_result`` renames the panels but keeps each record's text (``message``, ``coverage``, ``notices``) when ``detail`` (see_view
     or Images on). The user's page applies the stored set with its own titles (no ``_drawn_document`` for a proposal), so any text the page
     writes from the set reaches the agent. A characterisation (passes on 52d43c29c): no page path that writes a raw id or a set's text into a
@@ -188,7 +189,7 @@ def test_characterise_get_proposal_with_detail_passes_the_pages_panel_text_unred
     assert kept["panels"], kept
     row["results"] = {"accepted": {"at": 1.0, **kept}}
     told = form.public(row, "agent", now=2.0, detail=True)
-    assert CELL_A in json.dumps(told["result"]["panels"]), "the page's text is passed through as it came (no output-side redaction)"
+    assert CELL_A not in json.dumps(told["result"]), told["result"]
 
 
 def test_control_the_proposal_reply_and_the_agent_form_without_detail_are_clean(store, monkeypatch):

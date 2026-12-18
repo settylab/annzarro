@@ -43,7 +43,7 @@ def test_a_drawn_plot_is_read_by_its_handle_and_not_by_its_raw_id(world):
     item = got["results"][0]
     uri = item["images"][0]["uri"]
     assert REAL not in json.dumps(got) and item["handle"] == "p0" and uri.endswith("/p0.png"), got
-    assert "p0" in item["cli"] and "p0" in item["python"]
+    assert item["recipe"] == "none" and "cli" not in item and "python" not in item, "no recipe is read, so no line that needs one"
     mime, data = render_tools.read_resource(config, world.user, grant, uri)
     assert mime == "image/png" and data[:4] == b"\x89PNG"
     for raw in (f"annzarro-render://{rid}/{pid}.png", f"annzarro-render://{rid}/cell-plot-nothing.png"):
