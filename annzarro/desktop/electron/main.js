@@ -1095,38 +1095,45 @@ function setupIpcHandlers() {
     }));
 }
 
-// Native dialogs that wait for an answer; a reopen leaves the focus where the dialog is
-let openDialogs = 0;
+// Native dialogs that wait for an answer (every dialog of the app goes through this object, also those of
+// updates.js and dataset-open.js, which are handed it); a reopen leaves the focus where the dialog is
+const openDialogs = [];
 for (const name of ['showMessageBox', 'showOpenDialog']) {
     const original = dialog[name].bind(dialog);
     dialog[name] = (...args) => {
-        openDialogs += 1;
-        return Promise.resolve(original(...args)).finally(() => { openDialogs -= 1; });
+        const pending = original(...args); // a call that throws leaves nothing counted
+        const token = { parent: args[0] && typeof args[0].isDestroyed === 'function' ? args[0] : null };
+        openDialogs.push(token);
+        return Promise.resolve(pending).finally(() => { openDialogs.splice(openDialogs.indexOf(token), 1); });
     };
 }
 
 /**
- * An explicit reopen (macOS `activate`, a second launch elsewhere): raise the last used window above other
- * apps' windows, or open one when none is. shell-logic.reopenAction decides; this does it.
+ * An explicit reopen (macOS `activate`, a second launch elsewhere): bring the app forward, with the last used
+ * window raised above other apps' windows, or open one when none is. shell-logic.reopenAction decides; this does it.
  */
 function reopenApp() {
-    const aux = [settingsWin, aboutWin].filter((a) => a && a.isOpen && a.window);
+    const auxWindows = { settings: settingsWin, about: aboutWin };
+    const focusedAux = Object.keys(auxWindows).find((k) => auxWindows[k] && auxWindows[k].isOpen && auxWindows[k].window.isFocused());
+    const entries = registry.ordered();
+    const sheet = openDialogs.find((d) => d.parent && !d.parent.isDestroyed());
+    const sheetEntry = sheet ? entries.find((e) => e.win === sheet.parent) : null;
     const decision = shellLogic.reopenAction({
-        windows: registry.ordered().map((e) => ({
+        windows: entries.map((e) => ({
             id: e.id, minimised: e.win.isMinimized(), visible: e.win.isVisible(), focused: e.win.isFocused(),
         })),
-        auxFocused: aux.some((a) => a.window.isFocused()),
-        dialogOpen: openDialogs > 0,
+        auxFocused: focusedAux || null,
+        dialogOpen: openDialogs.length > 0,
+        dialogParentId: sheetEntry ? sheetEntry.id : null,
     });
-    if (decision.action === 'none') return;
     if (decision.action === 'new') {
         createWindow();
-    } else {
-        const entry = registry.get(decision.id);
-        if (!entry || entry.win.isDestroyed()) return;
-        if (decision.restore) entry.win.restore();
-        entry.win.show();
-        entry.win.focus();
+    } else if (decision.action === 'raise' || decision.action === 'aux') {
+        const win = decision.action === 'aux' ? auxWindows[decision.which].window : (registry.get(decision.id) || {}).win;
+        if (!win || win.isDestroyed()) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
     }
     app.focus({ steal: true });
 }

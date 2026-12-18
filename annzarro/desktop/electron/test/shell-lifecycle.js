@@ -291,6 +291,30 @@ async function main() {
         check((await handleA.evaluate((w) => w.__focusCalls)) === 0, 'and does not raise window A over it');
         await settingsHandle.evaluate((w) => w.destroy());
         await until('Settings closed', () => app.windows().length === 1);
+        // A dialog is up (aborted by the test itself, so it cannot hang): a reopen leaves a visible window's focus alone, and with
+        // every window minimised it brings one back, or the dialog could not be reached
+        const dialogUp = () => app.evaluate(({ dialog, BrowserWindow }) => {
+            const ctl = new AbortController();
+            global.__testDialog = ctl;
+            setTimeout(() => ctl.abort(), 20000);
+            // a sheet of window A: window-modal, so the main process stays free to answer
+            const parent = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('127.0.0.1') && !w.webContents.getURL().includes('/desktop/'));
+            dialog.showMessageBox(parent, { message: 'AnnZarro test dialog', signal: ctl.signal }).catch(() => {});
+        });
+        const dialogDown = () => app.evaluate(() => { if (global.__testDialog) global.__testDialog.abort(); });
+        await handleA.evaluate((w) => { w.__focusCalls = 0; });
+        await dialogUp();
+        await reopen();
+        check((await handleA.evaluate((w) => w.__focusCalls)) === 0, 'a reopen with a dialog up does not change the focus of a visible window');
+        await handleA.evaluate((w) => w.minimize());
+        if (await until('window A minimised again', async () => (await stateOf(handleA)).minimised, 5000).catch(() => false)) {
+            await reopen();
+            const reached = await until('window A back for the dialog', async () => { const st = await stateOf(handleA); return !st.minimised && st.visible; }, 10000).catch(() => false);
+            check(!!reached, 'with every window minimised and a dialog up, a reopen brings a window back');
+        } else {
+            log('skip the minimised-with-dialog check: this display cannot minimise (no window manager)');
+        }
+        await dialogDown();
         if (MAC) {
             // no window open: a reopen opens one (only macOS keeps the app running without a window)
             const closedA = new Promise((resolve) => pageA.once('close', resolve));

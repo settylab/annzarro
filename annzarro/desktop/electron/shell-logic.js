@@ -489,24 +489,35 @@ function logInsideProfile(profileDir, logFile) {
 
 /**
  * What an explicit reopen does: a double click on the app icon while it runs (macOS `activate`), or a second
- * launch (`second-instance`, Windows and Linux). `windows` are the app's windows, last used first, as
- * [{id, minimised, visible, focused}]; `auxFocused` says the Settings or About window has the focus;
- * `dialogOpen` that a native dialog is up. Resolves to
- *   {action: 'none'}                          something of the app already has the focus, or a dialog waits for the user
- *   {action: 'new'}                           no window is open: make one
- *   {action: 'raise', id, restore, steal}     bring this window to the front (restore it first if minimised)
- * The window to raise is the last used one that is on screen: a window the user minimised on purpose is not
- * brought back while another one is visible. With every window minimised or hidden, the last used one returns.
- * `steal` is true for every raise: a reopen is the user asking for the app, so it may take the focus from another app.
+ * launch (`second-instance`, Windows and Linux). A reopen is never a no-op: the user asked for the app, and a
+ * window that has the focus may still be out of sight (another Space or display), so raising it is idempotent.
+ *
+ * `windows` are the app's windows, last used first, as [{id, minimised, visible, focused}]; `auxFocused` is
+ * 'settings' or 'about' while that window has the focus, else null; `dialogOpen` says a native dialog waits;
+ * `dialogParentId` is the window that dialog is a sheet of, if any. Resolves to
+ *   {action: 'new'}                                    no window is open: make one
+ *   {action: 'raise', id, restore, steal: true}        bring this app window to the front (restore it first if minimised)
+ *   {action: 'aux', which, steal: true}                bring the Settings or About window to the front; the app windows stay as they are
+ *   {action: 'app', steal: true}                       bring the app forward and change no window's focus (a dialog waits)
+ * With a dialog up, the app windows keep their focus; only when none is on screen, or the dialog is a sheet of
+ * a minimised window, is a window restored (the parent, else the last used), because the dialog could not be
+ * reached otherwise. A window the user minimised on purpose is not brought back while another one is visible.
+ * `steal` is always true: the user asked for the app, so it may take the focus from another app.
  */
-function reopenAction({ windows, auxFocused = false, dialogOpen = false }) {
+function reopenAction({ windows, auxFocused = null, dialogOpen = false, dialogParentId = null }) {
     const list = Array.isArray(windows) ? windows : [];
-    if (dialogOpen || auxFocused) return { action: 'none' };
+    const raise = (w) => ({ action: 'raise', id: w.id, restore: Boolean(w.minimised), steal: true });
+    const onScreen = list.find((w) => w.visible && !w.minimised);
+    if (dialogOpen) {
+        const parent = list.find((w) => w.id === dialogParentId);
+        if (parent && parent.minimised) return raise(parent);
+        if (!onScreen && list.length) return raise(list[0]);
+        return { action: 'app', steal: true };
+    }
+    if (auxFocused) return { action: 'aux', which: auxFocused, steal: true };
     if (!list.length) return { action: 'new' };
-    if (list.some((w) => w.focused)) return { action: 'none' };
-    const shown = list.find((w) => w.visible && !w.minimised);
-    const pick = shown || list[0];
-    return { action: 'raise', id: pick.id, restore: Boolean(pick.minimised), steal: true };
+    const focused = list.find((w) => w.focused);
+    return raise(focused || onScreen || list[0]);
 }
 
 module.exports = {
