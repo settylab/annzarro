@@ -15975,6 +15975,14 @@
   "test_the_configuration_check_warns_of_each_unknown_agent_key_and_still_passes",
   "test_the_shipped_defaults_and_every_declared_key_are_known"
  ],
+ "annzarro/tests/server/test_agent_values_default.py": [
+  "test_every_grants_tick_starts_off_and_is_given_only_where_it_is_offered",
+  "test_the_default_is_on_without_sign_in_and_off_with_it_from_one_declaration",
+  "test_the_operators_setting_wins_in_both_states",
+  "test_the_scope_has_one_name_wherever_a_user_or_an_agent_reads_it",
+  "test_the_shipped_configuration_leaves_the_setting_unset",
+  "test_the_state_tells_the_page_whether_the_tick_is_offered"
+ ],
  "annzarro/tests/server/test_agent_values_off.py": [
   "test_render_checks_with_the_same_scope",
   "test_the_check_tool_looks_a_cell_up_only_with_the_values_scope"

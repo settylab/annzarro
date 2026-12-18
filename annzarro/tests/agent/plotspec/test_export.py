@@ -577,18 +577,41 @@ def test_the_numbers_path_runs_without_matplotlib_and_a_figure_needs_it_only_wit
     assert "def _pyplot(" in text and "if _FIGURES:" in text
 
 
+_DRAW = """import runpy, sys
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+def show():  # the script ends with show(); on Agg that draws nothing a test can see, so save what it would show
+    axes = [ax for number in plt.get_fignums() for ax in plt.figure(number).axes]
+    plt.savefig(OUT)
+    print("figures=%d points=%d" % (len(plt.get_fignums()), sum(len(c.get_offsets()) for ax in axes for c in ax.collections)))
+OUT, SCRIPT = sys.argv[1:3]
+plt.show = show
+sys.argv = [SCRIPT] + sys.argv[3:]
+runpy.run_path(SCRIPT, run_name="__main__")
+"""
+
+
 @needs_run
 def test_a_figure_is_drawn_when_no_numbers_are_asked_for(tmp_path):
     if importlib.util.find_spec("matplotlib") is None:
-        pytest.skip("NOT RUN: matplotlib is not installed here, so the figure code is untested")
+        if os.environ.get("CI"):
+            pytest.fail("matplotlib is missing and CI is set: the figure of the exported script was not drawn")
+        pytest.skip("NOT RUN: matplotlib is a test-extra pin (constraints/test-toolchain.txt); the integrator installs it into the gate venv")
     spec, ids, t = make_spec()
     write_store(tmp_path / "store.h5ad", t)
     (tmp_path / "s").mkdir(exist_ok=True)
-    (tmp_path / "s" / "figure.py").write_text(export.script(spec, MODULES), encoding="utf-8")
-    done = subprocess.run([sys.executable, "-I", str(tmp_path / "s" / "figure.py"), "--dataset",
+    script = tmp_path / "s" / "figure.py"
+    script.write_text(export.script(spec, MODULES), encoding="utf-8")
+    (tmp_path / "draw.py").write_text(_DRAW, encoding="utf-8")
+    png = tmp_path / "figure.png"
+    done = subprocess.run([sys.executable, "-I", str(tmp_path / "draw.py"), str(png), str(script), "--dataset",
                            str(tmp_path / "store.h5ad")], cwd=tmp_path, capture_output=True, text=True, timeout=120,
                           env={"MPLBACKEND": "Agg", "MPLCONFIGDIR": str(tmp_path / "mpl"), "PATH": "/usr/bin:/bin"})
     assert done.returncode == 0, done.stderr
+    assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", "no figure was written"
+    figures, points = (int(part.split("=")[1]) for part in done.stdout.split())
+    assert figures == 1 and points > 0, done.stdout
 
 
 @needs_run

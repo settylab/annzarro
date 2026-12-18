@@ -40,9 +40,9 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
          "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
          "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
          "agent. Default on (each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first).")
-_declare("agent.values", Bool(), False, "Values for agents",
-         "Whether a user may let an agent receive SVG drawings (which carry exact coordinates) and, later, tools that return numbers. "
-         "Off by default and then not offered to users.")
+_declare("agent.values", Bool(), lambda config: not config.get("auth_enabled", False), "Values for agents",
+         "Whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and, later, tools that return numbers. "
+         "Default on without sign-in and off with it (then the tick is not offered to users); each grant's tick per dataset still starts off.")
 _declare("agent.max_level", Enum(["ask", "add", "change"]), lambda config: "ask" if config.get("auth_enabled", False) else "change",
          "Highest level for agents",
          "The most a user may let an agent do without asking. ask: every proposal waits for the user; add: an agent's added panels may "

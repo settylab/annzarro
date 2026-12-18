@@ -59,6 +59,7 @@ test = [
     "pandas>=1.3.0",  # test fixtures only; the server does not import pandas
     "Pillow>=9.0.0",  # browser tests compare screenshot pixels
     "anndata>=0.12",  # the real round-trip tests (constraints/test-toolchain.txt pins it); a test dependency only, never imported by the package
+    "matplotlib>=3.8",  # one test draws the exported script's figure (constraints/test-toolchain.txt pins it); a test dependency only, never imported by the package at import time
     "PySocks>=1.7.1",  # the agent bridge's SOCKS tests (the extra annzarro[socks])
     "cryptography>=42",  # the agent bridge's tests make a test certificate authority
 ]
