@@ -103,15 +103,8 @@ def _clean(value: Any, ids: Optional[Dict[str, str]] = None, limit: int = TEXT_C
 
 
 def _shown_panel(pid: str, shown: Callable[[Any], Any]) -> str:
-    """A panel id as the answer shows it: the id redacted as a whole, and, if that rewrote the panel type the code wrote at its start (``cell-plot`` of
-    ``cell-plot-a``), the type put back before the rest, redacted on its own. (Redacted by parts always, a cell named ``1`` would rewrite the ``1`` of ``cell-plot-1``.)"""
-    out = shown(pid)
-    kind = panel_type_of(pid)
-    if kind and pid.startswith(kind + "-") and is_protected(kind) and not out.startswith(kind + "-"):
-        rest = shown(pid[len(kind) + 1:])
-        if out.endswith(rest):          # only a redaction that found a name INSIDE the id (a table of whole strings, as free text has, writes the id as one label)
-            return kind + "-" + rest
-    return out
+    """A panel id as the answer shows it (:func:`annzarro.agent.check.shown_panel`, the one form for nodes and findings)."""
+    return check_module.shown_panel(pid, shown)
 
 
 def _shown_id(nid: str, panel: Any, shown: Optional[Callable[[Any], Any]]) -> str:

@@ -218,13 +218,53 @@ def pointer(*parts: Any) -> str:
     return "".join("/" + str(p).replace("~", "~0").replace("/", "~1") for p in parts)
 
 
+def shown_panel(pid: str, shown: Callable[[Any], Any]) -> str:
+    """A panel id as an answer shows it: the id redacted as a whole, and, if that rewrote the panel type the code wrote at its start (``cell-plot`` of
+    ``cell-plot-a``), the type put back before the rest, redacted on its own. (Redacted by parts always, a cell named ``1`` would rewrite the ``1`` of
+    ``cell-plot-1``.) One form for a node id, a finding's ``panel`` and a segment of its ``path``, so two forms of one id never show which characters are the name."""
+    from annzarro.agent.plotspec.redact import is_protected
+    out = shown(pid)
+    kind = panel_type_of(pid) if isinstance(pid, str) else ""
+    if kind and pid.startswith(kind + "-") and is_protected(kind) and not str(out).startswith(kind + "-"):
+        rest = shown(pid[len(kind) + 1:])
+        if str(out).endswith(str(rest)):    # only a redaction that found a name INSIDE the id (a table of whole strings, as free text has, writes the id as one label)
+            return kind + "-" + str(rest)
+    return out
+
+
 def _shown_path(path: Any) -> Any:
     """A JSON pointer with each of its segments redacted (``_SHOWN``) before they are joined, so a short name stands in no segment while its value is hidden
     (redacting the joined text finds a name of under four characters only as a whole string, never as one segment of it)."""
     shown = _SHOWN.get()
     if shown is None or not isinstance(path, str) or not path.startswith("/"):
         return path
-    return "".join("/" + str(shown(part)).replace("~", "~0").replace("/", "~1") for part in (seg.replace("~1", "/").replace("~0", "~") for seg in path.split("/")[1:]))
+    return "".join("/" + str(shown_panel(part, shown)).replace("~", "~0").replace("/", "~1") for part in (seg.replace("~1", "/").replace("~0", "~") for seg in path.split("/")[1:]))
+
+
+def _clean_panel(panel: Optional[str]) -> Any:
+    """A finding's panel id, written as :func:`shown_panel` writes it (the one form of an id) where a stored set's text is redacted."""
+    shown = _SHOWN.get()
+    if panel is None or shown is None or not isinstance(panel, str):
+        return clean(panel) if panel is not None else None
+    token = _SHOWN.set(None)            # already redacted: redacting the result again would find a name inside the type word put back
+    try:
+        return clean(shown_panel(panel, shown))
+    finally:
+        _SHOWN.reset(token)
+
+
+def _clean_path(path: Any) -> Any:
+    """A finding's path with each segment redacted as :func:`_shown_path` does, then cleaned without redacting the whole again (a name inside a type word
+    put back would be found twice and the id would show in two forms)."""
+    shown = _SHOWN.get()
+    if shown is None or not isinstance(path, str) or not path.startswith("/"):
+        return clean(path, 300)
+    shown_path = _shown_path(path)
+    token = _SHOWN.set(None)
+    try:
+        return clean(shown_path, 300)
+    finally:
+        _SHOWN.reset(token)
 
 
 def finding(level: str, code: str, message: str, *, panel: Optional[str] = None, path: str = "", hint: str = "",
@@ -233,8 +273,8 @@ def finding(level: str, code: str, message: str, *, panel: Optional[str] = None,
     """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None. ``count`` (a number) is
     written only by the ``findings_truncated`` note: how many findings of the code ``value`` were left out."""
     assert level in LEVELS, level
-    out: Dict[str, Any] = {"level": level, "code": code, "panel": clean(panel) if panel is not None else None,
-                           "path": clean(_shown_path(path), 300), "message": message, "hint": hint}
+    out: Dict[str, Any] = {"level": level, "code": code, "panel": _clean_panel(panel),
+                           "path": _clean_path(path), "message": message, "hint": hint}
     if allowed is not None:
         listed = [clean(a) for a in list(allowed)[:MAX_ALLOWED]]
         out["allowed"] = listed
