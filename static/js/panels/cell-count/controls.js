@@ -629,14 +629,14 @@ export function createControls({ D, id, model, on }) {
     const lead = el('span', { class: 'ccnt-measure-lead' }, agg.button);
     measureRow.element.insertBefore(lead, measureRow.labelEl);
     lead.appendChild(measureRow.labelEl);
-    wireSelects(measureRow, () => inputOf('measure'), (source) => commitInput('measure', source));
+    wireSelects(measureRow, () => inputOf('measure'), (source, lock) => commitInput('measure', source, lock));
     rows.set('measure', measureRow);
     const factorRow = selectsRow('factor', 'factor', C.rows.factor);
     factorRow.roles = ['x'];
     const fade = el('input', { type: 'checkbox', class: 'ccnt-fade',
         on: { change: () => { const next = { ...model().config }; if (fade.checked) next.fade = true; else delete next.fade; commit(next, fade.checked ? 'fade by share' : 'no fade'); } } });
     factorRow.extra.appendChild(el('label', { class: 'ccnt-fade-wrap' }, fade, ` ${C.buttons.fade}`));
-    wireSelects(factorRow, () => inputOf('factor'), (source) => commitInput('factor', source));
+    wireSelects(factorRow, () => inputOf('factor'), (source, lock) => commitInput('factor', source, lock));
     rows.set('factor', factorRow);
 
     // the 3D height (UX 6b): its own source, Same as Color first; shown only in 3D

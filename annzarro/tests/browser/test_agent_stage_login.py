@@ -88,3 +88,28 @@ def test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouche
         assert after == before, "the address, history and both stores are as they were, the kept filter included"
     finally:
         context.close()
+
+
+def test_a_navigated_frame_runs_its_import_map_so_a_plain_name_is_the_module_it_loaded(browser, signed_in_server):
+    # the navigated frame gets only the stage document's own header: the import map must be admitted there, or the browser refuses it
+    # and a plain-name import in the frame loads a second copy of the module
+    context = browser.new_context(viewport={"width": 1500, "height": 1000})
+    page = context.new_page()
+    said, plain = [], []
+    page.on("console", lambda m: said.append(m.text[:200]) if m.type == "error" else None)
+    page.on("request", lambda r: plain.append(r.url) if urllib.parse.urlsplit(r.url).path.startswith("/static/js/") else None)
+    try:
+        page.goto(signed_in_server + "/")
+        page.wait_for_selector("#username")
+        page.fill("#username", "alice")
+        page.fill("#password", "alice-pw")
+        page.click("button[type=submit]")
+        page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
+        page.evaluate(HOST)
+        page.evaluate("async ([store]) => { await window.__host.open({ id: 'map1', dataset: store }); return true; }", [STORE])
+        frame = next(f for f in page.frames if "/agent/stage" in f.url)
+        frame.evaluate("async () => { await import('/static/js/config.js'); return true; }")
+        refused = [m for m in said if "Content Security Policy" in m and "inline script" in m]
+        assert (plain, refused) == ([], []), "the frame's import map ran: a plain name resolves to the file under the build token"
+    finally:
+        context.close()

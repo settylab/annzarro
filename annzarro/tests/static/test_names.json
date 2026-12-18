@@ -897,13 +897,14 @@
   "test_a_boolean_column_is_one_of_booleans_and_nulls_with_at_least_one_boolean",
   "test_a_box_of_one_cell_has_the_value_everywhere_and_no_spread",
   "test_a_box_with_no_value_has_counts_and_no_numbers",
-  "test_a_date_condition_that_needs_a_date_input_stops_the_builder_and_every_row_stays",
+  "test_a_date_condition_compares_days_and_every_date_vector_builds",
   "test_a_formatted_number_is_read_as_the_vendored_file_reads_it",
   "test_a_mutation_of_the_function_makes_its_case_fail",
   "test_a_mutation_that_changes_nothing_changes_no_case",
   "test_a_null_cell_reads_as_zero_in_a_number_condition",
   "test_a_quantile_is_numpys_linear_one",
   "test_a_sample_has_no_repeat_and_is_not_sorted",
+  "test_a_saved_value_that_is_not_a_list_clears_the_filter_and_every_row_stays",
   "test_a_text_reads_as_a_number_as_javascript_reads_it",
   "test_an_empty_value_of_equals_is_a_filled_criterion_the_page_applies",
   "test_box_summary_equals_the_core_on_random_columns_with_ties_and_missing_values",
@@ -918,7 +919,7 @@
   "test_the_input_is_not_changed",
   "test_the_module_imports_numpy_and_the_standard_library_only",
   "test_the_numbers_are_written_as_javascript_writes_them",
-  "test_the_rules_of_this_module_are_the_two_named_at_version_1",
+  "test_the_rules_of_this_module_are_the_two_named_at_their_versions",
   "test_the_search_text_is_not_a_parameter",
   "test_the_seed_and_the_key_each_change_the_sample",
   "test_the_stored_type_of_a_criterion_is_not_read_the_columns_is",
@@ -932,10 +933,10 @@
   "test_a_gene_named_on_both_sides_counts_as_up",
   "test_a_mutation_of_the_function_makes_its_case_fail",
   "test_a_mutation_that_changes_nothing_changes_no_case",
-  "test_detection_rate_counts_the_non_zero_values_and_a_missing_one_as_detected",
+  "test_detection_rate_leaves_a_missing_value_out_and_counts_an_infinity_as_detected",
   "test_every_method_has_a_mutation_and_a_case",
   "test_every_method_of_the_product_has_a_marker",
-  "test_explicit_stored_zeros_give_the_product_other_control_genes_than_the_reference",
+  "test_explicit_stored_zeros_give_the_product_the_control_genes_and_scores_of_the_reference",
   "test_gene_weight_and_side_weight_differ_with_down_genes_and_not_without",
   "test_resolve_genes_reads_the_names_as_the_plan_does",
   "test_the_clip_bites_and_the_fixture_reaches_it",
@@ -1650,6 +1651,12 @@
   "test_saved_layout_and_version_match_the_page",
   "test_saved_layout_is_idempotent_and_normal"
  ],
+ "annzarro/tests/agent/test_legend_length_schema.py": [
+  "test_check_takes_all_and_a_number_and_refuses_what_the_page_ignores",
+  "test_the_markdown_schema_names_the_word_beside_the_range",
+  "test_the_schema_declares_entries_at_most_with_the_word_all_on_every_plot_that_has_it",
+  "test_the_view_form_keeps_all_and_drops_another_word"
+ ],
  "annzarro/tests/agent/test_schema.py": [
   "test_a_cell_in_the_markdown_cannot_break_its_table_row",
   "test_a_missing_file_is_a_schema_error",
@@ -1694,6 +1701,10 @@
   "test_a_story_draws_every_panel",
   "test_check_render_passes_each_story",
   "test_the_tool_writes_the_figures_and_a_manifest"
+ ],
+ "annzarro/tests/browser/test_3d_drag_capture_large.py": [
+  "test_large_3d_drag_goes_on_outside_the_plot",
+  "test_regular_3d_drag_goes_on_outside_the_plot"
  ],
  "annzarro/tests/browser/test_3d_drag_outside.py": [
   "test_a_2d_plot_and_the_modebar_are_not_captured",
@@ -1838,7 +1849,8 @@
   "test_the_frame_s_own_policy_refuses_what_no_script_wrapper_sees"
  ],
  "annzarro/tests/browser/test_agent_stage_login.py": [
-  "test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched"
+  "test_a_drawing_in_a_navigated_frame_with_sign_in_on_leaves_the_view_untouched",
+  "test_a_navigated_frame_runs_its_import_map_so_a_plain_name_is_the_module_it_loaded"
  ],
  "annzarro/tests/browser/test_agent_svg_export.py": [
   "test_the_real_svg_export_is_accepted"
@@ -2159,6 +2171,13 @@
  ],
  "annzarro/tests/browser/test_cell_count_layout.py": [
   "test_the_choose_levels_link_sits_next_to_the_last_select"
+ ],
+ "annzarro/tests/browser/test_cell_count_level_names.py": [
+  "test_a_pie_labels_its_slices_with_plain_names_and_qualifies_only_a_joined_hover",
+  "test_a_two_level_categorical_colour_column_is_not_boolean",
+  "test_levels_zero_and_one_read_as_their_names_in_the_popover_and_on_the_axis",
+  "test_rings_by_factor_name_their_levels_plainly_in_the_hover_and_the_legend",
+  "test_the_legend_of_the_split_reads_its_own_names"
  ],
  "annzarro/tests/browser/test_cell_count_modebar.py": [
   "test_the_count_plot_modebar_matches_the_cell_plots"
@@ -3248,7 +3267,7 @@
   "test_venn_controls_sit_in_the_labels_row_and_default_to_what_old_links_drew"
  ],
  "annzarro/tests/browser/test_crash_restore.py": [
-  "test_a_clean_link_lists_the_last_session_and_draws_nothing_until_restore",
+  "test_a_clean_link_offers_restore_last_session_and_draws_nothing_until_pressed",
   "test_a_crash_marker_of_a_draw_also_stops_the_restore",
   "test_a_live_tab_s_marker_is_not_taken_for_a_crash",
   "test_a_reload_of_the_tab_restores_it",
@@ -3422,13 +3441,19 @@
  ],
  "annzarro/tests/browser/test_desktop_frame.py": [
   "test_browser_and_linux_are_unchanged",
+  "test_dialogs_are_unchanged_outside_the_windows_frame",
   "test_header_drags_the_window_and_what_you_use_does_not",
   "test_mac_keeps_the_header_out_of_the_traffic_lights",
   "test_panel_set_buttons_sit_on_the_row_of_the_input_boxes",
   "test_the_focus_labels_cannot_be_selected_in_the_browser_either",
   "test_the_focus_labels_drag_and_cannot_be_selected_and_every_control_in_the_header_does_not_drag",
+  "test_toasts_are_unchanged_without_window_controls_at_the_right",
+  "test_windows_controls_follow_a_modal_backdrop_and_its_going",
   "test_windows_controls_follow_the_header_colours_through_theme_changes",
-  "test_windows_keeps_the_header_out_of_the_window_controls"
+  "test_windows_dialogs_stay_below_the_window_controls",
+  "test_windows_keeps_the_header_out_of_the_window_controls",
+  "test_windows_modal_screenshot",
+  "test_windows_toasts_stay_out_of_the_window_controls"
  ],
  "annzarro/tests/browser/test_desktop_words.py": [
   "test_a_walk_of_the_desktop_app_never_says_server_host_upload_or_remote",
@@ -4354,13 +4379,18 @@
   "test_the_obs_index_says_what_is_drawn"
  ],
  "annzarro/tests/browser/test_item_chooser.py": [
+  "test_a_bar_height_kept_by_name_reads_back_from_a_link_as_that_gene",
   "test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
   "test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
   "test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
   "test_a_count_plot_input_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
   "test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line",
   "test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_chosen",
-  "test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock"
+  "test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_set_condition_stores_a_searched_gene_as_a_locked_one_and_shows_it",
+  "test_a_top_level_factor_row_keeps_a_searched_gene_as_a_named_gene",
+  "test_the_bar_height_row_shows_the_searched_gene_it_draws_with_a_named_lock",
+  "test_the_rows_recent_picks_stay_in_memory_and_no_config_link_or_storage_carries_them"
  ],
  "annzarro/tests/browser/test_keep_3d_camera.py": [
   "test_turn_then_wheel_zoom_survives_focus_and_recolour",
@@ -4546,6 +4576,30 @@
  "annzarro/tests/browser/test_legend_hidden_table_filter.py": [
   "test_hidden_categories_follow_their_category_through_table_toggles",
   "test_hidden_categories_survive_large_plot_redraws"
+ ],
+ "annzarro/tests/browser/test_legend_length.py": [
+  "test_a_cell_plot_cut_to_ten_lists_ten_and_a_line_and_draws_every_cell",
+  "test_a_click_on_the_cell_plots_line_changes_nothing",
+  "test_a_click_on_the_more_line_changes_neither_the_figure_nor_the_settings",
+  "test_a_double_click_on_a_listed_entry_isolates_against_the_unlisted_ones_too",
+  "test_a_large_plot_lists_its_cap_after_a_draw_and_after_the_cap_changes",
+  "test_a_level_hidden_before_it_fell_past_the_cap_stays_hidden_and_is_counted",
+  "test_a_pie_cut_to_two_slices_lists_two_and_says_how_many_more_and_which",
+  "test_a_ring_pie_caps_each_ring_section_on_its_own",
+  "test_all_lists_every_slice_in_the_figures_own_legend",
+  "test_the_all_tick_and_the_box_in_plot_options",
+  "test_the_cell_plots_default_lists_every_entry",
+  "test_the_line_is_the_last_entry_of_the_last_column"
+ ],
+ "annzarro/tests/browser/test_legend_length_look.py": [
+  "test_a_gene_plot_lists_every_module_by_default_and_takes_a_cap",
+  "test_a_large_3d_cell_plot_lists_its_cap_and_relists_after_a_reorder",
+  "test_a_regular_3d_cell_plot_lists_its_cap_and_relists_after_a_reorder",
+  "test_a_rename_shows_in_the_hover_of_the_line",
+  "test_a_reorder_relists_a_large_cell_plot_in_place",
+  "test_a_reorder_relists_a_regular_cell_plot_in_place",
+  "test_an_exported_figure_holds_the_legend_plot_options_ask_for",
+  "test_old_links_draw_the_legend_they_drew"
  ],
  "annzarro/tests/browser/test_legend_off_apply.py": [
   "test_apply_to_other_panels_carries_legend_off_with_columns"
@@ -4900,6 +4954,13 @@
   "test_taking_a_hosts_services_out_stops_that_host_and_only_that_host",
   "test_the_browser_refuses_a_fetch_to_a_disabled_host_and_names_the_directive",
   "test_with_everything_on_a_run_a_focus_and_a_species_search_reach_the_stub_hosts"
+ ],
+ "annzarro/tests/browser/test_page_bridge.py": [
+  "test_escape_closes_the_shortcuts_dialog_a_menu_command_opened",
+  "test_leave_and_view_url_answer_with_the_address_of_the_view",
+  "test_run_takes_the_menu_commands_and_says_so",
+  "test_the_menu_button_and_f10_ask_for_the_native_menu_under_the_button",
+  "test_the_menu_button_is_shown_on_desktop_windows_and_linux_only"
  ],
  "annzarro/tests/browser/test_palette_follows_level.py": [
   "test_choose_levels_moves_no_colour",
@@ -5555,6 +5616,13 @@
   "test_none_clears_the_refused_notice",
   "test_obs_column_clears_the_refused_notice"
  ],
+ "annzarro/tests/browser/test_static_cache.py": [
+  "test_a_module_imported_by_its_plain_name_is_the_one_the_app_loaded",
+  "test_a_refused_module_of_the_old_build_shows_the_bar_only_when_the_server_changed",
+  "test_a_reply_of_another_build_shows_the_bar_once_and_reload_keeps_the_view",
+  "test_a_second_visit_asks_the_network_for_no_static_file",
+  "test_no_build_header_means_no_bar"
+ ],
  "annzarro/tests/browser/test_status_progress.py": [
   "test_a_strip_that_is_not_persistent_stays_while_it_holds_a_bar_and_clears_after",
   "test_the_strip_says_a_score_is_not_ready_not_available_or_not_in_this_dataset"
@@ -5637,6 +5705,16 @@
   "test_a_part_step_does_not_say_the_plot_went_blank",
   "test_dataset_change_resets_the_zoom_without_a_blank_plot",
   "test_part_step_swaps_data_in_place"
+ ],
+ "annzarro/tests/browser/test_table_date_filter.py": [
+  "test_a_broken_saved_filter_leaves_a_working_editor_and_undo_steps_back_to_the_empty_one",
+  "test_a_filter_that_cannot_be_built_says_so",
+  "test_a_time_part_does_not_make_a_day_earlier",
+  "test_a_typed_value_that_is_not_a_date_hints_and_filters_nothing",
+  "test_before_a_date_keeps_only_the_earlier_rows",
+  "test_equals_a_datetime_is_the_same_day_and_a_stored_day_is_not_before_itself",
+  "test_saved_between_filter_is_applied_on_open",
+  "test_the_failed_filter_notice_does_not_stack_and_clears_when_the_filter_builds"
  ],
  "annzarro/tests/browser/test_table_factor_colours.py": [
   "test_a_color_set_on_in_reaches_the_cell_plot_the_count_plot_and_the_cell_gene_plot_and_a_link_keeps_it",
@@ -5975,6 +6053,10 @@
   "test_narrow_panel_scrolls_then_hands_over",
   "test_nested_row_scroller_loses_no_ticks",
   "test_short_table_page_takes_the_wheel"
+ ],
+ "annzarro/tests/browser/test_window_slots.py": [
+  "test_closing_a_tab_makes_its_session_the_others_last_session",
+  "test_two_tabs_do_not_overwrite_each_other_and_a_reload_restores_its_own"
  ],
  "annzarro/tests/browser/test_write_flag_desktop.py": [
   "test_a_file_a_live_program_holds_gets_no_button",
@@ -6644,7 +6726,6 @@
  ],
  "annzarro/tests/core/test_gene_score_control.py": [
   "test_a_constant_gene_stays_in_the_difference_as_it_does_in_the_mean",
-  "test_a_csc_store_knows_its_controls_before_reading_and_others_after",
   "test_a_gene_is_added_without_moving_the_controls_of_other_bins",
   "test_a_missing_seed_scores_as_seed_zero",
   "test_a_seed_gives_the_same_score_every_time_and_a_new_seed_a_new_draw",
@@ -6654,6 +6735,7 @@
   "test_every_layout_draws_the_same_controls",
   "test_matches_scanpy_score_genes_when_binned_by_the_mean",
   "test_missing_genes_are_left_out_and_listed",
+  "test_no_layout_knows_its_controls_before_reading",
   "test_no_seed_means_seed_zero",
   "test_ten_bins_agree_with_scanpy_too",
   "test_the_cells_shown_get_scores_over_the_whole_dataset",
@@ -6707,6 +6789,12 @@
   "test_row_totals_and_column_stat_are_bit_identical_with_pauses",
   "test_the_entries_reported_add_up_to_entries_done"
  ],
+ "annzarro/tests/core/test_gene_score_layout_independence.py": [
+  "test_a_very_large_value_leaves_the_totals_of_other_cells_alone",
+  "test_explicit_stored_zeros_change_neither_the_controls_nor_the_scores",
+  "test_the_detection_rate_counts_non_zero_values_not_stored_entries",
+  "test_the_share_of_the_total_is_finite_and_the_same_on_every_layout"
+ ],
  "annzarro/tests/core/test_gene_score_methods.py": [
   "test_a_cell_with_a_zero_total_has_no_share",
   "test_a_higher_threshold_never_detects_more",
@@ -6726,6 +6814,13 @@
   "test_the_share_at_ten_million_cells_meets_the_tiers_for_a_typical_matrix",
   "test_the_share_of_a_log_or_scaled_input_carries_a_warning",
   "test_the_share_of_the_total_is_in_percent"
+ ],
+ "annzarro/tests/core/test_gene_score_nan.py": [
+  "test_a_dense_array_with_a_nan_fill_value_and_unwritten_chunks_equals_the_same_data_written",
+  "test_a_value_that_is_not_stored_stays_a_zero",
+  "test_controls_and_scores_with_nan_are_the_same_on_every_layout",
+  "test_detection_and_mean_leave_nan_out_on_every_layout",
+  "test_row_totals_and_the_share_of_the_total_leave_nan_out"
  ],
  "annzarro/tests/core/test_gene_score_pause.py": [
   "test_a_pause_that_is_never_wanted_changes_nothing",
@@ -6867,6 +6962,7 @@
   "test_the_grouping_comes_before_any_feature_is_read"
  ],
  "annzarro/tests/core/test_grouping_store.py": [
+  "test_a_fixture_changed_in_place_is_written_as_changed_not_taken_from_the_run_cache",
   "test_binning_conventions",
   "test_edges_from_shown_differs_from_all",
   "test_expected_numbers_are_not_stale",
@@ -7035,6 +7131,18 @@
  ],
  "annzarro/tests/core/test_moments_canary_keeps_file.py": [
   "test_the_canary_leaves_a_file_the_listing_knows_is_out_of_date_to_a_block_update"
+ ],
+ "annzarro/tests/core/test_moments_detection.py": [
+  "test_a_changed_chunk_makes_the_kept_figures_unused",
+  "test_a_column_ordered_store_keeps_its_detection_from_the_first_score",
+  "test_a_failure_in_the_cache_is_a_miss_not_an_error",
+  "test_a_row_ordered_store_counts_directly_and_leaves_the_moments_pass_to_those_who_need_moments",
+  "test_a_stopped_pass_keeps_nothing",
+  "test_a_store_written_a_moment_ago_is_counted_but_not_kept",
+  "test_nan_is_left_out_and_infinity_is_detected",
+  "test_one_pass_serves_both_the_moments_and_the_detection",
+  "test_the_admin_cache_reset_removes_the_kept_figures",
+  "test_the_kept_figures_are_the_non_zero_rate"
  ],
  "annzarro/tests/core/test_moments_invalidation.py": [
   "test_a_chunk_that_moves_during_both_group_reads_is_store_changing",
@@ -8694,6 +8802,21 @@
   "the whiskers are never inside the box, and under range there are no values beyond them",
   "values with no value (NaN, null, infinite) are left out and counted, never zero"
  ],
+ "annzarro/tests/js/build-watch.test.mjs": [
+  "a callback that throws never fails the request",
+  "a different build fires the callback with the server's build",
+  "a failed script load asks once, and shows the notice only if the build differs",
+  "a page that does not know its own build never fires",
+  "a rejected dynamic import asks, any other rejection does not, and checkBuild asks for the worker",
+  "a reply with no header leaves the page alone",
+  "an equal build, and a reply with no header, do not fire",
+  "an own static URL is one under this server's /static/, at its mount point",
+  "check performs one fetch, and fires when that reply names another build",
+  "check with the same build, or a failing fetch, shows nothing",
+  "ten different replies fire it once",
+  "the agents' hidden stage frame installs no watch: the page that framed it has its own",
+  "the wrapped fetch shows the notice on the first reply of another build, once"
+ ],
  "annzarro/tests/js/busy-retry-abort.test.mjs": [
   "an abort during the wait ends the load at once and asks no second time"
  ],
@@ -9752,11 +9875,13 @@
   "a node that is an arc too short for its ring is left to its hover, an inner ring needing a larger share than the outer",
   "a number the groups ring cannot fit stays on the factor ring inside it, and no number prints twice",
   "a pie with no legend of its own is not the legend\\'s pie: the single pie still is",
+  "a ring pie with more than 25 legend lines is no longer cut across the sections",
   "a short name that fits is printed whole",
   "a thin band prints one line: the name when names are on, else the number; a wide band, both",
   "at a small size and a large one, every label box lies inside its slice and no two label boxes meet",
   "every ring takes its factor\\'s colours; reserved levels, collected nodes and whole-depth sectors are grey",
   "hovering the groups ring does not throw when a collected node is carried into it: the ring has no factor, the input names it",
+  "legend length on a ring pie: the cap per ring section, headings not counted, one \"+ k more\" per cut section with its own hover",
   "one pie per ring, nested by their domains and holes as ringRadii has them, every ring the same total",
   "rings are not drawn unless the config asks for them: the single pie is the same figure",
   "the count plot\\'s legend keeps the headings: plain, capped and in columns",
@@ -9863,6 +9988,12 @@
   "pct_above and stat:pct_above are read as fraction_of_cells, and a colour range typed in the old units is dropped",
   "the measure's statistic menu is the shared table in order with its symbols, z-score mean greyed, then the plot's own two",
   "the threshold: the plot's own wins; a gene over a Cell Grouping follows its Expressed above; any other measure or axis keeps the plot's own"
+ ],
+ "annzarro/tests/js/count-plot-level-names.test.mjs": [
+  "a boolean axis keeps the name the design gives it, and is never qualified",
+  "a categorical column with two levels is not boolean: A and B, and 0 and 1, read as their names, hover included",
+  "levels 0 and 1 of a column read as their own names though another axis has levels 0 and 1",
+  "the hover line that joins two axes qualifies the label they share, and only that one"
  ],
  "annzarro/tests/js/count-plot-model.test.mjs": [
   "H4: a ready plan carries its key: what is computed, with a table by the hash of its cells and never its bitset",
@@ -10489,9 +10620,11 @@
   "agents switched on that could not start: the menu item is there, and nothing else is set up",
   "every module main.js needs is shipped",
   "never unseen: it goes with the last main window and with the server",
+  "on the desktop server, which wants its token on every route, the handshake and the agent requests carry it",
   "the app's own requests carry the owner token; nothing else does",
   "the lane window: hidden, never throttled, its own navigation carries the token, and it goes when not wanted",
   "the token is replaced when a quarter of its time is left",
+  "the windows keep the server token after agents start: one header listener, composed in main.js",
   "with agents off nothing is there: no handshake, no listener, no window"
  ],
  "annzarro/tests/js/desktop-agents.test.mjs": [
@@ -10507,9 +10640,6 @@
   "who makes a request: the frame, a frame navigation\\'s parent, never a main navigation"
  ],
  "annzarro/tests/js/desktop-dataset-open.test.mjs": [
-  "File > Agents... is there only when agents are on (M3-CONTRACT 10.4)",
-  "File > Open Link... is in the menu with Cmd/Ctrl+L and runs the page\\'s Open link dialog",
-  "Open Recent lists the paths, says when there are none, and clears",
   "a folder named like a file is not an .h5ad file",
   "an .h5ad file, a zarr store and a plain folder are told apart",
   "dialogs: macOS shows one for a file or a folder, elsewhere never both",
@@ -10518,11 +10648,6 @@
   "paths that arrive before the page is ready are held, then handed over once",
   "recent labels are names, or whole paths where names collide",
   "several items: the first is opened and the rest are mentioned",
-  "the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu",
-  "the File menu does not take the accelerators of the page",
-  "the File menu has one dialog on macOS and one item per kind elsewhere",
-  "the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off",
-  "the menu keeps the standard menus and the platform\\'s app menu",
   "the notice for the page carries the message as data, never as code",
   "the recent list is distinct, newest first, capped, and survives bad files",
   "what cannot be opened is explained, what can is not"
@@ -10530,10 +10655,69 @@
  "annzarro/tests/js/desktop-frame.test.mjs": [
   "Windows follows the header colours on theme changes; other frames do nothing",
   "Windows: overlay in the page colours, light and dark",
+  "compositeLayers blends a dimming backdrop over the header",
   "computed colours become #rrggbb, transparent ones are refused",
+  "controlsColors reads what is under the controls, and the header alone when nothing is over it",
   "macOS: traffic lights above the title, no title bar",
   "only macOS and Windows lose the native frame",
+  "symbolFor picks the symbols that read on the colour",
+  "the overlay is sent again when a backdrop appears and goes",
   "the page may only send #rgb / #rrggbb colours for the overlay"
+ ],
+ "annzarro/tests/js/desktop-shell.test.mjs": [
+  "About is the page\\'s dialog on every platform, never the native panel",
+  "File > Agents... is there only when agents are on (M3-CONTRACT 10.4)",
+  "Help links point to the docs of the installed version, stable for a development build, never latest",
+  "Open Recent lists the paths, says when there are none, and clears",
+  "Open in Browser sends the view: path and query as next, the fragment kept, the ticket encoded",
+  "Open in Browser with no window, another origin or a broken address opens the bare address",
+  "Quit asks once, and only when a browser was given access during this run",
+  "Windows paths with a different case are one window",
+  "a call is resolved to its window by its sender; any other sender is unknown",
+  "a cascade that would leave the screen starts again at the corner",
+  "a dataset a window already has is focused there",
+  "a dataset from outside goes to the window on Welcome, then to new windows, and a repeat focuses",
+  "a new window sits 24 px right of and below the one it was made from",
+  "a target that shows a dataset, or no target, gives a new window",
+  "a window on Welcome that is not the target is left alone",
+  "accelerators are unique per platform, and the menu\\'s own keys are the ones the design names",
+  "after the last window: macOS stays, Windows and Linux quit unless keep-running is on, a smoke run quits",
+  "an already open dataset wins over the target on Welcome",
+  "closing waits for the page to save, at most the cap, and never rejects",
+  "each window has its own queue; paths wait for that window\\'s page",
+  "each window keeps its own dataset, and a claim counts as one until it ends",
+  "enabled state: W needs a window, D a dataset in the target, O items work with no window",
+  "every Help topic is a page of the user guide",
+  "main.js keeps the secret out of the command line and the log, and sends it only through the guarded paths",
+  "menu.js: Help links open in the browser, Open in Browser calls the shell",
+  "menu.js: a click acts on the target window; an opening item makes a window when there is none",
+  "menu.js: the Panel menu fills in when the server\\'s types arrive, and Add Panel carries the type",
+  "menu.js: the enabled flags follow the windows and their datasets without rebuilding the menu",
+  "menu.js: the keep-running checkbox calls the setting and follows it",
+  "menu.js: the popup shows the menu under the button on Windows and Linux, and prints in test mode",
+  "paths are compared by place: a trailing slash is nothing, case matters except on Windows",
+  "several paths at once go to one window",
+  "the Dock menu: New Window, Open Dataset and Open in Browser",
+  "the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu",
+  "the File menu has one dialog on macOS and one item per kind elsewhere",
+  "the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off",
+  "the Panel menu has one Add item per type the server offers, then Close All Panels",
+  "the Panel menu lists the real registry\\'s types, labelled as the page does",
+  "the checkbox is in the File menu on Windows and Linux above Quit, and not on macOS",
+  "the dialog print switch prints the prompt only when asked to",
+  "the first window is placed by the system",
+  "the keep-running setting is off by default, and does not exist on macOS",
+  "the menu button pops the menu up under itself; F10 alone is the menu key",
+  "the menu keeps the platform\\'s standard menus; macOS has the AnnZarro menu, the others do not",
+  "the next the server would refuse is never sent: one leading slash, no backslash",
+  "the registry reports every change that menu state depends on",
+  "the target is the focused window, else the last focused, else none",
+  "the target on Welcome takes the dataset",
+  "the token goes to the app\\'s own server and to no other origin",
+  "the tray shows only on Windows and Linux with keep-running on, and has the four entries",
+  "tray.js: a click opens a window, and the menu runs its four actions",
+  "tray.js: created while the setting is on, gone when it is off, never on macOS",
+  "whenWindow resolves as soon as a window opens"
  ],
  "annzarro/tests/js/desktop-state.test.mjs": [
   "CLI commands carry the same locations as the server",
@@ -10545,11 +10729,13 @@
   "the offer is made once per launch and never after \"Don\\'t ask again\"",
   "the result dialog shows stdout on success and stderr on failure",
   "the server gets the data folder itself and an explicit state folder",
+  "the server\\'s secret goes in its environment, and a secret of the user\\'s own environment cannot replace it",
   "the state folder is inside the profile, never the data folder"
  ],
  "annzarro/tests/js/desktop-updates.test.mjs": [
   "ANNZARRO_DISABLE_UPDATES turns updates off",
   "a skipped version is not offered again, unless the user asks",
+  "an update the app finds by itself waits for a window; one the user asks for does not",
   "links stay on github.com",
   "only installed apps self-update: AppImage, NSIS install, macOS; a .deb or portable zip is pointed to the download page",
   "settings read from disk are always valid",
@@ -12020,6 +12206,13 @@
   "extraHeight is what the image lacks under the legend, 0 when it fits",
   "translateY reads the y of a translate"
  ],
+ "annzarro/tests/js/legend-length.test.mjs": [
+  "moreLine and moreHover: the hidden names, at most 30, then the rest and the way out",
+  "readLegendMax: a number, \"all\", or the default",
+  "shorten: the first n in order, and what is left",
+  "the schema: \"all\" is a value of Entries, at most; the defaults per kind",
+  "the schema: a value at the default is stored as absent, \"all\" on a numbered default is stored"
+ ],
  "annzarro/tests/js/legend-options.test.mjs": [
   "a cut label keeps what tells it from the others",
   "a dot size is clamped to what Plotly draws and gives the proxies that size",
@@ -12053,6 +12246,22 @@
   "a rank that does not fit the categories is ignored",
   "the plot form of a series carries the rank",
   "without a rank the legend is in the order of the categories"
+ ],
+ "annzarro/tests/js/legend-shorten.test.mjs": [
+  "a 3D figure\\'s line is a scatter3d (a scattergl one would make a 2D subplot)",
+  "a click on the line is told apart from a click on an entry",
+  "a drawn graph is brought to its cap in the columns\\' plan: restyles for the listing, the new line as a trace to add, and nothing once it is as asked",
+  "a figure with no cap in its layout is not touched (a count plot\\'s own \"+ k more\" proxy stays)",
+  "an in-place reorder or rename keeps an unlisted entry among its group\\'s proxies",
+  "columns deal the listed entries and the line: the line is last, in the last column, and the unlisted are in no column",
+  "drawing twice gives the same figure (the batch draws a copy of what was drawn)",
+  "n equal to the count, \"all\" and a larger n add no line; a line from before goes",
+  "shortening: the first n in legend order stay listed, the others unlisted but in the figure, one line after the last entry",
+  "the order is the legend rank: a reordered list keeps its first n",
+  "the plan is pure: it says what is listed and what the line would say, and edits nothing",
+  "the setting becomes the layout\\'s cap: a number, or \"all\" for the default",
+  "the setting is cleaned: a number from 1 to 500, \"all\", or absent",
+  "what an agent reads of a drawn graph counts the entries the legend lists, never the \"+ k more\" line"
  ],
  "annzarro/tests/js/level-id-vectors.test.mjs": [
   "canonLabel matches every vector",
@@ -12533,6 +12742,18 @@
   "remote names: fetched one at a time, cached, array-like from the cache",
   "remote names: walking every name throws a clear error"
  ],
+ "annzarro/tests/js/page-bridge.test.mjs": [
+  "a disabled, hidden or missing button is not taken",
+  "add-panel through the entries: only an enabled type that the panels could create",
+  "an unknown command or one that throws is false, never an exception",
+  "each button command presses the header button and says it took it",
+  "leave does not wait longer than LEAVE_MS for a save that hangs, a failing save does not stop it, and autosave off saves nothing",
+  "leave saves, writes the address and answers with it; viewUrl only writes and answers",
+  "shortcuts opens the help; add-panel passes the type and says whether it was added",
+  "the commands the menu uses",
+  "the menu button: desktop Windows and Linux with showMenu only",
+  "the popup goes under the button as a plain object"
+ ],
  "annzarro/tests/js/page-limiter.test.mjs": [
   "the score store shares the page limiter"
  ],
@@ -12934,14 +13155,19 @@
   "a declared kind (WP-5b) brings its own order, defaults and the fields it takes",
   "a field that does not apply to a kind is not offered: the Cell-Gene Plot has axis titles, zero lines and ticks per axis in 3D only, no legend position",
   "a picked look carries the look, not the titles, and adopting it puts unset fields back to their defaults",
+  "a stored \"all\" and the cap read by the Cell-Gene legend layout",
   "a value at its default is written as absent, and a stored value is cleaned",
   "applyPlotStyle on a Cell-Gene figure: font, background, margins and grid, the grid on its main axes only",
   "applyPlotStyle on a count figure: font, background, margins, title; grid off on every 2D axis",
   "axis lines, tick marks and the count plot\\'s axis titles, tick labels, zero lines and tick count reach the figure",
   "count plot legend columns, position and space reach the legend machinery of Cell Plot (legend-options.js)",
   "each kind has the common sections in order, with its own sections between them",
+  "legend length on the Cell-Gene Plot: \"all\" lists every level in a tall tile; a short one says \"+ N more\" and that there is no room",
+  "legend length on the Cell-Gene Plot: \"all\" wraps into more columns than a number does",
+  "legend length on the count plot: the default is as before, \"all\" keeps the figure\\'s own legend, the plot is drawn the same",
   "per-kind defaults: no grid on the Cell-Gene Plot, a grid on the count plot; Open Sans on both; their own legend caps",
   "presets: Publication and Bare set the look of the kind; Default puts every copied field back",
+  "the \"+ N more\" line of the count plot: its hover names the hidden entries in order, and a click does nothing",
   "the colour bar of a crowded legend column keeps a readable height and ticks that do not touch",
   "the legend cap on a Cell-Gene strip legend: the first N levels and \"+ k more\"",
   "the legend cap on a count plot: N proxies, the bars they stand for kept, and \"+ k more\"",
@@ -13211,6 +13437,14 @@
   "only a drawn large 2D plot is stretched",
   "stretches reads the points, the large flag and the measured cost of the graph"
  ],
+ "annzarro/tests/js/restore-last.test.mjs": [
+  "a link that was not opened is not the last session",
+  "a session that did not finish loading keeps its cautious card: no action",
+  "no last session: no action",
+  "others counts the other last sessions only; none gives no More",
+  "the list below leaves out only the promoted session",
+  "the newest last session is promoted, with its dataset, panels and time"
+ ],
  "annzarro/tests/js/ring-list.test.mjs": [
   "a ring moves inward or outward among the rings, and refuses at the ends",
   "each preset writes exactly what the select\\'s entry wrote, and keeps the ratio, the gap and the legend",
@@ -13431,6 +13665,12 @@
   "the tier comes from the estimate: auto computes, confirm asks once, refused is decided by the estimate with no compute request",
   "the work stops when the last dependant leaves, and not before",
   "two scores compute at a time; the rest queue, those on screen first"
+ ],
+ "annzarro/tests/js/search-builder-dates.test.mjs": [
+  "Before, After, Equals and Between work on days, with times in the cells",
+  "a cell is read as the day it shows; a time part is dropped as written",
+  "a typed date must be a real YYYY-MM-DD day",
+  "an empty or unreadable cell matches no comparison; an unreadable typed value matches nothing"
  ],
  "annzarro/tests/js/search-builder.test.mjs": [
   "Equals lists each value once, in one pass over the rows, sorted and preselected as SearchBuilder does",
@@ -14415,6 +14655,19 @@
   "upward at the top hands over as well",
   "wheel deltas in px, lines and pages"
  ],
+ "annzarro/tests/js/window-slots.test.mjs": [
+  "Web Locks that cannot be asked: no slot is called dead",
+  "a duplicated tab copies sessionStorage, finds the lock held and takes a new id",
+  "chooseWid: the stored id unless its lock is held (a duplicated tab) or there is none",
+  "closing a tab makes its slot a last session for the other, and its slot is gone",
+  "deadSlots lists only slots of windows that are not live",
+  "removeAllSlots removes slots, beats and the old key but not the history",
+  "slotIsLive: own always; held locks decide; without locks the beat decides, 90 s",
+  "slotKey and widOfSlot round-trip; other keys are not slots",
+  "the single key of earlier versions is swept once into the history",
+  "two tabs never overwrite each other, and a reload restores its own tab",
+  "without Web Locks a slot is listed late: a fresh beat keeps it, a stale one sweeps it"
+ ],
  "annzarro/tests/js/wire.test.mjs": [
   "2-D slices nest by row unless they are a single row or column",
   "a body that does not match its headers is rejected, not misread",
@@ -14955,6 +15208,7 @@
   "test_the_drawing_refusal_uses_the_word_of_its_host",
   "test_the_endpoint_file_is_private_points_at_the_state_directory_and_holds_no_address_or_secret",
   "test_the_lane_document_is_the_lane_and_nothing_else",
+  "test_the_lane_document_names_its_module_under_the_build_token_and_admits_its_import_map",
   "test_the_lane_document_needs_the_owner_header_and_carries_both_policies",
   "test_the_stop_the_app_sends_is_a_clean_one"
  ],
@@ -15202,6 +15456,7 @@
   "test_one_agents_reads_do_not_spend_another_s",
   "test_the_41st_read_in_a_minute_is_refused_and_tools_are_not_spent",
   "test_the_head_of_the_queue_is_chosen_among_what_may_be_drawn",
+  "test_the_stage_document_admits_its_import_map_and_no_other_inline_script",
   "test_the_stage_document_is_sent_with_the_policy_that_calls_nobody",
   "test_the_third_cancel_ends_what_the_agent_still_has_queued_at_once",
   "test_three_cancels_pause_only_within_an_hour"
@@ -16614,6 +16869,7 @@
   "test_gunicorn_writes_json_and_no_access_log_in_json_mode",
   "test_the_default_is_unchanged",
   "test_the_environment_switches_both",
+  "test_the_gunicorn_logging_test_leaves_the_access_logger_as_it_found_it",
   "test_the_log_file_stays_text"
  ],
  "annzarro/tests/server/test_layer_x.py": [
@@ -17368,6 +17624,22 @@
  "annzarro/tests/server/test_request_token.py": [
   "test_a_wrong_token_is_refused",
   "test_an_empty_variable_means_no_token",
+  "test_desktop_a_forwarded_host_does_not_pass_for_the_host",
+  "test_desktop_a_page_request_gets_the_use_open_in_browser_page",
+  "test_desktop_a_ticket_trades_once_for_a_strict_httponly_cookie",
+  "test_desktop_a_wrong_host_is_403_even_with_the_token",
+  "test_desktop_a_wrong_ticket_fails",
+  "test_desktop_an_expired_ticket_fails",
+  "test_desktop_every_route_is_403_without_the_token",
+  "test_desktop_minting_needs_the_header_and_the_right_host",
+  "test_desktop_mode_without_a_token_is_unchanged",
+  "test_desktop_neither_secret_reaches_a_log",
+  "test_desktop_next_must_be_a_path_on_this_server",
+  "test_desktop_routes_and_rules_are_absent_without_the_mode",
+  "test_desktop_the_cookie_cannot_mint_tickets",
+  "test_desktop_the_header_opens_pages_scripts_and_data",
+  "test_desktop_the_ticket_is_redacted_in_request_lines_of_every_logger",
+  "test_desktop_too_many_waiting_tickets_are_refused",
   "test_every_route_refuses_a_request_without_the_token",
   "test_the_right_token_is_served_pages_scripts_and_data",
   "test_unsafe_methods_are_refused_without_the_token_before_anything_else_runs",
@@ -17601,14 +17873,35 @@
   "test_frontend_files_are_still_served"
  ],
  "annzarro/tests/server/test_static_versions.py": [
-  "test_a_source_checkout_adds_the_files_own_edit_time",
-  "test_an_installed_copy_uses_the_version_alone",
-  "test_every_classic_static_url_in_the_index_page_carries_the_token",
-  "test_module_scripts_stay_unversioned_so_a_module_loads_once",
+  "test_a_file_is_compressed_once_per_process",
+  "test_a_file_of_every_kind_is_immutable_under_the_token",
+  "test_a_file_under_the_current_token_does_not_carry_the_header_but_the_refusal_does",
+  "test_a_file_under_the_current_token_is_immutable_and_independent_of_the_requester",
+  "test_a_font_an_image_and_a_small_file_are_not_compressed",
+  "test_a_large_script_is_sent_gzipped_with_its_own_etag_and_a_304",
+  "test_a_path_that_leaves_the_static_folder_is_not_served",
+  "test_a_plain_url_is_revalidated_on_every_load",
+  "test_a_range_request_for_a_compressed_file_is_answered_whole",
+  "test_a_refused_request_and_the_login_page_name_the_build_too",
+  "test_an_installed_copy_computes_its_token_once",
+  "test_an_installed_copy_hashes_the_bytes_so_two_builds_of_one_version_differ",
+  "test_another_builds_token_is_refused_whether_the_file_exists_or_not",
+  "test_compress_responses_false_sends_every_file_as_it_is",
+  "test_every_static_reference_of_every_page_carries_the_token_in_the_path",
+  "test_in_a_checkout_an_edit_moves_the_token_in_the_next_render",
+  "test_in_a_checkout_the_token_is_reused_for_a_second",
   "test_no_template_names_a_static_file_without_the_helper",
-  "test_scripts_and_styles_are_revalidated_on_every_load",
+  "test_no_top_level_entry_of_static_starts_with_v_dash",
+  "test_static_cache_revalidate_gives_todays_urls_and_headers",
+  "test_the_app_page_policy_gains_exactly_the_hash_of_its_import_map",
+  "test_the_build_changes_with_the_version",
+  "test_the_compressed_bytes_do_not_depend_on_when_they_were_made",
+  "test_the_compressed_reply_says_the_same_type_and_modification_time_as_the_plain_one",
+  "test_the_identity_reply_has_its_own_etag_and_still_says_vary",
+  "test_the_import_map_comes_before_the_first_module",
   "test_the_index_page_names_static_files",
-  "test_the_token_changes_with_the_version"
+  "test_the_page_and_every_kind_of_reply_name_the_build_the_page_was_made_by",
+  "test_the_version_moves_the_token_and_the_old_one_is_refused"
  ],
  "annzarro/tests/server/test_store_confine_h5ad_and_routes.py": [
   "test_an_h5ad_inside_the_data_folders_reads_whatever_the_setting",
@@ -17705,7 +17998,9 @@
   "test_a_long_text_is_cut_to_a_window_around_the_hit_with_ellipses",
   "test_a_quoted_phrase_keeps_its_words_together",
   "test_a_reader_never_sees_a_half_written_index",
+  "test_a_rebuild_gives_up_when_the_lock_stays_held_past_the_bound",
   "test_a_rebuild_starts_at_once_even_right_after_a_crawl_but_the_keeper_waits_for_it_to_be_due",
+  "test_a_rebuild_waits_for_a_finishing_crawl_to_release_the_lock",
   "test_a_running_crawl_with_a_fresh_heartbeat_is_left_alone",
   "test_a_search_past_its_time_is_partial",
   "test_a_second_crawler_does_not_start_while_the_first_holds_the_lock",
@@ -18000,6 +18295,7 @@
  ],
  "annzarro/tests/static/test_agents_user_guide.py": [
   "test_the_colour_theme_reference_lands_on_the_colour_theme_section",
+  "test_the_desktop_section_ties_drawing_to_the_last_window_not_to_one",
   "test_the_guide_says_that_a_drawing_need_not_ask_where_always_was_chosen",
   "test_the_page_exists_and_covers_what_a_person_does",
   "test_the_page_is_in_the_guide_and_linked_from_the_interface_page_and_the_front_page"
@@ -18352,6 +18648,7 @@
   "test_dataset_types_are_declared_and_wired_into_the_app",
   "test_electron_build_is_trimmed",
   "test_electron_ships_the_frozen_server_and_starts_it_on_loopback",
+  "test_every_module_the_app_requires_ships",
   "test_frontend_is_bundled_where_the_server_looks",
   "test_gpl_and_unknown_native_libraries_stop_the_build",
   "test_hidden_imports_cover_the_server_but_not_tests_or_desktop",

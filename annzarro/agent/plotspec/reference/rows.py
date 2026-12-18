@@ -22,12 +22,16 @@ when nothing is filled; any other logic passes. The parts, each read from the co
   null or empty (that cell makes the option ``''``); Equals, and Not of a number column, are filled only then, which makes "celltype is
   empty" a filter; Not of a string column is filled whatever the list shows (``isInputValidInput`` reads inputs only), and tests the
   saved value, none saved being undefined;
-* a date column's conditions that need a date input (everything but ``null`` and ``!null``) cannot be built: SearchBuilder 1.4.2 makes the
-  input with ``dtDateTime``, which the page does not load, so the whole build throws, ``initializeDataTable`` catches it and makes a
-  plain table, and EVERY row passes, whatever else the configuration asks (a defect of the page, held as the page's answer);
+* a date column's conditions with a date (everything but ``null`` and ``!null``) are the page's own (``utils/search-builder.js``
+  ``plainDateConditions``): the date is typed as text, and a cell and a typed date are compared as DAYS. A cell's day is its leading
+  ``YYYY-MM-DD`` (separators ``-``, ``/`` or ``.``, a time part dropped as written, no time zone), a typed day is exactly ``YYYY-MM-DD``,
+  and either is a real day or none; a cell with no day matches none of them (Not included); a condition is filled only when every
+  saved value it needs is a typed day. Equals is the same day, Before an earlier one, Between includes both days (bounds in either order);
 * a cell reaches the condition as text: ``null`` is ``''``, a number as JavaScript writes it, a boolean column's cell ``Yes`` or ``No``
   (a boolean column is one of booleans and nulls: the page makes it a ``string`` column and translates saved conditions to ``Yes``/``No``),
   a line break a space. A number condition reads text with JavaScript's unary plus, so ``''`` (a null cell) is 0.
+* a criterion on a column the table has, of a condition its type has, whose saved ``value`` is there and is not a list (null, a text) cannot be built: the build
+  throws, the page clears the whole filter (``rebuildWithoutFilter``, named in a notice) and EVERY row passes, whatever else it asks.
 Returns the passing row indices, ascending, as int64.
 
 Left out: the live search text (a regular expression, the smart word match, case folding: DataTables' own, ``Ht`` in the vendored
@@ -176,14 +180,47 @@ def _between_fmt(t, v):
     return (a <= x <= b) if a < b else (b <= x <= a)
 
 
-#: The conditions of a date column that build a date input; SearchBuilder 1.4.2 builds it with ``dtDateTime``, which the page does not load.
+#: The conditions of a date column that take a typed date (``plainDateConditions`` in ``utils/search-builder.js``).
 _DATE_INPUT = ("=", "!=", "<", ">", "between", "!between")
 
+#: ``SHOWN_DATE`` and ``TYPED_DATE`` of ``utils/search-builder.js`` (ASCII digits, as JavaScript's ``\d``).
+_SHOWN_DATE = re.compile(r"([0-9]{4})[./-]([0-9]{1,2})[./-]([0-9]{1,2})(?:[T ][0-9]{1,2}[:.][0-9]{2}(?:[.:][0-9]{2})?)?")
+_TYPED_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
+_MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
-def _unbuilt(t, v):
-    """The conditions of a date column that need a date input: SearchBuilder 1.4.2 builds it with ``dtDateTime``, which the page does not
-    load, so building the filter throws and no row is tested (``_Criterion.fails``, ``table_rows``). Never called."""
-    raise RuntimeError("the page cannot build a date input: no row is tested against this condition")
+
+def _day_of(y, m, d):
+    """``dayOf``: the day as ``YYYY-MM-DD`` when it is a real one, else None. ``Date.UTC`` reads a year below 100 as 1900 + year, so
+    such a year is never the one asked for."""
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    if y < 100 or not 1 <= m <= 12 or not 1 <= d <= (29 if m == 2 and leap else _MONTH_DAYS[m - 1]):
+        return None
+    return f"{y:04d}-{m:02d}-{d:02d}"
+
+
+def day_key(text):
+    """``dayKey``: the day a cell shows, or None (empty, not a date, no such day)."""
+    m = _SHOWN_DATE.fullmatch(text.strip(_JS_SPACE)) if isinstance(text, str) else None
+    return _day_of(int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def typed_day(text):
+    """``typedDay``: the day typed in a date condition (``YYYY-MM-DD``, a real day), or None."""
+    m = _TYPED_DATE.fullmatch(text.strip(_JS_SPACE)) if isinstance(text, str) else None
+    return _day_of(int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def _days(test, two):
+    """A date condition of ``plainDateConditions``: the cell's day against the typed days, False when any of them is not a day."""
+    def search(t, v):
+        k, typed = day_key(t), [typed_day(x) for x in (v or [])]
+        return k is not None and len(typed) == (2 if two else 1) and None not in typed and test(k, typed)
+    return search
+
+
+def _within(k, v):
+    a, b = v
+    return a <= k <= b if a < b else b <= k <= a
 
 
 def _first(v):
@@ -233,7 +270,12 @@ CONDITIONS = {
         "!null": lambda t, v: not _empty(t),
     },
     "date": {
-        **{key: _unbuilt for key in _DATE_INPUT},
+        "=": _days(lambda k, v: k == v[0], False),
+        "!=": _days(lambda k, v: k != v[0], False),
+        "<": _days(lambda k, v: k < v[0], False),
+        ">": _days(lambda k, v: k > v[0], False),
+        "between": _days(_within, True),
+        "!between": _days(lambda k, v: not _within(k, v), True),
         "null": lambda t, v: _empty(t),
         "!null": lambda t, v: not _empty(t),
     },
@@ -305,12 +347,16 @@ class _Criterion:
         condition = node.get("condition")
         if not isinstance(condition, str) or condition not in table:
             return
+        # a saved value that is there and is not a list throws in the build (the page then clears the whole filter)
+        self.fails = "value" in node and not isinstance(node["value"], list)
         # the tags go where SearchBuilder strips them (the type column is of markup) and where DataTables prepares the cell (the data column is)
         self.test, self.strip = table[condition], "html" in column_type or "html" in columns[self.column]["type"]
         needed = 2 if condition in ("between", "!between") else 0 if condition in ("null", "!null") else 1
         given = self.values if isinstance(self.values, list) else []
-        self.fails = family == "date" and condition in _DATE_INPUT
-        if column_type not in _TYPED and condition in ("=", "!=") and family in ("string", "num", "numfmt"):
+        if family == "date" and condition in _DATE_INPUT:
+            # plainDateConditions' isInputValid: every box holds a typed day (a box is empty where no value is saved)
+            self.filled = all(k < len(given) and given[k] is not None and typed_day(_js_string(given[k])) is not None for k in range(needed))
+        elif column_type not in _TYPED and condition in ("=", "!=") and family in ("string", "num", "numfmt"):
             # "Equals" and "Not" are a list of the column's values (fastSelectInit): the saved value is chosen in it when it is not
             # empty (it is added to the list if no row has it) or is empty and some cell is (the option ''); the vendored
             # isInputValidSelect calls the criterion unfilled only when the list shows its title. Not of a string column
@@ -348,7 +394,7 @@ class _Group:
 
     @property
     def fails(self):
-        """Whether building the group throws: a date input in it (SearchBuilder's ``dtDateTime`` is not loaded)."""
+        """Whether building the group throws: a criterion in it, at any depth, with a saved value that is not a list."""
         return any(c.fails for c in self.children)
 
     def passes(self, texts, row):
@@ -373,7 +419,7 @@ class _Group:
         return True
 
 
-@rule("table.filter", 1)
+@rule("table.filter", 2)
 def table_rows(n_rows, columns, config):
     """The indices of the rows that meet the filter builder's conditions, ascending, as int64.
 
@@ -390,7 +436,7 @@ def table_rows(n_rows, columns, config):
         criteria = [_translate(c, boolean_keys) for c in criteria]
     top = _Group({"logic": "OR" if isinstance(config, dict) and config.get("logic") == "OR" else "AND", "criteria": criteria}, columns)
     if top.fails:
-        # initializeDataTable catches the throw and makes a plain table: nothing filters, every row stays
+        # initializeDataTable catches the throw and builds the table again with the filter cleared: every row stays
         return np.arange(n_rows, dtype=np.int64)
     texts = [[filter_text(v, c["key"] in boolean_keys) for v in c["values"]] for c in columns]
     return np.array([r for r in range(n_rows) if top.passes(texts, r)], dtype=np.int64)

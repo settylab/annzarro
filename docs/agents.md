@@ -433,7 +433,9 @@ Two things to know about the program's path. On Linux, the AppImage is mounted a
 saved in your agent's configuration stops working at the next one: install `annzarro` and use that name there. On Windows,
 PowerShell runs a quoted path only with `&` in front of it (`cmd` does not need it).
 While you have an allowed agent that is not paused, AnnZarro draws in the background, in a window you do not see;
-drawing starts at once and does not wait for you to pause. Nothing is drawn once the app's window is closed.
+drawing starts at once and does not wait for you to pause. Nothing is drawn while no AnnZarro window is open: closing one of
+several windows does not stop it, and an app that runs on without a window (on macOS, or with **Keep Running When the Window
+Is Closed** on Windows and Linux) draws again once you open a window.
 
 **Unlock.** On the machine where AnnZarro runs, as the user who started it, `annzarro agent unlock` prints a one-time key and
 the port it belongs to:

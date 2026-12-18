@@ -110,7 +110,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   Object.assign(hooks, {
     margins: (s) => updateMargins(plotContainer, s),
     showLegend: (s) => updateLegendVisibility(plotContainer, s), legendPosition: legendPlace,
-    showLegendTitle: legend, legendTitleSize: legend, legendTitleAlign: legend, legendTitleGap: legend, legendDotSize: legend, legendColumns: legend, legendColumnGap: legend,
+    showLegendTitle: legend, legendTitleSize: legend, legendTitleAlign: legend, legendTitleGap: legend, legendDotSize: legend, legendColumns: legend, legendColumnGap: legend, legendMax: legend,
     colorbarPosition: legendPlace, colorbarLength: legendPlace, colorbarTicks: legendPlace,
     showGrid: (s) => toggleGrid(plotContainer, s), gridColor: (s) => updateGridColor(plotContainer, s),
     axisColor: (s) => updateAxisColor(plotContainer, s), zeroLineColor: (s) => updateZeroLineColor(plotContainer, s),

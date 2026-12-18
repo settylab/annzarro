@@ -99,9 +99,9 @@ const TABLE_CASES = [
     ...Object.entries({ '=': ['2020-02-10'], '<': ['2020-01-06'], between: ['2020-01-01', '2020-12-31'], null: [], '!null': [] }).map(([condition, value]) => ({
         name: `a detected date column: ${condition}`, config: { logic: 'AND', criteria: [crit('obs_isodate', condition, value)] }
     })),
-    { name: 'a date condition that needs a date input stops the builder: every row stays, whatever else is asked', config: { logic: 'AND', criteria: [crit('obs_isodate', '=', ['2020-02-10']), crit('obs_celltype', '=', ['B'])] } },
-    { name: 'a date condition inside a nested group stops the builder too', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_date', '>', ['2020-01-06'])] }] } },
-    { name: 'a date column with null and !null alone builds (no date input)', config: { logic: 'OR', criteria: [crit('obs_isodate', '!null', []), crit('obs_celltype', '=', ['NK'])] } },
+    { name: 'a date condition and a string condition under AND: both apply', config: { logic: 'AND', criteria: [crit('obs_isodate', '=', ['2020-02-10']), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a date condition inside a nested group applies', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_date', '>', ['2020-01-06'])] }] } },
+    { name: 'a date column with null and !null alone', config: { logic: 'OR', criteria: [crit('obs_isodate', '!null', []), crit('obs_celltype', '=', ['NK'])] } },
     { name: 'a null cell is "" and a number condition reads "" as 0: = 0 and < 1', config: { logic: 'OR', criteria: [crit('obs_n', '=', ['0']), crit('obs_n', '<', ['-1.5'])] } },
     { name: 'a null cell passes "< 1" on a number column', config: { logic: 'AND', criteria: [crit('obs_n', '<', ['1'])] } },
     { name: 'a number column as text: 1e21 and 1e-7 as JavaScript writes them', config: { logic: 'AND', criteria: [crit('obs_n_text', 'contains', ['e'])] } },
@@ -145,6 +145,15 @@ const TABLE_CASES = [
     { name: 'a markup column: Equals with an empty value is filled (a null and an empty cell)', config: { logic: 'AND', criteria: [crit('obs_hnum', '=', [''])] } },
     { name: 'between with one bound missing is unfilled', config: { logic: 'AND', criteria: [crit('obs_n', 'between', ['3']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'between with an empty bound is unfilled', config: { logic: 'AND', criteria: [crit('obs_n', 'between', ['', '5']), crit('obs_celltype', '=', ['B'])] } },
+    // a saved value that is there and is not a list cannot be built: the page clears the whole filter and every row stays (v0.9.6)
+    { name: 'a saved value of null stops the build, whatever else is asked', config: { logic: 'AND', criteria: [crit('obs_celltype', 'contains', null), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of text, not a list, stops the build', config: { logic: 'AND', criteria: [crit('obs_n', '>', '5'), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of null on a date condition stops the build', config: { logic: 'AND', criteria: [crit('obs_date', '<', null), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of null inside a nested group stops the build', config: { logic: 'OR', criteria: [crit('obs_celltype', '=', ['NK']), { logic: 'AND', criteria: [crit('obs_n', '>', null)] }] } },
+    { name: 'a saved value of null on Empty', config: { logic: 'AND', criteria: [crit('obs_celltype', 'null', null), crit('obs_n', '>', ['5'])] } },
+    { name: 'a saved value of null on a column the table lacks', config: { logic: 'AND', criteria: [{ condition: '=', data: 'gone', origData: 'obs_gone', type: 'string', value: null }, crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a saved value of null on a condition its column lacks', config: { logic: 'AND', criteria: [crit('obs_celltype', 'starts_with', null), crit('obs_celltype', '=', ['B'])] } },
+    { name: 'no saved value is not a stop: the criterion is unfilled', config: { logic: 'AND', criteria: [{ condition: '<', data: 'day', origData: 'obs_date', type: 'date' }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'a criterion on a column the table lacks is skipped', config: { logic: 'AND', criteria: [{ condition: '=', data: 'gone', origData: 'obs_gone', type: 'string', value: ['x'] }, crit('obs_celltype', '=', ['B'])] } },
     { name: 'a condition the column type has no key for is skipped', config: { logic: 'AND', criteria: [crit('obs_n', 'contains', ['1']), crit('obs_celltype', '=', ['B'])] } },
     { name: 'the column is found by title when origData differs, and by origData when the title differs', config: { logic: 'OR', criteria: [
@@ -217,8 +226,19 @@ const TABLE_CASES = [
             // the tag strip: SearchBuilder's own follows the type column, DataTables' own the data column
             lookup('lookup: a markup column then a string column of the title; contains <b>', [col('obs_h', 'm', ['<b>x</b>', 'y', '<i>b</i>', 'z', 'w']), col('obs_s', 'm', ['<b>x</b>', 'b', '<b>', 'z<b>', 'w'], 'string')], one('contains', 'm', 'obs_h', 'html', ['<b>'])),
             lookup('lookup: a string column then a markup column of the title; contains <b>', [col('obs_s', 'm', ['<b>x</b>', 'b', '<b>', 'z<b>', 'w'], 'string'), col('obs_h', 'm', ['<b>x</b>', 'y', '<i>b</i>', 'z', 'w'])], one('contains', 'm', 'obs_s', 'string', ['<b>'])),
-            // a date type column first: the date condition cannot be built
+            // a date type column first: the date condition tests the cells of the string column, none of them a day
             lookup('lookup: a date column then a string column of the title; = 2020-01-05', [col('obs_d', 'd', ['2020-01-05', '2020-01-06', '2020-01-07', '2020-01-08', '2020-01-09'], 'date'), col('obs_e', 'd', TEXTS5, 'string')], one('=', 'd', 'obs_d', 'date', ['2020-01-05'])),
+            // the days of a date column: a time part dropped as written, a cell with no real day matches no condition
+            ...(() => {
+                const days = [col('obs_t', 't', ['2024-02-10T08:00', '2024-02-10', '2024-02-09 23:59', '2024-02-11', '2024-2-9', '2024-02-30', 'not a date', '', '2024.02.10', null], 'date')];
+                return [
+                    lookup('date days: = 2024-02-10, a time part is dropped', days, one('=', 't', 'obs_t', 'date', ['2024-02-10'])),
+                    lookup('date days: < 2024-02-10, a time on that day is not before it', days, one('<', 't', 'obs_t', 'date', ['2024-02-10'])),
+                    lookup('date days: != 2024-02-10, a cell with no day matches none', days, one('!=', 't', 'obs_t', 'date', ['2024-02-10'])),
+                    lookup('date days: between with the bounds reversed includes both days', days, one('between', 't', 'obs_t', 'date', ['2024-02-11', '2024-02-10'])),
+                    lookup('date days: a typed value that is not a day leaves the condition unfilled', days, one('=', 't', 'obs_t', 'date', ['2024-2-10']))
+                ];
+            })(),
             lookup('lookup: a string column then a date column of the title; contains p', [col('obs_e', 'd', TEXTS5, 'string'), col('obs_d', 'd', ['2020-01-05', '2020-01-06', '2020-01-07', '2020-01-08', '2020-01-09'], 'date')], one('contains', 'd', 'obs_e', 'string', ['p']))
         ];
     })()
@@ -381,6 +401,11 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['an unfilled criterion is skipped under OR, the filled one decides'], by['an unfilled criterion (a typed box with an empty value) is skipped under AND'], 'an unfilled criterion is out of both logics');
     assert.equal(by['every criterion unfilled under OR: all rows'].length, 10);
     assert.deepEqual(by['a criterion on a column the table lacks is skipped'], [0, 4], 'the missing column is skipped, the other decides');
+    // a saved value that is not a list stops the build: the page clears the whole filter (v0.9.6)
+    assert.deepEqual(by['a saved value of null stops the build, whatever else is asked'], all);
+    assert.deepEqual(by['a saved value of null inside a nested group stops the build'], all);
+    assert.deepEqual(by['a saved value of null on a column the table lacks'], [0, 4], 'skipped before its value is read');
+    assert.deepEqual(by['no saved value is not a stop: the criterion is unfilled'], [0, 4]);
     // finding 2: the page treats an empty Equals value as a filled criterion
     assert.deepEqual(by['Equals with an empty value, alone'], [5, 6], 'celltype is empty: the null cell and the empty one');
     assert.deepEqual(by['Equals with an empty value on a column that has null and empty cells is filled: celltype is empty, under AND'], [], 'the filled criterion is not skipped under AND');
@@ -393,7 +418,14 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['the title of an earlier column beats the key of a later one'], [5, 6, 7, 8, 9], 'dup2, not the later obs_dup3');
     assert.deepEqual(by['only a key matches: that column'], [0, 2, 4, 6, 8]);
     assert.deepEqual(by['only the key of a later column matches: it is found'], [5, 6, 7, 8, 9]);
-    assert.deepEqual(by['a date condition that needs a date input stops the builder: every row stays, whatever else is asked'], all);
+    assert.deepEqual(by['a date condition and a string condition under AND: both apply'], [], 'iso_day is 2020-02-10 in rows 1 and 8, celltype is B in rows 0 and 4');
+    assert.deepEqual(by['a date condition inside a nested group applies'], [1, 2, 3, 8, 9], 'NK (row 3), or a day after 2020-01-06 (2020/02/10 is one; 2020,06,15 is no day)');
+    // the page's date conditions compare days (utils/search-builder.js plainDateConditions)
+    assert.deepEqual(by['date days: = 2024-02-10, a time part is dropped'], [0, 1, 8]);
+    assert.deepEqual(by['date days: < 2024-02-10, a time on that day is not before it'], [2, 4]);
+    assert.deepEqual(by['date days: != 2024-02-10, a cell with no day matches none'], [2, 3, 4]);
+    assert.deepEqual(by['date days: between with the bounds reversed includes both days'], [0, 1, 3, 8]);
+    assert.deepEqual(by['date days: a typed value that is not a day leaves the condition unfilled'], all);
     // the page's own answers for columns that share a title or a key and differ in type (the review's five tables, and the Equals list)
     assert.deepEqual(by['lookup: the same title, a number column then a string column; > 5'], [], 'number conditions on the cells of the later string column');
     assert.deepEqual(by['lookup: the same title, a string column then a number column; contains p'], [], 'string conditions on the cells of the later number column');
@@ -403,7 +435,7 @@ test('the edges the rules are about are reached (the page\'s answers)', () => {
     assert.deepEqual(by['lookup: Equals, a value only the last of two titled columns has'], [2], 'a value the list lacks is added and tested on the data column');
     assert.deepEqual(by['lookup: Equals empty, only the first of two titled columns has an empty cell'], [], 'filled by the list of the first column');
     assert.deepEqual(by['lookup: Equals empty, only the last of two titled columns has an empty cell'], [0, 1, 2, 3, 4], 'unfilled: the list is the first column\'s');
-    assert.deepEqual(by['lookup: a date column then a string column of the title; = 2020-01-05'], [0, 1, 2, 3, 4], 'the date input of the first column cannot be built');
+    assert.deepEqual(by['lookup: a date column then a string column of the title; = 2020-01-05'], [], 'no cell of the string column is a day');
     // formatted numbers: bounds given high first are swapped
     assert.deepEqual(by['num-fmt: between with the bounds reversed'], by['num-fmt: between'], 'the page swaps reversed bounds');
     assert.deepEqual(by['html-num-fmt: between with the bounds reversed'], by['html-num-fmt: between']);

@@ -45,7 +45,8 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     Returns:
         ``{"schema", "vocabulary", "document", "commonKeys", "dataRef", "limits", "panelTypes"}``. Under
         ``panelTypes[type]``: ``keys`` (the panel's own configuration keys: kind, doc, default, allowed values, range),
-        ``look`` (the Plot Options of the plot panels: dotted key, kind, default, range) and ``providers`` (the extra
+        ``look`` (the Plot Options of the plot panels: dotted key, kind, default, range, and ``orValues``, the words a number also
+        takes, such as "all") and ``providers`` (the extra
         data source types each axis takes).
 
     Raises:
@@ -164,7 +165,8 @@ def _kind_text(spec: Dict[str, Any]) -> str:
         bounds = ""
         if "min" in spec or "max" in spec:
             bounds = f" {spec.get('min', '')}..{spec.get('max', '')}"
-        return ("integer" if spec.get("integer") else "number") + bounds
+        words = "".join(f', or "{w}"' for w in spec.get("orValues") or ())
+        return ("integer" if spec.get("integer") else "number") + bounds + words
     if kind == "dataRef":
         return "data reference (" + ", ".join(spec.get("slots", [])) + ")"
     if kind == "panelRef":

@@ -14,6 +14,7 @@ import { opaqueColour } from '../../utils/opaque-colour.js';
 import { plotlyText } from '../../utils/escape-html.js';
 import { GROUP_COLOURS } from '../../utils/categories.js';
 import { setGlColors } from '../../utils/gl-scene.js';
+import { syncLegendColumns } from '../../utils/legend-options.js';
 
 /**
  * @param {{ids: string[], names: string[], colours: ?string[], rank: ?ArrayLike<number>, off?: ?ArrayLike<number>}} parts
@@ -48,10 +49,12 @@ export function lookDiff(before, after) {
 function tracesOf(data) {
     const byId = new Map();
     data.forEach((t, i) => {
+        if (t && t.azMore) return;       // the "+ k more" line is no group's (utils/legend-shorten.js)
         const id = t && (typeof t.azKey === 'string' && t.azKey !== '' ? t.azKey : t.legendgroup);
         if (typeof id !== 'string' || id === '') return;
         const own = byId.get(id) || { points: [], proxy: [] };
-        (t.showlegend === false ? own.points : own.proxy).push(i);
+        // a legend entry the legend does not list (Entries, at most) has `showlegend: false` too, and is still a proxy
+        (t.showlegend === false && t.meta !== 'az-legend' ? own.points : own.proxy).push(i);
         byId.set(id, own);
     });
     return byId;
@@ -145,6 +148,8 @@ export function applyGroupingLook(gd, before, after, Plotly, { large = false, sc
     // in a 3D scene the depth decides what is in front, opaque or blended by depth: the drawing order is not part of the picture, so a
     // reorder restyles the legend's ranks only (a browser on the draw-order fallback keeps its first order until the next full draw)
     if (diff.rank && !scene) moveToDrawOrder(gd, byId, before.ids, after.rank, Plotly, large);
+    // the legend lists the first entries in its order, under their names: a reorder or a rename may change which (utils/legend-shorten.js)
+    if (diff.rank || diff.names.length) syncLegendColumns(gd).catch((err) => console.warn('Legend not re-listed:', err && err.message));
     return true;
 }
 

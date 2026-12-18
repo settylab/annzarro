@@ -554,7 +554,7 @@ class _Walker:
 
     def look_option(self, opt: Dict[str, Any], value: Any, parts: Tuple[Any, ...]) -> None:
         spec: Dict[str, Any] = {"kind": opt["kind"], "doc": ""}
-        for k in ("min", "max", "values", "nullable", "maxLength"):
+        for k in ("min", "max", "values", "nullable", "maxLength", "orValues"):
             if k in opt:
                 spec[k] = opt[k]
         if opt.get("default") is None:
@@ -606,8 +606,10 @@ class _Walker:
 
     def _kind_number(self, spec: Dict[str, Any], value: Any, parts: Tuple[Any, ...], owner: Optional[Dict[str, Any]]) -> None:
         accepts = spec.get("accepts") or []
+        if isinstance(value, str) and value in (spec.get("orValues") or ()):
+            return                                            # a word the number also takes (Entries, at most: "all")
         if not _is_number(value) and not (("string" in accepts) and isinstance(value, str)):
-            self.wrong(spec, value, parts, "number")
+            self.wrong(spec, value, parts, "number" + "".join(f' or "{w}"' for w in spec.get("orValues") or ()))
         elif _is_number(value):
             if value != value or value in (float("inf"), float("-inf")):
                 self.wrong_type("A number must be finite.", *parts)

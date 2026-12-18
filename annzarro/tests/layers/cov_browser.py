@@ -24,7 +24,7 @@ from urllib.parse import urlparse
 
 from annzarro.tests.layers import cov_v8
 
-_STATIC_JS = re.compile(r"^/static/(js/.+\.js)$")
+_STATIC_JS = re.compile(r"^/static/(?:v-[A-Za-z0-9._-]+/)?(js/.+\.js)$")
 
 
 class PageTracker:

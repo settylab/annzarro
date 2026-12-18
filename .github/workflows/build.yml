@@ -227,6 +227,21 @@ jobs:
           run=(node annzarro/desktop/electron/test/offline-session.js "$app" annzarro/tests/data/fixture_small.zarr offline-report.json)
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
 
+      - name: Shell test (windows, menu, token, Open in Browser)
+        # Drives the packaged app with playwright-core: the server refuses a request without the
+        # token; File > New Window makes a second window; a menu command reaches the focused window
+        # only; the menu button asks for the menu (Windows, Linux); Open in Browser (printed address,
+        # followed from Node with a cookie jar) reaches the page and the API once and a second use of
+        # the ticket is refused; closing one window leaves the other and the server.
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   app=$(ls -d annzarro/desktop/electron/dist/mac*/AnnZarro.app)/Contents/MacOS/AnnZarro ;;
+            Windows) app=annzarro/desktop/electron/dist/win-unpacked/AnnZarro.exe ;;
+            Linux)   app=$(find annzarro/desktop/electron/dist/linux-unpacked -maxdepth 1 -type f -name 'annzarro*' -perm -u+x | head -1) ;;
+          esac
+          run=(node annzarro/desktop/electron/test/shell-lifecycle.js "$app")
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
       - name: Port clash and restart tests
         # The default port held by a program that never answers, the port
         # taken while the server starts (macOS/Linux), and a restart after

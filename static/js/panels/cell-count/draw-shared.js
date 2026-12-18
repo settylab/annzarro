@@ -9,6 +9,9 @@ import { formatFraction } from '../../utils/cell-gene-model.js';
 import { parseLevelId, RESERVED } from '../../utils/level-id.js';
 import { tableLevelColour } from '../../utils/grouping-colours.js';
 import { plotlyText } from '../../utils/escape-html.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
+
+const P = VOCABULARY.phrase;
 
 // a name as Plotly's text: tags, entities and %{...} are literal (utils/escape-html.js); this plot also writes `>` as an entity
 export const esc = (s) => plotlyText(s).replace(/>/g, '&gt;');
@@ -81,10 +84,24 @@ export function labelSpec(config, table, opts) {
 export const textOf = (spec, r) => (spec && Number.isFinite(spec.values[r]) ? spec.show(spec.values[r]) : '');
 
 /** The hover of row `r` (CNT-21): the levels, the count, the share and, when there is one, the measure. */
+/**
+ * The labels of row `r`'s levels for the hover line: each its own name, except that a name two axes share reads
+ * `column=name` for both (SHR-9), since "0 × 0" says nothing. A boolean axis is never qualified.
+ */
+function hoverLevels(table, r, labelAt, inputNames) {
+    const texts = levelsAt(table, r).map(labelAt);
+    return texts.map((text, a) => {
+        const name = inputNames && inputNames[table.axes[a].input];
+        const axis = table.axes[a];
+        const shared = texts.some((other, b) => b !== a && other === text && !(table.axes[b].info && table.axes[b].info.boolean));
+        return name && shared && !(axis.info && axis.info.boolean) ? P.qualified(name, text) : text;
+    });
+}
+
 export function hoverOf(config, table, opts, r, labelAt) {
     const { words } = opts;
     const share = shareValues(table, valueOf(config).kind === 'share' ? valueOf(config).base : 'all');
-    const lines = [levelsAt(table, r).map(labelAt).map(esc).join(' × '), `${esc(words.hoverCount)}: ${num(table.count[r])}`];
+    const lines = [hoverLevels(table, r, labelAt, opts.inputNames).map(esc).join(' × '), `${esc(words.hoverCount)}: ${num(table.count[r])}`];
     if (Number.isFinite(share[r])) lines.push(`${esc(words.hoverShare)}: ${frac(share[r])}`);
     const measure = config.measure ? measureValues(table, config.measure.stat) : null;
     if (measure && Number.isFinite(measure[r])) {

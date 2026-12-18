@@ -46,7 +46,7 @@ function parseRunFile(text, { instance, origin }) {
  * One connection and no other: the server's proof holds for the connection it was given on, so the client's proof may go over that
  * one only. A second connection is refused rather than opened.
  */
-function connection(url) {
+function connection(url, extraHeaders = {}) {
     const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
     const open = agent.createConnection.bind(agent);
     let made = 0;
@@ -62,7 +62,7 @@ function connection(url) {
                 const data = Buffer.from(JSON.stringify(body), 'utf8');
                 const req = http.request(new URL(path, url), {
                     method: 'POST', agent, timeout: REQUEST_MS,
-                    headers: { 'Content-Type': 'application/json', 'Content-Length': data.length },
+                    headers: { ...extraHeaders, 'Content-Type': 'application/json', 'Content-Length': data.length },
                 }, (res) => {
                     let text = '';
                     res.setEncoding('utf8');
@@ -86,8 +86,8 @@ function connection(url) {
 }
 
 /** Steps 1 and 2 on a new connection: resolves to {conn, nonce}, or rejects with nothing but the client's nonce sent. */
-async function verified(run) {
-    const conn = connection(run.url);
+async function verified(run, extraHeaders) {
+    const conn = connection(run.url, extraHeaders);
     try {
         const nonce = crypto.randomBytes(16).toString('hex');
         const { status, json } = await conn.post(`${API}local/hello`, { nonce });
@@ -105,21 +105,22 @@ async function verified(run) {
 /**
  * The owner token of the server `run` names: the two-way proof (`local/hello`, `local/unlock`), then the unlock key exchanged at
  * `POST owner`. Resolves to {token, expires?, idleS?}. A connection that ended after the proof is proved again, once.
+ * `extraHeaders` go on every request (the app's server token, which its server wants on every route).
  */
-async function ownerToken(run) {
-    let session = await verified(run);
+async function ownerToken(run, extraHeaders = {}) {
+    let session = await verified(run, extraHeaders);
     try {
         // the server may close the connection after its proof: a new one proves itself again
         await new Promise((resolve) => setImmediate(resolve));
         if (session.conn.ended) {
             session.conn.close();
-            session = await verified(run);
+            session = await verified(run, extraHeaders);
             if (session.conn.ended) throw new Error('AnnZarro ended the connection before the proof was answered.');
         }
         const { conn, nonce } = session;
         const unlock = await conn.post(`${API}local/unlock`, { nonce, proof: mac(run.secret, ['client', run.instance, nonce, 'unlock']) });
         if (unlock.status !== 200 || typeof unlock.json.key !== 'string') throw new Error(`AnnZarro gave no unlock key (${unlock.status}).`);
-        const exchange = connection(run.url);
+        const exchange = connection(run.url, extraHeaders);
         try {
             const { status, json } = await exchange.post(`${API}owner`, { key: unlock.json.key });
             if (status !== 200 || typeof json.token !== 'string') throw new Error(`AnnZarro gave no owner token (${status}).`);

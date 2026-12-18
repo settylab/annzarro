@@ -472,6 +472,10 @@ def _try_lock(config):
     return lambda: os.close(fd)
 
 
+LOCK_RETRY_S = 2.0               # how long start_crawl waits for a finishing crawl to release the lock
+LOCK_RETRY_STEP_S = 0.02
+
+
 def start_crawl(app, force=False):
     """Start a crawl in a daemon thread unless one runs. Returns whether this call started it.
 
@@ -486,8 +490,15 @@ def start_crawl(app, force=False):
     if not force and view["index"] is not None and not view["stale"] and view["state"] != "failed":
         return False
     release = _try_lock(config)
-    if release is None:
-        return False
+    deadline = time.monotonic() + LOCK_RETRY_S
+    while release is None:
+        # A crawl writes its final status (done/failed) before ``_run`` releases the lock, so for a moment
+        # the status says "not running" while the lock is still held: that holder is finishing, not working.
+        # Retry briefly instead of dropping the rebuild; a "running" status means a real crawl (a new one).
+        if time.monotonic() >= deadline or describe(config)["state"] == "running":
+            return False
+        time.sleep(LOCK_RETRY_STEP_S)
+        release = _try_lock(config)
     try:
         now = _now()
         previous = view["status"]

@@ -16,6 +16,7 @@
 // When the values two rows share are all equal their correlation is undefined and the distance is 1 (r = 0).
 
 import { abortOf } from "./load-scope.js";
+import { checkBuild } from "./build-watch.js";
 
 // The most rows clustered, by default; the caller passes the limit in force (`maxRows`, the server's
 // limits.dendrogram_rows: utils/limits.js, which this module does not import, as it also runs in the worker).
@@ -317,6 +318,7 @@ export function createHclustClient(makeWorker = spawnWorker) {
     };
     mine.onerror = (e) => {
       if (worker !== mine) return;
+      checkBuild();   // a worker file refused because the server was updated shows the notice (utils/build-watch.js)
       failAll(new Error(e?.message || "The clustering worker failed."));
     };
     return mine;

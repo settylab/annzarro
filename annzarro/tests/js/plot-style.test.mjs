@@ -370,3 +370,73 @@ test('the colour bar of a crowded legend column keeps a readable height and tick
         assert.ok(bar.nticks >= 2 && barPx / bar.nticks >= 19, `${bar.nticks} ticks on ${Math.round(barPx)} px: no two closer than a line`);
     }
 });
+
+// ================================================================================================ 5. legend length (0.9.6)
+
+const barY = (fig) => fig.data.filter((t) => t.type === 'bar').map((t) => [t.name, t.y]);
+const lines = (fig) => proxies(fig).map((t) => t.name);
+
+test('legend length on the count plot: the default is as before, "all" keeps the figure\'s own legend, the plot is drawn the same', () => {
+    const none = count({}, { split: 30 });
+    assert.equal(proxies(none.figure).length, 26, 'the default 25 and the "+ 5 more" line');
+    assert.equal(lines(none.figure)[25], '+ 5 more');
+    const all = count({ look: { legendMax: 'all' } }, { split: 30 });
+    assert.equal(proxies(all.figure).length, 0, 'no proxies: the figure\'s own legend lists all 30');
+    assert.equal(all.figure.data.filter((t) => t.type === 'bar' && t.showlegend !== false).length, 30);
+    assert.equal(all.figure.legendShown.more, 0);
+    assert.deepEqual(barY(none.figure), barY(all.figure), 'display only: every bar is drawn with its values');
+    assert.equal(none.figure.data.filter((t) => t.type === 'bar').length, 30, 'every bar is drawn');
+    // all in columns: every entry, no line
+    const columns = count({ look: { legendMax: 'all', legendColumns: 2 } }, { split: 30 });
+    assert.equal(proxies(columns.figure).length, 30);
+});
+
+test('the "+ N more" line of the count plot: its hover names the hidden entries in order, and a click does nothing', () => {
+    const f = count({ look: { legendMax: 3 } }, { split: 40 }).figure;
+    const more = proxies(f).filter((t) => t.azMore === true);
+    assert.equal(more.length, 1);
+    assert.equal(more[0].name, '+ 37 more');
+    const hover = more[0].azHover.split('\n');
+    assert.equal(hover.length, 32, '30 names, "and 7 more", and the way out');
+    assert.equal(hover[0], 's3');
+    assert.equal(hover[29], 's32');
+    assert.equal(hover[30], 'and 7 more');
+    assert.equal(hover[31], 'Plot Options › Legend lists all.');
+    assert.equal(proxies(f).filter((t) => !t.azMore && t.azHover !== undefined).length, 0, 'only the line has a hover');
+});
+
+test('a stored "all" and the cap read by the Cell-Gene legend layout', () => {
+    assert.equal(P.cellGeneLegend(S.resolveStyle({ look: { legendMax: 'all' } }, CG)).max, Infinity);
+    assert.equal(P.cellGeneLegend(S.resolveStyle({}, CG)).max, 20);
+    assert.equal(P.cellGeneLegend(S.resolveStyle({ look: { legendMax: 7 } }, CG)).max, 7);
+});
+
+test('legend length on the Cell-Gene Plot: "all" lists every level in a tall tile; a short one says "+ N more" and that there is no room', () => {
+    const tall = { pixels: { width: 900, height: 2400 } };
+    const all = named(cellGene({ look: { legendMax: 'all' } }, { levels: 30, ...tall }).figure, 'strip legend')[0];
+    assert.equal(all.text.length, 30, 'all 30 levels (the default 20 cut at 20)');
+    assert.ok(!all.text.some((t) => /more$/.test(t)));
+    const short = named(cellGene({ look: { legendMax: 'all' } }, { levels: 30 }).figure, 'strip legend')[0];
+    const last = short.text.length - 1;
+    assert.match(short.text[last], /^\+ \d+ more$/);
+    assert.ok(short.text.length < 30, 'the room, not the number, cut it');
+    assert.equal(short.hoverinfo, 'text');
+    const hover = short.hovertext[last].split('<br>');
+    assert.equal(hover[0], `L${last}`, 'the first hidden level');
+    assert.equal(hover[hover.length - 1], 'No room for the rest: enlarge the plot, or give the legend more Space.');
+    // a number the room allows: the hover says how to list all
+    const five = named(cellGene({ look: { legendMax: 5 } }, { levels: 30, ...tall }).figure, 'strip legend')[0];
+    assert.equal(five.hovertext[5].split('<br>').pop(), 'Plot Options › Legend lists all.');
+    // no line, no hover where nothing is cut
+    const none = named(cellGene({}, { levels: 4 }).figure, 'strip legend')[0];
+    assert.equal(none.hoverinfo, 'skip');
+});
+
+test('legend length on the Cell-Gene Plot: "all" wraps into more columns than a number does', () => {
+    const wide = { pixels: { width: 2400, height: 420 } };
+    const number = named(cellGene({ look: { legendMax: 100 } }, { levels: 40, ...wide }).figure, 'strip legend')[0];
+    const all = named(cellGene({ look: { legendMax: 'all' } }, { levels: 40, ...wide }).figure, 'strip legend')[0];
+    assert.ok(new Set(number.x).size <= 4, 'a number wraps into at most 4 columns');
+    assert.ok(new Set(all.x).size > new Set(number.x).size, 'all takes more');
+    assert.ok(new Set(all.x).size <= 8);
+});

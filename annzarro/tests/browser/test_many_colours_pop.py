@@ -501,7 +501,7 @@ def test_a_draw_that_was_replaced_leaves_the_tag_of_the_draw_that_replaced_it(se
     def check(page):
         _open(page, server, "l3", tag="Colors combined: 79 categories in 64")
         page.evaluate("""async () => {
-          const url = performance.getEntriesByType('resource').map(e => e.name).find(n => /\/static\/js\/data-manager\.js/.test(n));
+          const url = performance.getEntriesByType('resource').map(e => e.name).find(n => /\/static\/(v-[^/]+\/)?js\/data-manager\.js/.test(n));
           const { DataManager: dm } = await import(url);
           const was = dm.loadCategoryLabels.bind(dm);
           window.__held = 0;

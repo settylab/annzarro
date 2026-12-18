@@ -29,3 +29,11 @@ def test_the_colour_theme_reference_lands_on_the_colour_theme_section():
 def test_the_guide_says_that_a_drawing_need_not_ask_where_always_was_chosen():
     text = " ".join(PAGE.read_text(encoding="utf-8").split())
     assert "Each drawing asks you first, unless you chose Always for that dataset" in text
+
+
+def test_the_desktop_section_ties_drawing_to_the_last_window_not_to_one():
+    """The app has several windows and can run with none (macOS, keep-running): drawing stops with the last window (agents-logic.js laneAction)."""
+    text = " ".join((DOCS / "agents.md").read_text(encoding="utf-8").split())
+    assert "Nothing is drawn once the app's window is closed" not in text
+    assert "Nothing is drawn while no AnnZarro window is open" in text
+    assert "Keep Running When the Window Is Closed" in text

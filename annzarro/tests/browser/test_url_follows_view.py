@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 
 import pytest
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE  # noqa: E402
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
     import playwright.sync_api as playwright  # noqa: E402  (required: fail, do not skip)
@@ -142,7 +143,7 @@ def test_url_follows_the_view_and_a_clean_link_is_blank(server):
             # a view with no panel at all is the clean link (checked via a fresh clean open)
 
             # (b) a clean link is the blank dashboard, although this browser autosaved a view
-            assert page.evaluate("() => !!localStorage.getItem('annzarro_autosave')")
+            assert page.evaluate(f"() => !!{OWN_AUTOSAVE}")
             page.goto(clean)
             page.wait_for_function("() => document.readyState === 'complete'")
             page.wait_for_timeout(3000)

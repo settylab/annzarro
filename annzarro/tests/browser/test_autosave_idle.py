@@ -27,6 +27,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_click_focus_busy import _start  # noqa: E402
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STORE = os.path.join(os.path.dirname(HERE), "data", "fixture_small.zarr")
@@ -58,8 +59,8 @@ def _link(root):
     return f"{root}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={enc}"
 
 
-SAVED = """() => { const s = localStorage.getItem('annzarro_autosave');
-  return s ? JSON.parse(s).constants.focusedCell : null; }"""
+SAVED = f"""() => {{ const s = {OWN_AUTOSAVE};
+  return s ? JSON.parse(s).constants.focusedCell : null; }}"""
 
 
 def test_a_focus_change_is_autosaved_on_the_next_tick_and_when_the_page_goes(server):
