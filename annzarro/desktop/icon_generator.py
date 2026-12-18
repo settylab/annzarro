@@ -7,7 +7,7 @@ application and web server using PIL (Pillow).
 The artwork is the logo asset pack kept in ``icon-src/`` beside this file. One image
 downsampled to every size blurs the small ones, so the generator prefers per-size
 sources: next to the source icon, ``icon-<size>.png`` (transparent) and
-``icon-opaque-<size>.png`` (crack filled, used for the macOS .icns and the Windows .ico)
+``icon-opaque-<size>.png`` (crack filled, used for the macOS .icns only)
 are used for exactly that size when present, and everything else is resized.
 """
 
@@ -80,7 +80,7 @@ class IconGenerator:
         Args:
             output_path: Path to save the .ico file
             sizes: List of icon sizes to include
-            opaque: Use the crack-filled sources (the app icon); the web favicon keeps the crack transparent
+            opaque: Use the crack-filled sources; the Windows app icon and the web favicon keep the crack transparent
             
         Returns:
             Path to the generated .ico file
@@ -132,11 +132,11 @@ class IconGenerator:
         iconset_dir = output_path.parent / f"{output_path.stem}.iconset"
         iconset_dir.mkdir(parents=True, exist_ok=True)
         
-        # Generate sizes required for macOS iconsets
+        # Sizes in the iconset. The 16 and 32 px entries are left out on purpose: macOS 26 puts
+        # an icon with see-through parts, and our small drawings, on its own light tile, which
+        # shows as a white outline in Finder's list view. Without them macOS scales the 64 px
+        # drawing down and draws no tile.
         icon_sizes = [
-            ("icon_16x16.png", 16),
-            ("icon_16x16@2x.png", 32),
-            ("icon_32x32.png", 32),
             ("icon_32x32@2x.png", 64),
             ("icon_128x128.png", 128),
             ("icon_128x128@2x.png", 256),
@@ -146,6 +146,9 @@ class IconGenerator:
             ("icon_512x512@2x.png", 1024)
         ]
         
+        for stale in ("icon_16x16.png", "icon_16x16@2x.png", "icon_32x32.png"):
+            (iconset_dir / stale).unlink(missing_ok=True)
+
         for filename, size in icon_sizes:
             if size > self.source_image.width:
                 logger.warning(
@@ -240,7 +243,7 @@ class IconGenerator:
         output_dir.mkdir(parents=True, exist_ok=True)
         
         # Generate Windows .ico
-        ico_path = self.generate_favicon_ico(output_dir / "icon.ico", opaque=True)
+        ico_path = self.generate_favicon_ico(output_dir / "icon.ico")
         
         # Generate macOS .icns
         icns_path = self.generate_macos_icns(output_dir / "icon.icns")
