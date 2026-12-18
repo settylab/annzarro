@@ -1280,7 +1280,6 @@
   "test_fallback_is_at_least_as_strict_as_the_names_mode_on_get_proposal_with_detail",
   "test_fallback_is_at_least_as_strict_as_the_names_mode_on_the_told_render_texts",
   "test_replacer_a_title_shorter_than_four_characters_is_replaced_only_where_the_page_quotes_it",
-  "test_replacer_a_title_shorter_than_four_characters_stays_raw",
   "test_replacer_chained_forms_never_leave_or_bring_back_a_raw",
   "test_replacer_ids_differing_only_in_case_are_two",
   "test_replacer_same_raw_title_two_told_forms_uses_one"
