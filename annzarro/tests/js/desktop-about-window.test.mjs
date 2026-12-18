@@ -197,3 +197,30 @@ test('reload loads the page again from the server\'s new address; with the serve
     await h.win.reload();
     assert.equal(h.opened[0].calls.filter((c) => c[0] === 'loadURL').length, 2);
 });
+
+// ── Shipping and the smoke run ───────────────────────────────────────────
+
+test('every module the main process requires by a relative path ships in build.files (a missing one stops the packaged app at start)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const dir = path.resolve(import.meta.dirname, '../../desktop/electron');
+    const files = new Set(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).build.files);
+    const pending = ['main.js'];
+    const seen = new Set();
+    while (pending.length) {
+        const name = pending.pop();
+        if (seen.has(name)) continue;
+        seen.add(name);
+        assert.ok(files.has(name), `${name} is required but not in build.files`);
+        const source = fs.readFileSync(path.join(dir, name), 'utf8');
+        for (const [, rel] of source.matchAll(/require\('\.\/([\w.-]+)'\)/g)) pending.push(rel.includes('.') ? rel : `${rel}.js`);
+    }
+    for (const name of ['about-window.js', 'about-logic.js', 'aux-window.js']) assert.ok(seen.has(name), `${name} is reached from main.js`);
+});
+
+test('a smoke run quits on every platform whatever the keep-running setting, with the Settings and About windows closed first', () => {
+    for (const platform of PLATFORMS) for (const keepRunning of [false, true]) for (const [settingsOpen, aboutOpen] of [[false, false], [true, false], [false, true], [true, true]]) {
+        const next = logic.afterLastAppWindow({ platform, keepRunning, smoke: true, settingsOpen, aboutOpen }, shell.afterAllClosed);
+        assert.deepEqual(next, { action: 'quit', closeSettings: settingsOpen, closeAbout: aboutOpen }, `${platform} ${keepRunning}`);
+    }
+});
