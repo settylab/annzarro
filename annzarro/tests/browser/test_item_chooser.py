@@ -63,40 +63,42 @@ def _pick_by_search(page, root, gene):
     return box
 
 
-def test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again(page, served):
+def test_a_cell_plot_axis_has_no_search_field_and_the_focused_gene_is_how_it_picks(page, served):
+    """0.9.7 decision: the focused entities are the principal way in a Cell Plot; a name search beside them marginalises them."""
     color = f'{base.C} select.axis-column-select[data-axis="color"]'
     root = f'{base.C} .axis-selector:has(select.axis-column-select[data-axis="color"])'
     base._open(page, served, {base.P: base._plot(color={"type": "layer", "key": "X", "column": ""})})
     _focus(page, FOCUS)
     until(page, "(s) => { const e = document.querySelector(s); return !!e && e.options.length > 0 && e.options[0].textContent.includes('%s'); }" % FOCUS, color)
     assert _entries(page, color)[0] == ["focus", f"Focused gene {FOCUS}"]
-    assert page.locator(f"{root} input[data-field='item-search']").count() == 1
+    assert page.locator(f"{root} input[data-field='item-search'], {root} .item-chooser, {root} .item-chooser__open").count() == 0
 
-    # typing narrows: GENE010 to GENE019 (the answer to "GENE01", not the whole list)
-    _search(page, root, "GENE01")
-    until(page, "(r) => document.querySelectorAll(r + ' .name-picker-option').length === 10", root)
-    assert _names(page, root) == [gstore.gene(i) for i in range(10, 20)]
-
-    _pick_by_search(page, root, FAR)
-    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && c.locked === true; }" % FAR, base.P)
-    until(page, "(s) => document.querySelector(s).selectedOptions[0].dataset.kind === 'kept'", color)
-    assert _chosen(page, color) == ["kept", f"Locked gene {FAR}"]
-    assert _entries(page, color)[0] == ["focus", f"Focused gene {FOCUS}"], "the focus stays listed, first"
-    assert page.locator(f'{base.C} button.axis-lock-btn[data-axis="color"].active').count() == 1, "the lock button shows the keep"
-
-    # the focus moves elsewhere: the locked gene stays, the focused entry follows the focus
+    # the focused entry follows the focus, and the padlock keeps the gene
     _focus(page, NEAR)
-    until(page, "(s) => document.querySelector(s).options[0].textContent.includes('%s')" % NEAR, color)
-    waits.expect_stays(lambda: page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.column", base.P) == FAR,
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.column === '%s'" % NEAR, base.P)
+    assert _entries(page, color)[0] == ["focus", f"Focused gene {NEAR}"]
+    page.click(f'{base.C} button.axis-lock-btn[data-axis="color"]')
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && c.locked === true; }" % NEAR, base.P)
+    _focus(page, FOCUS)
+    waits.expect_stays(lambda: page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().color.column", base.P) == NEAR,
                        "a locked gene keeps its place when the focus moves: there is no event to wait for", page=page)
-
     # "Focused gene" is the way back to following
     page.select_option(color, index=0)
-    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && !c.locked; }" % NEAR, base.P)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && !c.locked; }" % FOCUS, base.P)
+
+
+def test_a_cell_plot_opened_with_a_gene_picked_by_name_keeps_it_and_focused_gene_replaces_it(page, served):
+    """A config made when the Cell Plot had the search field stores a locked gene: it opens and draws the same, without the field."""
+    color = f'{base.C} select.axis-column-select[data-axis="color"]'
+    root = f'{base.C} .axis-selector:has(select.axis-column-select[data-axis="color"])'
+    base._open(page, served, {base.P: base._plot(color={"type": "layer", "key": "X", "column": FAR, "locked": True})})
     _focus(page, FOCUS)
-    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().color.column === '%s'" % FOCUS, base.P)
-    # this row's last pick is listed, so it is one choice away
-    assert ["recent", FAR] in _entries(page, color)
+    until(page, "(s) => { const e = document.querySelector(s); return !!e && e.options.length > 1; }", color)
+    assert _chosen(page, color) == ["kept", f"Locked gene {FAR}"]
+    assert page.evaluate("(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return [c.column, c.locked]; }", base.P) == [FAR, True]
+    assert page.locator(f"{root} input[data-field='item-search']").count() == 0
+    page.select_option(color, index=0)
+    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && !c.locked; }" % FOCUS, base.P)
 
 
 def test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again(page, served):
@@ -164,23 +166,16 @@ def test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_cho
     assert "locked" not in cc._config(page)["sets"][1] and cc._config(page)["sets"][1].get("follows") is True
 
 
-def test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line(page, served):
-    """A grouping's row of a Gene Plot at about 350 px has no room for the field: a magnifier over the end of the item select opens it."""
+def test_a_narrow_gene_plot_row_has_no_search_and_stays_on_one_line(page, served):
+    """A Gene Plot axis row at about 350 px has neither the field nor a magnifier (0.9.7: the focused cell is the way to pick)."""
     gp._open(page, served, {gp.G: gp._plot(x=gp._stat(), y={"type": "layer", "key": "logged", "column": "CELL0003"}), gp.GA: gp._grouping()})
     page.wait_for_selector(gp.axis_sets.button(gp.C, "x"), timeout=30000)
     row = f'{gp.C} .axis-selector:has(select.axis-column-select[data-axis="y"])'
-    until(page, "(r) => !!document.querySelector(r + ' .item-chooser--compact')", row)
+    until(page, "(r) => !!document.querySelector(r + ' select.axis-column-select') && document.querySelector(r + ' select.axis-column-select').options.length > 0", row)
     heights = page.evaluate("""(c) => ['x', 'y'].map((a) => { const r = document.querySelector(c + ` select.axis-type-select[data-axis="${a}"]`).closest('.axis-selector');
         return [Math.round(r.getBoundingClientRect().height), Math.round(r.querySelector('.axis-type-select').getBoundingClientRect().height)]; })""", gp.C)
     assert all(h <= one + 6 for h, one in heights), heights
-    assert page.is_visible(f"{row} .item-chooser__open") and not page.is_visible(f"{row} input[data-field='item-search']")
-    page.click(f"{row} .item-chooser__open")
-    page.wait_for_selector(f"{row} input[data-field='item-search']", state="visible")
-    _search(page, row, "CELL001")
-    until(page, "(r) => document.querySelectorAll(r + ' .name-picker-option').length === 10", row)
-    page.click(f"{row} .name-picker-option:has-text('CELL0012')")
-    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().y; return c.column === 'CELL0012' && c.locked === true; }", gp.G)
-    assert not page.is_visible(f"{row} input[data-field='item-search']"), "the field closes after a pick"
+    assert page.locator(f"{row} input[data-field='item-search'], {row} .item-chooser, {row} .item-chooser__open").count() == 0
 
 
 # ------------------------------------------------------------------ the lock belongs to "Focused gene" only
@@ -198,14 +193,11 @@ def _usable(page, button):
 
 def test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock(page, served):
     color = f'{base.C} select.axis-column-select[data-axis="color"]'
-    root = f'{base.C} .axis-selector:has(select.axis-column-select[data-axis="color"])'
     button = f'{base.C} button.axis-lock-btn[data-axis="color"]'
-    base._open(page, served, {base.P: base._plot(color={"type": "layer", "key": "X", "column": ""})})
+    # a gene kept by name (stored by a config made with the old search field): the lock is off until Focused gene is chosen
+    base._open(page, served, {base.P: base._plot(color={"type": "layer", "key": "X", "column": FAR, "locked": True})})
     _focus(page, FOCUS)
-    until(page, "(s) => { const e = document.querySelector(s); return !!e && e.options.length > 0 && e.options[0].textContent.includes('%s'); }" % FOCUS, color)
-    _usable(page, button)
-    _pick_by_search(page, root, FAR)
-    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig().color; return c.column === '%s' && c.locked === true; }" % FAR, base.P)
+    until(page, "(s) => { const e = document.querySelector(s); return !!e && e.options.length > 1 && e.options[0].textContent.includes('%s'); }" % FOCUS, color)
     _unusable(page, button)
 
     # Focused gene again follows, and now it can be locked and unlocked
