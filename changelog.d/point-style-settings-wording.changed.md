@@ -1,1 +1,0 @@
-**The point style settings are in a new order with plainer words.** On the admin Settings page and in the desktop Settings window (Plots), **Crowded plots** (**Opacity level**, **Point size scale**) now comes first, then **Small plots** (**Point size**, **Point opacity**), which apply to plots of up to about 1,000 points. The settings and their values are unchanged.

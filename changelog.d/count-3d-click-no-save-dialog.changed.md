@@ -1,1 +1,0 @@
-**Clicking or turning a 3D Cell Count Plot no longer opens Save as grouping.** In 3D, a click on a bar, and a drag that began on a bar to turn or pan the view, used to open the dialog. In 3D it now opens only from the **Save as grouping** button on the toolbar; in 2D a click on a bar, slice or rectangle still offers it.

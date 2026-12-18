@@ -1,1 +1,0 @@
-**Every On/Off setting is a toggle.** In the desktop Settings window and on the admin Settings page, a setting that offers only On and Off (such as refreshing datasets or saving panel sets) is now drawn as the same switch as the other on/off settings, instead of a dropdown. Settings with three or more choices stay dropdowns.

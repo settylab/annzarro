@@ -1,1 +1,0 @@
-**Edit names and order... keeps the groups you unticked.** On a Cell-Gene Plot or a Count Plot, the new Cell Grouping starts with the same groups unticked in its factor, so the plot looks the same and you untick or tick them in the grouping from then on. One Undo still brings the column back.
