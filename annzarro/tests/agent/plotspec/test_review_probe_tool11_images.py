@@ -105,7 +105,7 @@ def test_control_a_non_png_under_png_is_not_handed_on():
 def test_control_a_png_without_a_recipe_is_unchanged():
     from annzarro.server.agent.render_images import without_recipe
     assert without_recipe("png", BASE) == BASE
-    keep = _with(_text(key=b"Software", text=b"plotly"))
+    keep = _with(_chunk(b"pHYs", struct.pack(">IIB", 2835, 2835, 1)))      # round 12: a text chunk is no longer kept (was tEXt Software); a drawing chunk is
     assert without_recipe("png", keep) == keep
 
 
@@ -140,12 +140,12 @@ def test_defect_bytes_after_iend_are_handed_on():
 
 @pytest.mark.parametrize("case", ["zTXt_uppercase_keyword", "tEXt_uppercase_keyword", "zTXt_other_keyword", "private_chunk_type",
                                   "split_second_half_under_other_keyword"])
-def test_characterise_a_recipe_under_another_keyword_or_chunk_type_is_handed_on(case):
-    """Characterisation (passes): only the exact keyword ``annzarro-recipe`` in tEXt/zTXt/iTXt is cut, and only the plain key is tested for
-    after. A recipe under another keyword, a case variant or a private chunk type is handed on (compressed: unseen by the final test)."""
+def test_a_recipe_under_another_keyword_or_chunk_type_is_not_handed_on(case):
+    """Round 12 (was a characterisation that such a recipe is handed on): only the chunks a drawing needs are kept, so no keyword or private type
+    carries a recipe through."""
     from annzarro.server.agent.render_images import without_recipe
     out = without_recipe("png", MALFORMED[case])
-    assert out is not None and (RECIPE in out or ZRECIPE in out or RECIPE[30:] in out)
+    assert out == BASE
 
 
 # ---- 3. SVG ------------------------------------------------------------------------------------------------------------------------------
