@@ -153,6 +153,10 @@ CASES = {                                       # names, chunks, compressor, dty
 @pytest.mark.parametrize("case", list(CASES))
 def test_cold_rss_case(case, tmp_path_factory):
     names, chunks, comp, dtype, fmt = CASES[case]
+    if fmt == 3:
+        from annzarro.tests import zarr_compat
+        if not zarr_compat.ZARR_V3:
+            pytest.skip("a format 3 store needs zarr 3 to be written")
     built = _build_store(tmp_path_factory.mktemp("t9_" + case), names, chunks, comp, dtype, fmt)
     run = _measure(built)
     msg = _line(case, built, run)
