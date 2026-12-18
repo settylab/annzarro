@@ -608,10 +608,10 @@ class Layout:
 
 
 def raw_hold(layout: Layout, stored: int, decoded: int) -> int:
-    """The bytes :func:`iter_pieces` holds while it parses a raw chunk: the file, its decoded bytes (twice for gzip, zlib and a checksum, whose decoders keep a
-    copy: chosen, measured 643 MB at 312 MB decoded) and eight windows of the parse."""
-    copies = 2 if any(s in ("gzip", "zlib", "crc32c") for s in layout.stages) else 1
-    return stored + copies * decoded + 8 * WINDOW_BYTES
+    """The bytes :func:`iter_pieces` holds while it parses a raw chunk: the file (twice with a checksum, whose decoder copies it), its decoded bytes (twice for
+    gzip and zlib, whose decoders keep a copy: chosen, measured 643 MB at 312 MB decoded) and eight windows of the parse."""
+    copies = 2 if any(s in ("gzip", "zlib") for s in layout.stages) else 1
+    return stored * (2 if "crc32c" in layout.stages else 1) + copies * decoded + 8 * WINDOW_BYTES
 
 
 def through_hold(stored: int, decoded: int, rows: int) -> int:

@@ -186,21 +186,21 @@ def _estimate(built, count):
 
 
 # case: (names, count, index kind, chunks, codec, zarr format, the mode expected: "kept" = the names are read and redacted by name, "fallback" = free text withheld)
-# The mode is what the guard's estimate says (names_cache.NAMES_READ_LIMIT 500 MB: the 600 MB bound less a margin), asserted so that a guard that turns
-# every large store away, or one that lets a layout over the bound in, both fail.
+# The mode is what the running measure decides (names_cache.NAMES_READ_LIMIT 500 MB: the 600 MB bound less a margin), asserted so that a guard that turns
+# every large store away, or one that lets a layout over the bound in, both fail. (Round 12: the modes follow the construction, not an estimate.)
 DEFECTS = {
-    "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2, "fallback"),
-    "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2, "fallback"),
-    "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2, "fallback"),
+    "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2, "kept"),         # round 12: read slice by slice, 122 MB (it was refused by an estimate)
+    "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2, "kept"),
+    "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2, "kept"),
     "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
     "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
     "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
 }
 CONTROLS = {
-    "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2, "fallback"),      # borderline: 603 MB in job 14302003, 545 MB in 14302139 (zarr 3)
-    "nullable_1p5m_104": ("rand104", 1_500_000, "nullable", None, "default", 2, "fallback"),
-    "h5ad_1p5m_82": ("rand82", 1_500_000, "h5ad", None, "default", 2, "fallback"),
-    "categorical_1m_82": ("rand82", 1_000_000, "categorical", None, "default", 2, "kept"),         # a whole read that fits the limit is still made
+    "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2, "kept"),
+    "nullable_1p5m_104": ("rand104", 1_500_000, "nullable", None, "default", 2, "kept"),
+    "h5ad_1p5m_82": ("rand82", 1_500_000, "h5ad", None, "default", 2, "kept"),
+    "categorical_1m_82": ("rand82", 1_000_000, "categorical", None, "default", 2, "kept"),         # a read that fits the limit is made
     "nullable_1m_82": ("rand82", 1_000_000, "nullable", None, "default", 2, "kept"),
     "h5ad_1m_82": ("rand82", 1_000_000, "h5ad", None, "default", 2, "kept"),
     "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
@@ -212,8 +212,8 @@ CONTROLS = {
     "v3_crc32c_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c", 3, "kept"),
     "v3_crc32c_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "kept"),
     "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2, "fallback"),
-    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "kept"),
-    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "kept"),
+    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "fallback"),        # round 12: a 1M-row chunk through zarr holds ~ 285 MB x 3 > what is left
+    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "fallback"),
 }
 
 

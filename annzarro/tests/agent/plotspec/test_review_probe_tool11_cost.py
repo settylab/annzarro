@@ -128,47 +128,47 @@ def _build_store11(tmp, names, count, index, chunks, codec, fmt, x=None):
 # case: (names, count (chosen: the counts the round-11 estimate approved at its edge), index kind, chunks, codec, zarr format, mode expected or None, X)
 # X: None = the rows of the index (a group index's X in a real store), "none" = no X, a number = an X of that many rows (round 10's 9,000 rows)
 CASES = {
-    "cat_40_edge": ("rand40", 1_300_000, "categorical", None, "default", 2, None),
-    "cat_150_edge": ("rand150", 870_000, "categorical", None, "default", 2, None),
-    "nullable_250_edge": ("rand250", 665_000, "nullable", None, "default", 2, None),
-    "v3_cat_250_edge": ("rand250", 665_000, "categorical", None, "default", 3, None),
-    "h5ad_40_edge": ("rand40", 1_300_000, "h5ad", None, "default", 2, None),
-    "h5ad_150_edge": ("rand150", 830_000, "h5ad", None, "default", 2, None),
-    "h5ad_250_edge": ("rand250", 630_000, "h5ad", None, "default", 2, None),
+    "cat_40_edge": ("rand40", 1_300_000, "categorical", None, "default", 2, "kept"),
+    "cat_150_edge": ("rand150", 870_000, "categorical", None, "default", 2, "kept"),
+    "nullable_250_edge": ("rand250", 665_000, "nullable", None, "default", 2, "kept"),
+    "v3_cat_250_edge": ("rand250", 665_000, "categorical", None, "default", 3, "kept"),
+    "h5ad_40_edge": ("rand40", 1_300_000, "h5ad", None, "default", 2, "kept"),
+    "h5ad_150_edge": ("rand150", 830_000, "h5ad", None, "default", 2, "kept"),
+    "h5ad_250_edge": ("rand250", 630_000, "h5ad", None, "default", 2, "kept"),
     # mixed lengths: the long names sit off the rows the round-11 .h5ad sampling read (true mean 43 / 135, sampled 20)
-    "h5ad_mix10_off_edge": ("mix10_20_250_off", 1_430_000, "h5ad", None, "default", 2, None),
-    "cat_mix10_edge": ("mix10_20_250_on", 1_300_000, "categorical", None, "default", 2, None),
+    "h5ad_mix10_off_edge": ("mix10_20_250_off", 1_430_000, "h5ad", None, "default", 2, "kept"),
+    "cat_mix10_edge": ("mix10_20_250_on", 1_300_000, "categorical", None, "default", 2, "kept"),
     # through zarr (gzip in format 2 is not read raw): the decoded size is counted by inflating the file
-    "plain_gzip_one_chunk_40_edge": ("rand40", 2_300_000, "plain", 2_300_000, "gzip", 2, None),
-    "plain_gzip_one_chunk_150_edge": ("rand150", 840_000, "plain", 840_000, "gzip", 2, None),
-    "plain_gzip_one_chunk_250_edge": ("rand250", 530_000, "plain", 530_000, "gzip", 2, None),
+    "plain_gzip_one_chunk_40_edge": ("rand40", 2_300_000, "plain", 2_300_000, "gzip", 2, "fallback"),
+    "plain_gzip_one_chunk_150_edge": ("rand150", 840_000, "plain", 840_000, "gzip", 2, "fallback"),
+    "plain_gzip_one_chunk_250_edge": ("rand250", 530_000, "plain", 530_000, "gzip", 2, "fallback"),
     # raw parse
-    "plain_blosc_lz4_2p5m_250": ("rand250", 2_500_000, "plain", 650_000, "blosc_lz4", 2, None),
-    "plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 2, None),
-    "v3_plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 3, None),
-    "v3_zstd_one_chunk_250_edge": ("rand250", 900_000, "plain", 900_000, "zstd", 3, None),
-    "v3_sharded_2p5m_150": ("rand150", 2_500_000, "plain", None, "sharded", 3, None),
-    "cat_batch16_1p2m": ("batch16_20_250", 1_200_000, "categorical", None, "default", 2, None),
+    "plain_blosc_lz4_2p5m_250": ("rand250", 2_500_000, "plain", 650_000, "blosc_lz4", 2, "kept"),
+    "plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 2, "kept"),
+    "v3_plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 3, "kept"),
+    "v3_zstd_one_chunk_250_edge": ("rand250", 900_000, "plain", 900_000, "zstd", 3, "kept"),
+    "v3_sharded_2p5m_150": ("rand150", 2_500_000, "plain", None, "sharded", 3, "fallback"),
+    "cat_batch16_1p2m": ("batch16_20_250", 1_200_000, "categorical", None, "default", 2, "kept"),
 }
 DEFECTS = {                 # failed on 4578ddc24 in jobs 14305601/14305603/14305604 (z3), 14305609/14305610 (z2); see REPORT11-COST.md
-    "cat_250_edge": ("rand250", 665_000, "categorical", None, "default", 2, None),
+    "cat_250_edge": ("rand250", 665_000, "categorical", None, "default", 2, "kept"),
     # adversarial: half the names 250 characters, none at a row the round-11 sampling read (true mean 135, sampled 20)
-    "h5ad_mix2_off_edge": ("mix2_20_250_off", 1_430_000, "h5ad", None, "default", 2, None),
+    "h5ad_mix2_off_edge": ("mix2_20_250_off", 1_430_000, "h5ad", None, "default", 2, "kept"),
     # zlib and LZ4 state no size a header-reading guard knew (the round-11 guard took 104 characters a name): one chunk of 250-character names
-    "cat_zlib_250_edge": ("rand250", 1_000_000, "categorical", None, "zlib", 2, None),
-    "plain_zlib_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "zlib", 2, None),
-    "plain_lz4_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "lz4", 2, None),
+    "cat_zlib_250_edge": ("rand250", 1_000_000, "categorical", None, "zlib", 2, None),       # mode None: zarr 2 and zarr 3 chunk it differently (kept on 2, refused on 3)
+    "plain_zlib_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "zlib", 2, "fallback"),
+    "plain_lz4_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "lz4", 2, "fallback"),
     # under CHUNKED_FROM (500,000) the whole read had no guard at all (adversarial length, chosen)
-    "cat_below_chunked_from_400": ("rand400", 499_999, "categorical", None, "default", 2, None),
+    "cat_below_chunked_from_400": ("rand400", 499_999, "categorical", None, "default", 2, "kept"),
     # a group index counted by X: no X (n_obs None -> 0), a 9,000-row X (round 10's case, hidden in round 11 by an X of the index's length) and a short X
-    "cat_1p5m_104_no_x": ("rand104", 1_500_000, "categorical", None, "default", 2, None, "none"),
-    "cat_1p5m_104_x9000": ("rand104", 1_500_000, "categorical", None, "default", 2, None, 9000),
-    "cat_1p5m_104_x1000": ("rand104", 1_500_000, "categorical", None, "default", 2, None, 1000),
-    "nullable_1p5m_104_no_x": ("rand104", 1_500_000, "nullable", None, "default", 2, None, "none"),
-    "nullable_1p5m_104_x9000": ("rand104", 1_500_000, "nullable", None, "default", 2, None, 9000),
-    "nullable_1p5m_104_x1000": ("rand104", 1_500_000, "nullable", None, "default", 2, None, 1000),
+    "cat_1p5m_104_no_x": ("rand104", 1_500_000, "categorical", None, "default", 2, "kept", "none"),
+    "cat_1p5m_104_x9000": ("rand104", 1_500_000, "categorical", None, "default", 2, "kept", 9000),
+    "cat_1p5m_104_x1000": ("rand104", 1_500_000, "categorical", None, "default", 2, "kept", 1000),
+    "nullable_1p5m_104_no_x": ("rand104", 1_500_000, "nullable", None, "default", 2, "kept", "none"),
+    "nullable_1p5m_104_x9000": ("rand104", 1_500_000, "nullable", None, "default", 2, "kept", 9000),
+    "nullable_1p5m_104_x1000": ("rand104", 1_500_000, "nullable", None, "default", 2, "kept", 1000),
     # 16 contiguous batches alternately 20 / 250 characters: the round-11 .h5ad sampling read only short batches (603 MB at an estimate of 412)
-    "h5ad_batch16_1p2m": ("batch16_20_250", 1_200_000, "h5ad", None, "default", 2, None),
+    "h5ad_batch16_1p2m": ("batch16_20_250", 1_200_000, "h5ad", None, "default", 2, "kept"),
 }
 
 
@@ -266,3 +266,58 @@ def test_defect_gzip_chunk_decoding_past_4_gib_is_not_approved_from_its_wrapped_
         assert layout.sizes(0, ROWS, room=NC.NAMES_READ_LIMIT) is None, f"format {fmt}: the chunk is counted past the room, not read from its trailer | {msg}"
         with pytest.raises(sc.TooLarge):
             list(sc.iter_pieces(_fake_array(), str(directory), str(tmp_path / f"v{fmt}"), budget=sc.Budget(NC.NAMES_READ_LIMIT)))
+
+
+# ------------------------------------------------------------------------------------------------ the hold through zarr is over what zarr peaks at
+
+def _through_child(arg):
+    """In a fresh process: build one chunk of ``rows`` names of ``length`` characters (gzip or zlib in format 2, or fixed-width ``<U`` with gzip), read it
+    as ``iter_pieces`` reads a chunk through zarr, and report the peak RSS added next to ``string_chunks.through_hold`` for it."""
+    import gc
+    import logging
+    logging.disable(logging.CRITICAL)
+    a = json.loads(arg)
+    import numcodecs
+    from annzarro.core import string_chunks as sc
+    from annzarro.tests import zarr_compat
+    from annzarro.tests.agent.plotspec import test_review_probe_tool8_cost as probe8
+    rng = np.random.default_rng(1)
+    alphabet = np.frombuffer(ALPHABET.encode(), dtype=np.uint8)
+    rows, length = a["rows"], a["length"]
+    names = [bytes(r).decode() for r in alphabet[rng.integers(0, len(alphabet), size=(rows, length))]]
+    root = zarr_compat.open_group(os.path.join(a["dir"], "t.zarr"), mode="w")
+    compressor = {"gzip": numcodecs.GZip(5), "zlib": numcodecs.Zlib(5)}[a["codec"]]
+    if a["kind"] == "vlen":
+        zarr_compat.write_strings(root, "n", names, chunks=(rows,), compressor=compressor)
+    else:
+        arr = zarr_compat.new_array(root, "n", shape=(rows,), dtype=f"<U{length}", chunks=(rows,), compressor=compressor)
+        arr[...] = np.array(names, dtype=f"<U{length}")
+    del names
+    gc.collect()
+    directory = os.path.join(a["dir"], "t.zarr", "n")
+    array = zarr_compat.open_group(os.path.join(a["dir"], "t.zarr"), mode="r")["n"]
+    stored, decoded = sc.Layout(directory).sizes(0, rows)
+    hold = sc.through_hold(stored, decoded, rows)
+    gc.collect()
+    probe8._reset_hwm()
+    base = probe8._status()["VmRSS"]
+    count = sum(len(sc.piece_names(p)) for p in sc.iter_pieces(array, directory, None) if p is not sc.COMMIT and p is not sc.RESTART)
+    peak = (probe8._status()["VmHWM"] - base) * 2 ** 20
+    print("RESULT " + json.dumps({"rows_read": count, "peak": peak, "hold": hold, "stored": stored, "decoded": decoded}), flush=True)
+
+
+@pytest.mark.parametrize("length", [40, 150, 250])
+@pytest.mark.parametrize("kind,codec", [("vlen", "gzip"), ("vlen", "zlib"), ("U", "gzip")])
+def test_the_hold_of_a_chunk_through_zarr_is_over_the_peak_zarr_reaches(kind, codec, length, tmp_path):
+    """The multiplier (``string_chunks.THROUGH_FACTOR``) is chosen over a MEASURED size: at 200,000 rows of three lengths, in both zarr majors, the peak added
+    by reading a chunk through zarr stays under the hold the guard counts for it (measured ratio at most 2.32 of the unmultiplied size, factor 3)."""
+    import zarr
+    rows = 200_000
+    run = nine._run("import sys; from annzarro.tests.agent.plotspec.test_review_probe_tool11_cost import _through_child; _through_child(sys.argv[1])",
+                    {"dir": str(tmp_path), "rows": rows, "length": length, "codec": codec, "kind": kind}, {"ANNZARRO_TEST_ZARR_FORMAT": "2"})
+    msg = (f"through-zarr hold, zarr {zarr.__version__}, {kind} {codec} {rows:,} x {length}: peak {run['peak'] / 2 ** 20:.0f} MB, hold {run['hold'] / 2 ** 20:.0f} MB "
+           f"(stored {run['stored'] / 2 ** 20:.0f}, decoded {run['decoded'] / 2 ** 20:.0f}), ratio peak / hold {run['peak'] / run['hold']:.2f}")
+    print("\n" + msg)
+    warnings.warn(msg, stacklevel=1)
+    assert run["rows_read"] == rows
+    assert run["peak"] < run["hold"], msg

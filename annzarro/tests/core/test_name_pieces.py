@@ -276,7 +276,7 @@ def test_a_gzip_trailer_that_lies_is_not_believed(tmp_path):
         list(sc.iter_pieces(array, directory, None, budget=sc.Budget(1 << 40)))
 
 
-def test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_counted_and_a_checksum_counts_as_a_copy(tmp_path):
+def test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_counted_and_a_checksum_copies_the_file(tmp_path):
     from annzarro.tests import zarr_compat as zc
     if not zc.ZARR_V3:
         pytest.skip("zarr format 3 needs zarr 3")
@@ -289,7 +289,7 @@ def test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_counted_and_a_checksum_
     decoded = len(raw.decode(data))
     layout = sc.Layout(directory)
     assert layout.sizes(0, 5000) == (len(data), decoded), "exact, the checksum's four bytes not inflated"
-    assert sc.raw_hold(layout, len(data), decoded) == len(data) + 2 * decoded + 8 * sc.WINDOW_BYTES
+    assert sc.raw_hold(layout, len(data), decoded) == 2 * len(data) + 2 * decoded + 8 * sc.WINDOW_BYTES
 
 
 def test_a_codec_with_no_size_in_its_header_is_refused_not_assumed(tmp_path):
