@@ -305,7 +305,10 @@ async function main() {
         await handleA.evaluate((w) => { w.__focusCalls = 0; });
         await dialogUp();
         await reopen();
-        check((await handleA.evaluate((w) => w.__focusCalls)) === 0, 'a reopen with a dialog up does not change the focus of a visible window');
+        // macOS brings the app forward and touches no window; elsewhere the dialog is reached through its parent, window A (shell-logic.reopenFocus)
+        const focusCalls = await handleA.evaluate((w) => w.__focusCalls);
+        if (MAC) check(focusCalls === 0, 'a reopen with a dialog up does not change the focus of a visible window');
+        else check(focusCalls === 1, `a reopen with a dialog up focuses the window the dialog belongs to, once (${focusCalls})`);
         await handleA.evaluate((w) => w.minimize());
         if (await until('window A minimised again', async () => (await stateOf(handleA)).minimised, 5000).catch(() => false)) {
             await reopen();
