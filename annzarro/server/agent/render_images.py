@@ -97,6 +97,11 @@ RECIPE_KEY = b"annzarro-recipe"
 _SVG_RECIPE = re.compile(rb"<metadata\b[^>]*>(?:(?!</metadata>).)*?annzarro[:-]recipe.*?</metadata>", re.S)
 
 
+#: the chunks a drawing needs: the critical four, and the ancillary ones of fixed numeric form. Every text-bearing or free-form chunk (tEXt, zTXt, iTXt,
+#: iCCP, eXIf, a private type) is left out, whatever its keyword: the honest page writes none of them but its recipe
+_DRAWING_CHUNKS = frozenset((b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"gAMA", b"cHRM", b"sRGB", b"pHYs", b"bKGD", b"sBIT"))
+
+
 def _png_without_recipe(data: bytes) -> Optional[bytes]:
     out, at = [data[:8]], 8
     while True:
@@ -105,17 +110,16 @@ def _png_without_recipe(data: bytes) -> Optional[bytes]:
         if end > len(data):
             return b"".join(out)          # no whole chunk here: what follows cannot be vouched for, so it is not handed on
         kind = data[at + 4:at + 8]
-        if not (kind in (b"tEXt", b"zTXt", b"iTXt") and data[at + 8:at + 8 + length].partition(b"\0")[0] == RECIPE_KEY):
+        if kind in _DRAWING_CHUNKS:
             out.append(data[at:end])
         at = end
-        if kind == b"IEND":
-            out.append(data[at:])
+        if kind == b"IEND":               # everything after the IEND chunk is cut
             return b"".join(out)
 
 
 def without_recipe(fmt: str, data: bytes) -> Optional[bytes]:
     """``data`` without the recipe the page embedded in it (the view it drew: the set's own ids, subset values and titles), or None when
-    the bytes are no PNG that this reads or a recipe is still in them. A PNG that stops short of its end is handed on up to its last whole chunk. JPEG and WEBP carry none. What an agent reads of a stored set drawn without Values goes through here; the
+    the bytes are no PNG that this reads or a recipe is still in them. A PNG is handed on as the chunks a drawing needs (``_DRAWING_CHUNKS``) up to its IEND; one that stops short of its end is handed on up to its last whole chunk. JPEG and WEBP carry none. What an agent reads of a stored set drawn without Values goes through here; the
     user's own copy keeps its recipe."""
     if fmt == "png":
         data = _png_without_recipe(data) if data[:8] == b"\x89PNG\r\n\x1a\n" else None
