@@ -455,9 +455,8 @@ def _cached(ds, budget):
         nbytes = int(np.prod(ds.chunks)) * max(int(ds.id.get_type().get_size()), 8)
         if nbytes <= 1 << 20 or (budget is not None and nbytes > budget.room()):
             return ds
-        dapl = h5py.h5p.create(h5py.h5p.DATASET_ACCESS)
-        dapl.set_chunk_cache(521, nbytes + (1 << 16), 0.75)
-        wide = h5py.Dataset(h5py.h5d.open(ds.file.id, ds.name.encode(), dapl))
+        from . import store_confine
+        wide = store_confine.open_with_chunk_cache(ds, nbytes + (1 << 16))
         if budget is not None:
             budget.fixed += nbytes
         return wide

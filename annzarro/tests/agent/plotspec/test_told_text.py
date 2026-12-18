@@ -40,7 +40,7 @@ def test_without_recipe_drops_the_recipe_chunk_in_every_text_form_and_keeps_the_
 
 def test_without_recipe_hands_on_only_what_it_can_vouch_for():
     from annzarro.server.agent import render_images
-    software = (b"tEXt", b"Software\0x")
+    software = (b"pHYs", b"\0\0\x0e\xc4\0\0\x0e\xc4\x01")       # a kept chunk (text chunks are dropped by design)
     whole = _png(software, (b"tEXt", b"annzarro-recipe\0cell_1"))
     prefix = _png(software)[:8 + 25 + 12 + len(software[1])]
     no_end = render_images.without_recipe("png", whole[:-12])
