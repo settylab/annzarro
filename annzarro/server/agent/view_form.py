@@ -30,6 +30,10 @@ NEVER_KEPT = frozenset({"store", "intent"})
 MAX_PANELS = 300
 MAX_VALUES = 20              # entries of a list of values
 MAX_SENTENCE = 300           # chosen: a sentence of AnnZarro's with a title in it
+#: What a panel record keeps of a string until it is read (``panel_records(raw=True)``): neither cleaned nor cut at 300 or 100, so that a title the
+#: page quotes is whole when the agent is told it; the clean and the cut come after (``panel_records`` without ``raw``). Chosen. The upload as a
+#: whole is bounded by the route, so this bounds one string, not the total.
+MAX_KEPT = 4000
 MAX_NODES = 64               # entries of a list of objects that is not the list of panels
 MAX_DEPTH = 32               # chosen: deeper than any layout or filter
 
@@ -67,7 +71,8 @@ def panel_type(panel_id):
 
 
 class _Form:
-    def __init__(self):
+    def __init__(self, raw=False):
+        self.raw = raw          # the panel records only: strings kept as written (up to ``MAX_KEPT``), not yet cleaned or cut
         self.schema = panel_schema()
         self.owned = user_owned_keys() | keys_holding("holds", "names")      # never kept, by name, wherever a key has it
         where = self.schema["document"]["view"]["keys"]["subset"]["keys"]["where"]["items"]["keys"]
@@ -265,11 +270,11 @@ class _Form:
     # -- the panel records
     def sentence(self, key, value):
         if isinstance(value, str):
-            return label(value, MAX_SENTENCE if key in _SENTENCES else 100)
+            return value[:MAX_KEPT] if self.raw else label(value, MAX_SENTENCE if key in _SENTENCES else 100)
         if value is None or isinstance(value, bool) or _number(value):
             return value
         if key == "lines" and isinstance(value, list):
-            return [label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
+            return [v[:MAX_KEPT] if self.raw else label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
         return _DROP
 
     def flat(self, keys, value):
@@ -305,11 +310,12 @@ def normal(view, panels):
     return _Form().view(view if isinstance(view, dict) else {}), panel_records(panels)
 
 
-def panel_records(panels):
-    """The page's per-panel records in their normal form (None for no records); ids that name no panel type are dropped."""
+def panel_records(panels, raw=False):
+    """The page's per-panel records in their normal form (None for no records); ids that name no panel type are dropped. ``raw``: the strings
+    are kept as written, to be told before they are cleaned and cut; the records are then read again without it (:func:`cleaned`)."""
     if not isinstance(panels, dict):
         return None
-    form = _Form()
+    form = _Form(raw=raw)
     return {k: form.record(v) for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)}
 
 
@@ -317,3 +323,8 @@ def subset_of(value):
     """A subset spec (a set's ``view.subset``, or what the page applied) in its normal form, or None."""
     made = _Form().subset(value)
     return None if made is _DROP else made
+
+
+def cleaned(panels):
+    """Records kept with ``raw`` in their normal form: every string a label (cut at 300 or 100). Told text goes through this AFTER it is told."""
+    return panel_records(panels)

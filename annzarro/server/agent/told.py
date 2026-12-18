@@ -4,10 +4,16 @@ the one of every other panel the page can quote (a closed table a plot filters b
 goes through ONE function made here, which puts the form the agent was given in place of each raw id and raw title of EVERY panel of the set."""
 from __future__ import annotations
 
-#: a title shorter than this is replaced only where the page quotes it (``'A1'``), never as a word of its own (it would rewrite ordinary words);
-#: an id is always long enough
+import re
+
+#: a title shorter than this is not replaced as a word of its own (it would rewrite ordinary words) but only BETWEEN DELIMITERS: where the page
+#: writes it quoted (``'A1'``), or bare the way its templates write a title (``12 are not in A1``, ``'A1, Types'``, ``'A1 · rank'``): the text
+#: before it is the start, a space or a quote or an opening bracket, and the text after it is the end, a quote, a comma, a stop, a closing bracket
+#: or a middle dot (spaces allowed before that dot). Chosen: any other neighbour is a letter or digit of a longer word, which is left alone.
+#: A title that is also an English word ("a") is then rewritten where it ends a phrase: the safe side, since what replaces it is what the agent is told.
+#: An id is always long enough.
 MIN_TITLE = 4
-_QUOTES = ("'", '"')
+_SHORT = r"(?<![^\s'\"(\[])%s(?=$|[\s]*·|[\s]*$|['\",.;:)\]])"
 
 
 def replacer(pairs):
@@ -20,12 +26,12 @@ def replacer(pairs):
     own = sorted(((raw, told, title) for raw, (told, title) in kept.items()), key=lambda item: -len(item[0]))
     if not own:
         return None
+    short = {raw: re.compile(_SHORT % re.escape(raw)) for raw, _, title in own if title and len(raw) < MIN_TITLE}
 
     def one(text):
         for raw, told, title in own:
-            if title and len(raw) < MIN_TITLE:
-                for quote in _QUOTES:
-                    text = text.replace(quote + raw + quote, quote + told + quote)
+            if raw in short:
+                text = short[raw].sub(lambda _m, told=told: told, text)
             else:
                 text = text.replace(raw, told)
         return text
@@ -88,3 +94,18 @@ def of_document(document, shown) -> tuple:
                 texts.append([title, label(whole, 100), True])
                 titles[panel_id] = whole
     return texts, titles
+
+
+def shown_of(config, user_name, dataset, document):
+    """The redaction of one value (``CheckResult.shown``) of a stored ``document`` of ``dataset`` (the name the grant holds) as it is made without
+    Values, asked again at read time for a set whose Values were on when it was asked and are off now. None when it cannot be made (the dataset or
+    the document cannot be read, or the user may no longer read it): the caller then withholds the whole answer rather than tell nothing."""
+    from annzarro.agent import check
+    from . import datasets
+    real = datasets.resolve(config, user_name, dataset)
+    if real is None or not isinstance(document, dict):
+        return None
+    try:
+        return check.stored_redaction(real, document)
+    except Exception:          # the dataset's own words are not passed on
+        return None

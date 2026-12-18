@@ -1274,6 +1274,14 @@ def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...]
     return (legacy if isinstance(legacy, dict) else {}), ("panelConfigs",), True
 
 
+def stored_redaction(dataset: str, document: Dict[str, Any]) -> Callable[[Any], Any]:
+    """The redaction of one value (``CheckResult.shown``) of a set ``dataset`` stores, as it is made without Values: for a reader that asks it
+    again at read time, when Values were on at the start. Raises what ``DatasetFacts.read`` raises when the dataset cannot be read."""
+    result = CheckResult(document=document, stored=True)
+    _set_redaction(result, document, DatasetFacts.read(dataset))
+    return result.shown
+
+
 def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "",
                    values: bool = True, site: Optional[Dict[str, Any]] = None, stored: bool = False) -> CheckResult:
     """Tiers 0 and 1 of a document in hand, and tier 2 when ``facts`` (a dataset's metadata) are given. Nothing is read from disk.

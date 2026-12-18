@@ -79,7 +79,13 @@ def test_defect_r3_an_svg_drawn_with_values_is_read_as_text_after_values_go_off(
                 read.append(render_tools.read_resource(world.app.config, world.user, world.grant(gid), i["uri"])[1])
             except Exception as error:       # a refusal is a correct answer
                 read.append(repr(error).encode())
-    assert read, got
+    assert not any(i["format"] == "svg" for r in got["results"] for i in r["images"]), "the SVG is left out of images (ruling R3b)"
+    for r in got["results"]:      # and a URI of it, written as it was told while Values were on, is refused
+        for uri_ in (f"annzarro-render://{made['id']}/{pid}.svg", f"annzarro-render://{made['id']}/p0.svg"):
+            try:
+                read.append(render_tools.read_resource(world.app.config, world.user, world.grant(gid), uri_)[1])
+            except Exception as error:
+                assert "not_found" in repr(error) or "No such" in repr(error) or getattr(error, "code", "") == "not_found", repr(error)
     assert not any(REAL.encode() in data for data in read), f"read_resource hands an SVG with its text: {read[0][:200]!r}"
 
 
