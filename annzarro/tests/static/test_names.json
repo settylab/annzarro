@@ -1584,6 +1584,13 @@
   "test_note_a_control_adjusted_seed_the_page_reads_as_infinity_scores_with_the_default_seed",
   "test_note_a_signature_with_a_stray_score_options_key_keeps_its_older_layer"
  ],
+ "annzarro/tests/agent/plotspec/test_review4_numbers.py": [
+  "test_bin_counters_match_the_engines_axis",
+  "test_locked_limits_with_a_null_bound_centred",
+  "test_log_locked_limits_in_data_units",
+  "test_mb_one_element_array_of_a_boolean",
+  "test_note2_narrowed_refusal_equals_the_page"
+ ],
  "annzarro/tests/agent/plotspec/test_review5_export_grids.py": [
   "test_a_bar_over_201_groups_with_groups_turned_off_is_as_the_product_with_groups_off",
   "test_a_bar_over_a_grouping_at_and_one_over_the_axis_limit_is_as_the_product",
