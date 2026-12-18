@@ -161,23 +161,17 @@ def _build10(arg):
 
 
 def _footprint(arg):
-    """In a fresh process: what the guard estimates for the store (``name_pieces_footprint`` + ``hashed_peak``) and its decision."""
+    """In a fresh process: what the read of the store is up against (the length of its index itself, the hashes' peak, the limit). There is no estimate of the
+    read any more: the guard is a running measure (``string_chunks.Budget``), so what it decided is the mode the run reports."""
     import logging
     logging.disable(logging.CRITICAL)
     a = json.loads(arg)
     from annzarro.agent import names_cache as NC
     from annzarro.core import get_reader
     reader = get_reader(a["big"])
-    fp = None
-    if hasattr(reader, "name_pieces_footprint"):
-        try:
-            fp = reader.name_pieces_footprint(a["big"], "cells")
-        except Exception as exc:                                         # noqa: BLE001
-            fp = f"error {type(exc).__name__}"
     n = a["count"]
-    print("RESULT " + json.dumps({"footprint_mb": None if not isinstance(fp, int) else fp / 2 ** 20, "hashed_peak_mb": NC.hashed_peak(n) / 2 ** 20,
-                                  "whole_mb": NC.whole_read_bytes(reader, a["big"], "cells", n) / 2 ** 20, "limit_mb": NC.NAMES_READ_LIMIT / 2 ** 20,
-                                  "reader": type(reader).__name__}), flush=True)
+    print("RESULT " + json.dumps({"footprint_mb": None, "hashed_peak_mb": NC.hashed_peak(n) / 2 ** 20, "whole_mb": 0.0, "limit_mb": NC.NAMES_READ_LIMIT / 2 ** 20,
+                                  "index_count": NC.axis_count(a["big"], "cells"), "reader": type(reader).__name__}), flush=True)
 
 
 def _build_store10(tmp, names, count, index="plain", chunks=None, codec="default", fmt=2):
@@ -234,8 +228,7 @@ def _run_case(case, spec, tmp_path_factory):
     run = nine._measure(built)
     mode = "fallback" if run["free_text_mode"] else "kept"
     msg = (f"tool10-cost {case}: {count:,} names, {built['lengths']} lengths {built['min_len']}-{built['max_len']} avg {built['avg_len']}; "
-           f"index {built['meta']}; guard est: footprint {est['footprint_mb']} MB + hashed_peak {est['hashed_peak_mb']:.0f} MB (whole {est['whole_mb']:.0f}) "
-           f"vs limit {est['limit_mb']:.0f} MB; mode {mode}; names read {run['cold_parts_s']['read']:.2f} s, redaction {run['cold_redaction_s']:.2f} s, "
+           f"index {built['meta']}; hashed_peak {est['hashed_peak_mb']:.0f} MB, limit {est['limit_mb']:.0f} MB, index count {est['index_count']}; mode {mode}; names read {run['cold_parts_s']['read']:.2f} s, redaction {run['cold_redaction_s']:.2f} s, "
            f"cold {run['cold_s']:.2f} s, peak added {run['peak_added_mb']:.0f} MB, base {run['base_rss_mb']:.0f} MB, retained {run['retained_after_1_mb']:.0f} MB, "
            f"kept {run['cached_set_sizes']} {run.get('set_kinds')}")
     print("\n" + msg)
