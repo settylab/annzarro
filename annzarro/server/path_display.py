@@ -176,6 +176,16 @@ def scrub_panel_set(doc):
     return doc
 
 
+def _spelled_by_client():
+    """The absolute paths the current request itself carries (query, form, JSON body), longest first."""
+    from flask import request
+    values = list(request.args.values()) + list(request.form.values())
+    body = request.get_json(silent=True)
+    if isinstance(body, dict):
+        values += [v for v in body.values() if isinstance(v, str)]
+    return sorted({v for v in values if isinstance(v, str) and re.search(r"[\\/]", v) and os.path.isabs(v)}, key=len, reverse=True)
+
+
 def _hide_reply(response):
     from . import access
     if (response.direct_passthrough or response.is_streamed or "Content-Encoding" in response.headers
@@ -185,7 +195,20 @@ def _hide_reply(response):
     if user is None:
         return response
     body = response.get_data(as_text=True)
+    # An error reply gives the client's own spelling back as it was written (a path outside every root, one inside
+    # an ungranted root and a missing one then read alike); cutting it would show how far up a root lies.
+    kept = _spelled_by_client() if response.status_code >= 400 else []
+    marks = {}
+    for number, value in enumerate(kept):
+        for form in sorted(_forms(value), key=len, reverse=True):
+            if form in body:
+                mark = f"\ue000{number}\ue001"
+                marks[mark] = form
+                body = body.replace(form, mark)
     shown_body = hide(body, user)
+    for mark, form in marks.items():
+        shown_body = shown_body.replace(mark, form)
+    body = response.get_data(as_text=True)
     if shown_body != body:
         response.set_data(shown_body)
     return response
