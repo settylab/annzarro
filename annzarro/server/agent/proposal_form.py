@@ -114,18 +114,16 @@ def tiles_of(document) -> list:
 
 def panels_of(document) -> list:
     """Every panel the document holds, ``[{"id", "type", "title"}]``: the open tiles in layout order, then the closed ones."""
+    return [{"id": panel_id, "type": label(panel_type_of(panel_id) or _type_of_config(document, panel_id), 40), "title": label(title or "", 100)}
+            for panel_id, title in told_text.panel_texts(document)]
+
+
+def _type_of_config(document, panel_id) -> str:
     configs = _layout(document).get("panelConfigs")
     if not isinstance(configs, dict):
         configs = document.get("panelConfigs") if isinstance(document.get("panelConfigs"), dict) else {}
-    out = []
-    for panel_id in dict.fromkeys(tiles_of(document) + list(configs)):
-        config = configs.get(panel_id) if isinstance(configs.get(panel_id), dict) else {}
-        title = config.get("title")
-        if title is None and isinstance(config.get("config"), dict):          # the pre-0.4 form
-            title = config["config"].get("title")
-        kind = panel_type_of(panel_id) or (config.get("type") if isinstance(config.get("type"), str) else "")
-        out.append({"id": panel_id, "type": label(kind, 40), "title": label(title or "", 100)})
-    return out
+    config = configs.get(panel_id) if isinstance(configs.get(panel_id), dict) else {}
+    return config.get("type") if isinstance(config.get("type"), str) else ""
 
 
 def counted_by_layout(document) -> bool:
@@ -156,23 +154,19 @@ def has_subset(document) -> bool:
 def shown_ids(panels, shown) -> dict:
     """``{id: id as the agent is told it}`` for the panels of a stored set proposed without Values (``shown``: ``CheckResult.shown``, the
     input-side redaction of one value): redacted before the id is cut. Two ids that read alike stay two (``~2``, ``~3``)."""
+    from annzarro.agent.check import shown_panel
     out, seen = {}, {}
     for p in panels:
-        told = label(shown(p["id"]), 100)
+        told = label(shown_panel(p["id"], shown), 100)
         seen[told] = seen.get(told, 0) + 1
         out[p["id"]] = told if seen[told] == 1 else f"{told}~{seen[told]}"
     return out
 
 
-def shown_titles(panels, shown) -> dict:
-    """``{title: title as the agent is told it}`` for the panels of a stored set proposed without Values (only the titles that change)."""
-    out = {}
-    for p in panels:
-        if p["title"]:
-            told = label(shown(p["title"]), 100)
-            if told != p["title"]:
-                out[p["title"]] = told
-    return out
+def shown_titles(document, shown) -> dict:
+    """``{whole title: title as the agent is told it}`` for every panel of a stored set proposed without Values (only the titles that change).
+    The page applies the raw set and quotes a title whole, so the key is the whole title, not the one a row lists (cut at 100)."""
+    return {raw: told for raw, told, is_title in told_text.of_document(document, shown)[0] if is_title}
 
 
 def row(*, pid, user, grant, agent, dataset, mode, description, reason, document, findings, now, render=None, shown=None) -> tuple:
@@ -186,7 +180,7 @@ def row(*, pid, user, grant, agent, dataset, mode, description, reason, document
             "counted": counted_by_layout(document),
             "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
             "warnings": sum(1 for f in findings if f.get("level") == "warning"),
-            "render": render, "agent_view": {"panels": shown_ids(panels, shown), "titles": shown_titles(panels, shown)} if shown is not None else None, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
+            "render": render, "agent_view": {"panels": shown_ids(panels, shown), "titles": shown_titles(document, shown)} if shown is not None else None, "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
             "bytes": len(text.encode("utf-8"))}, text
 
 

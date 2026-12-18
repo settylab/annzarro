@@ -232,6 +232,13 @@ def shown_panel(pid: str, shown: Callable[[Any], Any]) -> str:
     return out
 
 
+def _path_shown(path: Any, shown: Callable[[Any], Any]) -> Any:
+    """``path`` (a JSON pointer) with each segment written as :func:`shown_panel` writes it (a plain string is returned as it is)."""
+    if not isinstance(path, str) or not path.startswith("/"):
+        return path
+    return "".join("/" + str(shown_panel(part, shown)).replace("~", "~0").replace("/", "~1") for part in (seg.replace("~1", "/").replace("~0", "~") for seg in path.split("/")[1:]))
+
+
 def _shown_path(path: Any) -> Any:
     """A JSON pointer with each of its segments redacted (``_SHOWN``) before they are joined, so a short name stands in no segment while its value is hidden
     (redacting the joined text finds a name of under four characters only as a whole string, never as one segment of it)."""
@@ -305,6 +312,7 @@ class CheckResult:
     redaction: Optional[Callable[[Any], Any]] = field(default=None, repr=False)   # set without Values: ``as_dict`` and the plot specification pass what they say through it
     shown: Optional[Callable[[Any], Any]] = field(default=None, repr=False)       # the same redaction for one value of the document, before it is cleaned (the input side)
     structure: Set[str] = field(default_factory=set, repr=False)                  # the dataset's own structure names (columns, slot items, layers): written as they are
+    stored: bool = False          # the set is one the dataset stores (not text the caller wrote): without Values it is redacted
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -342,7 +350,36 @@ class CheckResult:
             out["panels"] = self.panels
         if self.render:
             out["render"] = self.render
-        return self.redaction(out) if self.redaction is not None else out
+        return self._redacted(out) if self.redaction is not None else out
+
+    def _redacted(self, out: Dict[str, Any]) -> Dict[str, Any]:
+        """``out`` through the redaction, but for the ``panel`` and ``path`` of each finding: ``finding`` wrote them already, in the one form of a panel id
+        (:func:`shown_panel`), and a second plain redaction would find a name inside the type word it put back. Written here in that form again (it is
+        its own fixed point), so a finding made outside the redaction is written in it too."""
+        found = out.get("findings")
+        if not isinstance(found, list) or not callable(self.shown):
+            return self.redaction(out)
+        held = [(f.get("panel"), f.get("path")) if isinstance(f, dict) else None for f in found]
+        bare = [{k: v for k, v in f.items() if k not in ("panel", "path")} if isinstance(f, dict) else f for f in found]
+        red = self.redaction({**out, "findings": bare})
+        if not isinstance(red, dict) or not isinstance(red.get("findings"), list) or len(red["findings"]) != len(found):
+            return self.redaction(out)
+        shown = self.shown
+        for i, (f, kept) in enumerate(zip(found, held)):
+            if kept is None or not isinstance(red["findings"][i], dict):
+                continue
+            panel, path = kept
+            now = {**red["findings"][i]}
+            ordered = {}
+            for k in f:
+                if k == "panel":
+                    ordered[k] = shown_panel(panel, shown) if isinstance(panel, str) else panel
+                elif k == "path":
+                    ordered[k] = _path_shown(path, shown)
+                elif k in now:
+                    ordered[k] = now[k]
+            red["findings"][i] = ordered
+        return red
 
 
 # ------------------------------------------------------------------------------------------------ the document
@@ -1249,7 +1286,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         stored: True when the dataset stored this document (the caller did not write it). Without Values only such a document is redacted
             (a cell's name, or free text when the names cannot be read); a document the caller wrote is returned as written, and no name is read.
     """
-    result = CheckResult(set_name=name, source=source, document=document)
+    result = CheckResult(set_name=name, source=source, document=document, stored=bool(stored))
     if not values and stored:
         _set_redaction(result, document, facts)
     schema = panel_schema()
