@@ -77,7 +77,15 @@ const PROFILE_DIR = process.env.ANNZARRO_DESKTOP_USER_DATA
     || (SMOKE ? fs.mkdtempSync(path.join(os.tmpdir(), 'annzarro-smoke-profile-')) : null);
 if (PROFILE_DIR) {
     app.setPath('userData', PROFILE_DIR);
-    log.transports.file.resolvePathFn = () => path.join(PROFILE_DIR, 'logs', 'main.log');
+    const profileLog = path.join(PROFILE_DIR, 'logs', 'main.log');
+    app.setPath('logs', path.dirname(profileLog));
+    log.transports.file.resolvePathFn = () => profileLog; // electron-log 5
+    log.transports.file.resolvePath = () => profileLog; // electron-log 4, which ignores the line above
+    // never write to the user's own log whatever the installed electron-log does: no file at all instead
+    if (!shellLogic.logInsideProfile(PROFILE_DIR, log.transports.file.getFile().path)) {
+        log.transports.file.level = false;
+        console.warn('AnnZarro: the log file is not inside the test profile; file logging is off');
+    }
 }
 
 // Every window shows the one server (windows.js); an outside open that needs a window makes one
@@ -129,8 +137,9 @@ const externalRequests = [];
  */
 function initDataDir() {
     const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (err) { return false; } };
-    // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir)
-    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: os.homedir() });
+    // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir); a test
+    // profile's default is inside the profile, never the user's own ~/annzarro-data
+    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: PROFILE_DIR || os.homedir() });
     appDataPath = resolved.dir;
     if (resolved.fellBack) {
         log.warn(`The stored data folder ${resolved.fellBack} was not found; using ${appDataPath}`);
@@ -1086,6 +1095,49 @@ function setupIpcHandlers() {
     }));
 }
 
+// Native dialogs that wait for an answer (every dialog of the app goes through this object, also those of
+// updates.js and dataset-open.js, which are handed it); a reopen leaves the focus where the dialog is
+const openDialogs = [];
+for (const name of ['showMessageBox', 'showOpenDialog']) {
+    const original = dialog[name].bind(dialog);
+    dialog[name] = (...args) => {
+        const pending = original(...args); // a call that throws leaves nothing counted
+        const token = { parent: args[0] && typeof args[0].isDestroyed === 'function' ? args[0] : null };
+        openDialogs.push(token);
+        return Promise.resolve(pending).finally(() => { openDialogs.splice(openDialogs.indexOf(token), 1); });
+    };
+}
+
+/**
+ * An explicit reopen (macOS `activate`, a second launch elsewhere): bring the app forward, with the last used
+ * window raised above other apps' windows, or open one when none is. shell-logic.reopenAction decides; this does it.
+ */
+function reopenApp() {
+    const auxWindows = { settings: settingsWin, about: aboutWin };
+    const focusedAux = Object.keys(auxWindows).find((k) => auxWindows[k] && auxWindows[k].isOpen && auxWindows[k].window.isFocused());
+    const entries = registry.ordered();
+    const sheet = openDialogs.find((d) => d.parent && !d.parent.isDestroyed());
+    const sheetEntry = sheet ? entries.find((e) => e.win === sheet.parent) : null;
+    const decision = shellLogic.reopenAction({
+        windows: entries.map((e) => ({
+            id: e.id, minimised: e.win.isMinimized(), visible: e.win.isVisible(), focused: e.win.isFocused(),
+        })),
+        auxFocused: focusedAux || null,
+        dialogOpen: openDialogs.length > 0,
+        dialogParentId: sheetEntry ? sheetEntry.id : null,
+    });
+    if (decision.action === 'new') {
+        createWindow();
+    } else if (decision.action === 'raise' || decision.action === 'aux') {
+        const win = decision.action === 'aux' ? auxWindows[decision.which].window : (registry.get(decision.id) || {}).win;
+        if (!win || win.isDestroyed()) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+    }
+    app.focus({ steal: true });
+}
+
 /** Show a window: restore, raise, focus. */
 function focusEntry(entry) {
     if (!entry || entry.win.isDestroyed()) return;
@@ -1107,7 +1159,7 @@ if (!app.requestSingleInstanceLock()) {
             opener.openFromOs(paths);
             return;
         }
-        openWindowNow();
+        reopenApp();
     });
 
     app.whenReady().then(() => {
@@ -1192,9 +1244,8 @@ if (!app.requestSingleInstanceLock()) {
             onSettingsChanged: () => { if (settingsWin) settingsWin.notify(); },
         });
         updater.start();
-        app.on('activate', () => {
-            if (!registry.size) createWindow();
-        });
+        // macOS: a double click on the icon, or a click on the Dock icon, of the running app
+        app.on('activate', () => reopenApp());
     });
 }
 

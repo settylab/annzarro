@@ -895,3 +895,110 @@ test('the dialog print switch prints the prompt only when asked to', () => {
         assert.equal(shell.printedDialog(env, 'quit-browser-prompt'), null);
     }
 });
+
+test('a log file counts as inside a test profile only when it lies below it', () => {
+    assert.equal(shell.logInsideProfile('/t/profile', '/t/profile/logs/main.log'), true);
+    assert.equal(shell.logInsideProfile('/t/profile/', '/t/profile/logs/main.log'), true);
+    assert.equal(shell.logInsideProfile('C:\\t\\p', 'C:\\t\\p\\logs\\main.log'), true);
+    assert.equal(shell.logInsideProfile('/t/profile', '/Users/u/Library/Logs/AnnZarro/main.log'), false);
+    assert.equal(shell.logInsideProfile('/t/profile', '/t/profile-other/logs/main.log'), false);
+    assert.equal(shell.logInsideProfile('', '/x/main.log'), false);
+    assert.equal(shell.logInsideProfile('/t/profile', undefined), false);
+});
+
+test('main.js points both electron-log generations, the logs path and the default data folder at a test profile', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /resolvePathFn = /);
+    assert.match(src, /transports\.file\.resolvePath = /);
+    assert.match(src, /setPath\('logs'/);
+    assert.match(src, /logInsideProfile\(PROFILE_DIR/);
+    assert.match(src, /home: PROFILE_DIR \|\| os\.homedir\(\)/);
+});
+
+// ── reopenAction ─────────────────────────────────────────────────────────
+
+const win = (id, extra = {}) => ({ id, minimised: false, visible: true, focused: false, ...extra });
+
+test('a reopen with no window opens one', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [] }), { action: 'new' });
+});
+
+test('a reopen with only Settings or About open raises that window, and never opens another', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [], auxFocused: 'settings' }), { action: 'aux', which: 'settings', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], auxFocused: 'about' }), { action: 'aux', which: 'about', steal: true });
+});
+
+test('a reopen restores and raises a minimised last used window, taking the focus on purpose', () => {
+    assert.deepEqual(
+        shell.reopenAction({ windows: [win(2, { minimised: true, visible: false })] }),
+        { action: 'raise', id: 2, restore: true, steal: true },
+    );
+});
+
+test('a reopen shows a hidden window and raises a visible one that is behind other apps', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { visible: false })] }), { action: 'raise', id: 1, restore: false, steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)] }), { action: 'raise', id: 1, restore: false, steal: true });
+});
+
+test('a reopen leaves a window the user minimised on purpose while another one is visible', () => {
+    const windows = [win(3, { minimised: true, visible: false }), win(1), win(2)];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 1, restore: false, steal: true });
+});
+
+test('a reopen takes the last used window when every window is minimised or hidden', () => {
+    const windows = [win(4, { minimised: true, visible: false }), win(5, { visible: false })];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 4, restore: true, steal: true });
+});
+
+test('a reopen raises the window that already has the focus, which may be out of sight, and never does nothing', () => {
+    const windows = [win(1), win(2, { focused: true, visible: false })];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 2, restore: false, steal: true });
+});
+
+test('a reopen with a dialog up brings the app forward and changes no window', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true }), { action: 'app', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { focused: true }), win(2, { minimised: true, visible: false })], dialogOpen: true }), { action: 'app', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [], dialogOpen: true }), { action: 'app', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true, auxFocused: 'settings' }), { action: 'app', steal: true });
+});
+
+test('a reopen with a dialog up restores a window when the dialog could not be reached otherwise', () => {
+    const gone = { minimised: true, visible: false };
+    // every window minimised: the last used returns
+    assert.deepEqual(shell.reopenAction({ windows: [win(4, gone), win(5, gone)], dialogOpen: true }), { action: 'raise', id: 4, restore: true, steal: true });
+    // the dialog is a sheet of a minimised window while another one is on screen: that parent returns
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 2 }), { action: 'raise', id: 2, restore: true, steal: true });
+    // a sheet of a window that is on screen changes nothing
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 1 }), { action: 'app', steal: true });
+});
+
+test('main.js sends activate and second-instance through the reopen decision, with the focus stolen only there', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /app\.on\('activate', \(\) => reopenApp\(\)\)/);
+    assert.match(src, /shellLogic\.reopenAction\(/);
+    assert.equal((src.match(/steal: true/g) || []).length, 1);
+});
+
+test('the registry lists its windows, last used first', () => {
+    const made = [];
+    const mk = () => { const w = new EventEmitter(); w.webContents = {}; w.isDestroyed = () => false; made.push(w); return w; };
+    const reg = createWindowRegistry();
+    const [a, b] = [reg.add(mk()), reg.add(mk())];
+    assert.deepEqual(reg.ordered().map((e) => e.id), [a.id, b.id]);
+    made[1].emit('focus');
+    assert.deepEqual(reg.ordered().map((e) => e.id), [b.id, a.id]);
+});
+
+test('main.js counts every dialog of the app, also those that throw at once', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    // the count rises only after the call returned, so a call that throws leaves nothing counted
+    assert.ok(src.indexOf('const pending = original(...args)') < src.indexOf('openDialogs.push(token)'));
+    // updates.js and dataset-open.js are given the very dialog object that is wrapped, and call its methods at call time
+    for (const file of ['updates.js', 'dataset-open.js']) {
+        const mod = fs.readFileSync(new URL(`../../desktop/electron/${file}`, import.meta.url), 'utf8');
+        assert.match(mod, /const \{[^}]*\bdialog\b[^}]*\} = deps;/);
+        assert.doesNotMatch(mod, /require\('electron'\)/);
+    }
+    assert.match(src, /createUpdater\(\{\s*app, dialog,/);
+    assert.match(src, /createDatasetOpener\(\{\s*app, dialog,/);
+});

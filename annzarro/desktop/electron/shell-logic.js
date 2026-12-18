@@ -477,7 +477,51 @@ function enterUrl({ serverUrl, ticket, href }) {
     return `${origin}${ENTER_PATH}?t=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}${hash ? `#${hash}` : ''}`;
 }
 
+/**
+ * Whether a log file lies inside a test profile. electron-log 4 ignores resolvePathFn (it is
+ * resolvePath there), so a launch against an old electron-log would write to the user's own log.
+ */
+function logInsideProfile(profileDir, logFile) {
+    const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const root = norm(profileDir);
+    return Boolean(root) && norm(logFile).startsWith(`${root}/`);
+}
+
+/**
+ * What an explicit reopen does: a double click on the app icon while it runs (macOS `activate`), or a second
+ * launch (`second-instance`, Windows and Linux). A reopen is never a no-op: the user asked for the app, and a
+ * window that has the focus may still be out of sight (another Space or display), so raising it is idempotent.
+ *
+ * `windows` are the app's windows, last used first, as [{id, minimised, visible, focused}]; `auxFocused` is
+ * 'settings' or 'about' while that window has the focus, else null; `dialogOpen` says a native dialog waits;
+ * `dialogParentId` is the window that dialog is a sheet of, if any. Resolves to
+ *   {action: 'new'}                                    no window is open: make one
+ *   {action: 'raise', id, restore, steal: true}        bring this app window to the front (restore it first if minimised)
+ *   {action: 'aux', which, steal: true}                bring the Settings or About window to the front; the app windows stay as they are
+ *   {action: 'app', steal: true}                       bring the app forward and change no window's focus (a dialog waits)
+ * With a dialog up, the app windows keep their focus; only when none is on screen, or the dialog is a sheet of
+ * a minimised window, is a window restored (the parent, else the last used), because the dialog could not be
+ * reached otherwise. A window the user minimised on purpose is not brought back while another one is visible.
+ * `steal` is always true: the user asked for the app, so it may take the focus from another app.
+ */
+function reopenAction({ windows, auxFocused = null, dialogOpen = false, dialogParentId = null }) {
+    const list = Array.isArray(windows) ? windows : [];
+    const raise = (w) => ({ action: 'raise', id: w.id, restore: Boolean(w.minimised), steal: true });
+    const onScreen = list.find((w) => w.visible && !w.minimised);
+    if (dialogOpen) {
+        const parent = list.find((w) => w.id === dialogParentId);
+        if (parent && parent.minimised) return raise(parent);
+        if (!onScreen && list.length) return raise(list[0]);
+        return { action: 'app', steal: true };
+    }
+    if (auxFocused) return { action: 'aux', which: auxFocused, steal: true };
+    if (!list.length) return { action: 'new' };
+    const focused = list.find((w) => w.focused);
+    return raise(focused || onScreen || list[0]);
+}
+
 module.exports = {
+    reopenAction, logInsideProfile,
     TOKEN_HEADER, SETTINGS_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
