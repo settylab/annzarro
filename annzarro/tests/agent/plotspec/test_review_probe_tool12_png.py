@@ -98,20 +98,93 @@ def test_control_jpeg_and_webp_are_refused_when_they_carry_the_key_and_otherwise
     assert _wr("jpeg", jpeg + b"annzarro-recipe") is None
 
 
-# ---- characterisations: a kept chunk type carrying free text (needs a writer other than the honest page) ----------------------------
+# ---- a kept chunk type is kept only at its standard length, and an IDAT only up to the end of its deflate stream -------------------------
+
+def _ihdr(colour, depth=8):
+    return _chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 3, depth, colour, 0, 0, 0))
+
+
+def _png_of(colour, *chunks, depth=8):
+    raw = zlib.compress(b"\0" * 64)
+    return SIG + _ihdr(colour, depth) + b"".join(chunks) + _chunk(b"IDAT", raw) + _chunk(b"IEND", b""), raw
+
+
+@pytest.mark.parametrize("kind,size", [(b"pHYs", 9), (b"sRGB", 1), (b"gAMA", 4), (b"cHRM", 32)])
+def test_a_fixed_size_chunk_is_kept_at_its_size_and_dropped_at_any_other(kind, size):
+    ok = _chunk(kind, bytes(size))
+    assert _wr("png", _with(ok)) == _with(ok)
+    for n in (size - 1, size + 1, 200 * len(SECRET)):
+        assert _wr("png", _with(_chunk(kind, (SECRET * 200)[:n]))) == BASE
+
+
+@pytest.mark.parametrize("colour,sbit,bkgd,trns", [(0, 1, 2, 2), (2, 3, 6, 6), (4, 2, 2, None), (6, 4, 6, None)])
+def test_sbit_bkgd_and_trns_are_kept_at_the_size_of_their_colour_type(colour, sbit, bkgd, trns):
+    sizes = {b"sBIT": sbit, b"bKGD": bkgd, b"tRNS": trns}
+    for kind, size in sizes.items():
+        if size is None:                                  # tRNS is not allowed with an alpha channel
+            data, _ = _png_of(colour, _chunk(kind, bytes(4)))
+            assert kind not in _kinds(_wr("png", data))
+            continue
+        good, _ = _png_of(colour, _chunk(kind, bytes(size)))
+        assert _wr("png", good) == good
+        for bad in (size - 1, size + 1, 4000):
+            data, _ = _png_of(colour, _chunk(kind, (SECRET * 100)[:bad]))
+            assert SECRET not in _wr("png", data)
+
+
+def test_palette_chunks_are_kept_at_their_size():
+    plte = _chunk(b"PLTE", bytes(9))                      # 3 entries
+    good, _ = _png_of(3, plte, _chunk(b"tRNS", bytes(3)), _chunk(b"bKGD", bytes(1)), _chunk(b"sBIT", bytes(3)))
+    assert _wr("png", good) == good
+    for kind, body in ((b"tRNS", bytes(4)), (b"tRNS", SECRET), (b"bKGD", bytes(2)), (b"sBIT", bytes(4))):
+        data, _ = _png_of(3, plte, _chunk(kind, body))
+        out = _wr("png", data)
+        assert kind not in _kinds(out) and b"PLTE" in _kinds(out), kind
+    for body in (SECRET * 20, bytes(10), bytes(0)):        # a palette is a multiple of 3 bytes, one to 256 entries
+        data, _ = _png_of(3, _chunk(b"PLTE", body))
+        assert b"PLTE" not in _kinds(_wr("png", data))
+
+
+def _kinds(data):
+    at, out = 8, []
+    while at + 12 <= len(data):
+        out.append(data[at + 4:at + 8])
+        at += 12 + int.from_bytes(data[at:at + 4], "big")
+    return out
+
 
 @pytest.mark.parametrize("kind", [b"pHYs", b"sRGB", b"gAMA", b"cHRM", b"sBIT", b"bKGD", b"tRNS", b"PLTE", b"IHDR"])
-def test_characterise_a_fixed_size_chunk_of_any_length_is_kept_with_its_text(kind):
-    """The allowlist is by TYPE only: the comment says 'of fixed numeric form', but the length is not checked (pHYs is 9 bytes by spec)."""
+def test_a_kept_type_of_a_wrong_length_hands_on_no_text(kind):
     out = _wr("png", _with(_chunk(kind, SECRET * 200)))
-    assert out is not None and SECRET in out
+    assert out is not None and SECRET not in out
 
 
-def test_characterise_text_after_the_deflate_end_inside_idat_is_kept():
+def test_text_after_the_deflate_end_inside_idat_is_cut_and_the_chunk_stays_valid():
     raw = zlib.compress(b"\0" + b"\x80" * 12)
     out = _wr("png", HEAD + _chunk(b"IDAT", raw + SECRET + ZRECIPE) + _chunk(b"IEND", b""))
-    assert out is not None and SECRET in out and ZRECIPE in out
+    assert out == HEAD + _chunk(b"IDAT", raw) + _chunk(b"IEND", b"")
 
 
-def test_characterise_the_recipe_key_anywhere_in_a_kept_chunk_refuses_the_whole_image():
-    assert _wr("png", _with(_chunk(b"pHYs", b"annzarro-recipe\0" + RECIPE))) is None
+def test_a_deflate_stream_split_over_several_idat_chunks_is_kept_and_what_follows_its_end_is_cut():
+    raw = zlib.compress(bytes(range(256)) * 40)
+    a, b = raw[:30], raw[30:]
+    ok = HEAD + _chunk(b"IDAT", a) + _chunk(b"IDAT", b) + _chunk(b"IEND", b"")
+    assert _wr("png", ok) == ok
+    more = HEAD + _chunk(b"IDAT", a) + _chunk(b"IDAT", b + SECRET) + _chunk(b"IDAT", SECRET) + _chunk(b"IEND", b"")
+    assert _wr("png", more) == ok
+
+
+def test_an_idat_that_is_no_deflate_stream_hands_on_no_text():
+    out = _wr("png", HEAD + _chunk(b"IDAT", SECRET * 5) + _chunk(b"IEND", b""))
+    assert out is None or SECRET not in out
+
+
+def test_a_truncated_deflate_stream_is_kept_as_it_is():
+    raw = zlib.compress(bytes(range(256)) * 40)[:40]
+    data = HEAD + _chunk(b"IDAT", raw) + _chunk(b"IEND", b"")
+    assert _wr("png", data) == data
+
+
+def test_the_recipe_key_inside_a_kept_type_of_the_wrong_length_is_dropped_with_that_chunk():
+    out = _wr("png", _with(_chunk(b"pHYs", b"annzarro-recipe\0" + RECIPE)))
+    assert out == BASE
