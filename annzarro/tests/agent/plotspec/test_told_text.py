@@ -29,11 +29,11 @@ def _png(*chunks):
 
 def test_without_recipe_drops_the_recipe_chunk_in_every_text_form_and_keeps_the_rest():
     from annzarro.server.agent import render_images
-    keep = (b"tEXt", b"Software\0annzarro")
+    keep = (b"pHYs", b"\0\0\x0e\xc4\0\0\x0e\xc4\x01")        # a kept chunk: a text chunk of any keyword is dropped by design
     data = _png((b"tEXt", b"annzarro-recipe\0" + b'{"panel":"cell-plot-at_cell_1"}'), keep, (b"zTXt", b"annzarro-recipe\0\0" + zlib.compress(b"cell_1")),
              (b"iTXt", b"annzarro-recipe\0\0\0\0\0cell_1"))
     got = render_images.without_recipe("png", data)
-    assert b"annzarro-recipe" not in got and b"cell_1" not in got and b"Software\0annzarro" in got
+    assert b"annzarro-recipe" not in got and b"cell_1" not in got and keep[1] in got
     assert render_images.sniff(got) == ("png", 2, 2) and got.endswith(data[-12:])
     assert render_images.without_recipe("png", _png(keep)) == _png(keep), "an image with no recipe is returned as it is"
 
