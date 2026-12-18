@@ -174,3 +174,30 @@ def test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks(
     assert not [p for p in planted if p in text], "a planted name stands in the answer (fallback)"
     assert "free text" in text, "the free-text mode says so"
     assert not [k for k in names_cache._entries if k[1] == "cells"], "no cell names were kept"
+
+
+def test_the_whole_read_estimate_follows_the_length_of_the_names():
+    class Reader:
+        def __init__(self, chars):
+            self.chars = chars
+
+        def name_item_chars(self, path, entity):
+            return self.chars
+    short, long, unknown = (names_cache.whole_read_bytes(Reader(c), "p", "cells", 1_000_000) for c in (40, 104, None))
+    assert short < long == unknown, (short, long, unknown)
+    assert long - short >= 64 * names_cache.WHOLE_READ_PER_CHAR * 1_000_000 * 0.99
+
+
+def test_an_h5ad_says_how_long_its_names_are(tmp_path):
+    import anndata
+    import numpy as np
+    import pandas as pd
+    import scipy.sparse as sp
+    from annzarro.core import get_reader
+    names = [f"SAMPLE03_PATIENT12_{i:08d}" + "x" * (i % 7) for i in range(3000)]          # 27 to 33 characters
+    ad = anndata.AnnData(X=sp.csr_matrix((3000, 3), dtype=np.float32), obs=pd.DataFrame(index=pd.Index(names)),
+                         var=pd.DataFrame(index=["g1", "g2", "g3"]))
+    path = str(tmp_path / "n.h5ad")
+    ad.write_h5ad(path)
+    chars = get_reader(path).name_item_chars(path, "cells")
+    assert chars is not None and 27 <= chars <= 36, chars
