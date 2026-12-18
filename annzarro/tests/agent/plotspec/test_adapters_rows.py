@@ -225,7 +225,7 @@ def test_a_score_column_is_typed_and_a_categorical_one_is_not_computed():
 
 # --- table.filter@2: dates by day, and a filter the page cannot build -----------------------------------------------------------
 
-DAYS = np.array(["2024-01-05", "2024-01-20T23:30:00", "2024-02-10", "2024-02-10T08:00:00", "2024-03-01", "", "2024-02-30", "2024-04-19 08:30"], dtype=object)
+DAYS = np.array(["2024-01-05", "2024-01-20T23:30:00", "2024-02-10", "2024-02-10T08:00:00", "2024-03-01", "", "2024-02-29", "2024-04-19 08:30"], dtype=object)
 DAY_SPEC = FULL
 
 
@@ -237,11 +237,11 @@ def date_filter(condition, value, cells=DAYS, **kw):
 def test_a_date_column_is_compared_by_day_and_a_time_part_does_not_make_a_day_earlier():
     """The page types a column of ISO dates ``date`` and compares days: the cell with a time part on the day is neither before nor after it."""
     assert date_filter("<", ["2024-02-10"]).tolist() == [0, 1]
-    assert date_filter(">", ["2024-02-10"]).tolist() == [4, 7]
+    assert date_filter(">", ["2024-02-10"]).tolist() == [4, 6, 7]
     assert date_filter("=", ["2024-02-10"]).tolist() == [2, 3]
     assert date_filter("between", ["2024-01-20", "2024-02-10"]).tolist() == [1, 2, 3]
     assert date_filter("between", ["2024-02-10", "2024-01-20"]).tolist() == [1, 2, 3]       # the bounds in either order
-    assert date_filter("!=", ["2024-02-10"]).tolist() == [0, 1, 4, 7]                       # a cell with no real day (empty, 02-30) matches none, Not included
+    assert date_filter("!=", ["2024-02-10"]).tolist() == [0, 1, 4, 6, 7]                    # an empty cell has no day and matches none, Not included
 
 
 def test_a_date_condition_on_a_text_column_that_is_not_dates_is_not_a_date_condition():
@@ -304,6 +304,80 @@ def test_a_failed_build_beside_a_column_that_is_not_an_input_is_not_computed():
 
 def test_the_filter_result_can_be_written_as_json():
     assert util.encodable(filter_node(BOTH))
+
+
+# --- the type the page's DataTables gives a column of text (job 14297573 for text, 14297288 for dates: Chromium and WebKit agree on each) ----
+
+def typed(cells):
+    return ADAPTER._typed("obs_x_main", list(cells), "string")
+
+
+@pytest.mark.parametrize("day", ["2024-02-30", "2024-02-31", "2023-02-29", "2024-04-31", "2100-02-29"])
+def test_an_impossible_calendar_day_is_a_stop_because_the_engines_type_it_differently(day):
+    """Chromium reads such a day as a date (``Date.parse`` rolls it over) and WebKit does not: the page's type depends on the browser, so no number."""
+    cells = ["2024-01-05", day, "", "2024-03-01"]
+    assert typed(cells) is None
+    assert date_filter("<", ["2024-02-10"], cells=np.array(cells, dtype=object)) is None
+
+
+@pytest.mark.parametrize("day", ["2024-02-29", "2000-02-29", "2024-01-31", "2024-04-30", "2024-01-05 10:30", "2024-01-05T10:30:59"])
+def test_a_real_calendar_day_is_a_date_in_both_engines(day):
+    assert typed(["2024-01-05", day, ""]) == "date"
+
+
+NUMBER_COLUMNS = [
+    (["0", "1", "2", "3"], "num"), (["0", "1", "2", ""], "num"), (["", "1", "2", "3"], "num"), (["0", None, "2", "3"], "num"),
+    (["-1", "2.5", "0", "10"], "num"), ([" 5", "6", "7", "8"], "num"), (["1e3", "2", "3", "4"], "num"), (["1.", ".5", "+5", "007"], "num"),
+    (["5", "", "", ""], "num"), (["", "", "", "5"], "num"),
+    (["", "", "", ""], "num"), ([None, None, None, None], "num"), (["", None, "", None], "num"),
+    (["a", "b", "c", "d"], "string"), (["a", "b", "c", ""], "html"), (["a", "b", "c", None], "html"), (["", "b", "c", "d"], "string"),
+    (["a", "", "", ""], "html"), (["", "", "", "a"], "string"), (["gene1", "gene2", "b3", "b4"], "string"), (["gene1", "gene2", "b3", ""], "html"),
+    (["<b>a</b>", "b", "c", "d"], "html"), (["a", "<b>x</b>", "c", "d"], "html"),
+    (["a", "1", "2", "3"], "string"), (["1", "2", "3", "a"], "string"), (["1", "a", "2", ""], "html"),
+    (["5px", "6", "7", "8"], "string"), (["Infinity", "1", "2", "3"], "string"), (["NaN", "1", "2", "3"], "string"),
+    (["5", "2024-01-05", "6", "7"], "string"), (["2024-01-05", "2024-01-06", "2024-01-07", "5"], "string"),
+]
+
+
+@pytest.mark.parametrize("cells,expected", NUMBER_COLUMNS, ids=[f"{i}" for i in range(len(NUMBER_COLUMNS))])
+def test_the_type_of_a_text_column_is_the_one_the_page_reads_in_both_engines(cells, expected):
+    assert typed(cells) == expected
+
+
+@pytest.mark.parametrize("cells", [["1,000", "2", "3", "4"], ["$5", "6", "7", "8"], ["1k", "2", "3", "4"], ["<b>5</b>", "6", "7", "8"],
+                                   ["<i>5</i>", "6", "7", "8"], ["0x10", "2", "3", "4"], ["0b11", "2", "3", "4"], ["-", "1", "2", "3"],
+                                   ["-", "-", "-", "-"], ["1e400", "1", "2", "3"], ["5%", "6", "7", "8"]])
+def test_a_column_a_formatted_number_or_tag_detector_may_take_is_a_stop(cells):
+    """The page types these ``num-fmt``, ``html-num`` or ``num``, which the adapter does not decide shape by shape: not computed."""
+    assert typed(cells) is None
+
+
+def leiden():
+    codes = np.array([0, 3, 5, 7, 9, 2, 6, 1])
+    return {"codes": codes, "levels": [str(i) for i in range(10)]}
+
+
+@pytest.mark.parametrize("condition,value", [(">", ["5"]), ("between", ["2", "6"]), ("contains", ["1"]), ("<", ["3"]), ("=", ["3"])])
+def test_a_categorical_column_of_numeric_labels_is_a_number_column_as_the_page_types_it(condition, value):
+    config = group({"condition": condition, "data": "leiden", "origData": "obs_leiden_main", "type": "string", "value": value})
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [leiden()], ["column:obs_leiden_main"])
+    levels = [str(c) for c in leiden()["codes"]]
+    want = ref.table_rows(N, [{"key": "obs_leiden_main", "title": "leiden", "type": "num", "values": levels}], config)
+    assert got.tolist() == want.tolist()
+    if condition == ">":
+        assert got.tolist() == [3, 4, 6]
+    if condition == "between":
+        assert got.tolist() == [1, 2, 5, 6]
+    if condition == "contains":
+        assert got.tolist() == list(range(N))                  # a number column has no ``contains``: skipped
+
+
+def test_a_text_column_of_only_empty_cells_is_a_number_column():
+    cells = np.array([None, "", None, "", None, "", None, ""], dtype=object)
+    for condition, value, expected in ((">", ["1"], []), ("<", ["-1"], [])):
+        config = group({"condition": condition, "data": "label", "origData": "obs_label_main", "type": "string", "value": value})
+        got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [cells], ["column:obs_label_main"])
+        assert got.tolist() == expected
 
 
 # --- cellgene.boxes ------------------------------------------------------------------------------------------------
@@ -393,7 +467,7 @@ def test_the_module_imports_only_numpy_and_the_standard_library_and_never_names_
     tree = ast.parse(SOURCE)
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert imported == {"re", "numpy"}
+    assert imported == {"math", "re", "numpy"}
     assert "annzarro" not in SOURCE.lower()
 
 

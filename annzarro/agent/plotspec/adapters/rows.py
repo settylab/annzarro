@@ -23,7 +23,7 @@ a criterion whose saved value is there and is not a list, on a column the table 
 whole filter, so every row passes: the reference says so and this adapter maps that through. Where the adapter cannot tell which of the two
 the page does, the value is None (never a number the page would not show): a criterion naming a column that is not among the inputs (it
 may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row), and a column of dates whose
-type DataTables' own detection leaves uncertain (see ``_dates``).
+type DataTables' own detection leaves uncertain (see ``_text_type``: the one rule of the type the page gives a text column).
 
 A column a condition names has the type the page gives it: ``az-num`` (``az-text``) for one with more than 10,000 distinct values and for a
 numeric score column (a typed box for Equals and Not); a categorical score column is not computed (whether it lists its categories is the
@@ -41,6 +41,7 @@ exported as pseudocode: what is missing is a node that holds the cells (or group
 step say what the page draws (the kind of box and over which items), not the arithmetic of a record, and are not read; ``whisker``,
 ``bins`` and ``extremes``, when a step carries them (the registry names none), go to the reference, None meaning its default.
 """
+import math
 import re
 
 import numpy as np
@@ -106,24 +107,68 @@ VALUE_LIST_MAX = 10000
 _DATASET_TYPES = ("obs", "var", "obsm", "varm", "obsp", "varp", "layer")
 
 
-#: DataTables' ``_re_date`` (the shapes it tries to read as a date), and the shapes whose ``Date.parse`` is known to read (a month 1-12, a day 1-31,
-#: a time of 00:00 to 23:59:59), which is what decides the type ``date``; any other shape that fits the first is not known either way.
+#: DataTables' ``_re_date`` (the shapes it tries to read as a date), and the ISO shapes whose ``Date.parse`` is known to read in both engines the
+#: gate runs (Chromium and WebKit): a real calendar day (``2024-02-30`` is a day in V8 and none in WebKit, so it is not known), a time of 00:00 to 23:59:59.
 _DT_DATE = re.compile(r"[0-9]{2,4}[./-][0-9]{1,2}[./-][0-9]{1,2}(?:[T ][0-9]{1,2}[:.][0-9]{2}(?:[.:][0-9]{2})?)?", re.ASCII)
 _ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?", re.ASCII)
+#: A cell both ``parseFloat`` and ``isFinite`` read as a number (a decimal one, spaces around allowed), and a letter that can still make a cell with
+#: digits a number or a formatted one (``0x10``, ``0b1``, ``1k``: ``r``, ``f`` and ``k`` are stripped by the formatted-number detectors).
+_NUMBER = re.compile(r"[ \t\n\r]*[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\n\r]*", re.ASCII)
+_NUMBER_LETTERS = "exborfk"
 
 
 def _parses(text):
     m = _ISO_DATE.fullmatch(text)
-    return bool(m) and 1 <= int(m[2]) <= 12 and 1 <= int(m[3]) <= 31 and int(m[4] or 0) < 24 and int(m[5] or 0) < 60 and int(m[6] or 0) < 60
-
-
-def _dates(cells):
-    """Whether DataTables types a column of text ``date``: True, False, or None when it is not known. The type is ``date`` when every cell is empty or
-    fits ``_re_date`` and parses as a date, and at least one cell is not empty (an all-empty column is ``num``)."""
-    shown = [c for c in cells if not (c is None or c == "")]
-    if not shown or not all(isinstance(c, str) for c in shown) or not all(_DT_DATE.fullmatch(c) for c in shown):
+    if not m:
         return False
-    return True if all(_parses(c) for c in shown) else None
+    y, mo, d = int(m[1]), int(m[2]), int(m[3])
+    leap = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+    return 1 <= mo <= 12 and 1 <= d <= (29 if mo == 2 and leap else (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[mo - 1]) \
+        and int(m[4] or 0) < 24 and int(m[5] or 0) < 60 and int(m[6] or 0) < 60
+
+
+def _kind(text):
+    """How DataTables' detectors take one cell of text: ``dash`` (``-`` counts as empty), ``date`` (fits ``_re_date``), ``num``, ``text`` (no detector
+    but the tag one can take it), or ``odd`` (digits that a number or a formatted-number or tag detector may take: not known here)."""
+    if text == "-":
+        return "dash"
+    if _DT_DATE.fullmatch(text):
+        return "date"
+    if _NUMBER.fullmatch(text) and math.isfinite(float(text)):
+        return "num"
+    digits = re.search("[0-9]", text) is not None
+    if not digits:
+        return "text"
+    if "<" in text:
+        return "odd"
+    return "text" if any(c.isascii() and c.isalpha() and c.lower() not in _NUMBER_LETTERS for c in text) else "odd"
+
+
+def _text_type(cells):
+    """The type DataTables 1.13.4 gives a column of text, as the vendored detectors take it (num, date, num-fmt, html-num, html-num-fmt, html), read in
+    Chromium and WebKit (job 14297573; they agree on every shape named here), or None when it is not known. An empty cell (None or ``""``) passes
+    the number and date detectors, so a column of empty cells is ``num``. A column of numbers (``"0"`` to ``"9"``) is ``num``. A column of ISO dates
+    is ``date``. A column some cell of which no number or date detector takes is ``string``, or ``html`` when its last cell is empty or any cell
+    holds a tag."""
+    shown = [c for c in cells if not (c is None or c == "")]
+    if not shown:
+        return "num"
+    if all(isinstance(c, bool) for c in shown):             # the page translates a boolean column to Yes and No and keeps it a string column
+        return "string"
+    if not all(isinstance(c, str) for c in shown):
+        return None
+    kinds = {_kind(c) for c in shown}
+    last = cells[-1]
+    if "text" not in kinds:
+        if kinds == {"num"}:
+            return "num"
+        if kinds == {"date"}:
+            return "date" if all(_parses(c) for c in shown) else None
+        if kinds != {"date", "num"}:
+            return None
+    elif last == "-":
+        return None
+    return "html" if last is None or last == "" or any("<" in c for c in shown) else "string"
 
 
 def _typed(key, cells, kind):
@@ -132,10 +177,7 @@ def _typed(key, cells, kind):
         return "az-num" if kind == "num" else None
     if len(set(cells)) > VALUE_LIST_MAX:
         return "az-num" if kind == "num" else "az-text"
-    if kind == "string":
-        dated = _dates(cells)
-        return None if dated is None else "date" if dated else kind
-    return kind
+    return _text_type(cells) if kind == "string" else kind
 
 
 def _table_columns(inputs, aspects, config):
