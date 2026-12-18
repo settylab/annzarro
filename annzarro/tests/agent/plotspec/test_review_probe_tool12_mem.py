@@ -122,12 +122,46 @@ def _post(big, post):
     raise ValueError(post)
 
 
+def _h5_post(big, post):
+    """Rewrite the .h5ad's ``obs/_index`` (the same names): ``h5_vlen``: a plain vlen string dataset; ``h5_fixedS``: a fixed-width ``|S65536`` dataset (gzip, chunks of 1,024 rows); ``h5_cat``: a
+    categorical group (codes 0..n-1, the names as vlen categories); ``h5_nullable``: a nullable-string-array group (vlen values, no row masked)."""
+    import h5py
+    import numpy as np
+    with h5py.File(big, "r+") as f:
+        obs = f["obs"]
+        old = obs["_index"]
+        src = old["values"] if isinstance(old, h5py.Group) else old           # this anndata writes a str index as a nullable-string-array group
+        names = [v.decode() if isinstance(v, bytes) else str(v) for v in src[()].tolist()]
+        del obs["_index"]
+        vlen = h5py.string_dtype("utf-8")
+        if post == "h5_vlen":
+            obs.create_dataset("_index", data=np.array(names, dtype=object), dtype=vlen).attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
+        elif post == "h5_fixedS":
+            ds = obs.create_dataset("_index", data=np.array([n.encode() for n in names], dtype="S65536"), chunks=(min(1024, len(names)),), compression="gzip")
+            ds.attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
+        elif post == "h5_cat":
+            g = obs.create_group("_index")
+            g.attrs.update({"encoding-type": "categorical", "encoding-version": "0.2.0", "ordered": False})
+            g.create_dataset("codes", data=np.arange(len(names), dtype=np.int32))
+            g.create_dataset("categories", data=np.array(names, dtype=object), dtype=vlen)
+        elif post == "h5_nullable":
+            g = obs.create_group("_index")
+            g.attrs.update({"encoding-type": "nullable-string-array", "encoding-version": "0.1.0"})
+            g.create_dataset("values", data=np.array(names, dtype=object), dtype=vlen)
+            g.create_dataset("mask", data=np.zeros(len(names), dtype=bool))
+        else:
+            raise ValueError(post)
+    return {"h5": post, "rows": len(names), "max_len": max(map(len, names)), "file_mb": round(os.path.getsize(big) / 2 ** 20)}
+
+
 def _build12(arg):
     t10._gen10 = _gen12
     t10._strings = _strings12
     t10._build10(arg)                                                # prints RESULT; the rewrite below happens before the process exits
     a = json.loads(arg)
-    if a.get("post"):
+    if a.get("post", "").startswith("h5_"):
+        print("POST " + json.dumps(_h5_post(os.path.join(a["dir"], "big", "plot.h5ad"), a["post"])), flush=True)
+    elif a.get("post"):
         out = _post(os.path.join(a["dir"], "big", "plot.zarr"), a["post"])
         print("POST " + json.dumps(out), flush=True)
 
@@ -144,7 +178,13 @@ DEFECTS = {
     "gzip_two_members_1p5m_300": ("pre280_20", 1_500_000, "plain", 1_500_000, "gzip", 2, "gzip2"),
     "zstd_two_frames_2p9m_300": ("pre280_20", 2_900_000, "plain", 2_900_000, "zstd_v2", 2, "zstd2"),
     "consolidated_zarray_lie_1p5m_300": ("pre280_20", 1_500_000, "plain", 1_500_000, "gzip", 2, "zarray_lie"),
-    "h5ad_first_slice_80k": ("h5first8192_80000_20", 30_000, "h5ad", None, "default", 2, None),
+    "h5ad_first_slice_80k": ("h5first8192_80000_20", 30_000, "h5ad", None, "default", 2, None),     # as anndata 0.12 writes it: a nullable-string-array group
+    "h5ad_plain_vlen_first_slice_80k": ("h5first8192_80000_20", 30_000, "h5ad", None, "default", 2, "h5_vlen"),
+    # the lead's cases: a fixed-width |S index (its size is known from the dtype before the read, and not checked), and the categorical categories and the
+    # nullable values of an .h5ad, which go through the same _h5_pieces
+    "h5ad_fixed_S65536_first_slice": ("h5first8192_65536_20", 30_000, "h5ad", None, "default", 2, "h5_fixedS"),
+    "h5ad_categorical_categories_first_slice_80k": ("h5first8192_80000_20", 30_000, "h5ad", None, "default", 2, "h5_cat"),
+    "h5ad_nullable_values_first_slice_80k": ("h5first8192_80000_20", 30_000, "h5ad", None, "default", 2, "h5_nullable"),
 }
 CONTROLS = {
     "short_b62_2p9m_gzip_chunks_1m": ("b62", 2_900_000, "plain", 1_000_000, "gzip", 2, None),
