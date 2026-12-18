@@ -48,15 +48,18 @@ NAMES_READ_LIMIT = 500 << 20    # chosen: the bound of 600 MB added memory for a
 
 _lock = threading.Lock()
 _index_lock = threading.Lock()                       # one index is built at a time (a second asker waits and finds it built)
+_cond = threading.Condition(_lock)                   # notified when a read ends (its reservation is released)
+_reserved: Dict[Tuple[str, str], int] = {}           # reads under way: the bytes each is expected to hold (they count toward the budget, across stores)
+RESERVE_WAIT_S = 60.0     # chosen: how long a read waits for the reads of other stores to end before it runs without being kept
 _entries: "OrderedDict[Tuple[str, str], list]" = OrderedDict()      # (resolved path, entity) -> [signature, names, scan index or None, bytes]
 
 
 class _Flight:
     """A read under way: the askers that find it wait for ``done`` and take ``names`` when ``sig`` is theirs."""
-    __slots__ = ("sig", "done", "names")
+    __slots__ = ("sig", "done", "names", "error", "finished")
 
     def __init__(self, sig: Tuple[Any, ...]) -> None:
-        self.sig, self.done, self.names = sig, threading.Event(), None
+        self.sig, self.done, self.names, self.error, self.finished = sig, threading.Event(), None, None, False
 
 
 _flights: Dict[Tuple[str, str], _Flight] = {}
@@ -83,9 +86,12 @@ def signature(path: str, entity: str) -> Optional[Tuple[Any, ...]]:
                             stack.append(entry.path)
                             continue
                         st = entry.stat(follow_symlinks=False)
+                        target = entry.stat() if entry.is_symlink() else None      # a link: the file it points to is the one read
                     except OSError:
                         continue
                     files.append((entry.path, st.st_mtime_ns, st.st_size, st.st_ctime_ns, st.st_ino))
+                    if target is not None:
+                        files.append((entry.path + "\0->", target.st_mtime_ns, target.st_size, target.st_ctime_ns, target.st_ino))
                     if len(files) > MAX_FILES:
                         return None
         except OSError:
@@ -206,17 +212,60 @@ def _budget_left() -> int:
     return name_index.budget_bytes() - name_index.indices_bytes()
 
 
+def _drop_to(limit: int) -> None:
+    """Drop the least recently used sets until the kept ones hold at most ``limit`` bytes (registered with ``core.name_index``; takes no lock of it)."""
+    with _lock:
+        total = nbytes()
+        while _entries and total > limit:
+            total -= _entries.popitem(last=False)[1][3]
+
+
 def _make_room(need: int, key: Tuple[str, str]) -> bool:
-    """Drop the least recently used sets (and a stale one of ``key``) until ``need`` more bytes fit; False when they do not fit the budget at all."""
+    """Drop the least recently used sets (and a stale one of ``key``) until ``need`` more bytes fit beside the reads of other stores under way;
+    False when they do not fit the budget at all (or beside those reads)."""
     left = _budget_left()
     with _lock:
         _entries.pop(key, None)
         if need > left:
             return False                                 # larger than the whole budget: nothing is dropped for a set that is not kept
+        others = sum(v for k, v in _reserved.items() if k != key)
         total = nbytes()
-        while _entries and total + need > left:
+        while _entries and total + others + need > left:
             total -= _entries.popitem(last=False)[1][3]
-        return total + need <= left
+        return total + others + need <= left
+
+
+def _reserve(need: int, key: Tuple[str, str]) -> bool:
+    """Room for a read of ``need`` bytes, counted from now until :func:`_release`: waits (up to :data:`RESERVE_WAIT_S`) while the reads of other
+    stores hold the budget. False when it never fits (the read is then made and not kept)."""
+    import time
+    deadline = time.monotonic() + RESERVE_WAIT_S
+    while True:
+        left = _budget_left()                            # read before the lock: the indices' lock is taken first, never inside this one
+        if need > left:
+            return False
+        with _cond:
+            others = sum(v for k, v in _reserved.items() if k != key)
+            if others + need <= left:
+                _reserved[key] = need
+                _entries.pop(key, None)
+                total = nbytes()
+                while _entries and total + others + need > left:
+                    total -= _entries.popitem(last=False)[1][3]
+                if total + others + need <= left:
+                    return True
+                _reserved.pop(key, None)
+                return False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            _cond.wait(min(remaining, 1.0))
+
+
+def _release(key: Tuple[str, str]) -> None:
+    with _cond:
+        _reserved.pop(key, None)
+        _cond.notify_all()
 
 
 def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> Optional[Set[str]]:
@@ -243,16 +292,20 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
         if mine:
             break
         flight.done.wait()
-        if flight.sig == sig and flight.names is not None:
-            return flight.names
+        if flight.sig == sig:
+            if flight.error is not None:
+                raise flight.error                          # the failure of the one read, not a read each
+            if flight.finished:
+                return flight.names
     try:
         expected = getattr(read, "expected", None)
         keep = True
         if isinstance(expected, int) and expected > 0:
             per = HASHED_PER_NAME if entity == "cells" and expected >= CHUNKED_FROM else PER_NAME      # the cell names of a long axis are kept as hashes
-            keep = _make_room(expected * per, key)                  # room first: the old sets go before the new one is read, never beside it
+            keep = _reserve(expected * per, key)                    # room first, beside the reads of other stores: the old sets go before the new one is read
         found = read()
         if found is None:
+            flight.finished = True
             return None
         if keep:
             size = _size(found)
@@ -261,9 +314,13 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
                 with _lock:
                     _entries[key] = [sig, found, None, size]
                     _entries.move_to_end(key)
-        flight.names = found
+        flight.names, flight.finished = found, True
         return found
+    except BaseException as exc:
+        flight.error = exc
+        raise
     finally:
+        _release(key)
         with _lock:
             _flights.pop(key, None)
         flight.done.set()
@@ -302,7 +359,7 @@ def clear(dataset_path: Optional[str] = None) -> None:
 
 def _register() -> None:
     from annzarro.core import name_index
-    name_index.register_bytes("names_cache", nbytes)
+    name_index.register_bytes("names_cache", nbytes, _drop_to)
 
 
 _register()
