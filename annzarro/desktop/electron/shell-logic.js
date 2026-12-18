@@ -498,7 +498,7 @@ function logInsideProfile(profileDir, logFile) {
  *   {action: 'new'}                                    no window is open: make one
  *   {action: 'raise', id, restore, steal: true}        bring this app window to the front (restore it first if minimised)
  *   {action: 'aux', which, steal: true}                bring the Settings or About window to the front; the app windows stay as they are
- *   {action: 'app', steal: true}                       bring the app forward and change no window's focus (a dialog waits)
+ *   {action: 'app', steal: true, id}                   bring the app forward and change no window's focus (a dialog waits); id is the dialog's parent window, or null
  * With a dialog up, the app windows keep their focus; only when none is on screen, or the dialog is a sheet of
  * a minimised window, is a window restored (the parent, else the last used), because the dialog could not be
  * reached otherwise. A window the user minimised on purpose is not brought back while another one is visible.
@@ -512,7 +512,7 @@ function reopenAction({ windows, auxFocused = null, dialogOpen = false, dialogPa
         const parent = list.find((w) => w.id === dialogParentId);
         if (parent && parent.minimised) return raise(parent);
         if (!onScreen && list.length) return raise(list[0]);
-        return { action: 'app', steal: true };
+        return { action: 'app', steal: true, id: parent ? parent.id : null };
     }
     if (auxFocused) return { action: 'aux', which: auxFocused, steal: true };
     if (!list.length) return { action: 'new' };
@@ -520,8 +520,42 @@ function reopenAction({ windows, auxFocused = null, dialogOpen = false, dialogPa
     return raise(focused || onScreen || list[0]);
 }
 
+/**
+ * What to do for the focus after a reopen has shown its window, per platform. `app.focus()` is no
+ * "bring the app forward" everywhere: on macOS it activates the app (with `steal`, over other apps), but on
+ * Windows and Linux it focuses the app's FIRST window, which would undo the win.focus() of the window just
+ * raised (Settings, or the last used one). So the app-level call is for macOS only. Resolves to
+ *   {appFocus: 'steal' | 'plain' | null, windowId}
+ * 'steal' = app.focus({steal: true}); 'plain' = app.focus(); windowId = a window to focus instead (or null).
+ * With a dialog waiting on Windows and Linux, nothing is raised, so the dialog's parent is focused (the
+ * operating system hands the focus on to the modal dialog that belongs to it); without a known parent
+ * the plain app.focus() goes to the first window, which is the one that owns the dialog in a one-window app.
+ */
+function reopenFocus({ platform, decision }) {
+    if (platform === 'darwin') return { appFocus: 'steal', windowId: null };
+    if (decision.action !== 'app') return { appFocus: null, windowId: null };
+    if (decision.id !== null && decision.id !== undefined) return { appFocus: null, windowId: decision.id };
+    return { appFocus: 'plain', windowId: null };
+}
+
+/**
+ * The folder that stands for the user's home in a test profile: with a profile set and the home still the
+ * account's real one, the profile (so a test launch never makes ~/annzarro-data in the real home); a test
+ * that sets its own scratch HOME or USERPROFILE keeps it. `realHome` is os.userInfo().homedir (the account
+ * database on macOS and Linux, the profile directory of the token on Windows, never the HOME or
+ * USERPROFILE variable), or null when it cannot be told.
+ */
+function profileHome({ profileDir, home, realHome, platform }) {
+    if (!profileDir || !realHome) return home;
+    const norm = (p) => {
+        const t = String(p || '').replace(/[\\/]+$/, '');
+        return platform === 'win32' ? t.replace(/\//g, '\\').toLowerCase() : t;
+    };
+    return norm(home) === norm(realHome) ? profileDir : home;
+}
+
 module.exports = {
-    reopenAction, logInsideProfile,
+    reopenFocus, profileHome, reopenAction, logInsideProfile,
     TOKEN_HEADER, SETTINGS_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
