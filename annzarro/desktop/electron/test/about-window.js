@@ -135,6 +135,12 @@ async function windowAndFallback(run) {
     check(await about.locator('#about-desktop-privacy').isVisible(), 'and the desktop privacy statement');
     check((await about.locator('.app-header, #dataset-select, #about-modal').count()) === 0, 'no dataset UI is in it');
     check((await about.locator('a:not([target="_blank"])').count()) === 0, 'every link leaves the window');
+    // the window fits its content: nothing scrolls (the content is far below the height limit)
+    await until('the window fitted to the content', async () => {
+        await sleep(600);
+        return about.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight);
+    });
+    check(await about.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), 'the page has no vertical overflow (no scrollbar)');
     const handle = await app.browserWindow(about);
     check(await handle.evaluate((w) => w.getTitle()) === 'About AnnZarro', 'the window is titled About AnnZarro');
     const width = await handle.evaluate((w) => w.getContentSize()[0]);

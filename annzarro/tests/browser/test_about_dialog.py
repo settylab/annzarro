@@ -434,3 +434,31 @@ def test_the_desktop_about_window_page_shows_the_dialogs_content_and_needs_the_t
             _shot(page, "desktop-about-window")
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("scale", [1, 2])
+def test_the_desktop_about_page_has_no_vertical_overflow_at_the_height_of_its_content(desktop_server, scheme, scale):
+    """The window is made as tall as the content (about-window.js): at that height the page must not scroll."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            context = browser.new_context(viewport={"width": 480, "height": 640}, device_scale_factor=scale, color_scheme=scheme,
+                                          extra_http_headers={"X-AnnZarro-Token": TOKEN})
+            page = context.new_page()
+            page.goto(desktop_server + "/desktop/about")
+            page.wait_for_function("() => document.getElementById('about-version').textContent.length > 0", timeout=15000)
+            height = page.evaluate("""async () => {
+                await document.fonts.ready;
+                await Promise.all([...document.images].map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })));
+                const s = getComputedStyle(document.body);
+                return document.querySelector('main').getBoundingClientRect().height + parseFloat(s.marginTop) + parseFloat(s.marginBottom);
+            }""")
+            assert 300 < height < 900
+            page.set_viewport_size({"width": 480, "height": int(-(-height // 1))})
+            page.wait_for_function("() => window.innerHeight === %d" % int(-(-height // 1)))
+            overflow = page.evaluate("document.documentElement.scrollHeight - window.innerHeight")
+            assert overflow <= 0, f"{overflow}px of vertical overflow"
+            assert page.evaluate("getComputedStyle(document.body).overflowY") == "hidden"
+        finally:
+            browser.close()

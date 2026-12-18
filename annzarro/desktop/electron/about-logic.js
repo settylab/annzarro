@@ -4,6 +4,7 @@
  *
  *   - ABOUT_PATH / isAboutUrl         the page's address, and whether a URL is it (a fragment is allowed)
  *   - afterLastAppWindow              what happens to the Settings and About windows when the last app window closes
+ *   - MEASURE_SCRIPT / fitHeight      the page's content height, and the window height for it
  *   - fallbackDetail                  the words of the native dialog About shows while the server is down
  */
 'use strict';
@@ -45,6 +46,32 @@ function afterLastAppWindow({ platform, keepRunning, smoke, settingsOpen, aboutO
     };
 }
 
+/**
+ * Run in the page: the height of its content itself (the <main> and the body's margins), once the fonts and every image have
+ * loaded and the layout has settled. Not documentElement.scrollHeight, which is never less than the window's own height.
+ */
+const MEASURE_SCRIPT = `(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => {
+        i.addEventListener('load', r, { once: true });
+        i.addEventListener('error', r, { once: true });
+    }))));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const style = getComputedStyle(document.body);
+    return document.querySelector('main').getBoundingClientRect().height
+        + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+})()`;
+
+const MIN_HEIGHT = 360;
+const MAX_HEIGHT = 900;
+
+/** The window's content height for a measured page height, and whether the page must scroll (taller than the limit). */
+function fitHeight(measured) {
+    if (!Number.isFinite(measured)) return null;
+    const height = Math.ceil(measured);
+    return { height: Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, height)), scroll: height > MAX_HEIGHT };
+}
+
 /** The native dialog About shows while the server is down (no page to show): {title, message, detail}. */
 function fallbackDetail({ version, platform }) {
     return {
@@ -55,4 +82,4 @@ function fallbackDetail({ version, platform }) {
     };
 }
 
-module.exports = { ABOUT_PATH, ABOUT_TITLE, aboutUrl, isAboutUrl, afterLastAppWindow, fallbackDetail };
+module.exports = { ABOUT_PATH, ABOUT_TITLE, MIN_HEIGHT, MAX_HEIGHT, MEASURE_SCRIPT, aboutUrl, isAboutUrl, afterLastAppWindow, fitHeight, fallbackDetail };
