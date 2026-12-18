@@ -174,45 +174,67 @@ def test_a_raw_parse_that_fails_halfway_is_void_and_the_chunk_is_read_through_za
     assert got == items and restarts == 3, "the half chunk is dropped and the chunk read again, for each of the 3 chunks"
 
 
-def test_a_chunk_read_through_zarr_over_the_limit_is_refused_before_it_is_read(tmp_path, monkeypatch):
+def _hold_through(array, directory):
+    layout = sc.Layout(directory)
+    stored, decoded = layout.sizes(0, int(array.chunks[0]))
+    return sc.through_hold(stored, decoded, int(array.chunks[0]))
+
+
+def test_a_chunk_read_through_zarr_over_the_budget_is_refused_before_it_is_read(tmp_path):
     items = [f"cell_{i:05d}" for i in range(2500)]
-    array, directory = _store_array(tmp_path, items, 1000, 2)
-    monkeypatch.setattr(sc, "vlen_pieces", lambda data, valid=None: (_ for _ in ()).throw(sc.Unparsable("test")))
-    row = sc.through_zarr_row(array, directory, sc._LocalVlenArray.open(directory, None, v3=True))      # the row is by the names' length now (it was a constant 200)
-    assert row < sc.THROUGH_ZARR_ROW, "10-character names take less than a name of unknown length"
+    array, directory = _store_array(tmp_path, items, 1000, 2, compressor=numcodecs.GZip(level=5))       # gzip in format 2: not read raw
+    assert sc._LocalVlenArray.open(directory, None, v3=True) is None
+    hold = _hold_through(array, directory)
     with pytest.raises(sc.TooLarge):
-        list(sc.iter_pieces(array, directory, None, limit=1000 * row - 1))
-    got, _ = _collect(sc.iter_pieces(array, directory, None, limit=1000 * row))
-    assert got == items, "at the limit it is read"
+        list(sc.iter_pieces(array, directory, None, budget=sc.Budget(hold - 1)))
+    got, _ = _collect(sc.iter_pieces(array, directory, None, budget=sc.Budget(hold)))
+    assert got == items, "at the budget it is read"
 
 
-def test_the_row_through_zarr_grows_with_the_length_of_the_names(tmp_path):
+def test_what_a_chunk_holds_through_zarr_grows_with_the_length_of_the_names(tmp_path):
     short, long = ["c%05d" % i for i in range(1000)], ["c%05d" % i + "x" * 90 for i in range(1000)]
-    rows = []
+    holds = []
     for name, items in (("a", short), ("b", long)):
         folder = tmp_path / name
         folder.mkdir()
         array, directory = _store_array(folder, items, 1000, 2)
-        rows.append(sc.through_zarr_row(array, directory, sc._LocalVlenArray.open(directory, None, v3=True)))
-    assert rows[1] - rows[0] >= 80 * sc.THROUGH_ROW_PER_CHAR * 0.9, f"rows {rows}"
+        holds.append(_hold_through(array, directory))
+    assert holds[1] - holds[0] >= 90 * 1000 * sc.THROUGH_FACTOR, f"holds {holds}: the decoded bytes and the characters count"
 
 
 @pytest.mark.parametrize("fmt", [2, 3])
-def test_the_footprint_of_a_raw_array_is_the_file_and_its_decompressed_bytes(fmt, tmp_path):
+def test_the_hold_of_a_raw_array_is_the_file_and_its_decompressed_bytes(fmt, tmp_path):
     items = ["ACGT" * 5 + str(i) for i in range(5000)]
     array, directory = _store_array(tmp_path, items, 5000, fmt)
     raw = sc._LocalVlenArray.open(directory, None, v3=True)
     path = raw.chunk_file(0)
     stored, decoded = os.path.getsize(path), len(raw.decode(open(path, "rb").read()))
     assert decoded > stored, "precondition: the names compress"
-    foot = sc.pieces_footprint(array, directory, None)
-    assert foot == stored + decoded + 8 * sc.WINDOW_BYTES, f"the decompressed size is read off the file's header: {foot} vs {stored}+{decoded}"
+    layout = sc.Layout(directory)
+    assert layout.ok and layout.sizes(0, 5000) == (stored, decoded), "the decompressed size is read off the file's header"
+    assert sc.raw_hold(layout, stored, decoded) == stored + decoded + 8 * sc.WINDOW_BYTES
 
 
-def test_the_footprint_of_a_chunk_read_through_zarr_is_by_rows(tmp_path):
+def test_a_chunk_whose_size_cannot_be_told_is_refused_under_a_budget(tmp_path):
+    """No local directory: nothing says how many bytes the chunk decodes to; no length of a name is assumed."""
     items = [f"cell_{i:05d}" for i in range(2000)]
     array, _ = _store_array(tmp_path, items, 1000, 2)
-    assert sc.pieces_footprint(array, None, None) == 1000 * sc.THROUGH_ZARR_ROW, "no local directory: through zarr"
+    with pytest.raises(sc.TooLarge):
+        list(sc.iter_pieces(array, None, None, budget=sc.Budget(1 << 40)))
+    got, _ = _collect(sc.iter_pieces(array, None, None))
+    assert got == items, "with no budget it is read as before"
+
+
+def test_a_fixed_width_array_has_its_decoded_size_from_its_dtype_whatever_the_directory(tmp_path):
+    import zarr
+    path = str(tmp_path / "u.zarr")
+    g = zarr_compat.open_group(path, mode="w")
+    arr = g.create_dataset("n", shape=(2000,), chunks=(1000,), dtype="<U12") if not zarr_compat.ZARR_V3 else g.create_array("n", shape=(2000,), chunks=(1000,), dtype="<U12")
+    arr[...] = np.array([f"cell_{i:05d}" for i in range(2000)], dtype="<U12")
+    array = zarr_compat.open_group(path, mode="r")["n"]
+    assert sc._sizes(None, array, 0, 1000, None) == (1000 * 48, 1000 * 48)
+    got, _ = _collect(sc.iter_pieces(array, None, None, budget=sc.Budget(1 << 30)))
+    assert got == [f"cell_{i:05d}" for i in range(2000)]
 
 
 def test_the_json_of_the_chunk_layout_is_what_the_raw_reader_expects(tmp_path):
@@ -224,34 +246,66 @@ def test_the_json_of_the_chunk_layout_is_what_the_raw_reader_expects(tmp_path):
     assert sc._LocalVlenArray.open(directory, None, v3=True) is None
 
 
-def test_the_names_length_of_a_gzip_array_read_through_zarr_comes_from_the_gzip_trailer(tmp_path):
-    import numcodecs
-    items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]       # 37 characters, a shared prefix
+@pytest.mark.parametrize("name", ["gzip", "zlib"])
+def test_the_decoded_size_of_a_gzip_or_zlib_chunk_is_counted_not_read_from_a_trailer(name, tmp_path):
+    items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]
+    array, directory = _store_array(tmp_path, items, 5000, 2, compressor=getattr(numcodecs, "GZip" if name == "gzip" else "Zlib")(level=5))
+    assert sc._LocalVlenArray.open(directory, None, v3=True) is None, "precondition: the raw reader does not take gzip or zlib in format 2: it is read through zarr"
+    layout = sc.Layout(directory)
+    stored, decoded = layout.sizes(0, 5000)
+    assert decoded == len(numcodecs.VLenUTF8().encode(np.array(items, dtype=object))), (stored, decoded)
+    assert layout.sizes(0, 5000, room=decoded - 1) is None, "past the room it is not counted further"
+
+
+def test_a_gzip_trailer_that_lies_is_not_believed(tmp_path):
+    """The size is counted by inflating, so a trailer (the size modulo 2**32, writable by anyone) says nothing: a stream whose trailer is not what it
+    inflates to cannot be decoded, and the read does not start."""
+    import zlib
+    items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]
     array, directory = _store_array(tmp_path, items, 5000, 2, compressor=numcodecs.GZip(level=5))
-    assert sc._LocalVlenArray.open(directory, None, v3=True) is None, "precondition: the raw reader does not take gzip in format 2: it is read through zarr"
-    chars = sc._item_chars(array, directory)
-    assert chars is not None and 37 <= chars < 38, f"the decoded size over the rows, less the item's header: {chars}"
-    assert sc.through_zarr_row(array, directory) < sc.THROUGH_ZARR_ROW
+    path = os.path.join(directory, "0")
+    data = bytearray(open(path, "rb").read())
+    true = sc.Layout(directory).sizes(0, 5000)[1]
+    assert int.from_bytes(data[-4:], "little") == true, "precondition: the trailer is right"
+    data[-4:] = (1000).to_bytes(4, "little")
+    open(path, "wb").write(bytes(data))
+    with pytest.raises(zlib.error):
+        sc.Layout(directory).sizes(0, 5000)
+    assert sc._sizes(sc.Layout(directory), array, 0, 5000, None) is None
+    with pytest.raises(sc.TooLarge):
+        list(sc.iter_pieces(array, directory, None, budget=sc.Budget(1 << 40)))
 
 
-def test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_its_trailer_and_the_footprint_counts_it_twice(tmp_path):
+def test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_counted_and_a_checksum_counts_as_a_copy(tmp_path):
     from annzarro.tests import zarr_compat as zc
     if not zc.ZARR_V3:
         pytest.skip("zarr format 3 needs zarr 3")
-    from zarr.codecs import GzipCodec
+    from zarr.codecs import Crc32cCodec, GzipCodec
     items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]
-    array, directory = _store_array(tmp_path, items, 5000, 3, compressor=[GzipCodec(level=5)])
+    array, directory = _store_array(tmp_path, items, 5000, 3, compressor=[GzipCodec(level=5), Crc32cCodec()])
     raw = sc._LocalVlenArray.open(directory, None, v3=True)
     path = raw.chunk_file(0)
     data = open(path, "rb").read()
     decoded = len(raw.decode(data))
-    assert sc._decoded_size(raw, data[:32], len(data), 5000, data[-8:]) == decoded, "exact from the trailer"
-    assert sc.pieces_footprint(array, directory, None) == len(data) + sc.GZIP_COPIES * decoded + 8 * sc.WINDOW_BYTES
+    layout = sc.Layout(directory)
+    assert layout.sizes(0, 5000) == (len(data), decoded), "exact, the checksum's four bytes not inflated"
+    assert sc.raw_hold(layout, len(data), decoded) == len(data) + 2 * decoded + 8 * sc.WINDOW_BYTES
 
 
-def test_an_unknown_decoded_size_is_at_least_the_rows_at_the_unknown_name_length(tmp_path):
-    array, directory = _store_array(tmp_path, ["c%d" % i for i in range(100)], 100, 2)
-    raw = sc._LocalVlenArray.open(directory, None, v3=True)
-    raw.codec = type("Codec", (), {"codec_id": "lz4"})()                  # a codec that states no size
-    assert sc._decoded_size(raw, b"\0" * 32, 10, 1000) == 1000 * (4 + sc.UNKNOWN_ITEM_CHARS)
-    assert sc._decoded_size(raw, b"\0" * 32, 10_000_000, 1000) == 40_000_000, "four times the file when that is more"
+def test_a_codec_with_no_size_in_its_header_is_refused_not_assumed(tmp_path):
+    """bz2 (and a zstd frame with no content size) state no decoded size: the read does not start; no length of a name is taken in its place."""
+    items = ["c%d" % i for i in range(100)]
+    array, directory = _store_array(tmp_path, items, 100, 2, compressor=numcodecs.BZ2())
+    layout = sc.Layout(directory)
+    assert layout.ok and layout.sizes(0, 100) is None
+    with pytest.raises(sc.TooLarge):
+        list(sc.iter_pieces(array, directory, None, budget=sc.Budget(1 << 40)))
+    assert sc._zstd_content_size(b"\x28\xb5\x2f\xfd\x00\x00" + b"\0" * 26) is None
+    assert sc._zstd_content_size(b"\x28\xb5\x2f\xfd\x20\x64") == 100, "a single-segment frame states its size"
+
+
+def test_lz4_states_its_size_in_its_first_four_bytes(tmp_path):
+    items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]
+    array, directory = _store_array(tmp_path, items, 5000, 2, compressor=numcodecs.LZ4())
+    layout = sc.Layout(directory)
+    assert layout.sizes(0, 5000)[1] == len(numcodecs.VLenUTF8().encode(np.array(items, dtype=object)))

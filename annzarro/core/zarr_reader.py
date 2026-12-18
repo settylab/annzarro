@@ -2045,8 +2045,8 @@ class ZarrReader(CacheSettings):
             return self._read_member(member)
         return category_rules.compact(codes, lambda positions: self._read_member(member, positions))
 
-    def _legacy_categories(self, column):
-        """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one.
+    def _legacy_node(self, column):
+        """``(array, path in the store)`` of the categories of an anndata 0.7 categorical column, or None when ``column`` is not one.
 
         The column is an integer array whose ``categories`` attribute names the categories array relative to its table
         (``__categories/<name>``). A reference h5py wrote is not followed here: the h5ad reader reads those."""
@@ -2056,11 +2056,15 @@ class ZarrReader(CacheSettings):
         table = posixpath.dirname(str(getattr(column, "path", "") or "").strip("/"))
         target = posixpath.normpath(posixpath.join(table, ref))
         try:
-            node = zarr.open_array(store=column.store, path=target, mode="r")
-            return np.asarray(node[:], dtype=object)
+            return zarr.open_array(store=column.store, path=target, mode="r"), target
         except Exception as exc:
             raise_if_timeout(exc)
             raise MissingKeyError(f"The categories of column '{column.basename}' ('{ref}') are not in the store") from exc
+
+    def _legacy_categories(self, column):
+        """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one."""
+        found = self._legacy_node(column)
+        return None if found is None else np.asarray(found[0][:], dtype=object)
 
     def _get_categorical_values(self, group, indices=None, return_categories=False):
         """
@@ -3279,58 +3283,53 @@ class ZarrReader(CacheSettings):
             local_dir = os.path.join(dataset_path, obj, index_column)
         return string_chunks.iter_chunks(member, local_dir, dataset_path)
 
-    def _name_array(self, dataset_path: str, entity: Literal["cells", "genes"]):
-        """``(array, local directory or None)`` of a plain string index, or None when the names are by position, a group, or the axis is missing."""
+    def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]):
+        """The names of the axis as a ``string_chunks.Stream``: its ``count`` (the length of the index itself: a categorical's codes, a nullable's values;
+        never X's shape) and its pieces (``string_chunks.iter_pieces``: bounded slices of a chunk, read under a ``Budget``). The same names as
+        ``get_cell_gene_names`` lists, for a reader that keeps a summary of them or has a limit on what it may hold; a form it cannot slice raises as
+        ``get_cell_gene_names`` does."""
         root = self._get_root(dataset_path=dataset_path)
         if root is None:
             raise ValueError(f"Unable to access dataset at path: {dataset_path}")
         obj = 'var' if entity == 'genes' else 'obs'
         if obj not in root:
-            return None
+            return string_chunks.Stream(0)
         index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
         if index_column not in root[obj]:
-            return None
+            return string_chunks.positional_stream(int(axis_length.axis_length(root, obj) or 0))
         member = root[obj][index_column]
-        if self._is_group(member):
-            return None
-        local_dir = None
+        folder = None
         if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
-            local_dir = os.path.join(dataset_path, obj, index_column)
-        return member, local_dir
+            folder = os.path.join(dataset_path, obj, index_column)
 
-    def iter_cell_gene_name_pieces(self, dataset_path: str, entity: Literal["cells", "genes"], limit: Optional[int] = None):
-        """The names of the axis as pieces (``string_chunks.iter_pieces``: bounded slices of a chunk, with COMMIT and RESTART markers), for a reader
-        that keeps a summary of the names; None when the index is not a plain array (the caller reads the list)."""
-        found = self._name_array(dataset_path, entity)
-        return None if found is None else string_chunks.iter_pieces(found[0], found[1], dataset_path, limit)
+        def strings(array, directory):
+            if self._is_group(array) or len(array.shape) != 1:
+                raise UnsupportedEncodingError("The names are not a one-dimensional array")
+            return string_chunks.array_stream(array, directory, dataset_path)
 
-    def name_pieces_footprint(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
-        """About how many bytes ``iter_cell_gene_name_pieces`` holds at its peak (``string_chunks.pieces_footprint``); None when it has no pieces."""
-        found = self._name_array(dataset_path, entity)
-        return None if found is None else string_chunks.pieces_footprint(found[0], found[1], dataset_path)
+        def reader_of(array):
+            return lambda lo, hi: array[lo:hi]
 
-    def name_item_chars(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[float]:
-        """About how many characters the longest-named chunk's names of the axis have, from the chunk files alone (``string_chunks._item_chars``), for the
-        guard of a whole read; the string array of a categorical (``categories``) or nullable (``values``) index too. None when it cannot be told."""
-        root = self._get_root(dataset_path=dataset_path)
-        obj = 'var' if entity == 'genes' else 'obs'
-        if root is None or obj not in root:
-            return None
-        index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
-        if index_column not in root[obj]:
-            return None
-        member = root[obj][index_column]
-        folder = os.path.join(dataset_path, obj, index_column)
+        def child(name):
+            return os.path.join(folder, name) if folder else None
         if self._is_group(member):
-            child = "categories" if "categories" in member else "values" if "values" in member else None
-            if child is None:
-                return None
-            member, folder = member[child], os.path.join(folder, child)
-            if self._is_group(member):
-                return None
-        if is_remote_path(dataset_path) or not os.path.isdir(dataset_path) or getattr(getattr(member, "dtype", None), "kind", "O") == "U":
-            return None
-        return string_chunks._item_chars(member, folder, string_chunks._LocalVlenArray.open(folder, dataset_path, v3=True))
+            attrs = member.attrs if hasattr(member, 'attrs') else {}
+            if attrs.get('encoding-type') == 'categorical' and 'codes' in member and 'categories' in member:
+                codes = member['codes']
+                return string_chunks.categorical_stream(reader_of(codes), int(codes.shape[0]), int(codes.dtype.itemsize), int(codes.chunks[0]) or 1,
+                                                        strings(member['categories'], child('categories')))
+            if self._is_nullable_group(member):
+                values = member['values']
+                return string_chunks.nullable_stream(strings(values, child('values')), lambda: member['mask'][:], int(values.shape[0]))
+            self._get_categorical_values(member)            # raises UnsupportedEncodingError, naming the encoding
+            raise UnsupportedEncodingError("Unsupported AnnData encoding of the names")
+        legacy = self._legacy_node(member)
+        if legacy is not None:                              # an anndata 0.7 categorical: integer codes, the categories in the array its attribute names
+            node, target = legacy
+            directory = os.path.join(dataset_path, target) if folder else None
+            return string_chunks.categorical_stream(reader_of(member), int(member.shape[0]), int(member.dtype.itemsize), int(member.chunks[0]) or 1,
+                                                    strings(node, directory))
+        return strings(member, folder)
 
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array

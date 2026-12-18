@@ -64,9 +64,15 @@ def reads(monkeypatch):
         def __getattr__(self, name):
             return getattr(self._reader, name)
 
-        def get_cell_gene_names(self, path, entity, *args, **kwargs):
-            seen.append(entity)
-            return self._reader.get_cell_gene_names(path, entity, *args, **kwargs)
+        def name_stream(self, path, entity):
+            stream = self._reader.name_stream(path, entity)
+            real_pieces = stream.pieces
+
+            def pieces(budget=None):                                  # a read of the names begins when its pieces are asked for (the count alone is not one)
+                seen.append(entity)
+                return real_pieces(budget)
+            stream.pieces = pieces
+            return stream
     monkeypatch.setattr(core_module, "get_reader", lambda *a, **k: Spy(real(*a, **k)))
     return seen
 
@@ -191,9 +197,15 @@ def test_room_is_made_before_the_names_are_read(tmp_path, budget, monkeypatch):
         def __getattr__(self, name):
             return getattr(self._reader, name)
 
-        def get_cell_gene_names(self, path, entity, *args, **kwargs):
-            held_at_read.append(names_cache.nbytes())
-            return self._reader.get_cell_gene_names(path, entity, *args, **kwargs)
+        def name_stream(self, path, entity):
+            stream = self._reader.name_stream(path, entity)
+            real_pieces = stream.pieces
+
+            def pieces(budget=None):
+                held_at_read.append(names_cache.nbytes())
+                return real_pieces(budget)
+            stream.pieces = pieces
+            return stream
     monkeypatch.setattr(core_module, "get_reader", lambda *x, **k: Spy(real(*x, **k)))
     check_panel_set(b, rb, values=False)
     assert held_at_read == [0], f"the set of a was still held ({held_at_read}) when the names of b were read"
@@ -228,15 +240,10 @@ def test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists(tmp_path, 
         names[3], names[5], names[7] = "two\nlines", "caf\u00e9_\u00fc", names[9]
     probe._replace_index(store, names)
     expected = set(core_module.get_reader(store).get_cell_gene_names(store, "cells", disable_caching=True))
-    seen = []
-    cls = type(core_module.get_reader(store))
-    real = cls.iter_cell_gene_name_pieces
-    monkeypatch.setattr(cls, "iter_cell_gene_name_pieces", lambda self, *a, **k: (seen.append(1), real(self, *a, **k))[1])
-    assert names_cache.read_set(store, "cells", count=len(names)) == expected, "below CHUNKED_FROM: the reader's list"
-    assert not seen
+    below = names_cache.read_set(store, "cells", count=len(names))
+    assert below == expected and isinstance(below, set), "below CHUNKED_FROM: a set of the names the reader lists"
     monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
     got = names_cache.read_set(store, "cells", count=len(names))
-    assert seen, "the piece-wise path ran"
     assert isinstance(got, name_set.NameSet) and len(got) == len(expected) == len(set(names))
     assert all(n in got for n in expected) and "cell_9999" not in got and "two" not in got
     if odd:
@@ -249,10 +256,10 @@ def test_the_gene_names_of_a_long_axis_read_chunk_by_chunk_are_the_names_the_rea
     store = store_module.make_store(tmp_path / "plot.zarr")
     expected = set(core_module.get_reader(store).get_cell_gene_names(store, "genes", disable_caching=True))
     seen = []
-    cls = type(core_module.get_reader(store))
-    real = cls.iter_cell_gene_name_chunks
-    monkeypatch.setattr(cls, "iter_cell_gene_name_chunks", lambda self, *a: (seen.append(1), real(self, *a))[1])
+    from annzarro.core import string_chunks
+    real = string_chunks.iter_pieces
+    monkeypatch.setattr(string_chunks, "iter_pieces", lambda *a, **k: (seen.append(1), real(*a, **k))[1])
     monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
     got = names_cache.read_set(store, "genes", count=len(expected))
-    assert seen, "the chunked path ran"
+    assert seen, "the piece-wise path ran"
     assert got == expected

@@ -223,9 +223,15 @@ def reads(monkeypatch):
         def __getattr__(self, name):
             return getattr(self._reader, name)
 
-        def get_cell_gene_names(self, path, entity, *args, **kwargs):
-            seen.append(entity)
-            return self._reader.get_cell_gene_names(path, entity, *args, **kwargs)
+        def name_stream(self, path, entity):
+            stream = self._reader.name_stream(path, entity)
+            real_pieces = stream.pieces
+
+            def pieces(budget=None):                                  # a read of the names begins when its pieces are asked for (the count alone is not one)
+                seen.append(entity)
+                return real_pieces(budget)
+            stream.pieces = pieces
+            return stream
     monkeypatch.setattr(core_module, "get_reader", lambda *a, **k: Spy(real(*a, **k)))
     yield seen
     names_cache.clear()

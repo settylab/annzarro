@@ -856,11 +856,13 @@ class DatasetFacts:
         """The cell or gene names, or None when the axis is too long to read (then ``skipped_names`` says so)."""
         if entity in self._names:
             return self._names[entity]
-        count = self.n_obs if entity == "cells" else self.n_vars
+        from annzarro.agent import names_cache
+        count = names_cache.axis_count(self.path, entity)              # the length of the index itself: X's shape is not the names' count (a group index, a store with no X)
+        if count is None:
+            count = self.n_obs if entity == "cells" else self.n_vars
         result: Optional[Set[str]] = None
         if count <= NAMES_CAP:
             try:
-                from annzarro.agent import names_cache
 
                 def read() -> Set[str]:
                     return names_cache.read_set(self.path, entity, count)      # past the reader's own cache of names (kept until a refresh)

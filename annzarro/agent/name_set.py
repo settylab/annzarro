@@ -75,21 +75,19 @@ class Builder:
         self._lengths: set = set()
         self._pending: List[np.ndarray] = []
         self._pending_lengths: set = set()
+        self.rows = 0                                                    # the names added so far (held as one 8-byte hash each, until finish)
+
+    def nbytes(self) -> int:
+        """The bytes the builder holds now: the head filter and a hash a name added."""
+        return len(self.heads) + 8 * self.rows
 
     def add(self, piece: Any) -> None:
-        if isinstance(piece, tuple):
-            joined, byte_lengths = piece
-            parts = joined.decode("utf-8").split("\n")
-            if len(parts) != len(byte_lengths):                          # an item that holds a newline: cut by the lengths
-                parts, at = [], 0
-                for size in np.asarray(byte_lengths).tolist():
-                    parts.append(joined[at:at + size].decode("utf-8"))
-                    at += size + 1
-        else:
-            parts = piece
+        from annzarro.core.string_chunks import piece_names
+        parts = piece_names(piece)
         count = len(parts)
         if not count:
             return
+        self.rows += count
         self._pending.append(np.fromiter(map(hash, parts), dtype=np.int64, count=count))
         self._pending_lengths.update(np.unique(np.fromiter(map(len, parts), dtype=np.int64, count=count)).tolist())
         marks = np.fromiter(map(hash, map(self._head, parts)), dtype=np.int64, count=count)
@@ -98,9 +96,10 @@ class Builder:
     def commit(self) -> None:
         self._hashes.extend(self._pending)
         self._lengths |= self._pending_lengths
-        self.restart()
+        self._pending, self._pending_lengths = [], set()
 
     def restart(self) -> None:
+        self.rows -= sum(len(p) for p in self._pending)
         self._pending, self._pending_lengths = [], set()
 
     def finish(self) -> NameSet:

@@ -128,30 +128,35 @@ def test_the_gene_names_of_a_long_axis_stay_strings(small_axis, tmp_path):
     assert isinstance(got, set) and "gene_01" in got
 
 
-def test_a_read_estimated_above_the_limit_is_not_started_and_the_names_are_unreadable(small_axis, tmp_path, monkeypatch):
+def test_a_read_that_cannot_fit_the_limit_is_not_started_and_the_names_are_unreadable(small_axis, tmp_path, monkeypatch):
     path, names, _ = _store(tmp_path)
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", 1 << 20)           # the fixed part of a hashed read alone is 40 MB
     started = []
-    from annzarro.core.zarr_reader import ZarrReader
-    real = ZarrReader.iter_cell_gene_name_pieces
-    monkeypatch.setattr(ZarrReader, "iter_cell_gene_name_pieces", lambda *a, **k: started.append(1) or real(*a, **k))
+    from annzarro.core import string_chunks
+    real = string_chunks.iter_pieces
+    monkeypatch.setattr(string_chunks, "iter_pieces", lambda *a, **k: started.append(1) or real(*a, **k))
     assert names_cache.read_set(path, "cells", len(names)) is None
-    assert not started, "the guard comes before the read"
+    assert not started, "the hashes alone would not fit: nothing is read"
 
 
-def test_the_estimate_counts_the_chunk_of_a_store_laid_out_in_one_big_chunk(small_axis, tmp_path, monkeypatch):
-    """Same names, one chunk of all of them: the estimate is the chunk's, and a limit that fits the small chunks does not fit it."""
+def test_the_bytes_a_chunk_holds_are_the_chunks_not_the_axis(small_axis, tmp_path, monkeypatch):
+    """Same names, one chunk of all of them: the chunk holds more, and a limit that fits the small chunks does not fit it (a running measure: what the sink
+    holds, and what the chunk about to be decoded holds)."""
     path_small, names, _ = _store(tmp_path / "a", chunks=500)
     path_big, _, _ = _store(tmp_path / "b", chunks=3000)
-    from annzarro.core import get_reader
-    foot_small = get_reader(path_small).name_pieces_footprint(path_small, "cells")
-    foot_big = get_reader(path_big).name_pieces_footprint(path_big, "cells")
-    assert foot_big > 0 and foot_small > 0
-    limit = (foot_small + foot_big) // 2 + names_cache.hashed_peak(len(names))
-    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", limit)
-    # the window part of the footprint is the same, the file and its decompressed bytes grow with the chunk
-    assert (names_cache.read_set(path_small, "cells", len(names)) is not None) == (foot_small + names_cache.hashed_peak(len(names)) <= limit)
-    assert (names_cache.read_set(path_big, "cells", len(names)) is None) == (foot_big + names_cache.hashed_peak(len(names)) > limit)
+    from annzarro.agent.name_set import Builder
+    from annzarro.core import string_chunks as sc
+    holds = []
+    for path, chunk in ((path_small, 500), (path_big, 3000)):
+        directory = path + "/obs/_index"
+        layout = sc.Layout(directory)
+        assert layout.ok
+        stored, decoded = layout.sizes(0, chunk)
+        holds.append(sc.raw_hold(layout, stored, decoded))
+    assert 0 < holds[0] < holds[1]
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds[0] + holds[1]) // 2 + Builder().nbytes() + 8 * len(names))
+    assert names_cache.read_set(path_small, "cells", len(names)) is not None
+    assert names_cache.read_set(path_big, "cells", len(names)) is None
 
 
 def _answer(path):
@@ -176,28 +181,62 @@ def test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks(
     assert not [k for k in names_cache._entries if k[1] == "cells"], "no cell names were kept"
 
 
-def test_the_whole_read_estimate_follows_the_length_of_the_names():
-    class Reader:
-        def __init__(self, chars):
-            self.chars = chars
+def test_a_chunk_of_long_names_is_refused_where_the_same_count_of_short_ones_is_read(tmp_path, monkeypatch):
+    """A categorical index (read through its categories): no length is assumed, the decoded size of the chunk is told from its file."""
+    from annzarro.core import string_chunks as sc
+    from annzarro.tests.core.grouping_store import _enc
+    stores = {}
+    for label, width in (("short", 10), ("long", 4000)):
+        store = store_module.make_store(tmp_path / label / "plot.zarr")
+        names = [f"{i:06d}".ljust(width, "x") for i in range(3000)]
+        root = zarr_compat.open_group(str(store), mode="r+")
+        del root["obs"]["_index"]
+        g = _enc(root["obs"].create_group("_index"), "categorical", "0.2.0")
+        _enc(zarr_compat.write_strings(g, "categories", names, chunks=(3000,)), "string-array", "0.2.0")
+        _enc(zarr_compat.write_array(g, "codes", np.arange(3000, dtype=np.int32)), "array", "0.2.0")
+        zarr_compat.consolidate(str(store))
+        stores[label] = str(store)
+    holds = {k: sc.raw_hold(*(lambda lay: (lay, *lay.sizes(0, 3000)))(sc.Layout(v + "/obs/_index/categories"))) for k, v in stores.items()}
+    assert holds["long"] > holds["short"] + 8_000_000, holds
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds["short"] + holds["long"]) // 2)
+    got = names_cache.read_set(stores["short"], "cells", 3000)
+    assert isinstance(got, set) and len(got) == 3000
+    assert names_cache.read_set(stores["long"], "cells", 3000) is None
 
-        def name_item_chars(self, path, entity):
-            return self.chars
-    short, long, unknown = (names_cache.whole_read_bytes(Reader(c), "p", "cells", 1_000_000) for c in (40, 104, None))
-    assert short < long == unknown, (short, long, unknown)
-    assert long - short >= 64 * names_cache.WHOLE_READ_PER_CHAR * 1_000_000 * 0.99
 
-
-def test_an_h5ad_says_how_long_its_names_are(tmp_path):
+def test_an_h5ad_index_is_read_in_slices_and_measured(tmp_path, monkeypatch):
     import anndata
-    import numpy as np
     import pandas as pd
     import scipy.sparse as sp
-    from annzarro.core import get_reader
+    from annzarro.core import string_chunks
     names = [f"SAMPLE03_PATIENT12_{i:08d}" + "x" * (i % 7) for i in range(3000)]          # 27 to 33 characters
     ad = anndata.AnnData(X=sp.csr_matrix((3000, 3), dtype=np.float32), obs=pd.DataFrame(index=pd.Index(names)),
                          var=pd.DataFrame(index=["g1", "g2", "g3"]))
     path = str(tmp_path / "n.h5ad")
     ad.write_h5ad(path)
-    chars = get_reader(path).name_item_chars(path, "cells")
-    assert chars is not None and 27 <= chars <= 36, chars
+    monkeypatch.setattr(string_chunks, "H5_ROWS", 500)
+    assert names_cache.read_set(path, "cells") == set(names)
+    assert names_cache.axis_count(path, "cells") == 3000
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", 100 * 500)                      # under what one slice of 500 names holds
+    assert names_cache.read_set(path, "cells") is None
+
+
+@pytest.mark.parametrize("kind", ["categorical", "nullable"])
+def test_a_group_index_is_counted_by_its_own_arrays_not_by_x(tmp_path, kind):
+    """X has 9,000 rows (the fixture's), the index 3,000 names: the count is the index's."""
+    from annzarro.tests.core.grouping_store import _enc
+    store = store_module.make_store(tmp_path / "plot.zarr")
+    names = [f"CELL{i:06d}" for i in range(3000)]
+    root = zarr_compat.open_group(str(store), mode="r+")
+    del root["obs"]["_index"]
+    if kind == "categorical":
+        g = _enc(root["obs"].create_group("_index"), "categorical", "0.2.0")
+        _enc(zarr_compat.write_strings(g, "categories", names[::-1], chunks=(1000,)), "string-array", "0.2.0")
+        _enc(zarr_compat.write_array(g, "codes", np.arange(3000, dtype=np.int32)), "array", "0.2.0")
+    else:
+        g = _enc(root["obs"].create_group("_index"), "nullable-string-array", "0.1.0")
+        zarr_compat.write_strings(g, "values", names[::-1], chunks=(1000,))
+        zarr_compat.write_array(g, "mask", np.zeros(3000, dtype=bool))
+    zarr_compat.consolidate(str(store))
+    assert names_cache.axis_count(str(store), "cells") == 3000
+    assert names_cache.read_set(str(store), "cells") == set(names)

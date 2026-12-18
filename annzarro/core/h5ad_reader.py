@@ -23,6 +23,7 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
 from . import read_guard
+from . import string_chunks
 from .user_error import UserFacingError
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
@@ -444,6 +445,74 @@ def _uns_value(node, budget=None) -> Any:
     return value
 
 
+
+def _cached(ds, budget):
+    """``ds`` opened with a chunk cache that holds one of its chunks (HDF5's default holds 1 MB, so a larger chunk would be inflated again for every slice read
+    out of it); the cache's bytes are counted in ``budget``. ``ds`` itself when it has no chunks or one that size."""
+    try:
+        if ds.chunks is None:
+            return ds
+        nbytes = int(np.prod(ds.chunks)) * max(int(ds.id.get_type().get_size()), 8)
+        if nbytes <= 1 << 20 or (budget is not None and nbytes > budget.room()):
+            return ds
+        dapl = h5py.h5p.create(h5py.h5p.DATASET_ACCESS)
+        dapl.set_chunk_cache(521, nbytes + (1 << 16), 0.75)
+        wide = h5py.Dataset(h5py.h5d.open(ds.file.id, ds.name.encode(), dapl))
+        if budget is not None:
+            budget.fixed += nbytes
+        return wide
+    except Exception:
+        return ds
+
+
+def _h5_pieces(ds, budget):
+    """The names of a 1-D dataset as lists of ``str`` (bytes decoded as UTF-8, anything else as its ``str``), :data:`string_chunks.H5_ROWS` rows at a time.
+    The bytes of each slice are measured once it is read (an object, a decoded string and a slot each, and the characters twice) and checked against
+    ``budget`` before it is decoded."""
+    ds = _cached(ds, budget)
+    string = _is_string(ds)
+    for lo in range(0, int(ds.shape[0]), string_chunks.H5_ROWS):
+        part = ds[lo:lo + string_chunks.H5_ROWS].tolist()
+        if budget is not None:
+            chars = sum(map(len, part)) if string else 0
+            budget.check(len(part) * (98 if string else 120) + 2 * chars, "a slice of names")
+        yield ["" if v is None else v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in part]
+        yield string_chunks.COMMIT
+
+
+def _h5_array_stream(ds):
+    return string_chunks.Stream(int(ds.shape[0]), lambda stream, budget: _h5_pieces(ds, budget))
+
+
+def _names_tree(f, obj_name):
+    """The ``string_chunks.Stream`` of the index of ``obj_name`` in the open file ``f`` (an empty one when there is no table or index)."""
+    if obj_name not in f:
+        logger.warning(f"Dataset has no '{obj_name}' data")
+        return string_chunks.Stream(0)
+    group = f[obj_name]
+    index = _index_name(group)
+    if index not in group:
+        logger.warning(f"Index column '{index}' not found in {obj_name} group")
+        return string_chunks.Stream(0)
+    node = group[index]
+
+    def coded(codes, categories):
+        chunk = int(codes.chunks[0]) if codes.chunks else string_chunks.H5_ROWS
+        return string_chunks.categorical_stream(lambda lo, hi: codes[lo:hi], int(codes.shape[0]), int(codes.dtype.itemsize), chunk, _h5_array_stream(categories))
+    if isinstance(node, h5py.Group):
+        enc = _encoding(node)
+        if enc == "categorical" or ("codes" in node and "categories" in node):
+            return coded(node["codes"], node["categories"])
+        if (enc or "").startswith("nullable") or ("values" in node and "mask" in node):
+            values = node["values"]
+            return string_chunks.nullable_stream(_h5_array_stream(values), lambda: np.asarray(node["mask"][()], dtype=bool), int(values.shape[0]))
+        raise UnsupportedEncodingError(f"Unsupported AnnData encoding '{enc}' at {node.name} (children: {list(node.keys())})")
+    ref = node.attrs.get("categories")
+    if isinstance(ref, h5py.Reference):
+        return coded(node, f[ref])
+    return _h5_array_stream(node)
+
+
 class h5adReader(CacheSettings):
 
     def __init__(self, max_memory_mb=1000, enable_caching=True, cache_limit=10):
@@ -720,35 +789,19 @@ class h5adReader(CacheSettings):
             names, _ = _column(f, group[index])
             return [None if n is None else str(n) for n in names.tolist()]
 
-    def name_item_chars(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[float]:
-        """About how many characters the names of the axis have: the longest mean of a few slices of the index spread over it (a string dataset, or the
-        ``categories`` / ``values`` of an encoded group), for the guard of a whole read. None when it cannot be told."""
+    def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]):
+        """The names of the axis as a ``string_chunks.Stream``: its ``count`` (the length of the index itself) and its pieces, read ``H5_ROWS`` rows of the
+        index dataset at a time (a categorical's codes and categories, a nullable's values and mask, an anndata 0.7 categorical's referenced categories
+        too) and measured as they are read. The same names as ``get_cell_gene_names`` lists."""
         obj_name = "obs" if entity == "cells" else "var"
-        try:
+        with _open(dataset_path) as f:
+            count = _names_tree(f, obj_name).count
+
+        def make(stream, budget):
             with _open(dataset_path) as f:
-                if obj_name not in f:
-                    return None
-                group = f[obj_name]
-                index = _index_name(group)
-                if index not in group:
-                    return None
-                node = group[index]
-                if isinstance(node, h5py.Group):
-                    node = node["categories"] if "categories" in node else node["values"] if "values" in node else None
-                else:
-                    ref = node.attrs.get("categories")
-                    node = f[ref] if isinstance(ref, h5py.Reference) else node
-                if node is None or isinstance(node, h5py.Group) or not _is_string(node) or node.ndim != 1 or not node.shape[0]:
-                    return None
-                n, step, best = int(node.shape[0]), 512, 0.0
-                for k in range(8):
-                    lo = min(n - 1, (n * k) // 8)
-                    part = node[lo:lo + step]
-                    if len(part):
-                        best = max(best, sum(len(v) for v in part.tolist()) / len(part))
-                return best * 1.1                              # chosen: a margin over the mean of the slices
-        except Exception:
-            return None
+                inner = _names_tree(f, obj_name)
+                yield from inner.pieces(budget)
+        return string_chunks.Stream(count, make)
 
     @cached_method
     def get_obs_var_codes(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
