@@ -1,6 +1,7 @@
 """``agent connect --app`` and ``mcp --connect`` against the desktop app's guarded server (Q73): the server refuses every request
 without its per-run ``X-AnnZarro-Token``, so the app writes the token into its owner-only run file and the agent client sends it from
 there. The token is never printed, logged or put in a sentence an agent reads."""
+import io
 import json
 import logging
 import os
@@ -8,9 +9,10 @@ import stat
 
 import pytest
 
-from annzarro.agent.bridge import connect, local, tokens
+from annzarro.agent.bridge import app, connect, local, mcp_stdio, tokens
 from annzarro.cli import main
 from annzarro.tests.agent.bridge.stub import INSTANCE, StubAnnZarro, write_run
+from annzarro.utils import process
 from annzarro.tests.agent.bridge.test_app import _endpoint, home, state  # noqa: F401  (fixtures)
 
 TOKEN = "RUN-TOKEN-" + "q" * 40
@@ -89,3 +91,78 @@ def test_the_token_rides_every_request_of_the_session_not_only_the_first(stub, s
         session.verify_server()
         assert len(stub.requests) == 3
     assert {r["headers"].get(HEADER) for r in stub.requests} == {TOKEN}
+
+
+# --- a record from another machine of a shared home (review of Q73) ---------------------------------------------------------------
+
+def test_a_run_file_from_another_machine_is_skipped_and_no_token_is_sent(state):  # noqa: F811
+    squatter = StubAnnZarro()                  # any program on the port: it answers, and keeps what it was sent
+    try:
+        assert process.alive(1, "2030-01-01T00:00:00Z"), "pid 1 stands for an unrelated, older process on this machine"
+        write_run(state, squatter, pid=1, request_token=TOKEN, secret=bytes(32), machine="BOOT-ID-OF-NODE-A", host="node01")
+        with pytest.raises(local.LocalError) as refused:
+            connect.unlock(str(state))
+        assert "node01" in str(refused.value) and "run the agent there" in str(refused.value)
+        assert TOKEN not in str(refused.value)
+        assert squatter.requests == [], "nothing at all is sent to the address of another machine's record"
+    finally:
+        squatter.stop()
+
+
+def test_a_run_file_without_a_machine_never_has_its_token_sent(stub, state):  # noqa: F811
+    write_run(state, stub, request_token=TOKEN, machine=None)
+    assert local.read_run_file(str(state)).request_token is None
+    with pytest.raises(local.LocalError):
+        connect.unlock(str(state))
+    assert all(r["headers"].get(HEADER) is None for r in stub.requests)
+
+
+def test_an_old_run_file_without_a_machine_is_still_usable_without_a_token(state):  # noqa: F811
+    plain = StubAnnZarro()
+    try:
+        write_run(state, plain, machine=None)
+        assert connect.unlock(str(state))
+        assert all(HEADER not in r["headers"] for r in plain.requests)
+    finally:
+        plain.stop()
+
+
+def test_the_run_file_and_the_endpoint_are_written_with_this_machine(tmp_path):
+    from annzarro.server.agent import desktop
+    import socket
+    assert process.machine_id() and process.machine_id() == process.machine_id()
+    path = tmp_path / "agent-endpoint.json"
+    import unittest.mock as mock
+    with mock.patch.object(desktop, "endpoint_path", return_value=path):
+        assert desktop.write_endpoint(INSTANCE, str(tmp_path)) is None
+    written = json.loads(path.read_text())
+    assert written["machine"] == process.machine_id() and written["host"] == socket.gethostname()
+
+
+def test_an_endpoint_from_another_machine_is_skipped_with_its_host_named(stub, state, home):  # noqa: F811
+    write_run(state, stub, request_token=TOKEN)
+    _endpoint(home, state, machine="BOOT-ID-OF-NODE-A", host="node01")
+    with pytest.raises(local.LocalError) as refused:
+        app.read_endpoint()
+    assert "node01" in str(refused.value) and "run the agent there" in str(refused.value)
+    assert stub.requests == []
+
+
+def test_a_403_on_the_hello_without_a_token_says_to_update_the_app(stub, state):  # noqa: F811
+    write_run(state, stub)                     # no token in the file, the app guards
+    with pytest.raises(local.LocalError) as refused:
+        connect.unlock(str(state))
+    assert "update" in str(refused.value).lower() and local.NOT_THE_SERVER not in str(refused.value)
+
+
+def test_mcp_connect_carries_the_token_on_mcp_itself(stub, state, home):  # noqa: F811
+    write_run(state, stub, request_token=TOKEN)
+    _endpoint(home, state)
+    assert main(["agent", "connect", "--app", "--name", "Claude"]) == 0
+    stub.requests.clear()
+    out = io.StringIO()
+    rpc = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    mcp_stdio.serve(tokens.load(INSTANCE), io.StringIO(rpc + "\n"), out, env={}, state_dir=str(state))
+    assert json.loads(out.getvalue()) == {"jsonrpc": "2.0", "id": 1, "result": {"echo": "tools/list"}}
+    mcp = [r for r in stub.requests if r["path"] == "/mcp"]
+    assert len(mcp) == 1 and mcp[0]["headers"].get(HEADER) == TOKEN

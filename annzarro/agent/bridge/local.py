@@ -27,6 +27,8 @@ from annzarro.utils.loopback import is_loopback
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
 REQUEST_TOKEN_HEADER = "X-AnnZarro-Token"   # the name server/request_token.py checks
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
+ELSEWHERE = "This AnnZarro runs on {host}; run the agent there."
+NEEDS_UPDATE = "This AnnZarro app asks for a request token its run file does not carry. Update the AnnZarro app."
 _INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -80,6 +82,19 @@ def _private(path: Path, directory: bool) -> None:
         raise PermissionError(str(path))
 
 
+def elsewhere(data) -> Optional[str]:
+    """The sentence for a record written on another machine of a shared home (its pid and port mean nothing here), else None.
+
+    A record without ``machine`` (an older app's) is not elsewhere: it is used as before, but without the request token.
+    """
+    machine = data.get("machine")
+    if machine is None or machine == process.machine_id():
+        return None
+    host = data.get("host")
+    shown = host if isinstance(host, str) and 0 < len(host) <= 80 and host.isprintable() else "another computer"
+    return ELSEWHERE.format(host=shown)
+
+
 def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     """The run file of the server this user started in ``state_dir``.
 
@@ -92,19 +107,24 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     run = Path(state_dir).expanduser() / "run"
     try:
         _private(run, True)
-        found = []
+        found, away = [], []
         for p in sorted(run.glob("agent-*.json")):
             _private(p, False)
             data = json.loads(p.read_text(encoding="utf-8"))
             ok = (isinstance(data, dict) and _INSTANCE.match(str(data.get("instance", "")))
                   and p.name == f"agent-{data['instance']}.json" and _HEX64.match(str(data.get("secret", "")))
                   and isinstance(data.get("port"), int))
+            if ok and elsewhere(data):
+                away.append(elsewhere(data))
+                continue
             if not ok or not process.alive(data.get("pid"), data.get("started")):
                 continue
             if prefix is None or data["instance"].startswith(prefix):
                 found.append((p, data))
     except (OSError, ValueError):
         raise LocalError(NOT_READABLE) from None
+    if not found and away:
+        raise LocalError(away[0])
     if prefix is not None and len(found) != 1:
         raise LocalError(f"No AnnZarro of yours with the instance {prefix} is running here.")
     if not found:
@@ -119,7 +139,7 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
         raise LocalError(NOT_TRUSTED.format(url=shown))
     target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
     return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None,
-                   _request_token(data.get("request_token")))
+                   _request_token(data.get("request_token")) if data.get("machine") == process.machine_id() else None)  # only to a record of this machine
 
 
 def _request_token(value) -> Optional[str]:
@@ -191,7 +211,7 @@ class LocalSession:
               and hmac.compare_digest(body["proof"], proof(self.run.secret, "server", self.run.instance, cn)))
         if not ok:
             self.conn.close()
-            raise LocalError(NOT_THE_SERVER)
+            raise LocalError(NEEDS_UPDATE if ans.status == 403 and not self.run.request_token else NOT_THE_SERVER)
         self.server_nonce = sn
         self._verified_once = True
 

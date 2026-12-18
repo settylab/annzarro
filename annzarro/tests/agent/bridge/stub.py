@@ -16,6 +16,7 @@ import os
 import socket
 import ssl
 import threading
+from annzarro.utils import process
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
@@ -63,7 +64,7 @@ def make_ca(tmp_path, names=("localhost", "stub.example"), name="ca", with_ip=Tr
     return (*paths, hashlib.sha256(cert.public_bytes(serialization.Encoding.DER)).hexdigest())
 
 
-def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o600, dir_mode=0o700, url=None, request_token=None):
+def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o600, dir_mode=0o700, url=None, request_token=None, machine=True, host="node01"):
     """The run file of amendment 4 in ``state`` (a pathlib directory), naming ``stub``'s port."""
     run = state / "run"
     run.mkdir(parents=True, exist_ok=True)
@@ -71,7 +72,8 @@ def write_run(state, stub, secret=SECRET, instance=INSTANCE, pid=None, mode=0o60
     path = run / f"agent-{instance}.json"
     path.write_text(json.dumps({"instance": instance, "url": url or f"http://127.0.0.1:{stub.port}", "port": stub.port,
                                 "pid": os.getpid() if pid is None else pid, "started": "2030-01-01T00:00:00Z",
-                                "secret": secret.hex(), **({"request_token": request_token} if request_token else {})}))
+                                "secret": secret.hex(), **({"request_token": request_token} if request_token else {}),
+                                **({"machine": process.machine_id() if machine is True else machine, "host": host} if machine else {})}))
     os.chmod(path, mode)
     return path
 

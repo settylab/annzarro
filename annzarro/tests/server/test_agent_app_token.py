@@ -7,6 +7,7 @@ import stat
 import pytest
 
 from annzarro.agent.bridge import local
+from annzarro.utils import process
 from annzarro.tests.server.test_agent_desktop_start import APP, Server, _get
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="stops the server with SIGTERM")
@@ -24,7 +25,8 @@ def test_a_local_agent_pairs_with_the_guarded_app_through_the_run_file(tmp_path)
         runs = list((tmp_path / "state" / "run").glob("agent-*.json"))
         assert len(runs) == 1
         assert stat.S_IMODE(runs[0].stat().st_mode) == 0o600 and stat.S_IMODE(runs[0].parent.stat().st_mode) == 0o700
-        assert json.loads(runs[0].read_text())["request_token"] == TOKEN
+        written = json.loads(runs[0].read_text())
+        assert written["request_token"] == TOKEN and written["machine"] == process.machine_id()
         paired = server.cli("agent", "connect", "--app", "--name", "probe")
         assert paired.returncode == 0, (paired.stdout, paired.stderr)
         assert TOKEN not in paired.stdout + paired.stderr

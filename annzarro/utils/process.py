@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import signal
+import socket
 import sys
 import threading
 from datetime import datetime
@@ -33,6 +34,21 @@ def alive(pid, since=None) -> bool:
     except ValueError:
         return True                        # no time in the record
     return began <= written + SLACK_S
+
+
+def machine_id() -> str:
+    """Which machine this is: the boot id where Linux has one (unique per host and boot, as a host name need not be), else the host name.
+
+    A record in a home directory that several machines share (a cluster's login nodes) names a pid that means nothing on another one.
+    """
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as handle:
+            value = handle.read().strip()
+        if value:
+            return value
+    except (OSError, ValueError):
+        pass
+    return socket.gethostname()
 
 
 def exit_on_sigterm() -> None:
