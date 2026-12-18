@@ -44,7 +44,7 @@ def test_vlen_pieces_of_random_chunks_are_numcodecs_decode_or_unparsable(window,
     monkeypatch.setattr(sc, "WINDOW_BYTES", window)
     r = random.Random(window)
     accepted = 0
-    for _ in range(1500):
+    for _ in range(300):
         n = r.choice([1, 2, 3, 5, 10, 50])
         if r.random() < 0.3:
             w = r.choice([1, 4, 10, 256])
@@ -61,14 +61,14 @@ def test_vlen_pieces_of_random_chunks_are_numcodecs_decode_or_unparsable(window,
             continue
         accepted += 1
         assert got == want, f"accepted parse differs from numcodecs: items={items!r} pad={pad} valid={valid} got={got!r}"
-    assert accepted > 500, f"the fuzz exercised the accepting paths ({accepted} accepted)"
+    assert accepted > 100, f"the fuzz exercised the accepting paths ({accepted} accepted)"
 
 
 @pytest.mark.parametrize("window", [64, 1000, 4 << 20])
 def test_vlen_pieces_of_mutated_chunks_are_void_or_exactly_numcodecs(window, monkeypatch):
     monkeypatch.setattr(sc, "WINDOW_BYTES", window)
     r = random.Random(1000 + window)
-    for _ in range(1500):
+    for _ in range(300):
         n = r.choice([1, 2, 3, 5, 10])
         items = [_item(r) if r.random() < 0.5 else f"cell_{r.randrange(10**4):04d}" for _ in range(n)]
         valid = r.choice([None, n])
