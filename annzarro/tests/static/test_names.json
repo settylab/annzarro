@@ -1191,6 +1191,43 @@
   "test_three_hundred_groups_are_cut_at_256_and_the_codes_hashed",
   "test_two_factors_hidden_small_groups_on_the_subset"
  ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_cost.py": [
+  "test_defect_layout_holds_the_bound",
+  "test_defect_values_on_check_of_a_guarded_store_says_why_the_names_were_not_read",
+  "test_fallback_is_at_least_as_strict_as_the_names_mode_on_every_render_route",
+  "test_fallback_is_at_least_as_strict_as_the_names_mode_on_propose_and_get_proposal",
+  "test_layout_control",
+  "test_two_concurrent_cold_calls_on_two_stores"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_hash.py": [
+  "test_a_raw_piece_voided_by_a_restart_is_not_a_member",
+  "test_an_adversarial_chunk_is_unparsable_or_exactly_numcodecs",
+  "test_defect_a_bytes_index_is_held_as_the_names_not_as_their_repr",
+  "test_defect_a_chunk_holding_fewer_items_than_its_rows_is_not_accepted",
+  "test_defect_the_decoded_size_of_a_gzip_format_3_chunk_is_not_underestimated",
+  "test_defect_the_zero_run_window_never_holds_more_than_the_footprint_counts",
+  "test_every_name_the_reader_lists_is_a_member_of_the_long_axis_set",
+  "test_find_names_with_a_name_set_is_find_names_with_the_strings",
+  "test_the_server_code_does_not_fix_the_hash_seed",
+  "test_vlen_pieces_of_mutated_chunks_are_void_or_exactly_numcodecs",
+  "test_vlen_pieces_of_random_chunks_are_numcodecs_decode_or_unparsable"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope.py": [
+  "test_a_right_and_a_wrong_raw_id_get_the_same_refusal",
+  "test_control_current_and_cancel_name_the_plot_as_shown",
+  "test_control_the_proposal_reply_and_the_agent_form_without_detail_are_clean",
+  "test_control_with_values_the_recipe_keeps_the_raw_id",
+  "test_defect_get_render_passes_a_page_reason_that_names_the_raw_id",
+  "test_defect_read_resource_hands_the_agent_the_recipe_with_the_raw_ids_and_subset",
+  "test_defect_the_python_snippet_names_a_handle_that_export_panels_cannot_select",
+  "test_get_proposal_with_detail_tells_the_pages_panel_text_with_the_shown_ids",
+  "test_the_shown_ids_of_render_and_proposal_differ_for_alike_plots",
+  "test_two_plots_whose_shown_ids_read_alike_stay_two_handles"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope_browser.py": [
+  "test_control_with_values_the_image_keeps_its_whole_recipe",
+  "test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set"
+ ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool23_a.py": [
   "test_F1a_two_levels_that_clean_alike_stay_two_in_the_numbers",
   "test_F1b_two_ticked_levels_that_clean_alike_stay_two_in_the_steps",
@@ -1420,6 +1457,15 @@
   "test_every_data_key_of_every_document_of_the_docs_is_read",
   "test_the_corpus_is_not_smaller_than_it_was"
  ],
+ "annzarro/tests/agent/plotspec/test_told_text.py": [
+  "test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it",
+  "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
+  "test_get_render_tells_the_pages_message_notices_and_coverage_with_the_shown_id_and_title",
+  "test_the_replacer_goes_through_strings_lists_dicts_and_keys_and_tries_the_longest_first",
+  "test_without_recipe_drops_the_recipe_chunk_in_every_text_form_and_keeps_the_rest",
+  "test_without_recipe_hands_on_only_what_it_can_vouch_for",
+  "test_without_recipe_takes_the_svg_metadata_out"
+ ],
  "annzarro/tests/agent/plotspec/test_tool10_structure_wire.py": [
   "test_a_cell_named_like_a_word_of_a_not_captured_reason_leaves_the_reason",
   "test_a_cell_named_like_a_word_of_the_panel_type_leaves_the_panel_type_of_an_id",
@@ -1433,6 +1479,10 @@
   "test_the_command_line_prints_json_for_a_non_finite_number",
   "test_the_path_of_a_finding_is_redacted_by_segment",
   "test_two_keys_that_read_alike_once_redacted_keep_both_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool11_one_panel_form.py": [
+  "test_a_finding_writes_a_panel_id_as_a_node_does",
+  "test_without_a_redactor_a_finding_keeps_the_panel_id"
  ],
  "annzarro/tests/agent/plotspec/test_tool9_wire.py": [
   "test_a_falsy_part_the_server_refuses_is_written_into_the_step",
@@ -1702,12 +1752,14 @@
   "test_a_name_set_holds_its_names_and_nothing_else",
   "test_a_piece_with_a_newline_inside_a_name_is_cut_by_the_lengths",
   "test_a_read_estimated_above_the_limit_is_not_started_and_the_names_are_unreadable",
+  "test_an_h5ad_says_how_long_its_names_are",
   "test_pieces_that_were_not_committed_are_not_names",
   "test_the_cell_names_of_a_long_axis_are_read_as_a_name_set",
   "test_the_estimate_counts_the_chunk_of_a_store_laid_out_in_one_big_chunk",
   "test_the_gene_names_of_a_long_axis_stay_strings",
   "test_the_length_index_of_a_name_set_is_the_sets_own_and_adds_no_memory",
   "test_the_set_finds_what_a_set_of_strings_finds_in_any_text",
+  "test_the_whole_read_estimate_follows_the_length_of_the_names",
   "test_with_names_kept_as_hashes_a_stored_name_is_redacted",
   "test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks"
  ],
@@ -7157,14 +7209,18 @@
   "test_a_chunk_whose_boundaries_do_not_chain_is_void",
   "test_a_format_3_array_is_not_read_raw_by_the_name_subset_reader",
   "test_a_raw_parse_that_fails_halfway_is_void_and_the_chunk_is_read_through_zarr",
+  "test_an_unknown_decoded_size_is_at_least_the_rows_at_the_unknown_name_length",
   "test_iter_pieces_reads_both_formats_raw",
   "test_pieces_are_exact_or_void_on_random_layouts",
   "test_pieces_hold_the_items_in_order_whatever_the_window",
   "test_pieces_of_a_padded_last_chunk_stop_at_the_valid_items",
+  "test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_its_trailer_and_the_footprint_counts_it_twice",
   "test_the_footprint_of_a_chunk_read_through_zarr_is_by_rows",
   "test_the_footprint_of_a_raw_array_is_the_file_and_its_decompressed_bytes",
   "test_the_json_of_the_chunk_layout_is_what_the_raw_reader_expects",
-  "test_the_pieces_hold_a_window_of_transient_memory_not_a_chunk_of_it"
+  "test_the_names_length_of_a_gzip_array_read_through_zarr_comes_from_the_gzip_trailer",
+  "test_the_pieces_hold_a_window_of_transient_memory_not_a_chunk_of_it",
+  "test_the_row_through_zarr_grows_with_the_length_of_the_names"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",
