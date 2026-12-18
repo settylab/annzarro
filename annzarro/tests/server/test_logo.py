@@ -4,9 +4,13 @@ The old mark (clusters of discs) is retired; these tests pin that every place th
 serves the new files and says so in its markup, so a template or build change cannot drop one.
 """
 import io
+import json
 import os
 import re
+import shutil
 import struct
+import subprocess
+import sys
 
 import pytest
 from PIL import Image
@@ -132,3 +136,49 @@ def test_the_crack_is_filled_in_the_icns_and_clear_in_the_ico():
     for n in (512, 1024):
         clear = Image.open(os.path.join(src, f"icon-{n}.png")).convert("RGBA")
         assert crack_pixels(icns[n], clear) > 0, f"{n}px: the icns crack is not filled"
+
+
+ELECTRON = os.path.join(REPO, "annzarro", "desktop", "electron")
+ICON_SOURCE = os.path.join(REPO, "annzarro", "desktop", "icon-src", "AnnZarro.icon")
+
+
+def mac_build():
+    with open(os.path.join(ELECTRON, "package.json")) as f:
+        return json.load(f)["build"]["mac"]
+
+
+def test_the_macos_app_ships_the_icon_catalogue_with_its_icon_name():
+    """macOS 26 draws a bevel inside an icon given only as .icns; an Icon Composer icon with the
+    layer's glass off in Assets.car (named by CFBundleIconName) is drawn without it."""
+    mac = mac_build()
+    assert {"from": "icons/Assets.car", "to": "Assets.car"} in mac["extraResources"]
+    assert mac["extendInfo"]["CFBundleIconName"] == "AnnZarro"
+    assert mac["icon"] == "icons/icon.icns", "the .icns stays the fallback (CFBundleIconFile)"
+    car = read("annzarro", "desktop", "electron", "icons", "Assets.car")
+    assert car[:8] == b"BOMStore" and b"AnnZarro" in car
+
+
+def test_the_icon_source_has_the_glass_off():
+    with open(os.path.join(ICON_SOURCE, "icon.json")) as f:
+        spec = json.load(f)
+    layers = [layer for group in spec["groups"] for layer in group["layers"]]
+    assert layers and all(layer["glass"] is False for layer in layers)
+    for layer in layers:
+        assert os.path.exists(os.path.join(ICON_SOURCE, "Assets", layer["image-name"]))
+
+
+def test_assets_car_is_not_stale_against_its_source():
+    """Assets.car is a built file (actool needs Xcode 26, CI has none), so the hash of the source it
+    was built from is recorded beside it. After editing AnnZarro.icon rebuild Assets.car as the
+    README in icon-src says, then run ``python -m annzarro.desktop.hash_icon_source --write``."""
+    from annzarro.desktop.hash_icon_source import source_hash
+    recorded = read("annzarro", "desktop", "electron", "icons", "Assets.car.source-sha256").decode().strip()
+    assert recorded == source_hash(), "AnnZarro.icon changed: rebuild Assets.car and re-record the hash"
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("xcrun"), reason="needs macOS with Xcode tools")
+def test_the_catalogue_holds_an_icon_named_annzarro():
+    out = subprocess.run(["xcrun", "assetutil", "--info", os.path.join(ICONS, "Assets.car")],
+                         capture_output=True, text=True, check=True).stdout
+    icon_groups = [e for e in json.loads(out) if e.get("AssetType") == "IconGroup"]
+    assert icon_groups and all(e["Name"].split("/")[0] == "AnnZarro" for e in icon_groups if "/" in e["Name"])

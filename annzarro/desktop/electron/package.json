@@ -115,6 +115,10 @@
         {
           "from": "licenses/macos-frameworks.txt",
           "to": "LICENSES.macos-frameworks.txt"
+        },
+        {
+          "from": "icons/Assets.car",
+          "to": "Assets.car"
         }
       ],
       "artifactName": "AnnZarro-${version}-macos-${arch}.${ext}",
@@ -122,6 +126,7 @@
       "entitlements": "entitlements.mac.plist",
       "entitlementsInherit": "entitlements.mac.plist",
       "extendInfo": {
+        "CFBundleIconName": "AnnZarro",
         "CFBundleDocumentTypes": [
           {
             "CFBundleTypeName": "Zarr store (folder)",

@@ -13,3 +13,8 @@ Per-size sources for `icon_generator.py`, taken from the AnnZarro logo asset pac
 Regenerate the app icons with `annzarro desktop icons --icon annzarro/desktop/icon-src/icon-1024.png --all`; the
 per-size files beside the source are picked up automatically. `static/favicon.ico` and `static/favicon.png` are the
 pack's own `favicon.ico` and `icon-32.png`.
+
+`AnnZarro.icon` is the Icon Composer source of the macOS icon catalogue (`../electron/icons/Assets.car`): the crack-filled
+master with square corners (macOS cuts the corners itself), one layer, glass off, no shadow. Its layer is a copy of
+`annzarro-icon-opaque.svg` with `rx="0"` and a 1024 px size; keep them in step. Rebuild the catalogue and re-record its
+hash as described in `../electron/icons/README.md`.
