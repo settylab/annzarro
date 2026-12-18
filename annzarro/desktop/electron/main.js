@@ -77,7 +77,15 @@ const PROFILE_DIR = process.env.ANNZARRO_DESKTOP_USER_DATA
     || (SMOKE ? fs.mkdtempSync(path.join(os.tmpdir(), 'annzarro-smoke-profile-')) : null);
 if (PROFILE_DIR) {
     app.setPath('userData', PROFILE_DIR);
-    log.transports.file.resolvePathFn = () => path.join(PROFILE_DIR, 'logs', 'main.log');
+    const profileLog = path.join(PROFILE_DIR, 'logs', 'main.log');
+    app.setPath('logs', path.dirname(profileLog));
+    log.transports.file.resolvePathFn = () => profileLog; // electron-log 5
+    log.transports.file.resolvePath = () => profileLog; // electron-log 4, which ignores the line above
+    // never write to the user's own log whatever the installed electron-log does: no file at all instead
+    if (!shellLogic.logInsideProfile(PROFILE_DIR, log.transports.file.getFile().path)) {
+        log.transports.file.level = false;
+        console.warn('AnnZarro: the log file is not inside the test profile; file logging is off');
+    }
 }
 
 // Every window shows the one server (windows.js); an outside open that needs a window makes one
@@ -129,8 +137,9 @@ const externalRequests = [];
  */
 function initDataDir() {
     const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (err) { return false; } };
-    // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir)
-    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: os.homedir() });
+    // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir); a test
+    // profile's default is inside the profile, never the user's own ~/annzarro-data
+    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: PROFILE_DIR || os.homedir() });
     appDataPath = resolved.dir;
     if (resolved.fellBack) {
         log.warn(`The stored data folder ${resolved.fellBack} was not found; using ${appDataPath}`);

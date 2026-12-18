@@ -477,7 +477,18 @@ function enterUrl({ serverUrl, ticket, href }) {
     return `${origin}${ENTER_PATH}?t=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}${hash ? `#${hash}` : ''}`;
 }
 
+/**
+ * Whether a log file lies inside a test profile. electron-log 4 ignores resolvePathFn (it is
+ * resolvePath there), so a launch against an old electron-log would write to the user's own log.
+ */
+function logInsideProfile(profileDir, logFile) {
+    const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const root = norm(profileDir);
+    return Boolean(root) && norm(logFile).startsWith(`${root}/`);
+}
+
 module.exports = {
+    logInsideProfile,
     TOKEN_HEADER, SETTINGS_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,

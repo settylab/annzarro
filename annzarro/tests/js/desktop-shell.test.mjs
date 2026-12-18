@@ -895,3 +895,22 @@ test('the dialog print switch prints the prompt only when asked to', () => {
         assert.equal(shell.printedDialog(env, 'quit-browser-prompt'), null);
     }
 });
+
+test('a log file counts as inside a test profile only when it lies below it', () => {
+    assert.equal(shell.logInsideProfile('/t/profile', '/t/profile/logs/main.log'), true);
+    assert.equal(shell.logInsideProfile('/t/profile/', '/t/profile/logs/main.log'), true);
+    assert.equal(shell.logInsideProfile('C:\\t\\p', 'C:\\t\\p\\logs\\main.log'), true);
+    assert.equal(shell.logInsideProfile('/t/profile', '/Users/u/Library/Logs/AnnZarro/main.log'), false);
+    assert.equal(shell.logInsideProfile('/t/profile', '/t/profile-other/logs/main.log'), false);
+    assert.equal(shell.logInsideProfile('', '/x/main.log'), false);
+    assert.equal(shell.logInsideProfile('/t/profile', undefined), false);
+});
+
+test('main.js points both electron-log generations, the logs path and the default data folder at a test profile', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /resolvePathFn = /);
+    assert.match(src, /transports\.file\.resolvePath = /);
+    assert.match(src, /setPath\('logs'/);
+    assert.match(src, /logInsideProfile\(PROFILE_DIR/);
+    assert.match(src, /home: PROFILE_DIR \|\| os\.homedir\(\)/);
+});
