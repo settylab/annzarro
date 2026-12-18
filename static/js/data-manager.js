@@ -2220,8 +2220,8 @@ const DataManager = (function() {
         
         _focusedCell = cellName;
         
-        // Handle history
-        if (!fromHistory && cellName && cellName !== '') {
+        // Handle history: a value equal to the entry the history stands on (the focus cleared and set again to it) is no step
+        if (!fromHistory && cellName && _cellHistory[_cellHistoryIndex] !== cellName) {
             // When selecting a new cell (not from history navigation):
             
             // First, if we're in the middle of history (went back and now selecting a new item)
@@ -2310,8 +2310,8 @@ const DataManager = (function() {
         const oldGene = _focusedGene;
         _focusedGene = geneName;
         
-        // Handle history
-        if (!fromHistory && geneName && geneName !== '') {
+        // Handle history: a value equal to the entry the history stands on (the focus cleared and set again to it) is no step
+        if (!fromHistory && geneName && _geneHistory[_geneHistoryIndex] !== geneName) {
             // When selecting a new gene (not from history navigation):
             
             // First, if we're in the middle of history (went back and now selecting a new item)

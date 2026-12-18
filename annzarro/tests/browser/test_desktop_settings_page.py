@@ -345,3 +345,36 @@ def test_the_cookie_of_open_in_browser_opens_neither_the_page_nor_the_five_route
     finally:
         context.close()
         holder.close()
+
+
+def test_opening_settings_leaves_the_gene_and_cell_back_arrows_off(browser, owner):
+    """Nothing the Settings window does to an app window (a policy change it sees, a blur, a focus set again to the same value) turns on a history arrow."""
+    context = browser.new_context(viewport={"width": 1400, "height": 900}, extra_http_headers={HEADER: owner.token})
+    settings_context = browser.new_context(extra_http_headers={HEADER: owner.token, "X-AnnZarro-Settings": "second-" + owner.token})
+    try:
+        app = context.new_page()
+        app.goto(f"{owner.url}/?dataset_path={urllib.parse.quote(STORE)}")
+        focused = "async () => { const d = (await import('/static/js/data-manager.js')).DataManager; return !!(d.getFocusedGene() && d.getFocusedCell()); }"
+        app.wait_for_function(focused, timeout=60000)
+        arrows = "() => ['gene', 'cell'].map((k) => [document.getElementById(k + '-history-back').disabled, document.getElementById(k + '-history-forward').disabled])"
+        assert app.evaluate(arrows) == [[True, True], [True, True]]
+        window = settings_context.new_page()
+        window.goto(f"{owner.url}/desktop/settings#general")
+        window.wait_for_selector("#admin-main *")
+        reply = settings_context.request.put(owner.url + "/api/v1/admin/policy", data=json.dumps({POINT_SIZE: 7}),
+                                             headers={"Content-Type": "application/json", "Origin": owner.url})
+        assert reply.status == 200
+        try:
+            # the app page sees the new policy version on its next reply, the window blurs and focuses, and the focus is set again to its own value
+            app.evaluate("async () => { await fetch('/api/v1/policy/effective'); window.dispatchEvent(new Event('blur')); window.dispatchEvent(new Event('focus')); }")
+            app.evaluate("""async () => { const d = (await import('/static/js/data-manager.js')).DataManager;
+                const g = d.getFocusedGene(), c = d.getFocusedCell();
+                d.setFocusedGene(null, true); d.setFocusedGene(g); d.setFocusedCell(null, true); d.setFocusedCell(c); }""")
+            app.wait_for_function("() => document.querySelector('#focused-gene').value !== ''")
+            assert app.evaluate(arrows) == [[True, True], [True, True]]
+        finally:
+            settings_context.request.put(owner.url + "/api/v1/admin/policy", data=json.dumps({POINT_SIZE: None}),
+                                         headers={"Content-Type": "application/json", "Origin": owner.url})
+    finally:
+        context.close()
+        settings_context.close()
