@@ -130,6 +130,11 @@ let confirmedQuit = false;
 // SMOKE: requests the window tried to make beyond the local server.
 const externalRequests = [];
 
+/** The account's own home folder (not the HOME variable), or null; see shell-logic.profileHome. */
+function realHomeDir() {
+    try { return os.userInfo().homedir; } catch (err) { return null; }
+}
+
 /**
  * The directory datasets are browsed from by default, created on first run. It is the datasets
  * folder itself: nothing is created inside it (an older install's datasets/ and sessions/ stay
@@ -139,7 +144,7 @@ function initDataDir() {
     const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (err) { return false; } };
     // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir); a test
     // profile's default is inside the profile, never the user's own ~/annzarro-data
-    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: PROFILE_DIR || os.homedir() });
+    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: shellLogic.profileHome({ profileDir: PROFILE_DIR, home: os.homedir(), realHome: realHomeDir(), platform: process.platform }) });
     appDataPath = resolved.dir;
     if (resolved.fellBack) {
         log.warn(`The stored data folder ${resolved.fellBack} was not found; using ${appDataPath}`);
@@ -1135,7 +1140,11 @@ function reopenApp() {
         win.show();
         win.focus();
     }
-    app.focus({ steal: true });
+    const focus = shellLogic.reopenFocus({ platform: process.platform, decision });
+    const parent = focus.windowId === null ? null : registry.get(focus.windowId);
+    if (parent && !parent.win.isDestroyed()) parent.win.focus();
+    if (focus.appFocus === 'steal') app.focus({ steal: true });
+    else if (focus.appFocus === 'plain') app.focus();
 }
 
 /** Show a window: restore, raise, focus. */

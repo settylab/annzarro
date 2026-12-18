@@ -912,7 +912,7 @@ test('main.js points both electron-log generations, the logs path and the defaul
     assert.match(src, /transports\.file\.resolvePath = /);
     assert.match(src, /setPath\('logs'/);
     assert.match(src, /logInsideProfile\(PROFILE_DIR/);
-    assert.match(src, /home: PROFILE_DIR \|\| os\.homedir\(\)/);
+    assert.match(src, /home: shellLogic\.profileHome\(\{ profileDir: PROFILE_DIR, home: os\.homedir\(\), realHome: realHomeDir\(\)/);
 });
 
 // ── reopenAction ─────────────────────────────────────────────────────────
@@ -956,10 +956,10 @@ test('a reopen raises the window that already has the focus, which may be out of
 });
 
 test('a reopen with a dialog up brings the app forward and changes no window', () => {
-    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true }), { action: 'app', steal: true });
-    assert.deepEqual(shell.reopenAction({ windows: [win(1, { focused: true }), win(2, { minimised: true, visible: false })], dialogOpen: true }), { action: 'app', steal: true });
-    assert.deepEqual(shell.reopenAction({ windows: [], dialogOpen: true }), { action: 'app', steal: true });
-    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true, auxFocused: 'settings' }), { action: 'app', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true }), { action: 'app', steal: true, id: null });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { focused: true }), win(2, { minimised: true, visible: false })], dialogOpen: true }), { action: 'app', steal: true, id: null });
+    assert.deepEqual(shell.reopenAction({ windows: [], dialogOpen: true }), { action: 'app', steal: true, id: null });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true, auxFocused: 'settings' }), { action: 'app', steal: true, id: null });
 });
 
 test('a reopen with a dialog up restores a window when the dialog could not be reached otherwise', () => {
@@ -969,7 +969,7 @@ test('a reopen with a dialog up restores a window when the dialog could not be r
     // the dialog is a sheet of a minimised window while another one is on screen: that parent returns
     assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 2 }), { action: 'raise', id: 2, restore: true, steal: true });
     // a sheet of a window that is on screen changes nothing
-    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 1 }), { action: 'app', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 1 }), { action: 'app', steal: true, id: 1 });
 });
 
 test('main.js sends activate and second-instance through the reopen decision, with the focus stolen only there', () => {
@@ -1001,4 +1001,42 @@ test('main.js counts every dialog of the app, also those that throw at once', ()
     }
     assert.match(src, /createUpdater\(\{\s*app, dialog,/);
     assert.match(src, /createDatasetOpener\(\{\s*app, dialog,/);
+});
+
+test('after a reopen the app-level focus is for macOS only, and a waiting dialog is reached through its parent elsewhere', () => {
+    const raise = { action: 'raise', id: 1, restore: false, steal: true };
+    const aux = { action: 'aux', which: 'settings', steal: true };
+    const app = (id) => ({ action: 'app', steal: true, id });
+    for (const decision of [raise, aux, { action: 'new' }, app(1), app(null)]) {
+        assert.deepEqual(shell.reopenFocus({ platform: 'darwin', decision }), { appFocus: 'steal', windowId: null });
+    }
+    for (const platform of ['win32', 'linux']) {
+        // app.focus() would focus the first window and undo the raise of Settings or the last used window
+        for (const decision of [raise, aux, { action: 'new' }]) {
+            assert.deepEqual(shell.reopenFocus({ platform, decision }), { appFocus: null, windowId: null });
+        }
+        assert.deepEqual(shell.reopenFocus({ platform, decision: app(7) }), { appFocus: null, windowId: 7 });
+        assert.deepEqual(shell.reopenFocus({ platform, decision: app(null) }), { appFocus: 'plain', windowId: null });
+    }
+});
+
+test('a dialog up with a known parent names it in the decision', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2)], dialogOpen: true, dialogParentId: 2 }), { action: 'app', steal: true, id: 2 });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true }), { action: 'app', steal: true, id: null });
+});
+
+test('a test profile stands for the home only while the home is the account\'s real one', () => {
+    const p = (home, realHome, platform = 'linux') => shell.profileHome({ profileDir: '/t/profile', home, realHome, platform });
+    assert.equal(p('/Users/u', '/Users/u'), '/t/profile');
+    assert.equal(p('/Users/u/', '/Users/u'), '/t/profile');
+    // a test's own scratch HOME stays
+    assert.equal(p('/tmp/scratch-home', '/Users/u'), '/tmp/scratch-home');
+    // no profile, or no way to tell the real home: the home as it is
+    assert.equal(shell.profileHome({ profileDir: null, home: '/Users/u', realHome: '/Users/u', platform: 'linux' }), '/Users/u');
+    assert.equal(p('/Users/u', null), '/Users/u');
+    // Windows: case and separators do not tell two homes apart
+    assert.equal(p('C:\\Users\\U', 'c:/users/u', 'win32'), '/t/profile');
+    assert.equal(p('C:\\Temp\\scratch', 'C:\\Users\\u', 'win32'), 'C:\\Temp\\scratch');
+    // macOS paths differ by case on a case-sensitive volume
+    assert.equal(p('/users/u', '/Users/u', 'darwin'), '/users/u');
 });
