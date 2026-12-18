@@ -171,7 +171,7 @@ def test_replacer_chained_forms_never_leave_or_bring_back_a_raw():
     assert got["n"] == 3 and got["x"] is None and got["t"] is True
 
 
-def test_replacer_a_title_shorter_than_four_characters_stays_raw():
+def test_replacer_a_title_shorter_than_four_characters_is_replaced_only_where_the_page_quotes_it():
     """Round 12 (the ruling on MIN_TITLE, tables paired): a title of 1..3 characters that IS a cell name (whole-string redacted by plot_spec) is
     not replaced as a word of its own (it would rewrite ordinary words), but IS replaced where the page quotes it ('A1': the page's own templates
     quote a table's title). Changed from "stays raw everywhere", which left the table's cell name in "No cells pass 'A1'."."""
