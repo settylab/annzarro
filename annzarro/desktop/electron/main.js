@@ -51,6 +51,7 @@ const { createAboutWindow } = require('./about-window');
 const aboutLogic = require('./about-logic');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
+const { createNav } = require('./nav-window');
 const { createTray } = require('./tray');
 
 log.transports.file.level = 'info';
@@ -88,6 +89,8 @@ const registry = createWindowRegistry({
         if (!registry.size) afterLastAppWindowClosed();
     },
 });
+// Back and Forward of each window (nav-window.js); the menu's enabled state follows the window's history
+const nav = createNav({ registry, getServerUrl: () => serverUrl, log, onChange: () => { if (appMenu) appMenu.update(); } });
 // The server's start and a restart are shared by every window that waits for them
 let starting = null;
 let restarting = null;
@@ -619,6 +622,7 @@ function createWindow({ from = null } = {}) {
         },
     });
     const entry = registry.add(win);
+    nav.attach(entry);
     win.loadFile(path.join(__dirname, 'loading.html'));
 
     // The window controls follow the page: loading.html and error.html have their own colours,
@@ -1004,6 +1008,9 @@ function handleFromWindow(channel, refused, fn) {
 }
 
 function setupIpcHandlers() {
+    // The page's notices say whether Back has somewhere to go (the length is its history.length, so a pushState in flight is awaited)
+    handleFromWindow('app:navState', { canBack: false, canForward: false }, (entry, event, length) => nav.settle(entry, length));
+    handleFromWindow('app:navigate', false, (entry, event, dir) => nav.go(entry, dir === 1 ? 1 : -1));
     handleFromWindow('app:isFullScreen', false, (entry) => entry.win.isFullScreen());
     handleFromWindow('app:setTitleBarOverlay', false, (entry, event, colors) => {
         const clean = chrome.sanitizeOverlay(colors);
@@ -1148,7 +1155,7 @@ if (!app.requestSingleInstanceLock()) {
             onRecentsChanged: () => { if (appMenu) appMenu.build(); },
         });
         appMenu = createAppMenu({
-            Menu, shell, app, log, registry, opener,
+            Menu, shell, app, log, registry, opener, nav,
             newWindow: openNewWindow,
             openInBrowser,
             setKeepRunning,

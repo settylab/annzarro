@@ -111,6 +111,15 @@ if (document.readyState === 'loading') {
   installDropTarget();
 }
 
+// The mouse's back and forward buttons (buttons 3 and 4) on macOS and Linux; Windows delivers them as app-command to the window
+if (process.platform !== 'win32') {
+  window.addEventListener('mouseup', (e) => {
+    if (e.button !== 3 && e.button !== 4) return;
+    e.preventDefault();
+    ipcRenderer.invoke('app:navigate', e.button === 3 ? -1 : 1).catch(() => {});
+  });
+}
+
 // Listen for app will-quit events
 ipcRenderer.on('app:will-quit', () => {
   // Trigger autosave via global window method if available
@@ -154,6 +163,8 @@ contextBridge.exposeInMainWorld(
     showMenu: (rect) => ipcRenderer.invoke('app:showMenu', rect && typeof rect === 'object' ? {
       left: Number(rect.left), bottom: Number(rect.bottom), x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height),
     } : null),
+    // Whether Back and Forward have somewhere to go in this window (only app pages count); `length` is history.length
+    navState: (length) => ipcRenderer.invoke('app:navState', Number(length) || 0),
     // Replaced by openDatasetDialog; the page's folder button still calls it
     selectDirectory: () => ipcRenderer.invoke('app:selectDirectory'),
     
