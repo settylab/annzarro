@@ -108,7 +108,7 @@ def _recipe(fmt, data):
     return json.loads(text) if text else None
 
 
-@pytest.mark.parametrize("set_value", [None, "dataset:stored"], ids=["default", "dataset_stored"])
+@pytest.mark.parametrize("set_value", [None, "stored"], ids=["default", "by_name"])
 def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane, browser, set_value):
     root, state, store = lane
     made, got, images = _draw_and_read(browser, root, state, store, values=False, set_value=set_value, formats=["png"])
@@ -123,7 +123,7 @@ def test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set(lane
 
 def test_control_with_values_the_image_keeps_its_whole_recipe(lane, browser):
     root, state, store = lane
-    _, got, images = _draw_and_read(browser, root, state, store, values=True, set_value="dataset:stored", formats=["png", "svg"])
+    _, got, images = _draw_and_read(browser, root, state, store, values=True, set_value="stored", formats=["png", "svg"])
     assert sorted(f for f, _ in images) == ["png", "svg"], got
     for fmt, data in images:
         recipe = _recipe(fmt, data)
