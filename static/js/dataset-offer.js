@@ -6,9 +6,6 @@
 import { createDatasetSetsClient, listWithBudget, offerDecision, planOfDatasetSet } from './utils/dataset-sets.js';
 import { storeName } from './utils/view-store.js';
 
-// The notices that promise Back (this one and the link opener's) say it truthfully: utils/back-hint.js
-export { BACK_SENTENCE, withBackHint } from './utils/back-hint.js';
-
 /** What the dialog says (design 4.4). */
 export const OFFER_DIALOG = {
     title: "Open this dataset's default panel set?",
