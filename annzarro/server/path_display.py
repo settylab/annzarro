@@ -183,7 +183,11 @@ def _spelled_by_client():
     body = request.get_json(silent=True)
     if isinstance(body, dict):
         values += [v for v in body.values() if isinstance(v, str)]
-    return sorted({v for v in values if isinstance(v, str) and re.search(r"[\\/]", v) and os.path.isabs(v)}, key=len, reverse=True)
+    roots = set(_roots())
+    # a spelling that is itself one of the server's roots is never kept: a reply that kept a right guess and cut a wrong one
+    # would tell which guess is a root
+    return sorted({v for v in values if isinstance(v, str) and re.search(r"[\\/]", v) and os.path.isabs(v)
+                   and v.rstrip("/\\") not in roots}, key=len, reverse=True)
 
 
 def _hide_reply(response):
@@ -201,10 +205,13 @@ def _hide_reply(response):
     marks = {}
     for number, value in enumerate(kept):
         for form in sorted(_forms(value), key=len, reverse=True):
-            if form in body:
+            # only the whole path: a spelling that is a prefix of, or inside, a longer path (``/``, ``/srv``) masks nothing
+            # of it, or hide() would miss the root and the restore would hand it back
+            whole = re.compile(r"(?<![\w.~\-/%])" + re.escape(form) + r"(?![\w.~\-/%\\])")
+            if whole.search(body):
                 mark = f"\ue000{number}\ue001"
                 marks[mark] = form
-                body = body.replace(form, mark)
+                body = whole.sub(lambda _m, mark=mark: mark, body)
     shown_body = hide(body, user)
     for mark, form in marks.items():
         shown_body = shown_body.replace(mark, form)

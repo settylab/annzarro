@@ -135,3 +135,18 @@ def test_every_gated_route_for_each_kind_of_requester(app, restricted):
             assert reply["restricted", "out"].status_code == 404, rule.rule
         seen += 1
     assert seen >= 30      # the dataset routes and the three folder listings of the inventory, not an empty loop
+
+
+@pytest.mark.parametrize("guess", ["/", "{data}", "{data}/ou"])
+def test_a_guessed_prefix_of_a_root_gives_the_root_back_in_no_error_reply(app, restricted, monkeypatch, guess):
+    """The client's own spelling is kept uncut only where it is the whole path: a ``/`` or a prefix of the data root,
+    sent as a parameter, must not keep the server's real root from being cut out of an error reply."""
+    from flask import Response
+    from annzarro.server import access, path_display
+    guess = guess.format(data=restricted.data)
+    monkeypatch.setattr(access, "restricted_user", lambda: RESTRICTED)
+    body = f'{{"error":"cannot read {restricted.data}/out.zarr (see {restricted.data})"}}'
+    with app.test_request_context("/api/v1/data/obs", query_string={"x": guess}):
+        reply = path_display._hide_reply(Response(body, status=404, mimetype="application/json"))
+    shown = reply.get_data(as_text=True)
+    assert restricted.data not in shown, shown
