@@ -20,6 +20,7 @@ import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
 import { createViewKeeper } from '../../ui/keep-view.js';
+import { markOverCap } from './over-cap-marks.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
@@ -481,29 +482,7 @@ export function createControls({ D, id, model, on }) {
         const onGrouping = !!(row.setting && row.column.__aggregate && !row.numeric && isGroupingSetting(row.setting));
         const onList = onGrouping || !!(row.setting && row.column.__aggregate && (row.setting.type === 'layer' || isAggregate(row.setting)));
         const select = onList ? row.column : (row.setting && row.setting.type === 'obs' ? row.key : row.column);
-        if (cap !== null && m.levelCountOf && row.setting) {
-            for (const opt of select.options) {
-                if (opt.dataset.plain === undefined) opt.dataset.plain = opt.textContent;
-                if (!opt.value) continue;
-                let n = null;
-                if (onGrouping) {
-                    // the groups of a grouping once it has been read, a table's two
-                    const picked = groupingEntry().parse(opt.value);
-                    n = picked && !picked.make ? groupingEntry().levelCount(picked) : null;
-                } else if (onList) {
-                    // a grouping's groups are known once it has been read (its provider says); a gene or a signature has none to count
-                    const set = decodeSet(opt.value);
-                    const levelCount = set && getSource(set.type).aggregate.levelCount;
-                    if (levelCount) n = levelCount(set.entry);
-                } else {
-                    const s = { ...row.setting, [select === row.key ? 'key' : 'column']: opt.value };
-                    n = m.levelCountOf(sourceFromSetting(s));
-                }
-                const over = Number.isFinite(n) && n > cap;
-                opt.disabled = over;
-                opt.textContent = over ? C.wayOut.overCap(opt.dataset.plain, n, cap) : opt.dataset.plain;
-            }
-        }
+        if (cap !== null && m.levelCountOf && row.setting) markOverCap({ select, row, m, cap, onGrouping, onList });
         setTimeout(() => {
             if (!select.isConnected) return;
             select.focus();

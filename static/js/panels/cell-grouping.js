@@ -58,7 +58,7 @@ import {
     scoreFactor, tableFactor, groupingFactor, neighborsFactor, addFactorRefusal, referenceChoices, moveFactor,
     duplicateFactor, removeFactor, factorTitle, factorSummary, levelPreview, tickLevel, tickAll, tickNone,
     renameLevel, setRest, levelRows, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
-    switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
+    switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE, ADD_ENTRIES
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
@@ -122,14 +122,6 @@ const fmt = (n) => Number(n).toLocaleString('en-US');
 const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);
 /** A recompute shorter than this shows nothing: the groups are not dimmed and no "Updating…" flashes. */
 const BUSY_AFTER_MS = 300;
-
-const ADD_ENTRIES = Object.freeze([
-    { entry: 'column', label: 'Column…', source: 'obs, obsm' },
-    { entry: 'gene', label: 'Gene…', source: 'layer' },
-    { entry: 'score', label: 'Score…', source: 'layer' },
-    { entry: 'table', label: 'Cell table…', source: 'table' },
-    { entry: 'neighbors', label: 'Neighbors of a cell…', source: 'obsp' }
-]);
 
 /**
  * The factors zone: Add factor, its inline row, and one card per factor.
