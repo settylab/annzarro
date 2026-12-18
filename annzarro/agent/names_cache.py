@@ -43,7 +43,11 @@ PER_NAME = 140            # chosen (measured: 3,000,000 names of 5 to 104 charac
 HASHED_PER_NAME = 20      # chosen (measured: a NameSet of 3,000,000 names holds 56 MB, 19 bytes a name): bytes a name takes once the cell names are kept as hashes
 HASHED_PEAK_PER_NAME = 32       # chosen: bytes a name takes while the hashes are joined, sorted and made distinct (the pieces, the joined array, the mask, the distinct array)
 HASHED_FIXED = 40 << 20         # chosen: the head filter (16 MB), the bucket table (16 MB) and the pieces being decoded
-WHOLE_READ_PER_NAME = 340       # chosen: bytes a name takes when the reader's whole list is made and then the set (PER_NAME and 200 for the list and its decoding)
+WHOLE_READ_FIXED = 320          # chosen (fit to measured peaks, zarr 3, 1,500,000 names: categorical 82 and 104 characters 450 and 487 bytes a name, .h5ad 104 characters 443):
+WHOLE_READ_PER_CHAR = 1.8       #   bytes a name takes when the reader's whole list is made and then the set = FIXED + PER_CHAR x its characters
+UNKNOWN_NAME_CHARS = 104        # chosen: characters of a name when the store cannot say (the longest name the scale tests use)
+WHOLE_READ_PER_NAME = int(WHOLE_READ_FIXED + WHOLE_READ_PER_CHAR * UNKNOWN_NAME_CHARS)    # a name of unknown length
+SET_FIXED = 95                  # chosen (measured: 134 bytes a name at 5 to 104 characters, PER_NAME): bytes a name takes in a ``set`` besides its characters
 NAMES_READ_LIMIT = 500 << 20    # chosen: the bound of 600 MB added memory for a whole cold call, less a margin of 100 MB for the rest of the call (the check, the redactor, the answer); a read estimated above it is not done
 
 _lock = threading.Lock()
@@ -127,6 +131,22 @@ def hashed_peak(count: int) -> int:
     return HASHED_FIXED + HASHED_PEAK_PER_NAME * count
 
 
+def _name_chars(reader: Any, path: str, entity: str) -> float:
+    """About how many characters the names of the axis have, as the reader's store says (``name_item_chars``); :data:`UNKNOWN_NAME_CHARS` when it cannot."""
+    ask = getattr(reader, "name_item_chars", None)
+    try:
+        chars = ask(path, entity) if ask is not None else None
+    except Exception:
+        chars = None
+    return float(UNKNOWN_NAME_CHARS if chars is None else chars)
+
+
+def whole_read_bytes(reader: Any, path: str, entity: str, count: int) -> int:
+    """About how many bytes the reader's whole list of ``count`` names and the set made of it hold at their peak: each name takes
+    :data:`WHOLE_READ_FIXED` and :data:`WHOLE_READ_PER_CHAR` a character."""
+    return int(count * (WHOLE_READ_FIXED + WHOLE_READ_PER_CHAR * _name_chars(reader, path, entity)))
+
+
 def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
     """The names of ``entity`` at ``path``, read past the reader's own cache (``disable_caching``), or ``None`` when reading them would take more than
     :data:`NAMES_READ_LIMIT` bytes (the caller then treats the names as unreadable: the free-text mode of the redaction).
@@ -172,7 +192,7 @@ def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
                 return None
             except Exception:
                 pass
-        elif chunk is not None and chunk + PER_NAME * count > NAMES_READ_LIMIT:
+        elif chunk is not None and chunk + count * (SET_FIXED + _name_chars(reader, path, entity)) > NAMES_READ_LIMIT:
             return None
         if chunk is not None and hasattr(reader, "iter_cell_gene_name_chunks") and not hashed:
             try:
@@ -188,7 +208,7 @@ def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
                     return out
             except Exception:
                 pass
-        if WHOLE_READ_PER_NAME * count > NAMES_READ_LIMIT:
+        if whole_read_bytes(reader, path, entity, count) > NAMES_READ_LIMIT:
             return None
     return set(reader.get_cell_gene_names(path, entity, disable_caching=True))
 

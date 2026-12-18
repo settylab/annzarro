@@ -178,10 +178,23 @@ def test_a_chunk_read_through_zarr_over_the_limit_is_refused_before_it_is_read(t
     items = [f"cell_{i:05d}" for i in range(2500)]
     array, directory = _store_array(tmp_path, items, 1000, 2)
     monkeypatch.setattr(sc, "vlen_pieces", lambda data, valid=None: (_ for _ in ()).throw(sc.Unparsable("test")))
+    row = sc.through_zarr_row(array, directory, sc._LocalVlenArray.open(directory, None, v3=True))      # the row is by the names' length now (it was a constant 200)
+    assert row < sc.THROUGH_ZARR_ROW, "10-character names take less than a name of unknown length"
     with pytest.raises(sc.TooLarge):
-        list(sc.iter_pieces(array, directory, None, limit=1000 * sc.THROUGH_ZARR_ROW - 1))
-    got, _ = _collect(sc.iter_pieces(array, directory, None, limit=1000 * sc.THROUGH_ZARR_ROW))
+        list(sc.iter_pieces(array, directory, None, limit=1000 * row - 1))
+    got, _ = _collect(sc.iter_pieces(array, directory, None, limit=1000 * row))
     assert got == items, "at the limit it is read"
+
+
+def test_the_row_through_zarr_grows_with_the_length_of_the_names(tmp_path):
+    short, long = ["c%05d" % i for i in range(1000)], ["c%05d" % i + "x" * 90 for i in range(1000)]
+    rows = []
+    for name, items in (("a", short), ("b", long)):
+        folder = tmp_path / name
+        folder.mkdir()
+        array, directory = _store_array(folder, items, 1000, 2)
+        rows.append(sc.through_zarr_row(array, directory, sc._LocalVlenArray.open(directory, None, v3=True)))
+    assert rows[1] - rows[0] >= 80 * sc.THROUGH_ROW_PER_CHAR * 0.9, f"rows {rows}"
 
 
 @pytest.mark.parametrize("fmt", [2, 3])
