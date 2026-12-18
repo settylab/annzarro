@@ -9,6 +9,8 @@
  * 3. A menu command (Help > Keyboard Shortcuts) reaches the focused window and only that one.
  * 4. The menu button (Windows and Linux; ANNZARRO_DESKTOP_MENU=print) asks for the application menu, and F10 does the
  *    same; on macOS the button is not shown.
+ * 4b. View > Back and Forward follow the window's history (a pushState makes an entry); Back at the first entry, which
+ *    has only the loading page before it, does nothing.
  * 5. File > Open in Browser (ANNZARRO_DESKTOP_BROWSER=print): the printed address, followed from Node with a cookie
  *    jar, redirects (303) to the view; the page and the API then answer; the same ticket a second time is refused;
  *    the cookie on another host name is refused; the cookie never opens the ticket route.
@@ -187,6 +189,34 @@ async function main() {
             await until('the menu popup (F10)', () => printed.filter((l) => l.startsWith('ANNZARRO_DESKTOP_MENU popup')).length > before);
             check(true, 'F10 asks for it too');
         }
+
+        // 4b. Back and Forward act on the window's own history, inside the app: the page's pushState makes an entry, the View menu's
+        //     items are enabled by it, and Back at the first entry does nothing (before it are the loading page, never a place to go)
+        await focus(app, pageA);
+        const itemEnabled = (id) => app.evaluate(({ Menu }, itemId) => {
+            const item = Menu.getApplicationMenu().getMenuItemById(itemId);
+            return item ? item.enabled : null;
+        }, id);
+        const here = () => new URL(pageA.url()).pathname + new URL(pageA.url()).search;
+        check(await itemEnabled('go-back') === false && await itemEnabled('go-forward') === false, 'Back and Forward are disabled at the first entry');
+        check(await pageA.evaluate((n) => window.api.navState(n).then((r) => r.canBack), await pageA.evaluate(() => history.length)) === false, 'the page is told there is no earlier entry');
+        await menuClick(app, 'go-back');
+        await new Promise((r) => setTimeout(r, 500));
+        check(pageA.url().startsWith(base), `Back at the first entry stays in the app (${pageA.url()})`);
+        await pageA.evaluate(() => history.pushState({}, '', '/?navtest=1'));
+        await until('Back enabled after a pushState', async () => (await itemEnabled('go-back')) === true);
+        check(await pageA.evaluate(() => window.api.navState(history.length).then((r) => r.canBack)) === true, 'the page is told Back has somewhere to go');
+        check(await menuClick(app, 'go-back'), 'View > Back exists');
+        await until('Back to the first entry', () => here() === '/');
+        await until('Forward enabled', async () => (await itemEnabled('go-forward')) === true && (await itemEnabled('go-back')) === false);
+        await menuClick(app, 'go-forward');
+        await until('Forward to the second entry', () => here() === '/?navtest=1');
+        await menuClick(app, 'go-back');
+        await until('Back again', () => here() === '/');
+        await menuClick(app, 'go-back');
+        await new Promise((r) => setTimeout(r, 500));
+        check(here() === '/' && pageA.url().startsWith(base), 'a second Back does not leave the app');
+        await pageA.evaluate(() => history.replaceState({}, '', '/'));
 
         // 5. Open in Browser: the printed address, followed as a browser would
         await focus(app, pageA);

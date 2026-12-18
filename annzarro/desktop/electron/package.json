@@ -50,6 +50,8 @@
       "state-logic.js",
       "shell-logic.js",
       "windows.js",
+      "nav-logic.js",
+      "nav-window.js",
       "menu.js",
       "tray.js",
       "settings-logic.js",

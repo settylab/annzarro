@@ -19,6 +19,7 @@
 'use strict';
 
 const { recentLabels } = require('./dataset-open-logic');
+const navLogic = require('./nav-logic');
 
 /** Pixels a new window sits right of and below the window it was made from. */
 const CASCADE_OFFSET_PX = 24;
@@ -226,10 +227,11 @@ function panelMenuItems({ hasWindow, hasDataset, panelTypes }) {
     return items;
 }
 
-/** The View menu: the standard items, which act on a window. */
-function viewMenuItems({ hasWindow }) {
+/** The View menu: Back and Forward (nav-logic.js), then the standard items, which act on a window. */
+function viewMenuItems({ platform, hasWindow, canBack = false, canForward = false }) {
     const enabled = hasWindow;
     return [
+        ...navLogic.goItems(platform, { canBack: hasWindow && canBack, canForward: hasWindow && canForward }),
         { id: 'view-reload', role: 'reload', enabled },
         { id: 'view-actual-size', role: 'resetZoom', enabled },
         { id: 'view-zoom-in', role: 'zoomIn', enabled },
@@ -263,9 +265,9 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
  * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens its own window (about-window.js), with the page's dialog content.
  */
-function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL }) {
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, canBack = false, canForward = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL }) {
     const mac = platform === 'darwin';
-    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning, docs };
+    const state = { platform, hasWindow, hasDataset, canBack, canForward, recents, canRefresh, panelTypes, keepRunning, docs };
     return [
         ...(mac ? [{
             label: 'AnnZarro',

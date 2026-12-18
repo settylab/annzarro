@@ -108,7 +108,7 @@ import { createSaveDestination } from './save-destination.js';
 import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
 import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
-import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
+import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED, BACK_SENTENCE, withBackHint } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
@@ -734,8 +734,8 @@ const App = (function() {
         const where = hw.onHere;
         const from = host && host !== window.location.host ? `Link from ${host} opened ${where}.` : `Link opened ${where}.`;
         const extra = tooMany ? ` It has ${tiles} panels, so they are listed closed; reopen the ones you want.` : '';
-        if (choice.notice) _showNotification(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
-        else _showNotification('Link opened', `${from} Back returns to the view you had.${extra}`, 'info');
+        if (choice.notice) _showNotification(choice.notice.title, await withBackHint(`${choice.notice.message}${extra}`), 'info');
+        else _showNotification('Link opened', await withBackHint(`${from} ${BACK_SENTENCE}${extra}`), 'info');
         _history.soon();
     }
 
