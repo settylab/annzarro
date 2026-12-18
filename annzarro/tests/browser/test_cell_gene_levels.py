@@ -236,7 +236,10 @@ def test_a_column_on_the_groups_row_has_the_link_and_a_way_to_make_a_grouping_th
     assert page.locator(f"{POP} .cgene-level__tick input").evaluate_all("els => els.filter(e => !e.checked).length") == 1
     page.click(f"{POP} .cgene-make-grouping")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.type === 'cell-group'", P, timeout=30)
-    assert _config(page)["cellAxis"]["unticked"] == ["c:T cell"], "the same ids: the choice carries over"
+    axis = _config(page)["cellAxis"]
+    assert "unticked" not in axis, "the choice moved into the grouping's factor: the axis starts clean"
+    factor = page.evaluate("(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0]", axis["key"])
+    assert factor["unticked"] == ["c:T cell"], "the same ids: the choice carries over, in the grouping's factor"
     _drawn(page)
     assert page.evaluate(GROUPS, TP) == n
 
