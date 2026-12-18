@@ -3,7 +3,7 @@
 Nothing is uploaded: the desktop app opens your data on your own computer and never sends it anywhere (apart from the update check, {ref}`desktop-updates`). The rest of this page is the
 technical account of how that works.
 
-The desktop app is AnnZarro packaged with Electron: one window, its own server inside, no
+The desktop app is AnnZarro packaged with Electron: one or several windows on one server inside the app, no
 separate Python installation and no login. It is the "Desktop app" arrangement of
 {doc}`../deployment/modes`: one user, data on the same computer, nothing leaves it.
 
@@ -61,13 +61,20 @@ malware scanner (Windows Defender, or Gatekeeper on macOS apps of 0.4.x and earl
 server; the loading screen counts the seconds and says so. Later starts take a few seconds. The wait is bounded: if the server has not answered after 180 s, or
 the interface has not loaded 60 s after that, the window shows an error page with the reason,
 the path of the log file and a **Retry** button. Starting the app again while it runs brings
-the open window to the front instead of starting a second server. Quitting the app stops the
-server.
+the open window to the front (or opens one) instead of starting a second server. Quitting the app stops the
+server; what closing a window does is under {ref}`desktop-windows`.
 
 The app then behaves like `annzarro start` on your own computer:
 
 - The server listens on `127.0.0.1` only, starting at port 39487 and taking the next free port
   if that one is busy, also when another program takes it while the server starts. Login is off.
+- Only the app's own window can use that port. Each run makes a secret that the window sends with
+  every request, and the server answers 403 to anything without it (another program on the
+  computer, another user's program, a web page that points a name at `127.0.0.1`). The address must
+  also be exactly `127.0.0.1` and the port, so a request under another name is refused. A browser
+  address copied from the app, or a share link pasted into a browser, therefore shows a page that
+  says to use **Open in Browser** in the app, which gives that one browser access for the run
+  ({ref}`desktop-open-in-browser`).
 - The data folder is `~/annzarro-data` (in your home folder), created if it is missing. Put or link
   datasets directly into it; the app only reads there (except for panel sets you choose to save in a dataset, {ref}`in-dataset-panel-sets`) and creates nothing else inside it. A
   `datasets` folder from an earlier version stays as it is and is listed as before. Saved panel
@@ -82,7 +89,7 @@ The app then behaves like `annzarro start` on your own computer:
 
 Everything else (panels, focus, panel sets, share links, export) works as described in the
 {doc}`../user-guide/index`. Share links from the desktop app contain a `127.0.0.1` address and a
-path on your disk, so they only reopen on the same computer.
+path on your disk, so they only reopen in the app on the same computer.
 
 ### Older versions
 
@@ -92,6 +99,68 @@ to **Security**, click **Open Anyway** next to AnnZarro and confirm (once; right
 longer works there). On macOS 14 and earlier, right-click (Control-click) the app and choose
 **Open**.
 
+(desktop-windows)=
+## Windows, menus and closing
+
+**Several windows.** **File > New Window** (`Cmd+N` on macOS, `Ctrl+N` elsewhere) opens another window on the
+Welcome screen. All windows use the one server inside the app, and each keeps its own dataset, panels and view.
+A dataset that comes from outside (a double-click, **Open Recent**, starting AnnZarro again with a path) goes to
+the window that already shows it; if there is none, to the window you are in when that one shows the Welcome
+screen; otherwise to a new window. **Open Dataset...** and a drop replace the dataset of the window they are used in.
+Each window loads its own copy of the data, so many large datasets in many windows use that much memory. Closing a
+window saves its state first.
+
+**What closing does.**
+
+| | Closing the last window | Quitting |
+|---|---|---|
+| macOS | AnnZarro stays in the Dock and its server keeps running. Click the Dock icon, or choose **File > New Window**, to get a window again. | `Cmd+Q`, or **Quit** in the Dock menu, stops the server. |
+| Windows and Linux | AnnZarro quits, unless **File > Keep Running When the Window Is Closed** is ticked (off by default). | **File > Quit**, or closing the last window with the setting off. |
+
+With **Keep Running When the Window Is Closed** ticked, a tray icon stays for the whole run. Its menu has **Open
+Window**, **Open in Browser**, the same checkbox and **Quit AnnZarro**; a click on the icon opens a window. The
+first time you close the last window this way, AnnZarro says where it went (with **Don't show again**). Some Linux
+desktops (GNOME without an extension) show no tray icon: starting AnnZarro again always opens a window. Unticking the
+box removes the icon, and closing the last window quits again. macOS has no such setting: staying in the Dock is
+what it does. An update found while no window is open is offered when you open one.
+
+**Menus.** The menu bar (macOS) or the menu (Windows and Linux, below) has these menus, and every item works on the
+window you are in; items that need a window or a dataset are greyed out until there is one.
+
+- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
+  **Copy Share Link**, **Open in Browser**, and on Windows and Linux **Keep Running When the Window Is Closed** and **Quit**.
+- **Edit** and **View**: the usual items, plus **Reload** and the zoom items.
+- **Panel**: **Add** and the name of each panel type your server offers (**Add Cell Plot**, **Add Gene Signature** and
+  so on), and **Close All Panels**.
+- **Help**: **Keyboard Shortcuts** (`Cmd+/` on macOS, `F1` elsewhere), **AnnZarro User Guide** with a link for each
+  topic, **Release Notes** and **Report an Issue**; on Windows and Linux also **About AnnZarro** and the update items. On
+  macOS, **About AnnZarro** and the update items are in the **AnnZarro** menu, and the Help search finds menu items
+  by name.
+
+The Help links open this documentation in your browser (the pages of the version you run, or the latest release's for
+a development build), so they need the internet; the app itself does not.
+
+On Windows and Linux the window has no menu bar you can see. The **☰** button in the header (or `F10`) opens the same
+menu under it. On macOS, the Dock menu has **New Window** (or **Show AnnZarro**), **Open Dataset...** and **Open in Browser**.
+
+(desktop-open-in-browser)=
+## Open in Browser
+
+**File > Open in Browser** (also in the Dock menu and the tray) shows the view you are looking at in your own web
+browser, with the data, panels and filters it has.
+
+- The browser is a **separate session**. It starts from a copy of the view; what you do there does not change the app's
+  window and the other way round. Saved panel sets are shared, because the server stores them. The browser's
+  own autosave and last sessions are its own.
+- Access is a one-time ticket in the address (good for one use and one minute), which the server trades for a cookie that
+  lasts until you quit AnnZarro. Nothing else can use the address, so pasting the address of the app, or a share
+  link made in it, into a browser shows a page that says to use **Open in Browser**. A share link still opens in the app
+  through **Open Link...**.
+- Quitting AnnZarro (or closing its last window, when that would quit) while a browser has been given access asks once
+  whether to go on, because the view open there will stop working.
+- With no window open (macOS), the browser gets the bare address of the app.
+
+(desktop-open-dataset)=
 ## Open a dataset
 
 The **File** menu opens datasets from anywhere on your computer:

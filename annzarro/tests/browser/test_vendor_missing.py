@@ -9,6 +9,7 @@ Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
 """
 import os
+import re
 
 import pytest
 
@@ -28,7 +29,7 @@ def _open(root, block=None):
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             if block:
-                page.route(f"**/static/vendor/{block}*", lambda route: route.fulfill(status=404, body="not found"))
+                page.route(re.compile(rf".*/static/(v-[^/]+/)?vendor/{re.escape(block)}.*"), lambda route: route.fulfill(status=404, body="not found"))
             page.goto(root)
             # started (the chooser is drawn) or stopped with a notice
             page.wait_for_function("() => document.querySelector('#tile-container .tile-selector, #notification-container .notification')",

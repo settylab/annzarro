@@ -417,9 +417,9 @@ function plainLabel(id, name, info) {
 /**
  * One Map per partitioning: level id to its default label (SHR-9), the same label in two partitionings qualified. A level that
  * is a group of another grouping is called what that group is called (`info.names`); with `generated` it is called by its
- * generated name (`info.generatedNames`), which a rename of that group leaves alone.
+ * generated name (`info.generatedNames`), which a rename of that group leaves alone. `qualify: false`: each level its own name.
  */
-export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
+export function defaultLabelMaps(recipe, reply, titleOf, generated = false, { qualify = true } = {}) {
     const maps = recipe.partitionings.map((p, i) => {
         const read = (reply.partitionings && reply.partitionings[i]) || { levels: [] };
         const info = generated && read.generatedNames ? { ...read, names: read.generatedNames } : read;
@@ -432,7 +432,7 @@ export function defaultLabelMaps(recipe, reply, titleOf, generated = false) {
         return { map, name, info };
     });
     const seen = new Map();
-    for (const { map, info } of maps) {
+    for (const { map, info } of qualify ? maps : []) {
         const texts = new Set();
         for (const id of map.keys()) {
             const level = parseLevelId(id);

@@ -11,7 +11,7 @@
         var el = event.target;
         if (!el || (el.tagName !== 'SCRIPT' && el.tagName !== 'LINK')) return;
         var url = el.src || el.href || '';
-        if (url.indexOf('/static/vendor/') < 0) return;
+        if (!/\/static\/(?:v-[A-Za-z0-9._-]+\/)?vendor\//.test(url)) return;
         failed.push(url.split('?')[0].split('/').pop());
     }, true);
 })();

@@ -30,6 +30,8 @@
  *  - range: `typedMax`, what its number box takes past the slider's `max` (the slider rests at its end); `max` when absent.
  *  - select: a choice whose value is `null` writes absent (Auto). range: `percent: true` shows 100 times the stored
  *    fraction. `type: 'margins'`: the four sides in one field (`unlinkedPath` keeps the link switch).
+ *  - number: `allTick: true` adds an All tick and the stored word "all" (Entries, at most, utils/legend-length.js); `numberDefault` is the number
+ *    its box shows while All is the default and is ticked (the default of a kind whose default is "all").
  *  - `domId`: the control's element id is `<domId>-<panel id>` (tests, drift harness and links read those ids), beside `data-option`.
  *  - `apply(value, config)`: what the adapter runs after the value is written (plot-aesthetics-adapter.js; not read here).
  *
@@ -40,6 +42,8 @@
 import { withVocabulary } from './options-vocabulary.js';
 import { FONT_CHOICES, DEFAULT_FONT, ARIAL } from '../../utils/fonts.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { LEGEND_LENGTH_WORDS } from '../../utils/vocabulary-legend-length.js';
+import { LEGEND_ALL, LEGEND_MAX_LEAST, LEGEND_MAX_MOST } from '../../utils/legend-length.js';
 
 /**
  * KINDS. A kind is declared with `registerKind(kind, { order, defaults, applies, presets })`: its sections in order,
@@ -109,8 +113,8 @@ const COMMON_FIELDS = Object.freeze(([
     { id: 'legendColumnGap', section: 'legend', type: 'number', path: 'look.legendColumnGap', label: 'Column gap (px)', dflt: 24, min: 0, max: 80, step: 1,
         applies: ['cell-count'] },
     { id: 'legendColumns', section: 'legend', type: 'number', path: 'look.legendColumns', label: 'Columns', dflt: 1, min: 1, max: LEGEND_COLUMNS_MAX, step: 1 },
-    { id: 'legendMax', section: 'legend', type: 'number', path: 'look.legendMax', label: 'Entries, at most', dflt: { 'cell-gene': 20, 'cell-count': 25 },
-        min: 1, max: 500, step: 1, help: 'Past it: the first ones, then "+ N more".' },
+    { id: 'legendMax', section: 'legend', type: 'number', path: 'look.legendMax', label: LEGEND_LENGTH_WORDS.label, dflt: { 'cell-gene': 20, 'cell-count': 25 },
+        min: LEGEND_MAX_LEAST, max: LEGEND_MAX_MOST, step: 1, allTick: true, help: LEGEND_LENGTH_WORDS.help },
     // ---------------------------------------------------------------- Margins (added to the room the plot makes for its labels)
     { id: 'marginTop', section: 'margins', type: 'number', path: 'look.margins.t', label: 'Top (px)', dflt: 0, min: 0, max: 300, step: 1 },
     { id: 'marginRight', section: 'margins', type: 'number', path: 'look.margins.r', label: 'Right (px)', dflt: 0, min: 0, max: 300, step: 1 },
@@ -204,6 +208,8 @@ function setPath(obj, path, value) {
 /** A stored value made usable for `field`, or undefined when it cannot be (then the default holds). */
 function clean(field, v) {
     if (v === undefined || v === null) return undefined;
+    // a number field with an All tick (`allTick`, Entries, at most) also holds the word "all"
+    if (field.allTick && v === LEGEND_ALL) return LEGEND_ALL;
     switch (field.type) {
     case 'range':
     case 'number': {

@@ -19,6 +19,7 @@ else:
 
 from annzarro.tests.browser.test_crash_restore import IDS, _drawn, _link, _settled, until  # noqa: E402
 from annzarro.tests.browser.test_outbound_policy import Session, browser, server  # noqa: E402,F401
+from annzarro.tests.browser.autosave_slots import OWN_AUTOSAVE_ANY  # noqa: E402
 
 TILES = ('() => [...document.querySelectorAll(\'.tile[data-tile-id^="cell-plot"]\')]'
          '.map(t => t.dataset.tileId).sort()')
@@ -38,8 +39,7 @@ def _open_panels_then_admin(browser, server, settled):
         _drawn(page, pid)
     _settled(page)
     # the autosave of this page is written
-    until(page, "() => { const a = localStorage.getItem('annzarro_autosave') "
-                "|| sessionStorage.getItem('annzarro_autosave'); return !!a && "
+    until(page, f"() => {{ const a = {OWN_AUTOSAVE_ANY}; return !!a && "
                 "Object.keys(JSON.parse(a).panelConfigs || {}).length === 3; }", timeout=60)
     if settled:
         until(page, "() => !localStorage.getItem('annzarro_restoring')", timeout=60)

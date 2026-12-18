@@ -1,0 +1,13595 @@
+{
+ "_comment": "Written by annzarro/tests/js/reference-row-vectors.test.mjs from the page's planFeatures and buildMatrix over a one-row section; do not edit.",
+ "rules": [
+  "row.zscore_mean",
+  "row.fraction_of_cells",
+  "row.count",
+  "row.downMean"
+ ],
+ "vectors": [
+  {
+   "rule": "row.zscore_mean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.25,
+    -0.5,
+    0,
+    0.3
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.25,
+    -0.5,
+    0,
+    0.3
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.25,
+    -0.5,
+    0,
+    0.3
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.25,
+    -0.5,
+    0,
+    0.3
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.9,
+    0.5,
+    1,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.6,
+    0.25,
+    0.8333333333333334,
+    0.2
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.9,
+    0.5,
+    1,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.6,
+    0.25,
+    0.8333333333333334,
+    0.2
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    12,
+    9,
+    6,
+    5
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    12,
+    9,
+    6,
+    5
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    12,
+    9,
+    6,
+    5
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    12,
+    9,
+    6,
+    5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    1.2,
+    0.75,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    1.2,
+    0.75,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    1.2,
+    0.75,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "four groups, cells without a value in the first two (n below the size)",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    12,
+    9,
+    6,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      10,
+      2.5,
+      9,
+      6,
+      4.1
+     ],
+     [
+      8,
+      -4,
+      12,
+      2,
+      0.9
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ],
+     [
+      5,
+      1.5,
+      5,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      10,
+      12,
+      20,
+      8,
+      11
+     ],
+     [
+      8,
+      6,
+      8,
+      5,
+      6
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      2.5
+     ],
+     [
+      5,
+      2.5,
+      3,
+      2,
+      2
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      10,
+      9,
+      8.5,
+      9,
+      9
+     ],
+     [
+      8,
+      4,
+      2.5,
+      4,
+      4
+     ],
+     [
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      10,
+      6,
+      5,
+      6,
+      6
+     ],
+     [
+      8,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      5,
+      5,
+      5,
+      5
+     ],
+     [
+      5,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    1.2,
+    0.75,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.5
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.42857142857142855
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.14285714285714285
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.42857142857142855
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.14285714285714285
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    7
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    7
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    7
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    7
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    2
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a one-row section with one group",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    2
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    2
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a one-row section with one group",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    7
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      7,
+      3.5,
+      6,
+      4,
+      3
+     ]
+    ],
+    "mean": [
+     [
+      7,
+      14,
+      40,
+      5,
+      12
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      7,
+      3,
+      2,
+      3,
+      3
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      7,
+      1,
+      1,
+      1,
+      1
+     ]
+    ]
+   },
+   "values": [
+    2
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.25,
+    -0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.25,
+    -0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.25,
+    -0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.25,
+    -0.5
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.25,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    0.25,
+    0
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0,
+    5,
+    4,
+    3
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0,
+    5,
+    4,
+    3
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0,
+    5,
+    4,
+    3
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0,
+    5,
+    4,
+    3
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    1.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    1.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    1.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "groups with no cell, and a group with cells and no value",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    0,
+    5,
+    4,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      3,
+      2,
+      1.5
+     ],
+     [
+      3,
+      -1.5,
+      2,
+      1,
+      0.5
+     ]
+    ],
+    "mean": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      6,
+      12,
+      3,
+      5
+     ],
+     [
+      3,
+      0,
+      2,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     [
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    null,
+    null,
+    1.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    0.5,
+    null
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    0.5,
+    null
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    0.5,
+    null
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    0.5,
+    null
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.5,
+    0.75,
+    null
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.25,
+    0.5,
+    null
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.5,
+    0.75,
+    null
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    0.25,
+    0.5,
+    null
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    4,
+    4,
+    4
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    4,
+    4,
+    4
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    4,
+    4,
+    4
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    4,
+    4,
+    4
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    2,
+    1
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    2,
+    1
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    2,
+    1
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "NaN moments: a group whose sums are NaN has no mean, and its fraction reads the counts",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    4,
+    4
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      2,
+      5,
+      2,
+      3
+     ],
+     [
+      4,
+      null,
+      3,
+      null,
+      null
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      8,
+      20,
+      3,
+      7
+     ],
+     [
+      4,
+      4,
+      null,
+      1,
+      4
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      null,
+      null,
+      2,
+      null
+     ],
+     [
+      4,
+      3,
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      2,
+      1,
+      null,
+      2
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      null,
+      null,
+      1,
+      null
+     ],
+     [
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     [
+      4,
+      1,
+      1,
+      null,
+      1
+     ]
+    ]
+   },
+   "values": [
+    null,
+    2,
+    1
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.5,
+    -0.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.5,
+    -0.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.5,
+    -0.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.5,
+    -0.5,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.8333333333333334,
+    0.5,
+    0.16666666666666666
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.6666666666666666,
+    0.3333333333333333,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.8333333333333334,
+    0.5,
+    0.16666666666666666
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.6666666666666666,
+    0.3333333333333333,
+    0
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    6,
+    6
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    6,
+    6
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    6,
+    6
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    6,
+    6
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1.5,
+    2,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1.5,
+    2,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1.5,
+    2,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a group turned off is not one of the groups the row is read over",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [
+    2
+   ],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    6,
+    6
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      3,
+      9,
+      4,
+      4
+     ],
+     [
+      6,
+      -3,
+      9,
+      2,
+      1
+     ],
+     [
+      6,
+      0,
+      6,
+      3,
+      2
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      9,
+      20,
+      5,
+      9
+     ],
+     [
+      6,
+      12,
+      30,
+      5,
+      12
+     ],
+     [
+      6,
+      3,
+      4,
+      2,
+      3
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      5,
+      4,
+      5,
+      5
+     ],
+     [
+      6,
+      3,
+      2,
+      3,
+      3
+     ],
+     [
+      6,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      4,
+      3,
+      4,
+      4
+     ],
+     [
+      6,
+      2,
+      1,
+      2,
+      2
+     ],
+     [
+      6,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1.5,
+    2,
+    0.5
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    1,
+    0
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    4,
+    5
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    4,
+    5
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    4,
+    5
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    4,
+    5
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    2
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    2
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    2
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "a constant group (every cell has the one score)",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    4,
+    5
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      0,
+      5,
+      2,
+      1.5
+     ]
+    ],
+    "mean": [
+     [
+      4,
+      8,
+      16,
+      4,
+      8
+     ],
+     [
+      5,
+      10,
+      30,
+      4,
+      9
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      4,
+      4,
+      4,
+      4,
+      4
+     ],
+     [
+      5,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    2,
+    2
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.19999999999999998,
+    -0.2,
+    0.1,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.19999999999999998,
+    -0.2,
+    0.1,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.19999999999999998,
+    -0.2,
+    0.1,
+    0
+   ]
+  },
+  {
+   "rule": "row.zscore_mean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "zscore_mean",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "zscore_mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "zscore_mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "zscore_mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.19999999999999998,
+    -0.2,
+    0.1,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.8333333333333334,
+    0.75,
+    0.6,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.8333333333333334,
+    0.5,
+    0.4,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.8333333333333334,
+    0.75,
+    0.6,
+    0
+   ]
+  },
+  {
+   "rule": "row.fraction_of_cells",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "fraction_of_cells",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "fraction_of_genes",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "fraction_of_genes",
+    "any_gene": true,
+    "recipe_detect_above": 0.5
+   },
+   "step": "any",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.8333333333333334,
+    0.5,
+    0.4,
+    0
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    4,
+    7,
+    3
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    4,
+    7,
+    3
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    4,
+    7,
+    3
+   ]
+  },
+  {
+   "rule": "row.count",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "count",
+   "down": 0,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": null,
+   "step": "count",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    6,
+    4,
+    7,
+    3
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.75,
+    0.8,
+    0.27999999999999997,
+    0
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "color",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.75,
+    0.8,
+    0.27999999999999997,
+    0
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.75,
+    0.8,
+    0.27999999999999997,
+    0
+   ]
+  },
+  {
+   "rule": "row.downMean",
+   "case": "shares between 0 and 1: sum, cells above and n all differ (derived from cells by the any-gene recipe)",
+   "channel": "size",
+   "stat": "mean",
+   "down": 2,
+   "channel_threshold": 0.5,
+   "off": [],
+   "read": {
+    "kind": "score",
+    "column": "mean",
+    "layer": "X",
+    "above": 0,
+    "recipe_method": "mean",
+    "any_gene": false,
+    "recipe_detect_above": null
+   },
+   "step": "mean",
+   "sizes": [
+    6,
+    4,
+    7,
+    3
+   ],
+   "features": {
+    "zscore_mean": [
+     [
+      6,
+      1.2,
+      7,
+      4,
+      2.2
+     ],
+     [
+      4,
+      -0.8,
+      3,
+      1,
+      0.4
+     ],
+     [
+      5,
+      0.5,
+      4,
+      2,
+      1.7
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "mean": [
+     [
+      6,
+      4.5,
+      20,
+      6,
+      4.5
+     ],
+     [
+      4,
+      3.2,
+      9,
+      3,
+      3.2
+     ],
+     [
+      5,
+      1.4,
+      3,
+      3,
+      1.4
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0": [
+     [
+      6,
+      3,
+      2.111111111111111,
+      5,
+      3
+     ],
+     [
+      4,
+      1.6666666666666665,
+      1.2222222222222223,
+      3,
+      1.6666666666666665
+     ],
+     [
+      5,
+      1.3333333333333333,
+      0.6666666666666667,
+      3,
+      1.3333333333333333
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ],
+    "fraction_of_genes@0.5": [
+     [
+      6,
+      2.666666666666667,
+      1.777777777777778,
+      5,
+      2.666666666666667
+     ],
+     [
+      4,
+      1.3333333333333333,
+      1.1111111111111112,
+      2,
+      1.3333333333333333
+     ],
+     [
+      5,
+      1,
+      0.5555555555555556,
+      2,
+      1
+     ],
+     [
+      3,
+      0,
+      0,
+      0,
+      0
+     ]
+    ]
+   },
+   "values": [
+    0.75,
+    0.8,
+    0.27999999999999997,
+    0
+   ]
+  }
+ ]
+}

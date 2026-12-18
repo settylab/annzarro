@@ -41,9 +41,11 @@ const SERVER_ENV = require('./server-env.json');
  * Fred Hutch logo in About (the brand team approved it for this build only); every other install credits
  * Fred Hutch in text. ANNZARRO_SITE_FRED_HUTCH_LOGO sets site.fred_hutch_logo. ANNZARRO_ELECTRON_MODE=1 switches on the server's desktop-only behaviour. The fixed
  * variables are in server-env.json, the one place the app, scripts/smoke_server.py and the server tests read.
+ * `token` is this run's secret (ANNZARRO_REQUIRE_TOKEN): only the app's window and the app's own requests carry it, so no
+ * other program on the computer can use the port. It goes in the environment, never on the command line or into a log.
  */
-function serverEnv(instanceId) {
-    return { ...SERVER_ENV, ANNZARRO_INSTANCE_ID: instanceId };
+function serverEnv(instanceId, token) {
+    return { ...SERVER_ENV, ANNZARRO_INSTANCE_ID: instanceId, ...(token ? { ANNZARRO_REQUIRE_TOKEN: token } : {}) };
 }
 
 /** `annzarro <command...>` with the locations; `extra` goes after them. */

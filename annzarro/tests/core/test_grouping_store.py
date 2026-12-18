@@ -2,6 +2,7 @@
 hand-checkable facts, and the expected-number files are not stale."""
 import itertools
 import json
+import os
 
 import numpy as np
 import pytest
@@ -188,3 +189,24 @@ def test_js_columns_are_not_stale():
     with open(gs.COLUMNS_PATH) as fh:
         on_disk = json.load(fh)
     assert gs.same(on_disk, gs.build_columns()), "tests/js/fixtures/grouping_columns.json is stale: python -m annzarro.tests.core.grouping_store"
+
+
+def test_a_fixture_changed_in_place_is_written_as_changed_not_taken_from_the_run_cache(tmp_path, monkeypatch):
+    # make_data() is cached, so a test that sets a new obs on it passes the cached object itself; the run's store cache
+    # (tests/store_cache.py) must not hand it the store of the untouched fixture (test_cell_count_level_names.py does this)
+    from annzarro.tests import store_cache
+    (tmp_path / "cache").mkdir()
+    monkeypatch.setenv(store_cache.ENV, str(tmp_path / "cache"))
+    gs.make_store(tmp_path / "pristine.zarr", "csc", "zarr")                # the cache now holds the untouched fixture
+    data = gs.make_data()
+    before = data.obs
+    try:
+        obs = before.copy()
+        obs["twin_probe"] = np.arange(gs.N_OBS) % 2
+        data.obs = obs
+        path = gs.make_store(tmp_path / "changed.zarr", "csc", "zarr", data=data)
+        assert os.path.isdir(os.path.join(path, "obs", "twin_probe")), sorted(os.listdir(os.path.join(path, "obs")))
+    finally:
+        data.obs = before
+    again = gs.make_store(tmp_path / "again.zarr", "csc", "zarr", data=gs.make_data())
+    assert not os.path.exists(os.path.join(again, "obs", "twin_probe"))

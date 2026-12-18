@@ -513,10 +513,14 @@ def test_two_modules_with_the_same_top_level_names_keep_their_own(tmp_path):
     assert numbers["d"] == ["D", "d", "not the script's out", "not the script's SPEC"]
 
 
-def test_a_module_that_a_function_body_would_change_or_that_uses_global_is_refused():
+@needs_run
+def test_a_string_over_several_lines_of_a_module_is_carried_unchanged_and_a_module_that_uses_global_is_refused(tmp_path):
     modules = {"text": (MODULE_E, ["toy.text@1"])}
-    with pytest.raises(ValueError):
-        export.script(tiny_spec(("e", "toy.text@1")), modules)
+    text = export.script(tiny_spec(("e", "toy.text@1")), modules)
+    assert 'multi line string:\nsecond line"""' in text, "the lines of the string are not indented"
+    done, numbers, _ = run(text, tmp_path, "--numbers", "x")
+    assert done.returncode == 0, done.stderr
+    assert numbers["e"] == "multi line string:\nsecond line"
     modules = {"f": ("from . import rule\nX = 1\n\n\n@rule('toy.f', 1)\ndef f(value, step, inputs):\n"
                      "    global X\n    X = 2\n", ["toy.f@1"])}
     with pytest.raises(ValueError):

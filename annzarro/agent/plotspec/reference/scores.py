@@ -15,9 +15,9 @@ A gene's mean and SD are taken over ALL cells of the dataset (``x``), however fe
 Where the reference and the product differ, or the reference does not model the product:
 
 * The figure that bins the genes for ``control_adjusted`` is the share of cells holding a non-zero value
-  (``detection_rate``; a missing value counts as one). The product counts that on a dense store, but on a CSC or CSR
-  store it counts STORED ENTRIES, so a store that keeps explicit zeros gets other control genes than this function
-  finds (pinned by an ``xfail(strict=True)`` test). Which definition is the rule is the operator's to decide.
+  (``detection_rate``; a missing value is left out). The product counts it the same way on every layout, so a CSC or
+  CSR store that keeps explicit zeros gets this function's control genes (since 0.9.6; it counted stored entries
+  before).
 * Above 20 million cells shown the product sums in float32 (``FLOAT64_CELLS``), so ``mean`` and ``sum`` stop being
   bit for bit equal to this float64 sum.
 * The product works a gene of more than 4 million stored entries in segments (``SEGMENT_ENTRIES``), which moves
@@ -59,10 +59,14 @@ def resolve_genes(var_names, up, down):
 
 
 def detection_rate(x):
-    """The share of cells holding a non-zero value (a missing value counts as one), of each gene: what the genes are
-    binned by for the control genes."""
-    x = np.asarray(x)
-    return np.count_nonzero(x, axis=0) / max(x.shape[0], 1)
+    """The share of cells whose value is not zero, of each gene, over the cells that have a value: what the genes are
+    binned by for the control genes. A NaN value is left out of both the count and the cells; an infinity is detected;
+    a gene that is NaN in every cell has no rate (NaN, so it is in no bin)."""
+    x = np.asarray(x, dtype=np.float64)
+    has = ~np.isnan(x)
+    n = has.sum(axis=0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(n > 0, (has & (x != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
 
 
 def _moments(values):

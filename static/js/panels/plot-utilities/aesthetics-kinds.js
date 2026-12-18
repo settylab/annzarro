@@ -15,6 +15,10 @@ import { DEFAULT_MARGINS, SCALE_BAR_CORNERS, COLORBAR_POSITIONS, tickMarksOn } f
 import { legendTitleSize, defaultTitleGap, DOT_SIZE_MIN, DOT_SIZE_MAX, DOT_SIZE_AUTO, COLUMNS_MAX, TITLE_SIZE_MIN, TITLE_SIZE_MAX, TITLE_GAP_MAX,
     COLUMN_GAP_MAX, COLUMN_GAP_DEFAULT } from '../../utils/legend-options.js';
 import { FOCUS_DEFAULTS, FOCUS_SCALE_MAX, FOCUS_EDGE_MAX } from '../../utils/focus-style.js';
+import { PAST_CHOICES } from '../../utils/colour-entries.js';
+import { COLOUR_ENTRY_WORDS } from '../../utils/vocabulary-colour-entries.js';
+import { LEGEND_LENGTH_WORDS } from '../../utils/vocabulary-legend-length.js';
+import { LEGEND_ALL, LEGEND_MAX_LEAST, LEGEND_MAX_MOST } from '../../utils/legend-length.js';
 import { plotColour } from '../../utils/plot-theme.js';
 import { FONT_CHOICES, DEFAULT_FONT } from '../../utils/fonts.js';
 
@@ -146,6 +150,13 @@ const FIELDS = Object.freeze([
         help: 'The entries in order down each column; labels too long for the room are cut short.' }),
     f('legendColumnGap', 'legend', 'number', 'Column gap (px)', null, { min: 0, max: COLUMN_GAP_MAX, step: 1, domId: 'legend-column-gap',
         placeholder: COLUMN_GAP_DEFAULT, stepFrom: true }),
+    f('legendMax', 'legend', 'number', LEGEND_LENGTH_WORDS.label, LEGEND_ALL, { min: LEGEND_MAX_LEAST, max: LEGEND_MAX_MOST, step: 1, domId: 'legend-max', allTick: true,
+        numberDefault: 20, help: LEGEND_LENGTH_WORDS.help }),
+    // a column with more than 64 categories: what the plot does past the 64 colors (utils/colour-entries.js); shown only while the plot draws one
+    f('colorsPast', 'legend', 'select', COLOUR_ENTRY_WORDS.option, null, { domId: 'colors-past', look: false, copy: false,
+        choices: PAST_CHOICES.map((c) => [c, COLOUR_ENTRY_WORDS.choices[c]]),
+        when: (c, kind, env) => !!env.colours, shown: (c, env) => (env.colours ? env.colours.requested : ''),
+        help: (c, env) => (env.colours ? COLOUR_ENTRY_WORDS.pastHelp[env.colours.choice] : '') }),
     f('colorbarPosition', 'legend', 'select', 'Color bar position', 'legend', { domId: 'colorbar-position',
         choices: COLORBAR_POSITIONS.map((c) => [c, c === 'legend' ? 'With the legend' : c[0].toUpperCase() + c.slice(1)]) }),
     f('colorbarLength', 'legend', 'range', 'Color bar length (%)', 1, { min: 0.1, max: 1, step: 0.05, percent: true, live: true, domId: 'colorbar-length' }),

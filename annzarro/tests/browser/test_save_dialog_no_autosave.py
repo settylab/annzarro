@@ -53,7 +53,7 @@ def test_typing_an_autosaves_name_saves_a_new_set(server, browser):
         _close_dialog(page)
         _build(page)      # this page has panels to save
         _settled(page)
-        before = page.evaluate(f"localStorage.getItem('{AUTOSAVE_KEY}')")
+        before = page.evaluate("localStorage.getItem('annzarro_last_sessions')")
         _open_save(page)
         page.fill("#session-name", "Autosave")
         page.click("#btn-confirm-session")
@@ -62,6 +62,6 @@ def test_typing_an_autosaves_name_saves_a_new_set(server, browser):
         page.wait_for_selector(".modal-backdrop", state="detached")
         listed = page.evaluate("async () => (await window.sessionManager.listSessions(false)).map(s => s.name)")
         assert "Autosave" in listed and "user-second-set" in listed, listed
-        assert page.evaluate(f"localStorage.getItem('{AUTOSAVE_KEY}')") == before
+        assert page.evaluate("localStorage.getItem('annzarro_last_sessions')") == before
     finally:
         ctx.close()

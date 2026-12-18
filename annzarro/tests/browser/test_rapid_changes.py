@@ -142,6 +142,11 @@ class Run:
     def walk(self, final, strict=True):
         page, data = self.page, self.data
         look = (lambda: R.check_live_raw(page, data, self.ids)) if strict else (lambda: R.raw_snapshot(page, self.ids))
+        # A Back pressed while the view holds a change no entry holds yet shows the last recorded view (view-history.js, the revert
+        # to the entry just ahead): the address already naming the final axes does not say the last write is done. The Undo button
+        # names its step once the view on screen is the one the entry holds (status() has no pending change).
+        R.wait(page, "the view on screen to be the one the last history entry holds",
+               "() => /^Undo: /.test(document.getElementById('view-undo').title)", timeout=30000)
         before = page.evaluate("() => history.state && history.state.azIdx")
         page.go_back()
         R.wait(page, f"Back to leave history entry {before}", "(b) => (history.state && history.state.azIdx) !== b", arg=before, timeout=15000)

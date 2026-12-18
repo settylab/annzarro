@@ -4,7 +4,8 @@ The committed 200-cell fixture plus two categorical obs columns: `barcode`,
 one category per cell, and `clone`, 120 categories (clone000-079 two cells
 each, clone080-119 one).
 
-- Colouring by either draws every point in 64 colour groups, by the
+- Colouring by either, under "Repeat the colors" (`colorsPast: repeat`, the picture before the colour entries: neither column has
+  stored colours, so the default is the grey other, which test_many_colours.py covers), draws every point in 64 colour groups, by the
   column's ranking over all its cells, with one legend entry per colour
   naming its largest categories, and a hover naming each point's category.
   The colour requests ask for the labels of the points and the column's
@@ -92,7 +93,7 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
-def _link(root, store, colour=None, hover=None, table_columns=None, hover_off=None):
+def _link(root, store, colour=None, hover=None, table_columns=None, hover_off=None, past=None):
     configs, tiles = {}, []
     if colour is not None or hover is not None:
         cfg = {"id": "cell-plot-M", "title": "umap", "z": None,
@@ -104,6 +105,8 @@ def _link(root, store, colour=None, hover=None, table_columns=None, hover_off=No
             cfg["hoverInfo"] = [{"type": "obs", "key": "_index"}, {"type": "obs", "key": hover}]
         if hover_off is not None:
             cfg["hoverOff"] = hover_off
+        if past is not None:
+            cfg["colorsPast"] = past
         configs["cell-plot-M"] = cfg
         tiles.append({"type": "tile", "id": "cell-plot-M", "controlsVisible": True})
     if table_columns:
@@ -163,7 +166,7 @@ def _open(pw, link):
 def test_many_categories_are_drawn_in_64_colour_groups(server, column, first):
     root, store = server
     with playwright.sync_playwright() as pw:
-        browser, page, requests = _open(pw, _link(root, store, colour=column))
+        browser, page, requests = _open(pw, _link(root, store, colour=column, past="repeat"))
         try:
             s = _plot(page, lambda s: s["legend"])
             assert s["drawn"] == N
@@ -173,7 +176,7 @@ def test_many_categories_are_drawn_in_64_colour_groups(server, column, first):
             for cell, label, hover in s["labelled"]:
                 assert hover.startswith(f"<br>{label}")
             # the points' labels (for the hover) and the column's ranks, never all categories
-            kinds = {u.split("categories=")[1].split("&")[0] for u in requests if f"columns={column}" in u}
+            kinds = {u.split("categories=")[1].split("&")[0] for u in requests if f"columns={column}" in u and "categories=" in u}
             assert kinds == {"used", "ranked"}, requests
         finally:
             browser.close()
@@ -214,7 +217,7 @@ def test_a_hover_pick_that_does_not_fit_is_refused(server):
     """The labels' measured cost over the browser's budget: the pick is undone."""
     root, store = server
     with playwright.sync_playwright() as pw:
-        browser, page, requests = _open(pw, _link(root, store, colour="clone", hover_off=True))
+        browser, page, requests = _open(pw, _link(root, store, colour="clone", hover_off=True, past="repeat"))
         try:
             before = _plot(page, lambda s: len(s["legend"]) == 64)
             assert before["labelled"] == []                      # coloured from ranks, no labels
@@ -229,7 +232,7 @@ def test_a_hover_pick_that_does_not_fit_is_refused(server):
             assert after["legend"] == before["legend"] and after["drawn"] == before["drawn"]   # still coloured
             assert after["labelled"] == []
             assert not any("barcode" in u and "category_ranks" not in u for u in requests[asked:])
-            page.click('.tile[data-tile-id="cell-plot-M"] .plot-status .ps-tag')
+            page.click('.tile[data-tile-id="cell-plot-M"] .plot-status .ps-tag:has-text("Hover off")')
             why = page.inner_text('.tile[data-tile-id="cell-plot-M"] .plot-status')
             assert "Hover labels of obs.barcode" in why
             assert re_needs.search(why), why

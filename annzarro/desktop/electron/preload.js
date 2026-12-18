@@ -147,6 +147,11 @@ contextBridge.exposeInMainWorld(
       openDatasetListeners.add(callback);
       return () => openDatasetListeners.delete(callback);
     },
+    // Windows and Linux: the page's menu button pops the application menu up under itself. `rect` is the button's
+    // box in window coordinates (getBoundingClientRect); only its numbers are sent.
+    showMenu: (rect) => ipcRenderer.invoke('app:showMenu', rect && typeof rect === 'object' ? {
+      left: Number(rect.left), bottom: Number(rect.bottom), x: Number(rect.x), y: Number(rect.y), width: Number(rect.width), height: Number(rect.height),
+    } : null),
     // Replaced by openDatasetDialog; the page's folder button still calls it
     selectDirectory: () => ipcRenderer.invoke('app:selectDirectory'),
     

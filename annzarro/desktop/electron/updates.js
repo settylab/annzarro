@@ -28,7 +28,9 @@ const FETCH_TIMEOUT_MS = 20 * 1000;
  * @param {object} deps
  *   app, dialog, shell, Menu, MenuItem, net  Electron modules
  *   log                                       electron-log
- *   getWindow()                               the main window or null
+ *   getWindow()                               the window the dialogs belong to, or null
+ *   whenWindow()                              optional: resolves once a window is open; an update found by the automatic
+ *                                             check waits for it (a Mac app can run with no window)
  *   prepareToQuit()                           async: autosave, stop the server, mark the app as quitting
  *   testProfile                               true in smoke and test runs
  */
@@ -120,7 +122,11 @@ function createUpdater(deps) {
         }
     }
 
-    async function promptRestart(version) {
+    /** An update the app found by itself waits until there is a window to show it in; one the user asked for does not. */
+    const holdForWindow = (manual) => (!manual && deps.whenWindow ? deps.whenWindow() : Promise.resolve());
+
+    async function promptRestart(version, { manual = false } = {}) {
+        await holdForWindow(manual);
         const { response } = await say({
             message: `AnnZarro ${version} is ready to install`,
             detail: 'AnnZarro closes, installs the update and starts again.',
@@ -162,7 +168,7 @@ function createUpdater(deps) {
         }
         if (busy) return;
         if (downloaded) {
-            if (manual) await promptRestart(downloaded);
+            if (manual) await promptRestart(downloaded, { manual: true });
             return;
         }
         busy = true;
@@ -186,6 +192,7 @@ function createUpdater(deps) {
                 }
                 return;
             }
+            await holdForWindow(manual);
             const choice = await offer(latest);
             if (choice === 'skip') {
                 saveSettings({ skippedVersion: latest });

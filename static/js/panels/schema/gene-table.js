@@ -7,17 +7,17 @@ const COLUMN_SLOTS = GENE_BUILT_IN_TYPES;
 
 /** How this table's gene score is computed (a gene table stores only what differs from the defaults). */
 const SCORE_OPTIONS = object('How the table\'s gene score is computed; stored only when not at the defaults. The genes are never stored: they are the rows passing the filter.', {
-    input: string('The layer the score reads; `X` is the main matrix.'),
-    method: enumOf('The scoring method.', METHODS),
-    clip: number('zscore_mean: clip z-scores at plus and minus this value; null: no clip.', { min: 0, nullable: true }),
-    seed: number('control_adjusted: the random seed.', { integer: true, min: 0, max: MAX_SEED }),
-    bins: number('control_adjusted: expression bins for the control genes.', { integer: true, min: BINS_RANGE[0], max: BINS_RANGE[1] }),
-    controls: number('control_adjusted: control genes per signature gene.', { integer: true, min: CONTROLS_RANGE[0], max: CONTROLS_RANGE[1] }),
-    detect_above: number('fraction_of_genes: a gene counts as expressed above this value.', { min: 0 }),
+    input: string('The layer the score reads; `X` is the main matrix.', { plots: 'data', rule: ['score.zscore_mean', 'score.mean', 'score.sum', 'score.control_adjusted', 'score.fraction_of_genes', 'score.fraction_of_total'], param: 'input' }),
+    method: enumOf('The scoring method.', METHODS, { family: 'score' }),
+    clip: number('zscore_mean: clip z-scores at plus and minus this value; null: no clip.', { min: 0, nullable: true, rule: 'score.zscore_mean', param: 'clip' }),
+    seed: number('control_adjusted: the random seed.', { integer: true, min: 0, max: MAX_SEED, rule: 'score.control_adjusted', param: 'seed' }),
+    bins: number('control_adjusted: expression bins for the control genes.', { integer: true, min: BINS_RANGE[0], max: BINS_RANGE[1], rule: 'score.control_adjusted', param: 'bins' }),
+    controls: number('control_adjusted: control genes per signature gene.', { integer: true, min: CONTROLS_RANGE[0], max: CONTROLS_RANGE[1], rule: 'score.control_adjusted', param: 'controls' }),
+    detect_above: number('fraction_of_genes: a gene counts as expressed above this value.', { min: 0, rule: 'score.fraction_of_genes', param: 'detect_above' }),
     methods: list('Reserved for custom methods; kept as stored, read by nothing.', object('A custom method.', {}, { open: true }), { transient: true }),
     offered: list('Retired: the methods the menu offered.', string('A method.'), { transient: true }),
     layers: list('Retired: the layers the menu offered.', string('A layer.'), { transient: true })
-}, { default: null, nullable: true, defaultNote: `defaults: clip ${DEFAULT_CLIP}, bins ${DEFAULT_BINS}, controls ${DEFAULT_CONTROLS}`, label: 'Score options' });
+}, { default: null, nullable: true, defaultNote: `defaults: clip ${DEFAULT_CLIP}, bins ${DEFAULT_BINS}, controls ${DEFAULT_CONTROLS}`, plots: 'data', label: 'Score options' });
 
 /** The Gene Table's descriptor; the defaults are those of panels/gene-table.js `_settings`. */
 export const descriptor = Object.freeze({
@@ -27,6 +27,9 @@ export const descriptor = Object.freeze({
     look: null,
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'genes',
+    // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
+    // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
+    aspects: { filter: ['table.filter'], score: [{ family: 'score' }], column: [], draw: [] },
     defaultTitle: 'Gene Table',
     notCaptured: [{ what: 'the sort order', why: 'the page keeps it; a stored configuration does not' }],
     columnRole: 'column',

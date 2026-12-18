@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- Mount point behind a reverse proxy; see static/js/utils/app-url.js -->
     <meta name="annzarro-root" content="{{ request.script_root }}">
+    <!-- The build that rendered this page; compared with X-AnnZarro-Build of every reply (static/js/utils/build-watch.js) -->
+    <meta name="annzarro-build" content="{{ build_id() }}">
     <!-- Per-login CSRF token for the admin API (static/js/admin/admin-api.js). Autoescaped; empty when absent. -->
     <meta name="annzarro-csrf" content="{{ session.get('csrf', '') }}">
     {# the Users page asks for the agents only where the server has them: a probe of an absent route is a 404 in every console #}
@@ -51,6 +53,6 @@
     <noscript><p class="container-fluid">The admin interface needs JavaScript.</p></noscript>
 
     <script src="{{ static_url('vendor/js/bootstrap.bundle.min.js') }}"></script>
-    <script type="module" src="{{ url_for('static', filename='js/admin/admin-main.js') }}"></script>
+    <script type="module" src="{{ static_url('js/admin/admin-main.js', module=True) }}"></script>
 </body>
 </html>

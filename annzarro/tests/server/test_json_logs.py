@@ -153,12 +153,25 @@ def test_gunicorn_writes_json_and_no_access_log_in_json_mode(tmp_path, monkeypat
     assert spec["formatters"]["json"]["()"] == "annzarro.server.jsonlog.JsonFormatter"
     import logging.config
     gunicorn_error = logging.getLogger("gunicorn.error")
-    before = list(gunicorn_error.handlers), gunicorn_error.propagate
+    # every logger the spec configures is put back, so no later test in this process loses its lines
+    touched = [logging.getLogger(), gunicorn_error, logging.getLogger("gunicorn.access")]
+    before = [(list(lg.handlers), lg.propagate, lg.level, lg.disabled) for lg in touched]
     try:
         logging.config.dictConfig(spec)
         assert isinstance(gunicorn_error.handlers[0].formatter, jsonlog.JsonFormatter)
     finally:
-        gunicorn_error.handlers[:], gunicorn_error.propagate = before
+        for lg, (handlers, propagate, level, disabled) in zip(touched, before):
+            lg.handlers[:], lg.propagate, lg.disabled = handlers, propagate, disabled
+            lg.setLevel(level)
+
+
+def test_the_gunicorn_logging_test_leaves_the_access_logger_as_it_found_it(tmp_path, monkeypatch):
+    """Run before a test that logs through gunicorn.access (test_request_token's ticket redaction), the spec test above
+    used to leave that logger at CRITICAL and not propagating, and the later test lost its lines."""
+    access = logging.getLogger("gunicorn.access")
+    before = access.propagate, access.level, list(access.handlers)
+    test_gunicorn_writes_json_and_no_access_log_in_json_mode(tmp_path, monkeypatch)
+    assert (access.propagate, access.level, list(access.handlers)) == before
 
 
 def test_the_environment_switches_both(tmp_path, monkeypatch):

@@ -127,6 +127,25 @@ export function factorColours(partitioning, info, levels) {
     return out;
 }
 
+/**
+ * The levels of a factor whose colours were chosen, not given by position in the default palette: a binned factor's sequential map, an
+ * override, a palette of its own and the dataset's stored colours (the same rules as `factorColours`).
+ * @returns {Set<string>}
+ */
+function factorChosen(partitioning, info, levels) {
+    const part = partitioning || {};
+    const spec = isObject(part.colors) ? part.colors : {};
+    const ids = Array.isArray(levels) ? levels : (info && Array.isArray(info.levels) ? info.levels : []);
+    const plain = ids.filter((id) => !isReserved(id));
+    const chosen = new Set();
+    const dataset = spec.palette || part.binning ? null : (info && isObject(info.colors) ? info.colors : null);
+    const given = dataset ? plain.filter((id) => dataset[id] !== undefined) : [];
+    const stored = !!dataset && given.length > 0 && given.every((id) => valid(dataset[id]));
+    const all = !!part.binning || !!named(GROUP_COLOURS, spec.palette) || stored;
+    for (const id of plain) if (all || (isObject(spec.overrides) && valid(spec.overrides[id]))) chosen.add(id);
+    return chosen;
+}
+
 /** The colours a factor takes of the default palette when its column's size is not known (the palette's hand-picked run). */
 const DEFAULT_COLOUR_BLOCK = 10;
 const BINNED_MAPS = ['viridis', 'magma', 'cividis', 'plasma'];
@@ -207,8 +226,9 @@ const isCollected = (key) => Array.isArray(key) && key.length === 1 && key[0] ==
  * @param {Object} reply - the server's reply: `partitionings[i].{levels, colors}` and `groups[].key`
  * @param {string[]} [generated] - the generated name of each group (cell-grouping.js `generatedGroupNames`); without it no
  *   group's own colour applies
- * @returns {{groups: (string|null)[], factors: Map<string, string>[]}} `groups` has one entry per group of the reply,
- *   null for a group with no colour (the collected small group)
+ * @returns {{groups: (string|null)[], factors: Map<string, string>[], chosen: boolean[]}} `groups` has one entry per group of the reply,
+ *   null for a group with no colour (the collected small group); `chosen` says per group whether its colour was chosen (the dataset's,
+ *   an override, a palette of the grouping's or its factor's) and not just the default palette by position
  */
 export function groupingColours(recipe, reply, generated) {
     const parts = recipe && Array.isArray(recipe.partitionings) ? recipe.partitionings : [];
@@ -220,8 +240,12 @@ export function groupingColours(recipe, reply, generated) {
     const by = Number.isInteger(spec.by) && spec.by >= 0 && spec.by < parts.length ? spec.by : null;
     const own = named(GROUP_COLOURS, spec.palette) || groupColours(GROUP_COLOURS);
     const of = (factor, key) => (factors[factor] && factors[factor].get(key[factor])) || null;
+    const picked = parts.map((p, i) => factorChosen(p, infos[i] || {}, infos[i] && infos[i].levels));
+    const chose = (factor, key) => !!picked[factor] && picked[factor].has(key[factor]);
     return {
         factors,
+        chosen: groups.map((g, i) => valid(entries[i] ? entries[i].color : undefined)
+            || (!isCollected(g.key) && (parts.length === 1 ? chose(0, g.key) : by !== null ? chose(by, g.key) : !!named(GROUP_COLOURS, spec.palette)))),
         groups: groups.map((g, i) => {
             const mine = entries[i] ? entries[i].color : undefined;
             if (valid(mine)) return mine;

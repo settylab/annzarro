@@ -1,6 +1,6 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-18 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestones
 
@@ -15,21 +15,29 @@ Updated 2026-12-15 by the nexus integrator (Opus). Integration branch `dominik/v
   design passes 9 and 10). The propose-core, desktop and error-text lanes are merged after fresh reviews. The page lane
   is in its fourth review round. The levels lane (Q17's settings, Q18's Host test) follows it. Q23 (a) is built and pushed
   (`5546e353a`, eight review rounds); the review lows and main 0.9.4 (tag merge `58640d1ad`) are merged.
-- **M3b plot specification** designed 2026-12-15 (`design-0100-plot-spec.md`, section 11 for the numbers, Q27; amended
-  from the one-source design). Plan: `M3B-PLAN.md`, fifteen lanes, about 21 agent-days. Lanes 1 to 7 (reference
-  functions, cases, graph, request vectors, export skeleton) started 2026-12-15 on the operator's go-ahead to broaden;
-  lanes 8 to 15 wait for the one-source lanes B and D. Q25 to Q31 answered as recommended except Q27; Q32 to Q39 open,
-  each lane naming the question that would change it.
-- **One source of truth** (operator requirement 2026-12-15, `design-0100-one-source.md`, 14.5 agent-days; first in the
-  operator's order of the same day): lane A merged (`0ae300dd4`: Cell-Gene counted as a plot by `render`, the drawing
-  lane's real types and threshold, check 11). Lane H (docs, check 12) merged (`309718844`). B, C, D, E, F and G running on the
-  recommended answers of Q40 to Q47 (G on Q45 (a); its merge waits if the operator answers (b)). The `.h5ad` external-link setting (Q23 follow-up,
-  `server.follow_h5ad_external_files`, off) is merged (`59bd07866`). Deferred from lane A's reviews: a Gene Plot costed
-  by cells, check 11 blind to regular expressions and longer strings, the source-type parity test compares counts,
-  the Cell-Gene tile height measured on a configured tile.
+- **M3b plot specification** (`design-0100-plot-spec.md`, plan `M3B-PLAN.md`, fifteen lanes). Preparation lanes 1 to 7:
+  graph, cases, the binning, statistics and score references and the export are merged after fresh reviews (their
+  suites run at L3, DECISIONS 2026-12-15); the request vectors (lane 6) are reviewed and held for Q43. Lanes 8 (the
+  builder), 9 (the page references) and 15 (check's loop finding from the element graph) are merged after fresh reviews
+  (2026-12-16). Lane 12 (the export joined to the references) is merged after fresh reviews (14 rounds, `cdec15751`).
+  The operator answered every question that held lanes 6, 10 and 11 on 2026-12-18 (Q32 to Q39, Q43, Q65, Q74): lane 10
+  (numbers; carries lane 6; approved in round 4) merges after a merge round onto the integration head, lane 11 (the
+  plot_spec tool, round 12) after its review and a join onto lane 10. Lanes 13 and 14 follow.
+- **One source of truth** (`design-0100-one-source.md`): lanes A, B, C, D, E, F and H merged after fresh reviews
+  (2026-12-16, `0e72bc044`): descriptors with attributes, the rules registry and `page-facts.json`, `check` reading
+  the schema (new findings are warnings, Q44 (a)), tool declarations with one shape gate, the docs generated from the
+  code, and checks 1 to 4, 6 and 9 to 12. Lane G (the page-server contract; Q45 (a) on 2026-12-18) has its round 3 in review, then a merge round.
+  Decisions of the reviews: DECISIONS 2026-12-15 (a closed panel read through a source). Follow-ups: the Cell Count
+  bins bound per mode and axis (lane C), C16, Q62 closed (main 0.9.6).
 - **M5 simplification** (operator 2026-12-15, after the one-source work): inventory done (`design-0100-m5-inventory.md`,
   scripts in `m5-tools/`): about 2 % of the product removable, 31 slices in four waves, about 45 agent-days; waves 1
-  and 2 recommended (about 13 days). Q48 to Q61 open; no code before the operator and the laptop agree the slice plan.
+  and 2 recommended (about 13 days). Q48 to Q61 answered 2026-12-18 on their recommendations except Q52 (a fact pending); slices start in the laptop's order.
+- **Main merges** (operator standing rule 2026-12-16: merge main within a day of each tag). v0.9.5 (`47a814302`) merged
+  as `e8736a380`, fresh-reviewed; conflicts CHANGELOG and frontend_ratchets only; CI caught the stale schema
+  (colorsPast), a check 9 confirm, 108 unlisted tests and five ceilings, all fixed. The replay of v0.9.3..v0.9.5 (54
+  changes: a 5, a* 4, b 1, c 12, d 33; 17 silent-drift items, 3 fixed) and the main-first plan
+  (`design-0100-main-first.md`, Q66 to Q71) are reported on the laptop requests. M5 inventory ownership recomputed
+  against v0.9.5: 23 slices the laptop's, 8 mixed.
 - **M4** not started; the operator decides after M5 (may move past 0.10.0).
 
 ## Working principles (HANDOVER 9a)
@@ -45,4 +53,4 @@ in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue
 
-QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q32 to Q61 open (plot specification numbers, one source, M5). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
+QUESTIONS.md: every question answered by 2026-12-18 except Q52 (a fact from the operator). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).

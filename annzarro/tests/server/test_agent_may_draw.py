@@ -4,10 +4,13 @@ A drawing is queued at one time and claimed, uploaded and read at others. Every 
 dataset and scopes, so a switch turned off, a pause, a revocation or a lost dataset reaches what is already queued or drawn. Each test
 fails when its check is removed.
 """
+import html
+import re
+
 import pytest
 
 from annzarro.agent import schema
-from annzarro.server import access
+from annzarro.server import access, static_versions
 from annzarro.server.policy import csp
 from annzarro.server.agent import activity, grants, limits, renders, store
 from annzarro.tests.server.agent_helpers import Page, make_world
@@ -299,8 +302,27 @@ def test_the_stage_document_is_sent_with_the_policy_that_calls_nobody(tmp_path, 
     reply = w.page.client.get("/agent/stage?dataset_path=a.zarr", headers=w.page.headers)
     assert reply.status_code == 200
     sent = reply.headers["Content-Security-Policy"]
-    assert sent == f"{csp.STAGE_POLICY}; frame-ancestors 'self'"
+    assert sent == f"{csp.stage_policy(_import_map_hash(reply))}; frame-ancestors 'self'"
     assert "connect-src 'self';" in sent and "http" not in sent
+
+
+def _import_map_hash(reply):
+    found = re.search(r'<script type="importmap">(.*?)</script>', reply.get_data(as_text=True), re.S)
+    return static_versions.csp_hash(found.group(1)) if found else None
+
+
+@pytest.mark.parametrize("auth", [False, True], ids=["owner", "login"])
+def test_the_stage_document_admits_its_import_map_and_no_other_inline_script(tmp_path, monkeypatch, auth):
+    # a navigated stage frame (sign-in on, the desktop lane) gets only this header: without the map's hash the browser refuses the map
+    w = World(tmp_path, monkeypatch, auth=auth)
+    reply = w.page.client.get("/agent/stage?dataset_path=a.zarr", headers=w.page.headers)
+    digest = _import_map_hash(reply)
+    assert digest, "the stage document carries the page's import map"
+    meta = re.search(r'http-equiv="Content-Security-Policy" content="([^"]*)"', reply.get_data(as_text=True)).group(1)
+    for policy in (reply.headers["Content-Security-Policy"], html.unescape(meta)):
+        script_src = next(d for d in policy.split(";") if d.strip().startswith("script-src")).split()
+        assert script_src == ["script-src", "'self'", digest], policy
+        assert "connect-src 'self';" in policy and "http" not in policy
 
 
 # ---- the user's own keys -------------------------------------------------------------------------------------------------------

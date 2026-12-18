@@ -2,16 +2,7 @@
 # written as a literal in annzarro/agent/, annzarro/server/agent/ or static/js/agents/ needs a line here.
 # Format: path | literal | reason   (one line allows that literal anywhere in that file; a line that matches nothing fails)
 # Seeded 2026-12-15 with what the tree holds; each line names the lane that removes it. Add none without a reason.
-annzarro/agent/check.py | cell-group | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-score | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-grouping | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-signature | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-table | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-count | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-gene | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | cell-plot | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | gene-count | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/agent/check.py | group-stat | check.py's own lists of types (A.1, A.3 of design-0100-one-source.md): lane C (sot-check) reads them from the schema; delete the line then
-annzarro/server/agent/view_form.py | cell-grouping | the view form's own list of the types it sorts (A.1): lane C (sot-check) reads it from the schema; delete the line then
+annzarro/agent/check.py | cell-group | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before
+annzarro/agent/check.py | table | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before
+annzarro/agent/check.py | gene-score | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before
+annzarro/agent/check.py | cell-gene | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before

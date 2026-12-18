@@ -12,6 +12,9 @@ export const descriptor = Object.freeze({
     look: null,
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'cells',
+    // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
+    // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
+    aspects: { filter: ['table.filter'], stat: [{ family: 'group' }], column: [], draw: [] },
     defaultTitle: 'Cell Table',
     notCaptured: [{ what: 'the sort order', why: 'the page keeps it; a stored configuration does not' }],
     columnRole: 'column',

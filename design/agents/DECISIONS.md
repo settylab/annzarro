@@ -270,6 +270,12 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-13 **M2-CONTRACT 3i, 3j, 3k** (design pass 11, from the laptop's evaluation of M2). (3i) The one limit of 6 tool calls a minute, which amendment 1 gave for proposals, becomes budgets by kind: read 60, work 12, wait 20, draw 6, propose 6, figures 40 a minute for a grant (all but propose and figures chosen); a malformed call costs one read; a call the budget refuses costs nothing; `whoami`, `tools/list` and the docs tell the agent. Alternative: raise the one number (rejected: a number right for reads is wrong for proposals). (3j) The pairing budget belongs to the code: the code is 16 characters, the first 8 find it, and only a try that names a code can spend its 10 slow tries a minute, so no count by address is left for anyone to exhaust. Alternative: a hint in the 429, or charging only well-formed misses (rejected: neither stops a flood of well-formed codes); a 128-bit code without any limit (not taken: it would settle Q21 for the code before the operator answers). And the rule for where a limit is counted: a proven party once for the server, an unproven caller in a worker, with the checklist sentence. (3k) The pairing code is never on a command line: the bridge makes a private folder, the agent writes the code into a file there with its file tool, and `--code CODE` is removed; a shell-only agent keeps a stated exposure. Alternative: the pipe from `printf` alone (rejected: an agent's shell tool holds the whole line as one argument). A server that terminates TLS is a code case on loopback too, and the page is held to the bridge's rule by a test in both directions.
 - 2026-12-13 **M2-CONTRACT 3l, pending the operator (QUESTIONS Q23):** the server's own files are never dataset content. What: a read for a dataset whose final real path lies in the state, cache or configuration folder is refused, links followed or not, in `core/store_confine.py`; every other link is followed as the operator decided. Why: file modes decide which accounts open those files, not what the server reads for a request. Alternatives: confine reads when agents are on and login is off; accept and document. Nothing is built until the answer.
 - 2026-12-13 (laptop's evaluation of M2, item 5, L4) **The unlock key in the browser's history.** The `?key=` link of `annzarro agent unlock` can stay in the browser's history. Accepted: the key is used once, lives 5 minutes and is spent the moment the page takes it, so what history keeps is a spent key. No change.
+- 2026-12-15 (integrator, lane C review 2) A closed panel read through a source: the page reads it through all five
+  providers (cell-group, table, gene-score, group-stat, table-stat; shown in Node), so the old `reference_closed`
+  warning, "the filter is not applied until it is reopened", is false and goes. In its place, one warning where the page
+  really differs: a reference that reads a closed table is built in the background, and a large one asks first or is
+  refused (closed-table.js, table-resolver.js). Groupings and signatures give no finding. This changes existing
+  findings, listed in lane C's report.
 - 2026-12-15 (integrator) The plot specification's suites and L1: the pick budget stays (python 1553 worker seconds, the
   2026-12-13 rule). test_graph.py and test_reference_stats.py are in L1 (1551.2 planned); the other plotspec suites
   (test_cases.py, test_reference_bins.py and the later M3b suites) run at L3 and in the full gate. The laptop may raise
@@ -376,3 +382,13 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   defined, and CI fails on drift. Applies to M2 to M4 as built and planned. M3b implementation is held until (3) and Q27 are designed and
   settled; an M3 lane in review may finish but records what it hand-codes.
 
+- 2026-12-18 **The operator's answers to the open questions** (QUESTIONS.md, every "Answered 2026-12-18"). What: every
+  recommendation of the integrator's list accepted (Q1, Q2, Q5 to Q9, Q12, Q13, Q15, Q24 on their meanwhile; Q32 to
+  Q47; Q48 to Q61 except Q52; Q63; Q66 to Q72; Q73 (b); Q74 (a)); Q62 and Q64 closed; Q65 answered in session (Values
+  at read time; J4b, J4b-r2, J4b-r3, J4b-r4 stand). Still open: Q52 (a fact from the operator). Consequence: the lanes
+  held for these (6, 10, 11, G) are released. Merge order: lane 10 (carries lane 6; approved in round 4) after a merge
+  round onto the integration head with Q32's wording and Q33's default; lane 11 after its round-12 review and a join
+  round onto lane 10; lane G after a review of its round 3 and a merge round; then lanes 13 and 14. Q73 (b) and Q63 (a)
+  are small lanes of their own. Why: the answers remove every hold; the order follows the dependencies (lane 11 reads
+  lane 10's numbers; G is independent). Alternative: merge the held lanes as they stand, rejected because each was
+  built on an integration head before v0.9.6 and lane 12.

@@ -35,27 +35,30 @@ export const descriptor = {
     look: null,
     // what the panel is, for the readers that ask the schema (design-0100-one-source.md section 4)
     entity: 'genes',
+    // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
+    // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
+    aspects: { genes: [], run: [] },
     defaultTitle: 'Gene Set Analysis',
     notCaptured: [{ what: 'the snapshot of a run (the genes sent and the result)', why: 'a configuration never holds the genes or a result' }],
     keys: {
-        id: string('The panel id (gene-set-<n>). Kept when a panel is reopened.', { label: 'Panel id' }),
-        title: string('The panel title.', { default: 'Gene Set Analysis', label: 'Title' }),
-        controlsVisible: boolean('Whether the panel’s controls strip is shown. Written only when the user hid or showed it.', { default: true, label: 'Controls visible' }),
+        id: string('The panel id (gene-set-<n>). Kept when a panel is reopened.', { plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'Panel id' }),
+        title: string('The panel title.', { default: 'Gene Set Analysis', plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'Title' }),
+        controlsVisible: boolean('Whether the panel’s controls strip is shown. Written only when the user hid or showed it.', { default: true, plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'Controls visible' }),
         tableFilter: panelRef('The source whose genes are analyzed: the id of a Gene Table (the rows passing its filter) or of a Gene Signature (its genes), or "none" for no source. Remapped with the source’s id like a plot’s.', ['gene-table', 'gene-signature'], { default: 'none', via: 'filter', label: 'Input table' }),
-        idColumn: string('The var column whose values are sent to the services and linked: a column name, "_index" for the var index, or "auto" to find one (gene_id, gene_ids, gene_name, symbol, ...).', { default: 'auto', label: 'ID column' }),
-        idType: enumOf('How the values of the ID column are read: auto looks at the values.', ID_TYPES, { default: 'auto', label: 'ID type' }),
+        idColumn: string('The var column whose values are sent to the services and linked: a column name, "_index" for the var index, or "auto" to find one (gene_id, gene_ids, gene_name, symbol, ...).', { default: 'auto', plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'ID column' }),
+        idType: enumOf('How the values of the ID column are read: auto looks at the values.', ID_TYPES, { default: 'auto', plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'ID type' }),
         autoUpdate: boolean('Refresh the sections when the source changes (after the first Run).', { default: false, owner: 'user', label: 'Auto update' }),
         consent: object('The services the user agreed to for one selection; applies to that selection only. Never write it: consent is the user’s to give.', {
             selection: string('The hash of the gene ids the consent was given for.'),
             hosts: list('The services agreed to, by domain (at most 16).', string('A domain name such as string-db.org.'), { maxItems: 16 })
         }, { transient: true, nullable: true, owner: 'user' }),
         sections: object('The sections by id: whether each is shown and its options. Ids this build does not know are kept.',
-            Object.fromEntries(SECTION_DEFAULTS.map(([id, visible, doc]) => [id, section(doc, visible)])), { open: true, label: 'Sections' }),
-        sectionOrder: list('Section ids in the order shown; ids missing from the list are appended in their default order. `links` is the Links section.', enumOf('A section id.', SECTION_IDS), { default: SECTION_IDS, label: 'Section order' }),
+            Object.fromEntries(SECTION_DEFAULTS.map(([id, visible, doc]) => [id, section(doc, visible)])), { open: true, plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'Sections' }),
+        sectionOrder: list('Section ids in the order shown; ids missing from the list are appended in their default order. `links` is the Links section.', enumOf('A section id.', SECTION_IDS), { default: SECTION_IDS, plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'Section order' }),
         links: object('The Links section.', {
             columns: list('The var columns whose values the Links list offers (at most 12); null: the species’ default columns.', string('A var column name.'), { maxItems: 12, nullable: true, default: null }),
             listOpen: boolean('Whether the list of resources is open.', { default: false })
-        }, { default: { columns: null, listOpen: false }, label: 'Links' })
+        }, { default: { columns: null, listOpen: false }, plots: 'none', why: 'no panel reads a Gene Set, and its run is not captured (design-0100-plot-spec.md: not_captured)', label: 'Links' })
     },
     normalizer: { name: 'normalizeConfig', file: 'static/js/panels/gene-set-utilities/state.js' }
 };

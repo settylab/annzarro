@@ -82,7 +82,7 @@ export const documentGrammar = Object.freeze({
             taxonomyId: string('The NCBI taxonomy id the gene-level services use, e.g. "9606" human, "10090" mouse.', { label: 'Species' }),
             cellRows: object('A hint: dataset rows of the focused and locked cells, by name.', {}, { open: true, transient: true })
         }, { label: 'Global focus' }),
-        subset: { ...SUBSET, label: 'Cells shown' },
+        subset: { ...SUBSET, plots: 'data', rule: 'subset.rank', label: 'Cells shown' },
         sessionStyles: object('The session\'s default plot style, per plot kind: only the options that differ from the built-in look.', {}, { open: true, label: 'Session styles' }),
         layout: object('The layout tree.', {
             v: number('The layout version.', { integer: true, min: 1, default: 1 }),

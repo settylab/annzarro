@@ -7,35 +7,55 @@
  * desktop contract); this module never reads a dataset itself.
  *
  * Dependencies are passed in, as updates.js does:
- *   app, dialog, Menu, log, getWindow, getPageUrl (the local server's URL or null)
+ *   app, dialog, log
+ *   registry        the window registry (windows.js): which window a call acts on is the one it names
+ *                   (`win`), else the registry's target
+ *   newWindow()     open a window on Welcome and return its registry entry
  *   userDataDir     where recent-datasets.json lives
  *   platform        process.platform (tests)
- *   onMenuBuilt     called after the application menu was replaced (the
- *                   updater adds its items to the new one)
+ *   onRecentsChanged  called when the recent list changed (the Open Recent menu is rebuilt)
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const logic = require('./dataset-open-logic');
+const shell = require('./shell-logic');
 
 const RECENT_FILE = 'recent-datasets.json';
 // How long a call waits for the page to install window.annzarro.openDataset.
 const PAGE_WAIT_MS = 30 * 1000; // contract-value-ok: how long the dataset page may take to load, not limits.levelRenewS
 
 function createDatasetOpener(deps) {
-    const { app, dialog, Menu, log, getWindow, userDataDir, onMenuBuilt } = deps;
+    const { app, dialog, log, registry, newWindow, userDataDir, onRecentsChanged } = deps;
+    const recentsChanged = () => { if (onRecentsChanged) onRecentsChanged(); };
     const platform = deps.platform || process.platform;
     const recentFile = path.join(userDataDir, RECENT_FILE);
     let recents = [];
-    // whether the app's configuration leaves Refresh on (dataset.refresh); it cannot change while the app runs
-    let canRefresh = true;
-    let agents = false;
 
-    const queue = logic.createOpenQueue((paths) => {
+    /** The window a call acts on: the one it names, else the target; null when there is none. */
+    const winOf = (win) => {
+        if (win && !win.isDestroyed()) return win;
+        const t = registry.target();
+        return t && !t.win.isDestroyed() ? t.win : null;
+    };
+    const entryOf = (win) => (win ? registry.fromSender(win.webContents) : null);
+
+    /** The paths a window's queue releases once its page can open them. */
+    function flushQueued(entry, paths) {
         const { path: first, extra } = logic.pickOpenTarget(paths);
-        openFirst(first, extra).catch((err) => log.error(`Opening ${first} failed: ${err.message}`));
-    });
+        if (!entry.win || entry.win.isDestroyed()) return;
+        openFirst(first, extra, entry.win)
+            .catch((err) => log.error(`Opening ${first} failed: ${err.message}`))
+            .finally(() => { if (entry.claim === first) entry.claim = null; });
+    }
+
+    function focusWindow(win) {
+        if (!win || win.isDestroyed()) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+    }
 
     // ── Recent list ──────────────────────────────────────────────────────
 
@@ -62,7 +82,7 @@ function createDatasetOpener(deps) {
         recents = logic.addRecent(recents, p);
         saveRecents();
         app.addRecentDocument(p);
-        buildMenu();
+        recentsChanged();
     }
 
     /**
@@ -71,40 +91,42 @@ function createDatasetOpener(deps) {
      * proxy icon; a remote one or none clears the icon. Validated here as for
      * the dialog. Returns whether the path was recorded.
      */
-    function datasetOpened(p) {
+    function datasetOpened(p, win) {
+        const entry = entryOf(win);
+        if (entry) registry.setDataset(entry.id, p);
         if (typeof p !== 'string' || !p || /^[a-z][a-z0-9+.-]*:\/\//i.test(p)) {
-            setRepresented(null);
+            setRepresented(null, win);
             return false;
         }
         const cls = logic.classifyPath(p, fs, path.join);
         if (!logic.isRecordable(cls)) {
-            setRepresented(null);
+            setRepresented(null, win);
             return false;
         }
         noteOpened(cls.path);
-        setRepresented(cls.path);
+        setRepresented(cls.path, win);
         return true;
     }
 
     function forget(p) {
         recents = logic.removeRecent(recents, p);
         saveRecents();
-        buildMenu();
+        recentsChanged();
     }
 
     function clearRecents() {
         recents = [];
         saveRecents();
         app.clearRecentDocuments();
-        buildMenu();
+        recentsChanged();
     }
 
     // ── Talking to the page ──────────────────────────────────────────────
 
     /** Run `window.annzarro.openDataset(path)` in the page; it never rejects. */
-    async function openInPage(p) {
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return { ok: false, error: 'There is no window to open it in.' };
+    async function openInPage(p, window) {
+        const win = winOf(window);
+        if (!win) return { ok: false, error: 'There is no window to open it in.' };
         const code = `(async () => {
             const t = Date.now();
             while (!(window.annzarro && window.annzarro.openDataset)) {
@@ -126,9 +148,9 @@ function createDatasetOpener(deps) {
      * and the DOM event 'annzarro:open-dataset-browser' (cancelable; detail.path
      * is the folder). Resolves to whether a page listener took the event.
      */
-    async function openBrowser(folder = null) {
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return false;
+    async function openBrowser(folder = null, window = null) {
+        const win = winOf(window);
+        if (!win) return false;
         win.webContents.send('app:menu-open-dataset', folder);
         const detail = JSON.stringify({ path: folder });
         try {
@@ -142,10 +164,52 @@ function createDatasetOpener(deps) {
         }
     }
 
+    /**
+     * Run a command of the page's menu bridge, `window.annzarro.run(command, arg)` (static/js/main.js), and resolve to whether
+     * the page took it. The script runs as from a user gesture, so a clipboard write or a file dialog is allowed; it waits for a
+     * page that is still loading to install the bridge. Never rejects.
+     */
+    async function run(command, arg = null, window = null) {
+        const win = winOf(window);
+        if (!win) return false;
+        const code = `(async () => {
+            const t = Date.now();
+            while (!(window.annzarro && window.annzarro.run)) {
+                if (Date.now() - t > ${PAGE_WAIT_MS}) return false;
+                await new Promise((r) => setTimeout(r, 100));
+            }
+            return window.annzarro.run(${JSON.stringify(command)}, ${JSON.stringify(arg === undefined ? null : arg)});
+        })()`;
+        try {
+            return Boolean(await win.webContents.executeJavaScript(code, true));
+        } catch (err) {
+            log.warn(`The page did not take ${command}: ${err.message}`);
+            return false;
+        }
+    }
+
+    /** Resolve once the page of a window has installed its desktop contract (openDataset, openLink ...); false after PAGE_WAIT_MS. */
+    async function waitForPage(window = null) {
+        const win = winOf(window);
+        if (!win) return false;
+        try {
+            return Boolean(await win.webContents.executeJavaScript(`(async () => {
+                const t = Date.now();
+                while (!(window.annzarro && window.annzarro.openDataset)) {
+                    if (Date.now() - t > ${PAGE_WAIT_MS}) return false;
+                    await new Promise((r) => setTimeout(r, 100));
+                }
+                return true;
+            })()`));
+        } catch (err) {
+            return false;
+        }
+    }
+
     /** Ask the page to show its Open link dialog (File > Open Link...). Resolves to whether the page had one to show. */
-    async function openLinkDialog() {
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return false;
+    async function openLinkDialog(window = null) {
+        const win = winOf(window);
+        if (!win) return false;
         try {
             return await win.webContents.executeJavaScript(`(() => {
                 if (!(window.annzarro && window.annzarro.openLink)) return false;
@@ -163,8 +227,8 @@ function createDatasetOpener(deps) {
      * gesture, since the menu click is one (the clipboard write of a plot copy needs it).
      */
     async function editAsk(name, detail, fallback) {
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return false;
+        const win = winOf(null);
+        if (!win) return false;
         let took = false;
         try {
             took = await win.webContents.executeJavaScript(`(() => {
@@ -183,12 +247,14 @@ function createDatasetOpener(deps) {
     const editStep = (which) => editAsk('annzarro:edit-step', which, (web) => (which === 'undo' ? web.undo() : web.redo()));
     /** Edit > Copy: the current panel's plot (the page's 'annzarro:edit-copy', static/js/app/copy-controls.js) else the native copy. */
     const editCopy = () => editAsk('annzarro:edit-copy', null, (web) => web.copy());
+    /** File > Agents...: the page opens its Agents panel (the page's 'annzarro:open-agents', static/js/agents/boot.js). */
+    const openAgents = () => editAsk('annzarro:open-agents', null, () => {});
 
     /** Say something to the user: a toast in the page if it has window.annzarro.notify, else a message box. */
-    async function tell(message) {
-        const win = getWindow();
+    async function tell(message, window = null) {
+        const win = winOf(window);
         log.info(`Told the user: ${message}`);
-        if (win && !win.isDestroyed()) {
+        if (win) {
             try {
                 if (await win.webContents.executeJavaScript(logic.notifyScript(message))) return;
             } catch (err) {
@@ -196,13 +262,13 @@ function createDatasetOpener(deps) {
             }
         }
         const options = { type: 'info', message, buttons: ['OK'] };
-        const shown = win && !win.isDestroyed() ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
+        const shown = win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
         shown.catch(() => {});
     }
 
-    function setRepresented(p) {
-        const win = getWindow();
-        if (platform !== 'darwin' || !win || win.isDestroyed()) return;
+    function setRepresented(p, window = null) {
+        const win = winOf(window);
+        if (platform !== 'darwin' || !win) return;
         win.setRepresentedFilename(p || '');
     }
 
@@ -215,130 +281,95 @@ function createDatasetOpener(deps) {
      * browser as a place when the page supports that.
      *   opts.allowFolder  a plain folder is a place to browse (the dialog),
      *                     not a mistake (a drop)
+     *   opts.win          the window that opens it (default: the target); it replaces that window's dataset
      */
     async function open(p, opts = {}) {
+        const win = winOf(opts.win);
         const cls = logic.classifyPath(p, fs, path.join);
         if (cls.kind === 'missing') forget(cls.path);
         if (cls.kind === 'folder' && opts.allowFolder) {
-            const handled = await openBrowser(cls.path);
+            const handled = await openBrowser(cls.path, win);
             if (handled) return { path: cls.path, kind: 'folder', result: { ok: true, path: null, status: 'browsing', error: null } };
         }
         const error = logic.refusal(cls) || (cls.kind === 'folder' ? `${logic.baseName(cls.path)} is not a zarr store. ${logic.NOT_A_DATASET}` : null);
         if (error) {
-            await tell(error);
+            await tell(error, win);
             return { path: cls.path, kind: cls.kind, error };
         }
-        const result = await openInPage(cls.path);
+        const result = await openInPage(cls.path, win);
         if (result && result.ok) {
             noteOpened(cls.path);
-            setRepresented(cls.path);
+            setRepresented(cls.path, win);
+            const entry = entryOf(win);
+            if (entry) registry.setDataset(entry.id, cls.path);
         }
         return { path: cls.path, kind: cls.kind, result };
     }
 
-    async function openFirst(first, extra) {
+    async function openFirst(first, extra, win = null) {
         const note = logic.extraNotice(first, extra);
-        if (note) await tell(note);
-        return open(first);
+        if (note) await tell(note, win);
+        return open(first, { win });
     }
 
     /** One native dialog: `which` is 'h5ad', 'zarr' or undefined (macOS: either). */
-    async function openDialog(which) {
-        const win = getWindow();
+    async function openDialog(which, window = null) {
+        const win = winOf(window);
         const options = logic.dialogOptions(which, platform);
-        const picked = win && !win.isDestroyed()
+        const picked = win
             ? await dialog.showOpenDialog(win, options)
             : await dialog.showOpenDialog(options);
         if (picked.canceled || !picked.filePaths.length) return null;
-        return open(picked.filePaths[0], { allowFolder: true });
+        return open(picked.filePaths[0], { allowFolder: true, win });
     }
 
     /** Items dropped on the window: the first openable one; say if there were more. */
-    async function openDropped(paths) {
+    async function openDropped(paths, win = null) {
         const list = (paths || []).filter((p) => typeof p === 'string' && p);
         if (!list.length) return null;
         const openable = list.find((p) => ['zarr', 'h5ad'].includes(logic.classifyPath(p, fs, path.join).kind));
         const first = openable || list[0];
-        return openFirst(first, list.length - 1);
+        return openFirst(first, list.length - 1, win);
     }
 
-    /** Paths from the OS (open-file, argv): held until the page can open them. */
+    /**
+     * Paths from outside (open-file, argv, a second launch, Open Recent): the window they open in comes
+     * from shell-logic.routeOpen. The window may be new or still loading; its queue holds the paths until
+     * its page can open them. Several paths at once go to one window (the first opens, the rest are noted).
+     */
     function openFromOs(paths) {
-        queue.push(paths);
+        const list = [].concat(paths).filter(Boolean);
+        const { path: first } = logic.pickOpenTarget(list);
+        if (!first) return;
+        const target = registry.target();
+        const route = shell.routeOpen({
+            windows: registry.routing(),
+            targetId: target ? target.id : null,
+            path: first,
+            platform,
+        });
+        if (route.action === 'focus') {
+            const entry = registry.get(route.id);
+            if (entry) focusWindow(entry.win);
+            return;
+        }
+        const entry = route.action === 'use' ? registry.get(route.id) : newWindow();
+        if (!entry) return;
+        entry.claim = first;
+        focusWindow(entry.win);
+        entry.queue.push(list);
     }
 
     /** Re-read the open dataset through the page's own refresh control. */
-    async function refreshDataset() {
-        const win = getWindow();
-        if (!win || win.isDestroyed()) return;
+    async function refreshDataset(window = null) {
+        const win = winOf(window);
+        if (!win) return;
         await win.webContents.executeJavaScript(
             "(() => { const b = document.getElementById('refresh-dataset'); if (b) b.click(); })()").catch(() => {});
     }
 
-    // ── Menu ─────────────────────────────────────────────────────────────
-
-    const actions = {
-        'open-browser': () => openBrowser(),
-        'open-link': () => openLinkDialog(),
-        'open-agents': () => openAgents(),
-        'open-path': () => openDialog(undefined),
-        'open-h5ad': () => openDialog('h5ad'),
-        'open-zarr': () => openDialog('zarr'),
-        'open-recent': (item) => open(item.path),
-        'clear-recent': () => clearRecents(),
-        refresh: () => refreshDataset(),
-        'edit-undo': () => editStep('undo'),
-        'edit-redo': () => editStep('redo'),
-        'edit-copy': () => editCopy(),
-    };
-
-    /** Descriptors from the logic become Electron menu items. */
-    function toElectron(items) {
-        return items.map((item) => {
-            const out = { ...item };
-            if (item.submenu) out.submenu = toElectron(item.submenu);
-            if (item.action) {
-                const run = actions[item.action];
-                out.click = () => {
-                    Promise.resolve(run(item)).catch((err) => log.error(`${item.action} failed: ${err.message}`));
-                };
-                delete out.action;
-            }
-            return out;
-        });
-    }
-
-    function buildMenu() {
-        const template = logic.menuTemplate({ platform, recents, canRefresh, agents });
-        for (const label of ['File', 'Edit']) {
-            const menu = template.find((i) => i.label === label);
-            menu.submenu = toElectron(menu.submenu);
-        }
-        Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-        if (onMenuBuilt) onMenuBuilt();
-    }
-
-    /** Leave the Refresh Dataset item out of the File menu (or put it back) once the app has asked its own server. */
-    function setCanRefresh(value) {
-        const next = value !== false;
-        if (next === canRefresh) return;
-        canRefresh = next;
-        buildMenu();
-    }
-
-    /** File > Agents... is there while the server has agent connections on. */
-    function setAgents(value) {
-        if (Boolean(value) === agents) return;
-        agents = Boolean(value);
-        buildMenu();
-    }
-
-    /** File > Agents...: the page opens its Agents panel (static/js/agents/boot.js). */
-    const openAgents = () => editAsk('annzarro:open-agents', null, () => {});
-
     function start() {
         loadRecents();
-        buildMenu();
     }
 
     return {
@@ -351,14 +382,25 @@ function createDatasetOpener(deps) {
         openBrowser,
         refreshDataset,
         setRepresented,
-        markPageReady: () => queue.markReady(),
-        markPageBusy: () => {
-            queue.markBusy();
-            setRepresented(null);
+        flushQueued,
+        focusWindow,
+        openLinkDialog,
+        editStep,
+        editCopy,
+        openAgents,
+        clearRecents,
+        run,
+        waitForPage,
+        markPageReady: (entry) => {
+            registry.setReady(entry, true);
+            entry.queue.markReady();
         },
-        buildMenu,
-        setCanRefresh,
-        setAgents,
+        markPageBusy: (entry) => {
+            registry.setReady(entry, false);
+            entry.queue.markBusy();
+            registry.setDataset(entry.id, null);
+            setRepresented(null, entry.win);
+        },
         get recents() { return recents.slice(); },
     };
 }

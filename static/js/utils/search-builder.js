@@ -268,6 +268,189 @@ export function installCriteriaSearch(Criteria) {
     Criteria.prototype.search = search;
 }
 
+const SHOWN_DATE = /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?:[T ]\d{1,2}[:.]\d{2}(?:[.:]\d{2})?)?$/;
+const TYPED_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function dayOf(y, m, d) {
+    const t = new Date(Date.UTC(y, m - 1, d));
+    if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+    return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+/**
+ * The day a table cell shows, as YYYY-MM-DD, or null (empty, not a date, no
+ * such day). A time part is dropped as written: no time zone is applied, so
+ * "2024-02-10T08:00" is the day 2024-02-10. Years are four digits; the
+ * separators are those DataTables types as dates (- / .).
+ * @param {*} text
+ * @returns {string|null}
+ */
+export function dayKey(text) {
+    const m = typeof text === 'string' ? SHOWN_DATE.exec(text.trim()) : null;
+    return m ? dayOf(+m[1], +m[2], +m[3]) : null;
+}
+
+/** The day typed in a date condition ("YYYY-MM-DD", a real day), or null. */
+export function typedDay(text) {
+    const m = typeof text === 'string' ? TYPED_DATE.exec(text.trim()) : null;
+    return m ? dayOf(+m[1], +m[2], +m[3]) : null;
+}
+
+/** Show or clear "Use YYYY-MM-DD" beside a date box, by what it holds. */
+function dateHint(input) {
+    const bad = input.val().length > 0 && typedDay(input.val()) === null;
+    input.toggleClass('is-invalid', bad).attr('title', bad ? 'Use YYYY-MM-DD' : '');
+    const box = input.parent()[0];
+    if (!box) return;
+    let note = box.querySelector(':scope > .az-date-hint');
+    if (bad && !note) {
+        note = document.createElement('div');
+        note.className = 'az-date-hint text-danger small';
+        note.textContent = 'Use YYYY-MM-DD';
+        box.appendChild(note);
+    } else if (!bad && note && ![...box.querySelectorAll('input')].some(i => i.value && typedDay(i.value) === null)) {
+        note.remove();
+    }
+}
+
+/** `build` (a SearchBuilder box maker) with date hints on the inputs it makes. */
+function hinted(build) {
+    return function (...args) {
+        const out = build.apply(this, args);
+        const inputs = (Array.isArray(out) ? out : [out]).filter(el => el && el.is && el.is('input'));
+        for (const el of inputs) {
+            el.attr('placeholder', 'YYYY-MM-DD').on('input.azdate change.azdate', () => dateHint(el));
+            setTimeout(() => dateHint(el), 0);
+        }
+        return out;
+    };
+}
+
+/**
+ * The date conditions of SearchBuilder, with the date typed as text
+ * (2024-02-10). Its own boxes are pickers from the DataTables DateTime
+ * extension, which no release ships: asked for one, SearchBuilder throws and
+ * the table falls back to every row.
+ *
+ * The rule: a cell and a typed date are compared as DAYS. A cell's time is
+ * dropped as written (no time zone), so Equals means the same day and Before
+ * means an earlier day: "2024-02-10T08:00" is not before 2024-02-10. Between
+ * includes both days. A cell that is empty or not a date matches none of them
+ * (Empty finds it). A typed value that is not a real YYYY-MM-DD day leaves the
+ * condition unfilled, with a hint, so it filters nothing.
+ * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ */
+export function plainDateConditions(Criteria) {
+    const tests = {
+        '=': (k, [a]) => k === a, '!=': (k, [a]) => k !== a, '<': (k, [a]) => k < a, '>': (k, [a]) => k > a,
+        'between': (k, [a, b]) => (a < b ? a <= k && k <= b : b <= k && k <= a),
+        '!between': (k, [a, b]) => !(a < b ? a <= k && k <= b : b <= k && k <= a)
+    };
+    const valid = (els) => els.filter(el => el.is('input')).every(el => typedDay(el.val()) !== null);
+    const out = {};
+    for (const [key, c] of Object.entries(Criteria.dateConditions || {})) {
+        const test = tests[key];
+        if (!test) { out[key] = c; continue; }
+        const two = key.endsWith('between');
+        out[key] = { ...c, init: hinted(two ? Criteria.init2Input : Criteria.initInput), isInputValid: valid,
+                     search: (cell, v) => {
+                         const k = dayKey(cell), typed = (v || []).map(typedDay);
+                         return k !== null && typed.length === (two ? 2 : 1) && !typed.includes(null) && test(k, typed);
+                     } };
+    }
+    return out;
+}
+
+/** The saved conditions of a filter, in words, groups opened: "sampled < 2024-02-10". */
+export function describeCriteria(config) {
+    const out = [];
+    const walk = (list) => {
+        for (const c of Array.isArray(list) ? list : []) {
+            if (Array.isArray(c?.criteria)) { walk(c.criteria); continue; }
+            const value = Array.isArray(c?.value) ? c.value.join(' and ') : '';
+            out.push([c?.data ?? c?.origData ?? '?', c?.condition ?? '?', value].filter(x => x !== '').join(' '));
+        }
+    };
+    walk(config?.criteria);
+    return out;
+}
+
+/**
+ * A saved filter that cannot be built is taken out of the settings, so the table
+ * is built again with a working, empty filter editor. The conditions are named in
+ * the notice; Undo steps back to the empty editor, not to the broken filter.
+ * @param {Object} settings  the table's settings
+ * @returns {string[]} the conditions dropped, in words (empty: nothing to drop)
+ */
+function dropBrokenFilter(settings) {
+    const config = settings.searchBuilderConfig;
+    const dropped = describeCriteria(config);
+    if (!dropped.length) return [];
+    Object.defineProperty(settings, 'searchBuilderConfig', { value: { criteria: [], logic: config.logic === 'OR' ? 'OR' : 'AND' },
+        writable: true, configurable: true, enumerable: true });
+    return dropped;
+}
+
+/**
+ * Mark the AND / OR buttons of a table's filter so the stylesheet can colour them apart.
+ * @param {Function} $  jQuery
+ * @param {HTMLElement} container  the table's box
+ */
+export function markLogicButtons($, container) {
+    $(container).find('.dtsb-logicButton').each(function () {
+        const $button = $(this);
+        if ($button.text().trim() === 'AND') {
+            $button.addClass('dtsb-logic-and');
+        } else if ($button.text().trim() === 'OR') {
+            $button.addClass('dtsb-logic-or');
+        }
+    });
+}
+
+/**
+ * A call to make later, made here and not where the caller is: a closure made inside the table's own function would share its
+ * scope with every handler of the table, and each would then keep the table's rows alive after the table is destroyed.
+ */
+export const retryWith = (build, ...args) => () => build(...args);
+
+/**
+ * After a build failed: drop the saved filter and build again with `build`, then say so on the table.
+ * @param {Object} settings
+ * @param {Error} error
+ * @param {HTMLElement} container
+ * @param {Function} build  builds the table again from the settings
+ * @returns {*} what `build` returned, or null when there was no saved filter to drop
+ */
+export function rebuildWithoutFilter(settings, error, container, build) {
+    const dropped = dropBrokenFilter(settings);
+    if (!dropped.length) return null;
+    const rebuilt = build();
+    failedFilterNotice(container, error, dropped);
+    // the notice is of the cleared filter: it goes when the user puts a condition in its place
+    rebuilt?.on?.('search.dt.azfailed', () => {
+        if (rebuilt.searchBuilder?.getDetails?.()?.criteria?.length) container.querySelector('.az-filter-failed')?.remove();
+    });
+    return rebuilt;
+}
+
+/**
+ * Say on the table that its filter could not be built, so every row shown is
+ * not mistaken for the filter's answer; one notice, whatever the number of tries.
+ * @param {HTMLElement} container  the table's box
+ * @param {Error} [error]
+ * @param {string[]} [dropped]  the conditions taken out (the table then has a working, empty filter)
+ */
+export function failedFilterNotice(container, error, dropped = []) {
+    if (!container || container.querySelector('.az-filter-failed')) return;
+    const note = document.createElement('div');
+    note.className = 'az-filter-failed alert alert-warning py-1 px-2 mb-1';
+    note.setAttribute('role', 'alert');
+    note.textContent = dropped.length
+        ? `The filter could not be applied and was cleared (${dropped.join('; ')}). Add conditions to filter again.`
+        : 'The filter could not be applied, so the table shows every row.' + (error && error.message ? ` (${error.message})` : '');
+    container.prepend(note);
+}
+
 /**
  * The string and number conditions with "Equals" and "Not" on
  * fastSelectInit, for SearchBuilder's `conditions` option.
@@ -277,7 +460,7 @@ export function installCriteriaSearch(Criteria) {
 export function fastSelectConditions(Criteria, $) {
     const init = fastSelectInit(Criteria, $);
     const withInit = (base) => (base ? { ...base, '=': { ...base['='], init }, '!=': { ...base['!='], init } } : undefined);
-    const out = {};
+    const out = { date: plainDateConditions(Criteria) };   // typed, not the DateTime picker no release ships
     for (const [type, base] of [['string', Criteria.stringConditions], ['html', Criteria.stringConditions],
         ['num', Criteria.numConditions], ['html-num', Criteria.numConditions],
         ['num-fmt', Criteria.numFmtConditions], ['html-num-fmt', Criteria.numFmtConditions]]) {

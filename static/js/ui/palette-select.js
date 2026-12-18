@@ -5,6 +5,9 @@
  * chosen: Dataset colors, Grouping colors or Default colors.
  */
 import { paletteOptions } from '../utils/palettes.js';
+import { setStatusTag } from '../utils/panel-surface.js';
+import { COLOUR_ENTRY_WORDS } from '../utils/vocabulary-colour-entries.js';
+import { COLOUR_ENTRIES_TAG } from '../utils/colour-entries-table.js';
 
 /**
  * Fill a select with the entries of `paletteOptions`, loose ones first, then an <optgroup> per group.
@@ -70,12 +73,19 @@ export function setPaletteFirst(select, first, of = {}) {
  * @param {'stored'|'palette'|'default'} source - `categoricalColours`'s `source`
  * @param {string[]|null} [colours] - the stored colors that fit the column, whichever palette is chosen (`categoricalColours`'s
  *   `available`): while there are some the first entry is Dataset colors, and its strip shows them
+ * @param {Object|null} [entriesTag] - the strip's tag of the colour entries (`entriesStatusTag`), null for none
  */
-export function notePaletteSource(plotContainer, source, colours = null) {
+export function notePaletteSource(plotContainer, source, colours = null, entriesTag) {
+    // how a column with more than 64 categories is drawn: set by the paths that know it (undefined leaves the strip alone)
+    if (entriesTag !== undefined) setStatusTag(plotContainer, COLOUR_ENTRIES_TAG, entriesTag);
+    const drawn = entriesTag && entriesTag.drawn;
     const id = plotContainer && typeof plotContainer.id === 'string' ? plotContainer.id.replace(/^plot-container-/, '') : '';
     const doc = (plotContainer && plotContainer.ownerDocument) || (typeof document !== 'undefined' ? document : null);
     const select = id && doc && typeof doc.getElementById === 'function' ? doc.getElementById(`category-palette-${id}`) : null;
     if (!select || !select.dataset) return;
+    // the line under the palette menu: how many categories are combined, and where to change it (undefined: the path did not say)
+    if (entriesTag !== undefined) select._colourEntries = drawn || null;
+    if (entriesTag !== undefined) select._paletteNote = drawn ? COLOUR_ENTRY_WORDS.paletteLine(drawn.choice, drawn.categories, drawn.entries) : '';
     const stored = Array.isArray(colours) && colours.length > 0;
     if (stored && String(select._paletteColours) !== String(colours)) {
         select._paletteColours = colours.slice();

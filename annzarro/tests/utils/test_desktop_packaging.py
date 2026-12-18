@@ -473,12 +473,31 @@ def test_dataset_types_are_declared_and_wired_into_the_app():
     with open(os.path.join(ELECTRON, "main.js")) as f:
         main = f.read()
     for needle in ("app.on('open-file'", "logic.argvPaths(argv, process.defaultApp)",
-                   "ipcMain.handle('app:openDataset'", "ipcMain.handle('app:dropPaths'", "ipcMain.handle('app:datasetOpened'"):
+                   "handleFromWindow('app:openDataset'", "handleFromWindow('app:dropPaths'", "handleFromWindow('app:datasetOpened'"):
         assert needle in main, needle
     with open(os.path.join(ELECTRON, "preload.js")) as f:
         preload = f.read()
-    for needle in ("webUtils.getPathForFile", "openDatasetDialog", "onMenuOpenDataset", "app:dropPaths", "datasetOpened"):
+    for needle in ("webUtils.getPathForFile", "openDatasetDialog", "onMenuOpenDataset", "app:dropPaths", "datasetOpened", "showMenu"):
         assert needle in preload, needle
+
+
+def test_every_module_the_app_requires_ships():
+    """A module main.js (or one it requires) loads by a relative path must be in build.files, or the packaged app
+    fails at start while a source checkout works."""
+    import re
+    with open(os.path.join(ELECTRON, "package.json")) as f:
+        files = set(json.load(f)["build"]["files"])
+    pending, seen = ["main.js"], set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        assert name in files, f"{name} is required but not in build.files"
+        with open(os.path.join(ELECTRON, name)) as f:
+            source = f.read()
+        for rel in re.findall(r"require\('\./([\w.-]+)'\)", source):
+            pending.append(rel if "." in rel else rel + ".js")
 
 
 def test_licence_check_knows_the_zope_public_licence():

@@ -278,7 +278,7 @@ Cell plots from four kinds of source.
   focused gene (H2-Q7).
 - **Bottom left**: both axes from `obs` (`n_genes_by_counts`, `pct_counts_mt`); colour = `obs` →
   `Age` (categorical, colours from `uns/Age_colors`).
-- **Bottom right**: x, y and z = `obsm` → `X_pca` → `0`, `1`, `2`. Drag to rotate, scroll to zoom.
+- **Bottom right**: x, y and z = `obsm` → `X_pca` → `0`, `1`, `2`. Drag to rotate, scroll to zoom. A drag that starts in the scene carries on wherever the pointer goes, also outside the panel and the browser window, until you release the button.
 
 Gene plots work the same way. The view
 {download}`userguide-gene-sources.json <../_tools/views/userguide-gene-sources.json>` has two:
@@ -329,7 +329,7 @@ missing is therefore still numerical.
 :alt: A UMAP coloured by obs highres_celltype with a scrollable legend listing HSC, LMPP, GMP, Myelo P, Neutrophil and further cell types in their stored colours.
 
 Categorical colour: `obs/highres_celltype` with the colours stored in `uns/highres_celltype_colors`.
-The legend scrolls when it has more entries than fit.
+The legend scrolls when it has more entries than fit. **Entries, at most** in **Plot Options** under **Legend** lists only the first ones, ending in "+ 54 more"; it is off (**All**) by default, and the plot still draws every cell.
 ```
 
 ```{figure} ../_static/screens/user-guide/plots-categorical-na.png
@@ -390,18 +390,68 @@ a categorical. How it is coloured depends on its number of categories (shown in 
 structure):
 
 - **Up to 64**: one colour and one legend entry per category, as above.
-- **More than 64**: the categories are ranked by their number of cells over the whole column,
-  most frequent first (ties in stored order), and rank *r* is drawn in colour *r* mod 64. The
-  legend has one entry per colour, so at most 64. Each names the three most frequent categories
-  of its colour among the points shown and counts the rest, for example "S1, S65, S129 +18 more";
-  clicking it hides and shows that colour, and double-clicking shows that colour alone. The
-  ten most frequent ranks get ten clearly different colours. The colours are drawn one after
-  the other, so where categories mix the last colours drawn cover the earlier ones. Hovering a
-  point names its own category. Dataset colours are not used here.
+- **More than 64**: the plot draws at most 64 colours, and the legend has at most 64 entries. More
+  than about 80 colours cannot be told apart on a screen, so the limit is not raised; a column that
+  needs more than that is better split by a {doc}`cell-grouping` with the names and the order you
+  choose. Which categories share a colour is your choice, in **Plot Options** under **Legend**
+  (**More than 64 categories**, shown only for such a column) or in the pop-over of the tag in the
+  plot's status strip (below):
 
-The ranking is computed once per column on the server, over all cells, and kept, so a category
-keeps its colour across the parts of a subset ({doc}`subsets`), under a table filter and in every
-panel coloured by the same column. Only the points shown change; the colours do not move. Ranking
+  - **Similar colors** (the default when the palette is **Dataset colors**, the dataset stores a
+    colour for each category, and at most 2,048 categories have cells). A category keeps its stored
+    colour exactly. Categories whose stored colours are identical share one entry at no cost. If
+    that is still more than 64 entries, the two entries whose joining changes the cells' colours least are
+    combined, again and again until 64 remain: near-identical colours go first, and between equally
+    alike pairs the one with a small member goes first, so two large categories are not fused while a
+    small one keeps its colour. A combined entry is drawn in the blend of its members' colours,
+    each weighted by its cells, mixed in a way that follows how colours look (OKLab, not
+    the screen's red, green and blue). Stored colours that are not plain hex or `rgb()` colours
+    cannot be blended: the plot then draws **Other** and the pop-over says why.
+  - **Other** (the default for a column without stored colours, with another palette, or with
+    more than 2,048 categories). The 63 categories with the most cells each take one of the first
+    63 colours of the palette, which are the most distinct, and all the rest are drawn together in
+    grey, as one entry named "other (N categories)". A column without stored colours is not
+    combined by similarity: colours handed out by rank say nothing about how alike two categories
+    are.
+  - **Repeat colors**: the categories are ranked by their number of cells over the whole column,
+    most frequent first (ties in stored order), and rank *r* is drawn in colour *r* mod 64.
+    The legend has one entry per colour. Each names the three most frequent categories of its
+    colour among the points shown and counts the rest, for example "S1, S65, S129 +18 more".
+    This is the picture AnnZarro drew for such a column before 0.9.5, where the largest category
+    shares its colour with the 65th.
+
+  Whatever the choice, clicking a legend entry hides and shows it, and double-clicking shows that
+  entry alone. Where several entries overlap, the colours drawn last cover the earlier ones.
+  Dataset colours are used up to 64 categories and, from 0.9.5, past them under **Similar colors**.
+
+- **The tag.** A plot that draws such a column shows a tag in its status strip: "Colors combined:
+  79 categories in 64", "Other: 7 categories" or "Colors repeat: 79 categories in 64 colors". Its
+  pop-over says how many categories keep their own colour, share an identical colour, are drawn in
+  a blend and are drawn together as other. It lists each combined entry with its members' own
+  colours as chips, and their cells, and it offers the three choices. A choice
+  you cannot have (no stored colours, another palette, too many categories) is drawn as **Other**
+  and the pop-over says which reason applied. The palette menu carries the same fact in one line
+  at its foot.
+- **The hover** names the point's own category first, then how it is drawn: "(drawn with 3 others)"
+  for a combined entry, "(in other)" for the grey one. A category that has an entry of its own
+  says nothing more, and nothing is added under **Repeat colors**.
+- **The same in every panel.** A category's entry is fixed over the whole column, so it keeps its
+  colour across the parts of a subset ({doc}`subsets`), under a table filter and in every panel
+  coloured by the same column, and the same holds for a Gene Plot coloured by a column of genes
+  and for a large plot. Only the points shown change; the colours do not move. A cell of the
+  column is drawn in the same entry whichever cells are shown.
+- **A grouping used as colour** goes through the same table. Its groups' colours count as its
+  own only when you chose them: Dataset colors of the source column, a colour you set on a group,
+  or a named palette. A grouping left on the default palette draws as **Other**, and that Other
+  keeps the first 63 groups in the grouping's own order, so reordering the grouping chooses which
+  groups keep their own colour ({doc}`cell-grouping`).
+- **Old links.** A link or session made before 0.9.5 has no choice stored and draws a column of
+  more than 64 categories with the new default; **Repeat colors** brings the old picture back.
+  A choice a link holds that this version does not know is read as the default. Up to 64
+  categories nothing changed.
+
+The ranking behind all three choices is computed once per column on the server, over all cells, and kept
+(with each category's cells, which the combining reads). Ranking
 a column of 95.6 million cells takes under half a second the first time (M3 Max), a few
 milliseconds after that.
 

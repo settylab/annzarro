@@ -14,14 +14,12 @@ import pathlib
 
 import numpy as np
 import pytest
-import scipy.sparse as sp
 
 from annzarro.agent.plotspec import reference as package
 from annzarro.agent.plotspec.reference import scores as ref
 from annzarro.core import gene_score as gs
 from annzarro.core import get_reader
 from annzarro.tests import zarr_compat
-from annzarro.tests.core import gene_score_store
 from annzarro.tests.core.gene_score_store import gene, make_matrix, make_store, wide_matrix, wide_names
 
 LAYOUTS = ("dense", "csc", "csr")
@@ -321,40 +319,28 @@ def test_two_seeds_draw_different_controls_and_one_seed_the_same():
                               ref.gene_score(x, [10, 50, 300], [], "control_adjusted", seed=1))
 
 
-def test_detection_rate_counts_the_non_zero_values_and_a_missing_one_as_detected():
-    x = np.array([[0, 1, np.nan, 0], [0, 2, 0, 0], [3, 0, 0, 0], [0, 0, 5, 0]], dtype=np.float32)
-    assert ref.detection_rate(x).tolist() == [0.25, 0.5, 0.5, 0.0]
+def test_detection_rate_leaves_a_missing_value_out_and_counts_an_infinity_as_detected():
+    x = np.array([[0, 1, np.nan, 0, np.nan], [0, 2, 0, 0, np.nan], [3, 0, 0, np.inf, np.nan], [0, 0, 5, 0, np.nan]],
+                 dtype=np.float32)
+    got = ref.detection_rate(x)
+    assert got[:4].tolist() == [0.25, 0.5, 1 / 3, 0.25] and np.isnan(got[4])
 
 
-ORIGINAL_WRITER = gene_score_store._write_matrix
-
-
-def write_with_stored_zeros(group, name, x, layout, chunks=64):
-    """``gene_score_store._write_matrix`` with half of the zeros of a sparse layout kept as stored entries."""
-    if layout == "dense":
-        return ORIGINAL_WRITER(group, name, x, layout, chunks)
-    rows, cols = np.nonzero((x != 0) | (np.random.default_rng(11).random(x.shape) < 0.5))
-    m = sp.coo_matrix((x[rows, cols], (rows, cols)), shape=x.shape)
-    m = m.tocsc() if layout == "csc" else m.tocsr()
-    g = group.create_group(name)
-    g.attrs["encoding-type"] = f"{layout}_matrix"
-    g.attrs["encoding-version"] = "0.1.0"
-    g.attrs["shape"] = list(x.shape)
-    for part in ("data", "indices", "indptr"):
-        arr = np.asarray(getattr(m, part))
-        zarr_compat.write_array(g, part, arr, chunks=(max(1, min(len(arr), chunks)),))
-
-
-@pytest.mark.xfail(strict=True, reason="The product bins the genes of a CSC or CSR store by their STORED entries "
-                   "(core/gene_score.py column_stat); the reference counts non-zero values, as the product does on a "
-                   "dense store. Which is the rule is the operator's decision; a fix of either turns this red.")
-def test_explicit_stored_zeros_give_the_product_other_control_genes_than_the_reference(tmp_path, monkeypatch):
-    monkeypatch.setattr(gene_score_store, "_write_matrix", write_with_stored_zeros)
+def test_explicit_stored_zeros_give_the_product_the_control_genes_and_scores_of_the_reference(tmp_path):
+    """A sparse store that keeps half of its zeros as stored entries (``make_store(stored_zeros=...)``): the product counts
+    only non-zero values, so it draws the reference's control genes and gives its scores (Q62, answered by main)."""
     c = CASES["control_seed_0"]
+    x = wide_matrix()
     got = run_reference(c)
+    stat = ref.detection_rate(x)
+    up = [NAMES["wide"].index(n) for n in names_of("wide", c["up"])]
+    mine = ref.control_genes(stat, up, 0, 25, 50).tolist()
     for layout in ("csc", "csr"):
-        path = make_store(tmp_path / f"zeros_{layout}.zarr", wide_matrix(), layout, "zarr", var_names=NAMES["wide"])
+        path = make_store(tmp_path / f"zeros_{layout}.zarr", x, layout, "zarr", var_names=NAMES["wide"], stored_zeros=0.5)
+        data = np.asarray(zarr_compat.open_group(str(path), mode="r")["X"]["data"][:])
+        assert (data == 0).sum() > 0.4 * (x == 0).sum(), layout          # the store does keep the zeros
         _, result = run_product(path, c)
+        assert result.controls == mine, layout
         assert same(c["method"], result.values, got) is None, layout
 
 
@@ -387,8 +373,11 @@ MUTATIONS = {
                                                       "bins[pool] = (ranks + per_bin // 2) // per_bin"),
     "fraction_of_genes: at or above the threshold": ("fraction_of_genes_zero", "(vf > detect_above)",
                                                      "(vf >= detect_above)"),
-    "control_adjusted: a missing value counted as not detected": (
-        "control_missing_values", "np.count_nonzero(x, axis=0)", "np.count_nonzero(np.nan_to_num(x), axis=0)"),
+    "control_adjusted: a missing value counted as detected": (
+        "control_missing_values", "(has & (x != 0)).sum(axis=0) / np.maximum(n, 1)",
+        "np.count_nonzero(x, axis=0) / max(x.shape[0], 1)"),
+    "control_adjusted: a missing value counted as a cell that is not detected": (
+        "control_missing_values", "n = has.sum(axis=0)", "n = np.full(x.shape[1], x.shape[0])"),
     "fraction_of_total: an infinite value kept in the total": ("fraction_of_total_nonfinite",
                                                                "np.where(np.isfinite(x64), x64, 0.0)",
                                                                "np.nan_to_num(x64, nan=0.0)"),

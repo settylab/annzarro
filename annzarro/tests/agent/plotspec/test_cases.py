@@ -21,7 +21,7 @@ from annzarro.tests.agent.plotspec import store as st
 
 NINE = ["embedding_gene", "embedding_masked", "histogram_numeric", "equal_count_and_log", "bar_split", "grouping_mixed",
         "dots_signature", "signature_score", "linked_panels"]
-REFUSED = {"d1_shown": ["reference_loop"], "d1_filtered": ["reference_loop"]}     # what check says of D1 today (section 5)
+REFUSED = {"d1_filtered": ["reference_loop"]}     # what check says of D1 (section 5): the shown table is no loop by elements, the filtered one is
 
 
 @pytest.fixture(autouse=True)
@@ -306,7 +306,7 @@ def test_the_store_builds_in_under_five_seconds(tmp_path, monkeypatch):
 
 def test_the_cases_are_the_nine_of_the_table_then_d1_and_the_sets_of_tests_4_and_11():
     names = [c["name"] for c in cs.CASES]
-    assert names[:9] == NINE and names[9:] == ["d1_shown", "d1_filtered", "panels_24", "grid_64"] and len(set(names)) == len(names)
+    assert names[:9] == NINE and names[9:] == ["d1_shown", "d1_filtered", "panels_24", "grid_64", "top_level_factor"] and len(set(names)) == len(names)
     assert all(set(c) == {"name", "document", "exercises"} and isinstance(c["exercises"], list) for c in cs.CASES)
 
 
@@ -320,8 +320,8 @@ def errors(case, facts):
     return [f["code"] for f in check_document(case["document"], facts).findings if f["level"] == "error"]
 
 
-@pytest.mark.parametrize("name", NINE + ["d1_shown", "d1_filtered", "panels_24", "grid_64"])
-def test_a_document_passes_check_with_the_stores_facts_and_d1_is_refused_as_today(facts, name):
+@pytest.mark.parametrize("name", NINE + ["d1_shown", "d1_filtered", "panels_24", "grid_64", "top_level_factor"])
+def test_a_document_passes_check_with_the_stores_facts_and_only_the_filtered_d1_is_refused(facts, name):
     assert errors(case_named(name), facts) == REFUSED.get(name, [])
 
 

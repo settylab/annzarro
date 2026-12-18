@@ -30,6 +30,7 @@ import { holdUndo } from './plot-undo.js';
 import { Config } from '../../config.js';
 import { notify } from '../../utils/notify.js';
 import { markBusy, flashLabel } from '../../utils/button-state.js';
+import { drawnColourEntries } from '../../utils/colour-entries-action.js';
 import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
 /**
  * Plot Aesthetics Menu
@@ -109,7 +110,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
   Object.assign(hooks, {
     margins: (s) => updateMargins(plotContainer, s),
     showLegend: (s) => updateLegendVisibility(plotContainer, s), legendPosition: legendPlace,
-    showLegendTitle: legend, legendTitleSize: legend, legendTitleAlign: legend, legendTitleGap: legend, legendDotSize: legend, legendColumns: legend, legendColumnGap: legend,
+    showLegendTitle: legend, legendTitleSize: legend, legendTitleAlign: legend, legendTitleGap: legend, legendDotSize: legend, legendColumns: legend, legendColumnGap: legend, legendMax: legend,
     colorbarPosition: legendPlace, colorbarLength: legendPlace, colorbarTicks: legendPlace,
     showGrid: (s) => toggleGrid(plotContainer, s), gridColor: (s) => updateGridColor(plotContainer, s),
     axisColor: (s) => updateAxisColor(plotContainer, s), zeroLineColor: (s) => updateZeroLineColor(plotContainer, s),
@@ -117,7 +118,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     gridLineWidth: lineWidths, axisLineWidth: lineWidths, zeroLineWidth: lineWidths,
     showTickMarks: ticks, tickCount: ticks, showSpikes: ticks, flipX: flip, flipY: flip, flipZ: flip,
     showScaleBar: scaleBar, scaleBarSize: scaleBar, scaleBarUnit: scaleBar, scaleBarCorner: scaleBar,
-    drawMode,
+    drawMode, colorsPast: drawMode,
     notInTableScale: greyPoints, notInTableOpacity: greyPoints, notInTableColor: greyPoints,
     focusedScale: focused, focusedOpacity: focused, focusedEdgeWidth: focused, focusedColor: focused, focusedNoFill: focused, focusedEdgeColor: focused
   });
@@ -142,7 +143,7 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     // what the Cell Plot drew now, for Drawing mode: its cells, the thresholds, and what holds a normal plot back (large-plot-controls.js drawPathFor)
     facts: () => {
       const cells = Number(plotContainer && plotContainer._pointCount) || 0;
-      return { cells, largeAbove: largeThreshold(Config.DEFAULTS), normalMax: normalMax(Config.DEFAULTS),
+      return { cells, largeAbove: largeThreshold(Config.DEFAULTS), normalMax: normalMax(Config.DEFAULTS), colours: drawnColourEntries(plotContainer),
         held: drawPathFor(Config.DEFAULTS, settings, cells).held || (plotContainer && plotContainer.__azNormalHeld) || null };
     },
     config: () => settings,
@@ -198,7 +199,8 @@ export function createAestheticsMenu(id, menuButton, container, plotContainer, s
     }
   });
   const popover = options.popover;
-  // the strip's actions Use large-plot mode and Draw as normal plot write the key as the control does, so Undo and the links see it
+  // the strip's actions Use large-plot mode, Draw as normal plot and (past 64 categories) Similar colors, Other, Repeat colors write the key as the control does, so Undo and the links see it
+  if (plotContainer) plotContainer.__azSetColoursPast = (choice) => { adapter.commit({ ...settings, colorsPast: choice }, 'colors past 64'); options.update(); };
   if (plotContainer) plotContainer.__azSetDrawMode = (mode) => { adapter.commit({ ...settings, drawMode: mode }, 'drawing mode'); options.update(); };
   // Settings-change listener: the pop-over follows a taller or shorter body
   const onSettingsChange = (e) => {

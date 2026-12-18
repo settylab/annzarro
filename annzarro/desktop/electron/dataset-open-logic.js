@@ -9,7 +9,7 @@
  *   - recents           the persisted Open Recent list
  *   - argvPaths         the paths a launch or a second launch was asked to open
  *   - createOpenQueue   paths that arrive before the page can open them
- *   - fileMenuItems / menuTemplate   the File menu, per platform
+ *   - dialogOptions     the native open dialogs, per platform
  */
 'use strict';
 
@@ -185,87 +185,6 @@ function createOpenQueue(flush) {
     };
 }
 
-// ── Menu ─────────────────────────────────────────────────────────────────
-
-/**
- * The File menu's own items, as plain descriptors: {id, label, accelerator,
- * action, enabled, ...} (`action` names what main.js runs). macOS has one
- * dialog for a file or a folder; Windows and Linux cannot show one, so
- * they get an item each.
- */
-function fileMenuItems({ platform, recents, canRefresh = true, agents = false }) {
-    const items = [
-        { id: 'open-dataset', label: 'Open Dataset...', accelerator: 'CmdOrCtrl+O', action: 'open-browser' },
-    ];
-    if (platform === 'darwin') {
-        items.push({ id: 'open-path', label: 'Open File or Folder...', accelerator: 'CmdOrCtrl+Shift+O', action: 'open-path' });
-    } else {
-        items.push({ id: 'open-h5ad', label: 'Open .h5ad File...', accelerator: 'CmdOrCtrl+Shift+O', action: 'open-h5ad' });
-        items.push({ id: 'open-zarr', label: 'Open .zarr Folder...', action: 'open-zarr' });
-    }
-    // a link from any server or app, pasted: the page's Open link dialog (Cmd/Ctrl+L, the address-bar key, which the page does not use)
-    items.push({ id: 'open-link', label: 'Open Link...', accelerator: 'CmdOrCtrl+L', action: 'open-link' });
-    const labelled = recentLabels(recents || []);
-    const recentItems = labelled.length
-        ? labelled.map((r) => ({ label: r.label, toolTip: r.path, action: 'open-recent', path: r.path }))
-        : [{ label: 'No Recent Datasets', enabled: false }];
-    recentItems.push({ type: 'separator' });
-    recentItems.push({ id: 'clear-recent', label: 'Clear Menu', action: 'clear-recent', enabled: labelled.length > 0 });
-    items.push({ id: 'open-recent', label: 'Open Recent', submenu: recentItems });
-    // left out (with the separator before it) when the app's configuration turns Refresh off (dataset.refresh)
-    if (canRefresh) {
-        items.push({ type: 'separator' });
-        items.push({ id: 'refresh-dataset', label: 'Refresh Dataset', action: 'refresh' });
-    }
-    // only when the server has agent connections on (agents-main.js asks it): the page opens its Agents panel
-    if (agents) {
-        items.splice(canRefresh ? -2 : items.length, 0, { type: 'separator' }, { id: 'agents', label: 'Agents…', action: 'open-agents' });
-    }
-    return items;
-}
-
-/**
- * The Edit menu. Undo, Redo and Copy ask the page first (Copy: the current panel's plot, static/js/app/copy-controls.js): the view's own Undo and Redo take them outside text fields and dialogs
- * (static/js/app/undo-controls.js), and what it does not take is the text undo of the field (the main process's webContents.undo).
- * The rest is the standard Edit menu.
- */
-function editMenuItems({ platform }) {
-    const mac = platform === 'darwin';
-    return [
-        { id: 'edit-undo', label: 'Undo', accelerator: 'CmdOrCtrl+Z', action: 'edit-undo' },
-        { id: 'edit-redo', label: 'Redo', accelerator: mac ? 'Shift+Cmd+Z' : 'Ctrl+Y', action: 'edit-redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { id: 'edit-copy', label: 'Copy', accelerator: 'CmdOrCtrl+C', action: 'edit-copy' },
-        { role: 'paste' },
-        ...(mac ? [{ role: 'pasteAndMatchStyle' }] : []),
-        { role: 'delete' },
-        { role: 'selectAll' },
-    ];
-}
-
-/**
- * The application menu: the platform's standard menus around our File menu.
- * The in-app updates add their items to the app menu (macOS) or Help
- * (elsewhere) after this (updates.js installMenu).
- */
-function menuTemplate({ platform, recents, canRefresh = true, agents = false }) {
-    const mac = platform === 'darwin';
-    const file = [
-        ...fileMenuItems({ platform, recents, canRefresh, agents }),
-        { type: 'separator' },
-        mac ? { role: 'close' } : { role: 'quit' },
-    ];
-    return [
-        ...(mac ? [{ role: 'appMenu' }] : []),
-        { label: 'File', submenu: file },
-        { label: 'Edit', submenu: editMenuItems({ platform }) },
-        { role: 'viewMenu' },
-        { role: 'windowMenu' },
-        { role: 'help', submenu: [] },
-    ];
-}
-
 /** The dialog options for each way of choosing a path. */
 function dialogOptions(which, platform) {
     if (which === 'h5ad') {
@@ -299,8 +218,5 @@ module.exports = {
     recentLabels,
     argvPaths,
     createOpenQueue,
-    fileMenuItems,
-    editMenuItems,
-    menuTemplate,
     dialogOptions,
 };

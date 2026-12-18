@@ -45,7 +45,8 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     Returns:
         ``{"schema", "vocabulary", "document", "commonKeys", "dataRef", "limits", "panelTypes"}``. Under
         ``panelTypes[type]``: ``keys`` (the panel's own configuration keys: kind, doc, default, allowed values, range),
-        ``look`` (the Plot Options of the plot panels: dotted key, kind, default, range) and ``providers`` (the extra
+        ``look`` (the Plot Options of the plot panels: dotted key, kind, default, range, and ``orValues``, the words a number also
+        takes, such as "all") and ``providers`` (the extra
         data source types each axis takes).
 
     Raises:
@@ -60,6 +61,33 @@ def panel_schema(panel_type: Optional[str] = None) -> Dict[str, Any]:
     out = {k: v for k, v in schema.items() if k != "panelTypes"}
     out["panelTypes"] = {panel_type: types[panel_type]}
     return copy.deepcopy(out)
+
+
+def slots() -> Dict[str, Dict[str, Any]]:
+    """The data slots a reference's ``type`` may name (``SLOTS`` of ``schema/vocabulary.js``): per slot ``axis``, ``column`` (what a
+    reference's ``column`` is: ``dimension``, ``name`` or ``none``), ``indexKey``, ``implicit`` and ``plottable``."""
+    return copy.deepcopy(_load()["slots"])
+
+
+def sources() -> Dict[str, Dict[str, Any]]:
+    """The provider source types (``cell-group``, ``table``, ...): per type ``entity``, ``valueType``, ``consumers`` and ``panelTypes``, the
+    panel types its ``key`` may name."""
+    return copy.deepcopy(_load()["sources"])
+
+
+def reserved_types() -> List[str]:
+    """The panel types that are reserved: their id prefix is no panel the app opens."""
+    return list(_load()["reservedTypes"])
+
+
+def type_attribute(panel_type: str, attribute: str, default: Any = None) -> Any:
+    """One attribute a descriptor gives its type (``plot``, ``entity``, ``largeMode``, ...), or ``default``."""
+    return _load()["panelTypes"][panel_type].get(attribute, default)
+
+
+def types_with(attribute: str, value: Any = True) -> List[str]:
+    """The panel types whose ``attribute`` equals ``value`` (``types_with("plot")`` are the plots), in the schema's order."""
+    return [name for name, entry in _load()["panelTypes"].items() if entry.get(attribute) == value]
 
 
 def user_owned_keys() -> frozenset:
@@ -105,6 +133,12 @@ def drop_user_keys(document: Any) -> Any:
     return out
 
 
+def keys_holding(attribute: str, value: Any = True) -> frozenset:
+    """The panel keys whose spec has ``attribute`` equal to ``value`` (``keys_holding("holds", "names")`` are the keys the app fills with
+    row names from the data: ``currentEntries``, ``filteredCells``, ...), by name, at the top of any panel type's keys."""
+    return frozenset(name for entry in _load()["panelTypes"].values() for name, spec in entry["keys"].items() if spec.get(attribute) == value)
+
+
 # ---------------------------------------------------------------- Markdown: a compact text for a model's context
 
 def _cell(text: Any) -> str:
@@ -131,7 +165,8 @@ def _kind_text(spec: Dict[str, Any]) -> str:
         bounds = ""
         if "min" in spec or "max" in spec:
             bounds = f" {spec.get('min', '')}..{spec.get('max', '')}"
-        return ("integer" if spec.get("integer") else "number") + bounds
+        words = "".join(f', or "{w}"' for w in spec.get("orValues") or ())
+        return ("integer" if spec.get("integer") else "number") + bounds + words
     if kind == "dataRef":
         return "data reference (" + ", ".join(spec.get("slots", [])) + ")"
     if kind == "panelRef":

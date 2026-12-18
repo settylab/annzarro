@@ -318,6 +318,10 @@ body {
     color: var(--az-link-alt);
 }
 
+/* The ☰ button of the desktop app on Windows and Linux (app/page-bridge.js): beside the title */
+.app-menu-btn[hidden] { display: none; }
+.col-auto:has(> .app-menu-btn:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+
 .global-controls {
     width: 100%;
 }
@@ -3968,6 +3972,23 @@ button.dtsb-button.dtsb-clear:hover {
 .plot-status .ps-row-notes { margin: var(--ps-u) 0 0; padding-left: calc(3 * var(--ps-u)); color: var(--az-muted); list-style: none; }
 .plot-status .ps-foot { margin-top: var(--ps-u); color: var(--az-muted); font-size: 11px; }
 .plot-status .ps-pop-do { margin-top: calc(2 * var(--ps-u)); }
+.plot-status .ps-pop--tag:has(.ps-entries) { max-width: min(460px, calc(100% - 4 * var(--ps-u))); }
+/* the colour entries' pop-over: the choice, the counts by kind, and the entries that draw more than one category */
+.plot-status .ps-kinds { margin: var(--ps-u) 0; padding-left: calc(4 * var(--ps-u)); }
+.plot-status .ps-choice-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ps-u) calc(2 * var(--ps-u)); margin: var(--ps-u) 0; }
+.plot-status .ps-choice-label { color: var(--az-muted); }
+.plot-status .ps-choice { margin-right: 0; padding: 0 6px; border: 1px solid var(--az-border-soft); border-radius: 3px; }
+.plot-status .ps-choice[aria-pressed="true"] { border-color: var(--az-link); font-weight: 600; }
+.plot-status .ps-entries { max-height: 14rem; overflow: auto; margin: var(--ps-u) 0 0; padding: 2px 6px; list-style: none;
+    border: 1px solid var(--az-border-soft); border-radius: 3px; }
+.plot-status .ps-entry + .ps-entry { margin-top: var(--ps-u); padding-top: var(--ps-u); border-top: 1px solid var(--az-border-soft); }
+.plot-status .ps-entry-head { display: flex; align-items: center; gap: calc(2 * var(--ps-u)); font-weight: 600; }
+.plot-status .ps-members { margin: 0; padding-left: calc(5 * var(--ps-u)); list-style: none; }
+.plot-status .ps-members li { display: flex; align-items: center; gap: calc(2 * var(--ps-u)); }
+.plot-status .ps-member-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.plot-status .ps-member-cells, .plot-status .ps-member-more { color: var(--az-muted); font-variant-numeric: tabular-nums; }
+.plot-status .ps-chip-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--az-border-strong); }
+.plot-status .ps-chip-dot--none { background: transparent; border-style: dashed; }
 .plot-status .ps-action {
     padding: 0;
     margin-right: calc(2 * var(--ps-u));
@@ -4613,6 +4634,13 @@ button.dtsb-button.dtsb-clear:hover {
 .account-links .auth-indicator {
     margin-right: 4px;
 }
+
+/* Restore last session, the first thing the welcome screen offers (utils/restore-last.js) */
+.welcome-restore-last[hidden] { display: none; }
+.welcome-restore-row { display: flex; align-items: center; justify-content: center; gap: 0.75rem; flex-wrap: wrap; }
+.welcome-restore-detail { color: var(--az-muted); font-size: 0.85rem; }
+.welcome-restore-note { text-align: center; font-size: 0.85rem; color: var(--az-muted); margin-top: 0.35rem; }
+.welcome-restore-note:empty { display: none; }
 
 /* The welcome screen's "Open a dataset" section (selection-tile.js), shown while no dataset is open */
 .welcome-open-dataset[hidden] { display: none; }

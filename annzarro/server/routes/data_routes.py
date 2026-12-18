@@ -98,13 +98,14 @@ def _category_labels_response(reader, dataset_path, entity, column_names):
                                f"at most {category_rules.MAX_RANK_LABELS} category_ranks per request")
     get_labels = getattr(reader, "get_category_labels", None)
     got = get_labels(entity=entity, dataset_path=dataset_path, column_name=column_names[0],
-                     ranks=ranks, with_ids=True) if get_labels else None
+                     ranks=ranks, with_ids=True, with_stats=True) if get_labels else None
     if got is None:
         raise DataRequestError(400, "not_categorical", f"'{column_names[0]}' is not a categorical column")
-    labels, ids = got
+    labels, ids, codes, counts = got
     # ids: each category's level id from its stored value (what a set's member names); a label is for display only,
     # and a number beyond 2**53 or a float32 does not survive JSON into JavaScript as the value it was
-    return jsonify({"column": column_names[0], "ranks": ranks, "labels": labels, "ids": ids})
+    return jsonify({"column": column_names[0], "ranks": ranks, "labels": labels, "ids": ids,
+                    "codes": codes, "counts": counts})
 
 
 def _axis_rows(reader, dataset_path, indices, axis):
@@ -615,7 +616,12 @@ def register_data_routes(app, api_version):
     def _name_the_requester():
         # whose reads these are, for each one's share of the read budget, the
         # subset places and the subset cache: the logged-in user, else the
-        # client address (the proxy's, with proxy_count; an IPv6 /64 is one)
+        # client address (the proxy's, with proxy_count; an IPv6 /64 is one).
+        # A static file reads no data, and reading the session would make its reply `Vary: Cookie`
+        # and so uncacheable for a shared cache (static_files.py).
+        if request.endpoint == "static":
+            read_guard.requester(None)
+            return
         read_guard.requester((permissions.current_user()[0]
                               or read_guard.address_requester(request.remote_addr)) if shared else None)
     app.register_error_handler(ReadTooLargeError, _read_too_large_response)

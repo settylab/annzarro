@@ -24,6 +24,9 @@ Rules for a slice: run step 0 and 2 on the slice's base and on its head and quot
 lines and `decisions` per module); run the instrument of the slice's kind and show that its item is gone and nothing
 new appeared; update `legacy_register.tsv` when a registered range moves.
 
+`files.py` lists only the files present at `--ref`: for a slice on main-owned modules, `--ref` is the main commit (files
+new on main are absent from a branch that has not merged it).
+
 Known fault: `files.py` classes `annzarro/desktop/electron/test/*.js` (3 files, 455 lines at `5c1c5bc92`) as product
 JavaScript. It is left so that the inventory's numbers reproduce at that commit; correct `classify` when the first
 slice takes its baseline, and state the change beside the new baseline.

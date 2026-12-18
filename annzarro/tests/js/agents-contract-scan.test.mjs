@@ -191,9 +191,10 @@ function scan(src, name, ban, raw = false) {
         if (typeof v === 'string') {
             for (const b of ban.texts) {
                 const word = /^[a-z]+$/.test(b);
-                if (v === b || (b.length >= 4 && !word && v.includes(b))) { hit(line, v, `contract value ${JSON.stringify(b)}`); return; }
+                const [x, y] = /^x-annzarro-/i.test(b) ? [v.toLowerCase(), b.toLowerCase()] : [v, b];       // a header name is case-insensitive
+                if (x === y || (b.length >= 4 && !word && x.includes(y))) { hit(line, v, `contract value ${JSON.stringify(b)}`); return; }
             }
-            for (const m of v.matchAll(/(\d+)\s*(minutes?|mins?|seconds?|secs?)\b/gi)) {       // a lifetime in a sentence: 'for 5 minutes', 'valid 10 minutes'
+            for (const m of v.matchAll(/(\d+)[\s-]*(minutes?|mins?|seconds?|secs?)\b/gi)) {       // a lifetime in a sentence: 'for 5 minutes', 'valid 10 minutes', 'a 5-minute window'
                 const table = /^m/i.test(m[2]) ? ban.minuteNumbers : ban.secondNumbers;
                 if (table.has(Number(m[1]))) hit(line, m[0], table.get(Number(m[1])));
             }
@@ -269,7 +270,9 @@ test('the scanner reports a retyped value however it is spelled, and not a comme
         "export const MODE_WORDS = { replace: 'Replace', add: 'Add' };", 'const ENDED_WORDS = { accepted: 1, declined: 2 };', 'const q = { ask: 0, add: 1, change: 2 };',
         "const q = { 'ask': 0, 'change': 2 };", 'const q = { a: 1, hidden: 1, visible: 2 }',
         // N3(3): the body of an id pattern inside a regex or a string
-        'const r = /x[0-9a-f]{16}/', "const r = new RegExp('[0-9a-f]{32}')", 'const r = /^[0-9a-f]{64}/u', "const r = '([0-9a-f]{16})-'"];
+        'const r = /x[0-9a-f]{16}/', "const r = new RegExp('[0-9a-f]{32}')", 'const r = /^[0-9a-f]{64}/u', "const r = '([0-9a-f]{16})-'",
+        // R4 (L1): a header name in lower case (names are case-insensitive), a lifetime written as a hyphenated adjective
+        "const v = response.headers.get('x-annzarro-instance')", "const h = 'x-annzarro-' + 'owner'", "const t = 'a 5-minute window'", "const t = 'a 10-minute key'"];
     for (const line of lines) assert.equal(scan(line, 'x.js', ban).length > 0, true, `not reported: ${line}`);
     for (const line of ['// const H = "X-AnnZarro-Owner"; 8192', '/* RENEW_MS = 30000 */ const q = 2', 'const x = 2 * 1000; // 10 * 60 * 1000', "const t = 'a // 8192'; const u = 7",
         "const t = 'in 2 minutes'", "const t = '1 minute'", 'const q = { ask: 0 }', "const q = { replace: 1, other: 2 }", "const w = wordsFor(enums.proposalModes, { replace: 'R', add: 'A' });",

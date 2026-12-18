@@ -76,7 +76,8 @@ Changing requests
   category is sent as its rank in the whole column, most cells first, ties in stored order
   (`X-Annzarro-Categories-Order: ranked`, `X-Annzarro-Categories-Used` categories used in the
   whole column). The ranking is computed once per store and column and cached (512 MB at most);
-  the web client colours a column of more than 64 categories by rank mod 64
+  the web client colours a column of more than 64 categories in at most 64 entries chosen from these
+  ranks (and the counts and stored colours it reads), by default not by rank mod 64
   ({ref}`categorical-codes`, {ref}`many-categories`).
 
 `category_ranks=r1,r2,...`
