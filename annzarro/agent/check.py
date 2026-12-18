@@ -1143,7 +1143,7 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             and one image per open tile there. It does not run (and no browser starts) when tiers 0 to 2 found an error.
         window: ``"WIDTHxHEIGHT"`` of the render (default 1440x900); only with ``render``.
         yes: Answer yes to "Load all N cells?" in the render; nothing else is ever answered for the user.
-        values: False when the caller (an agent without the Values scope) may not learn data values: a focused cell is then not looked up.
+        values: False when the caller (an agent without Values (exact coordinates and the numbers of plots)) may not learn data values: a focused cell is then not looked up.
         render_options: ``timeout``, ``browser``, ``gpu``, ``sandbox``, ``config``, ``verbose``, ``log`` as in ``render_check``.
 
     Returns:

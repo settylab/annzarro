@@ -59,7 +59,7 @@ def test_state_has_the_documented_shape_before_any_code_exists(world):
     assert body["login"] is bool(app.config["auth_enabled"]) and body["owner_warning"] is (not app.config["auth_enabled"])
     policy = body["policy"]
     assert set(policy) == {"images", "values", "public_url", "reach_note", "reach"}
-    assert (policy["images"], policy["values"], policy["public_url"], policy["reach_note"]) == ("on", False, None, None)
+    assert (policy["images"], policy["values"], policy["public_url"], policy["reach_note"]) == ("on", not app.config["auth_enabled"], None, None)
     assert set(policy["reach"]) == REACH_KEYS
     assert policy["reach"]["local_connect"] is (not app.config["auth_enabled"]) and policy["reach"]["listen_loopback"] is True
 
@@ -592,8 +592,9 @@ def test_the_admins_image_setting_limits_what_the_user_may_give(tmp_path, cap, i
     assert reply.status_code == (200 if ok else 403)
 
 
-def test_values_cannot_be_given_unless_the_admin_offers_them(world):
-    app, page = world
+@pytest.mark.parametrize("auth", [True, False])
+def test_values_cannot_be_given_unless_the_admin_offers_them(tmp_path, auth):
+    page = Page(make_world(tmp_path, auth=auth, agent={"connections": True, "values": False}), "alice")
     token, gid = allowed(page)
     reply = page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": True})
     assert reply.status_code == 403 and reply.get_json() == {"error": "values_not_offered"}
@@ -829,13 +830,16 @@ def test_the_settings_are_declared_with_their_defaults_and_read_validated(tmp_pa
     from annzarro.server.policy import REGISTRY, load_declarations
     from annzarro.server.policy import agents
     load_declarations()
-    defaults = {"agent.images": "on", "agent.values": False, "agent.renders_per_hour": 20, "agent.render_plot_s": 120,
+    defaults = {"agent.images": "on", "agent.renders_per_hour": 20, "agent.render_plot_s": 120,
                 "agent.render_max_mb": 8, "agent.render_keep_min": 30, "agent.public_url": "", "agent.reach_note": ""}
     for name, default in defaults.items():
         key = REGISTRY.get(name)
         assert key.default == default and key.scope == "config" and key.restart and key.client is False and key.description and key.label, name
         assert agents.setting({}, name) == default
     assert agents.setting({"agent": {"images": "ask"}}, "agent.images") == "ask"
+    for auth in (True, False):    # agent.values differs with sign-in (Q33): its own tests are in test_agent_values_default.py
+        assert agents.setting({"auth_enabled": auth}, "agent.values") is (not auth)
+    defaults["agent.values"] = True
     for name, bad in (("agent.images", "always"), ("agent.values", "yes"), ("agent.renders_per_hour", 0), ("agent.render_plot_s", -1),
                       ("agent.render_max_mb", 1000), ("agent.public_url", "ftp://x"), ("agent.public_url", "https://u:p@x.org"),
                       ("agent.public_url", "https://x.org/?q=1"), ("agent.reach_note", "two\nlines")):
