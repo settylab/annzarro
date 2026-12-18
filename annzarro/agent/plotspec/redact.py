@@ -508,16 +508,18 @@ def typed_to_find(document: Any, index_names: Iterable[str] = ("_index",)) -> Se
     return found
 
 
-def stored_table(document: Any, names: Any, *, extra: Iterable[str] = ()) -> Dict[str, str]:
+def stored_table(document: Any, names: Any, *, extra: Iterable[str] = (), structure: Any = frozenset()) -> Dict[str, str]:
     """``name -> "<cell name>"`` for the ``names`` a STORED document holds: the strings of its keys and values that are, or hold, one. ``extra``:
     strings that stand beside the document. A word of the answer is never a name here (a cell named ``error`` is the answer's own word). The text
-    typed to find cells (:func:`typed_to_find`) is not a name of the set and is not in this table: it is written where it stands, whole."""
+    typed to find cells (:func:`typed_to_find`) is not a name of the set and is not in this table: it is written where it stands, whole.
+    ``structure``: the names the dataset lists itself (columns, layers: :func:`structure_names`). A cell named like one is shown in clear in every
+    place, as a word of the answer is: rewritten in some places and not in others it would tell which is which."""
     hits = find_names(document_strings(document, extra), names)
     table: Dict[str, str] = {}
     for hit in hits:
-        if hit and not is_protected(hit):
+        if hit and not is_protected(hit) and hit not in structure:
             table[hit] = CELL_LABEL
             form = "-".join(hit.split("-")[:-1])                                   # the panel type a tile id encodes (``check.panel_type_of``)
-            if form and not is_protected(form):
+            if form and not is_protected(form) and form not in structure:
                 table.setdefault(form, CELL_LABEL)
     return table

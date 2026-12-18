@@ -218,6 +218,15 @@ def pointer(*parts: Any) -> str:
     return "".join("/" + str(p).replace("~", "~0").replace("/", "~1") for p in parts)
 
 
+def _shown_path(path: Any) -> Any:
+    """A JSON pointer with each of its segments redacted (``_SHOWN``) before they are joined, so a short name stands in no segment while its value is hidden
+    (redacting the joined text finds a name of under four characters only as a whole string, never as one segment of it)."""
+    shown = _SHOWN.get()
+    if shown is None or not isinstance(path, str) or not path.startswith("/"):
+        return path
+    return "".join("/" + str(shown(part)).replace("~", "~0").replace("/", "~1") for part in (seg.replace("~1", "/").replace("~0", "~") for seg in path.split("/")[1:]))
+
+
 def finding(level: str, code: str, message: str, *, panel: Optional[str] = None, path: str = "", hint: str = "",
             allowed: Optional[Sequence[Any]] = None, value: Any = None, has_value: bool = False,
             suggest: Optional[Sequence[Any]] = None, count: Optional[int] = None) -> Dict[str, Any]:
@@ -225,7 +234,7 @@ def finding(level: str, code: str, message: str, *, panel: Optional[str] = None,
     written only by the ``findings_truncated`` note: how many findings of the code ``value`` were left out."""
     assert level in LEVELS, level
     out: Dict[str, Any] = {"level": level, "code": code, "panel": clean(panel) if panel is not None else None,
-                           "path": clean(path, 300), "message": message, "hint": hint}
+                           "path": clean(_shown_path(path), 300), "message": message, "hint": hint}
     if allowed is not None:
         listed = [clean(a) for a in list(allowed)[:MAX_ALLOWED]]
         out["allowed"] = listed
@@ -1165,7 +1174,7 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
         index = obs.get("index") if isinstance(obs, dict) else None
         own = (index, describe.label(index), describe.label(index, 10 ** 6)) if isinstance(index, str) and index else ()       # the index's own name as stored and as shown
         typed = {t for t in typed_to_find(document, ("_index",) + own) if t and not is_protected(t)}
-        made = redactor(stored_table(document, names), protect=is_protected, exact=typed)
+        made = redactor(stored_table(document, names, structure=result.structure), protect=is_protected, exact=typed)
         result.redaction, result.shown = _keeping_set(made), made                   # built once: every as_dict and the plot specification reuse it
         return
     made = redactor(free_text(document, facts, extra_allowed=genes or ()), protect=is_protected)

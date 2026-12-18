@@ -58,16 +58,21 @@ class NoSuchPanel(InputError):
 #: name (the pandas default index, ``0``..``n-1``) is not a column called ``0``. An entry that is none of these is the document's own text (a wrong slot, a
 #: key it made up) and is redacted like any other.
 STRUCTURE_TOP = ("spec", "version", "annzarro", "document_sha256", "numbers")
-_DIMENSION = re.compile(r"[0-9]{1,3}")
+_DIMENSION = re.compile(r"[0-9]+")
 
 
-def _structural(field: str, value: Any, structure: Any) -> bool:
-    """Whether the value ``value`` of the element's field ``field`` (``aspect``, or an entry of a source) is structure, by position and by what it is."""
+def _structural(field: str, value: Any, structure: Any, entry: Any = None) -> bool:
+    """Whether the value ``value`` of the element's field ``field`` (``aspect``, or an entry of a source ``entry``) is structure, by position and by what it is.
+    A ``column`` of digits (any number of them) is a dimension number only in an entry that reads a listed embedding (slot ``obsm`` or ``varm``, a key the
+    dataset lists): a number anywhere else is data, and a cell named ``1000`` does not rewrite the column ``1000`` of an embedding."""
     if not isinstance(value, str):
         return False
     if field == "aspect":
         return ":" not in value and is_protected(value)
-    return is_protected(value) or (field in ("key", "column") and value in structure) or (field == "column" and bool(_DIMENSION.fullmatch(value)))
+    if is_protected(value) or (field in ("key", "column") and value in structure):
+        return True
+    return (field == "column" and isinstance(entry, dict) and entry.get("slot") in ("obsm", "varm") and entry.get("key") in structure
+            and bool(_DIMENSION.fullmatch(value)))
 
 
 def _clean(value: Any, ids: Optional[Dict[str, str]] = None, limit: int = TEXT_CHARS, escape: bool = False, shown: Optional[Callable[[Any], Any]] = None) -> Any:
@@ -84,17 +89,50 @@ def _clean(value: Any, ids: Optional[Dict[str, str]] = None, limit: int = TEXT_C
     if isinstance(value, (list, tuple)):
         return [_clean(v, ids, limit, escape, shown) for v in value]
     if isinstance(value, dict):
-        return {(_clean(k, ids, limit, escape, shown) if isinstance(k, str) else k): _clean(v, ids, limit, escape or k in ("steps", "numbers"), shown)
-                for k, v in value.items()}
+        out: Dict[Any, Any] = {}
+        for k, v in value.items():
+            key = _clean(k, ids, limit, escape, shown) if isinstance(k, str) else k
+            if key in out:                                   # two keys that read alike once redacted or cleaned stay two (``~2``, ``~3``...), as ids do
+                n, base = 1, key
+                while key in out:
+                    n += 1
+                    key = f"{base}~{n}"
+            out[key] = _clean(v, ids, limit, escape or k in ("steps", "numbers"), shown)
+        return out
     return value
 
 
-def _clean_ids(names: Any, shown: Optional[Callable[[Any], Any]] = None) -> Dict[str, str]:
-    """The cleaned form of each element or panel id of ``names`` (redacted first by ``shown``); two that clean to the same text stay two (``~2``, ``~3``...)."""
+def _shown_panel(pid: str, shown: Callable[[Any], Any]) -> str:
+    """A panel id as the answer shows it: the id redacted as a whole, and, if that rewrote the panel type the code wrote at its start (``cell-plot`` of
+    ``cell-plot-a``), the type put back before the rest, redacted on its own. (Redacted by parts always, a cell named ``1`` would rewrite the ``1`` of ``cell-plot-1``.)"""
+    out = shown(pid)
+    kind = panel_type_of(pid)
+    if kind and pid.startswith(kind + "-") and is_protected(kind) and not out.startswith(kind + "-"):
+        return kind + "-" + shown(pid[len(kind) + 1:])
+    return out
+
+
+def _shown_id(nid: str, panel: Any, shown: Optional[Callable[[Any], Any]]) -> str:
+    """An element or panel id as the answer shows it (redacted by ``shown``) with the parts the code wrote by position kept: the panel type of the
+    panel, the aspect of an element (``score`` of ``gene-signature-a#score``, ``column`` of ``cell-table-a#column:key``: what follows a colon is a name and
+    is redacted), and the ``view#`` of the view's own elements. ``panel`` is the id's panel when it is an element of one."""
+    if shown is None:
+        return nid
+    left = panel if isinstance(panel, str) and panel and nid.startswith(panel + "#") else "view" if nid.startswith("view#") else None
+    if left is not None:
+        head, sep, tail = nid[len(left) + 1:].partition(":")
+        if is_protected(head):
+            return (_shown_panel(left, shown) if left != "view" else left) + "#" + head + (sep + shown(tail) if sep else "")
+    return _shown_panel(nid, shown)
+
+
+def _clean_ids(names: Any, shown: Optional[Callable[[Any], Any]] = None, panels: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+    """The cleaned form of each element or panel id of ``names`` (redacted first by ``shown``, but for what the code wrote: :func:`_shown_id`; ``panels``
+    maps an element id to its panel); two that clean to the same text stay two (``~2``, ``~3``...)."""
     out: Dict[str, str] = {}
     taken: set = set()
     for nid in names:
-        base = label(shown(nid) if shown is not None else nid, TEXT_CHARS - 4)
+        base = label(_shown_id(nid, (panels or {}).get(nid), shown) if isinstance(nid, str) else nid, TEXT_CHARS - 4)
         clean, n = base, 1
         while clean in taken:
             n += 1
@@ -107,10 +145,17 @@ def _clean_ids(names: Any, shown: Optional[Callable[[Any], Any]] = None) -> Dict
 _HELD = re.compile("\x00([0-9]+)\x00")
 
 
-def keeping_structure(redact_all: Callable[[Any], Any], structure: Any = frozenset()) -> Callable[[Any], Any]:
-    """``redact_all`` applied to an answer without the fields the code writes by position (:data:`STRUCTURE_TOP`, and an element's aspect and source entries
-    that :func:`_structural` calls structure): each is replaced by a placeholder before and put back, in its place, after. The answer is cleaned before
-    this (a control character is a space), so a placeholder is no text of the answer."""
+def _is_view_id(value: str) -> bool:
+    """An id of the view's own elements (``view#subset``): the code writes both parts."""
+    return value.startswith("view#") and is_protected(value[5:].partition(":")[0])
+
+
+def keeping_structure(redact_all: Callable[[Any], Any], structure: Any = frozenset(), ids: Any = frozenset()) -> Callable[[Any], Any]:
+    """``redact_all`` applied to an answer without the fields the code writes by position (:data:`STRUCTURE_TOP`, the ``rules`` text, an element's aspect
+    and source entries that :func:`_structural` calls structure, the ``why`` of a ``not_captured`` entry, and each id of ``ids``, wherever it stands, key
+    or value: the element and panel ids as the answer wrote them, whose code-written parts the input side kept and whose names it redacted): each is
+    replaced by a placeholder before and put back, in its place, after. The answer is cleaned before this (a control character is a space), so a
+    placeholder is no text of the answer."""
     def run(answer: Any) -> Any:
         if not isinstance(answer, dict):
             return redact_all(answer)
@@ -121,12 +166,17 @@ def keeping_structure(redact_all: Callable[[Any], Any], structure: Any = frozens
             return f"\x00{len(held) - 1}\x00"
 
         def entry(source: Any) -> Any:
-            return {k: (hold(v) if _structural(k, v, structure) else v) for k, v in source.items()} if isinstance(source, dict) else source
+            return {k: (hold(v) if _structural(k, v, structure, source) else v) for k, v in source.items()} if isinstance(source, dict) else source
+
+        def uncaptured(items: Any) -> Any:
+            return [{k: (hold(x) if k == "why" and isinstance(x, str) else x) for k, x in i.items()} if isinstance(i, dict) else i for i in items]
 
         def node(v: Any) -> Any:
             if not isinstance(v, dict):
                 return v
             out = dict(v)
+            if isinstance(v.get("not_captured"), list):
+                out["not_captured"] = uncaptured(v["not_captured"])
             if _structural("aspect", v.get("aspect"), structure):
                 out["aspect"] = hold(v["aspect"])
             if isinstance(v.get("source"), dict):
@@ -134,7 +184,18 @@ def keeping_structure(redact_all: Callable[[Any], Any], structure: Any = frozens
             if isinstance(v.get("sources"), list):
                 out["sources"] = [entry(x) for x in v["sources"]]
             return out
-        rest = {k: (hold(v) if k in STRUCTURE_TOP else {n: node(x) for n, x in v.items()} if k == "nodes" and isinstance(v, dict) else v) for k, v in answer.items()}
+        def keep_ids(v: Any, depth: int = 0) -> Any:
+            if isinstance(v, str):
+                return hold(v) if v in ids or _is_view_id(v) else v
+            if depth > 300:
+                return v
+            if isinstance(v, dict):
+                return {(keep_ids(k, depth + 1) if isinstance(k, str) else k): keep_ids(x, depth + 1) for k, x in v.items()}
+            if isinstance(v, list):
+                return [keep_ids(x, depth + 1) for x in v]
+            return v
+        rest = {k: keep_ids(hold(v) if k in STRUCTURE_TOP or k == "rules" else {n: node(x) for n, x in v.items()} if k == "nodes" and isinstance(v, dict) else v)
+                for k, v in answer.items()}
         return _put_back(redact_all(rest), held) if held else redact_all(rest)
     return run
 
@@ -147,7 +208,7 @@ def _put_back(tree: Any, held: list, depth: int = 0) -> Any:
     if depth > 300:
         return tree
     if isinstance(tree, dict):
-        return {k: _put_back(v, held, depth + 1) for k, v in tree.items()}
+        return {(_put_back(k, held, depth + 1) if isinstance(k, str) else k): _put_back(v, held, depth + 1) for k, v in tree.items()}
     if isinstance(tree, list):
         return [_put_back(v, held, depth + 1) for v in tree]
     return tree
@@ -213,7 +274,8 @@ def _narrow(spec: Dict[str, Any], panel: str, redact: Optional[Callable[[Any], A
         parents.setdefault(b, set()).add(a)
     shown = _clean_ids({v.get("panel"): None for v in nodes.values()})       # the panel as the answer writes it (``~2`` where two read alike)
     if redact is not None:      # without Values the guess is matched against the ids as the answer shows them: a right guess of a redacted id is a non-member
-        stack = [n for n, v in nodes.items() if redact(shown.get(v.get("panel"))) == panel]
+        shown = _clean_ids({v.get("panel"): None for v in nodes.values()}, redact)
+        stack = [n for n, v in nodes.items() if shown.get(v.get("panel")) == panel]
     else:
         stack = [n for n, v in nodes.items() if v.get("panel") == panel or shown.get(v.get("panel")) == panel]
     if not stack:
@@ -598,7 +660,7 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
                               "message": "The set could not be specified; the findings of the check say what is wrong with it."}],
                 "truncated": False}
     if panel is not None and spec["nodes"]:             # a set that could not be built has no panels to narrow to: its errors come back
-        _narrow(spec, panel, checked.redaction)
+        _narrow(spec, panel, checked.shown)
     order = {"error": 0, "warning": 1, "note": 2}
     given_findings = sorted(given["findings"], key=lambda f: order.get(f.get("level"), 3))
     try:
@@ -610,22 +672,23 @@ def plot_spec(dataset: str, panel_set: Any = None, *, panel: Optional[str] = Non
         spec = {**spec, "numbers": {"status": "unavailable" if numbers else "off"}}
     else:
         spec = _numbers(spec, document, dataset, numbers, values, holder, room, site)   # on the raw ids and names, then cleaned
-    answer, builder = _cleaned(spec, checked.shown, checked.structure)
+    answer, builder, ids = _cleaned(spec, checked.shown, checked.structure)
     answer["set"] = given["set"]
     answer["findings"] = sorted(_merge_findings(given["findings"], builder), key=lambda f: order.get(f.get("level"), 3))
     token = _MEASURE.set(measure or _size)
     try:
-        return _finish(answer, redact=keeping_structure(checked.redaction, checked.structure) if checked.redaction is not None else None)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
+        return _finish(answer, redact=keeping_structure(checked.redaction, checked.structure, ids) if checked.redaction is not None else None)    # without Values: the one place a cell's name, or free text, is kept out (redact.py)
     finally:
         _MEASURE.reset(token)
 
 
 def _cleaned(spec: Dict[str, Any], shown: Optional[Callable[[Any], Any]] = None, structure: Any = frozenset()) -> tuple:
-    """``spec`` cleaned (every id the same wherever it stands, panel ids told apart like element ids) and the builder's findings, cleaned apart.
+    """``spec`` cleaned (every id the same wherever it stands, panel ids told apart like element ids), the builder's findings, cleaned apart, and the ids as written.
     ``shown``: the input-side redaction (see :func:`_clean`); it is not applied to the fields the code writes by position (:data:`STRUCTURE_TOP`,
     and :func:`_structural` of an element)."""
     builder = [_clean(f, limit=check_module.MAX_CHARS, shown=shown) for f in spec["findings"]]
-    ids = _clean_ids({**{n: None for n in spec["nodes"]}, **{v.get("panel"): None for v in spec["nodes"].values() if isinstance(v.get("panel"), str)}}, shown)
+    ids = _clean_ids({**{n: None for n in spec["nodes"]}, **{v.get("panel"): None for v in spec["nodes"].values() if isinstance(v.get("panel"), str)}}, shown,
+                     {n: v.get("panel") for n, v in spec["nodes"].items() if isinstance(v, dict)})
 
     def node(v: Any) -> Any:
         if not isinstance(v, dict):
@@ -635,9 +698,13 @@ def _cleaned(spec: Dict[str, Any], shown: Optional[Callable[[Any], Any]] = None,
             if f in ("source", "sources"):
                 entries = [x] if isinstance(x, dict) else x
                 if isinstance(entries, list) and all(isinstance(e, dict) for e in entries):
-                    cleaned = [{_clean(k, ids, shown=shown): _clean(y, ids, shown=None if _structural(k, y, structure) else shown) for k, y in e.items()} for e in entries]
+                    cleaned = [{_clean(k, ids, shown=shown): _clean(y, ids, shown=None if _structural(k, y, structure, e) else shown) for k, y in e.items()} for e in entries]
                     out[_clean(f, ids)] = cleaned[0] if isinstance(x, dict) else cleaned
                     continue
+            if f == "not_captured" and isinstance(x, list):          # what the code says it leaves out (``why``) is not the document's text
+                out[_clean(f, ids)] = [{_clean(k, ids): _clean(y, ids, shown=None if k == "why" else shown) for k, y in i.items()} if isinstance(i, dict)
+                                       else _clean(i, ids, shown=shown) for i in x]
+                continue
             out[_clean(f, ids)] = _clean(x, ids, shown=None if _structural(f, x, structure) else shown, escape=f in ("steps", "numbers"))
         return out
 
@@ -649,4 +716,4 @@ def _cleaned(spec: Dict[str, Any], shown: Optional[Callable[[Any], Any]] = None,
         if k == "nodes" and isinstance(v, dict):
             return {_clean(n, ids): node(x) for n, x in v.items()}
         return _clean(v, ids, shown=None if k in STRUCTURE_TOP else shown)
-    return {k: one(k, v) for k, v in spec.items()}, builder
+    return {k: one(k, v) for k, v in spec.items()}, builder, frozenset(ids.values())
