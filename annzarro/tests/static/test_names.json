@@ -378,6 +378,7 @@
   "test_every_step_of_the_family_in_the_cases_is_accepted_with_inputs_of_the_right_format",
   "test_hide_outliers_under_log_reads_a_bound_in_data_units_as_log10",
   "test_needs_and_adapters_name_the_same_rules_and_cover_the_reference",
+  "test_no_document_of_the_corpus_and_no_case_builds_a_step_of_a_rule_the_export_leaves_out",
   "test_the_adapter_equals_the_reference_called_directly",
   "test_the_adapter_names_no_package_and_imports_only_numpy_and_the_standard_library",
   "test_the_log_flag_of_the_colour_node_in_a_built_specification_reaches_the_scale",

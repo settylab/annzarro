@@ -301,7 +301,7 @@ def test_a_live_search_text_is_refused_not_ignored(path, data):
     spec["order"] = [i for i in spec["order"] if i in spec["nodes"] or i == ev.SUBSET]
     answer = ev.evaluate(spec, case["document"], lambda: (get_reader(str(path)), str(path)), values_setting=True, grant_tick=True)
     made = [n["numbers"] for k, n in answer["nodes"].items() if k.endswith("#filter")]
-    assert made and made[0]["table.filter@1"]["rows"] == {"value": None, "why": "refused", "reason": "search_text"}
+    assert made and made[0]["table.filter@2"]["rows"] == {"value": None, "why": "refused", "reason": "search_text"}
 
 
 # ------------------------------------------------------------------------------------------------ (c) one mutation of each function
