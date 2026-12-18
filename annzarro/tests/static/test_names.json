@@ -412,6 +412,10 @@
   "test_the_vectors_exercise_every_rule_the_port_models",
   "test_what_the_port_does_not_model_is_refused_not_guessed"
  ],
+ "annzarro/tests/agent/plotspec/test_names_read_piece_wise.py": [
+  "test_an_h5ad_index_is_read_in_slices_of_h5_rows",
+  "test_read_set_reads_piece_wise_under_a_budget_on_both_sides_of_chunked_from"
+ ],
  "annzarro/tests/agent/plotspec/test_normalize.py": [
   "test_a_mutation_fails_the_vectors",
   "test_context_config_does_not_change_the_stored_document",
@@ -1275,13 +1279,38 @@
   "test_fallback_findings_and_plot_spec_are_at_least_as_strict",
   "test_fallback_is_at_least_as_strict_as_the_names_mode_on_get_proposal_with_detail",
   "test_fallback_is_at_least_as_strict_as_the_names_mode_on_the_told_render_texts",
-  "test_replacer_a_title_shorter_than_four_characters_stays_raw",
+  "test_replacer_a_title_shorter_than_four_characters_is_replaced_only_where_the_page_quotes_it",
   "test_replacer_chained_forms_never_leave_or_bring_back_a_raw",
   "test_replacer_ids_differing_only_in_case_are_two",
   "test_replacer_same_raw_title_two_told_forms_uses_one"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool11_texts_browser.py": [
   "test_defect_get_render_tells_the_title_of_the_closed_table_the_plot_filters_by"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool12_png.py": [
+  "test_a_deflate_stream_split_over_several_idat_chunks_is_kept_and_what_follows_its_end_is_cut",
+  "test_a_fixed_size_chunk_is_kept_at_its_size_and_dropped_at_any_other",
+  "test_a_kept_type_of_a_wrong_length_hands_on_no_text",
+  "test_a_truncated_deflate_stream_is_kept_as_it_is",
+  "test_an_idat_that_is_no_deflate_stream_hands_on_no_text",
+  "test_control_a_bad_crc_does_not_matter_for_what_is_dropped",
+  "test_control_a_duplicated_ihdr_is_kept_and_carries_no_text",
+  "test_control_a_non_png_under_the_png_format_is_refused",
+  "test_control_a_png_cut_inside_the_recipe_chunk_hands_on_only_the_whole_chunks_before",
+  "test_control_a_png_with_no_recipe_is_byte_identical",
+  "test_control_a_text_chunk_between_signature_and_ihdr_is_dropped",
+  "test_control_a_type_that_differs_from_the_allowlist_by_case_or_byte_is_dropped",
+  "test_control_an_ihdr_with_an_oversized_length_leaves_only_the_signature",
+  "test_control_an_oversized_length_cuts_there",
+  "test_control_bytes_before_the_signature_refuse_the_image",
+  "test_control_empty_signature_only_and_short_inputs_hand_on_no_text",
+  "test_control_free_bytes_between_signature_and_ihdr_cut_the_image_to_its_signature",
+  "test_control_jpeg_and_webp_are_refused_when_they_carry_the_key_and_otherwise_passed_unchanged",
+  "test_control_the_honest_page_png_loses_only_its_recipe_chunk",
+  "test_palette_chunks_are_kept_at_their_size",
+  "test_sbit_bkgd_and_trns_are_kept_at_the_size_of_their_colour_type",
+  "test_text_after_the_deflate_end_inside_idat_is_cut_and_the_chunk_stays_valid",
+  "test_the_recipe_key_inside_a_kept_type_of_the_wrong_length_is_dropped_with_that_chunk"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool23_a.py": [
   "test_F1a_two_levels_that_clean_alike_stay_two_in_the_numbers",

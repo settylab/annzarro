@@ -155,7 +155,8 @@ DEFECTS = {                 # failed on 4578ddc24 in jobs 14305601/14305603/1430
     # adversarial: half the names 250 characters, none at a row the round-11 sampling read (true mean 135, sampled 20)
     "h5ad_mix2_off_edge": ("mix2_20_250_off", 1_430_000, "h5ad", None, "default", 2, "kept"),
     # zlib and LZ4 state no size a header-reading guard knew (the round-11 guard took 104 characters a name): one chunk of 250-character names
-    "cat_zlib_250_edge": ("rand250", 1_000_000, "categorical", None, "zlib", 2, None),       # mode None: zarr 2 and zarr 3 chunk it differently (kept on 2, refused on 3)
+    "cat_zlib_250_edge": ("rand250", 1_000_000, "categorical", None, "zlib", 2, {2: "kept", 3: "fallback"}),
+    # the mode per zarr major (zarr 2 and zarr 3 chunk it differently), as it holds at ce2b5e71c; the memory lane's round 13 may move it (the bound it reads)
     "plain_zlib_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "zlib", 2, "fallback"),
     "plain_lz4_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "lz4", 2, "fallback"),
     # under CHUNKED_FROM (500,000) the whole read had no guard at all (adversarial length, chosen)
@@ -195,6 +196,9 @@ def _run11(case, spec, tmp_path_factory):
     print("\n" + msg + "\n" + row)
     warnings.warn(row, stacklevel=1)
     assert not run["leaked"], f"a planted name stands in the answer | {msg}"
+    if isinstance(expected, dict):                                     # a mode that depends on the zarr major
+        from annzarro.tests import zarr_compat
+        expected = expected[3 if zarr_compat.ZARR_V3 else 2]
     if expected is not None:
         assert mode == expected, f"expected the mode {expected} | {msg}"
     assert run["cold_redaction_s"] < SECONDS_BOUND, f"redaction {run['cold_redaction_s']:.2f} s | {msg}"
