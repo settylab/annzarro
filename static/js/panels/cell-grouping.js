@@ -58,7 +58,7 @@ import {
     scoreFactor, tableFactor, groupingFactor, neighborsFactor, addFactorRefusal, referenceChoices, moveFactor,
     duplicateFactor, removeFactor, factorTitle, factorSummary, levelPreview, tickLevel, tickAll, tickNone,
     renameLevel, setRest, levelRows, withFactorRule, canSwitchToGrouping, groupingOfFactor, useGroupingFor,
-    switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE
+    switchRefusal, SCORE_SOURCE, GROUP_SOURCE, TABLE_SOURCE, ADD_ENTRIES
 } from './cell-grouping/factors.js';
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
@@ -71,6 +71,7 @@ import { mountBinningControl } from './partition-options/binning-control.js';
 import { usedByText } from '../utils/panel-users.js';
 import { createDrawFailure } from '../utils/draw-failure.js';
 import { createCellMethods } from './cell-grouping/methods.js';
+import { createViewKeeper } from '../ui/keep-view.js';
 import { methodsUsedBy } from '../utils/group-statistics.js';
 import {
     settingsSummary, thresholdProblem, separatorProblem, smallOf, separatorOf, storedSeparator, storedSmall, smallModeWord
@@ -122,14 +123,6 @@ const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating
 /** A recompute shorter than this shows nothing: the groups are not dimmed and no "Updating…" flashes. */
 const BUSY_AFTER_MS = 300;
 
-const ADD_ENTRIES = Object.freeze([
-    { entry: 'column', label: 'Column…', source: 'obs, obsm' },
-    { entry: 'gene', label: 'Gene…', source: 'layer' },
-    { entry: 'score', label: 'Score…', source: 'layer' },
-    { entry: 'table', label: 'Cell table…', source: 'table' },
-    { entry: 'neighbors', label: 'Neighbors of a cell…', source: 'obsp' }
-]);
-
 /**
  * The factors zone: Add factor, its inline row, and one card per factor.
  * @param {Object} opts
@@ -146,7 +139,7 @@ function createFactors({ D, id, model, on }) {
     const editors = new Map();          // index -> {btn, pop, name, body, ctl, mounts}: an Edit button and its pop-over outlive a redraw
     const openNew = new Set();          // indexes of binned factors just added: their editor opens once they are drawn (SHR-15)
     const showAll = new Set();          // cards whose long level list is shown whole
-    const _over = createOverEditor({ el, DataManager, redraw: (k) => fillEditor(k), open: () => expanded, commitFactor, nameOf: (q) => factorTitle(q, model().titleOf) });      // over the level limit (3d)
+    const _over = createOverEditor({ el, DataManager, redraw: (k, fresh) => { if (fresh) { const e = editors.get(k); if (e && e.view) e.view.reset(); } fillEditor(k); }, open: () => expanded, commitFactor, nameOf: (q) => factorTitle(q, model().titleOf) });      // over the level limit (3d)
     let adding = null;                  // the entry whose inline row is open
     let renaming = null;                // {index, id, draft?} of the level being renamed (draft: the text typed so far)
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
@@ -592,18 +585,19 @@ function createFactors({ D, id, model, on }) {
         const entry = editors.get(i);
         if (!entry || !entry.body) return;
         const body = entry.body;
-        const focusables = () => [...body.querySelectorAll('input, button, select')].filter((e) => !e.disabled);
-        const at = focusables().indexOf(document.activeElement);
         for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
-        D.clear(body);
-        const nodes = editorBody(i, entry);
+        let nodes = [];
+        entry.view.redraw(() => {
+            D.clear(body);
+            nodes = editorBody(i, entry);
+            body.append(...nodes);
+        });
         if (!nodes.length) { entry.ctl.close(); return; }
-        body.append(...nodes);
         if (focusRow && focusRow.index === i) {
             const button = body.querySelector(`.cgrp-level[data-id="${CSS.escape(focusRow.id)}"] .cgrp-level__rename`);
             focusRow = null;
             if (button) button.focus({ preventScroll: true });
-        } else if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
+        }
         entry.ctl.update();
     }
 
@@ -615,12 +609,13 @@ function createFactors({ D, id, model, on }) {
         if (entry) return entry;
         const btn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary az-card__edit', data: { index: i } },
             'Edit ', el('span', { aria: { hidden: 'true' }, text: '▾' }));
-        entry = { btn, name: popName, body: null, ctl: null, mounts: [], pop: null };
+        entry = { btn, name: popName, body: null, ctl: null, view: null, mounts: [], pop: null };
         entry.pop = createPopover({
             anchor: btn, name: popName, title: `${kind === 'binned' ? 'Bins of' : 'Levels of'} ${name}`, wide: true,
             render: (body, ctl) => {
                 entry.body = body;
                 entry.ctl = ctl;
+                entry.view = createViewKeeper(body);
                 expanded.add(i);
                 fillEditor(i);
                 if (on.wants) on.wants();
@@ -629,7 +624,7 @@ function createFactors({ D, id, model, on }) {
                     renaming = null;
                     focusRow = null;
                     for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
-                    entry.body = entry.ctl = null;
+                    entry.body = entry.ctl = entry.view = null;
                     expanded.delete(i);
                 };
             }

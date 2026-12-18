@@ -208,3 +208,78 @@ test('every row carries the shared az-level classes beside the panel prefix (one
         assert.equal(has('az-level--empty').length, 1);
     }
 });
+
+// ---- ui/keep-view.js: a tick draws the body again; the lists, the focus and the closed sections stay where they were
+import { createViewKeeper } from '../../../static/js/ui/keep-view.js';
+
+class Fake {
+    constructor(tag, { cls = '', id, height = 0, kids = [], text = '' } = {}) {
+        Object.assign(this, { tag, cls, kids, text, open: true, disabled: false, parent: null, scrollHeight: height, clientHeight: height ? 100 : 0 });
+        this.dataset = id === undefined ? {} : { id };
+        this._top = 0;
+        this.focused = 0;
+        for (const k of kids) k.parent = this;
+    }
+    get textContent() { return this.text; }
+    get scrollTop() { return this._top; }
+    set scrollTop(v) { this._top = Math.max(0, Math.min(v, Math.max(0, this.scrollHeight - this.clientHeight))); }
+    all(out = []) { for (const k of this.kids) { out.push(k); k.all(out); } return out; }
+    matches(sel) {
+        return sel.split(',').map((s) => s.trim()).some((s) => s === this.tag || (s.startsWith('.') && this.cls.split(' ').includes(s.slice(1))) || (s === '[data-id]' && this.dataset.id !== undefined));
+    }
+    querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    closest(sel) { for (let e = this; e; e = e.parent) if (e.matches(sel)) return e; return null; }
+    contains(e) { for (let n = e; n; n = n.parent) if (n === this) return true; return false; }
+    focus() { this.ownerDocument.activeElement = this; }
+}
+const fakeRow = (id) => new Fake('li', { id, kids: [new Fake('input')] });
+/** A body: optional controls before the list (a pinned button), the list of `ids` rows, the host scrollable by `hostHeight`. */
+function body(ids, { before = 0, listHeight = 600, hostHeight = 0, open = true } = {}) {
+    const lead = Array.from({ length: before }, () => new Fake('button'));
+    const list = new Fake('ul', { cls: 'az-levels__list', height: listHeight, kids: ids.map(fakeRow) });
+    const section = new Fake('details', { kids: [new Fake('summary', { text: 'Levels' }), list] });
+    section.open = open;
+    const host = new Fake('div', { height: hostHeight, kids: [...lead, section] });
+    const doc = { activeElement: null };
+    for (const e of [host, ...host.all()]) e.ownerDocument = doc;
+    return { host, list, section, doc };
+}
+
+test('keep-view: the scrolled list and the focused box of a level stay across a redraw that adds a control before the list', () => {
+    const first = body(['a', 'b', 'c', 'd']);
+    const keeper = createViewKeeper(first.host);
+    first.list.scrollTop = 120;
+    first.list.querySelectorAll('input')[1].focus();                  // the box of b
+    let next;
+    keeper.redraw(() => { next = body(['a', 'c', 'd', 'b'], { before: 1 }); first.host.kids = next.host.kids; for (const k of first.host.kids) k.parent = first.host; for (const e of first.host.all()) e.ownerDocument = first.doc; });
+    const list = first.host.querySelector('.az-levels__list');
+    assert.equal(list.scrollTop, 120, 'the new list is put back where it was');
+    const active = first.doc.activeElement;
+    assert.equal(active.closest('[data-id]').dataset.id, 'b', 'the focus follows the level by its id, though b moved and a button now comes first');
+});
+
+test('keep-view: a paint without a list does not forget the place, and reset starts the next list at the top', () => {
+    const view = body(['a', 'b']);
+    const keeper = createViewKeeper(view.host);
+    view.list.scrollTop = 200;
+    const swap = (to) => { view.host.kids = to.host.kids; for (const k of view.host.kids) k.parent = view.host; for (const e of view.host.all()) e.ownerDocument = view.doc; };
+    keeper.redraw(() => swap({ host: new Fake('div', { kids: [new Fake('small', { text: 'wait' })] }) }));      // the reply is awaited: no list
+    assert.equal(view.host.querySelector('.az-levels__list'), null);
+    keeper.redraw(() => swap(body(['a', 'b'])));
+    assert.equal(view.host.querySelector('.az-levels__list').scrollTop, 200, 'back after the wait');
+    view.host.querySelector('.az-levels__list').scrollTop = 200;
+    keeper.reset();
+    keeper.redraw(() => swap(body(['a', 'b'])));
+    assert.equal(view.host.querySelector('.az-levels__list').scrollTop, 0, 'a new list (a search) starts at the top');
+});
+
+test('keep-view: the host scroll and a section the user closed are kept', () => {
+    const view = body(['a'], { hostHeight: 500 });
+    const keeper = createViewKeeper(view.host);
+    view.host.scrollTop = 150;
+    view.section.open = false;
+    keeper.redraw(() => { const n = body(['a'], { hostHeight: 500 }); view.host.kids = n.host.kids; for (const k of view.host.kids) k.parent = view.host; for (const e of view.host.all()) e.ownerDocument = view.doc; });
+    assert.equal(view.host.scrollTop, 150);
+    assert.equal(view.host.querySelector('details').open, false, 'a closed section is not opened again by the redraw');
+});
