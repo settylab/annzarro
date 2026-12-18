@@ -40,6 +40,10 @@ LAYOUTS = {
 @pytest.mark.parametrize("case", list(LAYOUTS))
 def test_one_cold_plot_spec_holds_the_memory_bound_on_every_store_layout(case, tmp_path_factory):
     names, chunks, compressor, dtype, fmt, expected = LAYOUTS[case]
+    if fmt == 3:
+        from annzarro.tests import zarr_compat
+        if not zarr_compat.ZARR_V3:
+            pytest.skip("a format 3 store needs zarr 3 to be written")
     built = nine._build_store(tmp_path_factory.mktemp("lay_" + case), names, chunks, compressor, dtype, fmt)
     run = nine._measure(built)
     kept = N in run["cached_set_sizes"]
