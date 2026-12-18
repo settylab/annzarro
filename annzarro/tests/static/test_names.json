@@ -1426,6 +1426,7 @@
   "test_a_cell_named_view_leaves_the_views_own_element_ids",
   "test_a_digit_column_of_an_unlisted_entry_is_data",
   "test_a_source_entry_with_a_key_that_is_no_text_is_not_structure",
+  "test_a_whole_string_redaction_writes_the_panel_id_as_one_label",
   "test_an_integer_cell_name_does_not_rewrite_a_tile_ids_last_segment",
   "test_dumps_never_writes_nan",
   "test_finite_changes_only_what_is_not_a_finite_number",

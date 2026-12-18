@@ -108,7 +108,9 @@ def _shown_panel(pid: str, shown: Callable[[Any], Any]) -> str:
     out = shown(pid)
     kind = panel_type_of(pid)
     if kind and pid.startswith(kind + "-") and is_protected(kind) and not out.startswith(kind + "-"):
-        return kind + "-" + shown(pid[len(kind) + 1:])
+        rest = shown(pid[len(kind) + 1:])
+        if out.endswith(rest):          # only a redaction that found a name INSIDE the id (a table of whole strings, as free text has, writes the id as one label)
+            return kind + "-" + rest
     return out
 
 

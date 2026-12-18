@@ -88,3 +88,10 @@ def test_a_source_entry_with_a_key_that_is_no_text_is_not_structure():
     assert _structural("column", "1000", {"X_umap"}, {"slot": "obsm", "key": ["X_umap"], "column": "1000"}) is False
     assert _structural("column", "1000", {"X_umap"}, {"slot": "obsm", "key": {"a": 1}, "column": "1000"}) is False
     assert _structural("column", "1000", {"X_umap"}, {"slot": "obsm", "key": "X_umap", "column": "1000"}) is True
+
+
+def test_a_whole_string_redaction_writes_the_panel_id_as_one_label():
+    """Free text is redacted by whole strings: the id ``cell-plot-zq`` is one label, and the type is not put back before a rest the table does not know."""
+    from annzarro.agent.plotspec.answer import _shown_panel
+    table = {"cell-plot-zq": "<free text 1>"}
+    assert _shown_panel("cell-plot-zq", lambda s: table.get(s, s)) == "<free text 1>"
