@@ -274,6 +274,30 @@ function listEditor(values, commit, { disabled, placeholder }) {
 }
 
 /**
+ * The ids of an enum that is On/Off in meaning, or null. The rule: exactly two offered choices
+ * whose labels (a plain id is its own label), trimmed and case-insensitive, are "on" and "off".
+ * It reads the offered choices, not the storage type, so the desktop's narrowed `dataset.refresh`
+ * (ids all/off, labelled On/Off) draws as the same switch as a boolean key.
+ * @returns {{on: string, off: string}|null}
+ */
+export function onOffChoices(spec) {
+    if (spec.kind !== 'enum' || spec.choices.length !== 2) return null;
+    const byLabel = {};
+    spec.choices.map(choiceOf).forEach(({ id, label }) => { byLabel[label.trim().toLowerCase()] = id; });
+    return byLabel.on !== undefined && byLabel.off !== undefined ? { on: byLabel.on, off: byLabel.off } : null;
+}
+
+/** The switch of a boolean key and of an On/Off enum; `toValue(checked)` maps it to the value to store. */
+function renderSwitch(key, id, disabled, commit, isOn, toValue) {
+    return h('div', { class: 'form-check form-switch' },
+        h('input', {
+            class: 'form-check-input', type: 'checkbox', role: 'switch', id, checked: isOn, disabled,
+            onchange: (e) => commit(toValue(Boolean(e.target.checked)), () => { e.target.checked = isOn; }),
+        }),
+        h('label', { class: 'form-check-label', for: id, text: isOn ? 'on' : 'off' }));
+}
+
+/**
  * The input for one key. `commit(value, revert)` is called with a validated
  * value and a function that puts the input back as it was (for a refused
  * change); `fail(message)` shows a client-side problem.
@@ -288,13 +312,10 @@ export function renderControl(key, disabled, commit, fail) {
     const id = `policy-${key.name.replace(/[^A-Za-z0-9_-]/g, '-')}`;
     switch (spec.kind) {
         case 'bool':
-            return h('div', { class: 'form-check form-switch' },
-                h('input', {
-                    class: 'form-check-input', type: 'checkbox', role: 'switch', id, checked: key.value === true, disabled,
-                    onchange: (e) => commit(Boolean(e.target.checked), () => { e.target.checked = key.value === true; }),
-                }),
-                h('label', { class: 'form-check-label', for: id, text: key.value ? 'on' : 'off' }));
-        case 'enum':
+            return renderSwitch(key, id, disabled, commit, key.value === true, (on) => on);
+        case 'enum': {
+            const onOff = onOffChoices(spec);
+            if (onOff) return renderSwitch(key, id, disabled, commit, key.value === onOff.on, (on) => (on ? onOff.on : onOff.off));
             return h('select', {
                 class: 'form-select form-select-sm', id, disabled, 'aria-label': key.name,
                 onchange: (e) => commit(e.target.value, () => { e.target.value = key.value; }),
@@ -302,6 +323,7 @@ export function renderControl(key, disabled, commit, fail) {
                 const { id: cid, label } = choiceOf(c);
                 return h('option', { value: cid, selected: cid === key.value, text: label });
             }));
+        }
         case 'int':
         case 'float': {
             const input = h('input', {

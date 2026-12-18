@@ -166,8 +166,9 @@ def test_every_pane_renders_with_its_words(settings, owner):
 
     _open(page, owner, "features", '.policy-row[data-key="dataset.refresh"]')
     for name in ("dataset.refresh", "dataset.panel_sets.write"):
-        options = _row(page, name).locator("option").all_inner_texts()
-        assert options == ["On", "Off"], (name, options)
+        # On and Off only: drawn as the same switch as a boolean key (the rule is in policy-widgets.js onOffChoices)
+        assert _row(page, name).locator("option").count() == 0, name
+        assert _row(page, name).locator("input[role=switch]").count() == 1, name
 
     _open(page, owner, "advanced", '.policy-row[data-key="limits.refuse_s"]')
     assert "These limits keep AnnZarro responsive on this computer" in page.inner_text("#admin-main")
@@ -236,6 +237,25 @@ def test_the_privacy_master_switch_fixes_the_four_keys_below_it(settings, owner)
     for name in FOUR:
         page.wait_for_function("(k) => document.querySelector('.policy-row[data-key=\"' + k + '\"] .badge').innerText === 'default'", arg=name)
     assert _effective(context, owner)["outbound.allow_external"] is True
+
+
+def test_refresh_and_panel_set_keys_are_switches_and_a_change_round_trips(settings, owner):
+    page, context, _ = settings
+    _open(page, owner, "features", '.policy-row[data-key="dataset.refresh"]')
+    for name in ("dataset.refresh", "dataset.panel_sets.write"):
+        row = _row(page, name)
+        assert row.locator("select").count() == 0, name
+        assert row.locator("input[role=switch]").is_checked(), name
+    _row(page, "dataset.refresh").locator("input[role=switch]").uncheck()
+    page.wait_for_function("() => document.querySelector('.policy-row[data-key=\"dataset.refresh\"] .badge').innerText !== 'default'")
+    assert owner.stored()["dataset.refresh"] == "off"
+    page.reload()
+    page.wait_for_selector('.policy-row[data-key="dataset.refresh"]')
+    assert not _row(page, "dataset.refresh").locator("input[role=switch]").is_checked()
+    with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/api/v1/admin/policy")) as sent:
+        _row(page, "dataset.refresh").locator("input[role=switch]").check()
+    assert sent.value.status == 200
+    assert owner.stored().get("dataset.refresh") in ("all", None)
 
 
 def test_a_limit_out_of_order_shows_the_servers_sentence_and_raising_works(settings, owner):
