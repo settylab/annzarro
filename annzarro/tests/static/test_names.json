@@ -1373,6 +1373,7 @@
   "test_wait_for_render_does_not_return_a_stored_sets_cell_name"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool9_wire.py": [
+  "test_an_id_that_is_written_longer_than_the_margin_allows_is_refused",
   "test_defect_a_non_finite_number_elsewhere_in_the_set_makes_the_reply_not_json",
   "test_defect_an_astral_id_and_a_real_cut_answer_put_the_body_past_the_bound",
   "test_defect_an_id_within_max_id_characters_puts_the_body_past_the_bound",
@@ -1418,6 +1419,18 @@
   "test_every_data_key_of_every_case_is_read",
   "test_every_data_key_of_every_document_of_the_docs_is_read",
   "test_the_corpus_is_not_smaller_than_it_was"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool10_structure_wire.py": [
+  "test_a_cell_named_like_a_word_of_a_not_captured_reason_leaves_the_reason",
+  "test_a_cell_named_like_a_word_of_the_panel_type_leaves_the_panel_type_of_an_id",
+  "test_a_cell_named_view_leaves_the_views_own_element_ids",
+  "test_a_digit_column_of_an_unlisted_entry_is_data",
+  "test_an_integer_cell_name_does_not_rewrite_a_tile_ids_last_segment",
+  "test_dumps_never_writes_nan",
+  "test_finite_changes_only_what_is_not_a_finite_number",
+  "test_the_command_line_prints_json_for_a_non_finite_number",
+  "test_the_path_of_a_finding_is_redacted_by_segment",
+  "test_two_keys_that_read_alike_once_redacted_keep_both_values"
  ],
  "annzarro/tests/agent/plotspec/test_tool9_wire.py": [
   "test_a_falsy_part_the_server_refuses_is_written_into_the_step",

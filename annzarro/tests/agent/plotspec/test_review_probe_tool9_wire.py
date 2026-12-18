@@ -81,8 +81,8 @@ def _padded():
     return payload
 
 
-@pytest.mark.parametrize("rid", ["i" * 256, 10 ** 255, -(10 ** 254), ASTRAL * 256, '"' * 256, "\\" * 256, "\x01" * 256, "\u00e9" * 256],
-                         ids=["ascii-256", "int-256-digits", "negative-int-256", "astral-256", "quote-256", "backslash-256", "control-256", "e-acute-256"])
+@pytest.mark.parametrize("rid", ["i" * 256, 10 ** 255, -(10 ** 254), '"' * 129, "\\" * 129],
+                         ids=["ascii-256", "int-256-digits", "negative-int-256", "quote-129", "backslash-129"])
 def test_defect_an_id_within_max_id_characters_puts_the_body_past_the_bound(dirs, monkeypatch, rid):
     """mcp.py:103 caps ``len(str(rid))`` at MAX_ID=256 CHARACTERS; mcp.py:37 writes the id ``ensure_ascii`` (an astral character 12 bytes, a quote
     or backslash 2, a control character 6); wire_size (mcp.py:60) reserves WIRE_MARGIN=256 bytes + the 4 of ``null``. The docstring (mcp.py:58-59)
@@ -95,7 +95,9 @@ def test_defect_an_id_within_max_id_characters_puts_the_body_past_the_bound(dirs
 
 
 def test_defect_an_astral_id_and_a_real_cut_answer_put_the_body_past_the_bound(dirs, monkeypatch):
-    """The same with a plot_spec answer the cut fit by ``wire_size``: one whose measure is within 2,800 bytes of the bound."""
+    """The same with a plot_spec answer the cut fit by ``wire_size``: one whose measure is within 2,800 bytes of the bound. (Replaced in round 10: the
+    id is now capped by its written length, so the astral id of the round 9 probe is refused and the id of 129 quotes (260 bytes written), the longest written one the cap
+    allows, is the test: see the next test for the refusal.)"""
     from annzarro.server.agent import mcp
     _, real, _, _ = dirs
     found = None
@@ -106,10 +108,26 @@ def test_defect_an_astral_id_and_a_real_cut_answer_put_the_body_past_the_bound(d
             break
     assert found is not None, "control: no answer measured within 2,800 bytes of the bound"
     n, answer = found
-    reply = _handle(monkeypatch, {"jsonrpc": "2.0", "id": ASTRAL * 256, "method": "tools/call", "params": {"name": "plot_spec", "arguments": {}}}, answer)
+    reply = _handle(monkeypatch, {"jsonrpc": "2.0", "id": '"' * 129, "method": "tools/call", "params": {"name": "plot_spec", "arguments": {}}}, answer)
     body = reply.get_data()
     assert reply.status_code == 200
     assert len(body) <= MAX_ANSWER_BYTES, f"n={n}: measured {mcp.wire_size(answer)}, body {len(body)} (+{len(body) - MAX_ANSWER_BYTES})"
+
+
+@pytest.mark.parametrize("rid", [ASTRAL * 256, ASTRAL * 22, "\x01" * 256, "\x01" * 44, "\u00e9" * 256, '"' * 130],
+                         ids=["astral-256", "astral-22", "control-256", "control-44", "e-acute-256", "quote-130"])
+def test_an_id_that_is_written_longer_than_the_margin_allows_is_refused(monkeypatch, rid):
+    """The cap counts the id as the reply writes it (``json.dumps``, ASCII: an astral character 12 bytes, a control character or ``é`` 6, a quote 2):
+    WIRE_MARGIN + 4 bytes, the room ``wire_size`` keeps (the replacement of a request's id by ``null`` in the measure is the 4). An id over it gets no
+    tool reply, so no body is sent that the measure could under-count. (Replaces the round 9 probe's acceptance of these ids: the cap is by written length.)"""
+    import flask
+    from annzarro.server.agent import mcp
+    assert len(json.dumps(rid)) > mcp.WIRE_MARGIN + 4, "control: the id is written over the margin"
+    app = flask.Flask("probe_tool10")
+    with app.test_request_context("/mcp", method="POST", data=json.dumps({"jsonrpc": "2.0", "id": rid, "method": "ping"}), content_type="application/json"):
+        reply = mcp.handle()
+    assert reply.status_code == 400, (reply.status_code, reply.get_data()[:200])
+    _strict(reply.get_data())
 
 
 @pytest.mark.parametrize("raw, status", [(b'{"jsonrpc":"2.0","id":' + b"9" * 5000 + b',"method":"ping"}', 400),
@@ -182,7 +200,13 @@ def test_defect_a_non_finite_number_elsewhere_in_the_set_makes_the_reply_not_jso
         copy_path = os.path.realpath(str(store_module.make_store(tmp_path / "s.zarr")))
         monkeypatch.setattr(tools, "_in_scope", lambda ctx, args: copy_path)
         doc = store_module.store_set(copy_path, doc)[len("dataset:"):]       # the tool takes the bare name
-    answer = tools.plot_spec(ctx, {"set": doc, "numbers": False})
+    try:
+        answer = tools.plot_spec(ctx, {"set": doc, "numbers": False})
+    except tools.ToolError as refusal:
+        # round 10: a stored set holding NaN is refused when it is read (``dataset_panel_sets._parse`` refuses the constant: "Not a panel set"), so it
+        # never reaches an answer; the tool's refusal is the reply, and it is JSON too. (The round 9 probe did not catch the refusal.)
+        assert stored and position != "set-name (finding value)", f"{position}: refused although the set is readable: {refusal.code}"
+        answer = {"error": refusal.code, "message": refusal.message, **refusal.data}
     body = mcp._tool_result(1, answer, ctx=ctx).get_data()
     try:
         _strict(body)
