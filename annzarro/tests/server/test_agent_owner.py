@@ -84,7 +84,7 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
     path = run_dir / f"agent-{app.extensions['annzarro_agent'].instance}.json"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     record = json.loads(path.read_text())
-    assert set(record) == {"instance", "url", "port", "pid", "started", "secret"}
+    assert set(record) == {"instance", "url", "port", "pid", "started", "secret", "machine", "host"}
     assert len(record["secret"]) == 64 and record["secret"] == record["secret"].lower() and int(record["secret"], 16) >= 0
     assert record["url"] == "http://127.0.0.1:8765" and record["port"] == 8765 and record["pid"] == os.getpid()
 

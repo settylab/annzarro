@@ -86,7 +86,7 @@ def test_in_the_app_agents_work_without_a_flag_and_the_endpoint_goes_at_sigterm(
         code, body = _get(server.url + "/agent/lane")
         assert code == 403 and "locked" in body, (code, body[:200])
         record = json.loads(server.endpoint.read_text())
-        assert sorted(record) == ["instance", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
+        assert sorted(record) == ["host", "instance", "machine", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
         paired = server.cli("agent", "connect", "--app", "--name", "probe")
         assert paired.returncode == 0, (paired.stdout, paired.stderr)
     finally:
