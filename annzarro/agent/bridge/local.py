@@ -14,7 +14,7 @@ import os
 import re
 import secrets
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -25,6 +25,7 @@ from annzarro.utils import process, server_record
 from annzarro.utils.loopback import is_loopback
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
+REQUEST_TOKEN_HEADER = "X-AnnZarro-Token"   # the name server/request_token.py checks
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
 _INSTANCE = re.compile(r"^[0-9a-f]{32}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -44,6 +45,7 @@ class RunFile:
     url: str
     secret: bytes
     cert_sha256: Optional[str] = None  # the fingerprint an https address is dialled with
+    request_token: Optional[str] = field(default=None, repr=False)  # the app's per-run request secret, where it asks for one; never shown
 
     @property
     def port(self) -> int:
@@ -116,7 +118,14 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
         shown = url if len(url) <= 80 and url.isprintable() else "…"
         raise LocalError(NOT_TRUSTED.format(url=shown))
     target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
-    return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None)
+    return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None,
+                   _request_token(data.get("request_token")))
+
+
+def _request_token(value) -> Optional[str]:
+    """The run file's ``request_token`` when it is a header-safe string; anything else is as if there were none."""
+    ok = isinstance(value, str) and 0 < len(value) <= 512 and value.isascii() and value.isprintable() and " " not in value
+    return value if ok else None
 
 
 def has_sign_in(state_dir: str) -> bool:
@@ -143,7 +152,8 @@ class LocalSession:
 
     def __init__(self, run: RunFile, ca_file: Optional[str] = None, pin: Optional[str] = None):
         self.run = run
-        self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={})  # never through a proxy
+        headers = {REQUEST_TOKEN_HEADER: run.request_token} if run.request_token else None
+        self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={}, headers=headers)  # never through a proxy
         self.server_nonce: Optional[str] = None
         self._verified_once = False
 
