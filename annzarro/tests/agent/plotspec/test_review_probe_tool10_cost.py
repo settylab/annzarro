@@ -189,13 +189,13 @@ def _estimate(built, count):
 DEFECTS = {
     "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2),
     "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2),
-    "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2),
     "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2),
     "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2),
     "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2),
     "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3),
 }
 CONTROLS = {
+    "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2),      # borderline: 603 MB in job 14302003, 545 MB in 14302139 (zarr 3)
     "nullable_1p5m_104": ("rand104", 1_500_000, "nullable", None, "default", 2),
     "h5ad_1p5m_82": ("rand82", 1_500_000, "h5ad", None, "default", 2),
     "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3),
