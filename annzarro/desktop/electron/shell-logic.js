@@ -487,8 +487,30 @@ function logInsideProfile(profileDir, logFile) {
     return Boolean(root) && norm(logFile).startsWith(`${root}/`);
 }
 
+/**
+ * What an explicit reopen does: a double click on the app icon while it runs (macOS `activate`), or a second
+ * launch (`second-instance`, Windows and Linux). `windows` are the app's windows, last used first, as
+ * [{id, minimised, visible, focused}]; `auxFocused` says the Settings or About window has the focus;
+ * `dialogOpen` that a native dialog is up. Resolves to
+ *   {action: 'none'}                          something of the app already has the focus, or a dialog waits for the user
+ *   {action: 'new'}                           no window is open: make one
+ *   {action: 'raise', id, restore, steal}     bring this window to the front (restore it first if minimised)
+ * The window to raise is the last used one that is on screen: a window the user minimised on purpose is not
+ * brought back while another one is visible. With every window minimised or hidden, the last used one returns.
+ * `steal` is true for every raise: a reopen is the user asking for the app, so it may take the focus from another app.
+ */
+function reopenAction({ windows, auxFocused = false, dialogOpen = false }) {
+    const list = Array.isArray(windows) ? windows : [];
+    if (dialogOpen || auxFocused) return { action: 'none' };
+    if (!list.length) return { action: 'new' };
+    if (list.some((w) => w.focused)) return { action: 'none' };
+    const shown = list.find((w) => w.visible && !w.minimised);
+    const pick = shown || list[0];
+    return { action: 'raise', id: pick.id, restore: Boolean(pick.minimised), steal: true };
+}
+
 module.exports = {
-    logInsideProfile,
+    reopenAction, logInsideProfile,
     TOKEN_HEADER, SETTINGS_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
     SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,

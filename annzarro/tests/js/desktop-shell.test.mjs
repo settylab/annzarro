@@ -914,3 +914,58 @@ test('main.js points both electron-log generations, the logs path and the defaul
     assert.match(src, /logInsideProfile\(PROFILE_DIR/);
     assert.match(src, /home: PROFILE_DIR \|\| os\.homedir\(\)/);
 });
+
+// ── reopenAction ─────────────────────────────────────────────────────────
+
+const win = (id, extra = {}) => ({ id, minimised: false, visible: true, focused: false, ...extra });
+
+test('a reopen with no window opens one, unless the Settings or About window has the focus or a dialog is up', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [] }), { action: 'new' });
+    assert.deepEqual(shell.reopenAction({ windows: [], auxFocused: true }), { action: 'none' });
+    assert.deepEqual(shell.reopenAction({ windows: [], dialogOpen: true }), { action: 'none' });
+});
+
+test('a reopen restores and raises a minimised last used window, taking the focus on purpose', () => {
+    assert.deepEqual(
+        shell.reopenAction({ windows: [win(2, { minimised: true, visible: false })] }),
+        { action: 'raise', id: 2, restore: true, steal: true },
+    );
+});
+
+test('a reopen shows a hidden window and raises a visible one that is behind other apps', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { visible: false })] }), { action: 'raise', id: 1, restore: false, steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)] }), { action: 'raise', id: 1, restore: false, steal: true });
+});
+
+test('a reopen leaves a window the user minimised on purpose while another one is visible', () => {
+    const windows = [win(3, { minimised: true, visible: false }), win(1), win(2)];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 1, restore: false, steal: true });
+});
+
+test('a reopen takes the last used window when every window is minimised or hidden', () => {
+    const windows = [win(4, { minimised: true, visible: false }), win(5, { visible: false })];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 4, restore: true, steal: true });
+});
+
+test('a reopen does nothing while an app window, Settings, About or a dialog has the focus', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, { focused: true })] }), { action: 'none' });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], auxFocused: true }), { action: 'none' });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { minimised: true, visible: false })], dialogOpen: true }), { action: 'none' });
+});
+
+test('main.js sends activate and second-instance through the reopen decision, with the focus stolen only there', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /app\.on\('activate', \(\) => reopenApp\(\)\)/);
+    assert.match(src, /shellLogic\.reopenAction\(/);
+    assert.equal((src.match(/steal: true/g) || []).length, 1);
+});
+
+test('the registry lists its windows, last used first', () => {
+    const made = [];
+    const mk = () => { const w = new EventEmitter(); w.webContents = {}; w.isDestroyed = () => false; made.push(w); return w; };
+    const reg = createWindowRegistry();
+    const [a, b] = [reg.add(mk()), reg.add(mk())];
+    assert.deepEqual(reg.ordered().map((e) => e.id), [a.id, b.id]);
+    made[1].emit('focus');
+    assert.deepEqual(reg.ordered().map((e) => e.id), [b.id, a.id]);
+});

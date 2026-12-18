@@ -15,6 +15,10 @@
  *    jar, redirects (303) to the view; the page and the API then answer; the same ticket a second time is refused;
  *    the cookie on another host name is refused; the cookie never opens the ticket route.
  * 6. Closing one window leaves the other and the server.
+ * 6b. A reopen (macOS `activate`, elsewhere `second-instance`) brings a minimised window back and visible, leaves the focus
+ *    with the Settings window, and (macOS) opens a window when none is open. The test emits the event inside the main process, which
+ *    proves the handler and the decision; it does not prove that Finder or the Dock send `activate`, or that the window comes
+ *    in front of another app's windows (that needs a packaged app and a person at the screen).
  * 7. Quitting after Open in Browser asks (ANNZARRO_DESKTOP_DIALOG=print prints the prompt and answers Quit) and the app exits.
  *
  * The test needs no token: the one thing it learns about the server is its address, from the window. The token
@@ -254,6 +258,49 @@ async function main() {
         check(afterClose === 200, `the server still answers window A (${afterClose})`);
         const stillRefusing = await request(`${base}/api/v1/datasets`);
         check(stillRefusing.status === 403, `and still refuses a tokenless request (${stillRefusing.status})`);
+
+        // 6b. A reopen of the running app
+        const reopen = () => app.evaluate(({ app: electronApp }) => {
+            if (process.platform === 'darwin') electronApp.emit('activate', {}, false);
+            else electronApp.emit('second-instance', {}, [process.execPath]);
+        });
+        const stateOf = (handle) => handle.evaluate((w) => ({ minimised: w.isMinimized(), visible: w.isVisible() }));
+        const handleA = await app.browserWindow(pageA);
+        await handleA.evaluate((w) => w.minimize());
+        const minimised = await until('window A minimised', async () => (await stateOf(handleA)).minimised, 5000).catch(() => false);
+        if (minimised) {
+            await reopen();
+            const back = await until('window A back', async () => { const st = await stateOf(handleA); return !st.minimised && st.visible; }, 10000).catch(() => false);
+            check(!!back, 'a reopen restores a minimised window and shows it');
+        } else {
+            log('skip a reopen of a minimised window: this display cannot minimise (no window manager)');
+        }
+        // Settings has the focus: a reopen leaves it there and does not touch window A
+        check(await menuClick(app, 'settings'), 'the Settings item exists');
+        const settingsPage = await until('the Settings window', () => app.windows().find((p) => /\/desktop\/settings/.test(p.url())));
+        const settingsHandle = await app.browserWindow(settingsPage);
+        await settingsHandle.evaluate((w) => { w.focus(); if (!w.isFocused()) w.emit('focus'); });
+        const settingsFocused = await settingsHandle.evaluate((w) => w.isFocused());
+        await handleA.evaluate((w) => { w.__focusCalls = 0; const f = w.focus.bind(w); w.focus = () => { w.__focusCalls += 1; f(); }; });
+        await reopen();
+        if (settingsFocused) {
+            check(await settingsHandle.evaluate((w) => w.isFocused()), 'a reopen keeps the focus in the Settings window');
+        } else {
+            log('skip the focus check: this display gave the Settings window no real focus');
+        }
+        check((await handleA.evaluate((w) => w.__focusCalls)) === 0, 'and does not raise window A over it');
+        await settingsHandle.evaluate((w) => w.destroy());
+        await until('Settings closed', () => app.windows().length === 1);
+        if (MAC) {
+            // no window open: a reopen opens one (only macOS keeps the app running without a window)
+            const closedA = new Promise((resolve) => pageA.once('close', resolve));
+            await handleA.evaluate((w) => w.close());
+            await closedA;
+            await until('no window', () => app.windows().length === 0);
+            await reopen();
+            await until('a window after the reopen', () => app.windows().length === 1);
+            check(true, 'a reopen with no window open opens one');
+        }
 
         // 7. Quit: a browser was given access, so the app asks first; the switch answers Quit
         await app.evaluate(({ app: electronApp }) => { setTimeout(() => electronApp.quit(), 0); }).catch(() => {});

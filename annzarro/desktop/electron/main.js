@@ -1095,6 +1095,42 @@ function setupIpcHandlers() {
     }));
 }
 
+// Native dialogs that wait for an answer; a reopen leaves the focus where the dialog is
+let openDialogs = 0;
+for (const name of ['showMessageBox', 'showOpenDialog']) {
+    const original = dialog[name].bind(dialog);
+    dialog[name] = (...args) => {
+        openDialogs += 1;
+        return Promise.resolve(original(...args)).finally(() => { openDialogs -= 1; });
+    };
+}
+
+/**
+ * An explicit reopen (macOS `activate`, a second launch elsewhere): raise the last used window above other
+ * apps' windows, or open one when none is. shell-logic.reopenAction decides; this does it.
+ */
+function reopenApp() {
+    const aux = [settingsWin, aboutWin].filter((a) => a && a.isOpen && a.window);
+    const decision = shellLogic.reopenAction({
+        windows: registry.ordered().map((e) => ({
+            id: e.id, minimised: e.win.isMinimized(), visible: e.win.isVisible(), focused: e.win.isFocused(),
+        })),
+        auxFocused: aux.some((a) => a.window.isFocused()),
+        dialogOpen: openDialogs > 0,
+    });
+    if (decision.action === 'none') return;
+    if (decision.action === 'new') {
+        createWindow();
+    } else {
+        const entry = registry.get(decision.id);
+        if (!entry || entry.win.isDestroyed()) return;
+        if (decision.restore) entry.win.restore();
+        entry.win.show();
+        entry.win.focus();
+    }
+    app.focus({ steal: true });
+}
+
 /** Show a window: restore, raise, focus. */
 function focusEntry(entry) {
     if (!entry || entry.win.isDestroyed()) return;
@@ -1116,7 +1152,7 @@ if (!app.requestSingleInstanceLock()) {
             opener.openFromOs(paths);
             return;
         }
-        openWindowNow();
+        reopenApp();
     });
 
     app.whenReady().then(() => {
@@ -1201,9 +1237,8 @@ if (!app.requestSingleInstanceLock()) {
             onSettingsChanged: () => { if (settingsWin) settingsWin.notify(); },
         });
         updater.start();
-        app.on('activate', () => {
-            if (!registry.size) createWindow();
-        });
+        // macOS: a double click on the icon, or a click on the Dock icon, of the running app
+        app.on('activate', () => reopenApp());
     });
 }
 
