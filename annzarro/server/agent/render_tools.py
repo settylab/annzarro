@@ -143,6 +143,7 @@ def get_render(config, user, grant, rid) -> dict:
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
         document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and view is None else None
         figures, inline = [], []
+        say = renders.teller(req)      # the page's words, as told
         for i, p in enumerate(req["panels"]):
             got = req["results"].get(p["id"])
             if not got:
@@ -150,10 +151,11 @@ def get_render(config, user, grant, rid) -> dict:
             told = view["panels"][i] if view else None
             ref = told["handle"] if told else p["id"]
             item = {**render_linkage.of_panel(req, p["id"], document, told), "title": told["title"] if told else p["title"], "ok": got["ok"],
-                    "message": got["message"], "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
+                    "message": say(got["message"]), "reason": say(got["reason"]), "notices": say(got["notices"]), "seconds": got["seconds"],
                     **({} if view else {"subset": got.get("subset")}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
                     "images": [{"format": f, "bytes": i["bytes"], "uri": _uri(rid, ref, f)} for f, i in (got.get("images") or {}).items()]}
+            item["coverage"] = say(item["coverage"])
             figures.append(item)
             if req["purpose"] == "check":
                 for f in (got.get("images") or {}):
@@ -229,6 +231,10 @@ def read_resource(config, user, grant, uri):
         panel = _of_handle(req, panel)
         path, mime = renders.image_path(config, req, panel, fmt)
         data = path.read_bytes()
+        if req.get("agent_view") is not None:      # a stored set without Values: the page's recipe holds the set's own ids and values
+            data = render_images.without_recipe(fmt, data)
+            if data is None:
+                raise renders.RenderError("not_found", 404)
         renders.hand_out(config, grant["id"], len(data))
     except renders.RenderError as error:
         raise _refuse(error) from None

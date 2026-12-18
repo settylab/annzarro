@@ -28,7 +28,7 @@ from typing import NamedTuple
 from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, render_images, tokens
+from . import datasets, grants, render_images, told as told_text, tokens
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -446,11 +446,20 @@ def find(data, user, rid, grant=None):
     return req
 
 
+def teller(req):
+    """The one function that turns a page's words about a plot of ``req`` into what an agent is told: for a stored set drawn without Values
+    (``agent_view``) each raw id and title of the request becomes its shown form; any other request passes its words as they are."""
+    view = req.get("agent_view")
+    return (told_text.replacer(told_text.of_panels(req["panels"], view["panels"])) if view else None) or (lambda text: text)
+
+
 def shown(config, req, now=None, agent=False) -> dict:
     """The request as pages and agents are told it. The status adds what the clock and the other stores say. ``agent``: the form an agent
     is told; a request of a stored set drawn without Values (``agent_view``) says the ids and titles it kept at the start, never the set's."""
     now = clock() if now is None else now
     status, why = req["status"], req["why"]
+    if agent:
+        why = teller(req)(why)      # the reason a drawing ended can be the page's own word about a plot
     if status == "queued":
         if not req["consent"]:
             status = "waiting_for_user"

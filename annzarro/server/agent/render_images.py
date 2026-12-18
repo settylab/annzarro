@@ -90,3 +90,35 @@ def sniff(data: bytes) -> Optional[Tuple[str, int, int]]:
         if size:
             return name, int(size[0]), int(size[1])
     return None
+
+
+#: the key the page's recipe is stored under (a PNG text chunk, an SVG ``<metadata id>``): ``headless/recipe.py`` reads it back
+RECIPE_KEY = b"annzarro-recipe"
+_SVG_RECIPE = re.compile(rb"<metadata\b[^>]*>(?:(?!</metadata>).)*?annzarro[:-]recipe.*?</metadata>", re.S)
+
+
+def _png_without_recipe(data: bytes) -> Optional[bytes]:
+    out, at = [data[:8]], 8
+    while True:
+        length = int.from_bytes(data[at:at + 4], "big") if at + 12 <= len(data) else len(data)
+        end = at + 12 + length
+        if end > len(data):
+            return b"".join(out)          # no whole chunk here: what follows cannot be vouched for, so it is not handed on
+        kind = data[at + 4:at + 8]
+        if not (kind in (b"tEXt", b"zTXt", b"iTXt") and data[at + 8:at + 8 + length].partition(b"\0")[0] == RECIPE_KEY):
+            out.append(data[at:end])
+        at = end
+        if kind == b"IEND":
+            out.append(data[at:])
+            return b"".join(out)
+
+
+def without_recipe(fmt: str, data: bytes) -> Optional[bytes]:
+    """``data`` without the recipe the page embedded in it (the view it drew: the set's own ids, subset values and titles), or None when
+    the bytes are no PNG that this reads or a recipe is still in them. A PNG that stops short of its end is handed on up to its last whole chunk. JPEG and WEBP carry none. What an agent reads of a stored set drawn without Values goes through here; the
+    user's own copy keeps its recipe."""
+    if fmt == "png":
+        data = _png_without_recipe(data) if data[:8] == b"\x89PNG\r\n\x1a\n" else None
+    elif fmt == "svg":
+        data = _SVG_RECIPE.sub(b"", data)
+    return None if data is None or RECIPE_KEY in data else data
