@@ -18,6 +18,7 @@ The ``note`` and ``message`` sentences are ours and never quote the dataset.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import time
@@ -74,6 +75,42 @@ def escaped(text: Any, limit: int = LABEL_CHARS) -> str:
     stripped, so two levels that differ by a space or an invisible character stay two (``label`` makes them one)."""
     out = "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") else ch for ch in str(text))
     return out if len(out) <= limit else out[:limit - 1] + "…"
+
+
+NOT_FINITE = "<not a finite number>"      # what an answer says where a number is NaN or infinite (no JSON)
+
+
+def finite(value: Any) -> Any:
+    """``value`` with every NaN and infinity (a float, at any depth, in a list or an object's values) written as :data:`NOT_FINITE`, for an answer that is
+    dumped as JSON (``allow_nan=False``: RFC 8259 has no NaN). ``value`` itself when it holds none: nothing is copied."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, float):
+            if not math.isfinite(item):
+                break
+        elif isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            stack.extend(item)
+    else:
+        return value
+
+    def rebuild(item: Any) -> Any:
+        if isinstance(item, float):
+            return item if math.isfinite(item) else NOT_FINITE
+        if isinstance(item, dict):
+            return {k: rebuild(v) for k, v in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [rebuild(v) for v in item]
+        return item
+    return rebuild(value)
+
+
+def dumps(value: Any, **options: Any) -> str:
+    """``json.dumps`` of ``finite(value)`` with ``allow_nan=False``: the one place an answer becomes JSON text, and the guard that no NaN passes."""
+    import json
+    return json.dumps(finite(value), allow_nan=False, **options)
 
 
 def _free(text: Any, limit: int) -> str:

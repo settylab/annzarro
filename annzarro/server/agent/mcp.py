@@ -10,6 +10,7 @@ import secrets
 from flask import Response, current_app, g, jsonify, make_response, request
 
 from annzarro import __version__
+from annzarro.agent.describe import dumps, finite
 from annzarro.server import client_gone
 
 from . import datasets, guard, limits, store, tools
@@ -29,12 +30,14 @@ def _error(rid, code, message, status=200, data=None):
 
 
 WIRE_MARGIN = 256       # chosen: bytes added to the measured body for the JSON-RPC id (client-chosen: a string or an integer) and anything the envelope may gain
+MAX_ID_WRITTEN = WIRE_MARGIN + 4      # the id as the reply writes it (``json.dumps``, ASCII) is at most this many bytes: the margin plus the 4 of the ``null`` the measure holds in its place
 
 
 def _body(rid, result) -> bytes:
-    """The one serialisation of a JSON-RPC reply: compact, ASCII (a lone surrogate is written as an escape, never raised at the wire). What is sent
-    and what :func:`wire_size` measures are this call."""
-    return json.dumps({"jsonrpc": "2.0", "id": rid, "result": result}, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    """The one serialisation of a JSON-RPC reply: compact, ASCII (a lone surrogate is written as an escape, never raised at the wire), and JSON as RFC 8259
+    has it (``describe.dumps``: a NaN or an infinity is written as a marker string, and none can pass). What is sent and what :func:`wire_size` measures
+    are this call."""
+    return dumps({"jsonrpc": "2.0", "id": rid, "result": result}, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
 def _result(rid, result):
@@ -42,8 +45,10 @@ def _result(rid, result):
 
 
 def _tool_content(payload, is_error=False, images=()):
-    """The ``result`` of a ``tools/call`` for ``payload``: its text (once as text, once as ``structuredContent``) and the attached ``images``."""
-    return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}, *images], "structuredContent": payload, "isError": is_error}
+    """The ``result`` of a ``tools/call`` for ``payload``: its text (once as text, once as ``structuredContent``) and the attached ``images``. The payload
+    is made finite here, so the text and the structured copy say the same."""
+    payload = finite(payload)
+    return {"content": [{"type": "text", "text": dumps(payload, ensure_ascii=False)}, *images], "structuredContent": payload, "isError": is_error}
 
 
 def _for_agent(payload, ctx):
@@ -56,7 +61,7 @@ def wire_size(payload, ctx=None) -> int:
     """The bytes a tool reply of ``payload`` takes on the wire: the body of :func:`_body` for :func:`_tool_content` (the payload is sent twice, as text
     and as ``structuredContent``) with ``id`` None, plus :data:`WIRE_MARGIN`. With ``ctx`` the payload is first written as the agent is told it
     (``for_agent``, which can lengthen a path), as :func:`_tool_result` does. Never under-counts for a reply whose id is written in at most
-    WIRE_MARGIN + 4 bytes (``null`` is the 4 it replaces; :data:`MAX_ID` bounds the id a request may carry)."""
+    WIRE_MARGIN + 4 bytes (``null`` is the 4 it replaces; :data:`MAX_ID_WRITTEN` bounds the id a request may carry, by its written length)."""
     return len(_body(None, _tool_content(_for_agent(payload, ctx)))) + WIRE_MARGIN
 
 
@@ -102,6 +107,8 @@ def handle():
         return _error(None, -32600, "id must be a string or an integer.", 400)
     if rid is not None and len(str(rid)) > MAX_ID:
         return _error(None, -32600, f"id is longer than {MAX_ID} characters.", 400)
+    if rid is not None and len(json.dumps(rid)) > MAX_ID_WRITTEN:              # as the reply writes it (ASCII escapes: a quote 2 bytes, an astral character 12)
+        return _error(None, -32600, f"id is longer than {MAX_ID_WRITTEN} bytes when written as JSON.", 400)
     method, params = message["method"], message.get("params", {})
     if "id" not in message:
         return make_response("", 202)                      # a notification: nothing to answer

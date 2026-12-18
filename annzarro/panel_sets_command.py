@@ -142,7 +142,8 @@ def _site_of(config_path):
 def _render(answer) -> bytes:
     """What ``panel-sets spec`` prints for ``answer``, as bytes: indented (a person reads it), the characters as they are, one newline. The one
     function that prints and measures (``plot_spec(..., measure=_size_printed)``), so the bound is of what is printed."""
-    return (json.dumps(answer, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    from annzarro.agent.describe import dumps
+    return (dumps(answer, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def _size_printed(answer) -> int:
@@ -211,9 +212,10 @@ def _check_command(args: argparse.Namespace) -> int:
                 print(f"Error: {args.write} cannot be written: {e}", file=sys.stderr)
                 return EXIT_INPUT
     if args.json:
+        from annzarro.agent.describe import dumps
         out = result.as_dict(args.strict)
         out["written"] = written
-        sys.stdout.write(json.dumps(out, indent=2, ensure_ascii=False) + "\n")
+        sys.stdout.write(dumps(out, indent=2, ensure_ascii=False) + "\n")
     else:
         sys.stdout.write(format_text(result, args.strict))
         if written:
