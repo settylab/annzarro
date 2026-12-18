@@ -240,10 +240,14 @@ def test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists(tmp_path, 
         names[3], names[5], names[7] = "two\nlines", "caf\u00e9_\u00fc", names[9]
     probe._replace_index(store, names)
     expected = set(core_module.get_reader(store).get_cell_gene_names(store, "cells", disable_caching=True))
+    from annzarro.tests.agent.plotspec.test_names_read_piece_wise import _spy
+    calls, budget_class = _spy(monkeypatch)                   # the pair that stood here as seen / not seen: the names come in pieces under a Budget, never whole
     below = names_cache.read_set(store, "cells", count=len(names))
     assert below == expected and isinstance(below, set), "below CHUNKED_FROM: a set of the names the reader lists"
     monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
     got = names_cache.read_set(store, "cells", count=len(names))
+    assert calls["whole"] == [], f"the names were read whole: {calls['whole']}"
+    assert len(calls["budgets"]) == 2 and all(isinstance(b, budget_class) for b in calls["budgets"]), "each read is one piece-wise read under a Budget"
     assert isinstance(got, name_set.NameSet) and len(got) == len(expected) == len(set(names))
     assert all(n in got for n in expected) and "cell_9999" not in got and "two" not in got
     if odd:

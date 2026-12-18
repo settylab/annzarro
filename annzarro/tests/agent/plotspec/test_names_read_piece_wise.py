@@ -1,4 +1,4 @@
-"""Review probes, round 12, area changed tests: a replacement for the ``assert seen`` / ``assert not seen`` pair dropped from
+"""A replacement for the ``assert seen`` / ``assert not seen`` pair dropped from
 test_redact_cost.py::test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists. What the pair protected, in the round-12 design: the
 names read of ``names_cache.read_set`` is the piece-wise read under a Budget on BOTH sides of CHUNKED_FROM (no whole read of the index, no read
 without a budget), and an ``.h5ad`` index is read in slices of ``H5_ROWS`` rows (not as one read). Synthetic names only; controls, pass."""
