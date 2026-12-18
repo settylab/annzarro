@@ -21,9 +21,11 @@ picked at the reference's positions. Two kinds of node use the rule:
 The rule's second version is the reference's: a date condition compares DAYS (a cell's leading ``YYYY-MM-DD``, the time part dropped), and
 a criterion whose saved value is there and is not a list, on a column the table has and of a condition its type has, makes the page clear the
 whole filter, so every row passes: the reference says so and this adapter maps that through. Where the adapter cannot tell which of the two
-the page does, the value is None (never a number the page would not show): a criterion naming a column that is not among the inputs (it
-may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row), and a column of dates whose
-type DataTables' own detection leaves uncertain (see ``_text_type``: the one rule of the type the page gives a text column).
+the page does, the value is None (never a number the page would not show). Every stop: a criterion naming a column that is not among the inputs
+(it may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row); a column of odd text shapes
+(formatted numbers, tags with digits, hex, binary or octal cells, non-ASCII whitespace or digits next to ASCII digits); an impossible or
+engine-dependent day (``2024-02-30``, ``1900-02-29``); an object column with a non-text cell. See ``_text_type``: the one rule of the type the
+page gives a text column.
 
 A column a condition names has the type the page gives it: ``az-num`` (``az-text``) for one with more than 10,000 distinct values and for a
 numeric score column (a typed box for Equals and Not); a categorical score column is not computed (whether it lists its categories is the
@@ -115,6 +117,10 @@ _ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9
 #: digits a number or a formatted one (``0x10``, ``0b1``, ``1k``: ``r``, ``f`` and ``k`` are stripped by the formatted-number detectors).
 _NUMBER = re.compile(r"[ \t\n\r]*[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\n\r]*", re.ASCII)
 _NUMBER_LETTERS = "exborfk"
+#: A cell JS ``Number`` reads in base 16, 2 or 8 (``0xa``, ``0B1``, ``0o7``), with any letters or digits after the prefix (the letters of a hex number
+#: include ``a``, ``c`` and ``d``, so the letter test cannot tell it from a label) and, around it, spaces or any formatted-number character: DataTables
+#: types such a column ``num`` or ``num-fmt``, so it is a stop whatever it holds.
+_RADIX = re.compile(r"[^0-9A-Za-z]*0[xXbBoO][0-9A-Za-z]*[^0-9A-Za-z]*", re.ASCII)
 
 
 def _parses(text):
@@ -139,7 +145,7 @@ def _kind(text):
     digits = re.search("[0-9]", text) is not None
     if not digits:
         return "text"
-    if "<" in text:
+    if "<" in text or _RADIX.fullmatch(text):
         return "odd"
     return "text" if any(c.isascii() and c.isalpha() and c.lower() not in _NUMBER_LETTERS for c in text) else "odd"
 

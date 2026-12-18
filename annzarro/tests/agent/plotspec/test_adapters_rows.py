@@ -352,6 +352,16 @@ def test_a_column_a_formatted_number_or_tag_detector_may_take_is_a_stop(cells):
     assert typed(cells) is None
 
 
+@pytest.mark.parametrize("cells", [["0xa", "1"], ["0xA"], ["0xc", "0xd"], ["1", "0xdead"], ["0xa,", "1"], ["0b1", "0o7"], [" 0xa\n", "1"]])
+def test_a_column_of_hex_binary_or_octal_cells_is_a_stop_because_the_page_reads_it_as_numbers(cells):
+    """JS ``Number("0xa")`` is 10, so DataTables types the column ``num`` or ``num-fmt`` in both engines, whatever the letters after ``0x``."""
+    assert typed(cells) is None
+
+
+def test_a_column_of_labels_with_letters_and_digits_is_still_a_string_column():
+    assert typed(["cd4", "ab1"]) == "string"
+
+
 def leiden():
     codes = np.array([0, 3, 5, 7, 9, 2, 6, 1])
     return {"codes": codes, "levels": [str(i) for i in range(10)]}
