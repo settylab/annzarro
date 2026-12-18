@@ -1522,7 +1522,10 @@ export function createDatasetBrowser(services) {
             const counts = fp && Number.isFinite(fp.n_obs) ? ` (${fp.n_obs.toLocaleString('en-US')} cells x ${fp.n_var.toLocaleString('en-US')} genes)` : '';
             const was = saved ? services.label(saved.path) : (pending.missing || 'an unknown store');
             if (me.restricted) {
-                lines.push(`This view was saved on ${was}, which is not available to you, or no longer exists. Its panels are kept. Choose a dataset to open them on.`);
+                // a restricted user's page is told no folder above a grant, so a link's absolute path cannot be cut back to a
+                // name relative to the data directory: it is named by its last folder, which is all the page can know
+                const named = /^(\/|[A-Za-z]:[\\/])/.test(was) ? was.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || was : was;
+                lines.push(`This view was saved on ${named}, which is not available to you, or no longer exists. Its panels are kept. Choose a dataset to open them on.`);
                 if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
             } else {
                 lines.push(`This view was saved on ${was}${counts}` + (fp ? '.' : '; it records no fingerprint, so stores are matched by name only.'));
