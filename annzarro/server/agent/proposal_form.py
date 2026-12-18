@@ -305,17 +305,14 @@ NEXT = {
 }
 
 
-WITHHELD = {"panels": {}, "titles": {}, "withheld": True}      # a view that could not be made: only the states of the panels are told
-
-
 def told_view(record, shown=None, document=None):
     """The view an agent is told of ``record``: its own ``agent_view`` (asked without Values), or, for a stored set asked with Values and read
     without them, the one :func:`row` would have made at the start, rebuilt from ``shown`` (``told.shown_of``) and ``document`` (the set, as a
-    dict). None: the agent is told the words as the page wrote them (Values are on). ``shown`` None for a row that is to be hidden: :data:`WITHHELD`."""
+    dict). ``shown`` None (it could not be made): a view that tells only the states of the panels (``withheld``)."""
     if record.get("agent_view"):
         return record["agent_view"]
     if shown is None or not isinstance(document, dict):
-        return WITHHELD
+        return {"panels": {}, "titles": {}, "withheld": True}
     return {"panels": shown_ids(record["panels"], shown), "titles": shown_titles(document, shown),
             "texts": told_text.of_document(document, shown)[0]}
 
