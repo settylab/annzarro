@@ -1,6 +1,6 @@
-"""Adapters of the rows family: the rules ``table.filter@1`` and ``cellgene.boxes@1``.
+"""Adapters of the rows family: the rules ``table.filter@2`` and ``cellgene.boxes@1``.
 
-``table.filter@1``. A node's value is an int64 ndarray of DATASET row positions (the rows format of the specification). The reference
+``table.filter@2``. A node's value is an int64 ndarray of DATASET row positions (the rows format of the specification). The reference
 ``table_rows(n_rows, columns, config)`` returns positions WITHIN THE TABLE it is given (0..n_rows-1, ascending); this adapter returns those
 positions mapped through the rows the node was given: ``rows[table_rows(...)]``. The node's value is therefore the reference's result
 exactly when the node has no incoming rows and the table is the whole dataset (the rows are 0..n-1), and otherwise the incoming rows
@@ -17,6 +17,13 @@ picked at the reference's positions. Two kinds of node use the rule:
   node as an input, and the positions are mapped);
 * a plot's or a grouping's ``rows`` node (``conditions`` null, nothing to filter). Its value is the rows it was given (an int64 copy);
   with none given and the dataset size known (``spec["dataset"]["n_obs"]``, no subset active) it is 0..n-1, else None.
+
+The rule's second version is the reference's: a date condition compares DAYS (a cell's leading ``YYYY-MM-DD``, the time part dropped), and
+a criterion whose saved value is there and is not a list, on a column the table has and of a condition its type has, makes the page clear the
+whole filter, so every row passes: the reference says so and this adapter maps that through. Where the adapter cannot tell which of the two
+the page does, the value is None (never a number the page would not show): a criterion naming a column that is not among the inputs (it
+may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row), and a column of dates whose
+type DataTables' own detection leaves uncertain (see ``_dates``).
 
 A column a condition names has the type the page gives it: ``az-num`` (``az-text``) for one with more than 10,000 distinct values and for a
 numeric score column (a typed box for Equals and Not); a categorical score column is not computed (whether it lists its categories is the
@@ -39,7 +46,7 @@ import re
 import numpy as np
 
 NEEDS = {
-    "table.filter@1": (),
+    "table.filter@2": (),
     "cellgene.boxes@1": ("values",),
 }
 
@@ -99,12 +106,35 @@ VALUE_LIST_MAX = 10000
 _DATASET_TYPES = ("obs", "var", "obsm", "varm", "obsp", "varp", "layer")
 
 
+#: DataTables' ``_re_date`` (the shapes it tries to read as a date), and the shapes whose ``Date.parse`` is known to read (a month 1-12, a day 1-31,
+#: a time of 00:00 to 23:59:59), which is what decides the type ``date``; any other shape that fits the first is not known either way.
+_DT_DATE = re.compile(r"[0-9]{2,4}[./-][0-9]{1,2}[./-][0-9]{1,2}(?:[T ][0-9]{1,2}[:.][0-9]{2}(?:[.:][0-9]{2})?)?", re.ASCII)
+_ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?", re.ASCII)
+
+
+def _parses(text):
+    m = _ISO_DATE.fullmatch(text)
+    return bool(m) and 1 <= int(m[2]) <= 12 and 1 <= int(m[3]) <= 31 and int(m[4] or 0) < 24 and int(m[5] or 0) < 60 and int(m[6] or 0) < 60
+
+
+def _dates(cells):
+    """Whether DataTables types a column of text ``date``: True, False, or None when it is not known. The type is ``date`` when every cell is empty or
+    fits ``_re_date`` and parses as a date, and at least one cell is not empty (an all-empty column is ``num``)."""
+    shown = [c for c in cells if not (c is None or c == "")]
+    if not shown or not all(isinstance(c, str) for c in shown) or not all(_DT_DATE.fullmatch(c) for c in shown):
+        return False
+    return True if all(_parses(c) for c in shown) else None
+
+
 def _typed(key, cells, kind):
     """The type the page gives a column: ``az-text`` over VALUE_LIST_MAX distinct values, ``az-num`` for a numeric score column, the type read otherwise."""
     if key.split("_")[0] not in _DATASET_TYPES:
         return "az-num" if kind == "num" else None
     if len(set(cells)) > VALUE_LIST_MAX:
         return "az-num" if kind == "num" else "az-text"
+    if kind == "string":
+        dated = _dates(cells)
+        return None if dated is None else "date" if dated else kind
     return kind
 
 
@@ -191,6 +221,6 @@ def cellgene_boxes(function, value, step, inputs, ctx):
 
 
 ADAPTERS = {
-    "table.filter@1": table_filter,
+    "table.filter@2": table_filter,
     "cellgene.boxes@1": cellgene_boxes,
 }

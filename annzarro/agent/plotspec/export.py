@@ -832,12 +832,15 @@ def _unreadable_value_factor(node, why):
         "it has nothing to compute", "its source cannot be read here")
 
 
-def _named_stop(node, nodes, kind):
+def _named_stop(node, nodes, kind, node_id=""):
     """The reason a pseudocode node of a top_level value is named on stderr (the script would otherwise end with no word on it), else None: the counts that read a kept factor
     the script cannot read (type ``none``), and the levels and colour range of the value, which are pseudocode here."""
     steps = [str(step.get("rule", "")) for step in node.get("steps") or []]
     if any(r.startswith("count.top_level") for r in steps) or any(
             r.startswith("count.range") and step.get("kind") == "top_level" for r, step in zip(steps, node.get("steps") or [])):
+        dropped = (nodes.get(node_id.split("#")[0] + "#factor:value") or {}).get("keeps", True) is not True
+        if dropped:                                  # the page drops this value (its factor cannot be read) and colours the plain counts
+            return "the page draws no top_level value here, and the colour range of its plain counts is not computed here"
         return "a top_level value's levels and colour range are not computed here"
     for name in node.get("inputs") or []:
         read = nodes.get(name) or {}
@@ -1005,7 +1008,7 @@ def script(spec, modules, numbers=None, classes=None, adapters=None, limit=None,
             shown = step.get("rule") if _RULE_ID.fullmatch(str(step.get("rule"))) else "unknown rule"
             lines.append("# " + _comment(shown) + (": " + _comment(math) if math else ""))
         lines.append("out[%s] = None" % literal)
-        named = _named_stop(nodes[node_id], nodes, kind)
+        named = _named_stop(nodes[node_id], nodes, kind, node_id)
         if named:
             named_stops[node_id] = named
     for n, node_id in enumerate(stops, len(ids) + 1):

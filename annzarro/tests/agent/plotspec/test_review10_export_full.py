@@ -68,6 +68,18 @@ def test_a_top_level_values_colour_range_names_its_reason(mode, script):
 
 @needs_run
 @pytest.mark.parametrize("mode", sorted(AXES))
+def test_a_dropped_values_colour_range_says_the_page_draws_no_value_there(mode, script):
+    """Round 11 (m3): the page drops the value (an empty source type) and colours the plain counts; the reason names that, not a top_level value it never builds."""
+    config = count(mode, SOURCES["empty-type"])
+    config["color"] = {"min": 3}
+    numbers, done = script({"cell-count-a": config})
+    assert numbers["cell-count-a#color"] is None
+    assert "the page draws no top_level value here" in done.stderr, done.stderr
+    assert "a top_level value's levels and colour range are not computed here" not in done.stderr, done.stderr
+
+
+@needs_run
+@pytest.mark.parametrize("mode", sorted(AXES))
 @pytest.mark.parametrize("name", ["store", "cell-group"])
 def test_the_kept_factor_adds_its_axis_to_the_counts(mode, name, script, path):
     """A store factor and a grouping panel of the same column give the same grid: x, y and the factor (t8)."""

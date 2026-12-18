@@ -392,7 +392,14 @@
   "test_a_column_shared_by_two_references_is_found_by_its_full_key",
   "test_a_column_the_conditions_name_but_no_input_holds_gives_none_not_the_rows_the_reference_would_keep",
   "test_a_column_whose_title_is_not_its_key_inside_a_nested_group_is_found_by_its_key",
+  "test_a_column_whose_type_the_page_may_read_as_a_date_is_not_computed",
+  "test_a_criterion_with_no_value_or_a_condition_its_column_lacks_is_still_skipped_not_a_failed_build",
+  "test_a_date_column_is_compared_by_day_and_a_time_part_does_not_make_a_day_earlier",
+  "test_a_date_column_the_conditions_do_not_name_needs_no_type",
+  "test_a_date_condition_is_mapped_through_the_rows_it_was_given",
+  "test_a_date_condition_on_a_text_column_that_is_not_dates_is_not_a_date_condition",
   "test_a_factor_column_is_read_by_its_levels",
+  "test_a_failed_build_beside_a_column_that_is_not_an_input_is_not_computed",
   "test_a_flat_list_of_numbers_is_one_box",
   "test_a_mutation_of_the_adapter_fails_the_equality_checks",
   "test_a_number_column_with_more_than_the_list_maximum_of_distinct_values_is_typed_so_an_empty_equals_is_unfilled",
@@ -401,6 +408,7 @@
   "test_a_rows_node_that_reads_the_row_positions_as_a_source_filters_them",
   "test_a_rows_node_with_no_conditions_holds_the_rows_it_was_given",
   "test_a_rows_node_with_no_rows_given_is_the_whole_dataset_when_its_size_is_known_else_none",
+  "test_a_saved_filter_the_page_cannot_build_passes_every_row_whatever_else_it_asks",
   "test_a_score_column_is_typed_and_a_categorical_one_is_not_computed",
   "test_a_step_that_sets_every_param_gives_the_rows_of_its_conditions_alone",
   "test_a_step_that_sets_nothing_keeps_every_row_as_the_reference_does_with_no_conditions",
@@ -992,12 +1000,18 @@
   "test_the_vectors_have_the_channel_threshold_edge_between_the_features_for_the_fraction"
  ],
  "annzarro/tests/agent/plotspec/test_review10_export_full.py": [
+  "test_a_dropped_values_colour_range_says_the_page_draws_no_value_there",
   "test_a_factor_the_page_drops_counts_what_the_page_sends",
   "test_a_hostile_panel_name_in_the_named_stops_stays_one_ascii_line",
   "test_a_top_level_values_colour_range_names_its_reason",
   "test_a_type_none_source_is_a_stop_that_names_its_reason",
   "test_the_builder_records_what_the_page_keeps",
   "test_the_kept_factor_adds_its_axis_to_the_counts"
+ ],
+ "annzarro/tests/agent/plotspec/test_review11_export_full.py": [
+  "test_a_date_condition_keeps_the_rows_of_the_days_it_names_on_a_cell_plot",
+  "test_a_filter_beside_a_column_that_is_no_input_of_the_table_node_is_a_named_stop",
+  "test_a_filter_the_page_cannot_build_draws_every_row_on_a_cell_plot"
  ],
  "annzarro/tests/agent/plotspec/test_review2_export_grids.py": [
   "test_a_categorical_axis_counts_in_category_order_with_empty_categories_and_na",

@@ -1,5 +1,5 @@
 """The adapters of the rows family (``annzarro/agent/plotspec/adapters/rows.py``) held to the reference called directly
-(``annzarro/agent/plotspec/reference/rows.py``): the rules ``table.filter@1`` and ``cellgene.boxes@1``.
+(``annzarro/agent/plotspec/reference/rows.py``): the rules ``table.filter@2`` and ``cellgene.boxes@1``.
 
 All names here are synthetic. A mutated copy of the adapter text is run through the same checks as the module, and each mutation must fail one.
 """
@@ -61,13 +61,13 @@ def columns_for(config):
 
 
 def step_of(**params):
-    return {"rule": "table.filter@1", "conditions": None, "search": None, "regex": None, "smart": None, "case_insensitive": None, "remove": None,
+    return {"rule": "table.filter@2", "conditions": None, "search": None, "regex": None, "smart": None, "case_insensitive": None, "remove": None,
             **params}
 
 
 def run_filter(adapters, step, inputs, aspects, row_input=None, spec=FULL, node=None, value=None):
     ctx = util.make_ctx(ref, node=node or {}, aspects=aspects, flows=["filter"] * len(aspects), row_input=row_input, spec=spec)
-    return adapters["table.filter@1"](ctx["refs"]["table_rows"], value, step, list(inputs), ctx)
+    return adapters["table.filter@2"](ctx["refs"]["table_rows"], value, step, list(inputs), ctx)
 
 
 def filter_node(config, **kw):
@@ -223,6 +223,85 @@ def test_a_score_column_is_typed_and_a_categorical_one_is_not_computed():
     assert run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [words], ["column:gene-score_sig_up"], spec=spec) is None
 
 
+# --- table.filter@2: dates by day, and a filter the page cannot build -----------------------------------------------------------
+
+DAYS = np.array(["2024-01-05", "2024-01-20T23:30:00", "2024-02-10", "2024-02-10T08:00:00", "2024-03-01", "", "2024-02-30", "2024-04-19 08:30"], dtype=object)
+DAY_SPEC = FULL
+
+
+def date_filter(condition, value, cells=DAYS, **kw):
+    config = group({"condition": condition, "data": "sampled", "origData": "obs_sampled_main", "type": "date", "value": value})
+    return run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [cells], ["column:obs_sampled_main"], **kw)
+
+
+def test_a_date_column_is_compared_by_day_and_a_time_part_does_not_make_a_day_earlier():
+    """The page types a column of ISO dates ``date`` and compares days: the cell with a time part on the day is neither before nor after it."""
+    assert date_filter("<", ["2024-02-10"]).tolist() == [0, 1]
+    assert date_filter(">", ["2024-02-10"]).tolist() == [4, 7]
+    assert date_filter("=", ["2024-02-10"]).tolist() == [2, 3]
+    assert date_filter("between", ["2024-01-20", "2024-02-10"]).tolist() == [1, 2, 3]
+    assert date_filter("between", ["2024-02-10", "2024-01-20"]).tolist() == [1, 2, 3]       # the bounds in either order
+    assert date_filter("!=", ["2024-02-10"]).tolist() == [0, 1, 4, 7]                       # a cell with no real day (empty, 02-30) matches none, Not included
+
+
+def test_a_date_condition_on_a_text_column_that_is_not_dates_is_not_a_date_condition():
+    words = np.array(["a", "b", "c", "d", "e", "f", "g", "h"], dtype=object)
+    assert date_filter("<", ["2024-02-10"], cells=words).tolist() == list(range(8))        # a text column has no such condition: skipped, every row
+
+
+def test_a_date_condition_is_mapped_through_the_rows_it_was_given():
+    config = group({"condition": "<", "data": "sampled", "origData": "obs_sampled_main", "type": "date", "value": ["2024-02-10"]})
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [DAYS, ROWS], ["column:obs_sampled_main", "rows"], row_input=1)
+    assert got.tolist() == (ROWS[[0, 1]]).tolist()
+
+
+def test_a_column_whose_type_the_page_may_read_as_a_date_is_not_computed():
+    """A shape DataTables may type ``date`` whose parse is not known here (a two-digit year): the type, so the numbers, are unknown."""
+    odd = np.array(["24-01-05", "24-02-10", "24-03-01", "", "", "", "", ""], dtype=object)
+    assert date_filter("<", ["2024-02-10"], cells=odd) is None
+
+
+def test_a_date_column_the_conditions_do_not_name_needs_no_type():
+    config = group(criterion("population", "=", ["group_b"]))
+    odd = np.array(["24-01-05"] * 8, dtype=object)
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [POPULATION, odd], ["column:obs_population_main", "column:obs_other_main"])
+    assert got.tolist() == [1, 4, 5]
+
+
+BUILD_FAILS = [
+    ("none", {"condition": "<", "data": "sampled", "origData": "obs_sampled_main", "type": "date", "value": None}),
+    ("text", {"condition": "between", "data": "sampled", "origData": "obs_sampled_main", "type": "date", "value": "x"}),
+]
+
+
+@pytest.mark.parametrize("bad", [b for _, b in BUILD_FAILS], ids=[i for i, _ in BUILD_FAILS])
+def test_a_saved_filter_the_page_cannot_build_passes_every_row_whatever_else_it_asks(bad):
+    config = group(criterion("population", "=", ["group_c"]), bad)
+    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [POPULATION, DAYS], ["column:obs_population_main", "column:obs_sampled_main"])
+    assert got.tolist() == list(range(N))                                                    # not the rows of group_c
+    inner = group(group(bad), criterion("population", "=", ["group_c"]))
+    assert run_filter(ADAPTER.ADAPTERS, step_of(conditions=inner), [POPULATION, DAYS],
+                      ["column:obs_population_main", "column:obs_sampled_main"]).tolist() == list(range(N))
+    mapped = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [POPULATION, DAYS, ROWS], ["column:obs_population_main", "column:obs_sampled_main", "rows"], row_input=2)
+    assert mapped.tolist() == ROWS.tolist()
+
+
+def test_a_criterion_with_no_value_or_a_condition_its_column_lacks_is_still_skipped_not_a_failed_build():
+    no_value = {"condition": "=", "data": "population", "origData": "obs_population_main", "type": "string"}
+    lacks = {"condition": "between", "data": "population", "origData": "obs_population_main", "type": "string", "value": None}
+    for node in (no_value, lacks):
+        config = group(criterion("score", ">", ["2"], "num"), node)
+        got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [POPULATION, SCORE], ["column:obs_population_main", "column:obs_score_main"])
+        assert got.tolist() == ref.table_rows(N, columns_for(config), config).tolist() == [1, 3, 4, 6, 7]
+
+
+def test_a_failed_build_beside_a_column_that_is_not_an_input_is_not_computed():
+    """Whether the missing column is the table's (then its own bad value would also pass every row) or not is unknown here: no number."""
+    bad = {"condition": "<", "data": "sampled", "origData": "obs_sampled_main", "type": "date", "value": None}
+    config = group(criterion("population", "=", ["group_c"]), bad)
+    assert run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [POPULATION], ["column:obs_population_main"]) is None
+
+
 def test_the_filter_result_can_be_written_as_json():
     assert util.encodable(filter_node(BOTH))
 
@@ -286,7 +365,7 @@ def test_a_box_node_as_the_builder_makes_it_has_no_values_and_so_needs_one_that_
 # --- the module's own consistency -------------------------------------------------------------------------------------
 
 def test_the_needs_and_the_adapters_name_the_same_rules():
-    assert set(ADAPTER.NEEDS) == set(ADAPTER.ADAPTERS) == {"table.filter@1", "cellgene.boxes@1"}
+    assert set(ADAPTER.NEEDS) == set(ADAPTER.ADAPTERS) == {"table.filter@2", "cellgene.boxes@1"}
     assert all(isinstance(v, tuple) for v in ADAPTER.NEEDS.values())
 
 
@@ -332,7 +411,7 @@ def test_every_step_of_every_case_in_this_family_is_accepted_on_synthetic_inputs
                 aspects = [nodes[i]["aspect"] if i in nodes else "subset" for i in names]
                 inputs = [ROWS if a.split(":")[0] in ("subset", "rows", "filter") else POPULATION for a in aspects]
                 row_input = next((k for k, a in reversed(list(enumerate(aspects))) if a.split(":")[0] in ("subset", "rows", "filter")), None)
-                function = ref.table_rows if step["rule"] == "table.filter@1" else ref.box_summary
+                function = ref.table_rows if step["rule"] == "table.filter@2" else ref.box_summary
                 ctx = util.make_ctx(ref, node=node, aspects=aspects, flows=["rows"] * len(aspects), row_input=row_input, spec=specification)
                 result = ADAPTER.ADAPTERS[step["rule"]](function, None, step, inputs, ctx)
                 assert result is None or util.encodable(result)

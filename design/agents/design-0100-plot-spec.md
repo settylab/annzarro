@@ -107,6 +107,10 @@ element graph. `format` is `"spec"` (default) or `"python"`.
   reader, absent when the row hides none. A score node keeps `settings.offered`, the older link's list of offered methods,
   and its steps' `input` is the layer the page reads from the stored pair (`input`/`layers`, or for a gene table
   `scoreOptions`); a Gene Signature keeps these flat and a `scoreOptions` key on it is ignored, as the page does.
+- **`keeps`** (on a `factor:value` node of a Cell Count): whether the page keeps the top_level value's factor. It is `false` when the
+  stored source is not an object with a non-empty text `type` and a non-empty text `key` (the page then drops the value and
+  colours the plain counts), and `true` otherwise, whatever the type names. The export reads it: a dropped factor is not an input
+  of the counts, and a kept one the script cannot read is a named stop.
 - **Encodings** are the aspects themselves: `x`, `y`, `z`, `color`, `size`, `facet` (`split`), `order` (levels, bars,
   draw order), each a node, joined by the panel's `draw` node, which lists them.
 - **Colour scales** give domain (the rule, or the locked bounds in data units), range (the palette by name plus its
