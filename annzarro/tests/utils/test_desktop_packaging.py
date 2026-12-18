@@ -486,7 +486,9 @@ def test_every_module_the_app_requires_ships():
     fails at start while a source checkout works."""
     import re
     with open(os.path.join(ELECTRON, "package.json")) as f:
-        files = set(json.load(f)["build"]["files"])
+        entries = json.load(f)["build"]["files"]
+    # an entry may be {from, to, filter}: it ships the files its filter names, into the app's root when `to` is "."
+    files = {p for p in entries if isinstance(p, str)} | {n for p in entries if isinstance(p, dict) and p.get("to") == "." for n in p["filter"]}
     pending, seen = ["main.js"], set()
     while pending:
         name = pending.pop()
@@ -494,6 +496,8 @@ def test_every_module_the_app_requires_ships():
             continue
         seen.add(name)
         assert name in files, f"{name} is required but not in build.files"
+        if not name.endswith(".js"):
+            continue                    # a data file (contract.json) has no requires; it comes from static/js/agents, not from this directory
         with open(os.path.join(ELECTRON, name)) as f:
             source = f.read()
         for rel in re.findall(r"require\('\./([\w.-]+)'\)", source):
