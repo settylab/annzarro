@@ -93,11 +93,13 @@ function harness({ serverUrl = SERVER } = {}) {
             this.destroyed = false;
             this.minimized = false;
             this.calls = [];
+            this.scripts = [];
+            this.measured = 700.2;
             this.url = '';
             const wc = new EventEmitter();
             wc.getURL = () => this.url;
             wc.setWindowOpenHandler = (fn) => { wc.openHandler = fn; };
-            wc.executeJavaScript = async () => 700;
+            wc.executeJavaScript = async (code) => { this.scripts.push(code); return this.measured; };
             this.webContents = wc;
             opened.push(this);
         }
@@ -107,8 +109,8 @@ function harness({ serverUrl = SERVER } = {}) {
         restore() { this.minimized = false; this.calls.push(['restore']); }
         show() { this.calls.push(['show']); }
         focus() { this.calls.push(['focus']); }
-        getContentSize() { return [480, 640]; }
-        setContentSize(w, h) { this.calls.push(['setContentSize', w, h]); }
+        getContentSize() { return [480, this.height || 640]; }
+        setContentSize(w, h) { this.height = h; this.calls.push(['setContentSize', w, h]); }
         destroy() { this.destroyed = true; this.emit('closed'); }
     }
     const win = createAboutWindow({
@@ -137,13 +139,33 @@ test('the About window: about 480 wide, sandboxed, no preload and no bridge, on 
     assert.equal(h.win.isOpen, true);
 });
 
-test('the window is made as tall as the page once it has loaded', async () => {
+test('the window is made as tall as the page content once it has loaded, measured twice, and scrolls only past the limit', async () => {
     const h = harness();
     h.win.open();
     const w = h.opened[0];
     w.webContents.emit('did-finish-load');
-    await new Promise((r) => setImmediate(r));
-    assert.deepEqual(w.calls.at(-1), ['setContentSize', 480, 700]);
+    await new Promise((r) => setTimeout(r, 600));
+    assert.deepEqual(w.calls.filter((c) => c[0] === 'setContentSize'), [['setContentSize', 480, 701]], 'ceil of the content, set once when the second measure agrees');
+    assert.ok(w.scripts.includes(logic.MEASURE_SCRIPT));
+    assert.ok(w.scripts.includes("document.body.style.overflowY = 'hidden'"), 'no scrollbar for content that fits');
+    // content that grows after the first fit is fitted again; content past the limit scrolls
+    const g = harness();
+    g.win.open();
+    const v = g.opened[0];
+    v.measured = 1200;
+    v.webContents.emit('did-finish-load');
+    await new Promise((r) => setTimeout(r, 600));
+    assert.equal(v.height, 900);
+    assert.ok(v.scripts.includes("document.body.style.overflowY = 'auto'"));
+});
+
+test('the height for a measured page: the content, within the limits; a bad measure changes nothing', () => {
+    assert.deepEqual(logic.fitHeight(500.1), { height: 501, scroll: false });
+    assert.deepEqual(logic.fitHeight(100), { height: 360, scroll: false });
+    assert.deepEqual(logic.fitHeight(900), { height: 900, scroll: false });
+    assert.deepEqual(logic.fitHeight(900.5), { height: 900, scroll: true });
+    assert.equal(logic.fitHeight(NaN), null);
+    assert.equal(logic.fitHeight(undefined), null);
 });
 
 test('a second About focuses the open window and makes no other; after it closed the next one opens a new window', () => {

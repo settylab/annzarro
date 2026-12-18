@@ -14,17 +14,20 @@ const logic = require('./about-logic');
 const settingsLogic = require('./settings-logic');
 const { createAuxWindow } = require('./aux-window');
 
-const MIN_HEIGHT = 360;
-const MAX_HEIGHT = 900;
-
-/** Make the window as tall as the page's content (within limits; the page scrolls beyond them). */
-function fitHeight(win) {
-    if (win.isDestroyed()) return Promise.resolve();
-    return win.webContents.executeJavaScript('document.documentElement.scrollHeight').then((height) => {
-        if (win.isDestroyed() || !Number.isFinite(height)) return;
-        const [width] = win.getContentSize();
-        win.setContentSize(width, Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.ceil(height))));
-    }).catch(() => {});
+/**
+ * Make the window as tall as the page's content (within limits). The content can still grow after the first fit (a late
+ * font or a site line), so it is measured again a moment later. A page taller than the limit scrolls; otherwise it never does.
+ */
+async function fitHeight(win) {
+    for (let pass = 0; pass < 2; pass += 1) {
+        if (pass) await new Promise((resolve) => setTimeout(resolve, 400));
+        if (win.isDestroyed()) return;
+        const fit = logic.fitHeight(await win.webContents.executeJavaScript(logic.MEASURE_SCRIPT));
+        if (!fit || win.isDestroyed()) return;
+        const [width, height] = win.getContentSize();
+        if (height !== fit.height) win.setContentSize(width, fit.height);
+        await win.webContents.executeJavaScript(`document.body.style.overflowY = ${fit.scroll ? "'auto'" : "'hidden'"}`);
+    }
 }
 
 function createAboutWindow(deps) {
@@ -36,7 +39,7 @@ function createAboutWindow(deps) {
         // sized to the content (the page's text and logos) once it has loaded: a dialog, not a document
         minWidth: 400,
         minHeight: 360,
-        onLoaded: fitHeight,
+        onLoaded: (win) => fitHeight(win).catch(() => {}),
         resizable: process.platform !== 'darwin',
         pageUrl: logic.aboutUrl,
         isPageUrl: logic.isAboutUrl,
