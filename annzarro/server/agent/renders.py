@@ -300,7 +300,7 @@ def plots_of(document, shown=None) -> list:
     """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned and cut, they are data). ``shown`` (the check's
     input-side redaction of one value, set without Values for a set the dataset stores) adds ``_shown``: the id and the title as the agent
     is told them, redacted BEFORE they are cut, and the whole redacted title (``image_title``, None where it is the title itself)."""
-    from annzarro.agent.check import panel_type_of
+    from annzarro.agent.check import panel_type_of, shown_panel
     from annzarro.agent.layout_form import tile_ids
     from annzarro.agent.schema import types_with
     view = document.get("view") if isinstance(document, dict) else None
@@ -316,7 +316,8 @@ def plots_of(document, shown=None) -> list:
             item = {"id": tile, "type": kind, "title": label(title, 100)}
             if shown is not None:
                 whole = shown(title) if title != "" else title
-                item["_shown"] = {"id": label(shown(tile), 100), "id_whole": shown(tile), "title": label(whole, 100),
+                whole_id = shown_panel(tile, shown)       # the one form of an id (check.shown_panel), as nodes and findings write it
+                item["_shown"] = {"id": label(whole_id, 100), "id_whole": whole_id, "title": label(whole, 100),
                                   "image_title": None if whole == title else whole}
             out.append(item)
     return out
@@ -362,10 +363,11 @@ def document_hash(document) -> str:
 
 # ---- the agent's side: make, read, cancel -------------------------------------------------------------------------------------
 
-def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason, shown=None):
+def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason, shown=None, stored=False):
     """Queue a drawing for ``grant`` (an allowed, unpaused grant that has ``dataset``; the caller has checked the document). Returns the
     request as the stored row. ``shown``: set without Values for a set the dataset stores (``CheckResult.shown``): the request then keeps
-    the ids and titles as the agent is told them (``agent_view``), and the drawing's titles are those."""
+    the ids and titles as the agent is told them (``agent_view``), and the drawing's titles are those. ``stored``: the set is one the dataset
+    stores (``CheckResult.stored``): what an agent that has no Values when it READS is given is decided then, from its grant (:func:`withheld`)."""
     lim = limits(config)
     document = drop_user_keys(document)     # an agent's set cannot speak for the user (3h item 5): no consent, no autoUpdate
     if purpose not in PURPOSES:
@@ -385,6 +387,9 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             raise RenderError(f"bad_{name}")          # the export refuses a side times its scale over the limit; so does the upload, after the browser did the work
     chosen = select_panels(document, panels, shown)
     chosen, agent_view = split_shown(chosen)
+    if agent_view is not None:       # every panel of the set, not only the plots asked for: the page's words and its drawing quote them all
+        agent_view["texts"], titles = told_text.of_document(document, shown)
+        agent_view["titles"] = {**titles, **agent_view["titles"]}
     if lim["images"] == "off":
         raise RenderError("images_not_offered", 403)
     verdict = may_draw(config, grant, dataset)
@@ -403,7 +408,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         rows.append([now, len(chosen)])
         data["requests"][rid] = {
             "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
-            "purpose": purpose, "agent_view": agent_view,
+            "purpose": purpose, "agent_view": agent_view, "stored": bool(stored),
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
@@ -450,7 +455,22 @@ def teller(req):
     """The one function that turns a page's words about a plot of ``req`` into what an agent is told: for a stored set drawn without Values
     (``agent_view``) each raw id and title of the request becomes its shown form; any other request passes its words as they are."""
     view = req.get("agent_view")
-    return (told_text.replacer(told_text.of_panels(req["panels"], view["panels"])) if view else None) or (lambda text: text)
+    return (told_text.replacer(told_text.of_panels(req["panels"], view["panels"]) + [tuple(t) for t in view.get("texts") or []])
+            if view else None) or (lambda text: text)
+
+
+def _teller_of(config, user, rid):
+    """:func:`teller` of the request ``rid`` (identity for one that is not there: the write that follows refuses it)."""
+    try:
+        return teller(find(read(config), user, rid))
+    except RenderError:
+        return lambda text: text
+
+
+def withheld(config, grant, req) -> bool:
+    """Whether an agent is given the drawing as one without Values: the request was made without them (``agent_view``), or its set is one the
+    dataset stores and the grant's Values are off NOW (they were on when it was asked, then the user turned them off): decided at each read."""
+    return req.get("agent_view") is not None or (bool(req.get("stored")) and not datasets.values_allowed(config, grant, req["dataset"]))
 
 
 def shown(config, req, now=None, agent=False) -> dict:
@@ -591,12 +611,21 @@ def claim(config, user, rid, kind):
 
 
 def _drawn_document(document, req):
-    """The document the page draws: a request of a stored set without Values draws the titles as the agent is told them (the stored
-    document keeps its own text, for its hash)."""
-    configs = (((document.get("view") or {}).get("layout") or {}).get("panelConfigs") or {}) if isinstance(document, dict) else {}
-    for tile, title in ((req.get("agent_view") or {}).get("titles") or {}).items():
-        if isinstance(configs, dict) and isinstance(configs.get(tile), dict):
-            configs[tile]["title"] = title
+    """The document the page draws: a request of a stored set without Values draws the titles of EVERY panel as the agent is told them (a
+    plot's, and a table's, a grouping's or a signature's that a plot quotes); the stored document keeps its own text, for its hash."""
+    titles = (req.get("agent_view") or {}).get("titles") or {}
+    if not titles or not isinstance(document, dict):
+        return document
+    view, layout = document.get("view"), None
+    layout = view.get("layout") if isinstance(view, dict) else None
+    for configs in (layout.get("panelConfigs") if isinstance(layout, dict) else None, document.get("panelConfigs")):
+        for tile, title in titles.items():
+            config = configs.get(tile) if isinstance(configs, dict) else None
+            if isinstance(config, dict):
+                if "title" in config:
+                    config["title"] = title
+                elif isinstance(config.get("config"), dict) and "title" in config["config"]:       # the pre-0.4 form
+                    config["config"]["title"] = title
     return document
 
 
@@ -663,6 +692,14 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         data = _decode(fmt, raw, lim["image_bytes"])
         total += len(data)
         held[fmt] = data
+    say = _teller_of(config, user, rid)     # the page's words name the set's own ids and titles: told BEFORE they are cut (a name that straddles a cut is no longer whole)
+    for key in ("message", "reason", "coverage", "notices", "why"):
+        if key in body:
+            body = {**body, key: say(body[key])}
+    stripped = {}
+    for fmt, data in held.items():
+        kept = render_images.without_recipe(fmt, data)       # the size an agent reads (it is handed the image without the page's recipe)
+        stripped[fmt] = None if kept is None else len(kept)
     cleaned = {
         "subset_applied": _subset_applied(body.get("subset")),
         "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
@@ -704,7 +741,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
             for fmt, content in held.items():
                 name = f"{panel}.{render_images.EXT[fmt]}"
                 _write(directory / name, content)
-                files[fmt] = {"file": name, "bytes": len(content)}
+                files[fmt] = {"file": name, "bytes": len(content), "stripped": stripped.get(fmt)}
             req["bytes"] += total
         except OSError:
             # the failure is the server's: this plot ends as failed, so it is neither drawn again nor holds the drawing slot (3h item 5)

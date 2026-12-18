@@ -12,6 +12,7 @@ class FakeChecked:
         self.document, self._ok = doc, ok
         self.redaction = None                  # a CheckResult has one (None: nothing to redact)
         self.shown = None                      # and the input-side redaction of one value (None: the request keeps the set's own ids and titles)
+        self.stored = False                    # and whether the dataset stores the set (round 12: read with the grant's Values of the day)
 
     def as_dict(self):
         return {"ok": self._ok, "findings": [] if self._ok else [{"level": "error", "code": "x", "message": "bad"}]}

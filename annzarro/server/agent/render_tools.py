@@ -74,7 +74,7 @@ def render(config, user, user_name, grant, args) -> dict:
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
-                              scale=args.get("scale"), reason=args.get("reason"), shown=checked.shown)
+                              scale=args.get("scale"), reason=args.get("reason"), shown=checked.shown, stored=checked.stored)
     except renders.RenderError as error:
         raise _refuse(error) from None
     activity.record(config, user=user, text=activity.phrase('"{agent}" asked to draw {n} plots of {dataset}.', agent=grant["name"],
@@ -130,6 +130,19 @@ def _uri(rid, ref, fmt):
     return f"{URI_PREFIX}{rid}/{ref}.{render_images.EXT[fmt]}"
 
 
+def _read_size(config, req, panel, fmt, image, held_back) -> int:
+    """The size of the image an agent reads: the stored file, or (without Values) the file without the page's recipe, as stored when it came."""
+    if not held_back:
+        return image["bytes"]
+    if "stripped" in image:
+        return image["stripped"] or 0
+    try:
+        data = render_images.without_recipe(fmt, renders.image_path(config, req, panel, fmt)[0].read_bytes())      # a drawing stored before the size was kept
+    except (renders.RenderError, OSError):
+        return 0
+    return len(data) if data is not None else 0
+
+
 def get_render(config, user, grant, rid) -> dict:
     try:
         renders.find(renders.read(config), user, rid, grant["id"])
@@ -140,8 +153,9 @@ def get_render(config, user, grant, rid) -> dict:
     _need_may_draw(config, grant, req)
     out = renders.shown(config, req, agent=True)
     view = req.get("agent_view")
+    held_back = renders.withheld(config, grant, req)      # without Values NOW (or since the request): no document, no subset, no recipe, no lines
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
-        document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and view is None else None
+        document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and not held_back else None
         figures, inline = [], []
         say = renders.teller(req)      # the page's words, as told
         for i, p in enumerate(req["panels"]):
@@ -150,11 +164,12 @@ def get_render(config, user, grant, rid) -> dict:
                 continue
             told = view["panels"][i] if view else None
             ref = told["handle"] if told else p["id"]
-            item = {**render_linkage.of_panel(req, p["id"], document, told), "title": told["title"] if told else p["title"], "ok": got["ok"],
+            item = {**render_linkage.of_panel(req, p["id"], document, told, held_back), "title": told["title"] if told else p["title"], "ok": got["ok"],
                     "message": say(got["message"]), "reason": say(got["reason"]), "notices": say(got["notices"]), "seconds": got["seconds"],
-                    **({} if view else {"subset": got.get("subset")}),
+                    **({} if held_back else {"subset": got.get("subset")}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
-                    "images": [{"format": f, "bytes": i["bytes"], "uri": _uri(rid, ref, f)} for f, i in (got.get("images") or {}).items()]}
+                    "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, i, held_back), "uri": _uri(rid, ref, f)}
+                               for f, i in (got.get("images") or {}).items()]}
             item["coverage"] = say(item["coverage"])
             figures.append(item)
             if req["purpose"] == "check":
@@ -231,7 +246,7 @@ def read_resource(config, user, grant, uri):
         panel = _of_handle(req, panel)
         path, mime = renders.image_path(config, req, panel, fmt)
         data = path.read_bytes()
-        if req.get("agent_view") is not None:      # a stored set without Values: the page's recipe holds the set's own ids and values
+        if renders.withheld(config, grant, req):      # a stored set without Values (then or now): the page's recipe holds the set's own ids and values
             data = render_images.without_recipe(fmt, data)
             if data is None:
                 raise renders.RenderError("not_found", 404)
