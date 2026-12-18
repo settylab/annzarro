@@ -213,7 +213,7 @@ test('every row carries the shared az-level classes beside the panel prefix (one
 import { createViewKeeper } from '../../../static/js/ui/keep-view.js';
 
 class Fake {
-    constructor(tag, { cls = '', id, rows = 0, height = 0, kids = [], text = '' } = {}) {
+    constructor(tag, { cls = '', id, height = 0, kids = [], text = '' } = {}) {
         Object.assign(this, { tag, cls, kids, text, open: true, disabled: false, parent: null, scrollHeight: height, clientHeight: height ? 100 : 0 });
         this.dataset = id === undefined ? {} : { id };
         this._top = 0;
