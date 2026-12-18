@@ -19,6 +19,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { arrangementShown, binSpacingOf, splitUsed, measureThreshold } from '../../utils/count-plot-model.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
+import { createViewKeeper } from '../../ui/keep-view.js';
 import { thresholdFields, openMethodsOf } from '../../utils/threshold-line.js';
 import { entryOptions } from '../../utils/definitions.js';
 import { cellGroupType } from '../../utils/cell-group-source.js';
@@ -370,19 +371,20 @@ export function createControls({ D, id, model, on }) {
         if (entry && entry.kind !== kind) { destroyEditor(row.field); entry = null; }
         if (entry) { entry.name = name; return entry; }
         const btn = el('button', { type: 'button', class: `btn btn-sm btn-link ${kind === 'binning' ? 'ccnt-bins' : 'ccnt-choose'}`, data: { input: row.field } });
-        entry = { row, kind, name, btn, body: null, ctl: null, mounts: [], pop: null };
+        entry = { row, kind, name, btn, body: null, ctl: null, view: null, mounts: [], pop: null };
         entry.pop = createPopover({
             anchor: btn, name: kind, wide: true, title: '',
             render: (body, ctl) => {
                 entry.body = body;
                 entry.ctl = ctl;
+                entry.view = createViewKeeper(body);
                 const title = body.parentElement && body.parentElement.querySelector('.az-popover-title');
                 if (title) title.textContent = `${kind === 'binning' ? 'Bins of' : 'Levels of'} ${entry.name}`;
                 entry.focusFirst = true;
                 fillEditor(entry);
                 return () => {
                     for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
-                    entry.body = entry.ctl = null;
+                    entry.body = entry.ctl = entry.view = null;
                 };
             }
         });
@@ -408,19 +410,18 @@ export function createControls({ D, id, model, on }) {
         const { row, body } = entry;
         const p = m.config[row.field] || null;
         if (!p) { entry.ctl.close(); return; }
-        const focusables = () => [...body.querySelectorAll('input, button, select')].filter((e) => !e.disabled);
-        const at = focusables().indexOf(document.activeElement);
         for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
-        D.clear(body);
-        if (entry.kind === 'binning') {
-            const host = el('div', { class: 'ccnt-binning' });
-            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host), ...(m.config.mode === 'density' || m.config.mode === 'density2d' ? [] : [binsGroupingSection({ el, on }, row.field, p, m, entry, (((m.infos[row.field] || {}).n_outside || [0, 0]).reduce((a, b) => a + b, 0)))])));
-            entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), slices: m.drawnLevels || null, model, commit, close: () => entry.pop.close('button') })));
-        } else {
-            body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
-                ...orderSections({ el, on }, row.field, p, m, entry)));
-        }
-        if (at >= 0) { const again = focusables()[at]; if (again) again.focus({ preventScroll: true }); }
+        entry.view.redraw(() => {
+            D.clear(body);
+            if (entry.kind === 'binning') {
+                const host = el('div', { class: 'ccnt-binning' });
+                body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Bins', host), ...(m.config.mode === 'density' || m.config.mode === 'density2d' ? [] : [binsGroupingSection({ el, on }, row.field, p, m, entry, (((m.infos[row.field] || {}).n_outside || [0, 0]).reduce((a, b) => a + b, 0)))])));
+                entry.mounts.push(mountBinningControl(host, bindingCtx({ el, field: row.field, config: m.config, info: m.infos[row.field] || null, histogram: m.histogramOf ? m.histogramOf(row.field) : null, labels: m.labelsOf(row.field), slices: m.drawnLevels || null, model, commit, close: () => entry.pop.close('button') })));
+            } else {
+                body.appendChild(el('div', { class: 'az-pop-options' }, sectionOf('Levels', el('div', { class: 'ccnt-levels' }, ...levelChooser(row.field, p, m.infos[row.field] || (m.levelsOf ? m.levelsOf(row.field) : null), m))),
+                    ...orderSections({ el, on }, row.field, p, m, entry)));
+            }
+        });
         const first = entry.focusFirst && body.querySelector('[data-focus=first]');
         if (first) { first.focus({ preventScroll: true }); entry.focusFirst = false; }
         entry.ctl.update();
@@ -519,6 +520,7 @@ export function createControls({ D, id, model, on }) {
         refill: (field) => {
             const entry = editors.get(field);
             if (!entry) return;
+            if (entry.view) entry.view.reset();
             fillEditor(entry);
             const again = entry.body && entry.body.querySelector('.ccnt-levels__search');
             if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
