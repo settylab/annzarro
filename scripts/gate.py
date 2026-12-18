@@ -54,7 +54,9 @@ PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_changelog_fragments.py",
                "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
-               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py"]
+               "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py",
+               # every module the packaged app requires ships (a missing one hangs the app at start, 2026-12-17)
+               "annzarro/tests/utils/test_desktop_packaging.py"]
 
 
 # --------------------------------------------------------------------------------------------------------- basics
