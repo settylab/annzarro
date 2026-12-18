@@ -255,7 +255,7 @@ export function setupPlotControlListeners(
             // No matrix source: let the selector pick an annotation column.
             : { type: zType, key: '', column: '' };
           // Call the axis selector setup helper from the controls object.
-          setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot' });
+          setupAxisSelector(controlsContainer, 'z', settings.z, plotType, datasetStructure, { consumer, roles: ['z'], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot', search: false });
         }
         loadDataAndCreatePlot();
       }
@@ -1123,7 +1123,7 @@ function setupAxisSelectorListeners(
     delete settings[axis].auto;   // a colour the user changed is theirs
     if (onGrouping) {
       // the row takes the grouping it held last, else the first there is; with none, it waits for a pick
-      const taken = groupingEntry().first(settings[axis].history, { tables: consumer === 'cell-plot' });
+      const taken = groupingEntry().first(settings[axis].history, { tables: consumer === 'cell-plot', search: false });
       Object.assign(settings[axis], { type: taken.type, key: taken.key, column: '' });
     } else {
       settings[axis].type = newType;
@@ -1145,7 +1145,7 @@ function setupAxisSelectorListeners(
       return;
     }
     
-    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot' });
+    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot', search: false });
 
     // Initialize history storage if needed
     if (!settings[axis].history) {
@@ -1261,7 +1261,7 @@ function setupAxisSelectorListeners(
       return;
     }
 
-    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot' });
+    setupAxisSelector(controlsContainer, axis, settings[axis], plotType, datasetStructure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot', search: false });
 
     // Initialize history storage if needed
     if (!settings[axis].history) {
@@ -1375,7 +1375,7 @@ function setupAxisSelectorListeners(
   /** The row of an axis built again from its setting (the item picker, the layer list, the aggregation button). */
   async function refillRow(axis) {
     const structure = await DataManager.getDatasetStructure();
-    if (structure) setupAxisSelector(controlsContainer, axis, settings[axis], plotType, structure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot' });
+    if (structure) setupAxisSelector(controlsContainer, axis, settings[axis], plotType, structure, { consumer, roles: [axis], aggregate: true, grouping: consumer === 'cell-plot', tables: consumer === 'cell-plot', search: false });
   }
 
   /**
