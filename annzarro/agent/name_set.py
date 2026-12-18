@@ -14,7 +14,7 @@ set is exact where it matters for secrecy: it never misses a name it holds.
 The set is built piece by piece (:class:`Builder`): only a piece of decoded names (:data:`string_chunks.PIECE_ROWS`) exists at a time.
 """
 import operator
-from typing import Any, Iterable, List, Optional
+from typing import Any, Iterable, List
 
 import numpy as np
 

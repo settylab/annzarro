@@ -759,12 +759,12 @@ def categorical_stream(codes_read, n: int, itemsize: int, chunk: int, categories
         if budget is not None:
             budget.fixed += k
         used = np.zeros(k, dtype=bool)
-        chunk = min(chunk, n)
-        step = max(CODES_ROWS, chunk)
+        held_rows = min(chunk, n)                        # the rows a codes chunk decodes to
+        step = max(CODES_ROWS, held_rows)
         for lo in range(0, n, step):
             hi = min(lo + step, n)
             if budget is not None:
-                budget.check((min(step, n) + 2 * chunk) * (2 * itemsize + 9), "the codes")
+                budget.check((min(step, n) + 2 * held_rows) * (2 * itemsize + 9), "the codes")
             codes = np.asarray(codes_read(lo, hi)).astype(np.int64)
             ok = (codes >= 0) & (codes < k)
             used[codes[ok]] = True

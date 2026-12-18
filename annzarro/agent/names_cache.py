@@ -17,7 +17,7 @@ name whatever its length: 56 MB at 3,000,000, against 400 to 770 MB as strings);
 same way, one slice at a time** (``string_chunks.iter_pieces``, an ``.h5ad`` index in slices of a fixed number of rows): a slice is hashed or added to the set, and
 freed. **The measure is a running one, not an estimate of the whole read:** before a chunk is decoded its decoded size is told from the file (a Blosc, LZ4 or zstd
 header, a gzip or zlib stream counted a megabyte at a time, a fixed-width array's dtype) and the bytes it holds are checked against what is left of
-:data:`NAMES_READ_LIMIT` (the 600 MB bound less a margin, chosen) after the bytes the sink holds so far (:meth:`NameSet Builder.nbytes`, :meth:`_Strings.nbytes`).
+:data:`NAMES_READ_LIMIT` (the 600 MB bound less a margin, chosen) after the bytes the sink holds so far (``name_set.Builder.nbytes``, :meth:`_Strings.nbytes`).
 A chunk that does not fit, or whose size cannot be told, ends the read: :func:`read_set` returns ``None``, ``check`` notes ``names_not_checked`` and a stored
 set's redaction uses its free-text mode. No length of a name is assumed anywhere.
 

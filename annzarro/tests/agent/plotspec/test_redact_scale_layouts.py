@@ -32,7 +32,7 @@ LAYOUTS = {
     "v3_default_chunks_82": ("len60_104", None, "default", "vlen", 3, "kept"),
     "v2_chunks_1m_82": ("len60_104", 1_000_000, "default", "vlen", 2, "kept"),
     "v2_one_chunk_82": ("len60_104", 3_000_000, "default", "vlen", 2, "fallback"),
-    "v3_one_chunk_82": ("len60_104", 3_000_000, "default", "vlen", 3, "fallback"),
+    "v3_one_chunk_82": ("len60_104", 3_000_000, "default", "vlen", 3, "kept"),            # round 12: its chunk (zstd) holds ~ 330 MB while parsed, which fits; 441 MB peak (job 14306380)
     "v2_uncompressed_one_chunk_82": ("len60_104", 3_000_000, "none", "vlen", 2, "fallback"),
 }
 
