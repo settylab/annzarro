@@ -465,17 +465,44 @@ def _cached(ds, budget):
 
 
 def _h5_pieces(ds, budget):
-    """The names of a 1-D dataset as lists of ``str`` (bytes decoded as UTF-8, anything else as its ``str``), :data:`string_chunks.H5_ROWS` rows at a time.
-    The bytes of each slice are measured once it is read (an object, a decoded string and a slot each, and the characters twice) and checked against
-    ``budget`` before it is decoded."""
+    """The names of a 1-D dataset as lists of ``str`` (bytes decoded as UTF-8, anything else as its ``str``), at most :data:`string_chunks.H5_ROWS` rows at a time.
+
+    **A slice is sized before it is read, as far as the file says.** A fixed-width dataset (``|S``): a row holds its item size (the array slice), the bytes
+    objects and the strings (``3 x itemsize + 120``), known from the dtype: the slice has as many rows as that leaves room for (a dataset of ``|S65536`` is read
+    a couple of thousand rows at a time, not 8,192). A variable-length one (plain vlen, categorical categories, nullable values): nothing says how long a name is
+    until it is read, so the first slice is :data:`string_chunks.H5_START` rows, the next at most twice as many, and never more rows than the room holds of the
+    largest row seen so far (``98 + 2 x characters``); every slice is also measured once read (and refused when it does not fit). **What stays unbounded, and
+    is not hidden:** a variable-length slice is read before its names can be measured, so a single name larger than the room is read, then refused; and a slice
+    whose names are all far longer than every name before it (say 4,000 rows of 100 characters after 4,000 of 10: the next slice doubles) overshoots once,
+    by its rows times the difference. The fixed-width case has no such gap."""
     ds = _cached(ds, budget)
     string = _is_string(ds)
-    for lo in range(0, int(ds.shape[0]), string_chunks.H5_ROWS):
-        part = ds[lo:lo + string_chunks.H5_ROWS].tolist()
+    n = int(ds.shape[0])
+    fixed = ds.dtype.kind in "SU"
+    row = 3 * int(ds.dtype.itemsize) + 120 if fixed else 0       # bytes a row of the next slice may hold: from the dtype, or the largest row seen so far
+    rows = string_chunks.H5_ROWS if fixed or budget is None else string_chunks.H5_START
+    lo = 0
+    while lo < n:
+        step = min(rows, n - lo)
+        if budget is not None and row:
+            step = min(step, budget.room() // row)
+            if step < 1:
+                raise string_chunks.TooLarge(f"a row of names would hold {row:,} bytes, {budget.room():,} are left")
+            budget.hold(step * row, "a slice of names")
+        part = ds[lo:lo + step].tolist()
         if budget is not None:
             chars = sum(map(len, part)) if string else 0
+            if string and not fixed and part:
+                row = max(row, 98 + 2 * max(map(len, part)))
             budget.check(len(part) * (98 if string else 120) + 2 * chars, "a slice of names")
-        yield ["" if v is None else v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in part]
+        names = ["" if v is None else v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in part]
+        part = None
+        if budget is not None:
+            budget.release()
+        lo += step
+        if not fixed:
+            rows = min(string_chunks.H5_ROWS, 2 * rows)
+        yield names
         yield string_chunks.COMMIT
 
 

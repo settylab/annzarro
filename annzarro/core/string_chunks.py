@@ -35,6 +35,27 @@ the end of the chunk:
   zero bytes ends. An empty item, or a length that is a multiple of 256,
   can join two runs; the chain check then fails and the chunk is read
   through zarr instead.
+
+**What a names read holds, and where that is bounded** (``iter_pieces`` under a :class:`Budget`; the other readers here, ``take`` and ``iter_chunks``, serve a
+cell subset and have no budget):
+
+* *Sizes are told from what zarr decodes with.* :class:`Layout` is built from the OPENED array's metadata (a consolidated ``.zmetadata`` is what zarr read, so
+  it is what is used; the ``.zarray`` or ``zarr.json`` on disk is read only when no array is given). A raw read is kept only when the files on disk name the
+  same compression steps and chunk files as that metadata; else zarr reads the chunk. The decoded size of a chunk comes from the header of a Blosc or LZ4 file, from
+  the content size of a zstd file that is exactly ONE frame (:func:`_zstd_single_frame` walks its blocks: a second frame, a skippable frame or trailing bytes
+  give no size), from inflating a gzip file that ends with its first member (more members, or bytes after it, give no size) or a zlib stream, and from the
+  dtype for a fixed-width array. No size means the chunk is refused (:class:`TooLarge`).
+* *The raw path makes bytes only inside that size.* A raw decode writes into a buffer of the told size (:func:`decode_into`: numcodecs' ``out`` for Blosc,
+  LZ4 and Zstd, :func:`_inflate_into` for gzip), so a chunk that decodes to more raises :class:`Overrun`, which the read turns into a refusal (zarr would
+  decode the same bytes); a lying header cannot make more than it told. The through-zarr path decodes inside numcodecs and is bounded by the told size alone
+  (the cases above in which it cannot be told are refused before it runs).
+* *The sink's growth counts.* :meth:`Budget.hold` records what the chunk being read holds (``inflight``); the reader of the pieces calls
+  :meth:`Budget.growth` after each piece it adds to its sink, so ``held() + inflight + fixed`` is checked against the limit inside a chunk, not only before it.
+* *An .h5ad slice* is sized before it is read for a fixed-width dataset, and adaptively for a variable-length one (``h5ad_reader._h5_pieces`` names what stays
+  unbounded there).
+
+What is NOT a bound: a chunk's size is told from its file when the read starts, so a file rewritten during the read is not covered; numcodecs and zarr are
+trusted to allocate no more than the sizes they decode to; the through-zarr factor (:data:`THROUGH_FACTOR`) is measured, not derived.
 """
 
 from __future__ import annotations
@@ -137,12 +158,25 @@ class _LocalVlenArray:
     def chunk_file(self, chunk_index: int) -> str:
         return os.path.join(self.directory, self.key(chunk_index))
 
-    def decode(self, data):
-        """The decompressed bytes of a chunk file's content."""
-        if self.codec is not None:
-            data = self.codec.decode(data)
-        for step in self.decoders:
-            data = bytes(data[:-4]) if step == "crc32c" else step.decode(data)
+    @property
+    def stages(self) -> List[str]:
+        """The compression steps in the order they are undone, named as :attr:`Layout.stages` names them."""
+        return ([self.codec.codec_id] if self.codec is not None else []) + [d if isinstance(d, str) else d.codec_id for d in self.decoders]
+
+    def decode(self, data, told: Optional[int] = None):
+        """The decompressed bytes of a chunk file's content. ``told``: the decoded size :class:`Layout` told for this chunk. When given, the one codec step is
+        decoded INTO a buffer of exactly that size (:func:`decode_into`), so a chunk that decodes to more raises :class:`Overrun` instead of being made; a chunk
+        file with a second codec step (whose size nobody told) is refused. Without it (``take``, ``iter_chunks``: no budget) the codec decodes as it likes."""
+        steps = ([self.codec] if self.codec is not None else []) + list(self.decoders)
+        if told is not None and sum(1 for s in steps if s != "crc32c") > 1:
+            raise Overrun("a chunk with more than one compression step has no told size")
+        for step in steps:
+            if step == "crc32c":
+                data = bytes(data[:-4])
+            elif told is not None:
+                data = decode_into(step, data, told)
+            else:
+                data = step.decode(data)
         return data
 
     @classmethod
@@ -321,7 +355,8 @@ WINDOW_BYTES = 4 << 20    # chosen: bytes of a raw chunk the zero-run parse look
 # times ``stored bytes + decoded bytes + rows x 57 + characters`` (zarr 3, gzip, 150 characters); 3 is that rounded up.
 THROUGH_FACTOR = 3
 CODES_ROWS = 1 << 20      # chosen: codes of a categorical index read together
-H5_ROWS = 8192            # chosen: rows of an .h5ad index dataset read together (a slice's bytes are measured once it is read)
+H5_ROWS = 8192            # chosen: the most rows of an .h5ad index dataset read together
+H5_START = 16             # chosen: rows of the first slice of a variable-length .h5ad dataset (the next slices double while the largest row seen leaves room)
 MAX_WINDOW_BYTES = 2 * WINDOW_BYTES   # chosen: a window grows at most to this (its masks hold 4 times it: the 8 windows the raw hold counts)
 MAX_ITEM_BYTES = 4 * WINDOW_BYTES     # chosen: the largest single item the parse takes (a copy of it is yielded: within the hold's 8 windows); a larger one is read through zarr
 RESTART = object()        # marker: the pieces since the last COMMIT are void; the chunk is read again another way
@@ -335,6 +370,59 @@ class Unparsable(Exception):
 
 class TooLarge(Exception):
     """A chunk that would not be read within the memory limit that ``iter_pieces`` was given."""
+
+
+class Overrun(Exception):
+    """A chunk that decodes to more than the size told for it (or that cannot be decoded into a buffer of that size). Raised where the bytes are made."""
+
+
+def _inflate_into(data, wbits: int, told: int) -> bytearray:
+    """A gzip (``wbits`` 31) or zlib (15) stream inflated into a buffer of ``told`` bytes, a megabyte of output at a time: more than ``told`` bytes, a stream that
+    ends short of ``told``, or (gzip) any byte after the end of the stream (another member, which numcodecs would inflate too) raises :class:`Overrun`."""
+    import zlib
+    out = bytearray(told)
+    view = memoryview(out)
+    inflater = zlib.decompressobj(wbits)
+    total, at, pending = 0, 0, b""
+    while True:
+        if not pending and at < len(data):
+            pending = bytes(data[at:at + (1 << 20)])
+            at += len(pending)
+        got = inflater.decompress(pending, min(1 << 20, told - total + 1))
+        if total + len(got) > told:
+            raise Overrun(f"the chunk inflates to more than the {told:,} bytes told")
+        view[total:total + len(got)] = got
+        total += len(got)
+        pending = inflater.unconsumed_tail
+        if inflater.eof:
+            break
+        if not pending and at >= len(data) and not got:      # no input left and nothing more came out
+            break
+    if not inflater.eof:
+        raise Overrun("the compressed stream ends before its end")
+    if wbits == 31 and (inflater.unused_data or at < len(data) or pending):
+        raise Overrun("bytes follow the end of the gzip stream")
+    if total != told:
+        raise Overrun(f"the chunk inflates to {total:,} bytes, not the {told:,} told")
+    return out
+
+
+def decode_into(codec, data, told: int):
+    """``codec.decode(data)`` into a buffer of exactly ``told`` bytes, so that a chunk that decodes to more is refused where its bytes would be made: Blosc, LZ4 and
+    Zstd through numcodecs' ``out`` (they raise when ``out`` is too small, in numcodecs 0.15 and 0.17 alike; a zstd file of several frames is told by
+    :func:`_zstd_single_frame`, and decoded by 0.17 into ``out`` or refused by 0.15), gzip and zlib by :func:`_inflate_into` (numcodecs inflates them whole
+    and only then copies into ``out``). Any other codec raises :class:`Overrun`: its output cannot be bounded."""
+    cid = getattr(codec, "codec_id", None)
+    if cid in ("gzip", "zlib"):
+        return _inflate_into(data, 31 if cid == "gzip" else 15, told)
+    if cid in ("blosc", "zstd", "lz4"):
+        out = bytearray(told)
+        try:
+            codec.decode(data, out=out)
+        except Exception as exc:                     # noqa: BLE001  numcodecs: "destination buffer too small", or a corrupt chunk
+            raise Overrun(f"{cid} does not decode into {told:,} bytes: {exc}") from exc
+        return out
+    raise Overrun(f"the output of {cid} cannot be bounded")
 
 
 def _fixed_pieces(body: np.ndarray, n: int, valid: Optional[int]):
@@ -461,10 +549,13 @@ def vlen_pieces(chunk_bytes, valid: Optional[int] = None):
 
 class Budget:
     """The bytes a names read may hold: ``limit`` less what the sink holds now (``held()``) and ``fixed`` (what the read keeps besides: a categorical's flags,
-    a mask). :meth:`check` is asked before a chunk is decoded, with the bytes that chunk holds at its peak."""
+    a mask). :meth:`check` is asked before a chunk is decoded, with the bytes that chunk holds at its peak. :meth:`hold` is that check, and keeps the bytes as
+    ``inflight`` (what the chunk being read holds besides the sink) until :meth:`release`; :meth:`growth` is asked by the consumer after each piece it adds
+    to the sink, and raises when ``held() + inflight + fixed`` passes the limit: the limit runs inside a chunk too, not only before it."""
 
     def __init__(self, limit: int, held=None, fixed: int = 0):
         self.limit, self.held, self.fixed = limit, held or (lambda: 0), fixed
+        self.inflight = 0
 
     def room(self) -> int:
         return self.limit - self.fixed - self.held()
@@ -472,6 +563,20 @@ class Budget:
     def check(self, hold: int, what: str = "a chunk") -> None:
         if hold > self.room():
             raise TooLarge(f"{what} would hold {hold:,} bytes, {self.room():,} are left")
+
+    def hold(self, hold: int, what: str = "a chunk") -> None:
+        """:meth:`check`, then count ``hold`` bytes as in flight (the sink's growth while the chunk is read is checked against them)."""
+        self.check(hold, what)
+        self.inflight = hold
+
+    def release(self) -> None:
+        self.inflight = 0
+
+    def growth(self, what: str = "the sink") -> None:
+        """Raise :class:`TooLarge` when the sink and what the chunk being read holds together pass the limit."""
+        total = self.held() + self.inflight + self.fixed
+        if total > self.limit:
+            raise TooLarge(f"{what} and the chunk being read hold {total:,} bytes, past the {self.limit:,} allowed")
 
 
 def _zstd_content_size(header: bytes) -> Optional[int]:
@@ -487,54 +592,107 @@ def _zstd_content_size(header: bytes) -> Optional[int]:
     return int.from_bytes(header[at:at + width], "little") + (256 if flag == 1 else 0)
 
 
+def _zstd_single_frame(fh, end: int) -> Optional[int]:
+    """The decompressed size of the first ``end`` bytes of ``fh`` when they are exactly ONE zstd frame whose header states its content size, else None. The
+    frame is walked block by block (a 3-byte header each: last-block flag, type, size) to the end of its last block (and its 4-byte checksum when it has one),
+    and that end must be ``end``: a second frame, a skippable frame, bytes after the frame or a frame cut short give None. numcodecs 0.17 decodes every frame
+    of a file and the first header says only its own."""
+    import mmap
+    fh.seek(0)
+    head = fh.read(32)
+    size = _zstd_content_size(head)
+    if size is None or end <= 0:
+        return None
+    descriptor = head[4]
+    single, flag, dictionary = (descriptor >> 5) & 1, descriptor >> 6, (0, 1, 2, 4)[descriptor & 3]
+    pos = 5 + (0 if single else 1) + dictionary + (1 if single else 0, 2, 4, 8)[flag]
+    with mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        end = min(end, len(m))
+        while True:
+            if pos + 3 > end:
+                return None
+            h = m[pos] | m[pos + 1] << 8 | m[pos + 2] << 16
+            kind = (h >> 1) & 3
+            if kind == 3:
+                return None
+            pos += 3 + (1 if kind == 1 else h >> 3)
+            if h & 1:
+                break
+    if (descriptor >> 2) & 1:
+        pos += 4
+    return size if pos == end else None
+
+
 def _inflated_size(fh, end: int, wbits: int, room: Optional[int]) -> Optional[int]:
     """The bytes a gzip (``wbits`` 31) or zlib (15) stream of the first ``end`` bytes of ``fh`` inflates to, counted by inflating it a megabyte at a time and
-    keeping nothing (a trailer states the size modulo 2**32 only, and a header can lie); None when it passes ``room``."""
+    keeping nothing (a trailer states the size modulo 2**32 only, and a header can lie); None when it passes ``room``, and for a gzip file that does not end
+    where its first member ends (numcodecs inflates every member, so the first one's size is not the file's)."""
     import zlib
     fh.seek(0)
     inflater = zlib.decompressobj(wbits)
     total, left, pending = 0, end, b""
     while True:
-        if not pending:
-            if left <= 0:
-                break
+        if not pending and left > 0:
             pending = fh.read(min(1 << 20, left))
-            if not pending:
-                break
             left -= len(pending)
-        total += len(inflater.decompress(pending, 1 << 20))
+        got = inflater.decompress(pending, 1 << 20)
+        total += len(got)
         if room is not None and total > room:
             return None
         pending = inflater.unconsumed_tail
         if inflater.eof:
-            break
-    return total
+            if wbits == 31 and (inflater.unused_data or pending or left > 0):
+                return None
+            return total
+        if not pending and left <= 0 and not got:            # no input left and nothing more came out: the stream is cut short
+            return total
 
 
 def _stage_size(stage: str, path: str, end: int, room: Optional[int]) -> Optional[int]:
     """The bytes the one compression step ``stage`` of a chunk file (its first ``end`` bytes) decompresses to: read off the header of Blosc (``nbytes``), LZ4
-    (the first four bytes) and zstd (the frame's content size), counted for gzip and zlib; None for anything else (the size cannot be told)."""
-    with open(path, "rb") as fh:
+    (the first four bytes) and zstd (the content size of its one frame: :func:`_zstd_single_frame`), counted for gzip and zlib; None for anything else (the size
+    cannot be told)."""
+    with store_confine.open_checked(path, "rb") as fh:
         head = fh.read(32)
         if stage == "blosc":
             return int.from_bytes(head[4:8], "little") if len(head) >= 16 else None
         if stage == "lz4":
             return int.from_bytes(head[:4], "little") if len(head) >= 4 else None
         if stage == "zstd":
-            return _zstd_content_size(head)
+            return _zstd_single_frame(fh, end)
         if stage in ("gzip", "zlib"):
             return _inflated_size(fh, end, 31 if stage == "gzip" else 15, room)
     return None
 
 
+def _array_meta(array) -> dict:
+    """The metadata zarr itself decodes ``array`` with, as the dict its ``.zarray`` or ``zarr.json`` holds: from the opened array (zarr 3: ``metadata``; zarr 2:
+    its properties), which is what the reader's consolidated ``.zmetadata`` gave it when it opened that way, not what the file on disk says now."""
+    meta = getattr(array, "metadata", None)
+    if meta is not None and hasattr(meta, "to_dict"):
+        return meta.to_dict()
+    compressor = getattr(array, "compressor", None)
+    return {"zarr_format": 2, "shape": list(array.shape), "order": array.order, "dtype": array.dtype.str,
+            "compressor": compressor.get_config() if compressor is not None else None,
+            "filters": [f.get_config() for f in (getattr(array, "filters", None) or [])]}
+
+
 class Layout:
-    """How a local 1-D array (zarr format 2 or 3) stores its chunks, read from its metadata: the file of chunk ``i`` (:meth:`path`), the compression steps
+    """How a local 1-D array (zarr format 2 or 3) stores its chunks, read from the OPENED array's metadata when ``array`` is given (what zarr decodes with:
+    consolidated metadata included), else from the files in ``directory``: the file of chunk ``i`` (:meth:`path`), the compression steps
     in the order they are undone (``stages``), and ``fixed`` (the bytes a row of a fixed-width array decodes to; None for ``vlen-utf8``). ``ok`` is False
     for an array of another layout (sharded, transposed, an unknown codec or filter): the size of its chunks cannot be told."""
 
-    def __init__(self, directory: str):
+    def __init__(self, directory: str, array=None):
         self.directory, self.ok, self.stages, self.fixed, self.key = directory, False, [], None, str
         try:
+            if array is not None:
+                meta = _array_meta(array)
+                if meta.get("zarr_format") == 3:
+                    self._v3(meta)
+                else:
+                    self._v2(meta)
+                return
             try:
                 with store_confine.open_checked(os.path.join(directory, ".zarray"), "r") as fh:
                     meta = json.load(fh)
@@ -590,7 +748,8 @@ class Layout:
         cannot be told (a step with no size in its header, more than one step) or a gzip or zlib stream inflates past ``room``."""
         path = os.path.join(self.directory, self.key(index))
         try:
-            stored = os.stat(path).st_size
+            with store_confine.open_checked(path, "rb") as fh:
+                stored = os.fstat(fh.fileno()).st_size
         except FileNotFoundError:
             return 0, 0
         if self.fixed is not None:
@@ -651,9 +810,11 @@ def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = No
     raw = _LocalVlenArray.open(local_dir, root, v3=True)
     if raw is not None and raw.chunk != chunk:
         raw = None
-    layout = Layout(local_dir) if local_dir else None
+    layout = Layout(local_dir, array) if local_dir else None
     if layout is not None and not layout.ok:
         layout = None
+    if raw is not None and layout is not None and (raw.stages != layout.stages or [raw.key(i) for i in (0, 7)] != [layout.key(i) for i in (0, 7)]):
+        raw = None                                       # the files on disk are not laid out as the array zarr opened says: only zarr reads them
     for lo in range(0, size, chunk):
         valid = min(chunk, size - lo)
         sizes = None
@@ -662,15 +823,21 @@ def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = No
             if sizes is None:
                 raise TooLarge(f"the decoded size of chunk {lo // chunk} cannot be told")
         if raw is not None:
+            told = sizes[1] if budget is not None and layout is not None else None
             try:
-                if budget is not None and layout is not None:
-                    budget.check(raw_hold(layout, *sizes), f"chunk {lo // chunk} (raw)")
+                if told is not None:
+                    budget.hold(raw_hold(layout, *sizes), f"chunk {lo // chunk} (raw)")
                 with store_confine.open_checked(raw.chunk_file(lo // chunk), "rb") as fh:
                     data = fh.read()
-                data = raw.decode(data)
+                try:
+                    data = raw.decode(data, told)
+                except Overrun as exc:                           # more than was told: nothing more is made, and zarr would decode the same bytes
+                    raise TooLarge(str(exc)) from exc
                 for piece in vlen_pieces(data, valid):
                     yield piece
                 data = None
+                if budget is not None:
+                    budget.release()
                 yield COMMIT
                 continue
             except TooLarge:
@@ -678,14 +845,24 @@ def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = No
             except Exception as exc:
                 data = None
                 logger.debug("Raw piece-wise read of chunk %s of %s failed (%s); reading it through zarr", lo // chunk, raw.directory, exc)
+                if budget is not None:
+                    budget.release()
                 yield RESTART
+        est = 0
         if budget is not None:
-            budget.check(through_hold(sizes[0], sizes[1], valid), f"chunk {lo // chunk} through zarr")
+            budget.hold(through_hold(sizes[0], sizes[1], valid), f"chunk {lo // chunk} through zarr")
+            est = valid * 65 + max(sizes[1] - 4 * valid, 0)      # what zarr's result holds once decoded: a slot and a string a row (49 + 16 chosen) and the characters
         values = np.asarray(array[lo:lo + valid])
+        if budget is not None:
+            budget.inflight = est                                # the decode's own copies are freed; the strings stand until the sink has them
         for a in range(0, valid, PIECE_ROWS):
             part = values[a:a + PIECE_ROWS].tolist()                 # a fixed-width ``<U`` array gives str already
             yield part if values.dtype.kind == "U" else [_text(v) for v in part]
+            if budget is not None:
+                budget.inflight = max(budget.inflight - est * len(part) // valid, 0)
         values = None
+        if budget is not None:
+            budget.release()
         yield COMMIT
 
 

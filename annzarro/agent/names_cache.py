@@ -15,11 +15,14 @@ call, its index is built for the call and both are freed with it. Axes of more t
 index itself: a categorical's codes, a nullable's values, never X's shape) is kept as a ``name_set.NameSet`` (64-bit hashes, about :data:`HASHED_PER_NAME` bytes a
 name whatever its length: 56 MB at 3,000,000, against 400 to 770 MB as strings); a shorter axis, and the genes, as a ``set`` of strings. **Every axis is read the
 same way, one slice at a time** (``string_chunks.iter_pieces``, an ``.h5ad`` index in slices of a fixed number of rows): a slice is hashed or added to the set, and
-freed. **The measure is a running one, not an estimate of the whole read:** before a chunk is decoded its decoded size is told from the file (a Blosc, LZ4 or zstd
-header, a gzip or zlib stream counted a megabyte at a time, a fixed-width array's dtype) and the bytes it holds are checked against what is left of
-:data:`NAMES_READ_LIMIT` (the 600 MB bound less a margin, chosen) after the bytes the sink holds so far (``name_set.Builder.nbytes``, :meth:`_Strings.nbytes`).
-A chunk that does not fit, or whose size cannot be told, ends the read: :func:`read_set` returns ``None``, ``check`` notes ``names_not_checked`` and a stored
-set's redaction uses its free-text mode. No length of a name is assumed anywhere.
+freed. **The measure is a running one, not an estimate of the whole read:** before a chunk is decoded its decoded size is told from the opened array's metadata and the
+file (a Blosc, LZ4 or zstd header, a gzip or zlib stream counted a megabyte at a time, a fixed-width array's dtype) and the bytes it holds are checked against what
+is left of :data:`NAMES_READ_LIMIT` (the 600 MB bound less a margin, chosen) after the bytes the sink holds so far (``name_set.Builder.nbytes``,
+:meth:`_Strings.nbytes`); the raw decode then writes into a buffer of that size, so a chunk that decodes to more is refused, and **after every piece added to the
+sink the sink and the chunk's hold are checked together** (``Budget.growth``), so the limit runs inside a chunk too. A chunk that does not fit, or whose size
+cannot be told, ends the read: :func:`read_set` returns ``None``, ``check`` notes ``names_not_checked`` and a stored set's redaction uses its free-text mode.
+No length of a name is assumed anywhere. What the bound does not cover is named in ``string_chunks`` and ``h5ad_reader._h5_pieces`` (an ``.h5ad``
+variable-length slice is read before it is measured).
 
 **One read at a time.** Concurrent misses on one dataset share one read (the first reads, the others wait for its set), so K cold checks of one
 store hold one set, not K.
@@ -107,10 +110,17 @@ def hashed_peak(count: int) -> int:
     return HASHED_FIXED + HASHED_PEAK_PER_NAME * count
 
 
+def _table(names: int) -> int:
+    """The bytes of the table of a ``set`` of ``names`` entries (16 bytes a slot, a power of two of slots with at most 3/5 of them used: an upper bound of what
+    CPython's set grows to)."""
+    return 16 << (names * 5 // 3 + 1).bit_length()
+
+
 class _Strings:
     """The sink of a read that keeps strings: a ``set``, and the pieces of the chunk being read until it is complete (a restarted chunk's pieces are dropped).
-    :meth:`nbytes` is what it holds: twice the set's table (a resize holds the old and the new), the string objects (``sys.getsizeof`` each, counted once per
-    occurrence: an upper bound) and the slots of the pending pieces."""
+    :meth:`nbytes` is what it holds: twice the set's table as it will be once the pending names are in (a resize holds the old and the new; :func:`_table`),
+    the string objects (``sys.getsizeof`` each, counted once per occurrence: an upper bound) of the committed and the pending pieces, and the slots of the pending
+    lists. It is asked after every piece added (``string_chunks.Budget.growth``), so the limit runs inside a chunk."""
 
     def __init__(self) -> None:
         self.out: Set[str] = set()
@@ -120,7 +130,8 @@ class _Strings:
         self._pending_refs = 0
 
     def nbytes(self) -> int:
-        return 2 * sys.getsizeof(self.out) + self._strings + self._pending_strings + 8 * self._pending_refs
+        table = max(sys.getsizeof(self.out), _table(len(self.out) + self._pending_refs))
+        return 2 * table + self._strings + self._pending_strings + 8 * self._pending_refs
 
     def add(self, piece: Any) -> None:
         from annzarro.core.string_chunks import piece_names
@@ -184,6 +195,7 @@ def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
                 sink.restart()
             else:
                 sink.add(piece)
+                budget.growth()                                              # what the sink gained, beside what the chunk still holds: the limit runs inside a chunk
         if hashed:
             budget.check(hashed_peak(sink.rows) - sink.nbytes(), "the hashes joined")
     except TooLarge:
