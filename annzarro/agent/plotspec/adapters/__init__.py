@@ -13,8 +13,10 @@ from annzarro.agent.plotspec import export, reference
 
 
 #: Rules with a marked reference function that the builder never makes a step of, so no node of a specification names them and the script has
-#: nothing to run them on: the server's evaluators make their numbers (the colour levels, the count table, the pie's slices, the swarm's sample).
-#: They get no adapter and are not copied into a script; a test holds that no case of the corpus builds a step of one.
+#: nothing to run them on. Only the count table has a server evaluator that makes its numbers (``_grids_context.count_table``); nothing in the numbers
+#: path makes the colour levels, the pie's slices or the swarm's sample (their functions are oracles held to the page by their tests).
+#: They get no adapter and are not copied into a script; a test holds that no case of the corpus builds a step of one, and another that no key of
+#: the schema and no family reaches one.
 NO_STEP = {
     "colour.categorical@1": "the colour levels of a categorical column are made by the server's evaluator; no node holds a step of this rule",
     "count.table@1": "the table of the page's count plot is made by the server's evaluator over its grid; no node holds a step of this rule",

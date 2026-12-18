@@ -379,6 +379,7 @@
   "test_hide_outliers_under_log_reads_a_bound_in_data_units_as_log10",
   "test_needs_and_adapters_name_the_same_rules_and_cover_the_reference",
   "test_no_document_of_the_corpus_and_no_case_builds_a_step_of_a_rule_the_export_leaves_out",
+  "test_no_key_of_the_schema_and_no_family_reaches_a_rule_the_export_leaves_out",
   "test_the_adapter_equals_the_reference_called_directly",
   "test_the_adapter_names_no_package_and_imports_only_numpy_and_the_standard_library",
   "test_the_log_flag_of_the_colour_node_in_a_built_specification_reaches_the_scale",
@@ -1050,6 +1051,18 @@
   "test_mutation_the_shown_rows_are_not_set",
   "test_mutation_where_is_ignored",
   "test_the_answer_holds_every_output_the_rule_declares"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_table_types.py": [
+  "test_a_column_a_condition_does_not_name_is_not_typed",
+  "test_a_column_of_an_unknown_type_is_refused_everywhere_it_is_read",
+  "test_a_column_over_the_distinct_value_line_is_az_text",
+  "test_a_date_condition_counts_days_in_the_table_the_plot_and_the_count_plot",
+  "test_a_grouping_from_a_table_on_dates_reads_the_days",
+  "test_a_named_column_has_the_type_the_page_gives_it",
+  "test_an_az_text_column_has_no_value_list_so_an_empty_equals_is_not_filled",
+  "test_an_html_column_strips_its_tags",
+  "test_an_unbuildable_date_criterion_clears_the_whole_filter",
+  "test_numeric_labels_compare_as_numbers"
  ],
  "annzarro/tests/agent/plotspec/test_numbers_walk.py": [
   "test_a_clock_moved_past_the_budget_before_the_first_element_gives_time_everywhere",
