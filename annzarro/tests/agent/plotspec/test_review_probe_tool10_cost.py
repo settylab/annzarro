@@ -41,6 +41,8 @@ def _gen10(kind, count):
             names.add("".join(rng.choices(ALPHABET, k=104)))
         elif kind == "comp82_var":                      # highly compressible: a sample prefix, a run, a counter; 72..92 characters, avg 82
             names.add(f"SAMPLE03_PATIENT12_{'X' * (45 + i % 21)}{i:08d}")
+        elif kind == "comp104_fixed":
+            names.add(f"SAMPLE03_PATIENT12_{'X' * 77}{i:08d}")
         elif kind == "comp82_fixed":
             names.add(f"SAMPLE03_PATIENT12_{'X' * 55}{i:08d}")
         else:
@@ -68,6 +70,8 @@ def _strings(group, name, values, chunks, spec, fmt):
     codec, given = _codec(spec, fmt)
     if not given:
         return zarr_compat.write_strings(group, name, values, chunks=chunks)
+    if not zarr_compat.ZARR_V3:                         # zarr 2: format 2 only, a numcodecs compressor
+        return zarr_compat.write_strings(group, name, values, chunks=chunks, compressor=codec)
     arr = np.asarray(values, dtype=object)
     kw = {} if chunks is None else {"chunks": (chunks,)}
     out = group.create_array(name, shape=arr.shape, dtype=str, compressors=codec, **kw)
@@ -183,14 +187,17 @@ def _estimate(built, count):
 
 # case: (names, count, index kind, chunks, codec, zarr format)
 DEFECTS = {
-}
-CONTROLS = {
     "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2),
     "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2),
     "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2),
+    "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2),
+    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2),
+    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2),
+    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3),
+}
+CONTROLS = {
     "nullable_1p5m_104": ("rand104", 1_500_000, "nullable", None, "default", 2),
     "h5ad_1p5m_82": ("rand82", 1_500_000, "h5ad", None, "default", 2),
-    "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2),
     "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3),
     "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3),
     "v3_gzip_chunks_1m_comp82_var": ("comp82_var", 3_000_000, "plain", 1_000_000, "gzip", 3),
@@ -202,8 +209,6 @@ CONTROLS = {
     "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2),
     "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2),
     "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2),
-    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2),
-    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2),
 }
 
 
