@@ -320,6 +320,7 @@ def test_the_apps_launch_puts_the_users_file_and_the_overlay_under_its_state_dir
     monkeypatch.setattr(paths, "source_checkout_root", lambda: None)   # as in the packaged app: no checkout beside the package
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     monkeypatch.setenv(ENV, "t" * 43)
+    monkeypatch.setenv(desktop_owner.SETTINGS_ENV, "s" * 43)      # the shell gives the Settings window this second secret
     started = []
     monkeypatch.setattr(cli, "run_server", lambda **kw: started.append(kw))
     args = argparse.Namespace(host="127.0.0.1", port=39562, data_dir=str(data), state_dir=str(state), auth_disabled=True,
@@ -334,7 +335,8 @@ def test_the_apps_launch_puts_the_users_file_and_the_overlay_under_its_state_dir
     assert desktop_owner.is_owner_mode(app) is True
     client = app.test_client()
     base = "http://127.0.0.1:39562"
-    reply = client.put("/api/v1/admin/policy", base_url=base, headers={HEADER: "t" * 43}, json={"ui.defaults.point_size": 7})
+    reply = client.put("/api/v1/admin/policy", base_url=base, headers={HEADER: "t" * 43, desktop_owner.SETTINGS_HEADER: "s" * 43},
+                         json={"ui.defaults.point_size": 7})
     assert reply.status_code == 200, reply.get_data(as_text=True)
     assert sorted(p.relative_to(isolated) for p in isolated.rglob("overlay.json")) == [
         (state / "auth" / "annzarro_admin" / "overlay.json").relative_to(isolated)]   # in the profile, nowhere else
