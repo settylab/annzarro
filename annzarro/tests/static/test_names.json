@@ -9385,8 +9385,11 @@
   "who makes a request: the frame, a frame navigation\\'s parent, never a main navigation"
  ],
  "annzarro/tests/js/desktop-contract-source.test.mjs": [
+  "a module under process.resourcesPath is packaged whatever its directory is called",
   "a packaged app, with no repo path, reads the file beside contract.js",
-  "a stale contract.json beside contract.js does not shadow the repo contract in a source checkout"
+  "a stale contract.json beside contract.js does not shadow the repo contract in a source checkout",
+  "an AppImage layout reads the packaged contract, never a copy in the directory above the mount",
+  "in a source checkout a repo contract that is a link leading outside the checkout is not read"
  ],
  "annzarro/tests/js/desktop-contract.test.mjs": [
   "agents-logic.js reads the contract (its values are held by agents-contract-scan.test.mjs)",
