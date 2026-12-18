@@ -43,6 +43,7 @@
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { formatFraction, isDistributionMode } from '../../utils/cell-gene-model.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
+import { moreLine, moreHover } from '../../utils/legend-length.js';
 import { PLOT_PALETTES, GAP_COLOUR, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { annotateFigure, matrixPixels, rowCoordinates, MODEBAR_PX } from './draw-annotations.js';
@@ -50,6 +51,7 @@ import { bars3d, footprintFromSize } from '../../utils/bars-3d.js';
 import { CHAR_EM, esc, fmt, labelOptions3d, sceneFigure } from '../../utils/scene-3d.js';
 import { sceneColourBar } from '../plot-utilities/colour-bar.js';
 import { boxFigure } from './draw-box.js';
+import { fitStripLegend } from './legend-fit.js';
 
 const W = VOCABULARY.cellGene;
 
@@ -91,8 +93,6 @@ const LEGEND_SLOT_MAX = 0.3;
 const LEGEND_SLOT_FILL = 0.82;
 const LEGEND_SLOT_FLOOR = 0.18;
 /** Most columns a strip legend wraps into by itself, and the fewest characters a label keeps in one. */
-const LEGEND_AUTO_COLUMNS = 4;
-const LEGEND_MIN_LABEL_CHARS = 8;
 const DEFAULT_HEIGHT = 600;
 const MAIN = 'main';
 /** A character's width in em, on average (as draw-annotations.js measures labels), and the most lines a title wraps to. */
@@ -843,33 +843,23 @@ function stripLegendParts(model, strip, entry, n, th) {
     const fit = Math.max(1, Math.floor(((entry.height - titleRoom) * plotPx) / LEGEND_LINE_PX));
     // Plot Options' columns and cap (WP-5a, model.legendLayout): the levels fill the columns top to bottom, at most
     // `max` of them, and the last line says how many more there are
-    const { columns: set = 1, max = Infinity } = model.legendLayout || {};
     const all = strip.legend;
-    // what the cap allows that one column cannot hold wraps into more columns (as far as a label keeps a few characters),
-    // so the levels the setting allows are drawn; only past that does the last line say how many more there are
-    let columns = set;
-    const wanted = Math.min(all.length, max);
-    if (wanted > fit * columns) {
-        const widest = Number.isFinite(entry.chars) ? Math.max(1, Math.floor(entry.chars / (LEGEND_MIN_LABEL_CHARS + 3))) : LEGEND_AUTO_COLUMNS;
-        columns = Math.max(columns, Math.min(LEGEND_AUTO_COLUMNS, widest, Math.ceil(wanted / fit)));
-    }
-    const room = fit * columns;
-    const keep = Math.min(all.length, max);
-    const shown = keep === all.length && keep <= room ? all : all.slice(0, Math.min(keep, room - 1));
-    const more = all.length - shown.length;
+    const { columns, shown, more, keep } = fitStripLegend(all, model.legendLayout || {}, { fit, chars: entry.chars });
     const lines = shown.length + (more ? 1 : 0);
     const perColumn = Math.max(1, Math.ceil(lines / columns));
     const step = 6.6 / columns;
     const chars = Number.isFinite(entry.chars) && columns > 1 ? Math.max(3, Math.floor(entry.chars / columns) - 3) : Infinity;
     const cut = (label) => (label.length > chars ? `${label.slice(0, chars - 1)}…` : label);
     const cutAny = shown.some((e) => String(e.label).length > chars);
+    // the "+ N more" line says which levels it hides; when the room, not the number, cut the list, it says so
+    const moreText = more ? moreHover(all.slice(shown.length).map((e) => String(e.label)), { join: '<br>', escape: esc, noRoom: shown.length < keep }) : '';
     const axisId = n + 2;
     const trace = {
-        type: 'scatter', mode: 'markers+text', name: 'strip legend', hoverinfo: cutAny ? 'text' : 'skip',
-        ...(cutAny ? { hovertext: [...shown.map((e) => esc(String(e.label))), ...(more ? [''] : [])] } : {}), showlegend: false,
+        type: 'scatter', mode: 'markers+text', name: 'strip legend', hoverinfo: cutAny || more ? 'text' : 'skip',
+        ...(cutAny || more ? { hovertext: [...shown.map((e) => (cutAny ? esc(String(e.label)) : '')), ...(more ? [moreText] : [])] } : {}), showlegend: false,
         xaxis: `x${axisId}`, yaxis: `y${axisId}`,
         x: Array.from({ length: lines }, (_, j) => Math.floor(j / perColumn) * step), y: Array.from({ length: lines }, (_, j) => j % perColumn),
-        text: [...shown.map((e) => esc(cut(String(e.label)))), ...(more ? [esc(W.options.more(more))] : [])], textposition: 'middle right', cliponaxis: false,
+        text: [...shown.map((e) => esc(cut(String(e.label)))), ...(more ? [esc(moreLine(more))] : [])], textposition: 'middle right', cliponaxis: false,
         marker: { symbol: 'square', size: 10, color: [...shown.map((e) => e.colour), ...(more ? ['rgba(0,0,0,0)'] : [])], line: { width: 0 } },
         textfont: { color: th.textColor }
     };

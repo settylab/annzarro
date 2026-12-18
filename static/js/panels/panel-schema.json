@@ -1799,6 +1799,19 @@
             "default": null
           },
           {
+            "key": "legendMax",
+            "section": "legend",
+            "label": "Entries, at most",
+            "doc": "Past it: the first ones in the legend's order, then \"+ N more\". The plot still draws every one.",
+            "kind": "number",
+            "min": 1,
+            "max": 500,
+            "orValues": [
+              "all"
+            ],
+            "default": "all"
+          },
+          {
             "key": "colorsPast",
             "section": "legend",
             "label": "More than 64 categories",
@@ -3027,6 +3040,19 @@
             "min": 0,
             "max": 80,
             "default": null
+          },
+          {
+            "key": "legendMax",
+            "section": "legend",
+            "label": "Entries, at most",
+            "doc": "Past it: the first ones in the legend's order, then \"+ N more\". The plot still draws every one.",
+            "kind": "number",
+            "min": 1,
+            "max": 500,
+            "orValues": [
+              "all"
+            ],
+            "default": "all"
           },
           {
             "key": "colorsPast",
@@ -5714,10 +5740,13 @@
             "key": "look.legendMax",
             "section": "legend",
             "label": "Entries, at most",
-            "doc": "Past it: the first ones, then \"+ N more\".",
+            "doc": "Past it: the first ones in the legend's order, then \"+ N more\". The plot still draws every one.",
             "kind": "number",
             "min": 1,
             "max": 500,
+            "orValues": [
+              "all"
+            ],
             "default": 20
           },
           {
@@ -8217,10 +8246,13 @@
             "key": "look.legendMax",
             "section": "legend",
             "label": "Entries, at most",
-            "doc": "Past it: the first ones, then \"+ N more\".",
+            "doc": "Past it: the first ones in the legend's order, then \"+ N more\". The plot still draws every one.",
             "kind": "number",
             "min": 1,
             "max": 500,
+            "orValues": [
+              "all"
+            ],
             "default": 25
           },
           {

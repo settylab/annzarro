@@ -3,7 +3,9 @@
  *
  *   - after the server answers: whether agents are on (`hello`), then the run file of the app's own state directory and amendment 4's
  *     handshake; the owner token stays in this process;
- *   - the token goes on the requests of the app's own windows, in `onBeforeSendHeaders` (a page never holds it);
+ *   - the token goes on the requests of the app's own windows: main.js's one `onBeforeSendHeaders` listener asks `requestHeaders`
+ *     (Electron keeps one listener per session, and main's adds the server token; a page never holds either);
+ *   - every request of this process to the server carries the server token (`serverHeaders`, from main.js);
  *   - the hidden window that draws, while the page wants one.
  *
  * With agents off nothing here does anything: no listener, no window, no timer.
@@ -20,9 +22,10 @@ const ASK_MS = 5000;
 
 /**
  * @param {object} deps - BrowserWindow, session (the main window's), log, stateDir() and mainWindows() (how many are open);
+ *   serverHeaders(url, headers): the headers with the server's token added (main.js, shell-logic.headersWithToken);
  *   now/setTimer/clearTimer for tests
  */
-function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serverHeaders = (url, headers) => ({ ...headers }), now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
     let origin = null;          // the server's, while agents are on
     let instance = null;
     let token = null;
@@ -59,7 +62,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         try {
             const run = readRun();
             if (!run) throw new Error('there is no run file of this server that only you can read');
-            const owner = await logic.ownerToken(run);
+            const owner = await logic.ownerToken(run, serverHeaders(run.url, {}));
             if (started !== at) return;                 // the server was stopped meanwhile
             token = owner.token;
             clearTimer(renewTimer);
@@ -76,7 +79,8 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
     async function probe() {
         if (!origin || renewing === started) return;
         try {
-            const reply = await fetch(`${origin}/api/v1/agent/state`, { headers: logic.withOwner({}, true, token), signal: AbortSignal.timeout(ASK_MS) });
+            const state = `${origin}/api/v1/agent/state`;
+            const reply = await fetch(state, { headers: logic.withOwner(serverHeaders(state, {}), true, token), signal: AbortSignal.timeout(ASK_MS) });
             const body = await reply.json().catch(() => ({}));
             if (body.error === 'locked') await handshake();
         } catch (err) {
@@ -84,24 +88,31 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         }
     }
 
+    const isOwners = (details) => {
+        const isAppNav = details.resourceType === 'mainFrame' && Boolean(lane) && details.webContentsId === lane.webContents.id
+            && details.url === `${origin}/agent/lane`;
+        return logic.wantsOwner({ url: details.url, frameOrigin: logic.requesterOrigin(details), isAppNav }, origin);
+    };
+
+    /**
+     * A window's request headers (`headers`: what main.js made of details.requestHeaders, the server token included) with the owner
+     * header as the rule says; unchanged while agents were never on. Never throws: a request whose listener callback is never
+     * called hangs, and Electron throws on a property of a frame that is gone.
+     */
+    function requestHeaders(details, headers = details.requestHeaders) {
+        if (!listening) return headers;
+        let give = false;
+        try {
+            give = isOwners(details);
+        } catch (err) {
+            log.warn(`A request goes without the owner header: ${err.message}`);
+        }
+        return logic.withOwner(headers, give, token);
+    }
+
     function listen() {
         if (listening) return;
         listening = true;
-        session.webRequest.onBeforeSendHeaders((details, callback) => {
-            // a request whose callback is never called hangs: Electron throws on a property of a frame that is gone
-            let give = false;
-            try {
-                give = isOwners(details);
-            } catch (err) {
-                log.warn(`A request goes without the owner header: ${err.message}`);
-            }
-            callback({ requestHeaders: logic.withOwner(details.requestHeaders, give, token) });
-        });
-        const isOwners = (details) => {
-            const isAppNav = details.resourceType === 'mainFrame' && Boolean(lane) && details.webContentsId === lane.webContents.id
-                && details.url === `${origin}/agent/lane`;
-            return logic.wantsOwner({ url: details.url, frameOrigin: logic.requesterOrigin(details), isAppNav }, origin);
-        };
         session.webRequest.onCompleted((details) => {
             if (origin && details.statusCode === 403 && details.url.startsWith(`${origin}/api/v1/agent/`)) probe();
         });
@@ -145,7 +156,8 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
 
     /** Agents switched on that the server could not start: the menu item stays, and the page says why. */
     async function couldNotStart(url) {
-        const reply = await fetch(`${url}/api/v1/agent/cannot-start`, { signal: AbortSignal.timeout(ASK_MS) });
+        const ask = `${url}/api/v1/agent/cannot-start`;
+        const reply = await fetch(ask, { headers: serverHeaders(ask, {}), signal: AbortSignal.timeout(ASK_MS) });
         return reply.ok && (await reply.json()).cannot_start === true;
     }
 
@@ -153,11 +165,12 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
         /** The server at `url` answers: resolves to whether it has agents on (started or not); then the token is there before the page is. */
         async start(url) {
             try {
-                const reply = await fetch(`${url}/api/v1/agent/hello`, { signal: AbortSignal.timeout(ASK_MS) });
-                const hello = reply.ok ? await reply.json() : null;
-                if (!hello || !/^[0-9a-f]{32}$/.test(hello.instance)) return await couldNotStart(url);
+                const hello = `${url}/api/v1/agent/hello`;
+                const reply = await fetch(hello, { headers: serverHeaders(hello, {}), signal: AbortSignal.timeout(ASK_MS) });
+                const answer = reply.ok ? await reply.json() : null;
+                if (!answer || !/^[0-9a-f]{32}$/.test(answer.instance)) return await couldNotStart(url);
                 origin = url;
-                instance = hello.instance;
+                instance = answer.instance;
             } catch (err) {
                 log.warn(`Could not ask AnnZarro whether agents are on: ${err.message}`);
                 return false;
@@ -184,6 +197,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, now 
             reconcile();
         },
         reconcile,
+        requestHeaders,
     };
 }
 

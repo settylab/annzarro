@@ -382,7 +382,7 @@ def test_the_content_security_policy_does_not_change_with_the_site(tmp_path):
     # the connect policy, then the app page's fixed part (policy/csp.py), which a site does not change either
     from annzarro.server.policy.csp import APP_PAGE_SOURCES
     connect, _, rest = plain.headers["Content-Security-Policy"].partition("; ")
-    assert rest == APP_PAGE_SOURCES
+    assert re.sub(r" 'sha256-[A-Za-z0-9+/=]+'", "", rest, count=1) == APP_PAGE_SOURCES   # plus the import map's hash
     sources = connect.split()
     assert sources[:4] == ["connect-src", "'self'", "data:", "blob:"]
     assert all(s.startswith("https://") for s in sources[4:]), "only hosts the policy accounts for"
@@ -439,6 +439,8 @@ STORAGE_KEYS = {
     "annzarro.structure-search": "static/js/utils/structure-search.js",
     "annzarro-theme": "static/js/utils/theme.js",
     "annzarro_autosave": "static/js/config.js",
+    "annzarro_window": "static/js/utils/window-slots.js",
+    "annzarro_beat:": "static/js/utils/window-slots.js",
     "annzarro_session_style": "static/js/utils/session-style.js",
     "annzarro_last_sessions": "static/js/utils/last-sessions.js",
     "annzarro_restoring": "static/js/utils/last-sessions.js",
@@ -461,7 +463,7 @@ STORAGE_KEYS = {
     "annzarro.previewWall": "static/js/app/preview-entry.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
-NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
+NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-build", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",
                "annzarro:open-agents",   # the desktop menu's DOM event (File > Agents...): nothing is stored under it
                "annzarro:memory-changed", "annzarro:notify", "annzarro:try-3d", "annzarro:panels-changed", "annzarro:table-filtered", "annzarro:themechange", "annzarro_plot", "annzarro-recipe",
                "annzarro-view",   # the schema name of a copied view (utils/view-descriptor.js), kept on the clipboard only
@@ -469,7 +471,7 @@ NOT_STORAGE = {"annzarro-csrf", "annzarro-root", "annzarro:edit-step", "annzarro
                "annzarro.core.binning:METHODS",   # the server's lists of the page's methods (utils/definitions.js FAMILY_LINKS): Python names, never storage
                "annzarro-stage", "annzarro-agents"}   # meta marks: the stage frame (M2-CONTRACT 3c) and agents on (admin page)
 #: the only source files that touch localStorage or sessionStorage; a new one needs a look at what it keeps
-STORAGE_USERS = {"static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
+STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
                  "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js",
@@ -528,8 +530,9 @@ def test_the_cookies_the_server_sets_are_the_documented_ones():
         for name in names:
             if name.endswith(".py"):
                 sources += open(os.path.join(folder, name), encoding="utf-8").read()
-    assert len(re.findall(r"set_cookie\(", sources)) == 1, "a new cookie: describe it in the docs, then update this count"
-    assert "annzarro_login_csrf" in sources
+    # the login form's cookie, and the desktop app's Open in Browser cookie (request_token.py; documented under the table)
+    assert len(re.findall(r"set_cookie\(", sources)) == 2, "a new cookie: describe it in the docs, then update this count"
+    assert "annzarro_login_csrf" in sources and "annzarro_desktop_" in docs
 
 
 CREDIT = ("settylab-logo", "fredhutch", "R35GM147125", "Citing AnnZarro", "AnnZarro is developed by the ")

@@ -84,6 +84,8 @@ class _Form:
             return label(value)
         if _number(value) and (kind == "number" or "number" in accepts):
             return value
+        if kind == "number" and isinstance(value, str) and value in (spec.get("orValues") or ()):
+            return value                                      # a word the number also takes (Entries, at most: "all")
         if isinstance(value, list) and kind != "list" and "list" in accepts:
             return self.values(value)[0]
         if kind == "boolean":

@@ -39,6 +39,9 @@ async function quietImport(url) {
     try { return await import(url); } finally { console.error = error; console.log = log; }
 }
 
+/** The word an `allTick` number field stores for All (utils/legend-length.js); loaded with the registry in `load()`. */
+let ALL_WORD = null;
+
 const SCHEMA_VERSION = 1;
 const FACTS_VERSION = 1;
 /** The spec keys that are written apart (everything else a spec carries is copied: min, max, values, slots, panelType, ...). */
@@ -84,6 +87,8 @@ function fieldToOption(field, kind, defaultOf, helpOf) {
     default: throw new Error(`gen-panel-schema: field ${field.id} of ${kind} has the unknown type ${field.type}`);
     }
     for (const k of ['min', 'max']) if (typeof field[k] === 'number') option[k] = field[k];
+    // a number with an All tick also takes the word the tick stores (options-schema.js `clean`); check and the view form read `orValues`
+    if (field.allTick) option.orValues = [ALL_WORD];
     const raw = field.dflt;
     let dflt = defaultOf(field, kind, {});
     if (dflt === undefined) dflt = null;
@@ -102,6 +107,7 @@ async function load() {
     for (const f of ['group-stat-source', 'cell-table-source', 'score-source', 'cell-group-source', 'table-stat-source']) await quietImport(here(`utils/${f}.js`));
     const reg = await quietImport(here('utils/source-registry.js'));
     const schema = await quietImport(here('panels/plot-utilities/options-schema.js'));
+    ALL_WORD = (await quietImport(here('utils/legend-length.js'))).LEGEND_ALL;
     const vocab = await quietImport(here('panels/schema/vocabulary.js'));
     const doc = await quietImport(here('panels/schema/document.js'));
     const index = await quietImport(here('panels/schema/index.js'));

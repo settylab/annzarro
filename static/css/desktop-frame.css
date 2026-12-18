@@ -66,3 +66,38 @@ html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) .header-actions {
     min-width: var(--az-win-overlay-w);
     text-align: right;
 }
+
+/* Windows: toasts stack down from the top right of the page, where the window controls are. They
+   start below the controls, so the close button of a toast is never under them (full screen has
+   no controls, so it keeps the browser's place). */
+html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) #notification-container {
+    top: calc(var(--az-win-overlay-h) + 6px);
+}
+
+/* Windows: a dialog that reaches the top right would put its corner under the window controls (whose
+   box takes the dimmed backdrop colour, so the grey cuts into the white dialog). Every modal dialog
+   keeps at least the controls' height and a little more above it: Bootstrap's own top and bottom
+   margins (0.5rem, 1.75rem from 576 px) become that, which the centred and scrollable variants
+   (min-height and max-height of 100% minus both margins) follow. Full screen has no controls. */
+html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) .modal {
+    --bs-modal-margin: calc(var(--az-win-overlay-h) + 8px);
+}
+/* the dialog that is the whole window below 992 px has no margin: it starts below the controls instead */
+@media (max-width: 991.98px) {
+    html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) .modal-fullscreen-md-down {
+        margin-top: var(--bs-modal-margin);
+        height: calc(100% - var(--bs-modal-margin));
+    }
+    html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) .modal-fullscreen-md-down .modal-content {
+        height: 100%;
+    }
+    /* its body is 76vh tall in the browser; here the dialog is shorter, so the body takes what is left */
+    html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) #dataset-browser .modal-body {
+        height: auto;
+        flex: 1 1 0;
+        min-height: 0;
+    }
+}
+html[data-desktop-frame="win"]:not([data-desktop-fullscreen]) .about-dialog .modal-content {
+    max-height: calc(100vh - 2 * var(--bs-modal-margin));
+}

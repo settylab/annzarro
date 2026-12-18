@@ -152,3 +152,35 @@ test('the menu gets "Check for Updates..." and the automatic-check switch', () =
     assert.equal(auto.type, 'checkbox');
     assert.equal(auto.enabled, false, 'switched off while updates are disabled');
 });
+
+test('an update the app finds by itself waits for a window; one the user asks for does not', async () => {
+    const realPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const realAppImage = process.env.APPIMAGE;
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    delete process.env.APPIMAGE;   // a .deb or tarball install: it opens the download page rather than updating itself
+    try {
+        const f = fakeElectron();
+        let open;
+        const window = new Promise((resolve) => { open = resolve; });
+        f.deps.net = { fetch: async () => ({ ok: true, text: async () => 'version: 9.9.9\n' }) };
+        f.deps.whenWindow = () => window;
+        const u = createUpdater(f.deps);
+        const automatic = u.check();
+        await new Promise((r) => setTimeout(r, 30));
+        assert.equal(f.dialogs.length, 0, 'held while there is no window');
+        open(true);
+        await automatic;
+        assert.equal(f.dialogs.length, 1);
+        assert.match(f.dialogs[0].message, /9\.9\.9 is available/);
+
+        // asked for by the user: shown at once, with no window
+        const g = fakeElectron();
+        g.deps.net = f.deps.net;
+        g.deps.whenWindow = () => new Promise(() => {});
+        await createUpdater(g.deps).check({ manual: true });
+        assert.equal(g.dialogs.length, 1);
+    } finally {
+        Object.defineProperty(process, 'platform', realPlatform);
+        if (realAppImage !== undefined) process.env.APPIMAGE = realAppImage;
+    }
+});

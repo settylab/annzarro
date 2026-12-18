@@ -1,6 +1,6 @@
 # STATUS: AnnZarro 0.10.0 agent work
 
-Updated 2026-12-16 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
+Updated 2026-12-18 by the nexus integrator (Opus). Integration branch `dominik/v0100-agents`.
 
 ## Milestones
 
@@ -19,18 +19,19 @@ Updated 2026-12-16 by the nexus integrator (Opus). Integration branch `dominik/v
   graph, cases, the binning, statistics and score references and the export are merged after fresh reviews (their
   suites run at L3, DECISIONS 2026-12-15); the request vectors (lane 6) are reviewed and held for Q43. Lanes 8 (the
   builder), 9 (the page references) and 15 (check's loop finding from the element graph) are merged after fresh reviews
-  (2026-12-16). Lane 10 (numbers; carries lane 6) and lane 11 (the plot_spec tool) are in review round 2 and held for
-  Q32, Q33, Q37, Q39, Q43 and Q65; their join follows as lane 11 round 3. Lane 12 (the export joined to the references)
-  is in review. Lanes 13 and 14 follow lanes 10 and 12. Q32 to Q39, Q62 to Q65 open.
+  (2026-12-16). Lane 12 (the export joined to the references) is merged after fresh reviews (14 rounds, `cdec15751`).
+  The operator answered every question that held lanes 6, 10 and 11 on 2026-12-18 (Q32 to Q39, Q43, Q65, Q74): lane 10
+  (numbers; carries lane 6; approved in round 4) merges after a merge round onto the integration head, lane 11 (the
+  plot_spec tool, round 12) after its review and a join onto lane 10. Lanes 13 and 14 follow.
 - **One source of truth** (`design-0100-one-source.md`): lanes A, B, C, D, E, F and H merged after fresh reviews
   (2026-12-16, `0e72bc044`): descriptors with attributes, the rules registry and `page-facts.json`, `check` reading
   the schema (new findings are warnings, Q44 (a)), tool declarations with one shape gate, the docs generated from the
-  code, and checks 1 to 4, 6 and 9 to 12. Lane G (the page-server contract) is reviewed to round 3 and held for Q45.
+  code, and checks 1 to 4, 6 and 9 to 12. Lane G (the page-server contract; Q45 (a) on 2026-12-18) has its round 3 in review, then a merge round.
   Decisions of the reviews: DECISIONS 2026-12-15 (a closed panel read through a source). Follow-ups: the Cell Count
-  bins bound per mode and axis (lane C), C16, the CSR and stored-zeros defects in main's gene_score.py (Q62, laptop).
+  bins bound per mode and axis (lane C), C16, Q62 closed (main 0.9.6).
 - **M5 simplification** (operator 2026-12-15, after the one-source work): inventory done (`design-0100-m5-inventory.md`,
   scripts in `m5-tools/`): about 2 % of the product removable, 31 slices in four waves, about 45 agent-days; waves 1
-  and 2 recommended (about 13 days). Q48 to Q61 open; no code before the operator and the laptop agree the slice plan.
+  and 2 recommended (about 13 days). Q48 to Q61 answered 2026-12-18 on their recommendations except Q52 (a fact pending); slices start in the laptop's order.
 - **Main merges** (operator standing rule 2026-12-16: merge main within a day of each tag). v0.9.5 (`47a814302`) merged
   as `e8736a380`, fresh-reviewed; conflicts CHANGELOG and frontend_ratchets only; CI caught the stale schema
   (colorsPast), a check 9 confirm, 108 unlisted tests and five ceilings, all fixed. The replay of v0.9.3..v0.9.5 (54
@@ -52,4 +53,4 @@ in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue
 
-QUESTIONS.md: Q1, Q2 open; Q13 meanwhile (a); Q17 to Q20 answered; Q32 to Q71 open (plot specification numbers, one source, M5, main-first). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
+QUESTIONS.md: every question answered by 2026-12-18 except Q52 (a fact from the operator). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).

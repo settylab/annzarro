@@ -34,8 +34,13 @@ ENDPOINT_FILE = "agent-endpoint.json"
 
 
 def _lane():
-    response = make_response(render_template("agent_lane.html"))
-    response.headers["Content-Security-Policy"] = f"{csp.STAGE_POLICY}; frame-ancestors 'none'"
+    # the page's import map, as on the app page (static_versions.py), admitted by its hash: a stage frame this document fills with
+    # `srcdoc` inherits this policy, and its own copy of the map must run
+    from annzarro.server import static_versions
+    import_map = static_versions.import_map_text()
+    response = make_response(render_template("agent_lane.html", import_map=import_map))
+    policy = csp.stage_policy(static_versions.csp_hash(import_map) if import_map else None)
+    response.headers["Content-Security-Policy"] = f"{policy}; frame-ancestors 'none'"
     response.headers["Cache-Control"] = "no-store"
     return response
 

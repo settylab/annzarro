@@ -239,7 +239,7 @@ def test_clear_checkbox_empties_storage_and_starts_as_a_first_visit(server):
             ids = _open(page, server, asks=True)
             page.evaluate(PROBE)
             before = page.evaluate(STORED)
-            assert "probe-local" in before["local"] and "annzarro_autosave" in before["local"]
+            assert "probe-local" in before["local"] and any(k.startswith("annzarro_autosave:") for k in before["local"])
             assert "probe-db" in before["idb"] and "probe-cache" in before["caches"]
 
             ask = _ask(page)
@@ -254,7 +254,7 @@ def test_clear_checkbox_empties_storage_and_starts_as_a_first_visit(server):
             after = page.evaluate(STORED)
             assert after["local"] == [], after
             assert after["session"] == [] and after["idb"] == [] and after["caches"] == [], after
-            assert "annzarro_autosave" not in after["local"]
+            assert not [k for k in after["local"] if k.startswith("annzarro_autosave")]
             # memory-guard writes on pagehide too: the page leaves nothing behind
             assert page.evaluate("() => [Object.keys(localStorage), Object.keys(sessionStorage)]") == [[], []]
             # a plain reload restores nothing either

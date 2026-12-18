@@ -3,7 +3,7 @@
  */
 import { notify } from '../../utils/notify.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
+import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -965,7 +965,7 @@ export function searchSmart(regex, smart) {
  * @param {string} entityType - 'cells' or 'genes'
  * @param {{headless?: boolean}} [options]
  */
-export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false } = {}) {
+export function initializeDataTable(tableContainer, tableData, settings, entityType, { headless = false, retry = false } = {}) {
     trackSearchBuilder();
     // Clear the container and add a table element
     tableContainer.innerHTML = '<table class="table table-sm table-striped" style="width:100%"></table>';
@@ -1303,20 +1303,15 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         dataTable.settings()[0]._azOptions = tableOptions;
         dataTable.settings()[0]._azBox = tableContainer;
         
-        if (!headless) setTimeout(() => {
-            // Make logic buttons more visible by adding custom classes
-            $(tableContainer).find('.dtsb-logicButton').each(function() {
-                const $button = $(this);
-                if ($button.text().trim() === 'AND') {
-                    $button.addClass('dtsb-logic-and');
-                } else if ($button.text().trim() === 'OR') {
-                    $button.addClass('dtsb-logic-or');
-                }
-            });
-        }, 100);
+        if (!headless) setTimeout(() => markLogicButtons($, tableContainer), 100);
         
     } catch (error) {
         console.error('Error initializing DataTable with SearchBuilder criteria:', error);
+        // a saved filter that cannot be built is dropped: built again with an empty, working filter editor
+        const rebuilt = retry ? null : rebuildWithoutFilter(settings, error, tableContainer,
+            retryWith(initializeDataTable, tableContainer, tableData, settings, entityType, { headless, retry: true }));
+        if (rebuilt) return rebuilt;
+        failedFilterNotice(tableContainer, error);
         dataTable = $(table).DataTable();
     }
 

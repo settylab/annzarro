@@ -48,14 +48,14 @@ export function legacyFont(config, nested = false) {
 // export-unused-ok: the Node test reads it
 export const FONT_MODEL = 2;
 
-const FILE = 'static/fonts/open-sans/OpenSans-latin-greek.woff2';
+// next to the modules, so the file comes from under the page's build token and is reused from the cache
+const FILE = new URL('../../fonts/open-sans/OpenSans-latin-greek.woff2', import.meta.url);
 let _face = null;
 
 /** The @font-face rule that holds the font as a data URL (made once). */
 async function fontFace() {
     if (_face) return _face;
-    const { appUrl } = await import('./app-url.js');
-    const res = await fetch(appUrl(FILE));
+    const res = await fetch(FILE);
     if (!res.ok) throw new Error(`font file ${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     let bin = '';

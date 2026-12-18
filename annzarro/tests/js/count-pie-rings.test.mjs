@@ -271,8 +271,9 @@ test('the count plot\'s legend keeps the headings: plain, capped and in columns'
     const plain = styled(make().figure(), {});
     assert.deepEqual(listed(plain).map((t) => t.name), ['<b>Cell type</b>', 'A', 'B', 'C', '<b>Condition</b>', 'ctl', 'trt']);
     assert.equal(plain.legendShown.proxies, false, 'the figure\'s own entries, no proxies');
-    const capped = styled(make().figure(), { legendMax: 4 });
-    assert.deepEqual(listed(capped).map((t) => t.name), ['<b>Cell type</b>', 'A', 'B', 'C', '+ 3 more']);
+    // 0.9.6: the cap counts each ring's section on its own and not the headings (it ran over the whole list, headings included: 4 gave "A, B, C, + 3 more")
+    const capped = styled(make().figure(), { legendMax: 2 });
+    assert.deepEqual(listed(capped).map((t) => t.name), ['<b>Cell type</b>', 'A', 'B', '+ 1 more', '<b>Condition</b>', 'ctl', 'trt']);
     assert.ok(listed(capped).every((t) => t.meta === 'az-legend'), 'proxies');
     const columns = styled(make().figure(), { legendColumns: 2 });
     assert.deepEqual(listed(columns).map((t) => t.name).slice(0, 5), ['<b>Cell type</b>', 'A', 'B', 'C', '<b>Condition</b>']);
@@ -524,4 +525,36 @@ test('a merged run whose groups-ring node has no room for its number keeps the n
     const text = (k) => notes(thin).filter((a) => Math.hypot(a.x, a.y) > r[k][0] && Math.hypot(a.x, a.y) < r[k][1]).map((a) => a.text);
     assert.deepEqual(text(2), []);
     assert.ok(text(1).includes('60'), JSON.stringify(text(1)));
+});
+
+test('legend length on a ring pie: the cap per ring section, headings not counted, one "+ k more" per cut section with its own hover', () => {
+    // a long inner ring used to take the whole cap and the outer ring's section was gone
+    const keys = [['c:A', 'c:ctl'], ['c:B', 'c:ctl'], ['c:C', 'c:ctl'], ['c:C', 'c:trt']];
+    const f = styled(make({ keys, counts: [10, 20, 30, 5] }).figure(), { legendMax: 2 });
+    const names = listed(f).map((t) => t.name);
+    assert.deepEqual(names, ['<b>Cell type</b>', 'A', 'B', '+ 1 more', '<b>Condition</b>', 'ctl', 'trt']);
+    const more = listed(f).filter((t) => t.azMore === true);
+    assert.equal(more.length, 1);
+    assert.match(more[0].azHover, /^C\n/, 'the hidden name');
+    // a cap each section fits leaves no line
+    const wide = styled(make().figure(), { legendMax: 3 });
+    assert.ok(!listed(wide).some((t) => t.azMore), 'three levels in a cap of 3: no "+ 0 more"');
+    // "all": the figure's own legend, no proxies
+    const all = styled(make().figure(), { legendMax: 'all' });
+    assert.equal(all.legendShown.proxies, false);
+    assert.equal(listed(all).length, 7);
+});
+
+test('a ring pie with more than 25 legend lines is no longer cut across the sections', () => {
+    const levels = Array.from({ length: 30 }, (_, i) => `c:L${i}`);
+    const views = F.factorViews(RECIPE, { partitionings: [{ levels, colors: Object.fromEntries(levels.map((l) => [l, '#e41a1c'])) }, READING.partitionings[1]] }, { titleOf: TITLES });
+    const keys = levels.map((l, i) => [l, i % 2 ? 'c:ctl' : 'c:trt']);
+    const m = make({ factors: views, keys, counts: keys.map((_, i) => i + 1) });
+    const f = styled(m.figure(), {});
+    const names = listed(f).map((t) => t.name);
+    assert.ok(names.includes('<b>Condition</b>'), 'the outer ring\'s section is there');
+    const at = names.indexOf('<b>Condition</b>');
+    assert.equal(at, 1 + 25 + 1, 'the heading, 25 levels and the "+ k more" line come before the second section');
+    assert.match(names[at - 1], /^\+ \d+ more$/);
+    assert.deepEqual(names.slice(at), ['<b>Condition</b>', 'ctl', 'trt'], 'the second section is whole: the first cap does not eat it');
 });

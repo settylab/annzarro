@@ -27,7 +27,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     Args:
         document: The panel set: ``{"name", "view": {"layout": {"panelConfigs", "hierarchy"}, "subset"?}}`` (the pre-0.4 flat form is read too).
         dataset: ``{"name", "n_obs", "n_var"}`` of the dataset it is read on, or None; ``n_obs`` decides the site's default subset.
-        site: ``{"subset_threshold", "subset_size", "subset_seed"}`` of the site's defaults (``check.site_defaults()`` also holds ``large_plot_points``); None reads the built-in ones.
+        site: ``{"subset_threshold", "subset_size", "subset_seed"}`` of the site's defaults (``check.site_defaults()`` also holds ``large_plot_points``, which the export reads, ``adapters.full_script(spec, site=...)``, not this builder); None reads the built-in ones.
         reads: A set, or None. Receives ``(panel id, schema path)`` for each data key present in a configuration that the builder took into the
             specification (``partitionings[].binning.bins``); one-source check 7 holds it against the keys the configurations hold.
         max_nodes: Most nodes the answer keeps.
@@ -68,6 +68,8 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     for nid in list(nodes):
         node = nodes[nid]
         if nid not in incoming and _active(node) and node["aspect"] != el.DRAW:
+            edges.append((SUBSET, nid, "rows"))
+        elif node["aspect"] == "score" and _active(node):                  # a score reaches its rows through the genes only, which the page's score does not
             edges.append((SUBSET, nid, "rows"))
     ids = _element_order(panels, nodes, edges)
     names = [SUBSET] + [FOCUS[k] for k in FOCUS if FOCUS[k] in used_focus] + ids
@@ -150,13 +152,14 @@ def _sha(document):
 def _subset(given, named, dataset, site):
     """The effective subset with the site's defaults written in (``default: true`` when the document names none)."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
-    if named and given is None:
+    if named and (given is None or given == "all"):                              # null and "all" are every cell on the page, written explicitly
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
         out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
                "default": False}
-        if given.get("part"):                                                   # a part stepped to: written only then, as the product writes it
-            out["part"] = given["part"]
+        part = given.get("part")
+        if part is not None and (isinstance(part, bool) or not isinstance(part, (int, float)) or part != 0):   # a part stepped to (not 0), or one the page drops: the adapter stops it
+            out["part"] = part
         return out
     if site is None:
         from annzarro.agent.check import site_defaults
@@ -328,12 +331,20 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
     entry = schema["panelTypes"][panel["type"]]
     aspect_rules = entry["aspects"].get(node["aspect"], [])
     steps, settings, not_applied = _steps(node, aspect_rules, panel["home"], methods, rules_used, registry, reads, lookup)
+    if node["aspect"] == "score":
+        _stored_pair(steps, settings, panel["cfg"], "scoreOptions" in (entry.get("keys") or {}))
+    if node["aspect"] == "mask":
+        _hidden_levels(settings, panel["cfg"])
     out = {"panel": node["panel"], "aspect": node["aspect"] + (f":{node['label']}" if node["label"] is not None else ""), "status": status, "inputs": inputs}
     if len(node["sources"]) == 1:
         out["source"] = node["sources"][0]
     elif node["sources"]:
         out["sources"] = node["sources"]
     out["steps"] = steps
+    if node.get("choice"):
+        out["choice"] = node["choice"]
+    if "keeps" in node:
+        out["keeps"] = node["keeps"]                 # a top_level value's factor: whether the page keeps its source (``normalizeSource``)
     if settings:
         out["settings"] = settings
     if not_applied:
@@ -343,6 +354,34 @@ def _node(nid, node, panel, schema, methods, status, inputs, rules_used, carries
         out["not_captured"] = panel["read"]["not_captured"]
         out["decided_at_open"] = panel["read"]["decided_at_open"]
     return out
+
+
+def _hidden_levels(settings, cfg):
+    """The levels the Color row hides (``hiddenLevels``, utils/hidden-levels.js), kept in ``settings`` of the mask for the adapter, which stops on
+    them; absent when the row hides none, so a document without them builds as before."""
+    row = cfg.get("color")
+    hidden = [v for v in row.get("hiddenLevels") or [] if isinstance(v, str)] if isinstance(row, dict) and isinstance(row.get("hiddenLevels"), list) else []
+    if hidden:
+        settings["hiddenLevels"] = hidden
+
+
+def _stored_pair(steps, settings, cfg, has_score_options):
+    """The layer and the method of a stored score as the page reads them (``legacyPair``, options-model.js): an ``input`` that is not text, or an
+    empty one, is the first text of an older link's ``layers``, else X; an older link's ``offered`` list is kept in ``settings`` for the adapter,
+    which stops when it names another method. A panel whose schema has a ``scoreOptions`` key (the gene table, gene-table.js) keeps these options there; a gene signature keeps
+    them flat and the page never reads a ``scoreOptions`` key on it (gene-signature.js), so there it is ignored."""
+    options = cfg.get("scoreOptions") if has_score_options else None
+    if not isinstance(options, dict):
+        options = cfg
+    layers = options.get("layers")
+    stored = options.get("input")
+    if "layers" in options or ("input" in options and not (isinstance(stored, str) and stored)):
+        layer = stored if isinstance(stored, str) and stored else next((n for n in layers if isinstance(n, str) and n), "X") if isinstance(layers, list) else "X"
+        for step in steps:
+            if "input" in step:
+                step["input"] = layer
+    if isinstance(options.get("offered"), list):
+        settings["offered"] = options["offered"]
 
 
 def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, lookup):
@@ -365,6 +404,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
     binds, families, pid = node["binds"], node["families"], node["panel"]
     literal = {item for item in aspect_rules if isinstance(item, str)}
     in_list = lambda b: "[]" in b["norm"] and node["label"] is None       # an entry of a list the element holds whole (its sets, its genes)
+    unnamed = {}
     steps, read, placed, picked = [], set(), {}, set()       # picked: (family prefix, scope) of each key whose value chose a rule
 
     def make(rid, scope=None):
@@ -433,6 +473,8 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
                     make(rid, fam["scope"])
                     read.add(fam["norm"])
                     picked.add((registry[rid].get("family", [None])[0], fam["scope"], rid))
+                elif fam["family"] == item["family"]:
+                    unnamed[fam["norm"]] = fam["value"]            # a value that names no rule (an old statistic id): kept, so that an adapter can stop on it
     plain = [(i, b) for i, b in enumerate(binds) if not b["selector"] and "follows" not in b]
     # 2: an enumeration that makes the step its value names
     for i, b in enumerate(binds):
@@ -490,7 +532,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             if by_value:
                 picked.add((registry[targets[0]["rid"]].get("family", [None])[0], b["scope"], targets[0]["rid"]))
     # 5: what is left
-    settings, not_applied = {}, {}
+    settings, not_applied = dict(unnamed), {}
     for i, b in enumerate(binds):
         if i in placed or not b["present"] or b["norm"] in read or "follows" in b or b["selector"]:
             continue

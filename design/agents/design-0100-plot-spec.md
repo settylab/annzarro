@@ -98,6 +98,19 @@ element graph. `format` is `"spec"` (default) or `"python"`.
   opened form: the configuration with the schema's defaults filled (`panel-schema.json`), so an omitted key is as
   explicit as a written one. A parameter the data decides is `null` in `steps` and the rule says how it is decided;
   its number is in the node's `numbers` (Q27, section 11.4), so `steps` is the same with and without the Values scope.
+- **`choice`** (on a node that reads a grouping through a source): the levels the plot itself keeps of that grouping, as
+  `{ticked, unticked, fixed, levels}` (only the keys the document sets). The page narrows the groups to them; the values
+  are level ids, which are document content.
+- **`settings`** (on a node): the configuration values of the node that no step reads, keyed by their normalised name. A
+  statistic the builder could not match to a step (for example Cell-Gene `color.stat`) is kept here, so it is not lost.
+  `settings.hiddenLevels` (a mask node) lists the levels the Color row hides, as text ids; it is part of the spec for every
+  reader, absent when the row hides none. A score node keeps `settings.offered`, the older link's list of offered methods,
+  and its steps' `input` is the layer the page reads from the stored pair (`input`/`layers`, or for a gene table
+  `scoreOptions`); a Gene Signature keeps these flat and a `scoreOptions` key on it is ignored, as the page does.
+- **`keeps`** (on a `factor:value` node of a Cell Count): whether the page keeps the top_level value's factor. It is `false` when the
+  stored source is not an object with a non-empty text `type` and a non-empty text `key` (the page then drops the value and
+  colours the plain counts), and `true` otherwise, whatever the type names. The export reads it: a dropped factor is not an input
+  of the counts, and a kept one the script cannot read is a named stop.
 - **Encodings** are the aspects themselves: `x`, `y`, `z`, `color`, `size`, `facet` (`split`), `order` (levels, bars,
   draw order), each a node, joined by the panel's `draw` node, which lists them.
 - **Colour scales** give domain (the rule, or the locked bounds in data units), range (the palette by name plus its

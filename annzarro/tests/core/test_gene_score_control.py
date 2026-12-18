@@ -169,17 +169,15 @@ def test_every_layout_draws_the_same_controls(stores, ref, names):
     assert len({tuple(v) for v in drawn.values()}) == 1
 
 
-def test_a_csc_store_knows_its_controls_before_reading_and_others_after(stores, ref, names):
+def test_no_layout_knows_its_controls_before_reading(stores, ref, names):
+    """Detection counts non-zero values, so a CSC store reads its data to bin the genes like the others."""
     genes = [names[c] for c in ref["common_cols"]]
     recipe = {"genes": genes, "method": "control_adjusted"}
-    csc, csr = (get_reader(stores["zarr", k]) for k in ("csc", "csr"))
-    p_csc = gs.plan(csc, stores["zarr", "csc"], gs.parse_recipe(recipe))
-    p_csr = gs.plan(csr, stores["zarr", "csr"], gs.parse_recipe(recipe))
-    assert p_csc.controls is not None and p_csc.stat_entries == 0
-    assert p_csr.controls is None and p_csr.stat_entries > 0
-    assert p_csc.estimate()["controls"] == len(p_csc.controls) and p_csr.estimate()["controls"] is None
-    plain = gs.plan(csr, stores["zarr", "csr"], gs.parse_recipe({"genes": genes, "method": "mean"}))
-    assert p_csr.entries > plain.entries, "the pass that bins the genes and the controls are in the estimate"
+    plans = {k: gs.plan(get_reader(stores["zarr", k]), stores["zarr", k], gs.parse_recipe(recipe)) for k in LAYOUTS}
+    for k, p in plans.items():
+        assert p.controls is None and p.stat_entries > 0 and p.estimate()["controls"] is None, k
+        plain = gs.plan(get_reader(stores["zarr", k]), stores["zarr", k], gs.parse_recipe({"genes": genes, "method": "mean"}))
+        assert p.entries > plain.entries, "the pass that bins the genes and the controls are in the estimate"
 
 
 # --- the seed ------------------------------------------------------------------------------------------------

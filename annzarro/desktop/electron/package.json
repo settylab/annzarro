@@ -1,7 +1,7 @@
 {
   "name": "annzarro-desktop",
   "productName": "AnnZarro",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "AnnZarro desktop app: the AnnZarro single-cell viewer with its server bundled",
   "main": "main.js",
   "author": {
@@ -50,6 +50,10 @@
       "state-logic.js",
       "agents-logic.js",
       "agents-main.js",
+      "shell-logic.js",
+      "windows.js",
+      "menu.js",
+      "tray.js",
       "server-env.json",
       "preload.js",
       "loading.html",

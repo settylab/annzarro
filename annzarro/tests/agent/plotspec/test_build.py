@@ -140,6 +140,17 @@ def test_the_site_default_subset_is_written_in():
     assert (named["n"], named["seed"], named["balance"], named["default"]) == (50, 2, "population", False)
 
 
+def test_a_stored_subset_all_is_every_cell_written_explicitly():
+    """The page reads "all" as null (subset.js canonicalSubset): every cell, with no site default, on a large dataset too."""
+    document = case_module.panel_set("t", {"cell-plot-a": {"id": "cell-plot-a", **case_module.umap()}})
+    for stored in (None, "all"):
+        document["view"]["subset"] = stored
+        got = build(document, dataset={"n_obs": 500_000}, site=SITE)["view"]["subset"]
+        assert (got["n"], got["seed"], got["where"], got["balance"], got["default"]) == (None, 0, [], None, False), stored
+    document["view"]["subset"] = "auto"
+    assert build(document, dataset={"n_obs": 500_000}, site=SITE)["view"]["subset"]["default"] is True
+
+
 # ------------------------------------------------------------------------------------------------ what names nothing
 
 def test_a_reference_to_a_panel_the_set_lacks_is_a_finding_and_leaves_the_element_unresolved():

@@ -113,7 +113,7 @@ BINS_RANGE = (2, 200)
 CONTROLS_RANGE = (1, 1000)
 #: The seed a control-adjusted recipe without one means.
 DEFAULT_SEED = 0
-#: What genes are binned by: ``detection`` (the share of cells with a stored value, free in a CSC store) or
+#: What genes are binned by: ``detection`` (the share of cells with a non-NaN non-zero value, on every layout) or
 #: ``mean`` (scanpy's, which reads every stored value). The algorithm version stands for ``detection``.
 BINNINGS = ("detection", "mean")
 #: Stored entries read at a time when counting or summing every gene.
@@ -873,23 +873,29 @@ def _checkpoint(should_stop, pause) -> None:
 
 
 def _sparse_stat(kind: str, n_obs: int, n_var: int, chunks, should_stop, pause=None) -> np.ndarray:
-    """``chunks`` yields ``(gene_of_each_entry, values or None)``; ``values`` only when the mean is asked for."""
+    """``chunks`` yields ``(gene_of_each_entry, values)``. ``detection`` is the share of cells whose value is not NaN and
+    not zero, over the cells that have a value: an explicitly stored zero is not detected (as in a dense array, so the
+    layout of the store never changes it), an infinity is detected, a NaN value is left out of both the count and the
+    denominator, and an entry that is not stored is a zero (detected nowhere, in every denominator). ``mean`` sums the
+    finite values (an infinity is left out of a mean as a NaN is)."""
     counts = np.zeros(n_var, dtype=np.float64)
     sums = np.zeros(n_var, dtype=np.float64)
     missing = np.zeros(n_var, dtype=np.float64)
     for genes, values in chunks:
         _checkpoint(should_stop, pause)
-        if values is None:
-            counts += np.bincount(genes, minlength=n_var)
-            continue
         v = np.asarray(values, dtype=np.float64)
+        if kind == "detection":
+            nan = np.isnan(v)
+            counts += np.bincount(genes[~nan & (v != 0)], minlength=n_var)
+            missing += np.bincount(genes[nan], minlength=n_var)
+            continue
         finite = np.isfinite(v)
         sums += np.bincount(genes[finite], weights=v[finite], minlength=n_var)
         missing += np.bincount(genes[~finite], minlength=n_var)
-    if kind == "detection":
-        return counts / max(n_obs, 1)
     denom = n_obs - missing
     with np.errstate(divide="ignore", invalid="ignore"):
+        if kind == "detection":
+            return np.where(denom > 0, counts / np.maximum(denom, 1), np.nan)
         return np.where(denom > 0, sums / np.maximum(denom, 1), np.nan)
 
 
@@ -933,7 +939,7 @@ class _CscSource(_Source):
         return int((self.indptr[cols + 1] - self.indptr[cols]).sum())
 
     def stat_entries(self, kind):
-        return 0 if kind == "detection" else int(self.indptr[-1])
+        return int(self.indptr[-1])                  # detection reads every value too: a stored zero is not detected
 
     def sample(self):
         return _sample_stored(self.data)
@@ -954,8 +960,6 @@ class _CscSource(_Source):
         return out
 
     def column_stat(self, kind, should_stop=None, pause=None):
-        if kind == "detection":                      # the length of each gene's range: nothing is read
-            return np.diff(self.indptr).astype(np.float64) / max(self.n_obs, 1)
         total = int(self.indptr[-1])
 
         def chunks():
@@ -1171,8 +1175,9 @@ class _CsrSource(_Source):
             if hi > lo:
                 v = np.asarray(data[lo:hi], dtype=np.float64)
                 v[~np.isfinite(v)] = 0.0
-                csum = np.concatenate(([0.0], np.cumsum(v)))
-                out[r0:r1] = csum[ptr[r0 + 1:r1 + 1] - lo] - csum[ptr[r0:r1] - lo]
+                # a sum per row: a running sum's differences lose every small row after one huge value
+                row = np.repeat(np.arange(r1 - r0), np.diff(ptr[r0:r1 + 1]))
+                out[r0:r1] = np.bincount(row, weights=v, minlength=r1 - r0)
             r0 = r1
         return out
 
@@ -1183,7 +1188,7 @@ class _CsrSource(_Source):
             for lo in range(0, self.nnz, STAT_CHUNK):
                 hi = min(lo + STAT_CHUNK, self.nnz)
                 yield (np.asarray(indices[lo:hi], dtype=np.int64),
-                       np.asarray(data[lo:hi]) if kind == "mean" else None)
+                       np.asarray(data[lo:hi]))
         return _sparse_stat(kind, self.n_obs, self.n_var, chunks(), should_stop, pause)
 
     def _chunk(self) -> int:
@@ -1547,7 +1552,11 @@ class _DenseSource(_Source):
             if block.ndim == 1:
                 block = block.reshape(-1, 1)
             if kind == "detection":
-                out[batch] = np.count_nonzero(block, axis=0) / max(self.n_obs, 1)
+                v = block.astype(np.float64)
+                has = ~np.isnan(v)
+                n = has.sum(axis=0)                     # a NaN value (also one read back from the fill value) is left out
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    out[batch] = np.where(n > 0, (has & (v != 0)).sum(axis=0) / np.maximum(n, 1), np.nan)
             else:
                 v = block.astype(np.float64)
                 finite = np.isfinite(v)
@@ -1803,7 +1812,7 @@ class Plan:
     down_columns: List[int] = field(default_factory=list)       # the columns of the down genes (a subset of columns)
     down_controls: Optional[List[int]] = None                   # control_adjusted: the down side's own controls
     missing_down: List[str] = field(default_factory=list)       # the down genes not in the dataset
-    stat_entries: int = 0                  # control_adjusted: entries read to bin the genes (0 on a CSC store)
+    stat_entries: int = 0                  # control_adjusted: entries read to bin the genes
 
     @property
     def vectors(self) -> int:
@@ -1853,12 +1862,29 @@ def _resolve_names(var_names: Sequence[str], wanted: Sequence[str]):
     return columns, missing, [name for name in wanted if name in repeated]
 
 
+def _kept_detection(reader, dataset_path: str, input_name: str, source: "_Source", binning: str) -> Optional[np.ndarray]:
+    """The detection rates ``detection_cache`` kept for this matrix, if it is a sparse one counted before and unchanged."""
+    if binning != "detection" or source.layout not in ("csc", "csr"):
+        return None
+    from . import moments_cache
+    return moments_cache.detection_kept(reader, dataset_path, input_name)
+
+
+def _detection_stat(reader, dataset_path: str, input_name: str, source: "_Source", binning: str, should_stop, pause) -> np.ndarray:
+    """``source.column_stat(binning)``; the detection rate of a sparse matrix comes from the moments file, whose one pass
+    over the values also counts it (a store's values are read once for both)."""
+    if binning != "detection" or source.layout not in ("csc", "csr"):
+        return source.column_stat(binning, should_stop, pause)
+    from . import moments_cache
+    return moments_cache.detection_counted(reader, dataset_path, input_name,
+                                           lambda: source.column_stat(binning, should_stop, pause), should_stop, pause)
+
+
 def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") -> Plan:
     """Open the store, resolve the genes and estimate the read. Reads no gene.
 
-    A control-adjusted score also reads its control genes. They are known now when the figure that bins
-    the genes costs nothing (detection on a CSC store); otherwise the estimate counts the pass that
-    bins them and the most controls there can be (``N_BINS`` times ``CTRL_SIZE``), and they are drawn in ``compute``.
+    A control-adjusted score also reads its control genes. They are known now only when binning the genes
+    reads nothing (a matrix with no stored entry); otherwise the estimate counts the pass that bins them and the most controls there can be (``N_BINS`` times ``CTRL_SIZE``), and they are drawn in ``compute``.
     """
     if binning not in BINNINGS:
         raise ValueError(f"binning must be one of {', '.join(BINNINGS)}")
@@ -1877,9 +1903,10 @@ def plan(reader, dataset_path: str, recipe: Recipe, binning: str = "detection") 
         missing_down = [n for n in missing if n in down_set]
         controls, down_controls, stat_entries = None, None, 0
         if recipe.method == "control_adjusted" and columns:
-            stat_entries = source.stat_entries(binning)
+            kept = _kept_detection(reader, dataset_path, recipe.input, source, binning)
+            stat_entries = 0 if kept is not None else source.stat_entries(binning)
             if stat_entries == 0:
-                stat = source.column_stat(binning)
+                stat = kept if kept is not None else source.column_stat(binning)
                 controls, down_controls = _side_controls(stat, recipe, up_columns, down_columns)
                 reads = sorted(set(columns) | set(controls) | set(down_controls))
             else:
@@ -2300,7 +2327,7 @@ def compute(plan_: Plan, shown_rows: Optional[np.ndarray] = None,
             result.entries_done += plan_.stat_entries
             result.input_kind = matrix_kind.classify(source.sample())["kind"]
         if adjusted and controls is None:
-            stat = source.column_stat(plan_.binning, should_stop, pause)
+            stat = _detection_stat(plan_.reader, plan_.dataset_path, recipe.input, source, plan_.binning, should_stop, pause)
             if on_entries is not None:
                 on_entries(plan_.stat_entries)
             result.entries_done += plan_.stat_entries

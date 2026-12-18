@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- Mount point behind a reverse proxy; see static/js/utils/app-url.js -->
     <meta name="annzarro-root" content="{{ request.script_root }}">
+    <!-- The build that rendered this page; compared with X-AnnZarro-Build of every reply (static/js/utils/build-watch.js) -->
+    <meta name="annzarro-build" content="{{ build_id() }}">
     <!-- Per-login CSRF token for the password change (static/js/account.js). Autoescaped. -->
     <meta name="annzarro-csrf" content="{{ session.get('csrf', '') }}">
     <title>{{ app_name|default('AnnZarro') }} account</title>
@@ -42,6 +44,6 @@
             <a class="btn btn-outline-secondary" href="{{ request.script_root }}/">Back to {{ app_name|default('AnnZarro') }}</a>
         </form>
     </main>{# site:begin #}{% include "_site_footer.html" %}{# site:end #}
-    <script type="module" src="{{ url_for('static', filename='js/account.js') }}"></script>
+    <script type="module" src="{{ static_url('js/account.js', module=True) }}"></script>
 </body>
 </html>

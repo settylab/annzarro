@@ -97,6 +97,9 @@ loads the UI, checks that Plotly loaded and `/api/v1/datasets` answers, prints
 (profile: settings, local storage, log and the single-instance lock; the
 self-test and the offline test always use a temporary one, so they never hand
 a user's launch to a test window or leave state in the user's profile),
+`ANNZARRO_DESKTOP_BROWSER=print` (Open in Browser prints `ANNZARRO_DESKTOP_BROWSER <url>` instead of opening a browser),
+`ANNZARRO_DESKTOP_DIALOG=print` (the quit prompt after Open in Browser is printed as `ANNZARRO_DESKTOP_DIALOG quit-browser-prompt` and answered with Quit),
+`ANNZARRO_DESKTOP_MENU=print` (the menu button prints `ANNZARRO_DESKTOP_MENU popup {...}` instead of showing the menu),
 `ANNZARRO_SERVER_BINARY` (server to run). The app prints `ANNZARRO_DESKTOP_READY <url>` once the server
 answers. In this mode every request the window makes beyond 127.0.0.1 is
 cancelled and fails the check.
@@ -115,6 +118,15 @@ records every request not to 127.0.0.1. It fails on any such request, on a
 missing page or asset, a 5xx or a page error, and it first checks that a CDN
 fetch really is cancelled. `report.json` lists every static file the UI
 loaded. `scripts/size_report.py` prints the size of each component.
+
+The shell test, `node electron/test/shell-lifecycle.js <app>`, drives the windows and the token: it needs no secret.
+The server's token is never exposed in a normal run or by the print switches, so the test checks from Node what
+anyone can: a tokenless request gets 403 (page and API); File > New Window makes a second window; a menu item
+(Help > Keyboard Shortcuts) reaches the focused window only; the menu button (Windows, Linux) and F10 print the popup request;
+the address printed by Open in Browser, followed with a cookie jar, gives 303, then the page and the API with the cookie,
+while a second use of the ticket, the cookie under another host name and the cookie asking for a ticket are all 403;
+closing one window leaves the other and the server. The in-window tests (`offline-session.js`, `dataset-gone.js`,
+`gene-set-consent.js`) need nothing: the app adds the token to every request its windows make.
 
 Two start-up tests guard against an app that never gets past a spinner:
 

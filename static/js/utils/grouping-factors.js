@@ -57,7 +57,7 @@ export function groupsAsLevels(ord) {
 export function factorViews(recipe, reading, { colours, order, titleOf } = {}) {
     const parts = recipe && Array.isArray(recipe.partitionings) ? recipe.partitionings : [];
     if (!reading || !Array.isArray(reading.partitionings)) return [];
-    const maps = defaultLabelMaps(recipe, reading, titleOf);
+    const maps = defaultLabelMaps(recipe, reading, titleOf, false, { qualify: false });      // a factor is listed under its own title
     const factors = colours || groupingColours(recipe, reading).factors;
     return parts.map((p, i) => {
         const info = reading.partitionings[i] || {};

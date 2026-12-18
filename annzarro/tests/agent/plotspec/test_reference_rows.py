@@ -23,7 +23,8 @@ sampling with replacement): they prove the fixtures reach the edge each rule is 
 Findings in the comparisons are named in the tests: the page and the core agree on every box here; the core takes no ``range`` whisker
 (the page does) and refuses a non-positive one; the filter's search text is not in the reference (it is DataTables'); a stored
 criterion's ``type`` is never read on restore (the column's is); an empty value of Equals is a FILLED criterion on the page (the list of
-a column's values has an option ''), not an unfilled one; the type of a criterion's column is the FIRST whose title or key matches and its cells the LAST whose title matches (else that first one); a date condition that needs a date input throws in the builder (``dtDateTime`` is not loaded), so every row stays.
+a column's values has an option ''), not an unfilled one; the type of a criterion's column is the FIRST whose title or key matches and its cells the LAST whose title matches (else that first one); a date condition compares days (the page's typed
+date conditions), a time part dropped and a cell with no day matching none.
 """
 import ast
 import json
@@ -159,9 +160,9 @@ def swarm_diff(module, c):
 
 # --- the markers and the imports ---------------------------------------------------------------------------------
 
-def test_the_rules_of_this_module_are_the_three_named_at_version_1():
+def test_the_rules_of_this_module_are_the_three_named_at_their_versions():
     mine = {rule: entry for rule, entry in package.REFERENCES.items() if entry[1].__module__ == ref.__name__}
-    assert mine == {"table.filter": (1, ref.table_rows), "cellgene.boxes": (1, ref.box_summary), "swarm.sample": (1, ref.swarm_sample)}
+    assert mine == {"table.filter": (2, ref.table_rows), "cellgene.boxes": (1, ref.box_summary), "swarm.sample": (1, ref.swarm_sample)}
 
 
 def test_the_swarm_sample_is_the_reference_of_swarm_sample():
@@ -203,21 +204,38 @@ def test_every_condition_of_the_reference_is_run_by_some_vector_on_a_filled_crit
             monkeypatch.setitem(table, key, (lambda f, fam, k: lambda *a: (seen.add((fam, k)), f(*a))[1])(function, family, key))
     for t in TABLES.values():
         ref.table_rows(t["n_rows"], t["columns"], t["config"])
-    # the date conditions that need a date input are never run: the page cannot build them (named in the next test)
-    unbuilt = {("date", key) for key in ref._DATE_INPUT}
-    assert seen == {(family, key) for family, table in ref.CONDITIONS.items() for key in table} - unbuilt
+    assert seen == {(family, key) for family, table in ref.CONDITIONS.items() for key in table}
 
 
-def test_a_date_condition_that_needs_a_date_input_stops_the_builder_and_every_row_stays():
-    """SearchBuilder 1.4.2 builds the input with ``dtDateTime``, which the page does not load: ``initializeDataTable`` catches the throw
-    and makes a plain table. The page's own run is the vector (``builder_error``); the function never calls such a condition."""
-    flagged = [t for t in TABLES.values() if t.get("builder_error")]
-    assert flagged and all(t["rows"] == list(range(t["n_rows"])) for t in flagged)
-    assert {c["condition"] for t in flagged for c in t["config"]["criteria"] if "condition" in c} >= {"=", "<", "between"}
-    for key in ref._DATE_INPUT:
-        with pytest.raises(RuntimeError):
-            ref.CONDITIONS["date"][key]("2020-01-01", ["2020-01-01"])
+def test_a_date_condition_compares_days_and_every_date_vector_builds():
+    """The page's date conditions (``plainDateConditions``, v0.9.6) build: no vector throws in the builder any more, and a date filter
+    keeps only the rows on the days it asks for. A cell's time part is dropped as written; a cell with no real day matches none."""
+    assert not [t["name"] for t in TABLES.values() if t.get("builder_error") and "saved value" not in t["name"]]
+    assert TABLES["date days: = 2024-02-10, a time part is dropped"]["rows"] == [0, 1, 8]
+    assert TABLES["date days: < 2024-02-10, a time on that day is not before it"]["rows"] == [2, 4]
+    assert TABLES["date days: != 2024-02-10, a cell with no day matches none"]["rows"] == [2, 3, 4]
+    assert TABLES["date days: a typed value that is not a day leaves the condition unfilled"]["rows"] == list(range(10))
+    assert [ref.day_key(t) for t in ("2024-02-10T08:00", "2024.2.9", "2024-02-30", "0099-01-01", "2024,02,10", " 2024/02/10 ", "2024-02-29", "2023-02-29", "2000-02-29", "1900-02-29")] == [
+        "2024-02-10", "2024-02-09", None, None, None, "2024-02-10", "2024-02-29", None, "2000-02-29", None]
+    assert [ref.typed_day(t) for t in ("2024-02-10", "2024-2-10", "2024/02/10", "2024-02-10T08:00")] == ["2024-02-10", None, None, None]
     assert VECTORS["condition_keys"]["date"] == ["=", "!=", "<", ">", "between", "!between", "null", "!null"]
+
+
+def test_a_saved_value_that_is_not_a_list_clears_the_filter_and_every_row_stays():
+    """The page's own run (v0.9.6): a criterion whose saved ``value`` is there and is not a list (null, a text) throws in the build, at any
+    depth and of any type, Empty included; ``initializeDataTable`` then builds the table again with the filter cleared, so every row stays.
+    A criterion with no ``value`` key is unfilled, and one on a column the table lacks or of a condition its type lacks is skipped first."""
+    stops = [t for t in TABLES.values() if t["name"].startswith("a saved value of") and t.get("builder_error")]
+    assert {t["name"] for t in stops} == {
+        "a saved value of null stops the build, whatever else is asked", "a saved value of text, not a list, stops the build",
+        "a saved value of null on a date condition stops the build", "a saved value of null inside a nested group stops the build",
+        "a saved value of null on Empty"}
+    assert all(t["rows"] == list(range(t["n_rows"])) for t in stops)
+    for name in ("a saved value of null on a column the table lacks", "a saved value of null on a condition its column lacks",
+                 "no saved value is not a stop: the criterion is unfilled"):
+        assert TABLES[name]["rows"] == [0, 4] and not TABLES[name].get("builder_error"), name
+    for t in stops + [TABLES["a saved value of null on a column the table lacks"]]:
+        assert table_diff(ref, t) is None
 
 
 def test_an_empty_value_of_equals_is_a_filled_criterion_the_page_applies():
@@ -409,9 +427,21 @@ MUTATIONS = {
     "table_rows: a typed Equals is a list too": (
         "table_rows", "Equals of a typed number column (many values) with an empty value is a box: unfilled", table_diff,
         '_TYPED = ("az-text", "az-num")', "_TYPED = ()"),
-    "table_rows: a date input does not stop the builder (no row passes)": (
-        "table_rows", "a detected date column: =", table_diff,
-        "return np.arange(n_rows, dtype=np.int64)", "return np.array([], dtype=np.int64)"),
+    "table_rows: a saved value that is not a list is skipped, not a stop": (
+        "table_rows", "a saved value of null stops the build, whatever else is asked", table_diff,
+        "        return np.arange(n_rows, dtype=np.int64)\n", "        pass\n"),
+    "table_rows: a saved value on a column the table lacks stops the build": (
+        "table_rows", "a saved value of null on a column the table lacks", table_diff,
+        "        if first is None:\n            return\n", "        if first is None:\n            self.fails = \"value\" in node and not isinstance(node[\"value\"], list)\n            return\n"),
+    "table_rows: a date compares as text, not as a day": (
+        "table_rows", "date days: < 2024-02-10, a time on that day is not before it", table_diff,
+        "k, typed = day_key(t), [typed_day(x) for x in (v or [])]", "k, typed = (t or None), [typed_day(x) for x in (v or [])]"),
+    "table_rows: a date between does not swap reversed bounds": (
+        "table_rows", "date days: between with the bounds reversed includes both days", table_diff,
+        "return a <= k <= b if a < b else b <= k <= a", "return a <= k <= b"),
+    "table_rows: a typed value that is not a day fills the condition": (
+        "table_rows", "date days: a typed value that is not a day leaves the condition unfilled", table_diff,
+        "given[k] is not None and typed_day(_js_string(given[k])) is not None for k", "given[k] is not None for k"),
     "table_rows: an unknown column type takes the number conditions": (
         "table_rows", "a column of a type with no conditions of its own takes the string ones: contains", table_diff,
         '    if column_type == "date":\n        return "date"\n    return "string"', '    if column_type == "date":\n        return "date"\n    return "num"'),

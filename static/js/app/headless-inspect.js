@@ -102,7 +102,9 @@ export function drawnFacts(gd) {
         points: points.length ? points.reduce((n, t) => n + lengthOf(t.x), 0) : null,
         traces: traces.length,
         mode: gd.__isLarge ? 'large' : 'normal',
-        legend_entries: layout.showlegend === false ? 0 : full.filter((t) => t.showlegend !== false && (t.visible === true || t.visible === 'legendonly')).length,
+        // the "+ k more" line of a shortened legend (utils/legend-shorten.js, plot-style.js) stands for no entry
+        legend_entries: layout.showlegend === false ? 0 : full.filter((t, i) => t.showlegend !== false && (t.visible === true || t.visible === 'legendonly')
+            && !(traces[t.index ?? i] && traces[t.index ?? i].azMore)).length,
         x_range: range(layout.xaxis || (scene && scene.xaxis)),
         y_range: range(layout.yaxis || (scene && scene.yaxis)),
         color_range: colour ? colour.map(round) : null

@@ -4,6 +4,7 @@ Subset handling, access, forged requests, cancelling, the limits, the cost tiers
 like. The arithmetic is tested against a dense reference in tests/core/test_gene_score.py.
 """
 import io
+import os
 import json
 import re
 import socket
@@ -512,13 +513,21 @@ def test_a_control_adjusted_score_reports_its_seed_and_controls(client, big):
 
 
 def test_the_estimate_of_a_control_adjusted_score_counts_its_controls(client, big):
-    est = run_big_estimate(client, big, "control_adjusted")
+    """Controls are known before the read only once the detection rates of the store are kept (the first score
+    of a store counts them: every layout has to read its values to count the non-zero ones)."""
     plain = run_big_estimate(client, big, "mean")
-    assert est["controls"] > 0 and est["binning"] == "detection" and "controls" not in plain
-    assert est["entries"] > plain["entries"]
-    by_cell = run_big_estimate(client, big, "control_adjusted", name="big.h5ad")
-    assert by_cell["controls"] is None, "a store by cell has to be read before its controls are known"
-    assert by_cell["entries"] > run_big_estimate(client, big, "mean", name="big.h5ad")["entries"]
+    cold = run_big_estimate(client, big, "control_adjusted")
+    for name in ("big.zarr", "big.h5ad"):
+        est = run_big_estimate(client, big, "control_adjusted", name=name)
+        assert est["controls"] is None and est["binning"] == "detection" and "controls" not in plain
+        assert est["entries"] > run_big_estimate(client, big, "mean", name=name)["entries"]
+    then = time.time() - 60                                      # past the racy window a fresh store is not kept within
+    for folder, _, names in os.walk(big / "data" / "big.zarr"):
+        for n in names:
+            os.utime(os.path.join(folder, n), (then, then))
+    run_big(client, big, {"method": "control_adjusted"})
+    kept = run_big_estimate(client, big, "control_adjusted")
+    assert kept["controls"] > 0 and kept["entries"] < cold["entries"]
 
 
 def run_big_estimate(client, big, method, name="big.zarr"):
