@@ -80,3 +80,11 @@ def test_the_command_line_prints_json_for_a_non_finite_number():
     from annzarro import panel_sets_command
     text = panel_sets_command._render({"findings": [{"value": float("nan")}], "x": [float("inf")]}).decode("utf-8")
     assert json.loads(text, parse_constant=lambda c: pytest.fail(f"{c} printed")) == {"findings": [{"value": NOT_FINITE}], "x": [NOT_FINITE]}
+
+
+def test_a_source_entry_with_a_key_that_is_no_text_is_not_structure():
+    """A list or object where the key stands (a document's wrong-typed value that reaches a source) is no embedding and must not be looked up (unhashable)."""
+    from annzarro.agent.plotspec.answer import _structural
+    assert _structural("column", "1000", {"X_umap"}, {"slot": "obsm", "key": ["X_umap"], "column": "1000"}) is False
+    assert _structural("column", "1000", {"X_umap"}, {"slot": "obsm", "key": {"a": 1}, "column": "1000"}) is False
+    assert _structural("column", "1000", {"X_umap"}, {"slot": "obsm", "key": "X_umap", "column": "1000"}) is True

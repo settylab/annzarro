@@ -71,7 +71,7 @@ def _structural(field: str, value: Any, structure: Any, entry: Any = None) -> bo
         return ":" not in value and is_protected(value)
     if is_protected(value) or (field in ("key", "column") and value in structure):
         return True
-    return (field == "column" and isinstance(entry, dict) and entry.get("slot") in ("obsm", "varm") and entry.get("key") in structure
+    return (field == "column" and isinstance(entry, dict) and entry.get("slot") in ("obsm", "varm") and isinstance(entry.get("key"), str) and entry.get("key") in structure
             and bool(_DIMENSION.fullmatch(value)))
 
 
