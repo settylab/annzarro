@@ -555,7 +555,7 @@ def test_a_mutation_of_the_adapter_fails_the_equality_checks(name):
     assert not check(mutated(old, new)), name
 
 
-#: Every column of the two review probes (rounds 12 and 13) with the type the page gave it (jobs 14301583 and 14303729: Chromium and WebKit gave the same
+#: Every column of the review probes (rounds 12 and 13) and of the round-14 probe with the type the page gave it (jobs 14301583, 14303729, 14303876: Chromium and WebKit gave the same
 #: type for each): the rule must give that type or stop.
 PAGE_TYPES = {
     "r12_neg": (["-1", "-2.5", "3", "-0"], "num"),
@@ -639,12 +639,33 @@ PAGE_TYPES = {
     "r13_bar": (["0bar", "1"], "string"),
     "r13_g": (["0xg", "1"], "string"),
     "r13_ff_fmt": (["0xff", "$1"], "string"),
+    "r14_tag_digits": (["<b>a1</b>", "c"], "html"),
+    "r14_space_in": (["1 2", "3"], "string"),
+    "r14_ff_dollar": (["0xff", "$1"], "string"),
+    "r14_tag_fmt": (["<b>1,5</b>", "2"], "html-num-fmt"),
+    "r14_mongol": (["\u180e5", "6"], "string"),
+    "r14_zwsp": (["\u200b5", "6"], "string"),
+    "r14_num_tag": (["1e5", "<b>2</b>"], "html-num"),
+    "r14_empty_tag": (["<b></b>", "x"], "html"),
+    "r14_dash_tag": (["<b>-</b>", "1"], "html-num"),
+    "r14_bar_c": (["1\u0180", "2"], "num-fmt"),
+    "r14_kelvin": (["1\u212a", "2"], "string"),
+    "r14_hex_dollar": (["0xdead", "$1"], "num-fmt"),
+    "r14_tag_num": (["<b>5</b>", "6"], "html-num"),
+    "r14_tag_num_last_empty": (["<b>5</b>", "6", ""], "html-num"),
+    "r14_fmt_k": (["5k", "6"], "num-fmt"),
+    "r14_fmt_k_mix": (["5k", "6", "a"], "string"),
+    "r14_nl_tag": (["<b\n>5", "6"], "html"),
+    "r14_ls": (["5\u2028", "6"], "num"),
+    "r14_neg_inf": (["-Infinity", "1"], "string"),
+    "r14_big_hex": (["0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "1"], "string"),
 }
 #: Of those, the columns whose type the rule is expected to give (not stop): a stop here would be a computation lost.
 COMPUTED = {k for k in PAGE_TYPES if k not in {"r12_nbsp", "r12_hex_a", "r12_hex_A", "r12_hex_cd", "r12_hex_1f", "r12_hex_comma", "r12_hex_dead", "r12_dash_last",
                                                "r12_dash_mid_num", "r12_y1900", "r12_y0100", "r12_y2100", "r12_date_dash"} and not k.startswith("r13_hex_")
             and k not in {"r13_bo", "r13_ws", "r13_comma_mid", "r13_comma_mid2", "r13_apos_pre", "r13_r_pre", "r13_k_mid", "r13_nbsp_mid", "r13_dollar_mid",
-                          "r13_pct_mid", "r13_X_digits", "r13_ideo_ws", "r13_bom", "r13_mix_empty", "r13_mix_null_last", "r13_ff_fmt"}}
+                          "r13_pct_mid", "r13_X_digits", "r13_ideo_ws", "r13_bom", "r13_mix_empty", "r13_mix_null_last", "r13_ff_fmt"}
+            and not (k.startswith("r14_") and (PAGE_TYPES[k][1] not in ("string", "html") or k == "r14_ff_dollar"))}
 
 
 @pytest.mark.parametrize("name", list(PAGE_TYPES))
