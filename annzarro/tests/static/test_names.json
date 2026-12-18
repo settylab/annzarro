@@ -726,6 +726,18 @@
   "test_the_one_site_dict_builds_the_specification_and_computes_the_numbers",
   "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
  ],
+ "annzarro/tests/agent/plotspec/test_read_time_told.py": [
+  "test_a_drawing_whose_set_cannot_be_read_after_values_go_off_is_refused",
+  "test_a_short_title_is_told_between_delimiters",
+  "test_cleaned_collapses_spaces_and_control_characters_after_the_text_was_kept_as_written",
+  "test_control_a_short_id_is_not_a_title_and_is_told_as_a_word",
+  "test_control_a_short_title_inside_a_longer_word_stays",
+  "test_get_proposal_after_values_go_off_tells_the_page_words_and_keeps_them_readable",
+  "test_get_proposal_whose_view_cannot_be_rebuilt_tells_only_the_states",
+  "test_get_proposal_with_values_on_tells_the_words_as_written",
+  "test_result_body_keeps_a_long_message_whole_and_cleaned_cuts_it_at_300",
+  "test_the_bytes_of_an_image_are_measured_when_it_is_read"
+ ],
  "annzarro/tests/agent/plotspec/test_redact.py": [
   "test_a_key_is_redacted_and_the_string_that_refers_to_it_reads_the_same",
   "test_a_key_that_meets_an_unchanged_key_is_told_apart",
@@ -1282,6 +1294,21 @@
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool11_texts_browser.py": [
   "test_defect_get_render_tells_the_title_of_the_closed_table_the_plot_filters_by"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool12_texts.py": [
+  "test_control_a_short_title_that_is_a_cell_name_quoted_alone_is_told",
+  "test_control_get_render_tells_a_title_with_odd_spaces",
+  "test_control_r3_values_off_at_create_on_at_read_does_not_crash_and_stays_withheld",
+  "test_control_r3_values_on_throughout_tells_the_raw_title",
+  "test_control_the_frame_rewrites_every_kind_of_panel_title",
+  "test_control_titles_with_metacharacters_or_equal_to_another_raw_id_are_told",
+  "test_defect_a_short_title_that_is_a_cell_name_written_without_its_own_quotes",
+  "test_defect_get_proposal_tells_a_title_after_the_record_was_cut",
+  "test_defect_get_proposal_tells_a_title_the_record_cleaned",
+  "test_defect_r3_an_svg_drawn_with_values_is_read_as_text_after_values_go_off",
+  "test_defect_r3_get_proposal_after_values_go_off_tells_the_subset_and_the_raw_title",
+  "test_defect_r3_get_render_after_values_go_off_names_the_plot_by_its_raw_id_and_title",
+  "test_defect_r3_get_render_after_values_go_off_tells_the_page_text_quoting_a_table_title"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool23_a.py": [
   "test_F1a_two_levels_that_clean_alike_stay_two_in_the_numbers",
