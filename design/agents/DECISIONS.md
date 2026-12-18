@@ -382,3 +382,13 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   defined, and CI fails on drift. Applies to M2 to M4 as built and planned. M3b implementation is held until (3) and Q27 are designed and
   settled; an M3 lane in review may finish but records what it hand-codes.
 
+- 2026-12-18 **The operator's answers to the open questions** (QUESTIONS.md, every "Answered 2026-12-18"). What: every
+  recommendation of the integrator's list accepted (Q1, Q2, Q5 to Q9, Q12, Q13, Q15, Q24 on their meanwhile; Q32 to
+  Q47; Q48 to Q61 except Q52; Q63; Q66 to Q72; Q73 (b); Q74 (a)); Q62 and Q64 closed; Q65 answered in session (Values
+  at read time; J4b, J4b-r2, J4b-r3, J4b-r4 stand). Still open: Q52 (a fact from the operator). Consequence: the lanes
+  held for these (6, 10, 11, G) are released. Merge order: lane 10 (carries lane 6; approved in round 4) after a merge
+  round onto the integration head with Q32's wording and Q33's default; lane 11 after its round-12 review and a join
+  round onto lane 10; lane G after a review of its round 3 and a merge round; then lanes 13 and 14. Q73 (b) and Q63 (a)
+  are small lanes of their own. Why: the answers remove every hold; the order follows the dependencies (lane 11 reads
+  lane 10's numbers; G is independent). Alternative: merge the held lanes as they stand, rejected because each was
+  built on an integration head before v0.9.6 and lane 12.

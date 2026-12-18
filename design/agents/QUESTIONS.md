@@ -13,6 +13,7 @@ parked (HANDOVER section 5).
 `annzarro` namespace or `annzarro.__all__` (fewer public names until confirmed).
 **If answered otherwise:** renames inside `annzarro.agent` plus the docs page; no data format changes.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile: the authoring functions stay under `annzarro.agent`; nothing new at top level.
 ## Q2 (2026-12-11, M1) Story figures in the docs build
 
 Part 3 says each story "is checked and rendered in the docs build, and its `layout.png` is the figure on the page, so a
@@ -25,6 +26,7 @@ the five `layout.png` files, which the laptop publishes to the docs-assets repo 
 (LAPTOP-QUEUE). The page shows the figure once it is published.
 **If answered otherwise** (e.g. a browser in the docs build): move the render step into the build; the tool stays.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile: `check` tiers 0 to 2 in the docs build, rendering on the nexus gate, figures published by the laptop.
 ## Q3 (2026-12-11, M2) Page-route names the design does not give
 
 Amendment 1 names `grants/<id>/allow | deny | revoke | level | pause`; amendment 4 names `local/hello` and `owner`.
@@ -75,16 +77,19 @@ Should opening any link or set keep the user's dormant filter parts, as proposal
 **Meanwhile:** unchanged; the card says "replaced by this view's filter". **Recommended (design agent):** yes, by having
 `intentAfterView` take the dataset and merge as `intentAfterProposal` does.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile: current behaviour kept (`intentAfterView` replaces the dormant parts).
 ## Q6 (2026-12-12, same source) Apply a view's subset as a carried spec?
 
 Should a view's subset be applied as a carried spec (pruned, with the loss sentences) rather than all or nothing (F3)?
 **Meanwhile:** unchanged for links and sets; `check` warns; proposals use the carry path (R4). **Recommended:** yes.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile.
 ## Q7 (2026-12-12, same source) A dormant balance column
 
 Not designed in 0.10.0 (F4). If `main` adds one, `intentAfterProposal` follows through the shared helpers.
 **Meanwhile:** nothing to do.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile.
 ## Q8 (2026-12-12, amendment 5 Part A; text by the design agent) Saved tokens on plain loopback
 
 A token is now sent only after the server proves itself: by the run file where the agent runs as the user on
@@ -94,6 +99,7 @@ stated in the docs (recommended: it keeps the tunnel recipe, and HTTPS or `--loc
 plain loopback without a run file, so an agent on the browser's computer cannot use a tunnel and must run on
 AnnZarro's machine. **Meanwhile: (b).** (`prove` is built so that allowing (a) is one condition.)
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile, (b).
 ## Q9 (2026-12-12, amendment 5 Part B; text by the design agent) `panel-sets open --start` without sign-in
 
 A server started by `panel-sets open --start` has no sign-in, so other users of a shared machine can open that one
@@ -101,6 +107,7 @@ dataset for up to two hours. Choices: (a) accept with the note and the single-da
 **meanwhile**); (b) never start on a machine with other users (not reliably detectable); (c) a later "private server"
 mode with every route behind the owner key, a design of its own.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile.
 ## Q10 (2026-12-12, DECISIONS-review D2(b), design agent) `description` in the share-link format
 
 A share link's view may now carry the set's top-level `description` (one optional plain-text field; `link` and
@@ -131,7 +138,7 @@ fingerprint either way (the address is right; under (b) the bridge's TLS message
 **Taken 2026-12-12 (integrator, DECISIONS "Bridge certificate pin"): (a) is built**, because amendments 2 and 5 already
 say it; the line "Meanwhile: (b)" above is superseded. The question stays open for the operator to confirm.
 
-
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile, (b).
 ## Q13 (2026-12-12) The red-team model: Opus 5.5 in place of Fable
 HANDOVER 9a asks for "a Fable red-team pass" on M2's security. Fable 5.2's safeguards stopped that pass mid-run: they block
 security testing. The pass was finished by Opus 5.5 with the same brief, the code, the design and Fable's leads.
@@ -140,6 +147,7 @@ security testing. The pass was finished by Opus 5.5 with the same brief, the cod
 - (c) Something else.
 Meanwhile (a). Nothing in the code depends on the answer.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed, (a): red-team passes on Opus 5.5.
 ## Q14, Q16 (2026-12-12) Withdrawn
 
 Both were written with M2-CONTRACT 3h and were settled by the operator on 2026-12-13 before they were asked here:
@@ -156,6 +164,7 @@ patient identifiers.
 Gene names stay structure either way. Also decided in 3h item 8 and open to a veto: an agent's name is printable
 ASCII, any other character shown as `?`.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile, as built.
 ## Q17 (2026-12-12) How long an unlocked page stays unlocked (M3-CONTRACT section 11)
 Until now an owner token ended only at a restart or at Lock.
 - (a) 7 days from the unlock, 24 hours unused, fixed (meanwhile).
@@ -301,6 +310,7 @@ on `core/store_confine.py`, with 3l's tests.
 - (a) Windows: an ACL check (owner is the user, no other principal may read), with a test on a Windows runner.
 - (b) Windows: pairing codes only (`--code-stdin` or the prompt), and the docs say so. **Meanwhile: (b), which is what the code does now.**
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** confirmed on the meanwhile, (b): Windows uses pairing codes only.
 ## Q25 to Q31 (2026-12-15, design-0100-plot-spec.md section 10; text by the design agent) The plot specification (M3b)
 
 Numbers 21 to 24 are taken on the integration branch (Q24: "private to this user" on Windows). Each question below
@@ -403,6 +413,7 @@ on the `work` budget (12 a minute), within 10 seconds a call, one computation at
 reached is marked and asked again per panel; lists are cut at 256 entries with a marker. **Recommended:** these.
 **If answered otherwise:** a budget of its own, or numbers only on request.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** Q32 (a), the Values scope, reworded "Values (exact coordinates and the numbers of plots)"; Q33 (a), `agent.values` on without sign-in and off with it, every grant's per-dataset tick still starting off; Q34 accepted; Q35 (a); Q36 accepted; Q37 yes, small counts given exactly; Q38 (a) kept; Q39 yes, as recommended.
 ### Q40 to Q47 (2026-12-15, design-0100-one-source.md section 12; text by the design agent) One source of truth for the agent interface
 
 The operator's requirement of 2026-12-15: the agent interface comes from the definitions of the structures themselves,
@@ -461,6 +472,7 @@ registry with the form of a rule's output (2) land before M3b starts, because th
 other five lanes (9 days) run beside it. M3b saves about 2 of its 19.5 days. **Recommended:** this order. **If answered
 otherwise:** M3b starts now with its own tables, and converting them later costs about the 2 days twice.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** Q40 to Q42, Q44, Q46 and Q47 confirmed as built; Q43 (a), the Python builder held to the page by generated request vectors; Q45 (a), the page-server contract lane in 0.10.0.
 ### Q48 to Q61 (2026-12-15, design-0100-m5-inventory.md section A.7; text by the design agent) M5: what to simplify, where it lands, and what may leave
 
 The operator's decision of 2026-12-15 asks for a measured inventory before any M5 code change. It is
@@ -546,6 +558,7 @@ not delayed by M5. **If answered "M5 after everything":** nothing is lost but ti
 lines each. **Recommended:** one scripted change on main at a moment the laptop names, rebased by rerunning the
 script. **If answered otherwise:** it is done folder by folder over several slices, each a small conflict risk.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** on their recommendations (main-owned slices on main in the laptop's order; waves 1 and 2 now, wave 3 slice by slice, wave 4 only on the laptop's word; Q53 remove; Q54 keep zarr 2 through 0.10.0), except **Q52, not answered**: it needs a fact from the operator (whether a test site served development builds to users between 2026-10-28 and 2026-12-01); its meanwhile stays.
 ### Q62 and Q63 (2026-12-15, integrator; from the reviews of the M3b preparation lanes)
 
 **Q62. Control genes on a store with stored zeros: what counts as "detected"?** The product chooses the control genes of a
@@ -567,6 +580,7 @@ matplotlib, pinned, to the `test` extra and `constraints/test-toolchain.txt`, so
 (recommended; a test dependency only, never imported by the package); (b) leave the figure code untested, with a
 visible skip. **Meanwhile:** (b).
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** Q62 closed (main changed the detection rule in 0.9.6; the reference follows in d7c530f5e); Q63 (a), matplotlib pinned in the `test` extra.
 ### Q64 (2026-12-16, integrator; from M3b lane 9, found by running the real page)
 
 **Q64. A table filter on a date column passes every row.** A Cell Table or Gene Table filter whose condition needs a
@@ -578,6 +592,7 @@ a date column (recommended; a product fix, its own small lane with a browser tes
 in the docs. **Meanwhile:** the reference records the page as it is (every row passes), so the plot specification
 matches the page either way.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** closed: main fixed the page's date filters in 0.9.6 (the reference compares by day, 57e2ef28b).
 ### Q65 (2026-12-16, integrator; from the review of M3b lane 11)
 
 **Q65. Is a cell name stored in a panel set a value?** A stored set's locked cell reference names a cell (text the
@@ -586,6 +601,7 @@ Values (Q15 (a), L24), but the plot specification lists it among a node's source
 specification drops it without Values, as check does (recommended; lane 11 round 2 builds this); (b) the document's own
 content needs no scope (design-0100-plot-spec.md section 2 as worded). **Meanwhile:** (a); lane 11's merge is held.
 
+**Answered 2026-12-18 (operator, in session, ~10:33; work/orch-rulings/RULING_annz_Q65_values_read_time_operator_r1.txt):** "that's fine. E.g., gene and even cell names can be stored and shared." Values is checked at read time (a stored set's withholding follows the grant's Values when a result is read, not when it was made); the rulings J4b, J4b-r2, J4b-r3 and J4b-r4 stand. How "can be stored and shared" applies to agents is Q74.
 ### Q66 to Q71 (2026-12-16, integrator; the main-first plan, design-0100-main-first.md section 11, drafts M1 to M6)
 
 **Q66 (M1). Does the one-source foundation go to main now, as 0.9.6 work?** Slices 1 to 3 (branch alignment;
@@ -617,6 +633,7 @@ items (a normaliser fed every key it reads; rule parameters against the referenc
 against the page's profiles; reference vectors through the real paths; builder cases for over-cells and set lock).
 They are proposed for slice 2; the M3b-owned items (D1, D3, D5, D6, D7, D11) go to their lanes.
 
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** on their recommendations.
 ### Q72 (2026-12-17, integrator; from the review of M3b lane 12, round 6)
 
 **Q72. Is the Python export delivered inline or as a file?** The design limits the exported script's text to 128 KiB
@@ -643,3 +660,24 @@ the cell names (and gene names) through the check's existing name read (at most 
 answer; no count, lookup or number comes from that read, and the numbers stay shut. Above that size, or if the names
 cannot be read, the answer without Values repeats no text the user wrote, except ids the builder makes, the panel
 schema's own words and the dataset's column, layer and slot names. The operator may override this with Q65.
+
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** (a), inline, 128 KiB, only the code a specification reaches (built, merged cdec15751).
+
+### Q73 (2026-12-17, integrator; from the v0.9.6 merge)
+
+**Q73. Local agents and the desktop app's request token.** v0.9.6 (`request_token.py`) makes the desktop app's server
+refuse a request without `X-AnnZarro-Token` or the cookie. Local agents (`agent connect --app`, `mcp --connect --app`)
+send neither. Choices: (a) exempt `/api/v1/agent/*` and `/mcp` from the token check (loosens the new rule); (b) the app
+writes its token into the owner-only run file and the agent client sends it (recommended); (c) no desktop agents in
+0.10.0. **Meanwhile:** nothing built; desktop agents cannot connect.
+
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z):** (b).
+
+### Q74 (2026-12-18, integrator; from the operator's answer to Q65)
+
+**Q74. What "cell names can be stored and shared" means for agents.** (a) Narrow: the read-time Values check is
+confirmed and a stored set's cell names stay withheld from an agent without Values, as built (recommended); (b) broad:
+a set's text is the user's own content and needs no scope, so only the numbers stay behind Values (removes most of
+lane 11's withholding code).
+
+**Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z):** (a), the narrow reading.
