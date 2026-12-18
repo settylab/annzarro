@@ -125,15 +125,16 @@ _NUMBER = re.compile(r"[ \t\n\r]*[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0
 #     [function(t,e){return l(t,e)?"num"+e:null}, <date>, function(t,e){return l(t,e,!0)?"num-fmt"+e:null},
 #      function(t,e){return a(t,e)?"html-num"+e:null}, function(t,e){return a(t,e,!0)?"html-num-fmt"+e:null}, <html>]
 # with the formatted-number characters ``q`` and the tag pattern ``V``:
-#     q=/['\u00A0,$£€¥%\u2009\u202F\u20BD\u20a9\u20BArfkɃΞ]/gi        V=/<.*?>/g
+#     q=/['\u00A0,$\u00A3\u20AC\u00A5%\u2009\u202F\u20BD\u20a9\u20BArfk\u0243\u039E]/gi        V=/<.*?>/g
+# (the pound, euro and yen signs are written as escapes here: an exported script is ASCII)
 # ``G`` only rewrites a decimal mark other than ".". So a cell is "number-like" when ``!isNaN(parseFloat(x)) && isFinite(x)`` holds for it as it is
 # (num), with ``q`` removed (num-fmt), with tags removed (html-num) or with both removed (html-num-fmt); an empty or "-" tag-stripped cell passes at once.
 _JS_SPACE = "\t\n\u000b\u000c\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _JS_DECIMAL = r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
 _JS_DECIMAL_OR_INFINITY = re.compile(r"[+-]?(?:Infinity|" + _JS_DECIMAL + r")", re.ASCII)
 _JS_RADIX = {"x": (re.compile(r"0[xX][0-9a-fA-F]+", re.ASCII), 16), "b": (re.compile(r"0[bB][01]+", re.ASCII), 2), "o": (re.compile(r"0[oO][0-7]+", re.ASCII), 8)}
-#: ``q`` without ``i``: JS ignores case by upper-casing, so ``ƀ`` and ``ξ`` match and the Kelvin sign does not (Python's ``re.I`` would match it).
-_FORMATTED = re.compile("['\u00a0,$£€¥%\u2009\u202f\u20bd\u20a9\u20baRFKrfk\u0243\u0180\u039e\u03be]")
+#: ``q`` without ``i``: JS ignores case by upper-casing, so U+0180 and U+03BE match and the Kelvin sign does not (Python's ``re.I`` would match it).
+_FORMATTED = re.compile("['\u00a0,$\u00a3\u20ac\u00a5%\u2009\u202f\u20bd\u20a9\u20baRFKrfk\u0243\u0180\u039e\u03be]")
 _TAG = re.compile("<[^\n\r\u2028\u2029]*?>")
 
 

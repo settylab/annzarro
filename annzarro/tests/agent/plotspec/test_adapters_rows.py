@@ -774,6 +774,11 @@ def test_the_js_emulation_agrees_with_node_on_a_generated_corpus_of_strings():
     assert not wrong, wrong[:10]
 
 
+def test_the_module_text_is_ascii_because_an_exported_script_is():
+    """The page's formatted characters (pound, euro, yen and others) are written as escapes in the module, not as the characters."""
+    SOURCE.encode("ascii")
+
+
 def test_the_quoted_detector_source_is_in_the_vendored_page_file():
     """The functions the emulation and the node check quote are those of the vendored file (skipped where the file is not provisioned)."""
     if not VENDORED.exists():

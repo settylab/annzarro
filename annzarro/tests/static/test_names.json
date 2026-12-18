@@ -433,6 +433,7 @@
   "test_the_js_emulation_agrees_with_node_on_a_generated_corpus_of_strings",
   "test_the_js_number_and_parse_float_emulation_gives_the_tabled_value",
   "test_the_module_imports_only_numpy_and_the_standard_library_and_never_names_the_product",
+  "test_the_module_text_is_ascii_because_an_exported_script_is",
   "test_the_needs_and_the_adapters_name_the_same_rules",
   "test_the_probed_columns_the_page_types_string_are_computed_since_no_number_detector_takes_them",
   "test_the_quoted_detector_source_is_in_the_vendored_page_file",
