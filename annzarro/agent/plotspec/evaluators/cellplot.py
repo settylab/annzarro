@@ -188,7 +188,7 @@ class _Plot:
 
 
 def _js_number(v):
-    """``Number(v)`` of a JSON value: true 1, false 0, "" and blanks 0, hex with its prefix, a one-element array the number of its element."""
+    """``Number(v)`` of a JSON value: true 1, false 0, "" and blanks 0, hex with its prefix, a one-element array the number of the text of its element (a boolean inside is the word, so NaN)."""
     if isinstance(v, bool):
         return 1.0 if v else 0.0
     if isinstance(v, (int, float)):
@@ -200,7 +200,9 @@ def _js_number(v):
     if isinstance(v, list):                                           # String([x]) is String(x): "" for none, NaN beyond one element
         if len(v) > 1:
             return math.nan
-        return 0.0 if not v else _js_number(v[0])
+        if not v:
+            return 0.0
+        return math.nan if isinstance(v[0], bool) else _js_number(v[0])   # String([true]) is "true"
     return math.nan                                                   # an object is "[object Object]"
 
 
