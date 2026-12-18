@@ -274,6 +274,14 @@ def joined_items(chunk_bytes, valid: Optional[int] = None) -> Optional[Tuple[byt
     return out[keep].tobytes(), lengths
 
 
+def _text(value) -> str:
+    """An entry of a string array read through zarr as a ``str``: None is empty, bytes (a ``|S`` array) are decoded as UTF-8 (``str(b"x")`` would
+    give the repr ``"b'x'"``, which no name equals)."""
+    if value is None:
+        return ""
+    return value.decode("utf-8") if isinstance(value, bytes) else str(value)
+
+
 def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = None) -> Iterator[Union[Tuple[bytes, np.ndarray], List[str]]]:
     """Every entry of a 1-D string array, one zarr chunk at a time: a
     ``(joined, lengths)`` pair (joined_items) for a chunk read raw, else the
@@ -300,7 +308,7 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
                              lo // chunk, raw.directory, exc)
                 got = None
         if got is None:
-            got = ["" if v is None else str(v) for v in np.asarray(array[lo:lo + valid]).tolist()]
+            got = [_text(v) for v in np.asarray(array[lo:lo + valid]).tolist()]
         yield got
 
 
@@ -308,7 +316,15 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
 
 PIECE_ROWS = 65536        # chosen: items of a through-zarr chunk handed over together (and of a fixed-width raw chunk)
 WINDOW_BYTES = 4 << 20    # chosen: bytes of a raw chunk the zero-run parse looks at together (its masks and index arrays are a few times this, not the chunk's)
-THROUGH_ZARR_ROW = 200    # chosen (measured: 146 bytes a row in the whole-chunk raw parse, more through zarr's object array and list): bytes a row takes while zarr decodes a chunk
+UNKNOWN_ITEM_CHARS = 104  # chosen: characters of a name when the decoded size of a chunk cannot be told (the longest name the scale tests use)
+THROUGH_ROW_FIXED = 40    # chosen (fit to measured peaks, zarr 3: 2,000,000 names of 82 and 104 characters in one gzip chunk read through zarr, 311 and 383 bytes a row
+THROUGH_ROW_PER_CHAR = 3.3  #   with the file, its decoded bytes, the string objects and the list): bytes a row takes while zarr decodes a chunk = FIXED + PER_CHAR x characters
+THROUGH_ZARR_ROW = int(THROUGH_ROW_FIXED + THROUGH_ROW_PER_CHAR * UNKNOWN_ITEM_CHARS)    # the row of a name of unknown length
+THROUGH_U_ROW = 200       # chosen (measured: 146 bytes a row in the whole-chunk raw parse, more through zarr's list): bytes a row of a fixed-width ``<U`` array takes besides its item size four times over
+MAX_CHUNK_FILES = 4096    # chosen: an array of more chunk files than this is not walked to tell its names' length (unknown)
+GZIP_COPIES = 2           # chosen (measured: a 3,000,000-name gzip chunk of 312 MB decoded peaks at 643 MB): copies of the decoded bytes numcodecs' gzip holds
+MAX_WINDOW_BYTES = 2 * WINDOW_BYTES   # chosen: a window grows at most to this (its masks hold 4 times it: the 8 windows the footprint counts)
+MAX_ITEM_BYTES = 4 * WINDOW_BYTES     # chosen: the largest single item the parse takes (a copy of it is yielded: within the footprint's 8 windows); a larger one is read through zarr
 RESTART = object()        # marker: the pieces since the last COMMIT are void; the chunk is read again another way
 COMMIT = object()         # marker: the chunk is complete, its pieces stand
 _FIXED_BLOCK = 1 << 20    # chosen: rows whose headers are compared together in the fixed-width check
@@ -363,6 +379,19 @@ def _zero_run_pieces(body: np.ndarray, n: int, valid: Optional[int]):
     while done < n:
         if pos >= size:
             raise Unparsable("the chunk ends before its items do")
+        if size - pos >= 4:
+            item = int(body[pos:pos + 4].view("<u4")[0])
+            if 4 + item > WINDOW_BYTES:                              # an item larger than a window is taken by its length, as numcodecs does, not by a window of masks
+                if item > MAX_ITEM_BYTES:
+                    raise Unparsable("an item larger than the parse takes")
+                if pos + 4 + item > size:
+                    raise Unparsable("an item runs past the end of the chunk")
+                if done < want:
+                    yield body[pos + 4:pos + 4 + item].tobytes(), np.array([item], dtype=np.int64)
+                done += 1
+                pos += 4 + item
+                window = WINDOW_BYTES
+                continue
         end = min(pos + window, size)
         w = body[pos:end]
         last = end == size
@@ -370,6 +399,8 @@ def _zero_run_pieces(body: np.ndarray, n: int, valid: Optional[int]):
         ends = np.flatnonzero(zero & np.append(~zero[1:], last))     # the last byte of a window ends a run only at the end of the chunk
         heads = ends - 3
         if heads.size == 0 and not last:
+            if window >= MAX_WINDOW_BYTES:
+                raise Unparsable("no item boundary within the largest window")
             window *= 2
             continue
         if heads.size == 0 or heads[0] != 0:
@@ -382,6 +413,8 @@ def _zero_run_pieces(body: np.ndarray, n: int, valid: Optional[int]):
         if m == 0:
             if last:
                 raise Unparsable("an item runs past the end of the chunk")
+            if window >= MAX_WINDOW_BYTES:
+                raise Unparsable("no item inside the largest window")
             window *= 2
             continue
         if done + m > n:
@@ -419,20 +452,110 @@ def vlen_pieces(chunk_bytes, valid: Optional[int] = None):
         return
     if body.size < 4 * n:
         raise Unparsable("fewer bytes than headers")
+    if valid is not None and n < valid:
+        raise Unparsable("fewer items than the chunk's rows")
     fixed = _fixed_pieces(body, n, valid)
     yield from (fixed if fixed is not None else _zero_run_pieces(body, n, valid))
 
 
+_DATA_FILE_SKIP = (".zarray", ".zattrs", ".zgroup", ".zmetadata", "zarr.json")
+
+
+def _chunk_files(directory: Optional[str]) -> Optional[List[Tuple[str, int]]]:
+    """``(path, size)`` of the chunk files of a local array directory (zarr format 2 and 3), or None when there is no directory, it cannot be walked
+    or holds more than :data:`MAX_CHUNK_FILES` files."""
+    if not directory or not os.path.isdir(directory):
+        return None
+    found: List[Tuple[str, int]] = []
+    try:
+        for folder, _, files in os.walk(directory):
+            for name in files:
+                if name in _DATA_FILE_SKIP:
+                    continue
+                path = os.path.join(folder, name)
+                found.append((path, os.stat(path).st_size))
+                if len(found) > MAX_CHUNK_FILES:
+                    return None
+    except OSError:
+        return None
+    return found
+
+
+def _outer_crc32c(directory: Optional[str]) -> bool:
+    """Whether a zarr format 3 array's chunk file ends in a crc32c checksum (its last codec): the gzip trailer then lies 4 bytes earlier."""
+    try:
+        with open(os.path.join(directory, "zarr.json"), "r") as fh:
+            codecs = json.load(fh).get("codecs") or []
+        return bool(codecs) and codecs[-1].get("name") == "crc32c"
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
+def _decoded_by_magic(header: bytes, tail: bytes, outer_crc: bool = False) -> Optional[int]:
+    """The decompressed size a gzip member (its ISIZE trailer, modulo 2**32: one member) or a zstd frame (its content size) states, or None."""
+    if header[:2] == b"\x1f\x8b" and len(tail) >= 4:
+        trailer = tail[-8:-4] if outer_crc and len(tail) >= 8 else tail[-4:]
+        return int.from_bytes(trailer, "little")
+    if header[:4] == b"\x28\xb5\x2f\xfd" and len(header) > 5:
+        descriptor = header[4]
+        single, flag, dictionary = (descriptor >> 5) & 1, descriptor >> 6, (0, 1, 2, 4)[descriptor & 3]
+        at = 5 + (0 if single else 1) + dictionary
+        width = (1 if single else 0, 2, 4, 8)[flag]
+        if width:
+            return int.from_bytes(header[at:at + width], "little") + (256 if flag == 1 else 0)
+    return None
+
+
+def _read_ends(path: str, stored: int) -> Tuple[bytes, bytes]:
+    with open(path, "rb") as fh:
+        header = fh.read(32)
+        fh.seek(max(0, stored - 8))
+        return header, fh.read(8)
+
+
+def _item_chars(array, directory: Optional[str], raw: Optional["_LocalVlenArray"] = None) -> Optional[float]:
+    """The characters of a name of a string array's longest-named chunk, as far as its chunk files say (the decoded size over the rows, less the
+    4-byte header of an item), or None when a chunk's decoded size cannot be told (a codec with no size in its header: Blosc is read by ``raw``)."""
+    files = _chunk_files(directory)
+    if not files:
+        return None
+    rows = max(1, min(int(array.chunks[0]) or 1, int(array.shape[0])))
+    outer = _outer_crc32c(directory)
+    best = 0.0
+    for path, stored in files:
+        try:
+            header, tail = _read_ends(path, stored)
+        except OSError:
+            return None
+        decoded = _decoded_size(raw, header, stored, rows, tail) if raw is not None else _decoded_by_magic(header, tail, outer)
+        if decoded is None:
+            return None
+        best = max(best, decoded / rows - 4)
+    return max(best, 0.0)
+
+
+def through_zarr_row(array, directory: Optional[str] = None, raw: Optional["_LocalVlenArray"] = None) -> int:
+    """About how many bytes a row takes while zarr decodes a chunk of ``array`` and its entries are handed over: for a fixed-width ``<U`` array its item
+    size four times over and :data:`THROUGH_U_ROW`; for any other the longest name's characters (:func:`_item_chars`; :data:`UNKNOWN_ITEM_CHARS`
+    when they cannot be told) times :data:`THROUGH_ROW_PER_CHAR`, and :data:`THROUGH_ROW_FIXED`."""
+    dtype = getattr(array, "dtype", None)
+    if getattr(dtype, "kind", "O") == "U":
+        return THROUGH_U_ROW + 4 * int(getattr(dtype, "itemsize", 0) or 0)
+    chars = _item_chars(array, directory, raw)
+    return int(THROUGH_ROW_FIXED + THROUGH_ROW_PER_CHAR * (UNKNOWN_ITEM_CHARS if chars is None else chars))
+
+
 def pieces_footprint(array, local_dir: Optional[str] = None, root: Optional[str] = None) -> int:
     """About how many bytes :func:`iter_pieces` holds while it reads the largest chunk of ``array`` (before it reads anything): a raw chunk, the file
-    and its decompressed bytes (the size is in a Blosc header or a zstd frame header; else the file's size times 4) and a few windows; any other
-    chunk, :data:`THROUGH_ZARR_ROW` bytes a row (a fixed-width ``<U`` array takes its item size four times over and more)."""
+    and its decompressed bytes (the size is in a Blosc header, a zstd frame header or a gzip trailer, which numcodecs holds :data:`GZIP_COPIES` times
+    over; else the larger of 4 times the file and the rows at :data:`UNKNOWN_ITEM_CHARS`) and a few windows; any other chunk, :func:`through_zarr_row`
+    bytes a row."""
     chunk = int(array.chunks[0]) or 1
     size = int(array.shape[0])
     rows = min(chunk, size)
     raw = _LocalVlenArray.open(local_dir, root, v3=True)
     if raw is not None and raw.chunk == chunk:
-        largest, header = 0, b""
+        largest, header, tail = 0, b"", b""
         try:
             for index in range(0, (size + chunk - 1) // chunk):
                 try:
@@ -442,20 +565,19 @@ def pieces_footprint(array, local_dir: Optional[str] = None, root: Optional[str]
                     continue
                 if st.st_size > largest:
                     largest = st.st_size
-                    with open(path, "rb") as fh:
-                        header = fh.read(32)
+                    header, tail = _read_ends(path, st.st_size)
         except OSError:
             largest = 0
         if largest:
-            return largest + _decoded_size(raw, header, largest) + 8 * WINDOW_BYTES
-    itemsize = int(getattr(getattr(array, "dtype", None), "itemsize", 0) or 0)
-    kind = getattr(getattr(array, "dtype", None), "kind", "O")
-    return rows * (THROUGH_ZARR_ROW + (4 * itemsize if kind == "U" else 0))
+            copies = GZIP_COPIES if any(getattr(c, "codec_id", "") == "gzip" for c in ([raw.codec] if raw.codec is not None else []) + list(raw.decoders)) else 1
+            return largest + copies * _decoded_size(raw, header, largest, rows, tail) + 8 * WINDOW_BYTES
+    return rows * through_zarr_row(array, local_dir, None)
 
 
-def _decoded_size(raw: "_LocalVlenArray", header: bytes, stored: int) -> int:
-    """The bytes a chunk file decompresses to: read off its Blosc or zstd header when it has one, else the file's size times 4 (chosen), none
-    when the file is not compressed."""
+def _decoded_size(raw: "_LocalVlenArray", header: bytes, stored: int, rows: Optional[int] = None, tail: Optional[bytes] = None) -> int:
+    """The bytes a chunk file decompresses to: read off its Blosc header, its zstd frame header or its gzip trailer (``tail``: the file's last bytes) when it
+    has one, none more than the file when it is not compressed; else (a size that cannot be told) the larger of 4 times the file and ``rows`` items of
+    :data:`UNKNOWN_ITEM_CHARS` characters (names that share a prefix compress far better than 4 times)."""
     codecs = ([raw.codec] if raw.codec is not None else []) + [d for d in raw.decoders if d != "crc32c"]
     if not codecs:
         return stored
@@ -464,17 +586,17 @@ def _decoded_size(raw: "_LocalVlenArray", header: bytes, stored: int) -> int:
     try:
         if ident == "blosc" and len(header) >= 16:
             return int.from_bytes(header[4:8], "little")
-        if ident == "zstd" and header[:4] == b"\x28\xb5\x2f\xfd":
-            descriptor = header[4]
-            single, flag, dictionary = (descriptor >> 5) & 1, descriptor >> 6, (0, 1, 2, 4)[descriptor & 3]
-            at = 5 + (0 if single else 1) + dictionary
-            width = (1 if single else 0, 2, 4, 8)[flag]
-            if width:
-                value = int.from_bytes(header[at:at + width], "little")
-                return value + (256 if flag == 1 else 0)
+        if ident == "zstd":
+            size = _decoded_by_magic(header, b"")
+            if size is not None:
+                return size
+        if ident == "gzip" and tail is not None:
+            size = _decoded_by_magic(header, tail, bool(raw.decoders) and raw.decoders[0] == "crc32c")
+            if size is not None:
+                return size
     except Exception:
         pass
-    return stored * 4
+    return max(stored * 4, (raw.chunk if rows is None else rows) * (4 + UNKNOWN_ITEM_CHARS))
 
 
 def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = None, limit: Optional[int] = None):
@@ -482,12 +604,13 @@ def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = No
     (a ``(joined, lengths)`` pair, or a list of strings), then :data:`COMMIT` when a chunk is complete; :data:`RESTART` says the pieces since the
     last COMMIT are void (a raw parse that failed halfway: the chunk is read through zarr and its pieces follow). A raw chunk is parsed a window
     at a time (:func:`vlen_pieces`), a zarr format 3 ``vlen-utf8`` chunk too. ``limit``: bytes a chunk read through zarr may take
-    (:data:`THROUGH_ZARR_ROW` a row); a larger one raises :class:`TooLarge` before it is read."""
+    (:func:`through_zarr_row` a row); a larger one raises :class:`TooLarge` before it is read."""
     chunk = int(array.chunks[0]) or 1
     size = int(array.shape[0])
     raw = _LocalVlenArray.open(local_dir, root, v3=True)
     if raw is not None and raw.chunk != chunk:
         raw = None
+    row = None
     for lo in range(0, size, chunk):
         valid = min(chunk, size - lo)
         if raw is not None:
@@ -504,11 +627,14 @@ def iter_pieces(array, local_dir: Optional[str] = None, root: Optional[str] = No
                 data = None
                 logger.debug("Raw piece-wise read of chunk %s of %s failed (%s); reading it through zarr", lo // chunk, raw.directory, exc)
                 yield RESTART
-        if limit is not None and valid * THROUGH_ZARR_ROW > limit:
-            raise TooLarge(f"a chunk of {valid} rows would take about {valid * THROUGH_ZARR_ROW:,} bytes through zarr")
+        if limit is not None:
+            if row is None:
+                row = through_zarr_row(array, local_dir, raw)
+            if valid * row > limit:
+                raise TooLarge(f"a chunk of {valid} rows would take about {valid * row:,} bytes through zarr")
         values = np.asarray(array[lo:lo + valid])
         for a in range(0, valid, PIECE_ROWS):
             part = values[a:a + PIECE_ROWS].tolist()                 # a fixed-width ``<U`` array gives str already
-            yield part if values.dtype.kind == "U" else ["" if v is None else str(v) for v in part]
+            yield part if values.dtype.kind == "U" else [_text(v) for v in part]
         values = None
         yield COMMIT

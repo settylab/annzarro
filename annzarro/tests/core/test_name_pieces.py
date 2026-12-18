@@ -178,10 +178,23 @@ def test_a_chunk_read_through_zarr_over_the_limit_is_refused_before_it_is_read(t
     items = [f"cell_{i:05d}" for i in range(2500)]
     array, directory = _store_array(tmp_path, items, 1000, 2)
     monkeypatch.setattr(sc, "vlen_pieces", lambda data, valid=None: (_ for _ in ()).throw(sc.Unparsable("test")))
+    row = sc.through_zarr_row(array, directory, sc._LocalVlenArray.open(directory, None, v3=True))      # the row is by the names' length now (it was a constant 200)
+    assert row < sc.THROUGH_ZARR_ROW, "10-character names take less than a name of unknown length"
     with pytest.raises(sc.TooLarge):
-        list(sc.iter_pieces(array, directory, None, limit=1000 * sc.THROUGH_ZARR_ROW - 1))
-    got, _ = _collect(sc.iter_pieces(array, directory, None, limit=1000 * sc.THROUGH_ZARR_ROW))
+        list(sc.iter_pieces(array, directory, None, limit=1000 * row - 1))
+    got, _ = _collect(sc.iter_pieces(array, directory, None, limit=1000 * row))
     assert got == items, "at the limit it is read"
+
+
+def test_the_row_through_zarr_grows_with_the_length_of_the_names(tmp_path):
+    short, long = ["c%05d" % i for i in range(1000)], ["c%05d" % i + "x" * 90 for i in range(1000)]
+    rows = []
+    for name, items in (("a", short), ("b", long)):
+        folder = tmp_path / name
+        folder.mkdir()
+        array, directory = _store_array(folder, items, 1000, 2)
+        rows.append(sc.through_zarr_row(array, directory, sc._LocalVlenArray.open(directory, None, v3=True)))
+    assert rows[1] - rows[0] >= 80 * sc.THROUGH_ROW_PER_CHAR * 0.9, f"rows {rows}"
 
 
 @pytest.mark.parametrize("fmt", [2, 3])
@@ -209,3 +222,36 @@ def test_the_json_of_the_chunk_layout_is_what_the_raw_reader_expects(tmp_path):
     meta["codecs"].append({"name": "unknown-codec", "configuration": {}})
     json.dump(meta, open(os.path.join(directory, "zarr.json"), "w"))
     assert sc._LocalVlenArray.open(directory, None, v3=True) is None
+
+
+def test_the_names_length_of_a_gzip_array_read_through_zarr_comes_from_the_gzip_trailer(tmp_path):
+    import numcodecs
+    items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]       # 37 characters, a shared prefix
+    array, directory = _store_array(tmp_path, items, 5000, 2, compressor=numcodecs.GZip(level=5))
+    assert sc._LocalVlenArray.open(directory, None, v3=True) is None, "precondition: the raw reader does not take gzip in format 2: it is read through zarr"
+    chars = sc._item_chars(array, directory)
+    assert chars is not None and 37 <= chars < 38, f"the decoded size over the rows, less the item's header: {chars}"
+    assert sc.through_zarr_row(array, directory) < sc.THROUGH_ZARR_ROW
+
+
+def test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_its_trailer_and_the_footprint_counts_it_twice(tmp_path):
+    from annzarro.tests import zarr_compat as zc
+    if not zc.ZARR_V3:
+        pytest.skip("zarr format 3 needs zarr 3")
+    from zarr.codecs import GzipCodec
+    items = ["SAMPLE03_PATIENT12_" + "ACGT" * 4 + "-%d" % (i % 10) for i in range(5000)]
+    array, directory = _store_array(tmp_path, items, 5000, 3, compressor=[GzipCodec(level=5)])
+    raw = sc._LocalVlenArray.open(directory, None, v3=True)
+    path = raw.chunk_file(0)
+    data = open(path, "rb").read()
+    decoded = len(raw.decode(data))
+    assert sc._decoded_size(raw, data[:32], len(data), 5000, data[-8:]) == decoded, "exact from the trailer"
+    assert sc.pieces_footprint(array, directory, None) == len(data) + sc.GZIP_COPIES * decoded + 8 * sc.WINDOW_BYTES
+
+
+def test_an_unknown_decoded_size_is_at_least_the_rows_at_the_unknown_name_length(tmp_path):
+    array, directory = _store_array(tmp_path, ["c%d" % i for i in range(100)], 100, 2)
+    raw = sc._LocalVlenArray.open(directory, None, v3=True)
+    raw.codec = type("Codec", (), {"codec_id": "lz4"})()                  # a codec that states no size
+    assert sc._decoded_size(raw, b"\0" * 32, 10, 1000) == 1000 * (4 + sc.UNKNOWN_ITEM_CHARS)
+    assert sc._decoded_size(raw, b"\0" * 32, 10_000_000, 1000) == 40_000_000, "four times the file when that is more"

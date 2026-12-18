@@ -720,6 +720,36 @@ class h5adReader(CacheSettings):
             names, _ = _column(f, group[index])
             return [None if n is None else str(n) for n in names.tolist()]
 
+    def name_item_chars(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[float]:
+        """About how many characters the names of the axis have: the longest mean of a few slices of the index spread over it (a string dataset, or the
+        ``categories`` / ``values`` of an encoded group), for the guard of a whole read. None when it cannot be told."""
+        obj_name = "obs" if entity == "cells" else "var"
+        try:
+            with _open(dataset_path) as f:
+                if obj_name not in f:
+                    return None
+                group = f[obj_name]
+                index = _index_name(group)
+                if index not in group:
+                    return None
+                node = group[index]
+                if isinstance(node, h5py.Group):
+                    node = node["categories"] if "categories" in node else node["values"] if "values" in node else None
+                else:
+                    ref = node.attrs.get("categories")
+                    node = f[ref] if isinstance(ref, h5py.Reference) else node
+                if node is None or isinstance(node, h5py.Group) or not _is_string(node) or node.ndim != 1 or not node.shape[0]:
+                    return None
+                n, step, best = int(node.shape[0]), 512, 0.0
+                for k in range(8):
+                    lo = min(n - 1, (n * k) // 8)
+                    part = node[lo:lo + step]
+                    if len(part):
+                        best = max(best, sum(len(v) for v in part.tolist()) / len(part))
+                return best * 1.1                              # chosen: a margin over the mean of the slices
+        except Exception:
+            return None
+
     @cached_method
     def get_obs_var_codes(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
                           column_name: Optional[str] = None, indices: Optional[List[int]] = None,

@@ -2,9 +2,9 @@
 a 3,000,000-cell store redacts in < 2 s (names read excluded) and adds < 600 MB peak RSS INCLUDING the names read, on EVERY store layout.
 
 The layouts here are the ones the lane did not measure: a categorical or nullable-string index (no pieces: the whole-list read, allowed up to
-``NAMES_READ_LIMIT / WHOLE_READ_PER_NAME`` names), zarr format 3 with gzip / crc32c codecs and highly compressible names (the footprint estimates
+the names' length: ``names_cache.whole_read_bytes`` under ``NAMES_READ_LIMIT``), zarr format 3 with gzip / crc32c codecs and highly compressible names (the footprint estimates
 an unknown decompressed size as 4 x the file), zarr format 2 with a compressor the raw parser does not take (the through-zarr estimate of
-``THROUGH_ZARR_ROW`` bytes a row), and an .h5ad file. Each store is BUILT in a subprocess and measured in a fresh child by the round 8 harness
+``string_chunks.through_zarr_row`` bytes a row), and an .h5ad file. Each store is BUILT in a subprocess and measured in a fresh child by the round 8 harness
 (``test_review_probe_tool8_cost._child``: VmHWM after clear_refs less VmRSS before the cold call). Synthetic names only.
 
 A ``test_defect_*`` case asserts the bound and fails on 52d43c29c; ``test_layout_control`` cases hold it."""
@@ -121,6 +121,12 @@ def _build10(arg):
         root = zarr_compat.open_group(big, mode="r+")
         del root["obs"]["_index"]
         fmt = zarr_compat.store_format(big)
+        if a["index"] in ("categorical", "nullable"):
+            # The counts of a store whose index is a group come from X (``store_details.counts_from_root``: a group has no shape), as in a real store: X has the
+            # rows of the index. The copied fixture's X has 9,000, and the guard then takes the axis for a short one (the names are read whole, unguarded).
+            del root["X"]
+            x = zarr_compat.new_array(root, "X", shape=(len(names), 40), dtype="float32", chunks=(65536, 40))
+            _enc(x, "array", "0.2.0")
         if a["index"] == "plain":
             node = _strings(root["obs"], "_index", names, a["chunks"], a["codec"], fmt)
             _enc(node, "string-array", "0.2.0")
@@ -170,7 +176,7 @@ def _footprint(arg):
             fp = f"error {type(exc).__name__}"
     n = a["count"]
     print("RESULT " + json.dumps({"footprint_mb": None if not isinstance(fp, int) else fp / 2 ** 20, "hashed_peak_mb": NC.hashed_peak(n) / 2 ** 20,
-                                  "whole_mb": NC.WHOLE_READ_PER_NAME * n / 2 ** 20, "limit_mb": NC.NAMES_READ_LIMIT / 2 ** 20,
+                                  "whole_mb": NC.whole_read_bytes(reader, a["big"], "cells", n) / 2 ** 20, "limit_mb": NC.NAMES_READ_LIMIT / 2 ** 20,
                                   "reader": type(reader).__name__}), flush=True)
 
 
@@ -185,35 +191,40 @@ def _estimate(built, count):
     return nine._run(code, {"big": built["big"], "count": count})
 
 
-# case: (names, count, index kind, chunks, codec, zarr format)
+# case: (names, count, index kind, chunks, codec, zarr format, the mode expected: "kept" = the names are read and redacted by name, "fallback" = free text withheld)
+# The mode is what the guard's estimate says (names_cache.NAMES_READ_LIMIT 500 MB: the 600 MB bound less a margin), asserted so that a guard that turns
+# every large store away, or one that lets a layout over the bound in, both fail.
 DEFECTS = {
-    "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2),
-    "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2),
-    "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2),
-    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2),
-    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2),
-    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3),
+    "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2, "fallback"),
+    "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2, "fallback"),
+    "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2, "fallback"),
+    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
+    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
+    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
 }
 CONTROLS = {
-    "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2),      # borderline: 603 MB in job 14302003, 545 MB in 14302139 (zarr 3)
-    "nullable_1p5m_104": ("rand104", 1_500_000, "nullable", None, "default", 2),
-    "h5ad_1p5m_82": ("rand82", 1_500_000, "h5ad", None, "default", 2),
-    "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3),
-    "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3),
-    "v3_gzip_chunks_1m_comp82_var": ("comp82_var", 3_000_000, "plain", 1_000_000, "gzip", 3),
-    "v3_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "zstd", 3),
-    "v3_crc32c_zstd_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3),
-    "v3_crc32c_zstd_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c_zstd", 3),
-    "v3_crc32c_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c", 3),
-    "v3_crc32c_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3),
-    "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2),
-    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2),
-    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2),
+    "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2, "fallback"),      # borderline: 603 MB in job 14302003, 545 MB in 14302139 (zarr 3)
+    "nullable_1p5m_104": ("rand104", 1_500_000, "nullable", None, "default", 2, "fallback"),
+    "h5ad_1p5m_82": ("rand82", 1_500_000, "h5ad", None, "default", 2, "fallback"),
+    "categorical_1m_82": ("rand82", 1_000_000, "categorical", None, "default", 2, "kept"),         # a whole read that fits the limit is still made
+    "nullable_1m_82": ("rand82", 1_000_000, "nullable", None, "default", 2, "kept"),
+    "h5ad_1m_82": ("rand82", 1_000_000, "h5ad", None, "default", 2, "kept"),
+    "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
+    "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
+    "v3_gzip_chunks_1m_comp82_var": ("comp82_var", 3_000_000, "plain", 1_000_000, "gzip", 3, "kept"),
+    "v3_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "zstd", 3, "kept"),
+    "v3_crc32c_zstd_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "fallback"),
+    "v3_crc32c_zstd_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c_zstd", 3, "kept"),
+    "v3_crc32c_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c", 3, "kept"),
+    "v3_crc32c_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "kept"),
+    "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2, "fallback"),
+    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "kept"),
+    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "kept"),
 }
 
 
 def _run_case(case, spec, tmp_path_factory):
-    names, count, index, chunks, codec, fmt = spec
+    names, count, index, chunks, codec, fmt, expected = spec
     if fmt == 3:
         from annzarro.tests import zarr_compat
         if not zarr_compat.ZARR_V3:
@@ -230,6 +241,7 @@ def _run_case(case, spec, tmp_path_factory):
     print("\n" + msg)
     warnings.warn(msg, stacklevel=1)
     assert not run["leaked"], f"a planted name stands in the answer | {msg}"
+    assert mode == expected, f"expected {expected} | {msg}"
     assert run["cold_redaction_s"] < SECONDS_BOUND, f"redaction {run['cold_redaction_s']:.2f} s | {msg}"
     assert run["peak_added_mb"] < MB_BOUND, f"peak added {run['peak_added_mb']:.0f} MB over {MB_BOUND} | {msg}"
 

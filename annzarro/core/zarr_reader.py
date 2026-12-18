@@ -3309,6 +3309,29 @@ class ZarrReader(CacheSettings):
         found = self._name_array(dataset_path, entity)
         return None if found is None else string_chunks.pieces_footprint(found[0], found[1], dataset_path)
 
+    def name_item_chars(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[float]:
+        """About how many characters the longest-named chunk's names of the axis have, from the chunk files alone (``string_chunks._item_chars``), for the
+        guard of a whole read; the string array of a categorical (``categories``) or nullable (``values``) index too. None when it cannot be told."""
+        root = self._get_root(dataset_path=dataset_path)
+        obj = 'var' if entity == 'genes' else 'obs'
+        if root is None or obj not in root:
+            return None
+        index_column = root[obj].attrs.get('_index', '_index') if hasattr(root[obj], 'attrs') else '_index'
+        if index_column not in root[obj]:
+            return None
+        member = root[obj][index_column]
+        folder = os.path.join(dataset_path, obj, index_column)
+        if self._is_group(member):
+            child = "categories" if "categories" in member else "values" if "values" in member else None
+            if child is None:
+                return None
+            member, folder = member[child], os.path.join(folder, child)
+            if self._is_group(member):
+                return None
+        if is_remote_path(dataset_path) or not os.path.isdir(dataset_path) or getattr(getattr(member, "dtype", None), "kind", "O") == "U":
+            return None
+        return string_chunks._item_chars(member, folder, string_chunks._LocalVlenArray.open(folder, dataset_path, v3=True))
+
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array
         (what iter_cell_gene_name_chunks reads); None when the index is not a
