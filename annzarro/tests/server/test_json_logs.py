@@ -154,11 +154,20 @@ def test_gunicorn_writes_json_and_no_access_log_in_json_mode(tmp_path, monkeypat
     import logging.config
     gunicorn_error = logging.getLogger("gunicorn.error")
     before = list(gunicorn_error.handlers), gunicorn_error.propagate
+    # dictConfig disables every logger that exists and is not in the spec, and sets the ones that are: put each back
+    named = {name: lg for name, lg in logging.root.manager.loggerDict.items() if isinstance(lg, logging.Logger)}
+    was = {name: (lg.disabled, lg.propagate, lg.level, list(lg.handlers)) for name, lg in named.items()}
     try:
         logging.config.dictConfig(spec)
         assert isinstance(gunicorn_error.handlers[0].formatter, jsonlog.JsonFormatter)
     finally:
         gunicorn_error.handlers[:], gunicorn_error.propagate = before
+        for name, (disabled, propagate, level, handlers) in was.items():
+            lg = logging.getLogger(name)
+            lg.disabled, lg.propagate, lg.level, lg.handlers[:] = disabled, propagate, level, handlers
+        for name, lg in logging.root.manager.loggerDict.items():     # one the spec made: back to a logger nobody set up
+            if isinstance(lg, logging.Logger) and name not in was:
+                lg.disabled, lg.propagate, lg.level, lg.handlers[:] = False, True, logging.NOTSET, []
 
 
 def test_the_environment_switches_both(tmp_path, monkeypatch):
