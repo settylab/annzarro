@@ -171,7 +171,7 @@ def _footprint(arg):
     reader = get_reader(a["big"])
     n = a["count"]
     print("RESULT " + json.dumps({"footprint_mb": None, "hashed_peak_mb": NC.hashed_peak(n) / 2 ** 20, "whole_mb": 0.0, "limit_mb": NC.NAMES_READ_LIMIT / 2 ** 20,
-                                  "index_count": NC.axis_count(a["big"], "cells"), "reader": type(reader).__name__}), flush=True)
+                                  "index_count": NC.axis_count(a["big"], "cells") if hasattr(NC, "axis_count") else None, "reader": type(reader).__name__}), flush=True)
 
 
 def _build_store10(tmp, names, count, index="plain", chunks=None, codec="default", fmt=2):

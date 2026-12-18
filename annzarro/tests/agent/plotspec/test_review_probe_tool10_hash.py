@@ -150,7 +150,7 @@ def test_defect_a_chunk_holding_fewer_items_than_its_rows_is_not_accepted():
 
 
 def test_defect_the_zero_run_window_never_holds_more_than_the_footprint_counts():
-    """pieces_footprint counts 8 * WINDOW_BYTES (32 MiB) for the parse; an item of 16 MiB - 1 (header ff ff ff 00, no zero byte for 16 MiB) makes
+    """``raw_hold`` counts 8 * WINDOW_BYTES (32 MiB) for the parse; an item of 16 MiB - 1 (header ff ff ff 00, no zero byte for 16 MiB) makes
     the window double to 32 MiB and the masks of that window (zero, ~zero[1:], np.append, &) hold about 5 times the chunk."""
     items = [b"cell_0001", b"x" * ((1 << 24) - 1), b"cell_0002"]
     data = _chunk(items)
@@ -174,8 +174,8 @@ def _zarr3():
 
 
 def test_defect_the_decoded_size_of_a_gzip_format_3_chunk_is_not_underestimated(tmp_path):
-    """_decoded_size takes a gzip chunk's decoded size as 4 times the file; names with a shared prefix compress about 6 times, so the guard's
-    estimate is below what the parse holds (measured: 8.2 MB decoded, 5.2 MB estimated at 200,000 names)."""
+    """Round 10: the decoded size of a gzip chunk was taken as 4 times the file; names with a shared prefix compress about 6 times, so the guard's
+    estimate was below what the parse holds (8.2 MB decoded, 5.2 MB estimated at 200,000 names). Round 12: the size is counted by inflating the file."""
     zarr = _zarr3()
     from zarr.codecs import GzipCodec
     r = random.Random(0)
@@ -189,7 +189,7 @@ def test_defect_the_decoded_size_of_a_gzip_format_3_chunk_is_not_underestimated(
     with open(raw.chunk_file(0), "rb") as fh:
         data = fh.read()
     decoded = len(raw.decode(data))
-    estimate = sc._decoded_size(raw, data[:32], len(data))
+    estimate = sc.Layout(path).sizes(0, n)[1]
     assert estimate >= decoded, f"estimate {estimate:,} bytes < decoded {decoded:,} bytes (file {len(data):,})"
 
 
