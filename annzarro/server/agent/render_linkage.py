@@ -40,13 +40,13 @@ def _quote(text):
 
 def of_panel(req, panel, with_document=None, told=None) -> dict:
     """The linkage block of one drawn plot of ``req`` (a stored request). ``told``: the plot's entry of ``req["agent_view"]`` (a stored set
-    drawn without Values): the plot is then named by the id as shown and by its opaque ``handle``, which the lines below use."""
+    drawn without Values): the plot is then named by the id as shown and by its opaque ``handle``. Its image the agent reads carries no recipe
+    (the page's holds the set's own ids and values), so there are no python and command lines: they would name what the agent is not given."""
     got = req["results"].get(panel) or {}
     fmts = list((got.get("images") or {}))
     first = fmts[0] if fmts else "png"
-    name = told["handle"] if told else panel
     out = {"panel": told["id"] if told else panel, **({"handle": told["handle"]} if told else {}), "state": got.get("state", ""), "coverage": got.get("coverage"), "panel_set": {"sha256": req["sha256"]},
-           "recipe": "embedded", **snippet(req, name, first),
+           **({"recipe": "none"} if told else {"recipe": "embedded", **snippet(req, panel, first)}),
            "drawn_by": {"browser": got.get("browser", ""), "annzarro": got.get("annzarro", ""), "for": req["agent"]}}
     if with_document is not None:
         out["panel_set"]["document"] = with_document
