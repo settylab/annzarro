@@ -172,11 +172,13 @@ def test_replacer_chained_forms_never_leave_or_bring_back_a_raw():
 
 
 def test_replacer_a_title_shorter_than_four_characters_stays_raw():
-    """Recorded (the lane's chosen MIN_TITLE): a title of 1..3 characters that IS a cell name (whole-string redacted by plot_spec) is left
-    raw in a page's words. Relevant only where the page writes a raw title (proposals: the page applies the raw set)."""
+    """Round 12 (the ruling on MIN_TITLE, tables paired): a title of 1..3 characters that IS a cell name (whole-string redacted by plot_spec) is
+    not replaced as a word of its own (it would rewrite ordinary words), but IS replaced where the page quotes it ('A1': the page's own templates
+    quote a table's title). Changed from "stays raw everywhere", which left the table's cell name in "No cells pass 'A1'."."""
     from annzarro.server.agent import told
     say = told.replacer([("A1", "<cell name>", True)])
-    assert say is None or say("No cells pass 'A1'.") == "No cells pass 'A1'."
+    assert say("No cells pass 'A1'.") == "No cells pass '<cell name>'."
+    assert say("A1 is a word of its own, and so is the A1b of it") == "A1 is a word of its own, and so is the A1b of it"
 
 
 def test_replacer_same_raw_title_two_told_forms_uses_one():
