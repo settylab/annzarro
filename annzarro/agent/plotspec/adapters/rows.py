@@ -22,8 +22,9 @@ The rule's second version is the reference's: a date condition compares DAYS (a 
 a criterion whose saved value is there and is not a list, on a column the table has and of a condition its type has, makes the page clear the
 whole filter, so every row passes: the reference says so and this adapter maps that through. Where the adapter cannot tell which of the two
 the page does, the value is None (never a number the page would not show). Every stop: a criterion naming a column that is not among the inputs
-(it may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row); a column of odd text shapes
-(formatted numbers, tags with digits, hex, binary or octal cells, non-ASCII whitespace or digits next to ASCII digits); an impossible or
+(it may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row); a column some cell of which a number
+detector of the page takes but the reference does not read as the same number (formatted numbers, numbers in tags, hex, binary or octal cells, spaces other
+than ASCII ones; the detectors are emulated in one place, ``detects``, with JS ``Number`` and ``parseFloat`` as ``js_number`` and ``js_parse_float``); an impossible or
 engine-dependent day (``2024-02-30``, ``1900-02-29``); an object column with a non-text cell. See ``_text_type``: the one rule of the type the
 page gives a text column.
 
@@ -113,14 +114,82 @@ _DATASET_TYPES = ("obs", "var", "obsm", "varm", "obsp", "varp", "layer")
 #: gate runs (Chromium and WebKit): a real calendar day (``2024-02-30`` is a day in V8 and none in WebKit, so it is not known), a time of 00:00 to 23:59:59.
 _DT_DATE = re.compile(r"[0-9]{2,4}[./-][0-9]{1,2}[./-][0-9]{1,2}(?:[T ][0-9]{1,2}[:.][0-9]{2}(?:[.:][0-9]{2})?)?", re.ASCII)
 _ISO_DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?", re.ASCII)
-#: A cell both ``parseFloat`` and ``isFinite`` read as a number (a decimal one, spaces around allowed), and a letter that can still make a cell with
-#: digits a number or a formatted one (``0x10``, ``0b1``, ``1k``: ``r``, ``f`` and ``k`` are stripped by the formatted-number detectors).
+#: A cell the reference reads as the number the page would: ASCII digits, a decimal point, an exponent, ASCII spaces around (what ``float`` gives).
 _NUMBER = re.compile(r"[ \t\n\r]*[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?[ \t\n\r]*", re.ASCII)
-_NUMBER_LETTERS = "exborfk"
-#: A cell JS ``Number`` reads in base 16, 2 or 8 (``0xa``, ``0B1``, ``0o7``), with any letters or digits after the prefix (the letters of a hex number
-#: include ``a``, ``c`` and ``d``, so the letter test cannot tell it from a label) and, around it, spaces or any formatted-number character: DataTables
-#: types such a column ``num`` or ``num-fmt``, so it is a stop whatever it holds.
-_RADIX = re.compile(r"[^0-9A-Za-z]*0[xXbBoO][0-9A-Za-z]*[^0-9A-Za-z]*", re.ASCII)
+
+# What the vendored DataTables 1.13.4 (static/vendor/js/jquery.dataTables.min.js) does with a cell, in the minified source's own words. Its number
+# detectors, in the order it runs them (``w.ext.type.detect``), with ``e`` the decimal mark ("." here) and ``h`` its test for an empty cell:
+#     h=function(t){return!t||!0===t||"-"===t}
+#     l(t,e,n){var a=typeof t,r="string"==a;return"number"==a||"bigint"==a||!!h(t)||(e&&r&&(t=G(t,e)),n&&r&&(t=t.replace(q,"")),!isNaN(parseFloat(t))&&isFinite(t))}
+#     a(t,e,n){var a;return!!h(t)||(h(a=t)||"string"==typeof a)&&!!l(t.replace(V,""),e,n)||null}
+#     [function(t,e){return l(t,e)?"num"+e:null}, <date>, function(t,e){return l(t,e,!0)?"num-fmt"+e:null},
+#      function(t,e){return a(t,e)?"html-num"+e:null}, function(t,e){return a(t,e,!0)?"html-num-fmt"+e:null}, <html>]
+# with the formatted-number characters ``q`` and the tag pattern ``V``:
+#     q=/['\u00A0,$£€¥%\u2009\u202F\u20BD\u20a9\u20BArfkɃΞ]/gi        V=/<.*?>/g
+# ``G`` only rewrites a decimal mark other than ".". So a cell is "number-like" when ``!isNaN(parseFloat(x)) && isFinite(x)`` holds for it as it is
+# (num), with ``q`` removed (num-fmt), with tags removed (html-num) or with both removed (html-num-fmt); an empty or "-" tag-stripped cell passes at once.
+_JS_SPACE = "\t\n\u000b\u000c\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
+_JS_DECIMAL = r"(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+_JS_DECIMAL_OR_INFINITY = re.compile(r"[+-]?(?:Infinity|" + _JS_DECIMAL + r")", re.ASCII)
+_JS_RADIX = {"x": (re.compile(r"0[xX][0-9a-fA-F]+", re.ASCII), 16), "b": (re.compile(r"0[bB][01]+", re.ASCII), 2), "o": (re.compile(r"0[oO][0-7]+", re.ASCII), 8)}
+#: ``q`` without ``i``: JS ignores case by upper-casing, so ``ƀ`` and ``ξ`` match and the Kelvin sign does not (Python's ``re.I`` would match it).
+_FORMATTED = re.compile("['\u00a0,$£€¥%\u2009\u202f\u20bd\u20a9\u20baRFKrfk\u0243\u0180\u039e\u03be]")
+_TAG = re.compile("<[^\n\r\u2028\u2029]*?>")
+
+
+def _js_value(token):
+    """The float of a decimal token, ``Infinity`` included (Python's ``float`` reads ``1e999`` as inf, as JS does)."""
+    sign = -1.0 if token.startswith("-") else 1.0
+    body = token.lstrip("+-")
+    return sign * math.inf if body == "Infinity" else float(token)
+
+
+def js_number(text):
+    """JS ``Number(text)`` of a string: spaces trimmed (``StrWhiteSpace``), empty is 0, ``Infinity``, ``0x``/``0b``/``0o`` without a sign, a decimal
+    or exponent form, else NaN."""
+    body = text.strip(_JS_SPACE)
+    if not body:
+        return 0.0
+    if _JS_DECIMAL_OR_INFINITY.fullmatch(body):
+        return _js_value(body)
+    radix = _JS_RADIX.get(body[1:2].lower()) if body[:1] == "0" else None
+    if radix and radix[0].fullmatch(body):
+        try:
+            return float(int(body[2:], radix[1]))
+        except OverflowError:
+            return math.inf
+    return math.nan
+
+
+def js_parse_float(text):
+    """JS ``parseFloat(text)``: leading spaces trimmed, the longest decimal prefix (or ``Infinity``), else NaN; no radix forms."""
+    m = _JS_DECIMAL_OR_INFINITY.match(text.lstrip(_JS_SPACE))
+    return _js_value(m[0]) if m else math.nan
+
+
+def _js_numeric(text, formatted):
+    """DataTables' ``l(t, e, n)`` after its empty test: ``!isNaN(parseFloat(x)) && isFinite(x)``, ``x`` with ``q`` removed when ``formatted``."""
+    x = _FORMATTED.sub("", text) if formatted else text
+    return not math.isnan(js_parse_float(x)) and math.isfinite(js_number(x))
+
+
+def _empty(text):
+    return text == "" or text == "-"
+
+
+def detects(text):
+    """What the four number detectors answer for one cell of text, ``(num, num-fmt, html-num, html-num-fmt)``, as ``l`` and ``a`` above compute them."""
+    def l(t, formatted):
+        return _empty(t) or _js_numeric(t, formatted)
+
+    def a(t, formatted):
+        return _empty(t) or l(_TAG.sub("", t), formatted)
+    return l(text, False), l(text, True), a(text, False), a(text, True)
+
+
+def _number_like(text):
+    """True when one of the four number detectors takes the cell of text."""
+    return any(detects(text))
 
 
 def _parses(text):
@@ -134,20 +203,16 @@ def _parses(text):
 
 
 def _kind(text):
-    """How DataTables' detectors take one cell of text: ``dash`` (``-`` counts as empty), ``date`` (fits ``_re_date``), ``num``, ``text`` (no detector
-    but the tag one can take it), or ``odd`` (digits that a number or a formatted-number or tag detector may take: not known here)."""
+    """How DataTables' detectors take one cell of text: ``dash`` (``-`` counts as empty), ``date`` (fits ``_re_date``), ``num`` (the num detector takes
+    it and the reference reads the same number), ``odd`` (a number detector takes it as something the reference does not read the same way: formatted,
+    radix, tags, spaces of other kinds), or ``text`` (no number or date detector takes it; only the tag one can)."""
     if text == "-":
         return "dash"
     if _DT_DATE.fullmatch(text):
         return "date"
-    if _NUMBER.fullmatch(text) and math.isfinite(float(text)):
-        return "num"
-    digits = re.search("[0-9]", text) is not None
-    if not digits:
-        return "text"
-    if "<" in text or _RADIX.fullmatch(text):
-        return "odd"
-    return "text" if any(c.isascii() and c.isalpha() and c.lower() not in _NUMBER_LETTERS for c in text) else "odd"
+    if _number_like(text):
+        return "num" if _NUMBER.fullmatch(text) and _js_numeric(text, False) else "odd"
+    return "text"
 
 
 def _text_type(cells):
