@@ -15,7 +15,7 @@ import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { errorFromResponse } from './utils/session-permissions.js';
 import { csrfFetch } from './utils/csrf.js';
 import { DatasetState } from './utils/dataset-state.js';
-import { storableSessionStyles, replaceSessionStyles, onSessionStyleChange, saveSessionStylesTo, cleanSessionStyles } from './utils/session-style.js';
+import { storableSessionStyles, onSessionStyleChange, saveSessionStylesTo } from './utils/session-style.js';
 import { withViewVersion } from './utils/layout-tree.js';
 import { VIEW_SCHEMA_VERSION, panelSetToView, panelTypeFromTileId, remapPanelReferences, serializableConfig } from './utils/deeplink.js';
 import { referencedFields } from './utils/panel-references.js';
@@ -98,7 +98,7 @@ const SessionManager = (function() {
         try {
             const result = await settleStore(path, ms);
             return { complete: !!(result && result.ok && result.status === 'ready') };
-        } catch (e) {
+        } catch {
             return { complete: false };
         }
     }

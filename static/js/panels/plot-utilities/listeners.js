@@ -14,9 +14,7 @@ import { registerPlot, requestUpdate } from './request-update.js';
 import { afterMotion } from '../../utils/layout-motion.js';
 import { DataManager } from '../../data-manager.js';
 import { 
-  createAestheticsMenu,
-  applyAllAestheticSettings,
-  initializeAestheticsSettings
+  createAestheticsMenu
 } from './plot-aesthetics-menu.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { aspectUpdate, autorangeValue, keepsOwnMarker, refreshScaleBar } from './plot-make-helper.js';

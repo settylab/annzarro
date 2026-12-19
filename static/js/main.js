@@ -860,7 +860,7 @@ const App = (function() {
     function _selectShowingStart(input) {
         try {
             input.setSelectionRange(0, input.value.length, 'backward');
-        } catch (e) {
+        } catch {
             input.select();
         }
         input.scrollLeft = 0;
@@ -1380,7 +1380,7 @@ const App = (function() {
             try {
                 const response = await fetch(Config.API.AUTH_ME);
                 _authMeBody = response.ok ? await response.json() : null;
-            } catch (e) {
+            } catch {
                 return null;     // offline: the next call asks again
             }
         }
@@ -1606,7 +1606,6 @@ const App = (function() {
         const applied = await _applyView({ datasetPath: target, view: plan.view }, { located, trust: !!chosen, closedPanels: plan.closedPanels });
         // the user opened something else meanwhile: this set builds nothing more
         if (applied && applied.status === 'cancelled') return applied;
-        const datasetPath = located.path || target;
 
         // The panels that were closed when the set was saved came back closed before the open ones
         // were built (_applyViewNow), so a plot filtered by one found it.
@@ -4553,7 +4552,7 @@ const App = (function() {
                 if (notification.parentNode) {
                     notification.parentNode.removeChild(notification);
                 }
-            } catch (e) {
+            } catch {
                 // Already removed, ignore
             }
         }, 300);

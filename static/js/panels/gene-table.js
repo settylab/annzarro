@@ -4,10 +4,9 @@
  */
 import { readsCellSubset } from '../utils/subset-reads.js';
 import { PanelManager } from '../panel-manager.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
-import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, updateTableOnFocusChange, exportTableToCsv, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
+import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders } from './table-utilities/table-data.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
@@ -162,10 +161,8 @@ const GeneTablePanel = (function() {
             _tableListenersCleanup = setupTableEventListeners({
                 id: _id,
                 settings: _settings,
-                tableContainer: _tableContainer,
                 dataTable: _dataTable,
                 entityType: 'genes',
-                title: _title,
                 refreshTable: refreshTable
             });
         }

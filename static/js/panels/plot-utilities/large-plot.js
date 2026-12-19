@@ -1151,7 +1151,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   // every series here is whole or threw, so the gaps are the points dropped. A cell with no entry in an obsp row has no
   // position on that axis: its own coverage says why (the row, the cell), so the filter's coordinate line does not count
   // those cells again (classifyFilterStats, axisCoverage)
-  const nanOf = (series, axis) => (series && typeof series.have === 'number' ? n - series.have
+  const nanOf = (series) => (series && typeof series.have === 'number' ? n - series.have
     : ([xs, ys, zs].some(a => a && typeof a.have === 'number') ? 0 : only.coords));
   const axisCoverage = {};
   for (const [axis, series] of [['x', xs], ['y', ys], ['z', zs]]) {
@@ -1161,7 +1161,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       { source: seriesSource(settings[axis]), unit: 'cells' });
   }
   const drawn = classifyFilterStats({
-    total: n, filtered, exclusive: only, xNaN: nanOf(xs, 'x'), yNaN: nanOf(ys, 'y'), zNaN: threeD ? nanOf(zs, 'z') : 0,
+    total: n, filtered, exclusive: only, xNaN: nanOf(xs), yNaN: nanOf(ys), zNaN: threeD ? nanOf(zs) : 0,
     hideNaNActive: !!settings.hideNaN, hideOutliersActive: !!settings.hideOutliers, tableFilterActive: false,
     offInfo: cs && cs.hide ? cs.hideInfo || null : null
   }, 'cells', { axisCoverage });

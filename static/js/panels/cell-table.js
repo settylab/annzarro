@@ -3,10 +3,9 @@
  * Displays cells in a DataTable with columns from obs, obsm, obsp, and layers
  */
 import { PanelManager } from '../panel-manager.js';
-import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
-import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, updateTableOnFocusChange, exportTableToCsv, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
+import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
 import { Coverage, GAP, classifyError } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
@@ -45,7 +44,6 @@ const CellTablePanel = (function() {
         let _controlsContainer = null;
         let _dataTable = null;
         let _tableListenersCleanup = null;
-        let _isFirstLoad = true;
         
         // Initialize settings with default options
         const _settings = {
@@ -192,7 +190,6 @@ const CellTablePanel = (function() {
                 await refreshTable();
                 if (_undo) _undo.rebase();             // what a dataset and its first build made of the settings is no step
                 
-                _isFirstLoad = false;
                 console.log(`Dataset ${datasetPath} loaded successfully for cell table panel ${_id}`);
             } catch (error) {
                 console.error(`Error loading dataset for cell table panel ${_id}:`, error);
@@ -201,7 +198,6 @@ const CellTablePanel = (function() {
                         error.message || 'unknown error',
                         { source: 'loading dataset', unit: 'cells' }), 'cells');
                 }
-                _isFirstLoad = false;
             }
         }
         
@@ -218,10 +214,8 @@ const CellTablePanel = (function() {
             _tableListenersCleanup = setupTableEventListeners({
                 id: _id,
                 settings: _settings,
-                tableContainer: _tableContainer,
                 dataTable: _dataTable,
                 entityType: 'cells',
-                title: _title,
                 refreshTable: refreshTable
             });
         }

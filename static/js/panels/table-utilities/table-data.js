@@ -74,7 +74,7 @@ export async function loadTableData(settings, entityType, signal = null) {
             title: entityType === 'cells' ? 'Cell ID' : 'Gene ID',
             data: '_index',
             className: 'dt-center entity-index',
-            render: function(data, type, row) {
+            render: function(data, type) {
                 // a token: the name if it is in the browser, else filled in
                 // when the row is shown. Live, not captured: the rows are
                 // replaced in place on a part step with the same column.
@@ -157,7 +157,7 @@ export async function loadTableData(settings, entityType, signal = null) {
                             searchBuilderTitle: displayName,   // SearchBuilder lists it as text
                         data: columnKey,
                         className: 'dt-center',
-                        render: function(data, type, row) {
+                        render: function(data, type) {
                             if (type === 'display') {
                                 // Format based on data type
                                 if (data === null || data === undefined) {
@@ -1105,7 +1105,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
                     value: 'Value'
                 }
             },
-        initComplete: function(dtsettings, json) {
+        initComplete: function() {
             // The DataTable instance is available as 'this' in the callback
             const api = this.api();
 
@@ -1538,7 +1538,7 @@ function watchPanelSize(container, dataTable) {
         timer = setTimeout(() => {
             try {
                 if (container.isConnected) dataTable.columns.adjust();
-            } catch (e) { /* table destroyed meanwhile */ }
+            } catch { /* table destroyed meanwhile */ }
         }, 80);
     });
     ro.observe(container);
@@ -1723,9 +1723,8 @@ export async function updateTableOnFocusChange(dataTable, entity, entityType, ta
 /**
  * Export table data to CSV using DataTables built-in export functionality
  * @param {Object} dataTable - The DataTables instance
- * @param {string} tableTitle - The table title for the file name
  */
-export async function exportTableToCsv(dataTable, tableTitle) {
+export async function exportTableToCsv(dataTable) {
     try {
         // a score column that is not ready has no values to write: say which, and write nothing
         const live = typeof dataTable.api === 'function' ? dataTable.api() : dataTable;

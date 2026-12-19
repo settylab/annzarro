@@ -94,7 +94,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
     }
 
     /** The tick list of a condition and what stays under it ("Not in this dataset"): the list is drawn when it is open and the levels are known. */
-    function levelsHost(cond, forgot) {
+    function levelsHost(cond) {
         const host = document.createElement('div');
         host.className = 'subset-ticks';
         const body = document.createElement('div');
@@ -176,7 +176,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
             const kept = valuesBlock(D.el, cond, forgot);
             if (!(cond.any || cond.all) && ticked(cond)) {
                 // the list hosts the block of the values this dataset lacks
-                const host = levelsHost(cond, forgot);
+                const host = levelsHost(cond);
                 box.appendChild(host);
                 if (kept) host.appendChild(kept);
                 host.draw();

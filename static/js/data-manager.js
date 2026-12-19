@@ -56,7 +56,6 @@ const DataManager = (function() {
     // 'default' (the server's ui.defaults.taxonomy_id); a new dataset starts
     // from 'default'
     let _taxonomySource = 'default';
-    let _datasetLoaded = false; // Track if a dataset has been loaded
 
     // The cell subset in effect (utils/subset.js, annzarro/core/subset.py):
     // the /data/subset reply plus the dataset it belongs to, or null when
@@ -106,7 +105,7 @@ const DataManager = (function() {
     function _safeJSONParse(text) {
         try {
         return JSON.parse(text);
-        } catch (err) {
+        } catch {
         // only replace tokens that aren’t inside quotes:
         // lookbehind (?<=[\[:,\s]) and lookahead (?=[,\]\}\s])
         const FIX_SPECIAL = /(?<=[[{,:]\s*)(-?Infinity|NaN)(?=\s*[,}\]\s])/g;
@@ -129,7 +128,7 @@ const DataManager = (function() {
             let errorData;
             try {
                 errorData = _safeJSONParse(text);
-            } catch (e) {
+            } catch {
                 // If JSON parsing fails, use the raw text
                 errorData = { error: "Unknown error", message: text };
             }
@@ -194,7 +193,7 @@ const DataManager = (function() {
         let url;
         try {
             url = new URL(fullUrl, window.location.href);
-        } catch (e) {
+        } catch {
             return;
         }
         const named = url.searchParams.get('dataset_path');
@@ -2307,7 +2306,6 @@ const DataManager = (function() {
         // Skip if same gene is already focused
         if (_focusedGene === geneName) return;
         
-        const oldGene = _focusedGene;
         _focusedGene = geneName;
         
         // Handle history: a value equal to the entry the history stands on (the focus cleared and set again to it) is no step

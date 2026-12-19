@@ -1302,7 +1302,6 @@ export function applyAllAestheticSettings(plotContainer, settings) {
     
     // The colours on screen: the ones the user set, the app theme's for the rest
     const gridColor = plotColour(settings, 'gridColor');
-    const textColor = plotColour(settings, 'textColor');
     const axisColor = plotColour(settings, 'axisColor');
     const zeroLineColor = plotColour(settings, 'zeroLineColor');
     const bgColor = plotColour(settings, 'bgColor');

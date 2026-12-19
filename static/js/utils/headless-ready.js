@@ -85,9 +85,8 @@ export function settledVerdict(facts) {
  * @returns {Promise<Object<string, {state: string, message: string}>>}
  */
 export async function settled(ids, { facts, subscribe, frame, deadline = null }) {
-    let version = 0;
     let wake = null;
-    const unsubscribe = subscribe(() => { version += 1; if (wake) { const w = wake; wake = null; w(); } });
+    const unsubscribe = subscribe(() => { if (wake) { const w = wake; wake = null; w(); } });
     let last = null;
     let late = false;
     if (deadline) deadline.then(() => { late = true; if (wake) { const w = wake; wake = null; w(); } });

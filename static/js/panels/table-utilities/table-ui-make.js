@@ -2,7 +2,6 @@
  * Utilities for creating table panel UI elements
  */
 import { DataManager } from '../../data-manager.js';
-import { Config } from '../../config.js';
 import { tabChoices } from './panel-tracker.js';
 import { keepAddChoice } from './add-row-keep.js';
 import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
@@ -807,33 +806,6 @@ function createAccordion(source, content, panelId, dataframeObj) {
 }
 
 
-function createContentWithSubtabs(source, content, panelId, dataframeObj) {
-    if (Object.keys(dataframeObj).length == 0) {
-        return;
-    }
-    const subTabsContainer = document.createElement('ul');
-    subTabsContainer.className = 'nav nav-tabs mt-2';
-    
-    const subTabContent = document.createElement('div');
-    subTabContent.className = 'tab-content';
-    
-    Object.keys(dataframeObj).forEach((tabKey, index) => {
-        const sourceId = source.id + "-" + tabKey;
-        const subTabItem = createTab(sourceId, panelId, tabKey, index);
-        subTabsContainer.appendChild(subTabItem);
-
-        const subContent = createContent(sourceId, panelId, index);
-        
-        const checkboxList = document.createElement('div');
-        checkboxList.className = 'checkbox-list';
-        subContent.appendChild(checkboxList);
-        
-        subTabContent.appendChild(subContent);
-    });
-    
-    content.appendChild(subTabsContainer);
-    content.appendChild(subTabContent);
-}
 
 function createContent(sourceId, panelId, index) {
     const content = document.createElement('div');
@@ -1033,7 +1005,6 @@ export function setupColumnSelectionEvents(id, settings, entityType) {
     const signal = controller.signal;
     
     const checkboxes = tablePanel.querySelectorAll('.column-checkbox');
-    const selectedColumnsList = document.getElementById(`selected-columns-list-${id}`);
     
     // Handle checkbox changes
     checkboxes.forEach(checkbox => {

@@ -53,7 +53,7 @@ export async function errorFromResponse(response) {
     let body;
     try {
         body = await response.json();
-    } catch (e) {
+    } catch {
         body = null;
     }
     const message = (body && (body.error || body.message))

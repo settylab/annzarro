@@ -2,7 +2,6 @@
  * Table Event Listeners
  * This file contains functions to set up event listeners for table panels
  */
-import { DataManager } from '../../data-manager.js';
 import { exportTableToCsv, updateTableOnFocusChange, refreshColumnChooser } from './table-data.js';
 
 /**
@@ -10,20 +9,16 @@ import { exportTableToCsv, updateTableOnFocusChange, refreshColumnChooser } from
  * @param {Object} options - Options for setting up listeners
  * @param {string} options.id - Panel ID
  * @param {Object} options.settings - Panel settings
- * @param {HTMLElement} options.tableContainer - Table container element
  * @param {Object} options.dataTable - DataTable instance
  * @param {string} options.entityType - Entity type ('cells' or 'genes')
- * @param {string} options.title - Panel title
  * @param {Function} options.refreshTable - Function to refresh the table
  * @returns {Function} - Removes every listener this call registered
  */
 export function setupTableEventListeners({
     id,
     settings,
-    tableContainer,
     dataTable,
     entityType,
-    title,
     refreshTable
 }) {
     // Every document-level listener below is registered with this signal, so
@@ -38,7 +33,6 @@ export function setupTableEventListeners({
         id,
         settings,
         dataTable,
-        title,
         refreshTable,
         signal
     });
@@ -83,7 +77,6 @@ export function setupTableEventListeners({
  * @param {string} options.id - Panel ID
  * @param {Object} options.settings - Panel settings
  * @param {Object} options.dataTable - DataTable instance
- * @param {string} options.title - Panel title
  * @param {Function} options.refreshTable - Function to refresh the table
  * @param {AbortSignal} options.signal - Removes the listeners when aborted
  * @returns {void}
@@ -92,7 +85,6 @@ function setupCommonEventListeners({
     id,
     settings,
     dataTable,
-    title,
     refreshTable,
     signal
 }) {
@@ -138,7 +130,7 @@ function setupCommonEventListeners({
     // Listen for export CSV request
     document.addEventListener('exportTableToCsv', (e) => {
         if (e.detail.id === id && dataTable) {
-            exportTableToCsv(dataTable, title);
+            exportTableToCsv(dataTable);
         }
     }, { signal });
     

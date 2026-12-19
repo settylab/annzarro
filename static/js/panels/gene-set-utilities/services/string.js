@@ -14,7 +14,7 @@
  * protein-structure thumbnails left out (block_structure_pics_in_bubbles=1:
  * 40 KB instead of 2 MB at 100 nodes), shown as <img src="blob:…">.
  */
-import { ServiceError, parseError } from '../fetch-policy.js';
+import { parseError } from '../fetch-policy.js';
 import { setHash } from '../state.js';
 import { longTable, attribution, geneButton, apiHost, mappedCoverage, noneKnown, withinNote } from './common.js';
 import { MAX_URL_LENGTH } from '../links.js';

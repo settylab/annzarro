@@ -159,7 +159,7 @@ export function listAvailableColormaps() {
       if (typeof chroma !== 'undefined' && chroma.brewer) {
         chromaColormaps = Object.keys(chroma.brewer).map(name => `chroma:${name}`);
       }
-    } catch (e) {
+    } catch {
       console.warn("Chroma.js not loaded, skipping chroma colormaps.");
     }
   

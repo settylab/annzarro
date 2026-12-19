@@ -549,7 +549,8 @@ export function forgetLevels(p, ids) {
     }
     if (out.colors && out.colors.overrides) {
         const overrides = Object.fromEntries(Object.entries(out.colors.overrides).filter(([id]) => !gone.has(id)));
-        const { overrides: _was, ...rest } = out.colors;
+        const rest = { ...out.colors };
+        delete rest.overrides;
         const colors = Object.keys(overrides).length ? { ...rest, overrides } : rest;
         out = withField(out, 'colors', Object.keys(colors).length ? colors : undefined);
     }

@@ -57,7 +57,7 @@ async function isForgeryRefusal(response) {
     try {
         const text = await response.clone().text();
         return text.includes('csrf_failed') || text.includes('The page is out of date');
-    } catch (error) {
+    } catch {
         return false;
     }
 }
@@ -67,7 +67,7 @@ async function currentToken(fetchImpl) {
         const response = await fetchImpl(appUrl('/api/v1/auth/me'));
         if (!response.ok) return '';
         return ((await response.json()).csrf) || '';
-    } catch (error) {
+    } catch {
         return '';
     }
 }

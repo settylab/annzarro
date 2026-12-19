@@ -9,13 +9,13 @@ import { cancelIndexBuild } from './plot-utilities/large-plot.js';
 import { initAutoPointStyle } from '../utils/point-style.js';
 import { createPanelStructure, initializeUIState, checkDatasetLoadingStatus, holdAxisControls } from './plot-utilities/panel-ui-make.js';
 import { loadDataAndCreatePlot } from './plot-utilities/plot-make.js';
-import { updatePlotElements, updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
+import { updatePlotOnTableChange, highlightFocusedEntity, noteFocusOutside, refocusAxisOnEntity } from './plot-utilities/plot-update.js';
 import { followSessionDefault } from './plot-utilities/plot-aesthetics-menu.js';
 import { PanelManager } from '../panel-manager.js';
 import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { setupPlotEventListeners } from './plot-utilities/listeners.js';
-import { setupAxisSelector, focusedOptionLabel, relabelObspItem, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
+import { focusedOptionLabel, relabelObspItem, relabelLayerItem } from './plot-utilities/panel-ui-update.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
@@ -447,35 +447,6 @@ const CellPlotPanel = (function() {
         }
 
 
-        /**
-         * Update plot with current settings without recreating it
-         * @param {boolean} fullDataUpdate - Whether to update all data or just visual properties 
-         * @private
-         */
-        /**
-         * Centralized function to efficiently update plot elements
-         * @param {Object} options - Update options
-         * @param {boolean} options.xAxis - Whether to update x-axis data
-         * @param {boolean} options.yAxis - Whether to update y-axis data
-         * @param {boolean} options.zAxis - Whether to update z-axis data
-         * @param {boolean} options.colors - Whether to update any coloring properties
-         * @param {boolean} options.colorData - Whether to update the color data array (set to true for new color data)
-         * @param {boolean} options.colorScale - Whether to update the color scale only
-         * @param {boolean} options.colorRange - Whether to update color range (min/max) only
-         * @param {boolean} options.styling - Whether to update visual styling
-         * @param {boolean} options.layout - Whether to update layout properties 
-         * @param {boolean} options.filter - Whether to update the filtering (hide outliers)
-         * @private
-         */
-        function _updatePlotElements(options = {}) {
-            updatePlotElements(_plotContainer, _data, _settings, refreshPlot, options)
-                .catch(error => {
-                    console.error("Error in CellPlotPanel._updatePlotElements:", error);
-                    refreshPlot();
-                });
-        }
-
-        
         /**
          * Clean up resources
          */

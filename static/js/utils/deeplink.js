@@ -185,7 +185,7 @@ export function compressionSupported() {
     try {
         new CompressionStream('deflate-raw');
         return true;
-    } catch (e) {
+    } catch {
         return false;
     }
 }

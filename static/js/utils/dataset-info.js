@@ -182,7 +182,7 @@ export function createInfoLoader({ url, fetchImpl = (...args) => fetch(...args),
         async loadAll(path, parts) {
             const missing = parts.filter((part) => !kept.has(`${path}|${part}`) && !flying.has(`${path}|${part}`));
             if (!missing.length) return;
-            try { await fly(path, missing); } catch (error) { /* a tab asks again, with its own error state */ }
+            try { await fly(path, missing); } catch { /* a tab asks again, with its own error state */ }
         },
         peek(path, part) { return kept.get(`${path}|${part}`); },
         /** The dataset whose parts are always held (the one that is open), or null. */
