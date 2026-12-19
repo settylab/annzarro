@@ -124,6 +124,17 @@ scrape_configs:
       - targets: ["127.0.0.1:8000"]
 ```
 
+## Slow requests
+
+A request the server works on for 10 seconds or longer writes one warning, in either log format:
+
+```text
+Slow request: GET data/obs took 12.3 s (status 200)
+```
+
+It names the kind of request, never the dataset or the user. The time a client takes to read the reply is not counted.
+In the JSON format the access line of the same request follows.
+
 ## JSON logs
 
 `server.log_format: json` (or `ANNZARRO_SERVER_LOG_FORMAT=json`) writes every log line on standard error
