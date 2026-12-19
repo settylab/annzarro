@@ -13,6 +13,8 @@ from annzarro.agent.plotspec.answer import plot_spec
 from annzarro.tests.agent.plotspec import cases as case_module
 from annzarro.tests.agent.plotspec import store as store_module
 
+FILTER = f"table.filter@{facts.rule('table.filter')['version']}"
+
 
 @pytest.fixture(autouse=True)
 def _quiet_readers():
@@ -51,9 +53,9 @@ def test_probe_j3_a_criterion_matched_by_its_title_keeps_its_column_when_a_panel
     part = plot_spec(store, document, panel="cell-plot-c")
     assert whole["numbers"]["status"] == "ok" and part["numbers"]["status"] == "ok"
     rows = "cell-plot-c#rows"
-    assert whole["nodes"][rows]["numbers"]["table.filter@1"]["passing"]["value"] == 3000, "precondition: the whole answer filters"
+    assert whole["nodes"][rows]["numbers"][FILTER]["passing"]["value"] == 3000, "precondition: the whole answer filters"
     assert part["nodes"][rows]["numbers"] == whole["nodes"][rows]["numbers"], (
-        part["nodes"][rows]["numbers"]["table.filter@1"]["passing"], whole["nodes"][rows]["numbers"]["table.filter@1"]["passing"])
+        part["nodes"][rows]["numbers"][FILTER]["passing"], whole["nodes"][rows]["numbers"][FILTER]["passing"])
 
 
 # ------------------------------------------------------------------------------------------------ J4: not_allowed says why on every output
