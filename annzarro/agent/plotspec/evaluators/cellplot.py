@@ -3,8 +3,9 @@
 All of it is JavaScript math, so each function calls the reference of its rule (``reference/page.py``, ``reference/rows.py``); this module only
 reads the inputs the page would hold and hands them over:
 
-* ``table.filter``: the columns of the table (its ``#column:*`` nodes, read through ``ctx.read_source`` over the shown cells) and the saved
-  builder go to ``table_rows``; ``rows`` are POSITIONS among the shown cells (0..n-1, ascending), the table's own row numbers. A plot's ``#rows``
+* ``table.filter``: the columns the builder's record names for each condition (``#column:*`` nodes, read through ``ctx.read_source`` over the shown
+  cells; a grouping's column by the names of its groups and a score's by its values, both made here) and the saved builder go to ``table_rows``; a
+  condition the record leaves undecided is refused (``table_criterion``); ``rows`` are POSITIONS among the shown cells (0..n-1, ascending), the table's own row numbers. A plot's ``#rows``
   node passes on the rows of the table it follows. A live search text is DataTables' own and not computed: refused (``search_text``).
 * ``color.log10`` on the colour of ``#color`` (float32 as the page holds it, a stored source, or the raw output of a grouping or score node).
 * ``points.drop`` on the plot's points: with a table filter and ``removeNonTableEntries`` only the table's points are the plot's (the others are
@@ -22,15 +23,18 @@ reads the inputs the page would hold and hands them over:
 A colour that follows the focus without a stored gene, or any ``z`` that the page may fill from a third axis of the embedding, is the page's
 decision at open: ``Refused("decided_at_open")``.
 """
+import decimal
 import math
-import re
 
 import numpy as np
 
 from annzarro.agent.plotspec import requests
-from annzarro.agent.plotspec.elements import column_title
+from annzarro.agent.check import panel_type_of
+from annzarro.agent.plotspec.elements import COLUMNS_KEY, column_key
+from annzarro.agent.plotspec.evaluators import groups, scores
 from annzarro.agent.plotspec.reference import groups as ref_groups, page, rows as ref_rows
 from annzarro.agent.plotspec.adapters import rows as ref_adapter_rows
+from annzarro.agent.schema import panel_schema
 
 _MEMO = "cellplot"
 GROUP_COLOURS = 64                         # utils/categories.js: a colour with more categories is drawn in groups (the page may hold ranks)
@@ -45,9 +49,6 @@ def _refused_class():
 
 def Refused(*args, **kw):                                              # noqa: N802  (reads as the class at each ``raise``)
     return _refused_class()(*args, **kw)
-
-
-_DATATABLES_SPECIAL = re.compile(r"[.\[\]()\\]")
 
 
 # ------------------------------------------------------------------------------------------------ the spec's nodes
@@ -86,21 +87,6 @@ def _read(ctx, node):
 
 # ------------------------------------------------------------------------------------------------ table.filter
 
-def _column_key(source):
-    """``getColumnKey`` of the page (utils/column-key.js)."""
-    text = f"{source['slot']}_{source.get('key')}_{source.get('column') or 'main'}"
-    text = re.sub(r"\s+", "_", text)
-    return _DATATABLES_SPECIAL.sub(lambda c: f"␞{ord(c.group(0)):x}␞", text)
-
-
-def _column_title(source):
-    """``getColumnDisplayName`` of the page (the one rule: ``elements.column_title``), for the stored columns an evaluator can read."""
-    title = column_title({"type": source["slot"], "key": source.get("key"), "column": source.get("column")})
-    if title is None:
-        raise Refused("table_column", f"A table column of the type {source['slot']!r} is not read by the evaluator.")
-    return title
-
-
 def _cells_of(column):
     """The cells of a column as the page holds them: None for a missing value, a string, number or bool."""
     values = column.values
@@ -115,25 +101,41 @@ def _cells_of(column):
     return [None if v is None else str(v) for v in values.tolist()], "string"
 
 
-def _table_columns(ctx, node):
-    """The columns of the table of ``node`` in the order of the document: its ``#column:*`` inputs."""
-    panel = node.get("panel")
-    step = _step(node, "table.filter")
-    criteria = list(_flat(step.get("conditions"))) if step else []
-    out = []
-    for node_id in ctx.spec.get("order", []):
-        other = _nodes(ctx).get(node_id)
-        if other and other.get("panel") == panel and str(other.get("aspect", "")).startswith("column:") and other.get("source"):
-            source = other["source"]
-            cells, kind = _cells_of(_read(ctx, other))
-            key = _column_key(source)
-            title = _column_title(source)
-            if ref_adapter_rows.selects(criteria, key, title):   # the type the page's DataTables gives it: the one emulation, lane 12's (adapters.rows)
-                kind = ref_adapter_rows._typed(key, cells, kind)
-                if kind is None:
-                    raise Refused("table_column_type", f"The type the page gives the table column {key!r} is not known (formatted numbers, hex, odd spaces, impossible days or cells of mixed kinds).")
-            out.append({"key": key, "title": title, "type": kind, "values": cells})
-    return out
+def _provided(ctx, node):
+    """``(cells, kind)`` of a table column another panel makes: the names of a grouping's groups, or a score, as the page's cells read."""
+    config, label = ctx.config(node["panel"]), node["aspect"].partition(":")[2]
+    refs = {column_key(c): c for c in config.get(COLUMNS_KEY) or [] if isinstance(c, dict) and label in (str(c.get("key")), column_key(c))}
+    if len(refs) != 1:
+        raise Refused("table_column", "The table column is not told apart from another here.")
+    ref = next(iter(refs.values()))
+    if ref.get("type") == requests._GROUP:
+        if ctx.config(ref["key"]).get("partitionings") is None:
+            raise Refused("input_not_ok", "The grouping of a table column has no stored configuration.")
+        return groups.named_cells(ctx.config(ref["key"]), _grouping(ctx, ref["key"])), "string"
+    if ref.get("type") == groups._SCORE:
+        values = scores.column_score(ctx, ref["key"], ref.get("column"), ref.get("layer"))
+        return [_seven_digits(v) for v in np.asarray(values, dtype=np.float64).tolist()], ref_adapter_rows._typed(f"{ref['type']}_", [], "num")
+    raise Refused("table_column", f"A table column of the type {ref.get('type')!r} is not read by the evaluator.")
+
+
+_SEVEN = decimal.Context(prec=7, rounding=decimal.ROUND_HALF_UP)
+
+
+def _seven_digits(v):
+    """``Number(v.toPrecision(7))``, what a score's cell gives the filter (table-scores.js ``render``); None for a cell with no score."""
+    return None if math.isnan(v) else float(_SEVEN.create_decimal_from_float(v)) if math.isfinite(v) else v
+
+
+def _table_column(ctx, node_id):
+    """``(cells, type)`` of a table's column: the type the page's DataTables gives it, from the one emulation (``adapters.rows``)."""
+    node = _nodes(ctx).get(node_id) or {}
+    if not node.get("source"):
+        return _provided(ctx, node)
+    cells, kind = _cells_of(_read(ctx, node))
+    kind = ref_adapter_rows._typed(node["source"]["slot"] + "_", cells, kind)
+    if kind is None:
+        raise Refused("table_column_type", f"The type the page gives the table column {node_id!r} is not known (formatted numbers, hex, odd spaces, impossible days or cells of mixed kinds).")
+    return cells, kind
 
 
 def table_filter(ctx, node_id, node, step):
@@ -147,21 +149,15 @@ def table_filter(ctx, node_id, node, step):
         return {"rows": rows, "passing": int(rows.size)}
     if step.get("search"):
         raise Refused("search_text", "The live search text of a table is DataTables' own and is not computed.")
-    columns = _table_columns(ctx, node)
+    if panel_schema()["panelTypes"][panel_type_of(node["panel"])].get("entity") == "genes":
+        raise Refused("gene_axis", "The rows of a gene table are not read by the evaluator.")
+    try:
+        columns, config = ref_adapter_rows.bound(step, lambda name: _table_column(ctx, name))      # the columns the builder decided
+    except ref_adapter_rows.CriterionStop as stop:
+        raise Refused("table_criterion", str(stop)) from stop
     n = len(columns[0]["values"]) if columns else _n_shown(ctx)
-    config = step.get("conditions")
-    if config and any(c.get("data") == "Cell ID" or c.get("origData") == "_index" for c in _flat(config)):
-        raise Refused("table_column", "A condition on the cell ids is not read by the evaluator.")
     rows = ref_rows.table_rows(n, columns, config) if config else np.arange(n, dtype=np.int64)
     return {"rows": rows, "passing": int(rows.size)}
-
-
-def _flat(group):
-    for c in (group or {}).get("criteria") or []:
-        if isinstance(c, dict) and "criteria" in c:
-            yield from _flat(c)
-        elif isinstance(c, dict):
-            yield c
 
 
 # ------------------------------------------------------------------------------------------------ the plot's data

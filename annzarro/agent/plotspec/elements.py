@@ -19,7 +19,7 @@ VIA_FLOW = {"filter": "filter", "section": "genes"}   # what a panel reference r
 LOOK = "look"                                        # the flow and the aspect of a plot restyled by its grouping
 DRAW = "draw"                                        # the aspect every element feeds, last in its type
 COLUMN = "column"                                    # the aspect of a table's shown columns, one element for each
-STEP_TAGS = ("channel", "sections")                  # what a step says besides its rule's parameters: the channel it is for, and the sections it serves
+STEP_TAGS = ("channel", "sections", "criteria")      # what a step says besides its rule's parameters: the channel it is for, the sections it serves, the columns of its conditions (``decide``)
 COLUMNS_KEY = "columns"                              # the table key that lists them
 INSTANCED = ("factor", "column", "section")           # aspects with one element for each occurrence: ``<aspect>:<label>``
 
@@ -36,8 +36,11 @@ def column_key(ref):
 
 
 def column_title(ref):
-    """``getColumnDisplayName`` of the page for the stored columns a table shows (a filter condition may name its column by it: its ``data``)."""
+    """``getColumnDisplayName`` of the page for a column it names from its reference alone (a filter condition may name its column by it: its
+    ``data``), without the words for a cell that is not shown; None for a column the page names from something else (a panel's title)."""
     slot, key, column = ref.get("type"), ref.get("key"), ref.get("column")
+    if slot == "derived" and ref.get("expr"):
+        return f"{key}"
     if slot in ("obs", "var"):
         return f"{key}"
     if slot in ("obsm", "varm"):
@@ -45,6 +48,119 @@ def column_title(ref):
     if slot in ("obsp", "varp", "layer"):
         return f"{key}: {column}" if column else f"{key}"
     return None
+
+
+# ------------------------------------------------------------------------------------------------ the columns a filter means
+
+INDEX_KEY, INDEX_TITLES = "_index", ("Cell ID", "Gene ID")      # the table's first column, the names of its rows (table-data.js)
+NOT_SHOWN = " (not shown)"                                     # what the page adds to the title of a column of a cell outside the subset
+PLACEHOLDERS = ("focused_cell", "_focused_cell", "focused_gene", "_focused_gene")      # pinned to the focus, or dropped, when the page opens
+TITLE_JOIN = " \u00b7 "                                        # between the parts of a score's or a statistic's title
+
+
+class Titles:
+    """What is known of the titles the page gives the columns of one table: ``known(ref)`` and ``match(ref, text)``."""
+
+    def __init__(self, schema, entity, panel_title):
+        self.slots, self.sources, self.entity, self.panel_title = schema["slots"], schema["sources"], entity, panel_title
+
+    def stored(self, ref):
+        """Whether the column is one of the dataset or of a panel: any other is computed nowhere here."""
+        return ref.get("type") in self.slots or ref.get("type") in self.sources
+
+    def known(self, ref):
+        return ref.get("column") not in PLACEHOLDERS and column_title(ref) is not None
+
+    def match(self, ref, text):
+        """Whether the column's title is ``text``: True, False, or None where it may be (the page's answer is not known here)."""
+        if not isinstance(text, str):
+            return False
+        if ref.get("column") in PLACEHOLDERS:
+            return None if text.startswith(f"{ref.get('key')}: ") else False
+        title = column_title(ref)
+        if title is None:                                     # named after a panel: its title, what it was called, its id, and more words behind a dot
+            return None if text in (self.panel_title(ref.get("key")), ref.get("label"), ref.get("key")) or TITLE_JOIN in text else False
+        info = self.slots.get(ref.get("type")) or {}
+        if info.get("column") == "name" and ref.get("column"):
+            if text == title + NOT_SHOWN:
+                return None
+            of_a_cell = info["axis"] == "cells" or (info["axis"] == "both" and self.entity == "genes")
+            return None if of_a_cell and text == title else text == title
+        return text == re.sub(r"<([^>]+)>", "", title)         # SearchBuilder lists a title without its tags
+
+
+def is_group(node):
+    """Whether an entry of a saved filter is a group of entries (SearchBuilder gives one with ``criteria`` and no ``logic`` the logic AND)."""
+    return isinstance(node, dict) and ("logic" in node or "criteria" in node)
+
+
+def decide(config, columns, titles):
+    """Which columns each criterion of the saved filter ``config`` means, by the page's rule, in the order of the document: the TYPE column (its
+    conditions, the tag strip, the list of Equals) is the first whose title is the criterion's ``data`` or whose key is its ``origData``; the CELLS
+    tested are those of the last column with that title, of the type column when none has it. The one place this is decided: the numbers and the
+    exported script read the record.
+
+    ``columns``: the table's columns, ``[{"node", "ref", "key"}]`` in their order. Returns one record for each criterion, ``path`` its place in the
+    nested ``criteria`` lists and ``is`` one of:
+
+    * ``bound``: ``type`` and ``cells``, the elements of the two columns, and ``key``, that of the column its ``origData`` names, when one has
+      it (the page translates a saved ``true`` by it);
+    * ``skipped``: the page finds no column and leaves the criterion out. Only when every title is known and none is the criterion's, or it has
+      no ``data`` at all (the page's ``rebuild`` then looks for no column, whatever its ``origData``);
+    * ``undecided``: what the page does is not known here (``why``, in words), so nothing that reads the filter has a number. A column that is
+      found and computed nowhere here is named too (``type``, ``cells``).
+    """
+    out, nodes = [], [c["node"] for c in columns]
+    every = [{"node": None, "ref": None, "key": INDEX_KEY}] + columns
+
+    def title_is(column, text):
+        if column["ref"] is None:
+            return None if text in INDEX_TITLES else False
+        return titles.match(column["ref"], text)
+
+    def undecided(why, **found):
+        return {"is": "undecided", "why": why, **found}
+
+    def decision(criterion):
+        if not isinstance(criterion, dict):
+            return undecided("an entry of the filter is not a condition")
+        if "data" not in criterion:
+            return {"is": "skipped"}
+        text, key = criterion["data"], criterion.get("origData")
+        keyed = [isinstance(key, str) and key != "" and c["key"] == key for c in every]
+        titled = [title_is(c, text) for c in every]
+        sure = next((i for i, c in enumerate(every) if keyed[i] or titled[i]), None)
+        may_be = [i for i, t in enumerate(titled) if t is None]
+        if sure is None:
+            if may_be or not all(titles.known(c["ref"]) for c in columns):
+                return undecided("the title of a column of the table is not known here")
+            return undecided("no column of the table has its key") if key else {"is": "skipped"}
+        last = next((i for i in reversed(range(len(every))) if titled[i]), None)
+        types = {sure, *(i for i in may_be if i < sure)}
+        cells = {i for i in may_be if last is None or i > last} | (types if last is None else {last})
+        if len(types) > 1 or len(cells) > 1:
+            return undecided("more than one column of the table may have its title")
+        first, tested = every[sure], every[cells.pop()]
+        if first["ref"] is None or tested["ref"] is None:
+            return undecided("it is on the names of the rows")
+        if first is not tested and re.search(r"[<>&\"']", text):
+            return undecided("two columns have its title, which holds a mark the page writes in two ways")
+        found = {"type": first["node"], "cells": tested["node"], **({"key": every[keyed.index(True)]["node"]} if True in keyed[1:] else {})}
+        if any(nodes.count(n) > 1 and len({c["key"] for c in columns if c["node"] == n}) > 1 for n in found.values()):
+            return undecided("two columns of the table have one name here")
+        if not (titles.stored(first["ref"]) and titles.stored(tested["ref"])):
+            return undecided("its column is not computed here", **found)
+        return {"is": "bound", **found}
+
+    def visit(group, path):
+        criteria = group.get("criteria")
+        for i, entry in enumerate(criteria if isinstance(criteria, list) else []):
+            if is_group(entry) and isinstance(entry.get("criteria", []), list):
+                visit(entry, path + [i])
+            else:
+                out.append({"path": path + [i], **(undecided("a group of the filter has no list of conditions") if is_group(entry) else decision(entry))})
+    visit(config, [])
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ walking a configuration
@@ -209,7 +325,7 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
     * ``nodes``: ``{element id: {panel, aspect, label, binds, families, sources}}``: every aspect of the type, the instanced ones once for each
       occurrence; ``binds`` are the keys that name a rule (with the parameter they set), ``families`` the keys that pick a rule by their value;
     * ``refs``: what an element reads from another panel, by id, not yet resolved: ``{to, kind, target, source_type, via, norm, types}``;
-    * ``columns``: ``{column key: element id}``, for the filter conditions that name a column.
+    * ``columns``: ``[{node, ref, key}]``, a table's columns in their order, for the filter conditions that name one (``decide``).
 
     ``reads`` (a set, optional) receives ``(pid, norm)`` of each present data key this call took into the specification.
     """
@@ -275,13 +391,9 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
         _context(h, entry, items, registry, nodes, node)
     if reads is not None:
         reads.update((pid, n) for n in taken)
-    columns = {column_key(it["value"]): f"{pid}#column:{labels[it['toks'][1]]}" for it in items
-               if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
-    titles = {}
-    for it in items:
-        if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels and column_title(it["value"]) is not None:
-            titles.setdefault(column_title(it["value"]), []).append(f"{pid}#column:{labels[it['toks'][1]]}")
-    return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "titles": titles, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
+    columns = [{"node": f"{pid}#column:{labels[it['toks'][1]]}", "ref": it["value"], "key": column_key(it["value"])} for it in items
+               if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels]
+    return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
 
 

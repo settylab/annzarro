@@ -129,6 +129,20 @@ def _grouping_of(ctx, config, rows):
     return grouping
 
 
+NOT_IN_ANY_GROUP = "Not in any group"                      # what the page writes for a cell in no group (utils/vocabulary.js ``notInAnyGroup``)
+
+
+def named_cells(config, grouping):
+    """The group of each cell as a table's column names it. Known here for one factor whose groups are categories with no name or level of the
+    user's: a group is then called by its category. Any other name (several factors, bins, a rename) is the page's: ``needs_page``."""
+    parts = config.get("partitionings") or []
+    named = len(parts) != 1 or parts[0].get("labels") or config.get("groupOverrides") or config.get("visible")
+    if named or grouping.partitionings[0].get("boolean") or not all(len(g["key"]) == 1 and g["key"][0].startswith("c:") for g in grouping.groups):
+        raise _refused("needs_page", "The names of this grouping's groups are the page's.")
+    names = [g["key"][0][2:] for g in grouping.groups] + [NOT_IN_ANY_GROUP]
+    return [names[c] for c in _int32_codes(grouping.codes).tolist()]
+
+
 def groups_build(ctx, node_id, node, step):
     """``groups.build`` of a grouping's ``groups`` element: groups (names), sizes, cells_grouped and the codes (int32, -1 in no group)."""
     if node.get("aspect") != _GROUPS_ASPECT:

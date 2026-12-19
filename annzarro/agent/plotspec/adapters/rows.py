@@ -6,23 +6,22 @@ positions mapped through the rows the node was given: ``rows[table_rows(...)]``.
 exactly when the node has no incoming rows and the table is the whole dataset (the rows are 0..n-1), and otherwise the incoming rows
 picked at the reference's positions. Two kinds of node use the rule:
 
-* a Cell Table's ``filter`` node. Its inputs are ``column:*`` nodes, one for each column a condition names; each holds the column over the
+* a Cell Table's ``filter`` node. Its inputs are ``column:*`` nodes, one for each column a condition means; each holds the column over the
   rows the table shows (a raw array of numbers or text, or a factor ``{"codes", "levels"}``, whose codes are read back to their levels).
-  The step's ``conditions`` is the saved SearchBuilder configuration. A column's TITLE is the ``data`` of a criterion that names it, its KEY
-  the ``origData`` (the specification writes the key as ``<type>_<label>_<column or main>``, ``label`` being the part of the input's aspect
-  after ``:``). A criterion naming a column that is not among the inputs would be skipped silently by the reference, so then the node's
-  value is None. The table's columns are over the rows the table shows; the filter node has no rows input of its own, so its positions
-  are dataset positions only when the table shows the whole dataset: when the specification's view holds a subset and the dataset size
-  is not known to equal the columns' length, the value is None (a defect to mend where the graph is built: give the filter node the rows
-  node as an input, and the positions are mapped);
+  The step's ``conditions`` is the saved SearchBuilder configuration and its ``criteria`` the builder's record of the columns each condition
+  means; this adapter looks for no column itself (``bound``). The table's columns are over the rows the table shows; the filter node has no rows
+  input of its own, so its positions are dataset positions only when the table shows the whole dataset: when the specification's view holds a
+  subset and the dataset size is not known to equal the columns' length, the value is None (a defect to mend where the graph is built: give the
+  filter node the rows node as an input, and the positions are mapped);
 * a plot's or a grouping's ``rows`` node (``conditions`` null, nothing to filter). Its value is the rows it was given (an int64 copy);
   with none given and the dataset size known (``spec["dataset"]["n_obs"]``, no subset active) it is 0..n-1, else None.
 
 The rule's second version is the reference's: a date condition compares DAYS (a cell's leading ``YYYY-MM-DD``, the time part dropped), and
 a criterion whose saved value is there and is not a list, on a column the table has and of a condition its type has, makes the page clear the
 whole filter, so every row passes: the reference says so and this adapter maps that through. Where the adapter cannot tell which of the two
-the page does, the value is None (never a number the page would not show). Every stop: a criterion naming a column that is not among the inputs
-(it may be a column the table lacks, which is skipped, or one it has, whose bad value would pass every row); a column some cell of which a number
+the page does, the value is None (never a number the page would not show). Every stop, each named in the script's
+output: a criterion the record leaves undecided; one on a column of a grouping or a signature (the script holds the groups' ids, not the names
+the page gives them, and the score of the signature's own method, not of the column's); a column some cell of which a number
 detector of the page takes but the reference does not read as the same number (formatted numbers, numbers in tags, hex, binary or octal cells, spaces other
 than ASCII ones; the detectors are emulated in one place, ``detects``, with JS ``Number`` and ``parseFloat`` as ``js_number`` and ``js_parse_float``); an impossible or
 engine-dependent day (``2024-02-30``, ``1900-02-29``); an object column with a non-text cell. See ``_text_type``: the one rule of the type the
@@ -63,24 +62,50 @@ def _label(aspect):
     return str(aspect).split(":", 1)[1] if ":" in str(aspect) else ""
 
 
-def _criteria(group):
-    """Every criterion dict of a saved configuration, nested groups included."""
-    found = []
-    if isinstance(group, dict):
-        for item in group.get("criteria") or []:
-            if isinstance(item, dict):
-                found.append(item)
-                found.extend(_criteria(item))
-    return found
+class CriterionStop(Exception):
+    """A criterion of the filter whose column is not known, or not computed, here: the words say why."""
 
 
-def _key_for(label, origins):
-    """The origData a column labelled ``label`` goes by: the label itself, else ``<type>_<label>_<column>``; the label when none names it."""
-    if label in origins:
-        return label
-    plain = re.sub(r"\s+", "_", label)
-    pattern = re.compile(r"[^_]+_" + re.escape(plain) + r"_[^_]*(__.*)?")
-    return next((o for o in origins if pattern.fullmatch(o)), label)
+def bound(step, column):
+    """``(columns, config)`` for ``table_rows``, so that each criterion finds exactly the columns the step's record names.
+
+    ``step["criteria"]`` is the builder's record, one entry for each criterion (``path`` its place in the nested lists): ``bound`` to a type column
+    and a cells column, ``skipped`` as the page skips it, or ``undecided``, which is a ``CriterionStop``. Nothing is looked up here by title or key:
+    a criterion gets a title of its own, which its type column has first and its cells column last, and the key of the column its ``origData`` names
+    (the saved value of a boolean column is translated by it). ``column(name)`` gives ``(cells, type)`` of the column node ``name``."""
+    decisions = {tuple(d["path"]): d for d in step.get("criteria") or []}
+    columns, made = [], {}
+
+    def placed(names):
+        if names not in made:
+            title = "criterion column %d" % len(made)
+            order = list(dict.fromkeys(names[:2]))
+            extra = [n for n in names[2:] if n is not None and n not in order]
+            keys = {name: "%s.%d" % (title, at) for at, name in enumerate(order + extra)}
+            for name, key in keys.items():
+                cells, kind = column(name)
+                columns.append({"key": key, "title": title if name in order else key, "type": kind, "values": cells})
+            made[names] = (title, keys.get(names[2]))
+        return made[names]
+
+    def criterion(node, path):
+        decision = decisions.get(path) or {"is": "undecided", "why": "its column was not decided"}
+        if decision["is"] == "undecided":
+            raise CriterionStop("a condition is not computed: " + decision["why"])
+        node = {k: v for k, v in node.items() if k not in ("data", "origData")}
+        if decision["is"] == "skipped":
+            return node
+        title, key = placed((decision["type"], decision["cells"], decision.get("key")))
+        return dict(node, data=title, **({} if key is None else {"origData": key}))
+
+    def group(node, path):
+        entries = node.get("criteria")
+        if not isinstance(entries, list):
+            return node
+        return dict(node, criteria=[group(n, path + (i,)) if isinstance(n, dict) and ("logic" in n or "criteria" in n) and path + (i,) not in decisions
+                                    else criterion(n, path + (i,)) for i, n in enumerate(entries)])
+    config = step.get("conditions")
+    return (columns, group(config, ())) if isinstance(config, dict) else (columns, config)
 
 
 def _cell(v):
@@ -243,12 +268,6 @@ def _text_type(cells):
     return "html" if last is None or last == "" or any("<" in c for c in shown) else "string"
 
 
-def selects(criteria, key, title):
-    """Whether a criterion selects the column: by its ``origData`` (the key) or by its ``data`` (the title), as the page's ``rebuild`` does.
-    The one choice of the columns that take the page's type, for the table's numbers and for the export."""
-    return any(c.get("origData") == key or c.get("data") == title for c in criteria if isinstance(c, dict))
-
-
 def _typed(key, cells, kind):
     """The type the page gives a column: ``az-text`` over VALUE_LIST_MAX distinct values, ``az-num`` for a numeric score column, the type read otherwise."""
     if key.split("_")[0] not in _DATASET_TYPES:
@@ -258,46 +277,23 @@ def _typed(key, cells, kind):
     return _text_type(cells) if kind == "string" else kind
 
 
-def _slot(ctx, i):
-    """``(key, title)`` the page gives the column of input ``i``, read from its node's source (``<type>_<key>_<column>``; the title is the
-    key, with ``:<column>`` for obsm and varm and ``: <column>`` for obsp, varp and layer); ``(None, None)`` when the node has no source."""
-    names = (ctx.get("node") or {}).get("inputs") or []
-    source = (((ctx.get("spec") or {}).get("nodes") or {}).get(names[i]) or {}).get("source") if i < len(names) else None
-    if not isinstance(source, dict) or not isinstance(source.get("slot"), str):
-        return None, None
-    slot, key, column = source["slot"], source.get("key"), source.get("column")
-    title = str(key)
-    if slot in ("obsm", "varm"):
-        title = f"{key}:{column}"
-    elif slot in ("obsp", "varp", "layer") and column:
-        title = f"{key}: {column}"
-    return re.sub(r"\s+", "_", f"{slot}_{key}_{column or 'main'}"), title
+def _column_of(ctx, inputs, aspects):
+    """``column(name)`` for ``bound`` from the node's inputs; a column that is not one of the dataset, or of a type that is not known, is a stop."""
+    nodes = (ctx.get("spec") or {}).get("nodes") or {}
+    given = {name: value for name, value, aspect in zip(ctx["node"].get("inputs") or [], inputs, aspects) if _base(aspect) == "column"}
 
-
-def _table_columns(inputs, aspects, config, ctx=None):
-    """The ``columns`` argument of ``table_rows`` from the column inputs, or None when an input or a named column is missing."""
-    criteria = _criteria(config)
-    origins = [c["origData"] for c in criteria if isinstance(c.get("origData"), str)]
-    columns = []
-    for i, (value, aspect) in enumerate(zip(inputs, aspects)):
-        if _base(aspect) != "column":
-            continue
-        if value is None:
-            return None
-        label = _label(aspect)
-        key = _key_for(label, origins)
-        source_key, source_title = _slot(ctx or {}, i)
-        title = next((c.get("data") for c in criteria if c.get("origData") == key and isinstance(c.get("data"), str)), source_title or label)
-        cells, kind = _column_values(value)
-        if selects(criteria, key, title):               # only a column a condition names (by key or title) needs the page's type
-            kind = _typed(key if key in origins else source_key or key, cells, kind)   # a column named by title alone: its key from its source
-            if kind is None:
-                return None
-        columns.append({"key": key, "title": title, "type": kind, "values": cells})
-    named = {c["key"] for c in columns}
-    if any(o not in named for o in origins):
-        return None
-    return columns
+    def column(name):
+        slot = ((nodes.get(name) or {}).get("source") or {}).get("slot")
+        if slot not in _DATASET_TYPES:                  # a grouping's groups (held by id here, not by name) or a score (by the signature's method)
+            raise CriterionStop("a condition is not computed: it is on a column another panel makes")
+        if given.get(name) is None:
+            raise CriterionStop("a condition is not computed: its column has no value here")
+        cells, kind = _column_values(given[name])
+        kind = _typed(slot + "_", cells, kind)
+        if kind is None:
+            raise CriterionStop("a condition is not computed: the type the page gives its column is not known")
+        return cells, kind
+    return column
 
 
 def _subset_active(spec):
@@ -315,9 +311,12 @@ def table_filter(function, value, step, inputs, ctx):
         rows = np.asarray(inputs[at], dtype=np.int64)
     elif ctx.get("rows") is not None:                 # the rows its columns work on
         rows = np.asarray(ctx["rows"], dtype=np.int64)
-    config = step.get("conditions")
-    columns = _table_columns(inputs, aspects, config, ctx)
-    if columns is None:
+    if any(v is None and _base(a) == "column" for v, a in zip(inputs, aspects)):
+        return None
+    try:
+        columns, config = bound(step, _column_of(ctx, inputs, aspects))
+    except CriterionStop as stop:
+        ctx.get("quiet", []).append(str(stop))
         return None
     spec = ctx.get("spec") or {}
     n_obs = (spec.get("dataset") or {}).get("n_obs")

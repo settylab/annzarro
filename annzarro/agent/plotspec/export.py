@@ -844,6 +844,8 @@ def _named_stop(node, nodes, kind, node_id=""):
         return "a top_level value's levels and colour range are not computed here"
     for name in node.get("inputs") or []:
         read = nodes.get(name) or {}
+        if any(step.get("criteria") for step in node.get("steps") or []) and str(read.get("aspect", "")).startswith("column:") and kind.get(name) != "code":
+            return "a condition is not computed: its column is not computed here"
         if str(read.get("aspect", "")) == "factor:value" and read.get("keeps") is True and kind.get(name) != "code":
             return "the value's factor source cannot be read here"
     return None

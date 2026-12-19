@@ -51,7 +51,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     edges, used_focus, whole = [], set(), []
     for pid, p in panels.items():
         _reference_edges(schema, panels, pid, p, edges, unresolved, used_focus, findings, whole)
-        _condition_edges(p, edges)
+        _condition_edges(schema, panels, p, edges)
     for p in panels.values():
         for ref in p["read"]["refs"]:
             nodes[ref["to"]]["forced"] = True                                # an element that reads a reference exists, resolved or not
@@ -225,32 +225,21 @@ def _reference_edges(schema, panels, pid, p, edges, unresolved, used_focus, find
             p["rows_node"] = to
 
 
-def _condition_edges(p, edges):
-    """A filter condition that names a column of its own table: the column is computed first (``column:<label> -> filter``)."""
+def _condition_edges(schema, panels, p, edges):
+    """The columns of its own table a filter's conditions mean, decided here once (``elements.decide``) and carried by the filter's step; each is
+    computed first (``column:<label> -> filter``), in the table's order."""
+    columns = p["read"]["columns"]
+    if not columns and el.COLUMNS_KEY not in schema["panelTypes"][p["type"]]["keys"]:
+        return
+    title_of = lambda pid: (panels.get(pid) or {"cfg": {}})["cfg"].get("title") if isinstance(pid, str) else None
+    titles = el.Titles(schema, schema["panelTypes"][p["type"]].get("entity"), title_of)
     for nid, node in p["read"]["nodes"].items():
         for bind in node["binds"]:
             if not isinstance(bind["value"], dict):
                 continue
-            named = [p["read"]["columns"][name] for name in _origins(bind["value"]) if name in p["read"]["columns"]]
-            for title in _titles(bind["value"]):                  # a criterion may name its column by its title alone, as the page finds it
-                named.extend(c for c in p["read"]["titles"].get(title, ()) if c not in named)
-            edges.extend((column, nid, "filter") for column in named)
-
-
-def _origins(group):
-    for criterion in group.get("criteria") or []:
-        if isinstance(criterion, dict):
-            if isinstance(criterion.get("origData"), str):
-                yield criterion["origData"]
-            yield from _origins(criterion)
-
-
-def _titles(group):
-    for criterion in group.get("criteria") or []:
-        if isinstance(criterion, dict):
-            if isinstance(criterion.get("data"), str):
-                yield criterion["data"]
-            yield from _titles(criterion)
+            bind["criteria"] = el.decide(bind["value"], columns, titles)
+            named = {d[k] for d in bind["criteria"] for k in ("type", "cells", "key") if k in d}
+            edges.extend((c["node"], nid, "filter") for c in columns if c["node"] in named)
 
 
 EXPOSED = {aspect for aspects in el.FLOW_ASPECTS.values() for aspect in aspects}     # what other panels read: a default alone does not make it exist
@@ -451,6 +440,8 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             return False                                      # two keys for one parameter: the first is kept; the other is left unread
         step["params"][name] = b["value"]
         step["set"][name] = b["norm"]
+        if b.get("criteria"):
+            step["tags"]["criteria"] = b["criteria"]
         return True
 
     def named(b):
@@ -574,7 +565,7 @@ def _steps(node, aspect_rules, home, methods, rules_used, registry, reads, looku
             else:
                 params[name] = [entries[k] for k in keys]
         tags = dict(step["tags"])
-        if tags:
+        if "channel" in tags:
             tags["sections"] = [int(x) for x in step["sections"]]
         out.append({"rule": f"{step['rid']}@{info['version']}", **params, **tags})
     return out, settings, not_applied
