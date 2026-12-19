@@ -15,6 +15,7 @@ import json
 import multiprocessing
 import os
 import random
+import threading
 
 import pytest
 
@@ -22,8 +23,8 @@ from annzarro.server import atomic_store
 from annzarro.server.agent import activity, grants, levels, owner, store
 from annzarro.tests.server.agent_helpers import make_world
 
-RUNS = int(os.environ.get("ANNZARRO_DECISION_RUNS", "400"))               # chosen: well under a minute
-PAIR_RUNS = int(os.environ.get("ANNZARRO_DECISION_PAIR_RUNS", "200"))
+RUNS = int(os.environ.get("ANNZARRO_DECISION_RUNS", "600"))               # chosen: well under a minute
+PAIR_RUNS = int(os.environ.get("ANNZARRO_DECISION_PAIR_RUNS", "300"))
 SEED = 20261219
 PAGES = ("a" * 16, "b" * 16)
 API = "/api/v1/agent/"
@@ -31,15 +32,15 @@ DATA, MORE = "a.zarr", "b.zarr"
 LEVEL_RANK = {"ask": 0, "add": 1, "change": 2}
 IMAGE_RANK = {"off": 0, "ask": 1, "on": 2}
 
-# what a press can be: (operation, its choices). An operation on one agent takes the agent's number as well
-ON_ONE = {"allow": (False, True), "deny": (None,), "revoke": (None,), "level": ("ask", "add", "change"), "pause": (None,), "resume": (None,),
+# what a press can be: (operation, its choices). Pause and Resume are one button: the tab offers the one or the other. An operation on one agent takes the agent's number as well
+ON_ONE = {"allow": (False, True), "deny": (None,), "revoke": (None,), "level": ("ask", "add", "change"), "pause_or_resume": (None,),
           "images": ("off", "ask", "on"), "values": (False, True), "view": (False, True), "add_dataset": (None,)}
-ON_ALL = {"revoke_all": (None,), "pause_all": (None,), "resume_all": (None,), "lock": (None,), "unlock": (None,)}
+ON_ALL = {"revoke_all": (None,), "pause_or_resume_all": (None,), "lock": (None,), "unlock": (None,)}
 # runs in which few kinds of choice meet find more than runs in which everything happens once
-THEMES = (("level",), ("level", "pause", "resume"), ("level", "pause_all", "resume_all"), ("level", "lock", "unlock"), ("lock", "unlock"), ("lock", "unlock"),
-          ("images",), ("values",), ("view",), ("pause", "resume"), ("pause_all", "resume_all"), ("pause", "resume", "pause_all", "resume_all"),
-          ("allow", "deny", "view"), ("allow", "deny", "revoke", "level"), ("images", "values", "view", "level"),
-          ("add_dataset", "revoke", "revoke_all", "images"), tuple(ON_ONE) + tuple(ON_ALL))
+THEMES = (("level",), ("level",), ("level", "pause_or_resume"), ("level", "pause_or_resume"), ("level", "pause_or_resume_all"),
+          ("level", "pause_or_resume_all"), ("level", "lock", "unlock"), ("lock", "unlock"), ("images",), ("values",), ("view",),
+          ("pause_or_resume",), ("pause_or_resume_all",), ("allow", "deny", "view"), ("allow", "deny", "revoke", "level"),
+          ("images", "values", "view", "add_dataset", "revoke_all"), tuple(ON_ONE) + tuple(ON_ALL))
 
 
 # ---- a program --------------------------------------------------------------------------------------------------------------
@@ -50,19 +51,19 @@ def make_program(seed, pairs=False):
     theme = rng.choice(THEMES)
     start = {"status": ["pending" if rng.random() < (0.8 if "allow" in theme else 0.1) else "allowed" for _ in range(2)],
              "second_page_locked": rng.random() < (0.8 if "unlock" in theme else 0.05),
-             "paused": rng.choice(("none", "one", "all")) if {"resume", "resume_all"} & set(theme) else "none"}
+             "paused": rng.choice(("none", "one", "all")) if {"pause_or_resume", "pause_or_resume_all"} & set(theme) else "none"}
     steps, waiting, heard, number = [], [], [], 0
-    presses = rng.randint(2, 7)
+    presses = rng.randint(2, 5)
     main_agent = rng.randrange(2)
     while presses or waiting or heard:
         pick = rng.random()
         if presses and pick < 0.4:
             op = rng.choice(theme)
-            agent = None if op in ON_ALL else (main_agent if rng.random() < 0.85 else 1 - main_agent)
+            agent = None if op in ON_ALL else (main_agent if rng.random() < 0.9 else 1 - main_agent)
             steps.append(("press", rng.randrange(2), op, agent, rng.choice((ON_ONE if op in ON_ONE else ON_ALL)[op]), number))
             waiting.append(number)
             number, presses = number + 1, presses - 1
-        elif pick < 0.5 and number < 30:
+        elif pick < 0.46 and number < 30:
             steps.append(("poll", rng.randrange(2), number))
             waiting.append(number)
             number += 1
@@ -109,6 +110,10 @@ class SimPage:
 
     def press(self, config, op, agent, arg):
         """The request of this press, or None where the page does not offer it now."""
+        if op == "pause_or_resume_all":
+            op = "resume_all" if (self.shown or {}).get("paused") else "pause_all"
+        elif op == "pause_or_resume":
+            op = "resume" if (self.row(agent) or {}).get("paused") else "pause"
         said = (op, agent, arg)
         if op == "unlock":
             return None if self.token else Request(self, said, "POST", "owner", {"key": owner.make_unlock_key(config)[0]}, None)
@@ -120,8 +125,7 @@ class SimPage:
         if op == "lock":
             return send("owner", method="DELETE")
         if op in ("pause_all", "resume_all", "revoke_all"):
-            if not any(g["status"] in ("pending", "allowed") for g in self.shown["grants"]) or (
-                    op != "revoke_all" and self.shown["paused"] != (op == "resume_all")):
+            if not any(g["status"] in ("pending", "allowed") for g in self.shown["grants"]):
                 return None
             if op == "revoke_all":
                 return send("revoke-all")
@@ -137,7 +141,7 @@ class SimPage:
         if op == "level":
             return None if paused else send(at + "level", {"level": arg, "page": PAGES[self.number]}, seen)
         if op in ("pause", "resume"):
-            return None if self.shown["paused"] or row["paused"] != (op == "resume") else send(at + op, None, seen if op == "resume" else None)
+            return None if self.shown["paused"] else send(at + op, None, seen if op == "resume" else None)
         if op in ("images", "values"):
             return send(at + "scope", {"dataset": DATA, op: arg}, seen)
         if op == "view":
@@ -405,8 +409,8 @@ def shorten(server, start, steps, tries=1):
     return steps
 
 
-SAYS = {"allow": "Allow", "deny": "Deny", "revoke": "Revoke", "pause": "Pause", "resume": "Resume", "add_dataset": "Add this dataset",
-        "revoke_all": "Revoke all", "pause_all": "Pause all", "resume_all": "Resume all", "lock": "Lock", "unlock": "Unlock",
+SAYS = {"allow": "Allow", "deny": "Deny", "revoke": "Revoke", "pause_or_resume": "Pause or Resume, as offered,", "add_dataset": "Add this dataset",
+        "revoke_all": "Revoke all", "pause_or_resume_all": "Pause all or Resume all, as offered,", "lock": "Lock", "unlock": "Unlock",
         "level": "the level", "images": "Images", "values": "Values", "view": "Can see my current view"}
 
 
@@ -493,3 +497,67 @@ def test_in_a_calm_order_every_choice_is_given(app):
         assert all_paused == paused
         taken |= {(r.said[0], r.said[2]) for r in presses}
     assert len(taken) >= 14, sorted(map(str, taken))
+
+
+# a raise, the dimension it raises, and how the agents start
+RAISES = [(("level", "change"), {}), (("level", "add"), {}), (("images", "on"), {}), (("values", True), {}), (("view", True), {}),
+          (("add_dataset", None), {}), (("pause_or_resume", None), {"paused": "one"}), (("pause_or_resume_all", None), {"paused": "all"})]
+LOWERS = [("level", "ask"), ("images", "off"), ("values", False), ("view", False), ("pause", None), ("pause_all", None), ("lock", None)]
+#: what the two bodies of one button would otherwise decide by what the tab shows
+BODY = {"level": lambda arg: ("level", {"level": arg, "page": PAGES[1]}), "images": lambda arg: ("scope", {"dataset": DATA, "images": arg}),
+        "values": lambda arg: ("scope", {"dataset": DATA, "values": arg}), "view": lambda arg: ("scope", {"see_view": arg}),
+        "pause": lambda arg: ("pause", {})}
+
+
+def test_a_raise_the_server_has_let_in_is_refused_where_a_lowering_passes_it(app, monkeypatch):
+    """The narrowest order: the raise is past the guard and about to take the store's lock, and the lowering is decided just then, as another
+    worker may do it. Whatever the raise looked at before the lock is old."""
+    server, real, wrong = Server(app), store.update, []
+    for (op, arg), begin in RAISES:
+        for lower, low in LOWERS:
+            if op == "pause_or_resume_all" and lower not in ("pause_all", "lock"):
+                continue                                       # resume all ends the user's own pause, which the agents' choices do not touch
+            start = {"status": ["allowed", "allowed"], "second_page_locked": False, "paused": "none", **begin}
+            ids, tokens = server.fresh(start)
+            page = SimPage(0, ids, tokens[0])
+            first = page.ask()
+            server.hear(first)
+            page.see(first)
+            request, between = page.press(app.config, op, 0, arg), []
+
+            def update(config, mutate):
+                if not between:
+                    between.append(None)
+                    if lower == "lock":
+                        between[0] = _answer(app.test_client(), "DELETE", "owner", {}, tokens[1])
+                    elif lower == "pause_all":
+                        between[0] = _answer(app.test_client(), "POST", "pause-all", {"paused": True}, tokens[1])
+                    else:
+                        path, body = BODY[lower](low)
+                        between[0] = _answer(app.test_client(), "POST", f"grants/{ids[0]}/{path}", body, tokens[1])
+                return real(config, mutate)
+            monkeypatch.setattr(store, "update", update)
+            server.hear(request)
+            monkeypatch.setattr(store, "update", real)
+            assert between and between[0][0] == 200, (lower, between)
+            if (request.status, request.answer.get("error")) != (409, "state_moved"):
+                wrong.append(f"{op} {arg}, passed by {lower} {low}: {request.status} {request.answer.get('error')}")
+    assert not wrong, "the raise was taken:\n  " + "\n  ".join(wrong)
+
+
+def test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes_it(app, monkeypatch):
+    """The key is spent and the token is about to be made when Lock comes: it waits, or the token is not made. No page is unlocked after it."""
+    server, real, locks = Server(app), owner.issue_token, []
+    _, tokens = server.fresh({"status": ["allowed", "allowed"], "second_page_locked": True, "paused": "none"})
+    key = owner.make_unlock_key(app.config)[0]
+
+    def issue(config):
+        locks.append(threading.Thread(target=lambda: _answer(app.test_client(), "DELETE", "owner", {}, tokens[0])))
+        locks[0].start()
+        locks[0].join(1.0)                                     # chosen: done by then, or waiting for this unlock to end
+        return real(config)
+    monkeypatch.setattr(owner, "issue_token", issue)
+    _answer(app.test_client(), "POST", "owner", {"key": key}, None)
+    locks[0].join(30)
+    assert not locks[0].is_alive()
+    assert atomic_store.read_json(owner._tokens_path(app.config))["tokens"] == []
