@@ -271,11 +271,13 @@ def test_metadata_of_shards_that_is_not_understood(tmp_path):
     assert _told(path) == VLEN["barcodes"][:1000], "control: nothing changed"
     crc, plain = {"name": "crc32c"}, {"name": "bytes", "configuration": {"endian": "little"}}
     nested = {"name": "sharding_indexed", "configuration": {"chunk_shape": [100], "codecs": [{"name": "vlen-utf8"}], "index_codecs": [plain, crc], "index_location": "end"}}
-    for change in ({"chunk_shape": [300]}, {"chunk_shape": [2000]}, {"chunk_shape": [0]}, {"chunk_shape": [-200]}, {"chunk_shape": []}, {"chunk_shape": [200, 1]}, {"chunk_shape": None},
-                   {"chunk_shape": [200.0]}, {"chunk_shape": "200"}, {"index_codecs": []}, {"index_codecs": [plain, {"name": "gzip"}]}, {"index_codecs": [plain, crc, crc]},
-                   {"index_codecs": [crc, plain]}, {"index_codecs": [{"name": "bytes", "configuration": {"endian": "odd"}}, crc]}, {"index_location": "middle"}, {"codecs": [nested]},
-                   {"codecs": []}, {"codecs": [{"name": "transpose"}, {"name": "vlen-utf8"}]}, {"codecs": [{"name": "vlen-utf8"}, {"name": "unknown"}]}):
-        assert isinstance(_told(path, lambda meta, config: config.update(change)), str), change
+    for shape in ([300], [2000], [0], [-200], [], [200, 1], None, [200.0], "200"):
+        assert "are not understood" in _told(path, lambda meta, config: config.update(chunk_shape=shape)), shape
+    for change in ({"index_codecs": []}, {"index_codecs": [plain, {"name": "gzip"}]}, {"index_codecs": [plain, crc, crc]}, {"index_codecs": [crc, plain]},
+                   {"index_codecs": [{"name": "bytes", "configuration": {"endian": "odd"}}, crc]}, {"index_location": "middle"}):
+        assert "the index of the shards" in _told(path, lambda meta, config: config.update(change)), change
+    for codecs in ([nested], [], [{"name": "transpose"}, {"name": "vlen-utf8"}], [{"name": "vlen-utf8"}, {"name": "unknown"}]):
+        assert isinstance(_told(path, lambda meta, config: config.update(codecs=codecs)), str), codecs
     assert isinstance(_told(path, lambda meta, config: meta["codecs"].append({"name": "gzip"})), str), "a shard that is compressed whole"
     assert isinstance(_told(path, lambda meta, config: meta["chunk_grid"].update(name="rectilinear")), str)
 
@@ -306,6 +308,7 @@ def test_a_changed_byte_in_a_shard_is_never_a_wrong_name(tmp_path):
     from zarr import codecs as zc
     path = _plain(tmp_path, codecs=[zc.GzipCodec()])
     good, rng, refused = _stored(path), np.random.default_rng(5), 0
+    assert _read(path) == VLEN["barcodes"][:1000], "control: nothing changed"
     for at in rng.integers(0, len(good), size=120).tolist():
         with open(_shard(path), "wb") as fh:
             fh.write(good[:at] + bytes([good[at] ^ 64]) + good[at + 1:])
