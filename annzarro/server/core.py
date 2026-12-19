@@ -343,7 +343,7 @@ def require_dataset_segment():
     routes' 200-with-an-error-body, 400 or 500."""
     path = (request.view_args or {}).get("dataset_path")
     if path and not is_remote_path(path) and not os.path.exists(path):
-        return jsonify({"error": "Dataset not found. /datasets/<path> is relative "
+        return jsonify({"error": "Dataset not found. The dataset in this address is relative "
                                  "to the server's data directory.",
                         "reason": "not_found"}), 404
     return None

@@ -868,7 +868,7 @@ def not_found(path=None, segment=False, endpoint=None):
     if endpoint in ("list_dataset_folder", "list_dataset_search"):
         return jsonify({"error": "Folder not found", "reason": "not_found"}), 404
     if segment:
-        return jsonify({"error": "Dataset not found. /datasets/<path> is relative "
+        return jsonify({"error": "Dataset not found. The dataset in this address is relative "
                                  "to the server's data directory.",
                         "reason": "not_found"}), 404
     return jsonify({"error": f"Dataset not found: {path}" if path is not None else "Not found",

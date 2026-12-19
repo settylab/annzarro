@@ -1753,12 +1753,12 @@ def register_data_routes(app, api_version):
     @app.before_request
     def _refuse_unapplied_subset():
         if "subset" in request.args and request.endpoint in _SUBSET_UNAWARE_ENDPOINTS:
-            return jsonify({"error": f"{request.path} cannot apply a cell subset; "
+            return jsonify({"error": "This route cannot apply a cell subset; "
                                      "request it without the subset parameter.",
                             "reason": "subset_unsupported"}), 400
         if ("dataset_rows" in request.args and f"/{api_version}/data/" in request.path
                 and request.endpoint not in _DATASET_ROWS_ENDPOINTS):
-            return jsonify({"error": f"{request.path} does not read cells by dataset row; "
+            return jsonify({"error": "This route does not read cells by dataset row; "
                                      "request it without the dataset_rows parameter.",
                             "reason": "dataset_rows_unsupported"}), 400
         return None
