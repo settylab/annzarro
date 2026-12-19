@@ -34,9 +34,9 @@ function levelMenu(grant, ctx, card) {
         const item = button(CHOICES[level], async () => {
             opened.delete(grant.id);
             menu.removeAttribute('open');
-            if (level === mine && !ctx.choosing(grant)) return;      // the level shown also takes back a choice still being sent
+            // the level shown is sent too: it takes back a wider one still on its way
             if (level !== LEVEL.ask && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) return;
-            await ctx.chooseLevel(grant, level, card);
+            await ctx.chooseLevel(grant, level);
         }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(level === mine) } });
         item.dataset.level = level;
         item.disabled = off;
@@ -56,14 +56,14 @@ export function levelLines(grant, ctx, card) {
     if ((RANK[grant.max_level] || 0) > 0) lines.push(levelMenu(grant, ctx, card));
     if (grant.level !== LEVEL.ask && grant.level_page !== ctx.pageId && ELSEWHERE[grant.level]) {
         lines.push(h('div', { class: 'small fw-semibold agents-level-elsewhere' }, `${ELSEWHERE[grant.level]} `,
-            button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask, card), { focusKey: `stop-${grant.id}` })));
+            button('Stop', () => ctx.chooseLevel(grant, LEVEL.ask), { focusKey: `stop-${grant.id}` })));
     }
     const open = ctx.openPath;
     if (open && !(grant.datasets || []).some((d) => sameDatasetPath(d, open))) {
         lines.push(h('div', {}, button('Add this dataset', async () => {
             const images = ctx.policy.images === 'off' ? '' : ' Images ask each time.';
             const yes = await askInCard(card, ['Let ', framed(grant.name), ` work with ${oneLine(open, 80)} too? It will see the structure of this dataset.${images}`], 'Add it');
-            if (yes) await ctx.addDataset(grant, open, card);
+            if (yes) await ctx.addDataset(grant, open);
         }, { focusKey: `add-dataset-${grant.id}` })));
     }
     return lines;

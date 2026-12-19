@@ -24,7 +24,7 @@ export const EXPIRED_NOTE = 'This page’s unlock has reached its end, so it is 
 /** What to tell the user about a refused key. */
 // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 export function unlockProblem(error) {
-    if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return `That key did not work. A key works once and for ${minutes(limits.unlockKeyS)}: run “${commands.unlock}” again.`;
+    if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return `That key did not work. A key works once, for ${minutes(limits.unlockKeyS)}, and not after a Lock: run “${commands.unlock}” again.`;
     return 'Could not unlock. Check that AnnZarro is still running, then try again.';
 }
 

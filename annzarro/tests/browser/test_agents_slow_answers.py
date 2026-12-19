@@ -19,27 +19,6 @@ HOLD = """(() => { const real = window.fetch; window.__held = []; window.__hold 
 CANCEL, UNLOCK = ".agents-dialog button:has-text('Cancel')", ".agents-dialog .btn-primary"
 
 
-class LevelMock(AgentMock):
-    def answer(self, method, path, headers, body, url):
-        if path.endswith("/level"):
-            row = next(g for g in self.grants if g["id"] == path.split("/")[1])
-            if not body.get("renew"):                    # a renewal creates nothing and says what is in force (levels.py)
-                row.update(level=body["level"], level_page=body["page"])
-                self.bump()
-            return 200, {"level": row.get("level", "ask"), "level_page": row.get("level_page")}, {}
-        return super().answer(method, path, headers, body, url)
-
-
-class OneDecision(AgentMock):
-    """Only a pending agent can be denied, as the server has it (grants.py ``deny``)."""
-
-    def answer(self, method, path, headers, body, url):
-        row = next((g for g in self.grants if path == f"grants/{g['id']}/deny"), None)
-        if row and row["status"] != "pending":
-            return 409, {"error": "not_pending"}, {}
-        return super().answer(method, path, headers, body, url)
-
-
 def _hold(page, url, press, early=False, lost=False):
     """Hold the next reply from ``url``, which ``press`` asks for; ``early``: hold the request, so that the server hears it late;
     ``lost``: the reply never reaches the page."""
@@ -178,7 +157,7 @@ def test_after_a_refused_key_the_right_one_unlocks(asked):
 
 
 def test_ask_every_time_takes_back_a_level_that_is_still_being_sent(panel):
-    mock = LevelMock()
+    mock = AgentMock()
     page = panel(mock, [grant("g1")])
     page.click(".agents-level summary")
     page.click("[data-focus-key='level-change-g1']")
@@ -186,7 +165,15 @@ def test_ask_every_time_takes_back_a_level_that_is_still_being_sent(panel):
     page.click(".agents-level summary")
     page.click("[data-focus-key='level-ask-g1']")
     _release(page)
-    assert [r["body"]["level"] for r in mock.count("POST", "/level")] == ["change", "ask", "ask"] and mock.grants[0]["level"] == "ask"
+    assert _sent(mock) == ["change", "ask"] and mock.grants[0]["level"] == "ask" and _row(page) == "ask"
+
+
+def _sent(mock):
+    return [r["body"]["level"] for r in mock.count("POST", "/level")]
+
+
+def _row(page):
+    return page.get_attribute(".agents-level", "data-level")
 
 
 def _raise(page, early):
@@ -197,16 +184,16 @@ def _raise(page, early):
 
 
 def test_ask_every_time_holds_where_the_raise_reaches_the_server_after_it(panel):
-    mock = LevelMock()
+    mock = AgentMock()
     page = panel(mock, [grant("g1")])
     _raise(page, early=True)
     page.click("[data-focus-key='level-ask-g1']")
     _release(page)
-    assert [r["body"]["level"] for r in mock.count("POST", "/level")] == ["ask", "change", "ask"] and mock.grants[0]["level"] == "ask"
+    assert _sent(mock) == ["ask", "change"] and mock.grants[0]["level"] == "ask" and _row(page) == "ask"
 
 
 def test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent(panel):
-    mock = LevelMock()
+    mock = AgentMock()
     page = panel(mock, [grant("g1")])
     page.click(".agents-level summary")
     page.click("[data-focus-key='level-add-g1']")
@@ -216,7 +203,7 @@ def test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent(panel):
     page.click("[data-focus-key='level-add-g1']")
     page.click(".session-card-ask button:has-text('Let it')")
     _release(page)
-    assert mock.grants[0]["level"] == "add"
+    assert _sent(mock) == ["add", "change", "add"] and mock.grants[0]["level"] == "add" and _row(page) == "add"
 
 
 def _choose(page, level, **hold):
@@ -229,9 +216,10 @@ def _choose(page, level, **hold):
 @pytest.mark.parametrize("lost", [False, True], ids=["slow", "lost"])
 @pytest.mark.parametrize("by", ["stop", "pause", "lock"])
 def test_a_late_reply_raises_nothing_after_a_stop_a_pause_or_a_lock(panel, by, lost):
-    mock = LevelMock()
+    mock = AgentMock()
     page = panel(mock, [grant("g1")])
     _choose(page, "add", lost=lost)
+    page.wait_for_selector(".agents-level[data-level='add']")      # the state says so before the reply does
     _choose(page, "change")
     page.wait_for_selector(".agents-level[data-level='change']")
     if by == "pause":
@@ -241,27 +229,27 @@ def test_a_late_reply_raises_nothing_after_a_stop_a_pause_or_a_lock(panel, by, l
     elif by == "lock":
         page.click("[data-focus-key='lock']")
         page.wait_for_selector("#btn-agents[data-state='locked']")
-    mock.grants[0].update(level="ask", level_page=None)      # the server's part of each (levels.py); Stop was pressed in another tab
-    mock.bump()
+    else:
+        mock.elsewhere("grants/g1/level", {"level": "ask", "page": "b" * 16})      # Stop, pressed in another tab
     if by == "lock":
         _dialog(page)
         page.fill("#agents-unlock-key", owner.make_unlock_key(mock.app.config)[0])
         page.click(UNLOCK)
         page.wait_for_selector("#agents-panel:not([hidden])")
     _release(page)
-    assert mock.grants[0]["level"] == "ask"
+    assert _sent(mock) == ["add", "change"] and mock.grants[0]["level"] == "ask"
 
 
-def test_a_lost_raise_then_ask_every_time_is_followed_by_ask(panel):
-    """The lost raise may reach the server after the Ask."""
-    mock = LevelMock()
+def test_a_lost_raise_that_reaches_the_server_after_ask_every_time_raises_nothing(panel):
+    mock = AgentMock()
     page = panel(mock, [grant("g1")])
     _choose(page, "change", early=True, lost=True)
     page.click(".agents-level summary")
     page.click("[data-focus-key='level-ask-g1']")
     _release(page)
-    assert [r["body"]["level"] for r in mock.count("POST", "/level")] == ["ask", "change", "ask"] and mock.grants[0]["level"] == "ask"
-    assert page.locator("#agents-panel .session-card-note").count() == 0
+    assert _sent(mock) == ["ask", "change"] and mock.grants[0]["level"] == "ask" and _row(page) == "ask"
+    note = page.text_content("#agents-panel .dialog-note")
+    assert "may or may not have arrived" in note and page.locator("#agents-panel .dialog-note").count() == 1
 
 
 def test_a_tick_at_values_leaves_the_images_choice_alone(panel):
@@ -278,11 +266,39 @@ def test_a_tick_at_values_leaves_the_images_choice_alone(panel):
         if len(mock.count("POST", "/scope")) == 2:
             break
         page.evaluate("() => new Promise(r => setTimeout(r, 100))")
-    assert [{k: v for k, v in r["body"].items() if k != "dataset"} for r in mock.count("POST", "/scope")] == [{"images": "ask"}, {"values": True}]
+    assert [{k: v for k, v in r["body"].items() if k not in ("dataset", "version")} for r in mock.count("POST", "/scope")] == [{"images": "ask"}, {"values": True}]
+
+
+MOVED = "Something changed before this choice arrived, so nothing more was allowed."
+
+
+def test_a_tab_that_was_idle_says_once_that_something_changed_and_then_takes_the_choice(panel):
+    mock = AgentMock()
+    page = panel(mock, [grant("g1")])
+    page.evaluate("() => { const real = window.fetch; window.__idle = true; window.fetch = (...a) => (window.__idle && String(a[0]).includes('agent/state') ? new Promise(() => {}) : real(...a)); }")
+    page.evaluate("() => new Promise(r => setTimeout(r, 2500))")      # the poll that was on its way is over: this tab hears nothing more
+    mock.elsewhere("grants/g1/scope", {"see_view": True})
+    _choose(page, "change")
+    page.wait_for_selector("#agents-panel .dialog-note")
+    assert MOVED in page.text_content("#agents-panel .dialog-note") and page.locator("#agents-panel .dialog-note").count() == 1
+    assert page.is_checked("#agents-view-g1") and _row(page) == "ask", "the new state, at once"
+    _choose(page, "change")
+    page.wait_for_selector(".agents-level[data-level='change']")
+    assert page.locator("#agents-panel .dialog-note").count() == 0 and mock.grants[0]["level"] == "change"
+
+
+def test_two_choices_one_after_the_other_are_both_taken(panel):
+    mock = AgentMock()
+    page = panel(mock, [grant("g1")])
+    _choose(page, "add")
+    page.wait_for_selector(".agents-level[data-level='add']")
+    _choose(page, "change")
+    page.wait_for_selector(".agents-level[data-level='change']")
+    assert page.locator("#agents-panel .dialog-note").count() == 0 and mock.grants[0]["level"] == "change"
 
 
 def test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access(panel):
-    mock = OneDecision()
+    mock = AgentMock()
     page = panel(mock, [grant("g1", name="One", status="pending", datasets=[], scopes={})])
     page.click("[data-focus-key='review-g1']")
     page.wait_for_function("() => { const d = document.querySelector('.agents-dialog'); return d && d.contains(document.activeElement); }")

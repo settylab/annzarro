@@ -2523,8 +2523,9 @@
   "test_a_late_reply_does_not_end_the_unlock_by_a_second_key",
   "test_a_late_reply_does_not_unlock_the_page_behind_a_new_question",
   "test_a_late_reply_raises_nothing_after_a_stop_a_pause_or_a_lock",
-  "test_a_lost_raise_then_ask_every_time_is_followed_by_ask",
+  "test_a_lost_raise_that_reaches_the_server_after_ask_every_time_raises_nothing",
   "test_a_second_unlock_waits_for_the_first",
+  "test_a_tab_that_was_idle_says_once_that_something_changed_and_then_takes_the_choice",
   "test_a_tick_at_values_leaves_the_images_choice_alone",
   "test_after_a_refused_key_the_right_one_unlocks",
   "test_ask_every_time_holds_where_the_raise_reaches_the_server_after_it",
@@ -2532,6 +2533,7 @@
   "test_enter_twice_on_review_asks_one_question",
   "test_once_the_key_is_taken_the_page_is_unlocked_and_says_so",
   "test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent",
+  "test_two_choices_one_after_the_other_are_both_taken",
   "test_two_clicks_on_agents_open_one_unlock_dialog"
  ],
  "annzarro/tests/browser/test_agents_ux.py": [
@@ -8867,6 +8869,16 @@
   "the waiting card carries the address, the way, the time and the sentence too",
   "under a root path the token is named for the root, and dropOthers touches only that root's own earlier runs (L18)"
  ],
+ "annzarro/tests/js/agents-answers.test.mjs": [
+  "a refused choice shows the new state at once and one sentence, which stays through a repaint and goes with the next choice",
+  "a reply is painted before the state is asked again, and the next choice carries its version",
+  "a reply that comes after a later one was shown is not shown; the state is asked again",
+  "a state asked for before a decision was answered is dropped, and asked again",
+  "an answer that comes after Lock shows nothing and ends no later unlock",
+  "every press is sent once, with the version that was painted, and the level shown is sent too",
+  "resume all carries the version of all agents; refused, it shows every agent as it is and says so once",
+  "without an answer the page does not say that nothing was done"
+ ],
  "annzarro/tests/js/agents-button-poll-owner.test.mjs": [
   "a last_used in the future does not read as active",
   "allowed, none active: a small grey dot",
@@ -8886,6 +8898,7 @@
   "paused: a dot with a bar, whether the user paused all or every allowed agent",
   "poller (re-review L1): an answer that lands after stop() (Lock) does not reach onState",
   "poller: a kick while a request runs makes one more request, not two at once",
+  "poller: an answer older than what is shown is dropped with its ETag, and the state is asked again at once",
   "poller: errors back off from 20 s to a minute and recover",
   "poller: locked stops it for good until kicked again",
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
@@ -9056,11 +9069,12 @@
   "which page unlocked is left out of the sentence, and said under Show all"
  ],
  "annzarro/tests/js/agents-levels.test.mjs": [
-  "a held level is renewed every 30 seconds with renew, and the choice itself is not a renewal",
-  "a page that goes gives its levels back with keepalive; choosing ask stops the renewals",
+  "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
+  "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",
   "a page with input waits until idle, and applies nothing if the tab was hidden or the proposal ended while it waited",
   "a proposal under a level of this page is accepted with auto, announced with Undo and Review, and the button says so for 3 s",
   "a refused accept leaves the card and says nothing",
+  "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
@@ -9068,6 +9082,7 @@
   "the button says which agent changed the view, over waiting and paused, and nothing when none did",
   "the notice’s Undo of a change steps back to before it, and not further once the user has gone there",
   "the notice’s Undo of added panels removes exactly the ids that arrived",
+  "the page holds what the last answer shown says it has, and nothing of another page",
   "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
  ],
