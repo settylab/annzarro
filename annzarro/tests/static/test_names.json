@@ -16686,6 +16686,21 @@
   "test_with_sign_in_only_an_administrator_is_told_the_path",
   "test_without_sign_in_another_machine_is_told_only_that_it_could_not_start"
  ],
+ "annzarro/tests/server/test_agent_state_moved.py": [
+  "test_a_decision_on_all_agents_overtakes_what_is_on_its_way_for_one",
+  "test_a_grant_stored_without_a_count_has_a_version",
+  "test_a_level_is_judged_and_written_in_one_step_against_another_decision",
+  "test_a_lower_level_than_another_page_holds_lowers_that_one_also_on_an_older_state",
+  "test_a_raise_on_an_older_state_is_refused_and_changes_nothing",
+  "test_a_renewal_a_lapse_and_a_use_by_the_agent_move_no_version",
+  "test_always_on_a_drawing_is_a_raise_and_draw_alone_is_not",
+  "test_an_unlock_that_has_spent_its_key_is_over_before_a_lock_begins",
+  "test_deny_takes_back_an_allow_that_was_there_first",
+  "test_lock_ends_the_unlock_keys_made_before_it_and_none_made_after",
+  "test_of_two_choices_in_one_body_the_lowering_one_applies_on_an_older_state",
+  "test_resume_all_needs_the_users_version_and_answers_with_every_grant",
+  "test_what_lowers_or_changes_nothing_applies_on_any_state_and_moves_the_version"
+ ],
  "annzarro/tests/server/test_agent_stop_process.py": [
   "test_a_second_sigterm_does_not_cut_the_shutdown_short",
   "test_annzarro_stop_removes_the_run_file_and_the_owner_tokens",
