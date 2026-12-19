@@ -105,13 +105,15 @@ grant's `level` (`levels.of`) and `max_level`.
 
 | Route | In / out |
 |---|---|
-| `GET state` | gains `"proposals": [<card form>, ...]` (pending ones of this user, oldest first) and, in each grant, `level`, `level_page`, `max_level`; with login off also `"owner": {"expires", "idle_s"}` (section 11). The proposal store's stamp joins the `ETag` |
+| `GET state` | gains `"proposals": [<card form>, ...]` (pending ones of this user, oldest first) and, in each grant, `level`, `level_page`, `max_level`, `version`, and the user's own `version` at the top (8.6); with login off also `"owner": {"expires", "idle_s"}` (section 11). The proposal store's stamp joins the `ETag` |
 | `GET proposals/<id>` | the page form: the card form plus `"document": <text>`, `"findings"`. `Cache-Control: no-store` |
 | `GET proposals/<id>/image` | the `layout.png` of the attached drawing, `404` when there is none or it is gone |
 | `POST proposals/<id>/accept` | in `{"sha256", "page", "auto"?: bool}`; out `{"status": "accepted"}`; `409 {"error": "not_pending", "status"}`, `409 {"error": "hash_mismatch"}`, `409 {"error": "not_in_scope"}`, `403 {"error": "level", "why"}` for a refused `auto` |
 | `POST proposals/<id>/decline` | in `{}`; out `{"status": "declined"}`; `409 not_pending` |
 | `POST proposals/<id>/result` | in `{"sha256", "page", "phase": "preview"\|"accepted"\|"discarded", "panels": {...}\|null, "subset": {...}\|null}`; out `{"kept": bool}` |
-| `POST grants/<id>/level` | in `{"level": "ask"\|"add"\|"change", "page", "renew"?: true}`; out the grant object; `403 {"error": "above_cap"}`. With `renew` the request only extends a live lease and never makes one (8.1) |
+| `allow`, `resume`, `scope`, `level`, `pause-all`, `renders/<id>/consent` | gain `"version"` in the body; `409 {"error": "state_moved", ...}` with the state as it is now (8.6). `pause-all` answers `{"paused", "version", "grants"}` |
+| `POST grants/<id>/deny` | on an agent that is allowed by now: revokes it (8.6) |
+| `POST grants/<id>/level` | in `{"level": "ask"\|"add"\|"change", "page", "version", "renew"?: true}`; out the grant object; `403 {"error": "above_cap"}`. With `renew` the request only extends a live lease and never makes one (8.1) |
 | `POST grants/<id>/scope` | gains the body `{"dataset", "add": true}` (section 9) |
 | `GET <root>/agent/lane` | desktop only: the lane-host document (section 10) |
 
@@ -642,6 +644,45 @@ does not know the applied subset, and a rule only the page checks is not invaria
 - **Mutants:** `may_apply` skipped when the page says `auto`; the level kept in `agents.json`; the visibility
   condition dropped; the page applying before the `200`.
 
+### 8.6 The order of the user's decisions
+
+A request may be late, lost or overtaken, and the user may have two tabs. The page cannot restore the order, so the server keeps it:
+
+1. **Every decision moves a version.** `agents.json` holds a count on each grant (`decided`) and one for each user (`decided.<user>`, moved
+   by Pause all, Resume all, Revoke all and Lock). `GET state` and every reply that returns a grant give both as one opaque string,
+   `version`, on the grant, and the user's alone at the top. A grant stored without a count reads as 0. What the agent does, a level that
+   lapses and a renewal move nothing.
+2. **What raises carries the version the user saw.** If it is not the one now, or there is none, the answer is `409 {"error":
+   "state_moved"}`, nothing is raised, and the body holds the state as it is now (`grant`, or `paused`, `version` and `grants`).
+3. **What lowers, or changes nothing, always applies**, whatever the version, and moves the version: after Ask at Ask, a raise still on its
+   way is refused.
+4. **The page never repeats a choice.** It shows the new state and says: "Something changed before this choice arrived, so nothing more was
+   allowed. This is how it stands now: choose again if you still want it."
+
+Raise or lower is judged by the server against what is in force at that moment:
+
+| Raises | Lowers, or changes nothing |
+|---|---|
+| Allow | Deny (of an allowed agent: Revoke), Revoke, Revoke all |
+| Resume and Resume all, where paused | Pause, Pause all, the third Cancel of a drawing in a row |
+| a level above the one in force; any level another page holds | Ask, a lower level or the same one, of the same page |
+| Images above what applies (the cap counted); "Always" on a drawing | Images lower or the same |
+| Values on; the view tick on; Add this dataset | Values off; the view tick off; a dataset the agent has |
+| an unlock key | Lock |
+
+- A choice with a lowering and a raising part (Images and Values in one body; a lower level than another page holds): on an old version the
+  lowering part applies, the raising part does not, and the answer is `state_moved`.
+- Draw without "Always" needs no version: Decline, Pause, Revoke and Images off end the request itself.
+- **Lock** ends the owner tokens, the unlock keys made before it and the levels, and moves the user's version. An unlock still on its way
+  finds its key gone (`invalid_key`), and the dialog says that a key does not work after a Lock.
+- **One step.** The version is compared, the count moved and the change made under the grant store's lock. A level is judged and written
+  under that lock and, inside it, the lock of `run/levels.json`. The order of locks is `proposals.json` or `renders.json`, `agents.json`,
+  `run/levels.json`; separately `run/handshake.json`, `run/owner-tokens.json` (`store.py`).
+
+Tests: `test_agent_decision_order.py` and `test_agents_decision_order.py` press in random orders on two pages, with requests and replies
+late, overtaken or lost, and hold that nothing is in force above the last answer. Mutants: a raise that ignores the version; an Ask at Ask
+that does not move it; a Lock that leaves the keys.
+
 ## 9. P6: a grant gains a dataset (levels-owner)
 
 M2 left it to M3 (3b: "Allow offers only the open dataset … a decision for M3 with the level menu"). Decided:
@@ -1041,7 +1082,7 @@ no hidden window without a main window (10.3).
 `decline`, `result` and `grants/<id>/level`. Settings: none (`agent.max_level` is amendment 1's; its values `ask`,
 `add`, `change` are named here). Tool errors: `text_required`, `text_too_long`, `check_failed`, `render_mismatch`,
 `being_reviewed`, `too_many_pending`, `store_full`. Route errors: `not_pending`, `hash_mismatch`, `level`,
-`above_cap`. Fields: `state.proposals`, `state.owner`, a grant's `level_page` and `max_level`, a proposal's
+`above_cap`, `state_moved`. Fields: `state.proposals`, `state.owner`, a grant's `level_page`, `max_level` and `version`, a proposal's
 `reviewing`, `applied`, `why`, `replaces`; `auto`, `page`, `phase` in request bodies; `expires` and `idle_s` in
 `POST owner`'s answer. Files: `<state_dir>/agent-proposals/`, `run/levels.json`, `~/.annzarro/agent-endpoint.json`
 (amendment 1's name; its content is this file's). The CLI flag `--app` is amendment 1's; `mcp --connect --app` is

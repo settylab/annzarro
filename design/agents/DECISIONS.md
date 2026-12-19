@@ -411,3 +411,10 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (c) One read at a time in the process; a request that waits 10 s (chosen) goes on without the names, and that answer is not kept. (d) Names that are not
   read are remembered under the store's signature, so a poll does not read again; a store with no signature is tried each time. (e) The page's own
   requests read names as before.
+- 2026-12-19 **The server keeps the order of the user's decisions** (M3 contract 8.6). What: a choice that raises what an agent may do
+  carries the version of the state the user saw and is refused (`state_moved`) when that has moved; a choice that lowers, or changes
+  nothing, always applies and moves the version; the page never repeats a choice; Lock also ends the unlock keys made before it. Why:
+  requests and replies may be late, lost or overtaken and there may be two tabs, so a page cannot know which answer was the last; three
+  rounds of rules in the page (send the last choice again, count what is on its way) each let an older answer win in another order.
+  Price: of two raises sent at once, the second is refused and asked again. Alternative: a number or a time on each choice, the highest
+  wins; rejected, because two tabs share no counter, a clock is not an order, and a lost lowering would still leave nothing to compare.

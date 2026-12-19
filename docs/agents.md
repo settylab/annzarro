@@ -495,7 +495,8 @@ Through an SSH tunnel: the tunnel must end at 127.0.0.1:41523; after a restart o
 ```
 
 Paste the key into the lock dialog of a page that reaches that port, and nowhere else. A tunnel that was made before AnnZarro
-restarted may now lead to another program on the old port, which could read the key; make the tunnel again first.
+restarted may now lead to another program on the old port, which could read the key; make the tunnel again first. A key made before
+**Lock** was pressed no longer works: run the command again.
 
 **How long a page stays unlocked.** {limit}`setting:agent.owner_max_age_h|/24` days from the unlock, and no longer than {limit}`setting:agent.owner_idle_h` hours without the page asking the server
 anything; then it is locked again and takes a new key. The panel's foot says until when. **Lock** ends it at once, for every page.
@@ -622,6 +623,11 @@ asking.
 Whatever the level, these always wait for the user: another dataset, a question of the page (such as "Load all?"), consent to an
 external service, saving, deleting or renaming, anything about agents or settings, a proposal of more than {limit}`levels.MAX_UNASKED_PANELS` panels, and a
 `replace` proposal with a `subset` key, which changes the cells shown. So leave `subset` out.
+
+**When a choice arrives late.** Your last answer holds, also over a slow connection and with AnnZarro open in two tabs. Pause, Revoke,
+**Ask every time** and every other choice that gives an agent less always apply. A choice that gives an agent more applies only if
+nothing about that agent was decided since the page showed it to you. Otherwise the row shows how it stands now and says "Something
+changed before this choice arrived, so nothing more was allowed": choose again if you still want it.
 
 **Another dataset.** An allowed agent works with the datasets the user gave it at **Allow**. In a tab on another dataset its row
 offers **Add this dataset**; nothing else adds one.
