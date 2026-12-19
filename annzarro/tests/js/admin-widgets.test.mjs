@@ -248,7 +248,7 @@ test("the full tab: master switch inverted, groups in order, unknown keys flagge
   });
   const master = find(el, (n) => n.classes().includes("policy-master"));
   assert.match(master.textContent, /Gene Set Analysis: no external services/);
-  assert.match(master.textContent, /OFF/);
+  assert.equal(find(master, (n) => n.tagName === "LABEL").textContent, "off");
   const sw = find(master, (n) => n.tagName === "INPUT");
   assert.equal(sw.checked, false);
   sw.checked = true; // turn "no external services" on

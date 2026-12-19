@@ -590,7 +590,7 @@ function renderMasterSwitch(key, onChange, { sourceLabels = {}, showKeyNames = t
                 ' It does not affect remote datasets: the server reading s3://, gs:// and http(s):// stores is set under ',
                 h('a', { href: '#data', text: 'Data sources' }), '.']))),
         h('div', { class: 'form-check form-switch m-0' }, input,
-            h('label', { class: 'form-check-label', for: 'policy-no-external', text: noExternal ? 'ON' : 'OFF' }),
+            h('label', { class: 'form-check-label', for: 'policy-no-external', text: noExternal ? 'on' : 'off' }),
             h('span', { class: 'ms-2' }, badge(sourceLabels[key.locked ? 'locked' : (key.source || 'default')] || (key.locked ? 'locked' : (key.source || 'default')), key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'))),
             message));
 }
