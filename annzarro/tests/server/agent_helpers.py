@@ -52,7 +52,8 @@ def make_token(app, user=None, name="Test agent", allow=True, datasets=None, **a
         grant, token = grants.create(data, grants.user_key(user), name, "127.0.0.1", grants.clock(),
                                      account=tokens.account_of(config, grants.user_key(user)))
         if allow:
-            grants.allow(data, grants.user_key(user), grant["id"], datasets or [], allow_options.get("see_view", False), grants.clock())
+            grants.allow(data, grants.user_key(user), grant["id"], datasets or [], allow_options.get("see_view", False), grants.clock(),
+                         seen=grants.version(data, grant))
         return grant["id"], token
     return store.update(config, run)[::-1]
 
@@ -64,7 +65,8 @@ def owner_headers(app):
 
 
 class Page:
-    """The user's page as a client: signed in as ``user`` (login on), or unlocked with an owner token (login off)."""
+    """The user's page as a client: signed in as ``user`` (login on), or unlocked with an owner token (login off). It is a page that has
+    just read the state: a decision that does not name a ``version`` carries the one now (``seen``). A test about an older state says so."""
 
     def __init__(self, app, user=None):
         self.app, self.user = app, user
@@ -83,8 +85,24 @@ class Page:
     def get(self, path, **kw):
         return self._send("get", path, **kw)
 
+    def seen(self, path):
+        """The version now of what ``path`` decides on (the user's own for ``pause-all``), or None where there is none."""
+        from annzarro.server.agent import grants, renders, store
+        kind, _, rest = path.partition("/")
+        gid, _, op = rest.partition("/")
+        data = store.read(self.app.config)
+        if path == "pause-all":
+            return grants.user_version(data, grants.user_key((self.user or "alice") if self.app.config.get("auth_enabled") else None))
+        if kind == "renders" and op == "consent":
+            gid = (renders.read(self.app.config)["requests"].get(gid) or {}).get("grant")
+        elif kind != "grants" or op not in ("allow", "resume", "scope", "level"):
+            return None
+        return grants.version(data, data["grants"][gid]) if gid in data["grants"] else None
+
     def post(self, path, body=None, **kw):
-        return self._send("post", path, json={} if body is None else body, **kw)
+        body = {} if body is None else body
+        seen = self.seen(path) if isinstance(body, dict) and "version" not in body else None
+        return self._send("post", path, json=body if seen is None else {**body, "version": seen}, **kw)
 
     def put(self, path, body=None, **kw):
         return self._send("put", path, json=body, **kw)
