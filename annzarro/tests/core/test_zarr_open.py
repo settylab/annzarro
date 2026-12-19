@@ -230,6 +230,9 @@ def test_a_remote_store_with_an_interleaved_listing_opens_listed_and_a_missing_o
     from annzarro.core import remote
     for var in (remote.ENV_MODE, remote.ENV_ALLOWLIST, remote.ENV_CREDENTIALS):
         monkeypatch.delenv(var, raising=False)
+    # not the settings of an app that an earlier test of this process made
+    monkeypatch.setattr(remote, "_engine", None)
+    monkeypatch.setattr(remote, "_policy", remote.RemotePolicy())
     served = tmp_path / "served"
     served.mkdir()
     _scrambled_anndata(served / "bad.zarr")
@@ -243,7 +246,6 @@ def test_a_remote_store_with_an_interleaved_listing_opens_listed_and_a_missing_o
     handler = type("Handler", (Quiet,), {"requests": []})
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(handler, directory=str(served)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    saved = remote.get_remote_policy()
     try:
         base = f"http://127.0.0.1:{server.server_port}"
         caplog.set_level(logging.WARNING, logger="annzarro.core.zarr_open")
@@ -259,4 +261,3 @@ def test_a_remote_store_with_an_interleaved_listing_opens_listed_and_a_missing_o
     finally:
         server.shutdown()
         server.server_close()
-        remote._policy = saved
