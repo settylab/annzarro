@@ -539,10 +539,13 @@ def test_a_raise_the_server_has_let_in_is_refused_where_a_lowering_passes_it(app
             monkeypatch.setattr(store, "update", update)
             server.hear(request)
             monkeypatch.setattr(store, "update", real)
-            assert between and between[0][0] == 200, (lower, between)
+            if not between:
+                wrong.append(f"{op} {arg}: decided without the store's lock")
+                continue
+            assert between[0][0] == 200, (lower, between)
             if (request.status, request.answer.get("error")) != (409, "state_moved"):
                 wrong.append(f"{op} {arg}, passed by {lower} {low}: {request.status} {request.answer.get('error')}")
-    assert not wrong, "the raise was taken:\n  " + "\n  ".join(wrong)
+    assert not wrong, "a raise passed by a lowering was not refused for it:\n  " + "\n  ".join(wrong)
 
 
 def test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes_it(app, monkeypatch):
