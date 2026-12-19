@@ -1,0 +1,1 @@
+**An allowed agent can propose a view; you decide.** The tools `propose_view`, `get_proposal`, `wait_for_decision` and `withdraw_proposal` let an agent offer a panel set with a description and a reason. It is checked before you see it, waits for your decision for 30 minutes, and changes nothing on screen until you accept it. No tool accepts or declines.

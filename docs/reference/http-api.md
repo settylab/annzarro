@@ -39,7 +39,8 @@ Changing requests
   `.zarr` directory or `.h5ad` file, or a remote zarr URL (`s3://`, `gs://`, `https://`; see
   {doc}`../user-guide/remote-datasets`). On a hosted server (login on, or listening beyond
   localhost) local paths must resolve inside the data directory, otherwise `403`
-  `outside_data_dir`.
+  `outside_data_dir`. A restricted user ({ref}`http-restricted`) sends and receives the display name
+  (`pub/p1.zarr`) in place of the absolute path.
 
 `rows`, `cols`
 : Positional indices, comma-separated (`rows=2089` or `cols=1,5,9`) or a JSON list
@@ -1122,7 +1123,8 @@ outside. They are configured under `site` ({doc}`../deployment/public-site`).
 
 The admin page ({doc}`../deployment/admin`) uses these routes, and a script can use them with
 a session cookie. Every route is under `/api/v1/admin/`. With login off each answers `404`
-`admin_requires_login`. `GET /admin` is the page itself. Request and reply bodies are JSON.
+`admin_requires_login`, apart from the five of the desktop app's owner mode ({ref}`below <http-admin-owner>`). `GET /admin` is the
+page itself. Request and reply bodies are JSON.
 Replies are `Cache-Control: no-store`.
 
 Every admin route checks, in this order, and answers at the first failure:
@@ -1140,6 +1142,46 @@ Errors are `{"error": <sentence>, "reason": <code>}`, plus fields named below. A
 that does not parse (`overlay.json`, `access.json`) is `503` `overlay_unreadable` or
 `store_unreadable`: nothing is written until it is repaired. A lock held longer than
 `server.lock_timeout_s` is `503` `busy`.
+
+(http-admin-owner)=
+### Owner mode (the desktop app)
+
+The desktop app's own server (`ANNZARRO_ELECTRON_MODE=1` with `ANNZARRO_REQUIRE_TOKEN`) runs for one person with login off,
+so it has no administrators. Its Settings window ({doc}`../getting-started/desktop-app`) needs five admin routes, and for those
+the holder of the run's token is the owner. **Owner mode** is decided once, when the server starts, and is on only if login
+is off, the server is not shared (a loopback bind host, no `server.hosted`, no `server.proxy_count`; `server.hosted: false` does not make another bind host count) and the users file has an absolute
+location (the app passes `--state-dir`). If the two variables are set and the server is shared, or login is on, the server
+logs one `SECURITY` line and owner mode stays off; with a relative users file it logs a warning and stays off.
+
+| Route | Owner mode |
+|---|---|
+| `GET /desktop/settings` | the Settings page (this route exists only in owner mode) |
+| `GET`, `PUT /api/v1/admin/policy` | the 73 settings the desktop shows (areas `display`, `outbound`, `features`, `data` and `limits` without the hidden keys) |
+| `GET /api/v1/admin/health` | the health report, with the one process |
+| `POST /api/v1/admin/cache/clear` | clears the cache |
+| `POST /api/v1/admin/text-index/rebuild` | rebuilds the description index |
+
+Every other admin route (`/admin`, `reauth`, `audit`, users, access, data roots, panel sets, user policy, site texts, the version
+check) answers `404` `admin_requires_login` as before. The rules for the five:
+
+- **The header only.** The request must carry `X-AnnZarro-Token` equal to the run's token, compared in constant time. The
+  cookie that **Open in Browser** sets opens the app's view and none of these routes: the page answers `404` with "Settings are
+  in the AnnZarro app", the API routes `404` `admin_requires_login`. A request with neither gets the `403` of the token gate.
+- **A second secret for changes.** Every app window holds the run token, so an unsafe method (`PUT`, `POST`, `DELETE`) also
+  needs `X-AnnZarro-Settings`, equal to the per-run `ANNZARRO_SETTINGS_TOKEN` that the app sets for its server and adds only to
+  requests of the Settings window itself. Without it, with a wrong value, or when the server was started without the variable,
+  the answer is `403` `settings_window_only` and nothing is written. A `GET` needs the run token alone.
+- An unsafe method needs an `Origin` equal to the server's own address, no `Sec-Fetch-Site: cross-site`, and a JSON body. There
+  is no CSRF token and no re-authentication: there is no session to hold one and no password to ask for.
+- The rate limit is the admin one, keyed on the owner.
+- A change is audited with the actor `owner (desktop)`.
+- A `PUT` that names a setting the desktop does not show (a panel switch, a public-site text, `feature.remote_stores`, an
+  agent setting, a worker limit) is refused whole with `400` `not_on_desktop`, and nothing is written. `dataset.refresh` and
+  `dataset.panel_sets.write` offer `all` (shown as On) and `off`; a `PUT` of `admins` is `not_on_desktop`. The `GET` reply holds
+  only the shown keys, with `label` and `description` in desktop wording for the Plots, Privacy and Features keys, and
+  `source` `overlay` for a value the owner changed.
+
+The overlay and the audit file are in the state folder, under `auth/annzarro_admin/`.
 
 ### Re-authentication and the audit log
 
@@ -1263,6 +1305,12 @@ same; what differs for a restricted user:
 - `GET /datasets/details` leaves `path` and `link_target` out (`null`) and gives `rel_path` from the name of
   the granted folder or store; a `folder=` of `GET /datasets/search` or `GET /datasets/text-search` must lie inside a grant.
   `GET /datasets/text-search` returns only stores inside their grants, with the `path` of the store (as their listings give it) and `rel_path` from the granted folder or store's name; its `index` never tells them how many stores the server holds.
+- No reply names a path above a grant. Every `path`, `dataset_path`, `parent` and `folder` in a reply, and
+  the dataset in a panel set, is the display name: the granted folder or store's own name and what lies below
+  it (`pub/p1.zarr`). When two grants share a name, each display name keeps as many parent folder names as it
+  takes to tell them apart (`root-a/pub`, `root-b/pub`). The same name is accepted back as `dataset_path`,
+  `path`, `folder` or `dir`, so a client can send what it was shown. A panel set a restricted user saves, loads
+  or exports carries no `datasetAbs` and no `view.store.abs`.
 - `GET /directories/home` answers `{"directory": null}`. Their listings start at their grants
   and name no folder above one: `parent` is `null` at a grant, and `rel_path` is relative to the
   granted folder (`null` on `/datasets/<path>`).

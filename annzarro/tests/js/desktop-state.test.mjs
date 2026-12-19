@@ -81,6 +81,12 @@ test('the app switches on the desktop-only behaviour of the server (ELECTRON_MOD
     assert.equal(env.ANNZARRO_ELECTRON_APP, 'true');
 });
 
+test('the Settings secret is set only together with the run token', () => {
+    assert.equal(state.serverEnv('abc', 't', 's3').ANNZARRO_SETTINGS_TOKEN, 's3');
+    assert.equal(state.serverEnv('abc', null, 's3').ANNZARRO_SETTINGS_TOKEN, undefined);
+    assert.equal(state.serverEnv('abc', 't').ANNZARRO_SETTINGS_TOKEN, undefined);
+});
+
 test('the server\'s secret goes in its environment, and a secret of the user\'s own environment cannot replace it', () => {
     assert.equal(state.serverEnv('abc').ANNZARRO_REQUIRE_TOKEN, undefined, 'no token given, none set here');
     const env = state.serverEnv('abc', 't0k3n');

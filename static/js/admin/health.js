@@ -98,6 +98,7 @@ let versionBox = null;
 let bar = null;
 let apiRef = null;
 let ctxRef = null;
+let options = {};   // ctx.health at mount: {noUsers, noWorkerTile, noWorkerTable, noVersionCheck} for the desktop Settings page
 
 function askToClear() {
     setChildren(bar,
@@ -136,25 +137,27 @@ async function load() {
     const totals = data.totals || {};
     const since = workers.map((w) => w.started).filter(Boolean).sort()[0];
     const active = data.active || [];
+    const withUsers = !options.noUsers;
     const cacheMax = workers.reduce((sum, w) => sum + ((w.cache && w.cache.max_mb) || 0), 0);
     setChildren(body,
         h('div', { class: 'admin-summary d-flex flex-wrap gap-4 mb-3' },
-            h('div', null, h('div', { class: 'text-muted small', text: 'Workers' }),
+            options.noWorkerTile ? null : h('div', null, h('div', { class: 'text-muted small', text: 'Workers' }),
                 h('div', { class: 'fs-5', id: 'admin-health-workers', text: `${workers.length}${since ? ` (since ${formatTimestamp(since).slice(11)})` : ''}` })),
-            h('div', null, h('div', { class: 'text-muted small', text: data.window_s ? `Active users (last ${formatAge(data.window_s)})` : 'Active users' }),
-                h('div', { class: 'fs-5', text: String(active.length) })),
+            withUsers ? h('div', null, h('div', { class: 'text-muted small', text: data.window_s ? `Active users (last ${formatAge(data.window_s)})` : 'Active users' }),
+                h('div', { class: 'fs-5', text: String(active.length) })) : null,
             h('div', null, h('div', { class: 'text-muted small', text: 'Cache' }),
                 h('div', { class: 'fs-5', text: `${formatMb(totals.cache_mb)} / ${formatMb(cacheMax)}` })),
             typeof totals.rss_mb === 'number' ? h('div', null, h('div', { class: 'text-muted small', text: 'Memory' }),
                 h('div', { class: 'fs-5', text: formatMb(totals.rss_mb) })) : null),
-        table(['pid', 'Age', 'Requests', 'Read budget', 'Cache', 'Memory', 'Refusals'], workerRows(workers), 'No workers reported.'),
+        options.noWorkerTable ? null
+            : table(['pid', 'Age', 'Requests', 'Read budget', 'Cache', 'Memory', 'Refusals'], workerRows(workers), 'No workers reported.'),
         panelSetsLine(data.panel_sets),
         descriptionSearchBlock(data.description_search, rebuildIndex),
         warningsBlock(data.warnings),
         h('p', { class: 'small' }, h('strong', { text: 'Refusals by reason: ' }), refusalText(sumRefusals(workers))),
         h('p', { class: 'small' }, h('strong', { text: 'Top readers now: ' }), readersText(workers)),
-        h('p', { class: 'small' }, h('strong', { text: 'Active users: ' }),
-            active.length ? active.map((a) => `${a.username} ${formatTimestamp(a.last_seen).slice(11)}`).join(' | ') : 'none'));
+        withUsers ? h('p', { class: 'small' }, h('strong', { text: 'Active users: ' }),
+            active.length ? active.map((a) => `${a.username} ${formatTimestamp(a.last_seen).slice(11)}`).join(' | ') : 'none') : null);
 }
 
 /** Server warnings (state kept inside a data root); nothing when there are none. */
@@ -201,13 +204,14 @@ export default {
     async mount(target, api, ctx) {
         apiRef = api;
         ctxRef = ctx;
+        options = (ctx && ctx.health) || {};
         bar = h('div', { class: 'mb-3' });
         body = h('div');
         versionBox = h('div');
         setChildren(target, bar, versionBox, body);
         drawButton();
         await load();
-        showVersion();
+        if (!options.noVersionCheck) showVersion();
     },
     refresh: () => load(),
 };

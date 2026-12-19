@@ -66,6 +66,6 @@ def test_the_cli_reference_says_the_started_server_has_its_own_port_and_a_redire
 
 def test_no_page_or_changelog_names_the_removed_code_option_as_a_way_in():
     """M2-CONTRACT 3k: ``--code`` is gone; a text that still shows it sends an agent to a command that refuses."""
-    pages = [ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").rglob("*.md"))]
+    pages = [ROOT / "CHANGELOG.md", *sorted((ROOT / "changelog.d").glob("*.md")), *sorted((ROOT / "docs").rglob("*.md"))]
     for page in pages:
         assert not re.search(r"--code(?![\w-])[ =]+(CODE\b|[A-Z2-9]{4}-)", page.read_text(encoding="utf-8")), page.name

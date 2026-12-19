@@ -113,7 +113,7 @@ If an item blocks a whole milestone, move on to the next milestone's independent
   and run the full suite.
 - Commits use the operator's name and email, pushed through settylab-dotto-bot. Commit explicit paths. No attribution
   lines, no `git stash`.
-- CHANGELOG: user-visible changes go under `## Unreleased` in CHANGELOG.md, with British spelling and user impact first.
+- CHANGELOG: a user-visible change is a news fragment in `changelog.d/` (see its README.md), with British spelling and user impact first; CHANGELOG.md itself is not edited.
 
 ## 7. Testing
 

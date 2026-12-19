@@ -8,6 +8,7 @@
 import { fillCategories, levelsOf } from './subset-levels.js';
 import { makeDom } from './panels/gene-set-utilities/dom.js';
 import { tickList, summaryText } from './ui/subset-level-ticks.js';
+import { createViewKeeper } from './ui/keep-view.js';
 import { VALUE_LIST_MAX } from './utils/categories.js';
 import { placeDormant, standingDormant, valuesBlock, wholeBlock } from './ui/subset-dormant.js';
 import { SUBSET_OPS, opsFor, MAX_NEEDLE, describeCondition } from './utils/subset.js';
@@ -99,6 +100,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
         const body = document.createElement('div');
         body.className = 'subset-ticks__body';
         host.appendChild(body);
+        const view = createViewKeeper(body);
         const summary = () => {
             const button = box.querySelector(`[data-cond="${list.indexOf(cond)}"] .subset-summary`);
             if (button) button.textContent = summaryText(cond.values || [], known);
@@ -108,16 +110,17 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
             if (!box.contains(host)) return;
             known = all.length;
             body.hidden = !open.has(cond);
-            body.replaceChildren(...tickList({
+            view.redraw(() => body.replaceChildren(...tickList({
                 el: D.el, cond, levels: all, search: searches.get(cond) || '',
                 onSearch: (text) => {
                     searches.set(cond, text);
+                    view.reset();
                     draw(all);
                     const field = body.querySelector('.sub-levels__search');
                     if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); }
                 },
                 redraw: () => draw(all), changed: () => { summary(); onChange(); }
-            }));
+            })));
             summary();
         };
         host.draw = () => levelsOfColumn(cond.col).then((all) => {

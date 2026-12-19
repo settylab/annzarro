@@ -31,7 +31,7 @@ Updated 2026-12-18 by the nexus integrator (Opus). Integration branch `dominik/v
   bins bound per mode and axis (lane C), C16, Q62 closed (main 0.9.6).
 - **M5 simplification** (operator 2026-12-15, after the one-source work): inventory done (`design-0100-m5-inventory.md`,
   scripts in `m5-tools/`): about 2 % of the product removable, 31 slices in four waves, about 45 agent-days; waves 1
-  and 2 recommended (about 13 days). Q48 to Q61 answered 2026-12-18 on their recommendations except Q52 (a fact pending); slices start in the laptop's order.
+  and 2 recommended (about 13 days). Q48 to Q61 answered 2026-12-18 on their recommendations (Q52 the same evening: no development builds were served, so the 133 lines go once v0.8.0 and v0.9.0 corpus entries confirm no release wrote the forms); slices start in the laptop's order.
 - **Main merges** (operator standing rule 2026-12-16: merge main within a day of each tag). v0.9.5 (`47a814302`) merged
   as `e8736a380`, fresh-reviewed; conflicts CHANGELOG and frontend_ratchets only; CI caught the stale schema
   (colorsPast), a check 9 confirm, 108 unlisted tests and five ceilings, all fixed. The replay of v0.9.3..v0.9.5 (54
@@ -53,4 +53,4 @@ in-place-rewrite test), FLAKES.md.
 
 ## Open questions and laptop queue
 
-QUESTIONS.md: every question answered by 2026-12-18 except Q52 (a fact from the operator). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).
+QUESTIONS.md: every question answered by 2026-12-18 (Q52 included). LAPTOP-QUEUE.md: LQ1 to LQ3, LQ5 to LQ10 open; LQ14 open (the plot specification review).

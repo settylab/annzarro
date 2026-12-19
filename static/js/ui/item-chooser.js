@@ -117,6 +117,40 @@ function placeList(wrap, input) {
 }
 
 /**
+ * What a layer row's item select does with or without a search field: a choice writes the row's lock, a pick by name is
+ * remembered, and the focused entry follows the focus. Returns how to take the listeners away.
+ */
+function joinFocus(select, entity) {
+    // the lock follows the entry chosen, and a pick of an item is remembered, before any other listener of the change reads the row
+    const onChange = () => {
+        const kind = chosenKind(select);
+        const lock = lockOfKind(kind);
+        const row = select.__row;
+        if (lock !== undefined && row && row.use.follow !== false) row.settings.locked = lock;
+        if (kind === 'recent' || kind === 'picked' || kind === 'kept') _recents.set(holderOf(select), pushRecent(recentsOf(select), select.value));
+        // a pick by name is just that item: its lock button is off until Focused is chosen again
+        if (kind === 'recent' || kind === 'picked') markNamed(holderOf(select), select.value); else if (kind === 'focus') markNamed(holderOf(select), '');
+    };
+    select.addEventListener('change', onChange, true);
+    // the focused entry follows the focus in every row, locked or not (the row's own plot skips a locked axis)
+    const event = entity === 'cells' ? 'focusedCellChanged' : 'focusedGeneChanged';
+    const onFocus = (e) => {
+        if (!document.contains(select)) { removeChooser(select); return; }
+        const name = e.detail && (entity === 'cells' ? e.detail.cell : e.detail.gene);
+        const first = select.options[0];
+        if (typeof name !== 'string' || !name || !first || first.dataset.kind !== 'focus') return;
+        first.text = _made.get(select).focusLabel(name);
+        first.value = name;
+        if (select.__row) showLockUsable(lockButtonOf(select), select.__row.settings, name, entity);
+    };
+    document.addEventListener(event, onFocus);
+    return () => {
+        select.removeEventListener('change', onChange, true);
+        document.removeEventListener(event, onFocus);
+    };
+}
+
+/**
  * Join a search field to a layer row's item select; safe to call again after the select is refilled.
  * @param {HTMLSelectElement} select
  * @param {Object} o
@@ -125,11 +159,18 @@ function placeList(wrap, input) {
  * @param {Function} o.search - (query, {regex, signal}) -> {matches, truncated}, the dataset's names (panels/plot-utilities/item-search.js)
  * @param {Function} o.indexState - whether the server is building the name index
  * @param {(name: string, match: Object) => void} o.rememberCell - told of a cell the search found
+ * @param {boolean} [o.withSearch=true] - false: no field and no magnifier (the Cell Plot and the Gene Plot, where the focused item is
+ *   the way to pick); the entries, the lock a choice writes and the focused entry that follows the focus all stay
  */
-export function installChooser(select, { entity, focusLabel, search, indexState, rememberCell }) {
+export function installChooser(select, { entity, focusLabel, search, indexState, rememberCell, withSearch = true }) {
     let made = _made.get(select);
-    if (made && made.entity !== entity) { removeChooser(select); made = null; }
+    if (made && (made.entity !== entity || made.withSearch !== withSearch)) { removeChooser(select); made = null; }
     if (made) { made.focusLabel = focusLabel; return; }
+    const stop = joinFocus(select, entity);
+    if (!withSearch) {
+        _made.set(select, { entity, withSearch, wrap: null, picker: null, focusLabel, stop });
+        return;
+    }
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'form-control form-control-sm item-chooser__input';
@@ -159,29 +200,6 @@ export function installChooser(select, { entity, focusLabel, search, indexState,
         }
     });
     for (const type of ['focus', 'click', 'input', 'keydown']) input.addEventListener(type, () => requestAnimationFrame(() => placeList(wrap, input)));
-    // the lock follows the entry chosen, and a pick of an item is remembered, before any other listener of the change reads the row
-    const onChange = () => {
-        const kind = chosenKind(select);
-        const lock = lockOfKind(kind);
-        const row = select.__row;
-        if (lock !== undefined && row && row.use.follow !== false) row.settings.locked = lock;
-        if (kind === 'recent' || kind === 'picked' || kind === 'kept') _recents.set(holderOf(select), pushRecent(recentsOf(select), select.value));
-        // a pick by name is just that item: its lock button is off until Focused is chosen again
-        if (kind === 'recent' || kind === 'picked') markNamed(holderOf(select), select.value); else if (kind === 'focus') markNamed(holderOf(select), '');
-    };
-    select.addEventListener('change', onChange, true);
-    // the focused entry follows the focus in every row, locked or not (the row's own plot skips a locked axis)
-    const event = entity === 'cells' ? 'focusedCellChanged' : 'focusedGeneChanged';
-    const onFocus = (e) => {
-        if (!document.contains(select)) { removeChooser(select); return; }
-        const name = e.detail && (entity === 'cells' ? e.detail.cell : e.detail.gene);
-        const first = select.options[0];
-        if (typeof name !== 'string' || !name || !first || first.dataset.kind !== 'focus') return;
-        first.text = _made.get(select).focusLabel(name);
-        first.value = name;
-        if (select.__row) showLockUsable(lockButtonOf(select), select.__row.settings, name, entity);
-    };
-    document.addEventListener(event, onFocus);
     // the Count Plot's rows and the set editor wrap, so they always have the room; a plot's rows do not
     const row = select.closest('.axis-selector');
     const size = typeof ResizeObserver !== 'undefined' && row && !row.closest('.ccnt-row, .ccnt-set__pop') ? new ResizeObserver(() => compact(wrap, select, row)) : null;
@@ -197,19 +215,15 @@ export function installChooser(select, { entity, focusLabel, search, indexState,
     const close = () => wrap.classList.remove('item-chooser--open');
     open.addEventListener('click', () => { compact(wrap, select, row); wrap.classList.add('item-chooser--open'); input.focus(); });
     input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) close(); }, 250));
-    _made.set(select, { entity, wrap, picker, focusLabel, stop: () => {
-        select.removeEventListener('change', onChange, true);
-        document.removeEventListener(event, onFocus);
-        if (size) size.disconnect();
-    } });
+    _made.set(select, { entity, withSearch, wrap, picker, focusLabel, stop: () => { stop(); if (size) size.disconnect(); } });
 }
 
 /** Take the search field away (the row left the layer source). */
 export function removeChooser(select) {
     const made = _made.get(select);
     if (!made) return;
-    made.picker.close();
+    if (made.picker) made.picker.close();
     made.stop();
-    made.wrap.remove();
+    if (made.wrap) made.wrap.remove();
     _made.delete(select);
 }

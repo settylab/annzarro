@@ -167,8 +167,10 @@ def monitor(app):
 
 
 def install(app):
-    """Count requests into the worker snapshot; only a server with login has an admin page to show them."""
-    if not app.config.get("auth_enabled"):
+    """Count requests into the worker snapshot; only a server with login (or the desktop's owner mode) has an
+    admin page to show them."""
+    from . import desktop_owner
+    if not app.config.get("auth_enabled") and not desktop_owner.is_owner_mode(app):
         return None
     from .core import DEFAULT_SESSION_TIMEOUT
     window = app.config.get("session_timeout", DEFAULT_SESSION_TIMEOUT) or 8 * 3600

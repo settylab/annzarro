@@ -160,13 +160,13 @@ def swarm_diff(module, c):
 
 # --- the markers and the imports ---------------------------------------------------------------------------------
 
-def test_the_rules_of_this_module_are_the_two_named_at_their_versions():
+def test_the_rules_of_this_module_are_the_three_named_at_their_versions():
     mine = {rule: entry for rule, entry in package.REFERENCES.items() if entry[1].__module__ == ref.__name__}
-    assert mine == {"table.filter": (2, ref.table_rows), "cellgene.boxes": (1, ref.box_summary)}
+    assert mine == {"table.filter": (2, ref.table_rows), "cellgene.boxes": (1, ref.box_summary), "swarm.sample": (1, ref.swarm_sample)}
 
 
-def test_the_swarm_sample_has_no_marker_because_no_rule_exists():
-    assert all(entry[1] is not ref.swarm_sample for entry in package.REFERENCES.values())
+def test_the_swarm_sample_is_the_reference_of_swarm_sample():
+    assert package.REFERENCES["swarm.sample"] == (1, ref.swarm_sample)
 
 
 def test_the_module_imports_numpy_and_the_standard_library_only():

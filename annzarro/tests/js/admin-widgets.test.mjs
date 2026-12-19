@@ -9,7 +9,7 @@ import {
   find, findAll, installFakeDocument, uninstallFakeDocument,
 } from "./fake-dom.mjs";
 import {
-  formatValue, groupByArea, keyState, renderPolicy, renderPolicyRow, typeSpec, validateValue,
+  formatValue, groupByArea, keyState, renderPolicy, renderPolicyRow, subgroupsOf, typeSpec, validateValue,
 } from "../../../static/js/admin/policy-widgets.js";
 
 const FIXTURE = JSON.parse(readFileSync(new URL("./admin-fixtures.json", import.meta.url), "utf8"));
@@ -73,6 +73,16 @@ test("areas come in registry order, unknown ones last, keys sorted by name", () 
   const odd = groupByArea([{ name: "x.a", area: "zeta" }, { name: "y.b", area: "alpha" }, { name: "p.c", area: "panels" }]);
   assert.deepEqual(odd.map((g) => g.area), ["panels", "alpha", "zeta"]);
   assert.equal(odd[1].title, "Alpha");
+});
+
+test("the point style shows Crowded plots first, then Small plots, size before opacity", () => {
+  const names = ["point_opacity", "point_size", "auto_size_scale", "auto_opacity_level"].map((n) => `ui.defaults.${n}`);
+  const sub = (name) => (name.includes("auto") ? "Crowded plots" : "Small plots");
+  const [group] = groupByArea(names.map((name) => ({ name, area: "display", subgroup: sub(name) })));
+  const subs = subgroupsOf(group.keys);
+  assert.deepEqual(subs.map((s) => s.title), ["Crowded plots", "Small plots"]);
+  assert.deepEqual(subs.flatMap((s) => s.keys.map((k) => k.name.split(".")[2])),
+    ["auto_opacity_level", "auto_size_scale", "point_size", "point_opacity"]);
 });
 
 test("a bool key is a switch that commits the new value", async () => {

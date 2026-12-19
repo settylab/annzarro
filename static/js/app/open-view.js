@@ -14,6 +14,7 @@ import { endLoadGrant, grantLoad } from '../utils/memory-guard-ui.js';
 import { withSubsetSize } from '../utils/link-confirm.js';
 import { lossSentences, noticeContext } from '../utils/subset-carry.js';
 import { subsetRecord } from '../utils/subset-record.js';
+import { BACK_SENTENCE, withBackHint } from '../utils/back-hint.js';
 
 /** A pasted link opens this many panels as they were; above it they come closed, as a panel set's do. */
 // export-unused-ok: the proposal card's threshold is this rule (agents/proposal-card.js)
@@ -70,8 +71,9 @@ export function createViewOpener(host) {
         if (done.status === 'cancelled') return;
         const said = from && from !== window.location.host ? `Link from ${from} opened ${host.onHere()}.` : `Link opened ${host.onHere()}.`;
         const extra = host.aboutIt(view && view.description, closedWords(done.tooMany, done.tiles));
-        if (choice.notice) host.notify(choice.notice.title, `${choice.notice.message}${extra}`, 'info');
-        else host.notify('Link opened', `${said} Back returns to the view you had.${extra}`, 'info');
+        // only the notice's own words are read for the Back sentence, never the description in `extra`
+        const [title, message] = choice.notice ? [choice.notice.title, choice.notice.message] : ['Link opened', `${said} ${BACK_SENTENCE}`];
+        host.notify(title, `${await withBackHint(message)}${extra}`.trim(), 'info');
         host.history.soon();
     }
 

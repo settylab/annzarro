@@ -287,3 +287,37 @@ def test_a_bar_plot_with_a_color_by_and_a_heatmap_draw_in_3d(page, served):
     _drawn(page, "heatmap", "c.view === '3d'")
     _mesh_drawn(page)
     _shot(page, "count-3d-heatmap.png")
+
+
+# ------------------------------------------------------------------ 7. a click on a 3D bar never opens Save as grouping
+
+SAVE_OPEN = "(s) => { const d = document.querySelector(s + ' .ccnt-save'); return !!d && !d.hidden; }"
+
+
+def test_in_3d_a_click_or_a_drag_from_a_bar_opens_no_save_dialog_and_in_2d_a_click_does(page, served):
+    """Decided 2026-12-17: Plotly's gl3d scene emits plotly_click at the end of a drag that began on a mark, so in 3D only the
+    toolbar button opens Save as grouping; in 2D (which emits no click after a drag) a click on a bar still offers it (CNT-21)."""
+    _open(page, served, {CC: _count(view="3d", **HIST2D)})
+    _drawn(page, "hist2d", "c.view === '3d'")
+    _mesh_drawn(page)
+    emit = "(s) => document.querySelector(s).emit('plotly_click', {points: [{curveNumber: 0, pointNumber: 0}]})"
+    page.evaluate(emit, PLOT)                      # a click on a bar
+    box = page.locator(PLOT).bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)                          # a drag that starts on a bar: the scene emits the click when it ends
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 20, steps=6)
+    page.evaluate(emit, PLOT)
+    page.mouse.up()
+    # the dialog would open in the same handler call, so a settled frame after the events is the proof
+    page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert page.evaluate(SAVE_OPEN, S) is False
+    page.click(f"{S} .ccnt-save-btn")
+    until(page, SAVE_OPEN, S)                      # the toolbar button still opens it
+    page.click(f"{S} .ccnt-save__cancel")
+    # 2D: a click on a bar offers it
+    page.evaluate("(id) => { const p = window.PanelManager.getPanel(id); p.updateConfig({...p.getConfig(), view: '2d'}); }", CC)
+    _drawn(page, "hist2d", "c.view !== '3d'")
+    _flat_drawn(page)
+    page.evaluate(emit, PLOT)
+    until(page, SAVE_OPEN, S)

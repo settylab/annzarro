@@ -6,3 +6,6 @@ annzarro/agent/check.py | cell-group | the transitional table `_READ_BEFORE` nam
 annzarro/agent/check.py | table | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before
 annzarro/agent/check.py | gene-score | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before
 annzarro/agent/check.py | cell-gene | the transitional table `_READ_BEFORE` names what check read before 0.10.0, to keep those findings errors; delete the line with `_READ_BEFORE` and `NEWLY_READ`, not before
+annzarro/agent/plotspec/evaluators/_normalize.py | cell-group | the port of the page's normaliser of that panel type (or cell-axis type); the vectors in test_normalize.py hold it to the page, which names the same type
+annzarro/agent/plotspec/evaluators/_normalize.py | cell-grouping | the port of the page's normaliser of that panel type (or cell-axis type); the vectors in test_normalize.py hold it to the page, which names the same type
+annzarro/agent/plotspec/evaluators/_normalize.py | cell-gene | the port of the page's normaliser of that panel type (or cell-axis type); the vectors in test_normalize.py hold it to the page, which names the same type

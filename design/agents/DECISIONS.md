@@ -392,3 +392,15 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   are small lanes of their own. Why: the answers remove every hold; the order follows the dependencies (lane 11 reads
   lane 10's numbers; G is independent). Alternative: merge the held lanes as they stand, rejected because each was
   built on an integration head before v0.9.6 and lane 12.
+- 2026-12-18 **Q52: stored forms no release wrote.** What: the operator states that no test site served development
+  builds between 2026-10-28 and 2026-12-01, so the 133 lines of readers (design/agents/m5-tools/legacy_register.tsv,
+  rows dev-*) may go, after compatibility corpus entries made from the v0.8.0 and v0.9.0 tags, with Cell-Gene, Cell
+  Count and Cell Grouping panels, show that no release wrote those forms. Every file holding the readers is main-owned
+  (order-schema.js, grouping-order.js, options-model.js, cell-grouping.js, cell-gene/sections.js, count-plot-model.js,
+  signature-options.js, core/gene_score.py): the laptop removes them in its order. The branch's mirrors of the same
+  forms (plotspec evaluators/_normalize.py STATISTIC_ALIASES, adapters/stats.py OldStatisticId, page_recipe.py's
+  "detected", the schema descriptors' legacy words for dotSizes and "detected", and the agents' pattern that still
+  accepts stat:pct_above, tests/agent/parity_configs.py:26) follow main's removal in the merge that brings it, never
+  before, so the plot specification keeps reading what the page reads. Why: the readers stay correct until the page
+  drops them. Alternative: remove the branch mirrors first, rejected because the specification would then differ from
+  the page for a stored set that still holds such a form.

@@ -46,8 +46,14 @@ const stateLogic = require('./state-logic');
 const { createAgents } = require('./agents-main');
 const shellLogic = require('./shell-logic');
 const contract = require('./contract');
+const settingsLogic = require('./settings-logic');
+const dataFolder = require('./data-folder-logic');
+const { createSettingsWindow } = require('./settings-window');
+const { createAboutWindow } = require('./about-window');
+const aboutLogic = require('./about-logic');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
+const { createNav } = require('./nav-window');
 const { createTray } = require('./tray');
 
 log.transports.file.level = 'info';
@@ -73,15 +79,28 @@ const PROFILE_DIR = process.env.ANNZARRO_DESKTOP_USER_DATA
     || (SMOKE ? fs.mkdtempSync(path.join(os.tmpdir(), 'annzarro-smoke-profile-')) : null);
 if (PROFILE_DIR) {
     app.setPath('userData', PROFILE_DIR);
-    log.transports.file.resolvePathFn = () => path.join(PROFILE_DIR, 'logs', 'main.log');
+    const profileLog = path.join(PROFILE_DIR, 'logs', 'main.log');
+    app.setPath('logs', path.dirname(profileLog));
+    log.transports.file.resolvePathFn = () => profileLog; // electron-log 5
+    log.transports.file.resolvePath = () => profileLog; // electron-log 4, which ignores the line above
+    // never write to the user's own log whatever the installed electron-log does: no file at all instead
+    if (!shellLogic.logInsideProfile(PROFILE_DIR, log.transports.file.getFile().path)) {
+        log.transports.file.level = false;
+        console.warn('AnnZarro: the log file is not inside the test profile; file logging is off');
+    }
 }
 
 // Every window shows the one server (windows.js); an outside open that needs a window makes one
 const registry = createWindowRegistry({
     onFlush: (entry, paths) => { if (opener) opener.flushQueued(entry, paths); },
     // the menu's enabled state follows the focused window and its dataset
-    onChange: () => { if (appMenu) appMenu.update(); },
+    onChange: () => {
+        if (appMenu) appMenu.update();
+        if (!registry.size) afterLastAppWindowClosed();
+    },
 });
+// Back and Forward of each window (nav-window.js); the menu's enabled state follows the window's history
+const nav = createNav({ registry, getServerUrl: () => serverUrl, log, onChange: () => { if (appMenu) appMenu.update(); } });
 // The server's start and a restart are shared by every window that waits for them
 let starting = null;
 let restarting = null;
@@ -89,13 +108,21 @@ let startupProgress = null;
 let serverProcess = null;
 // This run's secret for the server (ANNZARRO_REQUIRE_TOKEN): the windows and this process send it, nothing else does
 let serverToken = null;
+// The second secret: only the Settings window's requests carry it, and it is what lets a request change a setting
+let settingsToken = null;
 let serverUrl = null;
 let isQuitting = false;
 let appDataPath = null;
+// The stored data folder that was gone at launch (the default is used); told to the user once
+let missingDataFolder = null;
 let updater = null;
 let opener = null;
 let appMenu = null;
 let tray = null;
+// The Settings window (settings-window.js): one auxiliary window, not in the registry
+let settingsWin = null;
+// The About window (about-window.js): the same kind of window, showing the About dialog's content
+let aboutWin = null;
 // Windows and Linux: closing the last window leaves the app and its server running, with a tray icon (shell-settings.json)
 let shellSettings = shellLogic.normaliseShellSettings(null, process.platform);
 // A browser was given access to the server during this run (Open in Browser): Quit asks once
@@ -105,13 +132,26 @@ let confirmedQuit = false;
 // SMOKE: requests the window tried to make beyond the local server.
 const externalRequests = [];
 
+/** The account's own home folder (not the HOME variable), or null; see shell-logic.profileHome. */
+function realHomeDir() {
+    try { return os.userInfo().homedir; } catch (err) { return null; }
+}
+
 /**
  * The directory datasets are browsed from by default, created on first run. It is the datasets
  * folder itself: nothing is created inside it (an older install's datasets/ and sessions/ stay
  * as they are).
  */
 function initDataDir() {
-    appDataPath = process.env.ANNZARRO_DESKTOP_DATA_DIR || path.join(os.homedir(), 'annzarro-data');
+    const isDir = (dir) => { try { return fs.statSync(dir).isDirectory(); } catch (err) { return false; } };
+    // the variable, else the folder chosen in Settings, else the default (data-folder-logic.resolveDataDir); a test
+    // profile's default is inside the profile, never the user's own ~/annzarro-data
+    const resolved = dataFolder.resolveDataDir({ env: process.env, stored: shellSettings.dataDir, exists: isDir, home: shellLogic.profileHome({ profileDir: PROFILE_DIR, home: os.homedir(), realHome: realHomeDir(), platform: process.platform }) });
+    appDataPath = resolved.dir;
+    if (resolved.fellBack) {
+        log.warn(`The stored data folder ${resolved.fellBack} was not found; using ${appDataPath}`);
+        missingDataFolder = resolved.fellBack;
+    }
     fs.mkdirSync(appDataPath, { recursive: true });
     return appDataPath;
 }
@@ -253,11 +293,12 @@ async function startServerOn(port, dataDir) {
     // 32 random bytes for this server start, in its environment only
     const token = crypto.randomBytes(32).toString('hex');
     serverToken = token;
+    settingsToken = crypto.randomBytes(32).toString('hex');
     const proc = spawn(command, fullArgs, {
         cwd: cwd || app.getPath('userData'),
         env: {
             ...process.env,
-            ...stateLogic.serverEnv(instanceId, token),
+            ...stateLogic.serverEnv(instanceId, token, settingsToken),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
@@ -278,6 +319,10 @@ async function startServerOn(port, dataDir) {
             serverProcess = null;
             serverToken = null;
             agents.stop();
+            settingsToken = null;
+            // the Settings page needs the server: it closes with it (Settings... then shows the error page, see openSettings)
+            if (settingsWin) settingsWin.close();
+            if (aboutWin) aboutWin.close();
         }
         if (!isQuitting && registry.size && serverUrl) {
             showErrorScreen('AnnZarro stopped unexpectedly. Use "Retry" to start it again.');
@@ -356,6 +401,7 @@ function stopServer() {
     serverUrl = null;
     if (agents) agents.stop();      // a quit can come before the app is ready
     serverToken = null;
+    settingsToken = null;
     if (!proc || proc.exitCode !== null) return Promise.resolve();
     return new Promise((resolve) => {
         const timer = setTimeout(() => {
@@ -452,6 +498,14 @@ function readPanelSetsSettings() {
     }
 }
 
+function writePanelSetsSettings(next) {
+    try {
+        settingsLogic.writeFileAtomic(fs, panelSetsSettingsFile(), JSON.stringify(next, null, 2));
+    } catch (err) {
+        log.warn(`Could not save the panel-set settings: ${err.message}`);
+    }
+}
+
 /**
  * An install from before panel sets had a folder of their own keeps them in <data folder>/sessions
  * and the server goes on using that. Offer, once per launch, to copy them to the app's state
@@ -477,13 +531,7 @@ async function offerPanelSetsCopy() {
             + 'The originals stay where they are; nothing is deleted.',
     });
     const next = stateLogic.afterAnswer(settings, response);
-    if (next.panelSetsOffer !== settings.panelSetsOffer) {
-        try {
-            fs.writeFileSync(panelSetsSettingsFile(), JSON.stringify(next, null, 2));
-        } catch (err) {
-            log.warn(`Could not save the panel-set settings: ${err.message}`);
-        }
-    }
+    if (next.panelSetsOffer !== settings.panelSetsOffer) writePanelSetsSettings(next);
     if (stateLogic.CHOICES[response] !== 'copy') return;
     const result = await runCli(['panel-sets', 'migrate']);
     const summary = stateLogic.migrationSummary(result.code, result.stdout, result.stderr);
@@ -524,7 +572,10 @@ async function loadWindow(entry) {
         await loadUi(win);
         log.info(`Interface loaded from ${serverUrl} (window ${entry.id})`);
         if (SMOKE) await smokeCheck(win);
-        else offerPanelSetsCopy().catch((err) => log.warn(`Panel-set offer failed: ${err.message}`));
+        else {
+            tellMissingDataFolder().catch((err) => log.warn(`Data-folder notice failed: ${err.message}`));
+            offerPanelSetsCopy().catch((err) => log.warn(`Panel-set offer failed: ${err.message}`));
+        }
     } catch (err) {
         log.error(`Failed to start: ${err.message}`);
         if (SMOKE) {
@@ -603,6 +654,7 @@ function createWindow({ from = null } = {}) {
         },
     });
     const entry = registry.add(win);
+    nav.attach(entry);
     win.loadFile(path.join(__dirname, 'loading.html'));
 
     // The window controls follow the page: loading.html and error.html have their own colours,
@@ -689,11 +741,12 @@ function loadShellSettings() {
 function saveShellSettings(patch) {
     shellSettings = shellLogic.normaliseShellSettings({ ...shellSettings, ...patch }, process.platform);
     try {
-        fs.mkdirSync(path.dirname(shellSettingsFile()), { recursive: true });
-        fs.writeFileSync(shellSettingsFile(), JSON.stringify(shellSettings, null, 2));
+        settingsLogic.writeFileAtomic(fs, shellSettingsFile(), JSON.stringify(shellSettings, null, 2));
     } catch (err) {
         log.warn(`Could not save the shell settings: ${err.message}`);
+        return false;
     }
+    return true;
 }
 
 /** Turn "Keep Running When the Window Is Closed" on or off (Windows and Linux): the setting, the menu's checkbox and the tray follow. */
@@ -702,8 +755,186 @@ function setKeepRunning(on) {
     saveShellSettings({ keepRunning: Boolean(on) });
     if (appMenu) appMenu.setKeepRunning(shellSettings.keepRunning);
     if (tray) tray.sync();
-    // Off with no window open: nothing is left to see, so the app ends
-    if (!shellSettings.keepRunning && !registry.size && !isQuitting && !SMOKE) app.quit();
+    if (settingsWin) settingsWin.notify();
+    // Off with no window open: nothing is left to see, so the app ends. An open Settings window is something to see: the
+    // app ends when it closes (window-all-closed), not under the hand that just turned the setting off.
+    if (!shellSettings.keepRunning && !registry.size && !(settingsWin && settingsWin.isOpen) && !(aboutWin && aboutWin.isOpen) && !isQuitting && !SMOKE) app.quit();
+}
+
+/** The last app window closed: with the Settings or the About window open, where the platform rule says quit, close it so the app can end. */
+function afterLastAppWindowClosed() {
+    const settingsOpen = Boolean(settingsWin && settingsWin.isOpen);
+    const aboutOpen = Boolean(aboutWin && aboutWin.isOpen);
+    if (isQuitting || (!settingsOpen && !aboutOpen)) return;
+    const next = aboutLogic.afterLastAppWindow({
+        platform: process.platform, keepRunning: shellSettings.keepRunning, smoke: SMOKE, settingsOpen, aboutOpen,
+    }, shellLogic.afterAllClosed);
+    if (next.closeSettings) settingsWin.close();
+    if (next.closeAbout) aboutWin.close();
+}
+
+/** About AnnZarro: the About window; while the server is down there is no page, so a native dialog with the version. */
+function openAbout() {
+    return aboutWin.open();
+}
+
+/** The server is down: About says the version in a native dialog (no page to show). */
+function showAboutFallback() {
+    const text = aboutLogic.fallbackDetail({ version: app.getVersion(), platform: process.platform });
+    const printed = shellLogic.printedDialog(process.env, 'about-fallback');   // ANNZARRO_DESKTOP_DIALOG=print: printed, not shown
+    if (printed) {
+        console.log(`${printed} ${text.message}`);
+        return Promise.resolve();
+    }
+    return dialog.showMessageBox({ type: 'info', noLink: true, title: text.title, message: text.message, detail: text.detail })
+        .catch((err) => log.warn(`About dialog failed: ${err.message}`));
+}
+
+/** Settings...: the Settings window; while the server is down, an app window (which shows the error page, with Retry). */
+function openSettings() {
+    if (settingsWin.open()) return;
+    focusEntry(registry.target() || openNewWindow());
+}
+
+/** What window.appSettings.get() returns (settings-logic.settingsState). */
+function settingsState() {
+    return settingsLogic.settingsState({
+        platform: process.platform,
+        shellSettings,
+        autoCheck: updater ? updater.getAutoCheck() : true,
+        updatesReason: updater ? updater.disabledReason() : null,
+        panelSetsOffer: readPanelSetsSettings().panelSetsOffer,
+        dataDir: appDataPath,
+        dataDirFixed: Boolean(process.env.ANNZARRO_DESKTOP_DATA_DIR),
+        appVersion: app.getVersion(),
+        logFile: log.transports.file.getFile().path,
+    });
+}
+
+/** window.appSettings.set(patch): the patch is validated (settings-logic.validateSettingsPatch); all of it applies or none. */
+async function applySettingsPatch(patch) {
+    if ('autoCheck' in patch && (!updater || updater.disabledReason())) {
+        return { ok: false, error: (updater && updater.disabledReason()) || 'Updates are not ready yet' };
+    }
+    if ('keepRunning' in patch) setKeepRunning(patch.keepRunning);
+    if ('autoCheck' in patch) updater.setAutoCheck(patch.autoCheck);
+    if ('panelSetsOffer' in patch) writePanelSetsSettings({ panelSetsOffer: patch.panelSetsOffer ? 'ask' : 'never' });
+    return { ok: true };
+}
+
+/** Show a folder or file in the system's file manager. ANNZARRO_DESKTOP_BROWSER=print prints the path instead (the packaged test). */
+function reveal(target, { select = false } = {}) {
+    if (process.env.ANNZARRO_DESKTOP_BROWSER === 'print') {
+        console.log(`ANNZARRO_DESKTOP_REVEAL ${target}`);
+        return { ok: true };
+    }
+    if (select) shell.showItemInFolder(target);
+    else shell.openPath(target);
+    return { ok: true };
+}
+
+/** The Settings window's actions: none takes an argument, so the page never names a path. */
+const settingsActions = {
+    chooseDataFolder: async () => {
+        const result = await changeDataFolder(settingsWin && settingsWin.window);
+        return result.ok ? { ok: true } : result;
+    },
+    showDataFolder: async () => reveal(appDataPath),
+    showLogFile: async () => reveal(log.transports.file.getFile().path, { select: true }),
+    checkForUpdates: async () => {
+        if (!updater || updater.disabledReason()) return { ok: false, error: (updater && updater.disabledReason()) || 'Updates are not ready yet' };
+        await updater.check({ manual: true });
+        return { ok: true };
+    },
+    // Show All Messages Again: the first-close notice, the panel-set offer and a skipped update version
+    resetMessages: async () => {
+        keepRunningNoticeShown = false;
+        saveShellSettings({ keepRunningNotice: 'show' });
+        writePanelSetsSettings({ panelSetsOffer: 'ask' });
+        if (updater) updater.resetSkippedVersion();
+        if (settingsWin) settingsWin.notify();
+        return { ok: true };
+    },
+};
+
+/** Stop the server, start it again (on the stored data folder), and load every window, Settings included, from the new address. */
+function restartAll() {
+    return (async () => {
+        await stopServer();
+        await ensureServer();
+        await Promise.all(registry.all().map((e) => loadUi(e.win)));
+        if (settingsWin) await settingsWin.reload();
+        if (aboutWin) await aboutWin.reload();
+    })().finally(() => { restarting = null; });
+}
+
+/** The folder dialog and the confirmation, native or answered from the environment (ANNZARRO_DESKTOP_DIALOG=print). */
+async function askDataFolder(parent) {
+    const answers = dataFolder.printedAnswers(process.env);
+    const owner = parent && !parent.isDestroyed() ? [parent] : [];
+    return {
+        chooseFolder: async () => {
+            if (answers) {
+                console.log(shellLogic.printedDialog(process.env, 'data-folder-choose'));
+                return answers.folder;
+            }
+            const result = await dialog.showOpenDialog(...owner, {
+                title: 'Choose Data Folder', defaultPath: appDataPath || undefined, properties: ['openDirectory', 'createDirectory'],
+            });
+            return result.canceled ? null : result.filePaths[0];
+        },
+        confirmChange: async (folder) => {
+            if (answers) {
+                console.log(shellLogic.printedDialog(process.env, 'data-folder-confirm'));
+                return answers.confirm;
+            }
+            const text = dataFolder.confirmText(folder);
+            const { response } = await dialog.showMessageBox(...owner, {
+                type: 'question', noLink: true, message: text.message, detail: text.detail, buttons: text.buttons, defaultId: 0, cancelId: 1,
+            });
+            return response === 0;
+        },
+    };
+}
+
+/**
+ * Choose Data Folder... (Settings and the error page; neither names a path): dialog, confirmation, the windows save, the folder
+ * is stored, the server restarts on it and every window reloads. Resolves data-folder-logic.changeDataFolder's answer.
+ */
+async function changeDataFolder(parent) {
+    while (restarting) await restarting.catch(() => {});
+    const ask = await askDataFolder(parent);
+    const result = await dataFolder.changeDataFolder({
+        fixed: Boolean(process.env[dataFolder.ENV_VAR]),
+        current: appDataPath,
+        serverRunning: Boolean(serverUrl),
+        ...ask,
+        check: (dir) => dataFolder.checkFolder(fs, dir),
+        flush: () => Promise.all(registry.all().map((e) => leavePage(e.win))),
+        getStored: () => shellSettings.dataDir,
+        store: (dir) => { if (!saveShellSettings({ dataDir: dir })) throw new Error('the settings file could not be written'); },
+        restart: () => {
+            restarting = restartAll();
+            return restarting;
+        },
+    });
+    // neither folder started the server: every window shows the error page, with Retry and Choose Data Folder...
+    if (!result.ok && !serverUrl) showErrorScreen(`AnnZarro could not start: ${result.error}`);
+    return result;
+}
+
+/** The stored data folder was gone at launch: say so once (the default is in use). */
+async function tellMissingDataFolder() {
+    const folder = missingDataFolder;
+    missingDataFolder = null;
+    const target = registry.target();
+    if (!folder || !target || target.win.isDestroyed()) return;
+    if (shellLogic.printedDialog(process.env, 'data-folder-missing')) {
+        console.log(shellLogic.printedDialog(process.env, 'data-folder-missing'));
+        return;
+    }
+    const text = dataFolder.missingText(folder);
+    await dialog.showMessageBox(target.win, { type: 'warning', noLink: true, message: text.message, detail: text.detail });
 }
 
 /** A window for the tray's Open Window: the one in use, raised, or a new one. */
@@ -811,6 +1042,9 @@ function handleFromWindow(channel, refused, fn) {
 }
 
 function setupIpcHandlers() {
+    // The page's notices say whether Back has somewhere to go (the length is its history.length, so a pushState in flight is awaited)
+    handleFromWindow('app:navState', { canBack: false, canForward: false }, (entry, event, length) => nav.settle(entry, length));
+    handleFromWindow('app:navigate', false, (entry, event, dir) => nav.go(entry, dir === 1 ? 1 : -1));
     handleFromWindow('app:isFullScreen', false, (entry) => entry.win.isFullScreen());
     handleFromWindow('app:setTitleBarOverlay', false, (entry, event, colors) => {
         const clean = chrome.sanitizeOverlay(colors);
@@ -820,6 +1054,12 @@ function setupIpcHandlers() {
     // The page's menu button (Windows and Linux) pops the application menu up under itself
     handleFromWindow('app:showMenu', false, (entry, event, rect) => appMenu.popup(entry.win, rect));
     handleFromWindow('app:getVersion', null, () => app.getVersion());
+    // Choose Data Folder... on the error page: the same native dialog and flow as Settings; no argument is read
+    handleFromWindow('app:chooseDataFolder', { error: 'Unknown window' }, async (entry) => {
+        const result = await changeDataFolder(entry.win);
+        if (result.ok) return result.cancelled ? { cancelled: true } : { success: true };
+        return { error: result.error };
+    });
     // Retry on the error page, from any window: the server restarts once for all of them and every
     // window loads the page again. A window that asks after another one has already done it just loads.
     handleFromWindow('app:restartServer', { error: 'Unknown window' }, async (entry) => {
@@ -829,11 +1069,7 @@ function setupIpcHandlers() {
                     await loadUi(entry.win);
                     return { success: true };
                 }
-                restarting = (async () => {
-                    await stopServer();
-                    await ensureServer();
-                    await Promise.all(registry.all().map((e) => loadUi(e.win)));
-                })().finally(() => { restarting = null; });
+                restarting = restartAll();
             }
             await restarting;
             return { success: true };
@@ -875,6 +1111,7 @@ function setupIpcHandlers() {
         isPackaged: app.isPackaged,
         serverUrl,
         appDataPath,
+        dataDirFixed: Boolean(process.env[dataFolder.ENV_VAR]),
         serverCommand: serverCommand().command,
         // the program the app ships, for the command of the Agents panel's Connect text; none for a source checkout's `python -m`
         cliPath: serverCommand().args.length ? null : serverCommand().command,
@@ -888,6 +1125,53 @@ function setupIpcHandlers() {
         totalMemory: Math.round(os.totalmem() / (1024 ** 3)),
         freeMemory: Math.round(os.freemem() / (1024 ** 3)),
     }));
+}
+
+// Native dialogs that wait for an answer (every dialog of the app goes through this object, also those of
+// updates.js and dataset-open.js, which are handed it); a reopen leaves the focus where the dialog is
+const openDialogs = [];
+for (const name of ['showMessageBox', 'showOpenDialog']) {
+    const original = dialog[name].bind(dialog);
+    dialog[name] = (...args) => {
+        const pending = original(...args); // a call that throws leaves nothing counted
+        const token = { parent: args[0] && typeof args[0].isDestroyed === 'function' ? args[0] : null };
+        openDialogs.push(token);
+        return Promise.resolve(pending).finally(() => { openDialogs.splice(openDialogs.indexOf(token), 1); });
+    };
+}
+
+/**
+ * An explicit reopen (macOS `activate`, a second launch elsewhere): bring the app forward, with the last used
+ * window raised above other apps' windows, or open one when none is. shell-logic.reopenAction decides; this does it.
+ */
+function reopenApp() {
+    const auxWindows = { settings: settingsWin, about: aboutWin };
+    const focusedAux = Object.keys(auxWindows).find((k) => auxWindows[k] && auxWindows[k].isOpen && auxWindows[k].window.isFocused());
+    const entries = registry.ordered();
+    const sheet = openDialogs.find((d) => d.parent && !d.parent.isDestroyed());
+    const sheetEntry = sheet ? entries.find((e) => e.win === sheet.parent) : null;
+    const decision = shellLogic.reopenAction({
+        windows: entries.map((e) => ({
+            id: e.id, minimised: e.win.isMinimized(), visible: e.win.isVisible(), focused: e.win.isFocused(),
+        })),
+        auxFocused: focusedAux || null,
+        dialogOpen: openDialogs.length > 0,
+        dialogParentId: sheetEntry ? sheetEntry.id : null,
+    });
+    if (decision.action === 'new') {
+        createWindow();
+    } else if (decision.action === 'raise' || decision.action === 'aux') {
+        const win = decision.action === 'aux' ? auxWindows[decision.which].window : (registry.get(decision.id) || {}).win;
+        if (!win || win.isDestroyed()) return;
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+    }
+    const focus = shellLogic.reopenFocus({ platform: process.platform, decision });
+    const parent = focus.windowId === null ? null : registry.get(focus.windowId);
+    if (parent && !parent.win.isDestroyed()) parent.win.focus();
+    if (focus.appFocus === 'steal') app.focus({ steal: true });
+    else if (focus.appFocus === 'plain') app.focus();
 }
 
 /** Show a window: restore, raise, focus. */
@@ -911,7 +1195,7 @@ if (!app.requestSingleInstanceLock()) {
             opener.openFromOs(paths);
             return;
         }
-        openWindowNow();
+        reopenApp();
     });
 
     app.whenReady().then(() => {
@@ -929,11 +1213,31 @@ if (!app.requestSingleInstanceLock()) {
         // server, and to no other (shell-logic.headersWithToken decides by origin)
         // Electron keeps one listener per session: this one also asks the agent wiring for the owner header (agents-main.js)
         session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-            const headers = shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders);
+            const win = settingsWin && settingsWin.window;
+            const fromSettings = Boolean(win) && !win.isDestroyed() && details.webContentsId === win.webContents.id;
+            const headers = shellLogic.headersWithToken(details.url, serverUrl, serverToken, details.requestHeaders, settingsToken, fromSettings);
             callback({ requestHeaders: agents ? agents.requestHeaders(details, headers) : headers });
         });
+        loadShellSettings();
         setupIpcHandlers();
         setupAgents();
+        settingsWin = createSettingsWindow({
+            BrowserWindow, ipcMain, shell, nativeTheme, log,
+            preload: path.join(__dirname, 'settings-preload.js'),
+            icon: path.join(__dirname, 'icons', 'icon.png'),
+            getServerUrl: () => serverUrl,
+            getState: settingsState,
+            apply: applySettingsPatch,
+            actions: settingsActions,
+            show: !SMOKE,
+        });
+        aboutWin = createAboutWindow({
+            BrowserWindow, shell, nativeTheme, log,
+            icon: path.join(__dirname, 'icons', 'icon.png'),
+            getServerUrl: () => serverUrl,
+            fallback: showAboutFallback,
+            show: !SMOKE,
+        });
         opener = createDatasetOpener({
             app, dialog, log,
             registry,
@@ -942,15 +1246,16 @@ if (!app.requestSingleInstanceLock()) {
             onRecentsChanged: () => { if (appMenu) appMenu.build(); },
         });
         appMenu = createAppMenu({
-            Menu, shell, app, log, registry, opener,
+            Menu, shell, app, log, registry, opener, nav,
             newWindow: openNewWindow,
             openInBrowser,
             setKeepRunning,
+            openSettings,
+            openAbout,
             keepRunning: shellSettings.keepRunning,
             // the updater adds its items to whichever menu is current
             onBuilt: () => { if (updater) updater.installMenu(); },
         });
-        loadShellSettings();
         opener.start();
         appMenu.start();
         tray = createTray({
@@ -960,6 +1265,7 @@ if (!app.requestSingleInstanceLock()) {
             actions: {
                 openWindow: openWindowNow,
                 openInBrowser,
+                openSettings,
                 setKeepRunning,
                 quit: () => app.quit(),
             },
@@ -974,11 +1280,11 @@ if (!app.requestSingleInstanceLock()) {
             getWindow: () => { const t = registry.target(); return t ? t.win : null; },
             whenWindow: () => registry.whenWindow(),
             testProfile: SMOKE || Boolean(PROFILE_DIR),
+            onSettingsChanged: () => { if (settingsWin) settingsWin.notify(); },
         });
         updater.start();
-        app.on('activate', () => {
-            if (!registry.size) createWindow();
-        });
+        // macOS: a double click on the icon, or a click on the Dock icon, of the running app
+        app.on('activate', () => reopenApp());
     });
 }
 

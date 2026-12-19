@@ -537,6 +537,8 @@ def stream_names(key: str, dataset_path: str, first, chunks, total=None, compres
     and that it holds ``total`` names.
     """
     ensure_ascii = bool(getattr(current_app.json, "ensure_ascii", True))
+    # the path as the requester may be shown it (server/path_display.py); the reply is not rewritten after it is made
+    dataset_path = current_app.extensions.get("path_shown", lambda p: p)(dataset_path)
     # head and tail around the array, as the provider writes them (key order,
     # trailing newline): dump once with a placeholder no path can contain
     mark = "S" * (len(dataset_path) + 1)

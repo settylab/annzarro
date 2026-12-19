@@ -530,7 +530,7 @@ def test_every_rule_with_a_reference_function_has_an_adapter_and_the_adapters_na
     from annzarro.agent.plotspec import reference
     for info in __import__("pkgutil").iter_modules(reference.__path__):
         __import__(f"{reference.__name__}.{info.name}")
-    marked = {f"{rule_id}@{version}" for rule_id, (version, _) in reference.REFERENCES.items()}
+    marked = {f"{rule_id}@{version}" for rule_id, (version, _) in reference.REFERENCES.items()} - set(adapters.NO_STEP)      # no step names a NO_STEP rule
     adapted = {rule_id for text in adapters.adapter_modules().values() for rule_id in ast.literal_eval(
         next(n.value for n in ast.parse(text).body if isinstance(n, ast.Assign) and n.targets[0].id == "NEEDS"))}
     assert marked == adapted, (sorted(marked - adapted), sorted(adapted - marked))

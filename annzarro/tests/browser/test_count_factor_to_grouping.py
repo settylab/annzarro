@@ -72,6 +72,24 @@ def test_the_plot_looks_the_same_after_the_switch_and_the_stand_in_carries_what_
     assert after == before
 
 
+@pytest.mark.parametrize("field,config", [
+    ("x", dict(x={"source": CT, "unticked": ["c:B cell"]})),
+    ("split", dict(x=cc.CONDITION, split={"source": CT, "unticked": ["c:B cell", "c:Gone"]})),
+], ids=["x-unticked", "color-by-unticked"])
+def test_unticked_levels_are_unticked_in_the_new_groupings_factor_and_undo_restores(page, served, field, config):
+    cc._open(page, served, {CC: cc._count(mode="bar", **config)})
+    cc._drawn(page, "bar")
+    before = _picture(page)
+    _switch(page, field)
+    cc._drawn(page, "bar", f"c.{field}.source.type === 'cell-group'")
+    (gid,) = _grouping_ids(page)
+    factor = page.evaluate("(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0]", gid)
+    assert factor["unticked"] == config[field]["unticked"], factor
+    assert _picture(page) == before
+    page.evaluate("(id) => window.PanelManager.getPanel(id).undo()", CC)
+    until(page, "([id, f]) => window.PanelManager.getPanel(id).getConfig()[f].source.type === 'obs'", [CC, field])
+
+
 def test_color_by_is_switched_with_its_message_and_one_undo_step(page, served):
     cc._open(page, served, {CC: cc._count(mode="bar", x=cc.CONDITION, split=cc.CELL_TYPE)})
     cc._drawn(page, "bar")

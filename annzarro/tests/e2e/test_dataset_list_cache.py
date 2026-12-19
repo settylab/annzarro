@@ -43,7 +43,7 @@ def _release(page, held):
 def _show(page):
     """Open the browser without waiting for it to have listed something."""
     page.wait_for_function("() => !!(window.annzarro && window.annzarro.ready)", timeout=30_000)
-    page.evaluate("() => window.annzarro.ready")      # a promise: the page has finished starting (the test above only says it exists)
+    page.evaluate("() => window.annzarro.ready")      # `ready` is a promise (always truthy): the app has started when it settles
     page.click(BUTTON)
     page.locator(BROWSER).wait_for(state="visible", timeout=10_000)
 

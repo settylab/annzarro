@@ -1,0 +1,1 @@
+`annzarro panel-sets link --base URL` refuses a dataset outside the data directory of the configuration. Its address would have carried a path of your computer (your user name, your folders) to a server where it does not open. Without `--base` nothing changes.

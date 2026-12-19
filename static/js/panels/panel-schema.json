@@ -1370,7 +1370,10 @@
         "draw": [
           "draw.order",
           "point.auto_size",
-          "point.auto_opacity"
+          "point.auto_opacity",
+          "large.mode",
+          "axis.extent",
+          "colour.categorical"
         ]
       },
       "look": {
@@ -2610,7 +2613,10 @@
         "draw": [
           "draw.order",
           "point.auto_size",
-          "point.auto_opacity"
+          "point.auto_opacity",
+          "large.mode",
+          "axis.extent",
+          "colour.categorical"
         ]
       },
       "look": {
@@ -3370,7 +3376,9 @@
           }
         ],
         "column": [],
-        "draw": []
+        "draw": [
+          "table.view"
+        ]
       },
       "providers": {
         "x": [
@@ -3677,7 +3685,9 @@
           }
         ],
         "column": [],
-        "draw": []
+        "draw": [
+          "table.view"
+        ]
       },
       "providers": {
         "x": [
@@ -4081,7 +4091,9 @@
         }
       ],
       "aspects": {
-        "genes": [],
+        "genes": [
+          "geneset.counts"
+        ],
         "run": []
       },
       "normalizer": {
@@ -5545,9 +5557,13 @@
           "cellgene.cluster"
         ],
         "boxes": [
-          "cellgene.boxes"
+          "cellgene.boxes",
+          "swarm.sample"
         ],
-        "draw": []
+        "draw": [
+          "cellgene.dots",
+          "cellgene.swarm"
+        ]
       },
       "look": {
         "kind": "cell-gene",
@@ -7995,7 +8011,8 @@
         ],
         "sets": [],
         "counts": [
-          "grid.counts"
+          "grid.counts",
+          "count.table"
         ],
         "measure": [],
         "values": [
@@ -8014,7 +8031,8 @@
           "order.levels",
           "density.kde",
           "sets.regions",
-          "venn.fit"
+          "venn.fit",
+          "pie.slices"
         ]
       },
       "look": {

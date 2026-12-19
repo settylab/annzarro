@@ -42,7 +42,7 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _serve(tmp_path, extra_env=None):
+def _serve(tmp_path, extra_env=None, headers=None):
     """Start a server; yields its root and stops it. `extra_env` is what the desktop app adds."""
     (tmp_path / "home").mkdir()
     port = _free_port()
@@ -55,7 +55,7 @@ def _serve(tmp_path, extra_env=None):
     root = f"http://127.0.0.1:{port}"
     for _ in range(120):
         try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
+            urllib.request.urlopen(urllib.request.Request(root + "/api/v1/config", headers=headers or {}), timeout=1)
             break
         except OSError:
             time.sleep(min(0.5, 0.1 * (_ + 1)))
@@ -385,5 +385,80 @@ def test_about_shows_the_annzarro_mark_beside_the_version(server, scheme):
                 assert page.evaluate("([x, y]) => document.elementFromPoint(x, y).closest('.about-mark') !== null", px)
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 _shot(page, f"about-mark-{scheme}-{tag}")
+        finally:
+            browser.close()
+
+
+TOKEN = "t" * 43
+
+
+@pytest.fixture
+def desktop_server(tmp_path):
+    """As the desktop app starts its server: the run's token is required (the shell adds it to every request)."""
+    yield from _serve(tmp_path, {"ANNZARRO_ELECTRON_MODE": "1", "ANNZARRO_REQUIRE_TOKEN": TOKEN}, {"X-AnnZarro-Token": TOKEN})
+
+
+def _about_text(page):
+    return page.evaluate("""() => document.querySelector('.about-dialog .modal-body').innerText.replace(/\\s+/g, ' ').trim()""")
+
+
+def test_the_desktop_about_window_page_shows_the_dialogs_content_and_needs_the_token(desktop_server):
+    """/desktop/about is the dialog's body (one template) as a page, with the version; without the token it is refused."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            bare = browser.new_context().new_page()
+            assert bare.goto(desktop_server + "/desktop/about").status == 403
+            context = browser.new_context(viewport={"width": 480, "height": 700}, extra_http_headers={"X-AnnZarro-Token": TOKEN})
+            page = context.new_page()
+            assert page.goto(desktop_server + "/desktop/about").status == 200
+            version = page.evaluate("fetch('/api/v1/config').then(r => r.json()).then(c => c.annzarro_version)")
+            page.wait_for_function("(v) => document.getElementById('about-version').textContent.includes(v)", arg=version, timeout=15000)
+            # the desktop privacy statement shows; no dataset UI is on the page
+            assert page.locator("#about-desktop-privacy").is_visible()
+            assert page.locator("#dataset-select, .app-header, #about-modal").count() == 0
+            # the same text as the web app's dialog, which a browser shows without the desktop-only privacy paragraph
+            page.evaluate("document.getElementById('about-desktop-privacy').hidden = true")
+            window_text = _about_text(page)
+            app = context.new_page()
+            app.goto(desktop_server + "/")
+            app.wait_for_function("() => document.querySelector('.app-title').title.includes('AnnZarro ')", timeout=30000)
+            app.click("#about-open")
+            app.wait_for_selector("#about-modal.show", timeout=5000)
+            app.wait_for_function("(v) => document.getElementById('about-version').textContent.includes(v)", arg=version, timeout=15000)
+            dialog_text = app.evaluate("() => document.querySelector('#about-modal .modal-body').innerText.replace(/\\s+/g, ' ').trim()")
+            assert window_text == dialog_text
+            # links open outside (target _blank), nothing overflows sideways at 480 wide
+            assert all(a.get_attribute("target") == "_blank" for a in page.locator("a").all())
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+            _shot(page, "desktop-about-window")
+        finally:
+            browser.close()
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("scale", [1, 2])
+def test_the_desktop_about_page_has_no_vertical_overflow_at_the_height_of_its_content(desktop_server, scheme, scale):
+    """The window is made as tall as the content (about-window.js): at that height the page must not scroll."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            context = browser.new_context(viewport={"width": 480, "height": 640}, device_scale_factor=scale, color_scheme=scheme,
+                                          extra_http_headers={"X-AnnZarro-Token": TOKEN})
+            page = context.new_page()
+            page.goto(desktop_server + "/desktop/about")
+            page.wait_for_function("() => document.getElementById('about-version').textContent.length > 0", timeout=15000)
+            height = page.evaluate("""async () => {
+                await document.fonts.ready;
+                await Promise.all([...document.images].map((i) => i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })));
+                const s = getComputedStyle(document.body);
+                return document.querySelector('main').getBoundingClientRect().height + parseFloat(s.marginTop) + parseFloat(s.marginBottom);
+            }""")
+            assert 300 < height < 900
+            page.set_viewport_size({"width": 480, "height": int(-(-height // 1))})
+            page.wait_for_function("() => window.innerHeight === %d" % int(-(-height // 1)))
+            overflow = page.evaluate("document.documentElement.scrollHeight - window.innerHeight")
+            assert overflow <= 0, f"{overflow}px of vertical overflow"
+            assert page.evaluate("getComputedStyle(document.body).overflowY") == "hidden"
         finally:
             browser.close()

@@ -91,7 +91,12 @@ def register_admin_routes(app):
     if problems:
         raise ValueError("; ".join(problems))
     warn_about_proxy(app.config)
+    from .. import desktop_owner
+    desktop_owner.decide(app)
     blueprint = Blueprint("admin", __name__)
     for section in (pages, users, data_roots, health, panel_sets, settings, access, site_texts):
         section.register(blueprint)
     app.register_blueprint(blueprint)
+    desktop_owner.register_page(app)
+    from .. import desktop_about
+    desktop_about.register_page(app)

@@ -14,8 +14,8 @@
  * and 4.3) is said in the plot area's own box with its way out (Bin it, Choose levels, Remove Color by, Show as Bar), which acts on this
  * config. The route's states (computing, queued, asks first, refused, failed, a cycle, out of date) go through the page's painter
  * (utils/host-binding.js) as provider 'count-grid', as every source's do. A drawn plot's strip says the cells counted and those left
- * out (CNT-22). Save as grouping (panels/cell-count/save-grouping.js) is on the toolbar, and a click on a bar, slice or rectangle
- * opens it too (CNT-21). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot Options take it.
+ * out (CNT-22). Save as grouping (panels/cell-count/save-grouping.js) is on the toolbar, and in 2D a click on a bar, slice or rectangle
+ * opens it too (CNT-21); in 3D only the toolbar button does (a drag that begins on a mark ends in a click there). There is no Show as table (operator ruling, 2026-11-23); Download CSV stays on the toolbar until Plot Options take it.
  *
  * SEAMS for the steps after this one (`PARTS`):
  *   V1   `sets`: `mount(host, ctx)` draws the set list in the Sets row (UX 4.6); `ctx.memberFor(set)` is the wire form of a set's member.
@@ -940,9 +940,9 @@ function vennFitTag(fit) {
                     if (JSON.stringify(limits) !== JSON.stringify(_drawnLimits)) { _drawnLimits = limits; if (_controls) _controls.paint(); }
                 }
                 _scene.afterDraw(in3d ? fig : null);
-                // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener
+                // a click on a bar, slice or rectangle offers Save as grouping (CNT-21); a purge drops the listener. Not in 3D: gl3d emits it after a drag from a mark
                 if (typeof plot.removeAllListeners === 'function') plot.removeAllListeners('plotly_click');
-                if (typeof plot.on === 'function') plot.on('plotly_click', saveAsGrouping);
+                if (typeof plot.on === 'function') plot.on('plotly_click', () => { if (!drawn3d()) saveAsGrouping(); });
                 // what a test or a style reads: the mode drawn, once the drawing is of the config now
                 if (serial === _drawSerial && config === live) root.dataset.drawn = config.mode;
             }, (error) => console.error(`Cell count plot ${_id}:`, error));

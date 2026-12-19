@@ -47,6 +47,7 @@ EXPECTED_RULES = {
     "points.drop": "drawn_points",
     "draw.order": "draw_order",
     "cellgene.range": "color_range",
+    "colour.categorical": "categorical_colours",
 }
 FUNCTIONS = ("log_color_values", "color_domain", "drawn_points", "draw_order", "color_range", "categorical_colours")
 
@@ -186,8 +187,8 @@ def test_every_rule_of_this_module_is_marked_at_version_1_on_its_function():
     assert {v[0] for v in ours.values()} == {1}
 
 
-def test_the_categorical_colours_function_is_unmarked_because_no_rule_names_it():
-    assert all(v[1].__name__ != "categorical_colours" for v in REFERENCES.values())
+def test_the_categorical_colours_function_is_the_reference_of_colour_categorical():
+    assert REFERENCES["colour.categorical"] == (1, page.categorical_colours)
 
 
 def test_the_module_imports_numpy_and_the_standard_library_only():

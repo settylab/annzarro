@@ -5,12 +5,14 @@ Each call checks the grant and spends the tool limit before anything is resolved
 """
 from __future__ import annotations
 
+import json
 import secrets
 import time
 
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
+from annzarro.server import path_display
 
 from . import activity, datasets, limits, proposal_form as form, proposals, renders, store, tools
 
@@ -36,6 +38,14 @@ def _refused_by_check(ctx, findings):
     raise tools.ToolError("check_failed", data={"findings": findings[:MAX_FINDINGS]})
 
 
+def _as_shown(ctx, prepared):
+    """``prepared`` as a restricted user's page receives it: no server path in any text (``path_display``). Cut here, before the hash is
+    taken, since the reply that carries the document is cut too and the page checks the hash of what it got."""
+    if not datasets.restricted(ctx.user_name):
+        return prepared
+    return json.loads(path_display.hide(form.canonical(prepared), ctx.user_name))
+
+
 def _render_failed(ctx, rid, sha256, description):
     """The word for the check of ``render`` that does not hold, or None (contract 4.1 step 6). The drawing's document is prepared as
     this proposal's was before the two hashes are compared, so they differ only if what was drawn differs."""
@@ -48,7 +58,7 @@ def _render_failed(ctx, rid, sha256, description):
     if drawing["status"] not in ("done", "partial"):
         return RENDER_UNFINISHED
     try:
-        drawn = form.digest(form.canonical(form.prepare(renders.document_of(ctx.config, rid), description)))
+        drawn = form.digest(form.canonical(_as_shown(ctx, form.prepare(renders.document_of(ctx.config, rid), description))))
     except (OSError, ValueError, PanelSetError):
         return RENDER_DOCUMENT
     if drawn != sha256:
@@ -91,6 +101,7 @@ def propose_view(ctx, args):
     except PanelSetError:
         _refused_by_check(ctx, [finding("error", "not_a_set", "This is not a panel set: it needs a `view`.")])
     try:
+        prepared = _as_shown(ctx, prepared)
         text = form.canonical(prepared)
     except ValueError:
         raise tools.ToolError("bad_arguments", "set holds a number that is not JSON.") from None

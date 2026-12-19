@@ -13,14 +13,29 @@ import re
 from annzarro.agent.describe import label
 
 from annzarro.core.remote import is_remote_path
-from annzarro.server import access, confinement
+from annzarro.server import access, confinement, path_display
 from annzarro.server.policy import agents as settings
+
+
+def restricted(user_name) -> bool:
+    """Whether this user may read only what was granted to them, and is shown no server path (``server/path_display.py``)."""
+    return user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name)
+
+
+def written(user_name, text):
+    """The path that ``text`` names: a restricted user is shown a dataset from the granted folder down (``pub/p1.zarr``), and their page
+    sends that name back. Anything else, and everything of any other user, is returned as it came. It decides nothing: :func:`resolve`
+    still asks whether the user may read what comes out."""
+    if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or "://" in text or not restricted(user_name):
+        return text
+    return path_display.resolve(user_name, text) or text
 
 
 def resolve(config, user_name, text):
     """The real path of dataset ``text`` for the user ``user_name`` (None where login is off), or None when an agent may not use it."""
     if not isinstance(text, str) or not text or len(text) > 1000 or "\x00" in text or is_remote_path(text) or "://" in text:
         return None
+    text = written(user_name, text)
     data_dir = config.get("data_dir")
     from annzarro.utils.paths import default_data_dir
     base = data_dir or str(default_data_dir())
@@ -55,7 +70,7 @@ def _name(config, user_name, stored) -> str:
     base = _data_dir(config)
     spelled = os.path.abspath(os.path.join(base, os.path.expanduser(stored)))
     real = os.path.realpath(spelled)
-    if user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name):
+    if restricted(user_name):
         return access.display_path(user_name, real).replace(os.sep, "/")
     for path, root in ((spelled, base), (real, os.path.realpath(base))):      # as spelled first: a link in the data directory keeps its name
         if root != os.sep and _below(path, root):
@@ -88,13 +103,13 @@ def shown(config, user_name, paths) -> dict:
     base = _data_dir(config)
     real = {p: os.path.realpath(os.path.join(base, os.path.expanduser(p))) for p in paths}
     out = {p: _name(config, user_name, p) for p in paths}
-    restricted = user_name is not None and access.is_restricted(user_name) and not access.is_admin(user_name)
+    numbered = restricted(user_name)
     for name in set(out.values()):
         same = [p for p in out if out[p] == name]
         apart = sorted({real[p] for p in same})
         if len(apart) < 2:
             continue
-        if restricted:
+        if numbered:
             for p in same:
                 n = apart.index(real[p])
                 out[p] = f"{name} ({n + 1})" if n else name

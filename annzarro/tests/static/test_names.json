@@ -398,6 +398,8 @@
   "test_every_step_of_the_family_in_the_cases_is_accepted_with_inputs_of_the_right_format",
   "test_hide_outliers_under_log_reads_a_bound_in_data_units_as_log10",
   "test_needs_and_adapters_name_the_same_rules_and_cover_the_reference",
+  "test_no_document_of_the_corpus_and_no_case_builds_a_step_of_a_rule_the_export_leaves_out",
+  "test_no_key_of_the_schema_and_no_family_reaches_a_rule_the_export_leaves_out",
   "test_the_adapter_equals_the_reference_called_directly",
   "test_the_adapter_names_no_package_and_imports_only_numpy_and_the_standard_library",
   "test_the_log_flag_of_the_colour_node_in_a_built_specification_reaches_the_scale",
@@ -825,6 +827,281 @@
   "test_the_two_fixed_chains_of_section_5",
   "test_the_vectors_are_the_ones_lane_5_wrote"
  ],
+ "annzarro/tests/agent/plotspec/test_grouping_page.py": [
+  "test_an_entry_or_label_for_a_group_the_data_has_is_no_reason_to_refuse",
+  "test_an_unset_or_malformed_visible_turns_nothing_off",
+  "test_only_with_no_key_list_turns_every_group_off",
+  "test_the_collected_small_group_is_never_off",
+  "test_the_port_gives_what_the_pages_function_gives",
+  "test_the_vectors_exercise_every_rule_the_port_models",
+  "test_what_the_port_does_not_model_is_refused_not_guessed"
+ ],
+ "annzarro/tests/agent/plotspec/test_normalize.py": [
+  "test_a_mutation_fails_the_vectors",
+  "test_context_config_does_not_change_the_stored_document",
+  "test_context_config_leaves_a_type_with_no_normaliser_and_a_missing_panel_as_they_are",
+  "test_context_config_reads_a_grouping_and_a_cell_gene_plot_as_the_page_does",
+  "test_the_display_order_of_a_raw_stored_grouping_is_the_pages_after_the_normaliser",
+  "test_the_port_gives_what_the_pages_normaliser_gives_for_a_raw_stored_configuration",
+  "test_the_vectors_cover_every_form_a_finding_named"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_bounds.py": [
+  "test_a_float32_is_written_as_the_float32_it_is",
+  "test_a_grid_of_64_by_64_is_a_summary_with_its_hash",
+  "test_a_kind_the_registry_does_not_have_is_refused",
+  "test_a_list_marks_its_non_finite_entries_by_position",
+  "test_a_list_of_256_or_less_has_no_total",
+  "test_a_list_of_300_lists_256_with_its_total_and_truncated",
+  "test_a_name_goes_through_the_label_cleaner",
+  "test_a_scalar_is_its_value_and_a_non_finite_one_is_null_with_a_flag",
+  "test_a_small_grid_is_listed_with_its_shape",
+  "test_a_value_per_cell_is_never_listed_only_its_length_and_hash",
+  "test_a_value_per_cell_of_the_tolerance_class_has_no_hash_but_its_two_ends",
+  "test_every_kind_the_registry_declares_is_one_the_bounds_know",
+  "test_the_density_grid_is_a_summary_without_a_hash",
+  "test_the_hash_is_over_little_endian_c_order_bytes_in_the_stated_type"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_cases.py": [
+  "test_a_64_by_64_grid_is_a_summary_with_its_hash",
+  "test_a_column_of_300_levels_lists_256_with_its_total_and_truncated",
+  "test_a_number_missing_is_never_unexplained_and_every_why_is_one_the_design_names",
+  "test_a_per_cell_array_is_its_length_and_hash",
+  "test_a_set_of_24_panels_is_evaluated_within_the_budget",
+  "test_d1_is_evaluated_with_the_table_twice_and_d1_filtered_has_no_number_but_why",
+  "test_every_case_is_evaluated_to_its_end",
+  "test_every_output_a_rule_with_a_function_declares_is_in_the_answer_as_a_value_or_with_why",
+  "test_every_rule_with_a_reference_has_an_evaluator_or_is_named_as_a_gap",
+  "test_every_server_output_of_a_rule_that_ran_holds_a_value_or_says_why",
+  "test_no_value_per_cell_and_no_long_list_is_ever_in_an_answer",
+  "test_the_approx_scores_have_no_hash_and_the_exact_ones_have_one",
+  "test_the_linked_panels_feed_each_other"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellgene.py": [
+  "test_a_mutation_fails_a_check",
+  "test_a_node_whose_groups_failed_gives_no_number",
+  "test_a_plot_of_one_box_gives_its_numbers_as_declared",
+  "test_every_server_output_of_the_family_is_given_or_says_why",
+  "test_the_boxes_equal_the_numpy_summary",
+  "test_the_numbers_equal_the_products"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellgene_page.py": [
+  "test_a_group_turned_off_in_an_upstream_grouping_is_refused",
+  "test_a_group_turned_off_in_any_stored_way_is_refused",
+  "test_a_grouping_with_every_group_on_is_not_refused",
+  "test_a_mutation_fails_a_test",
+  "test_a_z_scale_under_zscore_mean_has_no_drawn_number",
+  "test_an_off_entry_the_page_ignores_is_not_refused",
+  "test_independent_moments_statistics_z_pooled_and_range",
+  "test_page_centre_is_ignored_on_a_non_diverging_map",
+  "test_page_centres_a_z_scaling_on_zero",
+  "test_page_drops_a_z_scale_under_zscore_mean",
+  "test_page_every_declared_output_is_given_or_says_why",
+  "test_page_holds_a_run_of_single_genes_in_one_section",
+  "test_page_leaves_out_a_group_the_grouping_hides",
+  "test_page_leaves_out_a_group_the_plot_unticks",
+  "test_page_makes_a_box_per_section_and_group",
+  "test_the_colour_range_holds_the_one_row_sections_on_the_genes_quantity",
+  "test_the_ports_of_the_normaliser_and_the_style_equal_the_page"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellplot.py": [
+  "test_a_colour_that_follows_the_focus_with_no_stored_gene_is_decided_at_open",
+  "test_a_colour_that_is_the_score_of_another_node_is_read_from_its_raw_output",
+  "test_a_live_search_text_is_refused_not_ignored",
+  "test_every_output_the_rules_declare_by_server_is_in_the_answer_or_says_why",
+  "test_mutation_the_draw_order_not_sorting_fails_the_check",
+  "test_mutation_the_hide_nan_rule_not_given_to_the_mask_fails_the_check",
+  "test_mutation_the_log_floor_ignored_fails_the_check",
+  "test_mutation_the_mask_applied_after_the_domain_fails_the_check",
+  "test_mutation_the_rows_not_restricted_to_the_subset_fails_the_check",
+  "test_the_colour_range_is_that_of_the_points_the_table_keeps",
+  "test_the_log_colour_of_a_gene_with_zeros_and_one_locked_bound",
+  "test_the_numbers_equal_the_reference_functions_called_by_hand",
+  "test_the_table_removes_the_other_points_and_the_missing_group_is_hidden",
+  "test_without_remove_the_other_points_are_drawn_grey_and_are_in_the_colour_range"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_cellplot_round2.py": [
+  "test_a_colour_of_more_than_64_categories_under_hide_nan_is_refused_as_the_page_may_hold_ranks",
+  "test_a_float_line_of_the_site_refuses_a_plot_above_it",
+  "test_a_level_named_nan_is_drawn_without_hide_nan",
+  "test_a_level_the_page_reads_as_missing_is_hidden_by_hide_nan",
+  "test_a_level_turned_off_in_a_grouping_this_one_uses_is_refused",
+  "test_a_locked_centred_range_with_two_typed_bounds_is_computed_under_hidden_outliers_and_grey_points",
+  "test_a_plot_above_the_sites_large_plot_points_is_refused_and_one_at_the_line_is_not",
+  "test_groups_turned_off_by_except_are_not_drawn",
+  "test_mutation_a_category_read_as_codes_fails",
+  "test_mutation_color_nan_reported_as_zero_fails",
+  "test_mutation_color_outliers_reported_as_zero_fails",
+  "test_mutation_hide_outliers_ignored_in_the_mask_fails",
+  "test_mutation_the_grey_points_left_in_the_off_mask_fails",
+  "test_mutation_the_grey_points_left_out_of_the_colour_range_fails",
+  "test_mutation_the_large_plot_line_not_checked_fails",
+  "test_mutation_the_nan_colour_dropped_from_the_table_trace_fails",
+  "test_mutation_the_off_cells_not_left_out_of_drawn_fails",
+  "test_mutation_the_outlier_rule_over_the_grey_points_fails",
+  "test_mutation_the_table_traces_range_filter_not_modelled_fails",
+  "test_mutation_the_visible_field_not_read_fails",
+  "test_the_built_in_line_is_the_pages",
+  "test_the_draw_order_leaves_out_an_infinite_colour_the_table_trace_filters",
+  "test_the_site_line_is_read_as_the_page_reads_a_number",
+  "test_the_visible_field_is_read_as_the_page_normalises_it",
+  "test_under_only_every_group_not_named_is_off",
+  "test_with_no_group_off_every_cell_is_drawn"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_core.py": [
+  "test_a_failing_subset_function_is_replaced_by_the_default_too",
+  "test_a_function_that_returns_an_undeclared_name_is_failed_not_a_crash",
+  "test_a_number_from_the_page_is_bounded_as_a_server_number_is",
+  "test_a_refused_subset_is_replaced_by_the_default_the_page_shows_and_the_subset_says_so",
+  "test_a_refused_subset_on_a_store_below_the_threshold_falls_back_to_every_cell_and_says_so",
+  "test_a_specification_narrowed_without_the_subset_edges_and_asked_by_panel_is_over_the_subset",
+  "test_a_stored_subset_part_is_the_part_shown",
+  "test_a_subset_that_resolves_carries_no_fallback",
+  "test_an_element_read_with_no_subset_in_the_walk_fails_loudly_and_is_never_a_number_of_every_cell",
+  "test_an_int_output_that_is_not_a_number_is_failed_not_a_crash",
+  "test_an_output_a_function_does_not_return_says_not_computed",
+  "test_part_zero_is_not_written_into_the_specification",
+  "test_the_cells_shown_are_not_every_cell_until_the_subset_has_run",
+  "test_when_not_even_the_default_resolves_no_later_number_is_given_over_the_cells"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_gate.py": [
+  "test_a_gate_checked_after_the_computation_fails_this_test",
+  "test_every_combination_is_tried",
+  "test_unless_both_are_on_the_answer_holds_no_number_and_nothing_is_read",
+  "test_with_both_on_the_unmistakable_numbers_are_in_the_answer",
+  "test_with_numbers_off_the_answer_is_the_rules_alone_and_nothing_is_read"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_grids.py": [
+  "test_a_bar_that_fills_its_x_level_is_the_share_of_the_level",
+  "test_a_cell_gene_plot_whose_grouping_has_groups_turned_off_is_refused_not_ordered_as_if_they_were_drawn",
+  "test_a_density_has_the_sample_sd_the_cells_counted_and_the_bandwidth_of_the_page",
+  "test_a_grid_of_64_by_64_bins_is_summarised",
+  "test_a_grid_of_two_axes_is_numbered_first_axis_slowest",
+  "test_a_grouping_made_from_a_table_is_a_source_with_the_tables_rows_inside_its_recipe",
+  "test_a_histogram_counts_the_cells_of_each_bin_and_the_cells_it_counted",
+  "test_a_limit_the_product_refuses_is_a_refusal_with_its_reason",
+  "test_a_set_order_by_name_needs_the_pages_collator",
+  "test_a_share_is_each_count_over_the_total_of_its_base",
+  "test_a_statistic_of_the_measure_is_the_references_over_the_products_moments",
+  "test_a_table_source_is_the_rows_the_table_passes",
+  "test_a_three_d_bar_takes_the_height_it_names",
+  "test_categories_are_the_sorted_distinct_values_and_the_cells_with_none",
+  "test_edges_come_from_all_cells_or_from_the_cells_shown_as_the_binning_says",
+  "test_equal_count_merges_equal_edges_and_log_leaves_the_values_at_or_below_zero_out",
+  "test_equal_width_edges_are_the_products_with_a_value_on_an_inner_edge_and_one_at_the_maximum",
+  "test_equal_width_over_the_weights_of_test_nine_and_over_a_stored_range",
+  "test_equal_width_with_the_zero_bin_takes_its_edges_from_the_values_that_are_not_zero",
+  "test_every_rule_of_the_family_with_a_server_output_has_a_function_but_the_two_that_need_the_page",
+  "test_levels_by_height_are_the_references_order_and_reversed_on_request",
+  "test_manual_thresholds_are_the_edges_and_a_finite_value_is_never_outside",
+  "test_mutation_a_colour_that_is_never_diverging_is_caught",
+  "test_mutation_a_density_that_ignores_the_adjust_is_caught",
+  "test_mutation_a_grid_over_every_cell_instead_of_the_cells_shown_is_caught",
+  "test_mutation_a_plot_that_never_sums_the_factor_away_is_caught",
+  "test_mutation_a_set_plot_read_in_the_other_mode_is_caught",
+  "test_mutation_an_arrangement_that_is_never_fill_is_caught",
+  "test_mutation_an_order_that_is_never_reversed_is_caught",
+  "test_mutation_binning_that_takes_the_edges_from_the_other_cells_than_the_binning_says_is_caught",
+  "test_mutation_the_wrong_measure_statistic_is_caught",
+  "test_mutation_the_wrong_share_base_is_caught",
+  "test_the_cells_with_no_value_are_no_bar_of_a_histogram_so_a_share_and_a_height_leave_them_out",
+  "test_the_colour_range_is_the_references_over_the_range_of_the_values_drawn",
+  "test_the_colour_range_of_a_count_is_over_the_bars_drawn",
+  "test_the_count_of_a_count_plot_is_the_grids_counts_and_the_cells_it_counted",
+  "test_the_counts_of_a_grid_are_over_the_cells_shown",
+  "test_the_groups_of_a_cell_gene_plot_are_ordered_by_their_size_with_the_collected_group_last",
+  "test_the_groups_of_a_cell_gene_plot_follow_the_groupings_display_order_as_a_base",
+  "test_the_most_frequent_level_of_the_factor_in_each_row",
+  "test_the_regions_of_a_set_plot_and_the_cells_in_no_set",
+  "test_the_table_of_a_plot_is_the_references_over_the_grid_and_a_pie_collects_its_thin_slices",
+  "test_the_z_score_and_the_share_of_the_total_use_the_pool_of_every_cell_the_grid_counts"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_groups.py": [
+  "test_a_factor_from_a_signature_score",
+  "test_a_factor_from_a_table_the_rows_passing",
+  "test_a_factor_from_another_grouping",
+  "test_a_factor_step_of_the_rule_holds_no_numbers",
+  "test_a_grouping_the_product_would_refuse_is_refused",
+  "test_a_mutation_of_the_reference_fails_the_comparison",
+  "test_a_table_that_was_not_evaluated_is_refused",
+  "test_a_threshold_off_by_one_fails",
+  "test_codes_left_as_the_product_narrows_them_fail",
+  "test_embedding_masked_the_grouping_of_two_factors",
+  "test_grouping_mixed_the_groups_of_a_categorical_and_a_binned_factor",
+  "test_hide_leaves_the_cells_of_small_groups_in_no_group",
+  "test_small_groups_in_each_mode",
+  "test_the_answer_holds_every_output_the_rule_declares",
+  "test_the_function_of_a_factor_gives_nothing",
+  "test_the_groups_of_the_cells_shown",
+  "test_the_reference_equals_the_product_on_the_fixture_store",
+  "test_the_small_group_counts_swapped_or_left_out_fail",
+  "test_the_small_groups_are_counted_in_every_mode_and_equal_the_reference",
+  "test_the_subset_left_out_fails"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_scores.py": [
+  "test_a_score_that_needs_a_confirmation_is_refused_with_the_products_word",
+  "test_a_score_whose_genes_were_not_made_is_not_ok",
+  "test_a_signature_that_cannot_be_scored_is_refused",
+  "test_every_declared_server_output_is_held",
+  "test_genes_found_and_controls_used",
+  "test_genes_found_missing_duplicated",
+  "test_genes_missing_counts_the_down_names_too",
+  "test_genes_on_both_sides_count_as_up",
+  "test_mutation_a_parameter_not_mapped",
+  "test_mutation_missing_counted_on_up_names_only_is_seen",
+  "test_mutation_of_the_math_is_seen",
+  "test_mutation_the_subset_left_out",
+  "test_mutation_the_wrong_signature_read",
+  "test_score_equals_the_reference",
+  "test_score_of_the_cells_shown",
+  "test_the_answer_holds_the_score",
+  "test_the_family_holds_every_rule_it_can",
+  "test_the_variant_without_a_mutation_is_the_score"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_subset.py": [
+  "test_a_balance_without_a_count_is_refused_with_the_products_reason",
+  "test_a_different_seed_takes_different_rows",
+  "test_a_later_node_reads_only_the_shown_cells",
+  "test_a_part_of_a_stepped_subset",
+  "test_an_unknown_column_is_refused",
+  "test_an_unsubset_store_leaves_the_rows_none",
+  "test_each_kind_of_subset_equals_the_product_and_the_reference",
+  "test_embedding_gene_is_the_fixture_subset",
+  "test_mutation_the_rows_are_not_in_dataset_order",
+  "test_mutation_the_seed_is_not_hashed",
+  "test_mutation_the_shown_rows_are_not_set",
+  "test_mutation_where_is_ignored",
+  "test_the_answer_holds_every_output_the_rule_declares"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_table_types.py": [
+  "test_a_column_a_condition_does_not_name_is_not_typed",
+  "test_a_column_of_an_unknown_type_is_refused_everywhere_it_is_read",
+  "test_a_column_over_the_distinct_value_line_is_az_text",
+  "test_a_date_condition_counts_days_in_the_table_the_plot_and_the_count_plot",
+  "test_a_grouping_from_a_table_on_dates_reads_the_days",
+  "test_a_named_column_has_the_type_the_page_gives_it",
+  "test_an_az_text_column_has_no_value_list_so_an_empty_equals_is_not_filled",
+  "test_an_html_column_strips_its_tags",
+  "test_an_unbuildable_date_criterion_clears_the_whole_filter",
+  "test_numeric_labels_compare_as_numbers"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_walk.py": [
+  "test_a_clock_moved_past_the_budget_before_the_first_element_gives_time_everywhere",
+  "test_a_failure_that_is_no_refusal_is_refused_as_failed_unless_strict",
+  "test_a_function_that_returns_what_the_rule_does_not_declare_fails_loudly",
+  "test_a_refusal_is_the_products_reason_and_limit",
+  "test_a_rule_with_no_function_says_so_for_every_output",
+  "test_a_second_call_while_one_runs_is_busy_and_spends_nothing",
+  "test_a_server_output_is_the_value_the_function_returned_with_its_owner_and_kind",
+  "test_a_value_per_cell_is_its_length_and_hash_never_the_values",
+  "test_an_answer_over_its_size_loses_the_numbers_of_the_last_elements_first",
+  "test_an_element_that_is_not_ok_has_no_number_but_its_status",
+  "test_an_output_the_page_owns_says_it_needs_a_page_and_the_page_number_is_taken_when_given",
+  "test_one_panel_computes_what_it_reads_and_shows_only_its_own",
+  "test_the_lock_is_released_when_an_evaluator_raises",
+  "test_the_specification_given_is_not_changed",
+  "test_the_time_budget_leaves_the_rest_with_why_time_and_the_status_partial",
+  "test_without_numbers_the_answer_holds_the_rules_alone_and_nothing_is_read"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
@@ -928,7 +1205,7 @@
   "test_every_rule_of_this_module_is_marked_at_version_1_on_its_function",
   "test_log_color_values_equal_the_page",
   "test_the_case_names_are_unique_and_every_killed_by_names_one_case_exactly",
-  "test_the_categorical_colours_function_is_unmarked_because_no_rule_names_it",
+  "test_the_categorical_colours_function_is_the_reference_of_colour_categorical",
   "test_the_constants_are_the_pages",
   "test_the_module_imports_numpy_and_the_standard_library_only",
   "test_the_outlier_bounds_equal_the_table_branch_of_the_page",
@@ -962,11 +1239,11 @@
   "test_the_input_is_not_changed",
   "test_the_module_imports_numpy_and_the_standard_library_only",
   "test_the_numbers_are_written_as_javascript_writes_them",
-  "test_the_rules_of_this_module_are_the_two_named_at_their_versions",
+  "test_the_rules_of_this_module_are_the_three_named_at_their_versions",
   "test_the_search_text_is_not_a_parameter",
   "test_the_seed_and_the_key_each_change_the_sample",
   "test_the_stored_type_of_a_criterion_is_not_read_the_columns_is",
-  "test_the_swarm_sample_has_no_marker_because_no_rule_exists",
+  "test_the_swarm_sample_is_the_reference_of_swarm_sample",
   "test_the_vectors_cover_every_condition_of_every_type_and_the_functions_know_the_same_keys",
   "test_the_whisker_ends_are_values_of_the_box_never_inside_the_quartiles"
  ],
@@ -1034,6 +1311,22 @@
   "test_the_vectors_and_the_module_name_the_same_bases_and_statistics",
   "test_the_vectors_have_the_channel_threshold_edge_between_the_features_for_the_fraction"
  ],
+ "annzarro/tests/agent/plotspec/test_requests.py": [
+  "test_a_builder_changes_neither_its_configuration_nor_its_context",
+  "test_every_grid_body_is_accepted_by_the_grid_parser",
+  "test_every_grid_body_is_the_one_the_page_sends",
+  "test_every_grouping_body_is_accepted_by_the_grouping_parser",
+  "test_every_grouping_body_is_the_one_the_page_sends",
+  "test_the_builders_default_bins_are_the_servers_and_its_roles_are_distinct_source_types",
+  "test_the_builders_modes_are_the_panels_and_the_servers",
+  "test_the_builders_set_operators_are_the_panels",
+  "test_the_vectors_cover_every_binning_method_and_choice",
+  "test_the_vectors_cover_every_mode_of_the_count_plot",
+  "test_the_vectors_cover_every_statistic_of_a_measure",
+  "test_the_vectors_cover_sets_a_split_groups_off_a_subset_and_what_the_page_does_not_send",
+  "test_the_vectors_cover_the_groupings",
+  "test_the_vectors_hold_each_kind_of_request"
+ ],
  "annzarro/tests/agent/plotspec/test_review10_export_full.py": [
   "test_a_dropped_values_colour_range_says_the_page_draws_no_value_there",
   "test_a_factor_the_page_drops_counts_what_the_page_sends",
@@ -1047,6 +1340,33 @@
   "test_a_date_condition_keeps_the_rows_of_the_days_it_names_on_a_cell_plot",
   "test_a_filter_beside_a_column_that_is_no_input_of_the_table_node_is_a_named_stop",
   "test_a_filter_the_page_cannot_build_draws_every_row_on_a_cell_plot"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_cellgene.py": [
+  "test_page_boxes_of_single_signature_single_single",
+  "test_page_centres_a_range_on_the_bluered_map",
+  "test_page_centres_an_old_statistic_id_under_a_z_scale_on_zero",
+  "test_page_range_of_a_plot_whose_only_rows_have_their_own_bar",
+  "test_page_reads_an_old_statistic_id_as_its_new_one",
+  "test_page_reads_levels_when_the_ticked_list_is_empty"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_cellplot.py": [
+  "test_a_group_turned_off_hides_its_grey_points_too",
+  "test_centred_grey_case_counts",
+  "test_finding_a_legacy_off_entry_turns_its_group_off",
+  "test_finding_centred_range_holds_the_grey_points_past_the_outlier_bounds",
+  "test_the_page_moves_a_legacy_off_entry_into_visible",
+  "test_the_table_trace_keeps_a_nan_colour_under_hide_outliers"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_core.py": [
+  "test_a_page_numbers_at_is_cleaned",
+  "test_a_site_seed_is_carried_into_the_fallback",
+  "test_an_exception_text_never_reaches_the_answer",
+  "test_fallback_numbers_equal_the_explicit_auto_spec",
+  "test_fallback_rows_equal_the_products_auto",
+  "test_gate_opens_no_reader_with_a_refused_subset_and_a_site",
+  "test_refused_auto_under_strict_is_an_answer_not_a_crash",
+  "test_subset_last_in_order_never_gives_every_cell",
+  "test_the_default_subset_of_a_spec_takes_the_sites_seed"
  ],
  "annzarro/tests/agent/plotspec/test_review2_export_grids.py": [
   "test_a_categorical_axis_counts_in_category_order_with_empty_categories_and_na",
@@ -1119,6 +1439,64 @@
   "test_finding_a_group_switched_off_by_an_older_override_stops_the_statistics_themselves",
   "test_finding_an_older_links_method_and_layer_are_read_as_the_page_reads_them_or_stopped"
  ],
+ "annzarro/tests/agent/plotspec/test_review2_grids.py": [
+  "test_a_binning_of_a_gene_score_factor_is_refused_not_a_crash",
+  "test_a_group_with_no_cell_shown_is_a_zero_bar_last_in_the_default_order",
+  "test_an_old_links_entry_off_is_a_group_the_page_leaves_out",
+  "test_an_unknown_order_rule_with_reverse_keeps_the_default_order",
+  "test_groups_turned_off_are_sent_when_the_grouping_axis_has_more_groups_than_the_cap",
+  "test_only_with_no_keys_draws_no_bar",
+  "test_the_cells_with_no_value_of_a_histogram_with_infinities_are_its_na_level",
+  "test_the_groupings_threshold_as_the_page_sends_it",
+  "test_the_port_on_a_raw_stored_config_gives_what_the_page_gives_or_refuses",
+  "test_two_factors_by_size_with_two_groups_off_order_and_shares_over_the_groups_drawn"
+ ],
+ "annzarro/tests/agent/plotspec/test_review2_groups.py": [
+  "test_a_dirty_signature_factor_groups_as_its_clean_form",
+  "test_a_dirty_signature_scores_as_its_clean_form",
+  "test_a_score_factor_is_scored_on_the_layer_the_source_names",
+  "test_a_seed_past_2_53_is_the_one_the_page_reads",
+  "test_a_seed_the_page_rounds_to_2_63_is_refused",
+  "test_small_counts_equal_pandas"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_cellgene.py": [
+  "test_a_named_off_entry_is_refused_or_drawn_without_the_group",
+  "test_an_off_entry_with_no_usable_name_draws_every_group",
+  "test_b3_control_the_current_id_keeps_limits_and_centre",
+  "test_b3_old_id_drops_both_limits_and_a_centre_on_a_diverging_map",
+  "test_b3_old_id_on_bluered_with_a_centre_has_no_centre",
+  "test_b3_old_id_on_size_only_keeps_the_colour_limits",
+  "test_b4_a_rows_mean_set_row_shares_the_genes_bar",
+  "test_b4_an_empty_section_first_makes_a_genes_bar",
+  "test_b4_two_own_bars_the_first_drawn_one",
+  "test_b4_z_scaled_set_rows_are_on_one_bar",
+  "test_b5_levels_as_the_page_reads_them"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_cellplot.py": [
+  "test_b1_a_legacy_off_entry_gives_the_number_by_the_server",
+  "test_b1_a_legacy_off_entry_in_an_inner_grouping_is_not_a_number",
+  "test_b1_a_legacy_off_entry_under_only_leaves_the_list",
+  "test_b1_two_legacy_off_entries_and_one_on",
+  "test_b2_a_locked_typed_range_under_hide_outliers_and_grey_points_is_derivable",
+  "test_b2_centred_hide_outliers_and_nan_with_grey_nan_and_inf",
+  "test_b2_centred_hide_outliers_with_remove",
+  "test_b2_centred_hide_outliers_without_a_table",
+  "test_b2_centred_measure_no_typed_bounds",
+  "test_b2_centred_measure_typed_bounds_table_grey_inf_nan",
+  "test_b2_centred_without_hide_outliers_with_a_table",
+  "test_b2_log_data_units_centred_hide_outliers_with_remove",
+  "test_b2_uncentred_first_load_fills_the_untyped_max_from_grey_points",
+  "test_finding_m1_the_site_line_where_the_page_draws_large_the_evaluator_does_not_compute",
+  "test_finding_stored_locked_limits_are_read",
+  "test_round4_a_locked_range_with_one_bound_untyped_under_hide_outliers_is_still_refused",
+  "test_round4_malformed_locked_limits_are_refused_not_guessed",
+  "test_round4_stored_locked_limits_are_dropped_by_the_page_when_unlocked",
+  "test_round4_stored_locked_limits_without_centering_are_the_range"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_core.py": [
+  "test_narrowed_spec_asked_by_panel_keeps_the_subset",
+  "test_refused_subset_on_a_large_store_falls_back_to_auto_not_every_cell"
+ ],
  "annzarro/tests/agent/plotspec/test_review3_export_grids.py": [
   "test_a_count_axis_takes_its_edges_as_the_product",
   "test_a_grouping_that_names_no_edges_from_takes_edges_from_every_cell_as_the_product",
@@ -1163,6 +1541,17 @@
   "test_check_the_server_refuses_the_seed_the_page_sends_for_a_method_that_reads_none",
   "test_finding_a_seed_the_server_refuses_stops_the_score_for_every_method",
   "test_note_an_override_the_page_drops_switches_nothing_off"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_grids_groups.py": [
+  "test_a_count_axis_that_clamps_holds_the_infinities_in_its_na_level",
+  "test_a_count_axis_that_excludes_leaves_the_infinities_out_above",
+  "test_a_grouping_of_a_column_with_infinities_holds_them_in_its_na_group",
+  "test_the_raw_entry_and_the_context_path_read_a_grouping_alike"
+ ],
+ "annzarro/tests/agent/plotspec/test_review3_norm.py": [
+  "test_context_config_of_an_empty_cell_gene_configuration_is_not_the_pages_defaults",
+  "test_the_port_of_normalize_cell_gene_is_the_pages_on_a_raw_stored_plot",
+  "test_the_port_of_normalize_grouping_is_the_pages_on_a_raw_stored_grouping"
  ],
  "annzarro/tests/agent/plotspec/test_review4_export_grids.py": [
   "test_a_count_axis_with_edges_within_kept_is_a_stop_as_the_product_refuses",
@@ -1228,6 +1617,13 @@
   "test_finding_a_signature_with_a_stray_score_options_key_is_scored_as_the_page_reads_it",
   "test_note_a_control_adjusted_seed_the_page_reads_as_infinity_scores_with_the_default_seed",
   "test_note_a_signature_with_a_stray_score_options_key_keeps_its_older_layer"
+ ],
+ "annzarro/tests/agent/plotspec/test_review4_numbers.py": [
+  "test_bin_counters_match_the_engines_axis",
+  "test_locked_limits_with_a_null_bound_centred",
+  "test_log_locked_limits_in_data_units",
+  "test_mb_one_element_array_of_a_boolean",
+  "test_note2_narrowed_refusal_equals_the_page"
  ],
  "annzarro/tests/agent/plotspec/test_review5_export_grids.py": [
   "test_a_bar_over_201_groups_with_groups_turned_off_is_as_the_product_with_groups_off",
@@ -1430,6 +1826,65 @@
   "test_the_page_drops_a_factor_with_an_empty_type",
   "test_the_page_keeps_a_top_level_value_whose_factor_names_a_panel"
  ],
+ "annzarro/tests/agent/plotspec/test_review_cellgene.py": [
+  "test_independent_moments_statistics_z_pooled_and_range",
+  "test_page_centre_is_ignored_on_a_non_diverging_map",
+  "test_page_centres_a_z_scaling_on_zero",
+  "test_page_drops_a_z_scale_under_zscore_mean",
+  "test_page_every_declared_output_is_given_or_says_why",
+  "test_page_leaves_out_a_group_the_grouping_hides",
+  "test_page_leaves_out_a_group_the_plot_unticks"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_cellplot.py": [
+  "test_finding_a_category_level_named_nan_is_hidden_by_hide_nan",
+  "test_finding_grey_points_are_in_the_colour_range",
+  "test_finding_groups_turned_off_are_not_drawn",
+  "test_finding_large_mode_colour_range_is_over_all_cells",
+  "test_grey_points_counts_and_table_rows",
+  "test_subset_where_balance_feeds_a_log_colour_with_both_hide_rules"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_core.py": [
+  "test_probe_a_refused_subset_leaves_later_numbers_given_by_server_over_every_cell",
+  "test_probe_an_int_output_that_is_nan_raises_outside_the_refusal_path"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_grids.py": [
+  "test_a_count_over_a_grouping_that_orders_by_name_is_refused_not_given_in_the_engines_order",
+  "test_a_density_over_the_cells_shown_counts_the_finite_values_and_their_sample_sd",
+  "test_a_grid_over_1024_values_is_a_summary_whose_sum_is_the_cells_counted",
+  "test_a_heatmap_over_the_cells_shown_counts_shares_by_column_and_a_measures_sd",
+  "test_finding_a_count_axis_that_is_a_grouping_comes_in_the_groupings_order",
+  "test_finding_a_gene_measure_over_a_grouping_counts_above_the_groupings_threshold",
+  "test_finding_a_group_turned_off_in_the_grouping_is_no_bar_of_the_count",
+  "test_levels_by_height_reversed_over_the_cells_shown",
+  "test_levels_by_the_height_of_a_measure_not_by_their_counts",
+  "test_the_bars_of_a_count_over_a_grouping_with_a_group_off_are_the_groups_drawn",
+  "test_the_binning_of_a_count_axis_is_the_grids_own_axis_over_the_cells_shown",
+  "test_the_cells_with_no_value_of_a_log_binning_are_the_cells_of_the_na_bar",
+  "test_the_levels_of_a_grouping_with_a_group_off_are_ordered_over_the_groups_drawn",
+  "test_three_sets_over_the_cells_shown_one_of_them_a_threshold"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_groups.py": [
+  "test_a_signature_of_absent_genes_is_refused_with_the_product_reason",
+  "test_control_adjusted_with_down_genes_seed_11_on_the_subset",
+  "test_every_declared_output_of_groups_build_has_a_value_or_a_why",
+  "test_fraction_of_total_on_x_with_a_non_finite_gene_is_exact",
+  "test_genes_counts_with_a_repeated_name",
+  "test_mean_side_weighting_exact",
+  "test_three_hundred_groups_are_cut_at_256_and_the_codes_hashed",
+  "test_two_factors_hidden_small_groups_on_the_subset"
+ ],
+ "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
+  "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",
+  "test_a_rule_with_no_reference_gives_its_numbers_by_page",
+  "test_an_approx_output_is_a_per_cell_kind",
+  "test_every_declared_output_is_a_key_the_reference_returns_and_of_its_kind",
+  "test_every_page_output_has_at_and_no_server_output_has_one",
+  "test_the_approx_outputs_are_the_score_of_zscore_mean_and_of_control_adjusted",
+  "test_the_companions_give_what_they_are_named_for",
+  "test_the_outputs_that_have_a_smoke_call_are_all_the_outputs_of_a_function_that_returns_a_dict",
+  "test_the_row_order_of_a_table_and_the_offsets_of_a_swarm_are_per_cell_kinds",
+  "test_the_score_reference_returns_float32_per_cell_for_every_method"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_reference.py": [
   "test_a_broken_registry_or_package_is_named_by_the_check",
   "test_a_rule_that_is_pseudocode_has_a_reason_and_no_function",
@@ -1437,6 +1892,17 @@
   "test_every_rule_has_its_reference_function_or_says_pseudocode_and_every_marker_names_a_rule",
   "test_the_check_reports_the_registry_as_it_is_when_nothing_is_broken",
   "test_the_registry_and_the_package_are_not_empty_and_the_check_reads_both"
+ ],
+ "annzarro/tests/agent/plotspec/test_signature_recipe.py": [
+  "test_a_configuration_the_port_does_not_derive_is_refused",
+  "test_a_lone_surrogate_gene_name_is_sorted_by_code_unit",
+  "test_a_mutation_that_sends_the_raw_value_is_seen",
+  "test_a_signature_factor_is_sent_with_the_page_cleaned_recipe",
+  "test_a_signature_factor_with_values_the_page_would_clean_groups_as_the_cleaned_one_does",
+  "test_a_stored_seed_is_read_as_the_double_the_page_parses",
+  "test_a_whole_number_past_the_double_range_is_the_default_not_an_error",
+  "test_the_recipe_is_what_the_page_sends",
+  "test_the_vectors_have_a_case_for_every_cleaning_rule"
  ],
  "annzarro/tests/agent/plotspec/test_spec_reads_every_key.py": [
   "test_a_key_the_builder_cannot_place_is_named",
@@ -1801,6 +2267,8 @@
   "test_about_with_the_key_fits_a_phone",
   "test_about_with_the_key_shows_the_sign_post_and_keeps_the_lab_logo_apart",
   "test_about_without_the_key_has_the_text_credit_and_requests_no_fred_hutch_image",
+  "test_the_desktop_about_page_has_no_vertical_overflow_at_the_height_of_its_content",
+  "test_the_desktop_about_window_page_shows_the_dialogs_content_and_needs_the_token",
   "test_the_sign_post_file_is_served"
  ],
  "annzarro/tests/browser/test_add_menu_clipping.py": [
@@ -2198,6 +2666,7 @@
   "test_a_bar_plot_with_a_color_by_and_a_heatmap_draw_in_3d",
   "test_a_height_of_its_own_changes_the_bars_and_not_the_colour",
   "test_a_stored_3d_in_a_mode_without_bars_draws_2d_with_no_button_and_no_tag",
+  "test_in_3d_a_click_or_a_drag_from_a_bar_opens_no_save_dialog_and_in_2d_a_click_does",
   "test_over_the_cap_the_3d_button_is_disabled_and_a_stored_3d_is_drawn_in_2d",
   "test_plot_options_has_a_3d_section_and_svg_is_greyed_in_3d",
   "test_the_3d_button_is_shown_only_in_the_modes_that_have_bars_and_the_toolbar_keeps_its_height",
@@ -2546,7 +3015,9 @@
   "test_the_levels_tag_says_how_many_groups_are_drawn_and_the_pop_over_opens_from_the_panel",
   "test_the_link_opens_a_pop_over_with_the_groups_and_names_and_order",
   "test_the_operators_example_in_the_pop_over_untick_two_swap_tick_one_swap_back_and_the_picture_never_moves",
+  "test_typing_in_the_search_starts_the_list_at_the_top_and_opening_does_too",
   "test_unticking_a_group_removes_it_asks_the_server_for_nothing_says_so_and_undo_brings_it_back",
+  "test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus",
   "test_with_every_group_unticked_the_plot_says_so_and_choose_levels_is_the_way_out"
  ],
  "annzarro/tests/browser/test_cell_gene_levels_switch.py": [
@@ -2598,6 +3069,7 @@
  "annzarro/tests/browser/test_cell_gene_order_section.py": [
   "test_a_column_on_the_groups_row_has_no_section_and_no_tag",
   "test_clustered_groups_follow_the_dendrogram_not_the_groupings_order_and_a_reorder_does_not_move_them",
+  "test_edit_names_and_order_carries_the_unticked_groups_into_the_new_groupings_factor",
   "test_edit_names_and_order_on_a_column_makes_a_grouping_and_the_plot_looks_the_same",
   "test_edit_names_and_order_opens_the_groupings_list_and_focuses_its_first_group",
   "test_every_tree_joins_the_columns_it_stands_over_at_their_own_distance_with_a_manual_order_in_the_way",
@@ -3104,7 +3576,8 @@
   "test_one_undo_step_with_a_message_the_input_reads_the_grouping_and_the_new_lists_first_row_has_the_focus",
   "test_other_and_no_value_stay_the_themes_grey",
   "test_the_plot_looks_the_same_after_the_switch_and_the_stand_in_carries_what_the_input_had",
-  "test_the_section_names_the_input_and_a_binned_or_numeric_input_has_none"
+  "test_the_section_names_the_input_and_a_binned_or_numeric_input_has_none",
+  "test_unticked_levels_are_unticked_in_the_new_groupings_factor_and_undo_restores"
  ],
  "annzarro/tests/browser/test_count_grouping_excluded.py": [
   "test_a_grouping_with_rest_exclude_draws_the_bars_its_column_draws",
@@ -3115,7 +3588,9 @@
   "test_a_level_never_seen_is_drawn_by_default_and_left_out_in_a_fixed_list",
   "test_a_remembered_level_the_data_lacks_is_listed_with_its_state_and_forget_removes_it",
   "test_an_older_links_levels_is_a_fixed_list_that_is_not_rewritten_until_the_choice_changes",
-  "test_swapping_the_mode_keeps_the_picture_and_the_link_and_the_list_say_it"
+  "test_swapping_the_mode_keeps_the_picture_and_the_link_and_the_list_say_it",
+  "test_the_list_keeps_its_place_when_the_plots_reply_arrives_later",
+  "test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus"
  ],
  "annzarro/tests/browser/test_count_levels_names.py": [
   "test_a_binned_grouping_lists_its_levels_by_name_once_after_an_update",
@@ -3436,6 +3911,7 @@
   "test_typing_asks_once_per_pause_and_an_empty_query_asks_nothing"
  ],
  "annzarro/tests/browser/test_dataset_early_open.py": [
+  "test_a_request_after_the_button_is_wired_but_before_the_panels_started_opens_the_browser_once_they_have",
   "test_a_request_before_the_app_started_opens_the_browser_once"
  ],
  "annzarro/tests/browser/test_dataset_path_link.py": [
@@ -3481,6 +3957,7 @@
   "test_a_hostile_name_is_text",
   "test_an_open_the_user_chose_with_panels_open_moves_the_panels_and_asks_nothing",
   "test_back_returns_to_the_view_before_and_forward_does_not_ask",
+  "test_in_the_desktop_app_the_notice_names_the_key_and_follows_the_windows_history",
   "test_not_now_opens_the_dataset_as_it_would_without_the_feature",
   "test_the_cross_is_not_now",
   "test_the_desktop_style_open_with_panels_open_asks_and_not_now_moves_the_panels_as_today",
@@ -3510,6 +3987,20 @@
   "test_windows_keeps_the_header_out_of_the_window_controls",
   "test_windows_modal_screenshot",
   "test_windows_toasts_stay_out_of_the_window_controls"
+ ],
+ "annzarro/tests/browser/test_desktop_frame_scrolled.py": [
+  "test_the_header_drags_at_the_top_and_when_the_panels_are_scrolled"
+ ],
+ "annzarro/tests/browser/test_desktop_settings_page.py": [
+  "test_a_limit_out_of_order_shows_the_servers_sentence_and_raising_works",
+  "test_a_point_size_survives_a_reload_and_reaches_a_new_cell_plot",
+  "test_an_app_window_holds_the_run_token_but_cannot_change_a_setting",
+  "test_every_pane_renders_with_its_words",
+  "test_refresh_and_panel_set_keys_are_switches_and_a_change_round_trips",
+  "test_reset_all_clears_every_limit_the_owner_changed",
+  "test_the_cookie_of_open_in_browser_opens_neither_the_page_nor_the_five_routes",
+  "test_the_privacy_master_switch_fixes_the_four_keys_below_it",
+  "test_without_the_header_the_page_is_the_403_text"
  ],
  "annzarro/tests/browser/test_desktop_words.py": [
   "test_a_walk_of_the_desktop_app_never_says_server_host_upload_or_remote",
@@ -3661,7 +4152,9 @@
   "test_an_over_limit_factor_card_shows_a_warning_link_that_opens_its_list_and_reads_fixed_list_once_ticked",
   "test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgotten",
   "test_new_levels_start_unticked_keeps_the_picture_and_is_one_undo_step",
-  "test_unticking_is_remembered_as_unticked_and_the_request_sends_that_list"
+  "test_the_list_keeps_its_place_when_the_groups_reply_arrives_later",
+  "test_unticking_is_remembered_as_unticked_and_the_request_sends_that_list",
+  "test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus"
  ],
  "annzarro/tests/browser/test_factor_to_grouping.py": [
   "test_edit_names_and_order_makes_a_grouping_beside_this_one",
@@ -4436,11 +4929,12 @@
  ],
  "annzarro/tests/browser/test_item_chooser.py": [
   "test_a_bar_height_kept_by_name_reads_back_from_a_link_as_that_gene",
-  "test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
+  "test_a_cell_plot_axis_has_no_search_field_and_the_focused_gene_is_how_it_picks",
   "test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_cell_plot_opened_with_a_gene_picked_by_name_keeps_it_and_focused_gene_replaces_it",
   "test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
   "test_a_count_plot_input_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
-  "test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line",
+  "test_a_narrow_gene_plot_row_has_no_search_and_stays_on_one_line",
   "test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_chosen",
   "test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
   "test_a_set_condition_stores_a_searched_gene_as_a_locked_one_and_shows_it",
@@ -8124,6 +8618,7 @@
   "a plain AnnZarro page shows no site name",
   "a section id is about- plus a lower-case kind, nothing else",
   "an open dialog just moves to the section",
+  "fillAbout fills the site line and shows the privacy statement only in the desktop app (the window and the dialog share it)",
   "no version yet gives an empty line, not 'null'",
   "opening at a section shows the dialog, then expands and focuses the section"
  ],
@@ -8334,6 +8829,7 @@
   "hosts and paths keys are list editors: add validates, remove drops the entry",
   "names, descriptions and values reach the page as text, never as markup",
   "the full tab: master switch inverted, groups in order, unknown keys flagged with remove",
+  "the point style shows Crowded plots first, then Small plots, size before opacity",
   "type specs accept a bare kind and an object",
   "validation by type",
   "values print as read-only text"
@@ -9023,7 +9519,8 @@
   "over a grouping factor\\'s 1,000 bins the action says why not, and only then",
   "over the grouping\\'s 2,000 groups Save is refused with the reason and by how much",
   "the CSV holds the plotted rows, headers first, from one column specification",
-  "the dialog\\'s buttons and title are the vocabulary\\'s"
+  "the dialog\\'s buttons and title are the vocabulary\\'s",
+  "unticked, ticked and fixed move into the factor (the operator report of 0.9.7: unticked levels stay unticked in the new grouping)"
  ],
  "annzarro/tests/js/cell-count-states.test.mjs": [
   "2D histogram and 2D density: Color by over 8 levels is refused with Remove Color by",
@@ -9480,6 +9977,9 @@
   "x\\u0304 Mean: the mean over the genes of each gene\\'s mean, no request beyond the gene rows, on the gene rows\\' bar",
   "x\\u0304\\u207a Mean of expressing cells: the mean over the genes of each gene\\'s, the gene rows\\' scale",
   "z\\u0304 Z-score mean: the group mean of the set\\'s z-score mean score, one feature, the gene rows\\' bar"
+ ],
+ "annzarro/tests/js/cell-gene-settings-vectors.test.mjs": [
+  "the settings vectors are what the page computes"
  ],
  "annzarro/tests/js/cell-gene-sources.test.mjs": [
   "Color and Size on two layers: each gene once per layer, and the reads say why they double",
@@ -10718,6 +11218,22 @@
   "the panel types a table filter may name, and the plots, are read from the registry and the descriptors",
   "the tables a plot's filter settles against are the types its `tableFilter` names"
  ],
+ "annzarro/tests/js/desktop-about-window.test.mjs": [
+  "About AnnZarro is one item per platform, in the AnnZarro menu (macOS) or Help (Windows, Linux), always enabled",
+  "a second About focuses the open window and makes no other; after it closed the next one opens a new window",
+  "a smoke run quits on every platform whatever the keep-running setting, with the Settings and About windows closed first",
+  "after the last app window: the About window closes where the app then quits, and stays where it stays",
+  "every module the main process requires by a relative path ships in build.files (a missing one stops the packaged app at start)",
+  "links go to the system browser, never into the window; the window never leaves its page",
+  "no accelerator is used twice on any platform with the About item in",
+  "only the About page of this server is the About address; a fragment does not matter",
+  "reload loads the page again from the server\\'s new address; with the server down it does nothing",
+  "the About window: about 480 wide, sandboxed, no preload and no bridge, on the page of this server",
+  "the height for a measured page: the content, within the limits; a bad measure changes nothing",
+  "the native fallback names the version",
+  "the window is made as tall as the page content once it has loaded, measured twice, and scrolls only past the limit",
+  "with the server down no window opens and the native dialog is shown instead"
+ ],
  "annzarro/tests/js/desktop-agents-main.test.mjs": [
   "a renderer that stopped is made again, not at once",
   "a request whose frame is gone still goes out, without the header",
@@ -10764,6 +11280,20 @@
   "the owner header is the contract\\'s",
   "the packaging ships the contract from its one source"
  ],
+ "annzarro/tests/js/desktop-data-folder.test.mjs": [
+  "changeDataFolder: a cancel at the dialog or at the confirmation changes nothing",
+  "changeDataFolder: a restart that fails puts the old folder back and starts on it; an unwritable settings file restarts nothing",
+  "changeDataFolder: an unreadable folder is refused with a sentence before any question; the variable refuses first",
+  "changeDataFolder: confirmed, it flushes, stores, then restarts, in that order",
+  "changeDataFolder: the folder in use needs no restart, unless the server is down (the error page)",
+  "checkFolder: a readable folder passes; a missing path, a file and an unreadable folder get a sentence",
+  "error.html: Choose Data Folder... beside Retry calls window.api.chooseDataFolder() and shows a refusal",
+  "main.js resolves the folder at launch through data-folder-logic and tells about a missing stored folder",
+  "printedAnswers: only under ANNZARRO_DESKTOP_DIALOG=print; the folder from a variable, the confirmation yes unless no",
+  "resolveDataDir: a stored folder that is gone falls back to the default and is named once",
+  "resolveDataDir: the variable wins, then the stored folder, then the default",
+  "the page can never name a path: the bridge, the handlers and the flow take no argument"
+ ],
  "annzarro/tests/js/desktop-dataset-open.test.mjs": [
   "a folder named like a file is not an .h5ad file",
   "an .h5ad file, a zarr store and a plain folder are told apart",
@@ -10789,13 +11319,70 @@
   "the overlay is sent again when a backdrop appears and goes",
   "the page may only send #rgb / #rrggbb colours for the overlay"
  ],
+ "annzarro/tests/js/desktop-nav.test.mjs": [
+  "Back and Forward are enabled only where there is somewhere to go, and with a window",
+  "Back and Forward move only between app pages",
+  "Back never goes to the error page, about:blank, /desktop/enter or another origin",
+  "a notice promises Back only when there is an earlier entry, and names the key in the app",
+  "an app page is the server\\'s origin outside /desktop/",
+  "bad input answers false",
+  "go() moves one entry, only inside the app, and the window events drive it",
+  "main.js and the preload wire it; the new modules are packaged",
+  "settle() waits for a pushState in flight, then answers",
+  "the View menu leads with Back and Forward, with the platform\\'s keys",
+  "withBackHint asks the app in the desktop shell and the page\\'s history in a browser"
+ ],
  "annzarro/tests/js/desktop-packaged-files.test.mjs": [
   "every file the main process requires is packaged",
   "no build path depends on the build script for the contract",
   "the packaged file list holds contract.json"
  ],
+ "annzarro/tests/js/desktop-settings-window.test.mjs": [
+  "Settings... has Cmd+, on macOS in the AnnZarro menu, Ctrl+, on Windows and Linux in File, and is always enabled",
+  "a patch holds keepRunning, autoCheck and panelSetsOffer as booleans, and nothing else",
+  "a patch with one unknown name or one wrong type is refused whole",
+  "a second Settings... focuses the open window and makes no other",
+  "a version 1 file reads unchanged: the same values, the new field empty",
+  "after the last app window: platform, keep-running and an open Settings window",
+  "an apply that fails or an action that throws answers {ok: false, error}",
+  "an inherited or prototype name is not a setting",
+  "every settings:* handler answers the Settings window on its page, and nothing else",
+  "get() values: booleans, the folder, the platform, and what is fixed",
+  "menu.js: Settings... calls the opener, with no window needed",
+  "navigation is held to its own page: other links open in the system browser",
+  "only the Settings page of this server is the Settings address; a fragment does not matter",
+  "reload() loads the page from the new address; notify() tells the page; close() ends it",
+  "set(): a bad patch is refused whole before anything is applied; the actions ignore their arguments",
+  "shell settings version 2: dataDir is an absolute path or null, and the version is always 2",
+  "the Settings window itself is refused when it is not on its page, from a frame, or when closed",
+  "the Settings window: 820 by 640, sandboxed, with its own preload, on the page of this server",
+  "the app windows have no settings:* access and the Settings window none of app:*",
+  "the bridge file exposes exactly the contract: no path argument, three-name set, onChange",
+  "the tray and the Dock have Settings...",
+  "with the server down nothing opens (main then shows the error page in an app window)",
+  "writeFileAtomic: the file is replaced whole, no temporary file stays, a failed write leaves the old file"
+ ],
+ "annzarro/tests/js/desktop-settings.test.mjs": [
+  "Diagnostics leaves out the active users and the worker tile, and adds the versions and the log button",
+  "a read-only data folder and disabled updates are explained, with no button to change them",
+  "a refusal not_on_desktop has a sentence",
+  "importing the shared router boots nothing and asks the server for nothing",
+  "owner mode sends no CSRF header and never retries a re-authentication",
+  "renderPolicy with an area list draws those areas in that order, with titles, badge words and an intro",
+  "set patches hold one of the three names and a boolean",
+  "six panes, in order, by URL fragment",
+  "source labels replace the badge words",
+  "the General model: platform and read-only reasons",
+  "the General model: without the bridge it is the one line",
+  "the General pane puts a refused change back and says why",
+  "the General pane: absent bridge shows the line; a present one is wired",
+  "the Plots pane says what a change reaches",
+  "the Settings entry does not import the admin page's entry or its sections",
+  "the admin page's call renders as before: every area, the admin words, key names",
+  "the master switch follows the outbound area and takes the desktop words"
+ ],
  "annzarro/tests/js/desktop-shell.test.mjs": [
-  "About is the page\\'s dialog on every platform, never the native panel",
+  "About is the app\\'s own About window on every platform (one item), never the native panel",
   "File > Agents... is there only when agents are on (M3-CONTRACT 10.4)",
   "Help links point to the docs of the installed version, stable for a development build, never latest",
   "Open Recent lists the paths, says when there are none, and clears",
@@ -10807,10 +11394,23 @@
   "a cascade that would leave the screen starts again at the corner",
   "a dataset a window already has is focused there",
   "a dataset from outside goes to the window on Welcome, then to new windows, and a repeat focuses",
+  "a dialog up with a known parent names it in the decision",
+  "a log file counts as inside a test profile only when it lies below it",
   "a new window sits 24 px right of and below the one it was made from",
+  "a reopen leaves a window the user minimised on purpose while another one is visible",
+  "a reopen raises the window that already has the focus, which may be out of sight, and never does nothing",
+  "a reopen restores and raises a minimised last used window, taking the focus on purpose",
+  "a reopen shows a hidden window and raises a visible one that is behind other apps",
+  "a reopen takes the last used window when every window is minimised or hidden",
+  "a reopen with a dialog up brings the app forward and changes no window",
+  "a reopen with a dialog up restores a window when the dialog could not be reached otherwise",
+  "a reopen with no window opens one",
+  "a reopen with only Settings or About open raises that window, and never opens another",
   "a target that shows a dataset, or no target, gives a new window",
+  "a test profile stands for the home only while the home is the account\\'s real one",
   "a window on Welcome that is not the target is left alone",
   "accelerators are unique per platform, and the menu\\'s own keys are the ones the design names",
+  "after a reopen the app-level focus is for macOS only, and a waiting dialog is reached through its parent elsewhere",
   "after the last window: macOS stays, Windows and Linux quit unless keep-running is on, a smoke run quits",
   "an already open dataset wins over the target on Welcome",
   "closing waits for the page to save, at most the cap, and never rejects",
@@ -10818,7 +11418,11 @@
   "each window keeps its own dataset, and a claim counts as one until it ends",
   "enabled state: W needs a window, D a dataset in the target, O items work with no window",
   "every Help topic is a page of the user guide",
+  "main.js counts every dialog of the app, also those that throw at once",
+  "main.js decides the Settings window by its webContents id",
   "main.js keeps the secret out of the command line and the log, and sends it only through the guarded paths",
+  "main.js points both electron-log generations, the logs path and the default data folder at a test profile",
+  "main.js sends activate and second-instance through the reopen decision, with the focus stolen only there",
   "menu.js: Help links open in the browser, Open in Browser calls the shell",
   "menu.js: a click acts on the target window; an opening item makes a window when there is none",
   "menu.js: the Panel menu fills in when the server\\'s types arrive, and Add Panel carries the type",
@@ -10827,26 +11431,30 @@
   "menu.js: the popup shows the menu under the button on Windows and Linux, and prints in test mode",
   "paths are compared by place: a trailing slash is nothing, case matters except on Windows",
   "several paths at once go to one window",
-  "the Dock menu: New Window, Open Dataset and Open in Browser",
+  "the Dock menu: New Window, Open Dataset, Open in Browser and Settings",
   "the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu",
   "the File menu has one dialog on macOS and one item per kind elsewhere",
   "the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off",
   "the Panel menu has one Add item per type the server offers, then Close All Panels",
   "the Panel menu lists the real registry\\'s types, labelled as the page does",
+  "the Settings secret goes only with the Settings window\\'s requests to the app\\'s own server",
   "the checkbox is in the File menu on Windows and Linux above Quit, and not on macOS",
+  "the desktop guide names every item of the File menu, Agents included",
   "the dialog print switch prints the prompt only when asked to",
   "the first window is placed by the system",
   "the keep-running setting is off by default, and does not exist on macOS",
   "the menu button pops the menu up under itself; F10 alone is the menu key",
   "the menu keeps the platform\\'s standard menus; macOS has the AnnZarro menu, the others do not",
   "the next the server would refuse is never sent: one leading slash, no backslash",
+  "the registry lists its windows, last used first",
   "the registry reports every change that menu state depends on",
   "the target is the focused window, else the last focused, else none",
   "the target on Welcome takes the dataset",
   "the token goes to the app\\'s own server and to no other origin",
-  "the tray shows only on Windows and Linux with keep-running on, and has the four entries",
-  "tray.js: a click opens a window, and the menu runs its four actions",
+  "the tray shows only on Windows and Linux with keep-running on, and has the five entries",
+  "tray.js: a click opens a window, and the menu runs its five actions",
   "tray.js: created while the setting is on, gone when it is off, never on macOS",
+  "tray.js: under ANNZARRO_DESKTOP_MENU=print every sync prints what the packaged check reads, and otherwise nothing",
   "whenWindow resolves as soon as a window opens"
  ],
  "annzarro/tests/js/desktop-state.test.mjs": [
@@ -10854,6 +11462,7 @@
   "legacy mode is read from the paths report",
   "only \"Don\\'t ask again\" is remembered",
   "settings with junk fall back to asking",
+  "the Settings secret is set only together with the run token",
   "the app switches on the desktop-only behaviour of the server (ELECTRON_MODE) as well as ELECTRON_APP",
   "the app turns the Fred Hutch logo on for its own server, with no login",
   "the fixed server variables hold no secret: the run file copies the one the app hands over per run",
@@ -11978,6 +12587,9 @@
   "turnAllOn clears visible; Reset and Drop on a row leave the switch; Reset all clears it",
   "typedLevelId runs the shared vectors: text taken literally, numbers by canonLabel, integers past 2^53 keep their digits"
  ],
+ "annzarro/tests/js/grouping-page-vectors.test.mjs": [
+  "the vectors of the display order and the groups turned off are what the page gives"
+ ],
  "annzarro/tests/js/grouping-rank-info.test.mjs": [
   "a group with no cell does not make the join cost undefined",
   "chosen colours go through the table whatever the plot palette: identical join, a lone group keeps its colour",
@@ -12419,6 +13031,10 @@
   "a fixed list pins its line above the list, naming the present levels that are not ticked when there are some",
   "a long list of a grouping has a search; a short one, or a column, has none; typing reports the text",
   "each row is a checkbox that reports its tick; the classes carry the prefix",
+  "every row carries the shared az-level classes beside the panel prefix (one stylesheet for all panels)",
+  "keep-view: a paint without a list does not forget the place, and reset starts the next list at the top",
+  "keep-view: the host scroll and a section the user closed are kept",
+  "keep-view: the scrolled list and the focused box of a level stay across a redraw that adds a control before the list",
   "over the limit a box cannot be ticked once the cap is reached; the ticked ones stay enabled",
   "over the limit with a long list the search field is marked to take the focus",
   "over the limit: the pinned line says required, the counter shows, Tick all is off with its reason, and the control is disabled on Start unticked",
@@ -12745,6 +13361,9 @@
   "the grouping panel and the plot read one function",
   "the hidden small groups say their cells when the reply does"
  ],
+ "annzarro/tests/js/normalize-vectors.test.mjs": [
+  "the normaliser vectors are what the page computes"
+ ],
  "annzarro/tests/js/notch-stepper.test.mjs": [
   "ArrowUp and ArrowDown step one notch and keep the browser from its own +-1",
   "Shift and the Page keys take ten notches; Ctrl, Alt and Meta take one",
@@ -12789,6 +13408,10 @@
   "legacy because of a choice or a scene without a blendable object is not a browser fallback",
   "missing float render targets: one short line in US spelling, with the reason",
   "no tag when nothing is translucent, when depth blending runs, or when there is no status"
+ ],
+ "annzarro/tests/js/open-when-ready.test.mjs": [
+  "a request before the panels are up opens once, when they are, with its own options",
+  "once the panels are up every request opens, and a second ready changes nothing"
  ],
  "annzarro/tests/js/opened-form-matrix.test.mjs": [
   "${type}.${key} (${cls}): the four cases",
@@ -13218,6 +13841,7 @@
   "mid-load data (series cleared, not yet stamped) is left alone"
  ],
  "annzarro/tests/js/plot-levels.test.mjs": [
+  "Edit names and order…: the column axis choice becomes the new factor\\'s own, and the unticked groups are left out, not made \"other\"",
   "Forget one absent level, or all: it leaves whichever set holds it",
   "Forget removes a stale level from whichever set holds it, and it then follows the mode; the eye-off ids are not stale",
   "H4: each action puts a level in one set only; Tick all / Tick none leave absent ids alone; the latest manual action wins",
@@ -13387,12 +14011,15 @@
   "a limit says its default beside a value that is not it, and nothing at its default",
   "a locked key shows its value and lock, with no reset even when a stale value is stored",
   "a refusal reason is shown as a sentence on the row",
+  "an On/Off enum keeps the source badge and reset, and shows a refusal like a boolean",
+  "an enum offering exactly On and Off is the same switch as a boolean and writes the matching id",
   "an override a wider setting caps says what applies instead",
   "env and forced sources have their own tone and tooltip, and unreadable files show a red banner",
   "every ignored stored value is listed with its reason, known keys included",
   "for an administrator the block is frozen, and stale overrides are flagged and removable",
   "layerState: a stored layer that counts has an inherited value to return to",
   "mountUserPolicy reads the user's policy, sends changes for that user and shows the reply",
+  "plain on/off ids count, three choices or other labels stay a select",
   "sameValue compares lists and scalars by content",
   "the Limits are listed under their headings, cost limits first and the server's resources last",
   "the user block shows the inherited value beside the override and resets to it"
@@ -13552,6 +14179,10 @@
   "x requested twice: the first load is aborted, its result is never written, one draw",
   "x then y requested, x lands first: no draw until y lands, then one draw with both flags"
  ],
+ "annzarro/tests/js/request-vectors.test.mjs": [
+  "the request vectors are what the page maps",
+  "the vectors cover every mode, method, choice and statistic the page lists"
+ ],
  "annzarro/tests/js/resize-observer.test.mjs": [
   "sizeChanged compares the container with the size the plot was drawn at",
   "the observer relayouts on a real resize only"
@@ -13594,6 +14225,13 @@
   "a click reveals the open ring pie of the grouping, or opens a new one beside the panel",
   "the button is offered with two factors or more and says why it is not otherwise",
   "the config is a ring pie of the grouping, the groups ring included, and nothing else"
+ ],
+ "annzarro/tests/js/rule-outputs.test.mjs": [
+  "approx: a per-cell output of the tolerance class says so, and no other kind may",
+  "every page output says in `at` what of the window it came from, and no server output does",
+  "every score method has outputs of its own, and the one rule per method keeps its kinds",
+  "the approx outputs are the score of zscore_mean and of control_adjusted, and no other",
+  "the table of output names Python reads is what the registry declares"
  ],
  "annzarro/tests/js/rule-params-descriptors.test.mjs": [
   "every descriptor key that names a rule with a param is the key that rule\\'s param names",
@@ -13984,6 +14622,9 @@
   "the option fields are one schema: the same keys in a signature recipe and in the options a table stores",
   "the share of values above a threshold is read from the sample and follows the threshold",
   "what a layer looks like has one word, and use is said in words"
+ ],
+ "annzarro/tests/js/signature-recipe.test.mjs": [
+  "what the page makes of a stored configuration is the vectors Python reads"
  ],
  "annzarro/tests/js/signed-colour.test.mjs": [
   "a map the user picked, a locked range or a centre already set is never touched",
@@ -14856,6 +15497,7 @@
  "annzarro/tests/server/test_access_matrix_real.py": [
   "test_a_cached_reply_is_never_served_before_the_gate",
   "test_a_denied_directory_on_the_legacy_listing_is_an_empty_list_like_a_missing_one",
+  "test_a_guessed_prefix_of_a_root_gives_the_root_back_in_no_error_reply",
   "test_a_relative_spelling_is_echoed_as_the_client_wrote_it",
   "test_a_restricted_user_cannot_tell_outside_the_roots_from_a_store_they_may_not_read",
   "test_a_restricted_user_is_not_told_where_the_roots_are",
@@ -15678,7 +16320,9 @@
   "test_a_longer_path_beside_a_dataset_keeps_its_own_name",
   "test_a_refusal_carries_no_server_path",
   "test_a_restricted_users_agent_is_told_the_name_from_the_granted_folder",
+  "test_a_restricted_users_page_allows_adds_and_scopes_by_the_name_it_is_shown",
   "test_a_root_at_the_top_of_the_file_system_names_from_the_datasets_own_folder",
+  "test_a_shown_name_never_reaches_a_dataset_outside_the_grants",
   "test_an_allowed_root_whose_path_recurs_inside_a_name",
   "test_the_wait_mark_outlives_the_longest_wait_whatever_its_length",
   "test_the_wait_tools_and_their_docstrings_name_the_one_wait_length",
@@ -15830,6 +16474,7 @@
   "test_a_body_that_is_not_the_shape_is_refused",
   "test_a_check_error_refuses_and_stores_nothing",
   "test_a_dataset_taken_from_the_user_refuses_the_accept_and_withdraws",
+  "test_a_document_that_names_a_server_path_reaches_a_restricted_user_as_it_was_hashed",
   "test_a_drawing_of_the_same_document_is_attached_whatever_its_description_and_its_picture_served",
   "test_a_drawing_that_does_not_show_the_proposal_is_refused_by_the_word_that_fails",
   "test_a_flat_panel_list_is_cleaned_all_the_same",
@@ -16845,6 +17490,55 @@
   "test_app_variables_include_the_mode_switch",
   "test_server_with_the_apps_variables_is_the_desktop_server"
  ],
+ "annzarro/tests/server/test_desktop_owner.py": [
+  "test_1_no_variables_every_admin_route_is_404",
+  "test_2_the_token_alone_opens_nothing",
+  "test_3_the_desktop_variable_alone_opens_nothing",
+  "test_4_owner_mode_opens_the_five_to_the_header_only",
+  "test_4_the_page_is_served_to_the_header_and_not_to_the_cookie",
+  "test_5_a_shared_server_gets_no_owner_and_says_so",
+  "test_6_with_login_on_the_header_makes_nobody_an_admin",
+  "test_a_get_needs_only_the_run_token",
+  "test_a_relative_users_file_gets_no_owner_and_writes_nothing_in_the_program_files",
+  "test_a_wrong_header_opens_nothing",
+  "test_an_unsafe_owner_request_without_the_settings_secret_is_refused",
+  "test_an_unsafe_request_from_another_origin_is_refused_and_writes_nothing",
+  "test_an_unsafe_request_without_json_is_refused",
+  "test_cache_clear_and_rebuild_are_audited_as_the_owner",
+  "test_health_answers_in_owner_mode_with_one_worker",
+  "test_hosted_false_with_a_network_bind_host_keeps_owner_mode_off",
+  "test_owner_mode_without_the_settings_variable_refuses_every_unsafe_request",
+  "test_the_about_page_exists_only_on_a_server_the_desktop_shell_started",
+  "test_the_about_page_is_the_dialogs_content",
+  "test_the_about_page_needs_the_token_and_no_owner_rights",
+  "test_the_host_stays_pinned",
+  "test_the_owner_has_a_rate_limit",
+  "test_the_owner_marks_are_exactly_the_five",
+  "test_the_owner_reads_and_writes_the_policy_and_it_is_audited_as_the_owner",
+  "test_the_page_route_is_absent_where_owner_mode_is_off",
+  "test_the_page_script_is_the_agreed_name",
+  "test_the_same_origin_the_window_sends_is_accepted",
+  "test_the_settings_secret_alone_is_not_the_run_token",
+  "test_the_settings_secret_is_in_no_reply_or_log",
+  "test_the_token_is_in_no_log_line_reply_or_audit_record",
+  "test_with_both_secrets_the_unsafe_requests_pass"
+ ],
+ "annzarro/tests/server/test_desktop_policy.py": [
+  "test_a_changed_point_size_shows_in_the_effective_policy_without_a_restart",
+  "test_a_hidden_key_is_refused_not_on_desktop_and_nothing_is_written",
+  "test_a_limit_can_be_raised_and_it_is_audited_as_the_owner",
+  "test_an_unknown_name_keeps_the_registrys_refusal",
+  "test_every_agent_setting_is_hidden_and_refused",
+  "test_every_registry_key_has_a_desktop_decision",
+  "test_issues_about_hidden_keys_are_not_shown",
+  "test_refresh_and_panel_set_writes_offer_on_and_off",
+  "test_the_desktop_policy_view_holds_exactly_the_shown_keys",
+  "test_the_fifteen_keys_have_desktop_words_without_admin_user_or_server",
+  "test_the_login_server_view_is_the_whole_registry",
+  "test_the_memory_budgets_are_read_only_config_keys",
+  "test_the_shown_keys_are_exactly_the_decided_ones",
+  "test_the_view_serves_the_desktop_words_and_the_limits_keep_their_text"
+ ],
  "annzarro/tests/server/test_details_error_text.py": [
   "test_a_message_the_store_check_wrote_is_still_said",
   "test_a_remote_refusal_of_ours_is_still_said",
@@ -16859,7 +17553,8 @@
   "test_the_defaults_are_the_shipped_ones",
   "test_the_ends_of_the_range_are_accepted",
   "test_the_four_keys_are_in_the_display_area_for_the_server_to_set",
-  "test_the_shipped_config_and_schema_carry_the_two_new_keys"
+  "test_the_shipped_config_and_schema_carry_the_two_new_keys",
+  "test_the_words_and_the_two_headings_are_the_decided_ones_and_the_desktop_shares_them"
  ],
  "annzarro/tests/server/test_docs_mcp.py": [
   "test_a_layout_to_copy_checks_clean",
@@ -17229,9 +17924,15 @@
  ],
  "annzarro/tests/server/test_logo.py": [
   "test_about_carries_the_logo_with_alt_text",
+  "test_assets_car_is_not_stale_against_its_source",
   "test_desktop_icons_are_the_new_mark",
   "test_every_page_template_names_the_touch_icon",
   "test_favicon_files_are_the_new_mark_at_their_sizes",
+  "test_macos_icon_has_no_16_or_32_px_drawing",
+  "test_the_catalogue_holds_an_icon_named_annzarro",
+  "test_the_crack_is_filled_in_the_icns_and_clear_in_the_ico",
+  "test_the_icon_source_has_the_glass_off",
+  "test_the_macos_app_ships_the_icon_catalogue_with_its_icon_name",
   "test_the_pages_link_every_icon_and_the_files_are_served"
  ],
  "annzarro/tests/server/test_many_categories.py": [
@@ -17394,6 +18095,20 @@
   "test_streams_over_the_cap_are_refused_before_a_byte_with_retry_after",
   "test_the_count_is_the_index_length_not_the_shape_of_x",
   "test_the_empty_and_single_name_axes"
+ ],
+ "annzarro/tests/server/test_no_server_paths.py": [
+  "test_a_granted_folder_outside_the_data_directory_resolves_by_its_own_name",
+  "test_a_panel_set_saved_by_another_user_reaches_bob_without_a_server_path",
+  "test_a_restricted_user_is_shown_the_name_they_can_send_back",
+  "test_a_restricted_user_opens_a_folder_by_the_name_the_listing_gave",
+  "test_a_set_a_restricted_user_writes_carries_no_hint",
+  "test_a_set_read_by_a_restricted_user_comes_without_the_hints",
+  "test_every_get_route_answers_a_restricted_user_without_a_server_path",
+  "test_hide_knows_every_spelling_of_a_path_in_a_reply",
+  "test_hide_knows_the_servers_own_places_and_the_percent_encoded_spelling",
+  "test_other_users_are_shown_server_paths_as_before",
+  "test_the_post_reads_and_the_refusals_name_no_server_path",
+  "test_two_grants_with_one_name_are_told_apart_and_both_open"
  ],
  "annzarro/tests/server/test_no_token_endpoint.py": [
   "test_token_endpoint_is_gone"
@@ -17673,6 +18388,15 @@
   "test_routes_and_requires_agree_on_the_server_app",
   "test_the_csp_coverage_guard_goes_red_without_a_csp_test",
   "test_unknown_stored_keys_survive_a_write_of_this_key"
+ ],
+ "annzarro/tests/server/test_policy_overflow.py": [
+  "test_a_live_value_that_cannot_be_applied_falls_back_to_the_default",
+  "test_a_number_a_float_cannot_hold_is_refused",
+  "test_a_put_of_a_huge_int_is_refused_and_the_server_goes_on",
+  "test_an_overlay_already_holding_a_huge_int_still_lets_the_app_start",
+  "test_every_limit_has_its_ceiling",
+  "test_no_limit_is_left_unbounded",
+  "test_the_defaults_are_within_their_ceilings"
  ],
  "annzarro/tests/server/test_policy_panels.py": [
   "test_an_overlay_cannot_widen_what_the_config_narrowed",
@@ -18826,6 +19550,21 @@
   "test_release_refuses_an_empty_unreleased_section",
   "test_the_changelog_opens_with_unreleased_and_has_the_current_version"
  ],
+ "annzarro/tests/utils/test_changelog_fragments.py": [
+  "test_a_bad_fragment_name_or_an_empty_fragment_is_refused",
+  "test_a_leading_dash_is_optional_and_wrapped_lines_are_indented",
+  "test_a_released_section_equals_its_tag",
+  "test_an_empty_folder_composes_nothing",
+  "test_bump_version_composes_and_deletes_in_a_copy",
+  "test_changelog_md_has_no_entries_under_unreleased",
+  "test_every_fragment_has_a_section_name_and_text",
+  "test_legacy_unreleased_entries_merge_with_fragments",
+  "test_no_released_section_of_the_repository_was_edited_after_its_tag",
+  "test_release_composes_deletes_and_dates_the_section",
+  "test_release_with_no_entry_at_all_stops_and_keeps_everything",
+  "test_sections_come_in_order_and_entries_sort_by_file_name",
+  "test_the_docs_text_shows_the_preview_under_unreleased"
+ ],
  "annzarro/tests/utils/test_checkout_is_tested.py": [
   "test_a_spawned_process_imports_this_checkouts_annzarro",
   "test_the_cli_a_server_is_started_with_is_this_checkouts"
@@ -19280,6 +20019,7 @@
   "test_paths_lists_warnings_and_exits_0",
   "test_paths_names_the_flag_and_the_default",
   "test_paths_reports_a_missing_config_file",
+  "test_paths_reports_the_users_file_and_admin_state_inside_the_state_dir_flag",
   "test_project_config_still_works_but_is_deprecated",
   "test_siblings_and_data_inside_state_are_fine",
   "test_start_warns_and_goes_on",
@@ -19288,6 +20028,7 @@
   "test_systemd_directories_lose_to_config_env_and_flag",
   "test_systemd_directories_replace_only_the_defaults",
   "test_systemd_directory_takes_the_first_of_several_and_ignores_relative",
+  "test_the_apps_launch_puts_the_users_file_and_the_overlay_under_its_state_dir",
   "test_without_systemd_the_default_stands"
  ],
  "annzarro/tests/utils/test_stop_pid_file.py": [
