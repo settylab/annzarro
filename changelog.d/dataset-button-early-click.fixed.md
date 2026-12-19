@@ -1,0 +1,1 @@
+**The dataset button no longer does nothing when clicked just after the page loads.** A click (or Ctrl/Cmd+O) in the short moment after the page appears and before its panels were up used to be lost, and the browser stayed closed until you clicked again. It now opens as soon as the app has started, once, however many times you asked.
