@@ -15568,6 +15568,7 @@
  ],
  "annzarro/tests/js/subset-parts.test.mjs": [
   "a number being typed stays in the box while the header is written again",
+  "an emptied box asks for no part and says the part shown again",
   "deep links record the part; an old link without it is part 0",
   "stepping keeps the spec and changes only the part; part 0 is written without it",
   "the badge says which part, counted from 1",

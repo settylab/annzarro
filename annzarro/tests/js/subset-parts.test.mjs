@@ -133,3 +133,20 @@ test('a number being typed stays in the box while the header is written again', 
     input.fire('blur');
     assert.equal(input.value, '900');
 });
+
+test('an emptied box asks for no part and says the part shown again', () => {
+    DataManager.getSubset = () => info(2);
+    DataManager.getSubsetReply = () => info(2);
+    DataManager.getCurrentDataset = () => '/d.zarr';
+    const applied = [];
+    SubsetControl.init({ onApply: (spec) => { applied.push(spec.part); } });
+    SubsetControl.update();
+    const input = els['subset-part-input'];
+    for (const leave of [['change'], ['keydown', { key: 'Enter' }]]) {
+        input.value = '';
+        input.fire('input');
+        input.fire(...leave);
+        assert.equal(input.value, '3');
+    }
+    assert.deepEqual(applied, []);
+});
