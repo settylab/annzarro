@@ -451,10 +451,10 @@ def test_obsp_titles(name, title, data, tmp_path, tmp_path_factory):
         assert got["numbers"] in (None, want) and got["script"] in (None, want), (got, want)
     else:
         assert got == {"numbers": None, "script": None}, (got, want)
-
-
-    if name == "suffix-keyed":
-        assert got == {"numbers": want, "script": want}                # the key finds the column whatever the title says
+    if name == "suffix-keyed":                                         # the key finds the column whatever the title says; the script reads no obsp
+        assert got["numbers"] == want, got
+        (decision,) = build(document, dataset=nh.DATASET)["nodes"]["cell-table-a#filter"]["steps"][0]["criteria"]
+        assert decision["is"] == "bound" and decision["type"] == decision["cells"], decision
 
 
 # ---------------------------------------------------------------------------------------- the record the builder writes
