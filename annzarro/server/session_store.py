@@ -82,7 +82,7 @@ def assign_owner(file_path: str, owner: str) -> Optional[str]:
     if not isinstance(data, dict):
         raise Unreadable(file_path)
     previous = data.get("owner")
-    permissions.stamp_session(data, existing=dict(data))
+    permissions.stamp_session(data, existing=dict(data), texts_by=permissions.texts_writer(data))
     data["owner"] = owner
     write(file_path, data)
     return previous

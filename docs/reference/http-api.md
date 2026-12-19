@@ -1241,6 +1241,9 @@ same; what differs for a restricted user:
   takes to tell them apart (`root-a/pub`, `root-b/pub`). The same name is accepted back as `dataset_path`,
   `path`, `folder` or `dir`, so a client can send what it was shown. A panel set a restricted user saves, loads
   or exports carries no `datasetAbs` and no `view.store.abs`.
+- The server's folders are cut from every text of a reply, except a text the user wrote: what the request sent (a panel set's
+  name, a path that was not found, a gene name, a filter value) and the texts of a panel set they saved or imported while
+  restricted. In a set of somebody else, also one they own, copied or renamed, the folders are cut.
 - In an error, each text that may hold a full path (`/srv/data/x.zarr`) is one fixed sentence; `reason` and the other fields
   stay. The path of a dataset they may read is shown as its display name instead.
 - `GET /directories/home` answers `{"directory": null}`. Their listings start at their grants

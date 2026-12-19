@@ -2559,7 +2559,7 @@ def register_data_routes(app, api_version):
                                              "Choose another name.", "reason": "autosave"}), 409
                 if not permissions.can_modify(existing):
                     return permissions.forbidden("overwrite", session_data["name"], existing)
-                permissions.stamp_session(session_data, existing)
+                permissions.stamp_session(session_data, existing, texts_by=access.restricted_user())
             
                 # Save session file
                 _write_session(session_file, session_data, sessions_dir)
@@ -2635,12 +2635,15 @@ def register_data_routes(app, api_version):
                         # their own set on a dataset they can no longer read stays listed, flagged
                         item["dataset_available"] = access.panelset_available(restricted, session_data)
                         _without_layout(item)
-                    sessions.append(item)
+                    sessions.append((item, restricted is not None and stored.texts_by == restricted))
             
             # Sort sessions by timestamp (newest first)
-            sessions.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+            sessions.sort(key=lambda x: x[0].get("timestamp", ""), reverse=True)
+            for item, mine in sessions:
+                if mine:
+                    item.update({field: path_display.own(item[field]) for field in ("dataset", "timestamp", "datasetName")})
             
-            return jsonify(sessions)
+            return jsonify([item for item, _ in sessions])
         except Exception as e:
             logger.error(f"Error listing sessions: {e}")
             return jsonify({"error": "Failed to list sessions"}), 500
@@ -2687,10 +2690,7 @@ def register_data_routes(app, api_version):
             # Load session data
             with open(file_path, 'r') as f:
                 session_data = json.load(f)
-            if access.is_restricted_requester():
-                path_display.scrub_panel_set(session_data)
-            
-            return jsonify(session_data)
+            return jsonify(path_display.set_shown(session_data))
         except Exception as e:
             logger.error(f"Error loading session: {e}")
             return jsonify({"error": "Failed to load session"}), 500
@@ -2807,10 +2807,8 @@ def register_data_routes(app, api_version):
             
             if access.is_restricted_requester():
                 # the stored file names the server that saved it; a restricted user is given the set without that
-                path_display.scrub_panel_set(session_data)
                 from flask import Response
-                body = path_display.hide(json.dumps(session_data, indent=2), access.restricted_user())
-                reply = Response(body, mimetype='application/json')
+                reply = Response(json.dumps(path_display.set_shown(session_data, indent=2), indent=2), mimetype='application/json')
                 reply.headers.set("Content-Disposition", "attachment", filename=f"{download_name}.json")
                 return reply
 
@@ -2919,6 +2917,7 @@ def register_data_routes(app, api_version):
                 # Load session data
                 with open(old_file_path, 'r') as f:
                     session_data = json.load(f)
+                author = permissions.texts_writer(session_data)
 
                 # A set the requester may not see is the same 404; one whose dataset they cannot read is not renamed
                 if _hidden_from_requester(session_data):
@@ -2953,7 +2952,7 @@ def register_data_routes(app, api_version):
                     }), 409
             
                 # Ownership and creation time travel with the set
-                permissions.stamp_session(session_data, existing=dict(session_data))
+                permissions.stamp_session(session_data, existing=dict(session_data), texts_by=author)
             
                 # Write session data to new file
                 session_store.write(new_file_path, session_data, like=old_file_path)
@@ -2967,7 +2966,7 @@ def register_data_routes(app, api_version):
                 "message": f"Session renamed from '{path_display.own(old_name)}' to '{path_display.own(new_name)}'",
                 "old_file": old_file_path,
                 "new_file": new_file_path,
-                "session": session_data,
+                "session": path_display.set_shown(session_data),
                 "sanitized_old_name": sanitized_old_name,
                 "sanitized_new_name": sanitized_new_name
             }))
@@ -3096,6 +3095,7 @@ def register_data_routes(app, api_version):
                 # Load session data
                 with open(source_file_path, 'r') as f:
                     session_data = json.load(f)
+                author = permissions.texts_writer(session_data)
 
                 # A set the requester may not see is the same 404; a copy needs its datasets readable
                 if _hidden_from_requester(session_data):
@@ -3127,8 +3127,8 @@ def register_data_routes(app, api_version):
                         "message": f"Session with name '{new_name}' already exists."
                     }), 409
             
-                # A copy is a new set: it belongs to whoever made it
-                permissions.stamp_session(session_data, existing=None)
+                # A copy is a new set: it belongs to whoever made it, but its texts stay those of who wrote them
+                permissions.stamp_session(session_data, existing=None, texts_by=author)
             
                 # Write session data to new file
                 _write_session(new_file_path, session_data, sessions_dir)
@@ -3138,7 +3138,7 @@ def register_data_routes(app, api_version):
                 "message": f"Session duplicated from '{path_display.own(source_name)}' to '{path_display.own(new_name)}'",
                 "source_file": source_file_path,
                 "new_file": new_file_path,
-                "session": session_data,
+                "session": path_display.set_shown(session_data),
                 "sanitized_source_name": sanitized_source_name,
                 "sanitized_new_name": sanitized_new_name
             }))
@@ -3234,12 +3234,11 @@ def register_data_routes(app, api_version):
                 # Any owner recorded INSIDE the uploaded file is discarded.
                 if not permissions.can_modify(existing):
                     return permissions.forbidden("overwrite", session_data["name"], existing)
-                permissions.stamp_session(session_data, existing)
-            
                 # Add timestamp if not present
                 if "timestamp" not in session_data:
                     from datetime import datetime
                     session_data["timestamp"] = datetime.now().isoformat()
+                permissions.stamp_session(session_data, existing, texts_by=access.restricted_user())
             
                 # Write session data to file
                 _write_session(file_path, session_data, sessions_dir)
@@ -3253,7 +3252,7 @@ def register_data_routes(app, api_version):
                 "status": "success",
                 "message": message,
                 "file": file_path,
-                "session": session_data,
+                "session": path_display.set_shown(session_data),
                 "sanitized_name": session_data["name"]
             }))
         except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout):

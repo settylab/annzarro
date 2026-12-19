@@ -19,7 +19,8 @@ authentication.md). The listings already give them ``rel_path`` from the granted
 * **Stored sets:** :func:`scrub_panel_set` drops the hints (``datasetAbs``, ``view.store.abs``) from a set a
   restricted user writes or reads.
 * **The reader's own text:** what the requester wrote comes back as they wrote it. The route that knows who wrote a text
-  marks it: :func:`own` for what this request sent. A mark stands for the text in that one place. The reply is cut as a whole, the marks with it, and the
+  marks it: :func:`own` for what this request sent, :func:`set_shown` for a stored set (its ``texts_by``, written by the
+  server only). A mark stands for the text in that one place. The reply is cut as a whole, the marks with it, and the
   texts are put in after that: a path the server adds to the same reply is still cut, also where it equals such a text.
 
 Unrestricted users and admins see paths as before: the documentation says panel sets and links name server
@@ -340,7 +341,7 @@ def scrub_panel_set(doc):
 def own(value, indent=None):
     """``value`` (a text, or a list or dict of them) as a mark for a JSON reply made whole, where the requester wrote it.
 
-    Only for what this request sent, never for what merely equals it. A text may stand inside a
+    Only for what this request sent or :func:`wrote` confirms, never for what merely equals it. A text may stand inside a
     longer one. Anyone not restricted, and a text that can hold no path, gets ``value`` itself.
     """
     from . import access
@@ -362,6 +363,26 @@ def _with_own(body, marked):
     prefix, texts = marked
     return re.sub(f'"{prefix}(\\d+)-"|{prefix}(\\d+)-',
                   lambda mark: texts[int(mark[1])] if mark[1] else texts[int(mark[2])][1:-1], body)
+
+
+def wrote(doc):
+    """Whether the restricted requester wrote the texts of the stored panel set ``doc``, while restricted."""
+    from . import access, permissions
+    user = access.restricted_user()
+    return user is not None and permissions.texts_writer(doc) == user
+
+
+def set_shown(doc, indent=None):
+    """The stored panel set ``doc`` for a reply: to a restricted user without the hints, their own texts marked (:func:`own`)."""
+    from . import access, permissions
+    if not access.is_restricted_requester() or not isinstance(doc, dict):
+        return doc
+    mine = wrote(doc)
+    doc = {key: value for key, value in scrub_panel_set(doc).items() if key != "texts_by"}
+    if not mine:
+        return doc
+    return {key if key in permissions.SERVER_FIELDS else own(key): value if key in permissions.SERVER_FIELDS else own(value, indent)
+            for key, value in doc.items()}
 
 
 def _holds_a_path(text):
