@@ -62,7 +62,8 @@ def _separators(form):
 
 def _flat(text):
     """``text`` with every run of backslashes as one, and none before a slash: however deep a path is escaped, it reads the same."""
-    return re.sub(r"\\+", r"\\", re.sub(r"\\+/", "/", text)) if "\\" in text else text
+    # one pass that takes the slash along
+    return re.sub(r"\\+(/?)", lambda run: run.group(1) or "\\", text) if "\\" in text else text
 
 
 def _parts(path):
