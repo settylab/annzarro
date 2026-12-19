@@ -1,4 +1,4 @@
-"""The names read is bounded where its bytes are MADE (round 13, ruling R1b): a decode writes into a buffer of the size that was told, the sink's growth is
+"""The names read is bounded where its bytes are MADE: a decoder writes into a buffer of the size that was told or of the room there is, the sink's growth is
 counted inside a chunk, an .h5ad slice is sized before it is read, and the sizes come from the metadata zarr decodes with. Synthetic names only."""
 import gzip
 import os
@@ -8,107 +8,98 @@ import numcodecs
 import numpy as np
 import pytest
 
+from annzarro.core import names_gateway as ng
 from annzarro.core import string_chunks as sc
 from annzarro.tests import zarr_compat
+
+ROOM = 1 << 40
+
+
+def _inflate(data, wbits, told):
+    return bytes(ng._inflate(data, wbits, told, ng.Budget(ROOM)))
+
+
+def _decompress(name, data, told, room=ROOM):
+    return bytes(ng._decompress(name, data, told, ng.Budget(room)))
+
 
 # ------------------------------------------------------------------------------------------------ decoding into a buffer of the told size
 
 
 @pytest.mark.parametrize("wbits,pack", [(31, gzip.compress), (15, zlib.compress)])
-def test_inflate_into_gives_exactly_the_told_bytes(wbits, pack):
+def test_inflate_gives_exactly_the_told_bytes(wbits, pack):
     raw = bytes(range(256)) * 5000
-    assert bytes(sc._inflate_into(pack(raw), wbits, len(raw))) == raw
+    assert _inflate(pack(raw), wbits, len(raw)) == raw
 
 
 @pytest.mark.parametrize("wbits,pack", [(31, gzip.compress), (15, zlib.compress)])
 @pytest.mark.parametrize("told", [1, 4999, 1_279_999])
-def test_inflate_into_refuses_a_stream_that_inflates_to_more(wbits, pack, told):
+def test_inflate_refuses_a_stream_that_inflates_to_more(wbits, pack, told):
     raw = bytes(range(256)) * 5000                            # 1,280,000 bytes
-    with pytest.raises(sc.Overrun):
-        sc._inflate_into(pack(raw), wbits, told)
+    with pytest.raises(ng.NotRead):
+        _inflate(pack(raw), wbits, told)
 
 
-def test_inflate_into_refuses_a_stream_that_inflates_to_less():
-    with pytest.raises(sc.Overrun):
-        sc._inflate_into(gzip.compress(b"abc" * 100), 31, 301)
+def test_inflate_refuses_a_stream_that_inflates_to_less():
+    with pytest.raises(ng.NotRead):
+        _inflate(gzip.compress(b"abc" * 100), 31, 301)
 
 
-def test_inflate_into_refuses_a_second_gzip_member_and_trailing_bytes():
+def test_inflate_refuses_a_second_gzip_member_past_the_told_size_and_trailing_bytes():
     one = gzip.compress(b"B" * 1000)
-    with pytest.raises(sc.Overrun):
-        sc._inflate_into(one + gzip.compress(b"A" * 5000), 31, 1000)         # told the first member's size, as the old count did
-    with pytest.raises(sc.Overrun):
-        sc._inflate_into(one + b"\0\0\0\0", 31, 1000)
+    with pytest.raises(ng.NotRead):
+        _inflate(one + gzip.compress(b"A" * 5000), 31, 1000)                 # told the first member's size
+    with pytest.raises(ng.NotRead):
+        _inflate(one + b"\0\0\0\0", 31, 1000)
 
 
-@pytest.mark.parametrize("codec", [numcodecs.Blosc(cname="lz4"), numcodecs.Blosc(cname="zstd"), numcodecs.Zstd()], ids=["blosc-lz4", "blosc-zstd", "zstd"])
-def test_decode_into_refuses_a_chunk_bigger_than_told(codec):
+def test_the_members_of_a_gzip_chunk_are_counted_together_and_their_number_is_bounded(monkeypatch):
+    two = gzip.compress(b"B" * 5000) + gzip.compress(b"A" * 7)
+    assert _decompress("gzip", two, None, 5007) == b"B" * 5000 + b"A" * 7
+    with pytest.raises(ng.NotRead):
+        _decompress("gzip", two, None, 5006)
+    monkeypatch.setattr(ng, "GZIP_MEMBERS", 5)
+    assert _decompress("gzip", gzip.compress(b"") * 5, None) == b""
+    with pytest.raises(ng.NotRead):
+        _decompress("gzip", gzip.compress(b"") * 6, None)
+
+
+@pytest.mark.parametrize("codec", [numcodecs.Blosc(cname="lz4"), numcodecs.Blosc(cname="zstd"), numcodecs.Zstd(), numcodecs.LZ4()], ids=["blosc-lz4", "blosc-zstd", "zstd", "lz4"])
+def test_a_chunk_bigger_than_told_is_refused(codec):
     raw = b"x" * 200_000
     enc = bytes(codec.encode(raw))
-    assert bytes(sc.decode_into(codec, enc, len(raw))) == raw
-    with pytest.raises(sc.Overrun):
-        sc.decode_into(codec, enc, len(raw) - 1)
+    assert _decompress(codec.codec_id, enc, len(raw)) == raw
+    with pytest.raises(ng.NotRead):
+        _decompress(codec.codec_id, enc, len(raw) - 1)
+    with pytest.raises(ng.NotRead):
+        _decompress(codec.codec_id, enc, None, len(raw) - 1)                 # no told size: the one in its header does not fit the room
 
 
-def test_decode_into_refuses_a_codec_whose_output_it_cannot_bound():
-    with pytest.raises(sc.Overrun):
-        sc.decode_into(numcodecs.Delta(dtype="u1"), b"abc", 3)
+def test_a_codec_whose_output_cannot_be_bounded_is_refused():
+    with pytest.raises(ng.NotRead):
+        _decompress("delta", b"abc", 3)
 
 
-def test_a_zstd_file_of_two_frames_is_refused_by_the_raw_decode():
-    z = numcodecs.Zstd()
-    two = bytes(z.encode(b"B" * 1000)) + bytes(z.encode(b"A" * 50_000))
-    with pytest.raises(sc.Overrun):
-        sc.decode_into(z, two, 1000)                          # numcodecs 0.17 would decode both; 0.15 refuses: either way not made
-
-
-def test_the_raw_reader_decodes_into_the_told_size(tmp_path):
+def test_the_subset_reader_decodes_as_before(tmp_path):
+    """``take`` and ``iter_chunks`` have no told size."""
     raw = sc._LocalVlenArray(str(tmp_path), {"chunks": [10], "compressor": {"id": "gzip", "level": 1}})
-    enc = gzip.compress(b"q" * 4000)
-    assert bytes(raw.decode(enc, 4000)) == b"q" * 4000
-    with pytest.raises(sc.Overrun):
-        raw.decode(enc, 3999)
-    assert bytes(raw.decode(enc)) == b"q" * 4000              # no told size (take, iter_chunks): as before
-
-
-# ------------------------------------------------------------------------------------------------ the size a file is told to have
-
-
-def _frames(path, *payloads, checksum=False):
-    z = numcodecs.Zstd(level=3, checksum=checksum) if checksum else numcodecs.Zstd(level=3)
-    path.write_bytes(b"".join(bytes(z.encode(p)) for p in payloads))
-    return path.stat().st_size
+    assert bytes(raw.decode(gzip.compress(b"q" * 4000))) == b"q" * 4000
 
 
 @pytest.mark.parametrize("checksum", [False, True])
-def test_a_zstd_file_is_told_by_its_one_frame(tmp_path, checksum):
-    path = tmp_path / "s"
-    end = _frames(path, bytes(range(256)) * 3000, checksum=checksum)
-    with open(path, "rb") as fh:
-        assert sc._zstd_single_frame(fh, end) == 256 * 3000
+def test_a_zstd_chunk_of_one_frame_is_read(checksum):
+    z = numcodecs.Zstd(level=3, checksum=True) if checksum else numcodecs.Zstd(level=3)
+    raw = bytes(range(256)) * 3000
+    assert _decompress("zstd", bytes(z.encode(raw)), None) == raw
 
 
-def test_a_zstd_file_of_several_frames_or_with_trailing_bytes_is_not_told(tmp_path):
-    path = tmp_path / "s"
-    end = _frames(path, b"B" * 1000, b"A" * 50_000)
-    with open(path, "rb") as fh:
-        assert sc._zstd_single_frame(fh, end) is None
-    end = _frames(path, b"B" * 1000)
-    path.write_bytes(path.read_bytes() + b"\0\0\0\0")
-    with open(path, "rb") as fh:
-        assert sc._zstd_single_frame(fh, end + 4) is None
-        assert sc._zstd_single_frame(fh, end) == 1000        # ``end`` is where the frame is meant to end (a checksum step strips its own 4 bytes first)
-    path.write_bytes(path.read_bytes()[: end - 3])
-    with open(path, "rb") as fh:
-        assert sc._zstd_single_frame(fh, end - 3) is None    # cut short
-
-
-def test_a_gzip_file_is_counted_whole_and_refused_when_it_does_not_end_with_its_member(tmp_path):
-    path = tmp_path / "g"
-    path.write_bytes(gzip.compress(b"B" * 5000))
-    assert sc._stage_size("gzip", str(path), path.stat().st_size, None) == 5000
-    path.write_bytes(gzip.compress(b"B" * 5000) + gzip.compress(b"A" * 7))
-    assert sc._stage_size("gzip", str(path), path.stat().st_size, None) is None
+def test_a_zstd_chunk_of_several_frames_with_trailing_bytes_or_cut_short_is_refused():
+    z = numcodecs.Zstd(level=3)
+    one = bytes(z.encode(b"B" * 1000))
+    for data in (one + bytes(z.encode(b"A" * 50_000)), one + b"\0\0\0\0", one[:-3]):
+        for told in (1000, None):
+            with pytest.raises(ng.NotRead):
+                _decompress("zstd", data, told)
 
 
 # ------------------------------------------------------------------------------------------------ the layout zarr decodes with
@@ -121,48 +112,52 @@ def test_the_layout_is_the_opened_arrays_not_the_file_on_disk(tmp_path):
     import zarr
     root = str(tmp_path / "s.zarr")
     group = zarr_compat.open_group(root, zarr_format=2)
-    zarr_compat.write_strings(group, "names", [f"CELL{i:05d}" for i in range(50)], chunks=50, compressor=numcodecs.GZip())
+    names = [f"CELL{i:05d}" for i in range(50)]
+    zarr_compat.write_strings(group, "names", names, chunks=50, compressor=numcodecs.GZip())
     zarr_compat.consolidate(root)
     path = os.path.join(root, "names", ".zarray")
     meta = json.load(open(path))
     meta.update(dtype="<U2", compressor=None, filters=None, fill_value="")
     json.dump(meta, open(path, "w"))
-    array = zarr.open_consolidated(root)["names"]
-    told = sc.Layout(os.path.join(root, "names"), array)
-    assert told.ok and told.stages == ["gzip"] and told.fixed is None
-    disk = sc.Layout(os.path.join(root, "names"))
-    assert disk.stages == [] and disk.fixed == 8                  # the file says another thing: it is not what zarr decodes with
+    told = ng.ZarrArray(zarr.open_consolidated(root)["names"], os.path.join(root, "names"))
+    assert told.dtype is None and told._layout(ng.Budget(ROOM)) == (50, [("gzip", None)])
+    assert [n for piece in told.pieces(ng.Budget(ROOM)) for n in piece] == names
+    disk = ng.ZarrArray(zarr.open_array(os.path.join(root, "names"), mode="r"), os.path.join(root, "names"))
+    assert disk.dtype == "<U2" and disk._layout(ng.Budget(ROOM)) == (50, [])         # the file says another thing: it is not what zarr decodes with
 
 
 # ------------------------------------------------------------------------------------------------ the sink's growth, inside a chunk
 
 
-def test_budget_growth_counts_the_sink_beside_what_the_chunk_holds():
+def test_the_budget_counts_the_sink_beside_what_the_chunk_holds():
     held = [0]
-    budget = sc.Budget(1000, lambda: held[0], fixed=100)
-    budget.hold(600)
-    held[0] = 300
-    budget.growth()                                           # 300 + 600 + 100 = 1000: at the limit
-    held[0] = 301
-    with pytest.raises(sc.TooLarge):
-        budget.growth()
-    budget.release()
-    budget.growth()
-    with pytest.raises(sc.TooLarge):
-        budget.hold(700)                                      # 700 > 1000 - 100 - 301
+    budget = ng.Budget(1000, lambda: held[0])
+    budget.hold(100, "fixed")
+    with budget.frame():
+        budget.hold(600, "a chunk")
+        held[0] = 300
+        budget.hold(0, "the names")                               # 300 + 600 + 100 = 1000: at the limit
+        held[0] = 301
+        with pytest.raises(ng.NotRead):
+            budget.hold(0, "the names")
+    budget.hold(0, "the names")
+    with pytest.raises(ng.NotRead):
+        budget.hold(700, "a chunk")                               # 700 > 1000 - 100 - 301
 
 
 class _Reader:
-    def __init__(self, stream):
-        self._stream = stream
+    """A reader whose names are the pieces ``make(budget)`` gives."""
+
+    def __init__(self, make, count):
+        self.pieces, self.count = make, count
 
     def name_stream(self, path, entity):
-        return self._stream
+        return self
 
 
 def _read(monkeypatch, make, count, entity="genes"):
     from annzarro.agent import names_cache
-    monkeypatch.setattr("annzarro.core.get_reader", lambda path: _Reader(sc.Stream(count, make)))
+    monkeypatch.setattr("annzarro.core.get_reader", lambda path: _Reader(make, count))
     return names_cache.read_set("/data/proj-x/s.zarr", entity)
 
 
@@ -173,27 +168,23 @@ def test_read_set_stops_inside_a_chunk_when_the_sink_and_the_chunk_together_pass
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", 400 << 20)
     added = []
 
-    def make(stream, budget):
-        budget.hold(300 << 20, "a chunk")
-        for i in range(20):
-            added.append(i)
-            yield ["x" * 100] * 2                             # a few strings: the sink's size is faked below
-        budget.release()
-        yield sc.COMMIT
+    def make(budget):
+        with budget.frame():
+            budget.hold(300 << 20, "a chunk")
+            for i in range(20):
+                added.append(i)
+                yield ["x" * 100] * 2                             # a few strings: the sink's size is faked below
     monkeypatch.setattr(names_cache._Strings, "nbytes", lambda self: 120 << 20 if len(added) >= 3 else 0)
     assert _read(monkeypatch, make, 40) is None
-    assert len(added) == 3                                    # it stopped at the piece that took the sink over, 17 pieces were never made
+    assert len(added) == 3                                        # it stopped at the piece that took the sink over, 17 pieces were never made
 
 
 def test_read_set_keeps_a_chunk_whose_sink_and_hold_fit(monkeypatch):
-    from annzarro.agent import names_cache
-
-    def make(stream, budget):
-        budget.hold(10 << 20, "a chunk")
-        for i in range(5):
-            yield [f"G{i}_{j}" for j in range(100)]
-        budget.release()
-        yield sc.COMMIT
+    def make(budget):
+        with budget.frame():
+            budget.hold(10 << 20, "a chunk")
+            for i in range(5):
+                yield [f"G{i}_{j}" for j in range(100)]
     got = _read(monkeypatch, make, 500)
     assert got is not None and len(got) == 500
 
@@ -201,54 +192,53 @@ def test_read_set_keeps_a_chunk_whose_sink_and_hold_fit(monkeypatch):
 # ------------------------------------------------------------------------------------------------ an .h5ad slice, sized before it is read
 
 
-def _h5_dataset(tmp_path, names, **kw):
-    import h5py
-    f = h5py.File(str(tmp_path / "t.h5"), "w")
-    return f, f.create_dataset("n", data=names, **kw)
-
-
 class _Spy:
     """A dataset that records the length of every slice read from it."""
 
     def __init__(self, ds):
         self._ds, self.slices = ds, []
-        self.shape, self.dtype, self.chunks, self.id = ds.shape, ds.dtype, None, ds.id
+
+    def __getattr__(self, name):
+        return getattr(self._ds, name)
 
     def __getitem__(self, key):
         self.slices.append(key.stop - key.start)
         return self._ds[key]
 
 
-def test_a_fixed_width_slice_is_sized_by_its_itemsize_before_it_is_read(tmp_path, monkeypatch):
-    from annzarro.core import h5ad_reader
-    f, ds = _h5_dataset(tmp_path, np.array([f"CELL{i:05d}".encode() for i in range(300)], dtype="S4096"))
-    try:
-        spy = _Spy(ds)
-        row = 3 * 4096 + 120
-        budget = sc.Budget(10 * row)                              # room for ten rows of the worst case
-        names = [n for piece in h5ad_reader._h5_pieces(spy, budget) if piece is not sc.COMMIT for n in piece]
-        assert names == [f"CELL{i:05d}" for i in range(300)]
-        assert max(spy.slices) <= 10 and sum(spy.slices) == 300
-        with pytest.raises(sc.TooLarge):
-            list(h5ad_reader._h5_pieces(_Spy(ds), sc.Budget(row - 1)))        # not even one row fits: refused before anything is read
-        assert _Spy(ds).slices == []
-    finally:
-        f.close()
-
-
-def test_a_variable_length_dataset_starts_small_and_grows_only_while_the_largest_row_fits(tmp_path):
+def _h5(tmp_path, names, **kw):
     import h5py
-    from annzarro.core import h5ad_reader
-    names = ["a" * 5] * 100 + ["b" * 3000] * 400                 # short, then long
-    f, ds = _h5_dataset(tmp_path, np.array(names, dtype=object), dtype=h5py.string_dtype("utf-8"))
-    try:
-        spy = _Spy(ds)
-        long_row = 98 + 2 * 3000
-        budget = sc.Budget(64 * long_row)
-        got = [n for piece in h5ad_reader._h5_pieces(spy, budget) if piece is not sc.COMMIT for n in piece]
-        assert got == names
-        assert spy.slices[0] == sc.H5_START and spy.slices[:3] == [16, 32, 64]
-        long_slices = spy.slices[3:]
-        assert max(long_slices[1:]) <= 64                          # after the first long slice, no slice holds more rows than the room has for the largest row seen
-    finally:
-        f.close()
+    with h5py.File(str(tmp_path / "t.h5"), "w") as f:
+        f.create_dataset("n", data=names, **kw)
+    return h5py.File(str(tmp_path / "t.h5"), "r", driver="sec2")
+
+
+def test_a_fixed_width_slice_is_sized_by_its_itemsize_before_it_is_read(tmp_path):
+    names = [f"CELL{i:05d}" for i in range(300)]
+    with _h5(tmp_path, np.array([n.encode() for n in names], dtype="S65536")) as f:
+        source = ng.H5Dataset(f["n"])
+        source.ds = _Spy(f["n"])
+        assert [n for piece in source.pieces(ng.Budget(ROOM)) for n in piece] == names
+        assert max(source.ds.slices) * 65536 <= ng.PIECE_BYTES and sum(source.ds.slices) == 300
+    with _h5(tmp_path, np.array([b"a", b"b"], dtype="S2000000")) as f:            # longer than a piece: alone, and only when the room holds it
+        source = ng.H5Dataset(f["n"])
+        source.ds = _Spy(f["n"])
+        with pytest.raises(ng.NotRead):
+            list(source.pieces(ng.Budget(2_000_000)))
+        assert source.ds.slices == [], "refused before anything is read"
+        assert list(source.pieces(ng.Budget(20_000_000))) == [["a"], ["b"]] and source.ds.slices == [1, 1]
+
+
+def test_the_lengths_of_variable_length_names_are_summed_before_one_is_made(tmp_path, monkeypatch):
+    """Short names, then long ones, then one of 20 MB: no piece is made of more text than PIECE_BYTES, and a name the room does not hold is refused from its
+    reference, before the bytes of it are fetched."""
+    import h5py
+    names = ["a" * 5] * 100 + ["b" * 3000] * 4000 + ["c" * 20_000_000]
+    made = []
+    real = ng.H5Dataset._strings
+    monkeypatch.setattr(ng.H5Dataset, "_strings", lambda self, refs, budget: made.append(int(refs["length"].sum())) or real(self, refs, budget))
+    with _h5(tmp_path, np.array(names, dtype=object), dtype=h5py.string_dtype("utf-8")) as f:
+        with pytest.raises(ng.NotRead):
+            list(ng.H5Dataset(f["n"]).pieces(ng.Budget(60_000_000)))
+        assert len(made) > 5 and max(made) <= ng.PIECE_BYTES
+        assert [n for piece in ng.H5Dataset(f["n"]).pieces(ng.Budget(ROOM)) for n in piece] == names

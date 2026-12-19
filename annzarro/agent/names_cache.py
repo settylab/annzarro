@@ -47,7 +47,7 @@ CHUNKED_FROM = 500_000    # chosen: an axis of at least this many names is kept 
 PER_NAME = 140            # chosen (measured: 3,000,000 names of 5 to 104 characters hold 401 MB, 134 bytes a name): bytes a name is expected to take, before it is read
 HASHED_PER_NAME = 20      # chosen (measured: a NameSet of 3,000,000 names holds 56 MB, 19 bytes a name): bytes a name takes once the cell names are kept as hashes
 HASHED_PEAK_PER_NAME = 32       # chosen: bytes a name takes while the hashes are joined, sorted and made distinct (the pieces, the joined array, the mask, the distinct array)
-HASHED_FIXED = 40 << 20         # chosen: the head filter (16 MB), the bucket table (16 MB) and the pieces being decoded
+HASHED_FIXED = 40 << 20         # chosen: the head filter (16 MB), the bucket table (16 MB) and a margin
 NAMES_READ_LIMIT = names_gateway.READ_LIMIT
 MAX_REFUSED = 1024              # chosen: how many stores whose names are not read are remembered
 

@@ -771,7 +771,7 @@ class Stream:
         self.count, self._opened = int(count), opened
 
     def pieces(self, budget: Budget) -> Iterator[List[str]]:
-        with self._index() as index:
+        with self._index() as index, budget.frame():
             yield from index.names(budget)
 
     def listed(self, rows=None) -> np.ndarray:

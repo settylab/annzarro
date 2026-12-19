@@ -473,7 +473,7 @@ def _make(ctx, panel):
     config = ctx.config(panel)
     names = names_cache.names(ctx.path, "genes")
     if names is None:
-        raise Refused("names_not_read", "the gene names of this dataset are not read")
+        raise _refused("names_not_read", "the gene names of this dataset are not read")
     codes, k, grouping_panel = _groups_of(ctx, panel)
     _refuse_groups_off(ctx, config, grouping_panel)
     grouping = ctx.config(grouping_panel)

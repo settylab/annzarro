@@ -19,7 +19,6 @@ def _built(names, pieces=3):
     names = list(names)
     for k in range(pieces):
         builder.add(names[k::pieces])
-        builder.commit()
     return builder.finish()
 
 
@@ -37,22 +36,12 @@ def test_a_name_set_holds_its_names_and_nothing_else():
     assert held.nbytes() < 20 * 2 ** 20 + 1000, "a few names: the head filter's 16 MB and the buckets"
 
 
-def test_pieces_that_were_not_committed_are_not_names():
-    builder = name_set.Builder()
-    builder.add(["kept_one", "kept_two"])
-    builder.commit()
-    builder.add(["voided_name"])
-    builder.restart()
-    builder.add(["redone_name"])
-    held = builder.finish()
-    assert "kept_one" in held and "redone_name" in held and "voided_name" not in held and len(held) == 3
-
-
 def test_a_piece_with_a_newline_inside_a_name_is_cut_by_the_lengths():
+    from annzarro.core import names_gateway
     items = ["a\nb", "cdef", "g\n\nh"]
     joined = "\n".join(items).encode()
     builder = name_set.Builder()
-    builder.add((joined, np.array([len(i.encode()) for i in items])))
+    builder.add(names_gateway._split(joined, np.array([len(i.encode()) for i in items])))
     held = builder.finish()
     assert all(i in held for i in items) and "a" not in held and len(held) == 3
 
@@ -132,11 +121,23 @@ def test_a_read_that_cannot_fit_the_limit_is_not_started_and_the_names_are_unrea
     path, names, _ = _store(tmp_path)
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", 1 << 20)           # the fixed part of a hashed read alone is 40 MB
     started = []
-    from annzarro.core import string_chunks
-    real = string_chunks.iter_pieces
-    monkeypatch.setattr(string_chunks, "iter_pieces", lambda *a, **k: started.append(1) or real(*a, **k))
+    from annzarro.core import names_gateway
+    real = names_gateway.ZarrArray.pieces
+    monkeypatch.setattr(names_gateway.ZarrArray, "pieces", lambda *a, **k: started.append(1) or real(*a, **k))
     assert names_cache.read_set(path, "cells", len(names)) is None
     assert not started, "the hashes alone would not fit: nothing is read"
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", names_gateway.READ_LIMIT)
+    assert names_cache.read_set(path, "cells", len(names)) is not None and started, "control: the spy sees a read"
+
+
+def _hold(path):
+    """The most a read of the cell names holds beside what it keeps."""
+    from annzarro.core import get_reader
+    from annzarro.tests.core.test_name_pieces import Recorder
+    budget = Recorder()
+    for _ in get_reader(path).name_stream(path, "cells").pieces(budget):
+        pass
+    return budget.peak
 
 
 def test_the_bytes_a_chunk_holds_are_the_chunks_not_the_axis(small_axis, tmp_path, monkeypatch):
@@ -145,14 +146,7 @@ def test_the_bytes_a_chunk_holds_are_the_chunks_not_the_axis(small_axis, tmp_pat
     path_small, names, _ = _store(tmp_path / "a", chunks=500)
     path_big, _, _ = _store(tmp_path / "b", chunks=3000)
     from annzarro.agent.name_set import Builder
-    from annzarro.core import string_chunks as sc
-    holds = []
-    for path, chunk in ((path_small, 500), (path_big, 3000)):
-        directory = path + "/obs/_index"
-        layout = sc.Layout(directory)
-        assert layout.ok
-        stored, decoded = layout.sizes(0, chunk)
-        holds.append(sc.raw_hold(layout, stored, decoded))
+    holds = [_hold(path_small), _hold(path_big)]
     assert 0 < holds[0] < holds[1]
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds[0] + holds[1]) // 2 + Builder().nbytes() + 8 * len(names))
     assert names_cache.read_set(path_small, "cells", len(names)) is not None
@@ -183,7 +177,6 @@ def test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks(
 
 def test_a_chunk_of_long_names_is_refused_where_the_same_count_of_short_ones_is_read(tmp_path, monkeypatch):
     """A categorical index (read through its categories): no length is assumed, the decoded size of the chunk is told from its file."""
-    from annzarro.core import string_chunks as sc
     from annzarro.tests.core.grouping_store import _enc
     stores = {}
     for label, width in (("short", 10), ("long", 4000)):
@@ -196,9 +189,9 @@ def test_a_chunk_of_long_names_is_refused_where_the_same_count_of_short_ones_is_
         _enc(zarr_compat.write_array(g, "codes", np.arange(3000, dtype=np.int32)), "array", "0.2.0")
         zarr_compat.consolidate(str(store))
         stores[label] = str(store)
-    holds = {k: sc.raw_hold(*(lambda lay: (lay, *lay.sizes(0, 3000)))(sc.Layout(v + "/obs/_index/categories"))) for k, v in stores.items()}
+    holds = {k: _hold(v) for k, v in stores.items()}
     assert holds["long"] > holds["short"] + 8_000_000, holds
-    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds["short"] + holds["long"]) // 2)
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds["short"] + holds["long"]) // 2 + names_cache._Strings().nbytes())
     got = names_cache.read_set(stores["short"], "cells", 3000)
     assert isinstance(got, set) and len(got) == 3000
     assert names_cache.read_set(stores["long"], "cells", 3000) is None
@@ -208,16 +201,19 @@ def test_an_h5ad_index_is_read_in_slices_and_measured(tmp_path, monkeypatch):
     import anndata
     import pandas as pd
     import scipy.sparse as sp
-    from annzarro.core import string_chunks
+    from annzarro.core import names_gateway
     names = [f"SAMPLE03_PATIENT12_{i:08d}" + "x" * (i % 7) for i in range(3000)]          # 27 to 33 characters
     ad = anndata.AnnData(X=sp.csr_matrix((3000, 3), dtype=np.float32), obs=pd.DataFrame(index=pd.Index(names)),
                          var=pd.DataFrame(index=["g1", "g2", "g3"]))
     path = str(tmp_path / "n.h5ad")
     ad.write_h5ad(path)
-    monkeypatch.setattr(string_chunks, "H5_ROWS", 500)
+    monkeypatch.setattr(names_gateway, "PIECE_ROWS", 500)
     assert names_cache.read_set(path, "cells") == set(names)
     assert names_cache.axis_count(path, "cells") == 3000
-    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", 100 * 500)                      # under what one slice of 500 names holds
+    room = names_gateway.WORKSPACE + names_cache._Strings().nbytes()
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", room + 1_000_000)
+    assert names_cache.read_set(path, "cells") == set(names), "control: the names take less than 1 MB"
+    monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", room + 100 * 500)                # under what the first 500 names take
     assert names_cache.read_set(path, "cells") is None
 
 

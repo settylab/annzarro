@@ -1,7 +1,7 @@
 """A replacement for the ``assert seen`` / ``assert not seen`` pair dropped from
 test_redact_cost.py::test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists. What the pair protected, in the round-12 design: the
 names read of ``names_cache.read_set`` is the piece-wise read under a Budget on BOTH sides of CHUNKED_FROM (no whole read of the index, no read
-without a budget), and an ``.h5ad`` index is read in slices of ``H5_ROWS`` rows (not as one read). Synthetic names only; controls, pass."""
+without a budget), and an ``.h5ad`` index is read in slices of ``PIECE_ROWS`` rows (not as one read). Synthetic names only; controls, pass."""
 import numpy as np
 import pytest
 
@@ -13,7 +13,7 @@ WHOLE = ("get_cell_gene_names", "get_cell_gene_names_at", "iter_cell_gene_name_c
 
 
 def _spy(monkeypatch):
-    from annzarro.core.string_chunks import Budget
+    from annzarro.core.names_gateway import Budget
     real = core_module.get_reader
     calls = {"budgets": [], "whole": []}
     from annzarro.core.h5ad_reader import h5adReader
@@ -77,11 +77,9 @@ def test_read_set_reads_piece_wise_under_a_budget_on_both_sides_of_chunked_from(
         assert isinstance(got, set) and got == expected
 
 
-def test_an_h5ad_index_is_read_in_slices_of_h5_rows(tmp_path, monkeypatch):
-    from annzarro.core import get_reader
-    from annzarro.core import string_chunks as sc
+def test_an_h5ad_index_is_read_in_slices_of_piece_rows(tmp_path, monkeypatch):
+    from annzarro.core import get_reader, names_gateway
     path, expected = _h5ad(tmp_path)
-    monkeypatch.setattr(sc, "H5_ROWS", 500)
-    sizes = [len(sc.piece_names(p)) for p in get_reader(path).name_stream(path, "cells").pieces(sc.Budget(1 << 30))
-             if p is not sc.COMMIT and p is not sc.RESTART]
+    monkeypatch.setattr(names_gateway, "PIECE_ROWS", 500)
+    sizes = [len(p) for p in get_reader(path).name_stream(path, "cells").pieces(names_gateway.Budget(1 << 30))]
     assert sum(sizes) == len(expected) and max(sizes) <= 500 and len(sizes) >= 6, sizes
