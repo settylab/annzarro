@@ -288,7 +288,7 @@ export function normalizeOptions(raw) {
  * @param {Object} [raw]
  */
 export function writableOptions(raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
+    const src = readAliases(raw && typeof raw === 'object' ? raw : {});
     const pair = legacyPair(MODEL, src);
     const methods = reservedMethods(src.methods);
     return { ...withoutLegacy(normalizeOptions({ ...src, input: pair.layer, offered: [pair.method], layers: undefined })),

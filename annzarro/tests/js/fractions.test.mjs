@@ -149,3 +149,12 @@ test("the hover of a fraction reads three decimals, never a percent", () => {
   assert.match(text, /Fraction of cells \(> 0\) · X: 0\.342$/);
   assert.ok(!text.includes("%"));
 });
+
+test("a stored or linked signature that names its method detected keeps fraction_of_genes, not the default method", async () => {
+  const { writableOptions } = await import("../../../static/js/utils/signature-options.js");
+  const { normalizeSettings } = await import("../../../static/js/utils/gene-signature.js");
+  assert.equal(writableOptions({ method: "detected", detect_above: 1 }).method, "fraction_of_genes");
+  assert.equal(writableOptions({ offered: ["detected"] }).method, "fraction_of_genes");
+  assert.equal(normalizeSettings({ genes: ["A"], method: "detected" }, false).method, "fraction_of_genes");
+  assert.equal(writableOptions({ method: "no_such_method" }).method, "zscore_mean", "an unknown name still falls back");
+});
