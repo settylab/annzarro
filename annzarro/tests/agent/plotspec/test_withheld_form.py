@@ -314,7 +314,7 @@ def test_no_answer_about_a_stored_record_reads_the_dataset_or_makes_a_redaction(
     monkeypatch.setattr(check.DatasetFacts, "read", trap)
     monkeypatch.setattr(redact, "redactor", trap)
     with pytest.raises(AssertionError):
-        _render(world, world.agent(), "p")              # control: the trap is on the path that stores a record
+        _render(world, world.agent(), "stored")         # control: the trap is on the path that stores a record
     config, grant = world.app.config, world.grant(gid)
     got = render_tools.get_render(config, world.user, grant, rid)
     out = [got, render_tools.wait_for_render(config, world.user, grant, rid, sleep=lambda s: None), render_tools.cancel_render(config, world.user, grant, rid)]

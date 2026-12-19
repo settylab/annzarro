@@ -9,7 +9,7 @@ import re
 import pytest
 
 from annzarro.agent import facts
-from annzarro.server.agent import renders, view_form
+from annzarro.server.agent import view_form
 
 FAMILIES = sorted(facts.methods())
 TILE_STATES_SOURCE = "annzarro/agent/render.py"
@@ -63,7 +63,7 @@ def test_record_keys_match_the_server():
     assert facts.fact_keys("notice") == set(view_form.NOTICE_KEYS)
     assert set(facts.record()["view"]) == set(view_form.RECORD_KEYS)
     for name in ("coverage", "drawn", "subset"):
-        assert facts.fact_keys(name) == renders.FACT_KEYS[name], name
+        assert facts.fact_keys(name) == view_form.FACT_KEYS[name], name
 
 
 @pytest.mark.xfail(strict=True, reason="appendix row G8 (lane C): render.py lists its own tile states and lacks the page's `refused` and `nodata`; remove this mark when it reads facts.states()")
