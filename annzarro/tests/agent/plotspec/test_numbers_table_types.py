@@ -30,7 +30,8 @@ def _extra():
     blanks = np.where(i % 5 == 0, "", np.where(i % 2 == 0, "left", "right")).astype(object)
     endblank = np.where(i % 2 == 0, "left", "right").astype(object)
     endblank[-1] = ""
-    return {"sampled": _dates(), "tagged": tagged, "blanks": blanks, "endblank": endblank,
+    dmix = np.array([None if k % 7 == 0 else ("" if k % 11 == 0 else str(_dates()[k]) + (" 08:15" if k % 3 == 0 else "")) for k in i], dtype=object)
+    return {"sampled": _dates(), "dmix": dmix, "tagged": tagged, "blanks": blanks, "endblank": endblank,
             "label": (i % 10).astype(str).astype(object),
             "hexy": np.where(i % 2 == 0, "0x1F", "12").astype(object),
             "formatted": np.where(i % 2 == 0, "1,000", "12").astype(object),
@@ -106,6 +107,24 @@ def test_a_date_condition_counts_days_in_the_table_the_plot_and_the_count_plot(s
     rows_out = [int(np.count_nonzero(~inside & (population == p))) for p in levels]
     counts = np.asarray(grid(answer)["value"])
     assert sorted(map(tuple, counts.tolist())) == sorted([tuple(rows_in), tuple(rows_out)]), counts
+
+
+def _title_only(key, condition, value, kind="date"):
+    return {"condition": condition, "data": key, "type": kind, "value": value}      # no origData: the column is found by its title
+
+
+@pytest.mark.parametrize("column", ["sampled", "dmix"])
+@pytest.mark.parametrize("condition,value,keep", [("<", [CUT], lambda d: d < CUT), ("=", ["2024-02-12"], lambda d: d == "2024-02-12")], ids=["before", "equals"])
+def test_a_criterion_that_names_its_column_by_title_only_gets_the_type_of_that_column(store_path, extra, column, condition, value, keep):
+    """The page takes the type column as the first column whose title is the criterion's ``data`` or whose key is its ``origData``: a date column
+    named by title alone is compared by day, as one named by key is. The counts are independent day counts."""
+    days = [c[:10] if isinstance(c, str) and len(c) >= 10 else None for c in extra[column]]
+    want = sum(1 for d in days if d is not None and keep(d))
+    assert 0 < want < N
+    answer = run(doc([_title_only(column, condition, value)], columns=(column, "population")), store_path)
+    assert passing(answer) == nh.held("int", want)
+    by_key = run(doc([crit(column, condition, value, "date")], columns=(column, "population")), store_path)
+    assert passing(by_key) == passing(answer)                                          # naming it both ways gives the same rows
 
 
 @pytest.mark.parametrize("bad", [None, "x"], ids=["null", "text"])
