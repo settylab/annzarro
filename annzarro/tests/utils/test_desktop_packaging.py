@@ -176,6 +176,42 @@ def test_electron_build_is_trimmed():
     assert not [p for p in build["files"] if "node_modules" in p or p.startswith("test")]
 
 
+def _files_the_shell_loads(start="main.js"):
+    """Every file of the app's own folder reached from ``start``: `require('./x')` and `path.join(__dirname, 'x', ...)`, followed
+    through the scripts. The server's folder is no part of app.asar (extraResources)."""
+    seen, todo = set(), [start]
+    while todo:
+        name = todo.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        if not name.endswith(".js"):
+            continue
+        with open(os.path.join(ELECTRON, *name.split("/")), encoding="utf-8") as f:
+            source = f.read()
+        for wanted in re.findall(r"""require\(\s*['"]\./([^'"]+)['"]\s*\)""", source):
+            todo.append(wanted if os.path.splitext(wanted)[1] else wanted + ".js")
+        for parts in re.findall(r"""path\.join\(\s*__dirname((?:\s*,\s*['"][^'"]+['"])+)\s*\)""", source):
+            todo.append("/".join(re.findall(r"""['"]([^'"]+)['"]""", parts)))
+    return {name for name in seen if name.split("/")[0] != "server"}
+
+
+def _not_packed(files):
+    folders = tuple(p[:-len("**/*")] for p in files if p.endswith("/**/*"))
+    return sorted(name for name in _files_the_shell_loads() if name not in files and not (name + "/").startswith(folders))
+
+
+def test_every_file_the_shell_loads_is_packed():
+    """A script or preload missing from `build.files` works from a checkout and fails only in the built app."""
+    with open(os.path.join(ELECTRON, "package.json")) as f:
+        files = json.load(f)["build"]["files"]
+    assert {"main.js", "preload.js", "settings-preload.js", "loading.html", "error.html"} <= _files_the_shell_loads()
+    assert _not_packed(files) == []
+    for name in ("preload.js", "settings-preload.js", "tray.js", "server-env.json", "error.html"):
+        assert _not_packed([f for f in files if f != name]) == [name], "the check notices a file that is left out"
+    assert [f for f in files if "*" not in f and not os.path.exists(os.path.join(ELECTRON, f))] == []
+
+
 def test_server_tags_responses_with_the_desktop_instance(monkeypatch, tmp_path):
     """The desktop app trusts only the server that carries its launch token:
     two launches that pick the same free port at once must not adopt each
