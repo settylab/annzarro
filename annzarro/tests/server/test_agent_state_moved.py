@@ -277,7 +277,7 @@ def test_images_below_the_stored_choice_are_kept_also_under_a_lower_cap(world, m
 
 @pytest.mark.parametrize("claimed", [False, True], ids=["waiting", "being drawn"])
 def test_a_decline_after_draw_ends_the_drawing(world, claimed):
-    """Draw was heard first; a page may have the drawing in hand already. The agent gets nothing of it."""
+    """Draw was heard first; a page may have the drawing in hand already. What was uploaded: ``test_agent_decision_cases.py``."""
     app, page, _ = world
     env = Env(app, page)
     rid = env.make(env.agent())["id"]

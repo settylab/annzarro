@@ -15890,6 +15890,19 @@
  "annzarro/tests/server/test_agent_check_malformed.py": [
   "test_the_check_tool_refuses_a_malformed_set_with_findings"
  ],
+ "annzarro/tests/server/test_agent_decision_cases.py": [
+  "test_a_late_allow_with_the_view_or_another_dataset_gives_and_takes_nothing",
+  "test_a_late_allow_without_the_view",
+  "test_a_refused_always_tells_nothing_and_the_state_after_it_lets_the_second_through",
+  "test_an_agent_gets_nothing_of_a_drawing_declined_after_the_first_page_went_away",
+  "test_an_agent_gets_nothing_of_a_drawing_declined_while_it_is_made",
+  "test_another_users_late_allow_changes_nothing",
+  "test_every_choice_of_a_level",
+  "test_scope_never_gives_more_than_chosen_or_than_the_cap",
+  "test_the_drawing_page_is_refused_quietly",
+  "test_the_second_press_on_the_version_of_the_refusal_is_taken",
+  "test_two_tabs_that_refuse_each_other_both_get_through"
+ ],
  "annzarro/tests/server/test_agent_decision_order.py": [
   "test_a_raise_the_server_has_let_in_is_refused_where_a_lowering_passes_it",
   "test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes_it",
