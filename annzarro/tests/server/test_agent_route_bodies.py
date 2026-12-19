@@ -345,8 +345,9 @@ def test_scope_a_dataset_the_grant_does_not_hold_is_dataset_not_in_grant(app_pag
     refused(_scope(page, allowed(page), {"dataset": "", "images": "ask"}), 404, "dataset_not_in_grant")
 
 
-def test_scope_values_while_the_site_has_them_off_is_values_not_offered(app_page):
-    _, page = app_page
+def test_scope_values_while_the_site_has_them_off_is_values_not_offered(tmp_path):
+    # the site's switch set off explicitly: without sign-in agent.values defaults to on (Q33 (a))
+    page = Page(make_world(tmp_path, auth=False, agent={"connections": True, "values": False}))
     refused(_scope(page, allowed(page), {"dataset": "a.zarr", "values": True}), 403, "values_not_offered")
 
 
