@@ -559,6 +559,8 @@ lines each. **Recommended:** one scripted change on main at a moment the laptop 
 script. **If answered otherwise:** it is done folder by folder over several slices, each a small conflict risk.
 
 **Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z, every recommendation of the integrator's list accepted):** on their recommendations (main-owned slices on main in the laptop's order; waves 1 and 2 now, wave 3 slice by slice, wave 4 only on the laptop's word; Q53 remove; Q54 keep zarr 2 through 0.10.0), except **Q52, not answered**: it needs a fact from the operator (whether a test site served development builds to users between 2026-10-28 and 2026-12-01); its meanwhile stays.
+
+**Q52 answered 2026-12-18 (operator, via the laptop; request 20261219T020539Z):** no test site served development builds to users between 2026-10-28 and 2026-12-01. The readers of stored forms no release wrote (133 lines) may be removed, on the condition of the recommendation: compatibility corpus entries made from the v0.8.0 and v0.9.0 tags must first show that no release wrote these forms; a form a release did write keeps its reader and is reported. The laptop sets the order of the parts on main.
 ### Q62 and Q63 (2026-12-15, integrator; from the reviews of the M3b preparation lanes)
 
 **Q62. Control genes on a store with stored zeros: what counts as "detected"?** The product chooses the control genes of a
