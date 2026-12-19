@@ -109,6 +109,8 @@ GATE_KINDS = ("public", "dataset", "remote", "listing", "panelset", "admin")
 
 #: Kinds whose replies depend on who asks, so a shared cache must key on the cookie.
 DATA_KINDS = ("dataset", "remote", "listing", "panelset")
+#: The kinds whose routes read the paths a request names.
+PATH_KINDS = ("dataset", "remote", "listing")
 
 #: Extra argument that carries a path or URL, by endpoint (the rest is in confinement).
 URL_ENDPOINTS = {"validate_zarr_url": "url"}
@@ -914,7 +916,7 @@ def enforce():
         if is_restricted_requester():
             return jsonify({"error": "Only an admin can do that.", "reason": "admin_only"}), 403
         return None
-    if kind not in ("dataset", "remote", "listing"):
+    if kind not in PATH_KINDS:
         return None
     if not is_restricted_requester():
         return None

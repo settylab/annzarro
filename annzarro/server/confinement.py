@@ -272,6 +272,8 @@ def enforce():
         if unavailable is not None:
             return unavailable
         if access.is_restricted_requester():
+            if access.gate_of(current_app, request.endpoint) not in access.PATH_KINDS:
+                return None     # the route reads no path: a refusal here would tell a folder of the server's from another
             logger.warning(f"Refused path outside the data directory: {outside[0]!r} ({request.path})")
             return access.refusal(outside[0])
     if outside and may_open_any_path(config):

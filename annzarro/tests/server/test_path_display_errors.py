@@ -169,11 +169,26 @@ def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead, ask):  #
 
 
 @pytest.mark.parametrize("ask", ["get", "post"])
-def test_a_check_that_answers_before_the_sign_in_page_names_no_folder(hosted, tmp_path, ask):  # noqa: F811
+def test_the_sign_in_page_names_no_folder_whatever_else_the_request_holds(hosted, tmp_path, ask):  # noqa: F811
     pub = os.path.join(hosted.data, "sub", "pub")
     os.makedirs(pub)
     (tmp_path / "elsewhere").mkdir()
     os.symlink(tmp_path / "elsewhere", os.path.join(pub, "link"))
     access.add_grant(hosted.config, "bob", "dir", pub, actor="alice")
     reply = getattr(login(hosted, "bob"), ask)("/login", query_string={"dir": "pub/link"})
-    assert reply.status_code == 404 and hosted.data not in reply.get_data(as_text=True)
+    assert reply.status_code == {"get": 200, "post": 400}[ask] and hosted.data not in reply.get_data(as_text=True)
+
+
+def test_a_route_that_reads_no_path_answers_alike_for_every_path(hosted):  # noqa: F811
+    """Its status must not tell a folder of the server's from another. What another route refuses, it still refuses."""
+    bob, data, asked = login(hosted, "bob"), hosted.data, 0
+    for rule in hosted.url_map.iter_rules():
+        if "GET" not in rule.methods or rule.arguments or access.gate_of(hosted, rule.endpoint) not in ("public", "panelset"):
+            continue
+        for name in ("dataset_path", "dataset_id", "dir"):
+            replies = {bob.get(str(rule), query_string={name: path}).status_code for path in (data + "/q", data[:-1] + "b/q", "/zz/q")}
+            assert len(replies) == 1, (str(rule), name, replies)
+            asked += 1
+    assert asked > 20
+    for path in (f"{data}/out.zarr", "/etc"):
+        assert bob.get("/api/v1/data/info", query_string={"dataset_path": path}).status_code == 404
