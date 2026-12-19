@@ -73,6 +73,12 @@ test('a held change of the plot\'s own source is said by the plot\'s own notice'
     assert.notEqual(saveRefusal('P'), '');
 });
 
+test('a held score that only the hover text reads is said here: no other notice of the plot speaks of it', () => {
+    handles = [handle('P', 'S', { role: 'hover:S' })];
+    held.set('S', { edits: 1, seconds: 8 });
+    assert.deepEqual([panelStanding('P').kind, panelStanding('P').own], ['held', false]);
+});
+
 test('a table without its rows, or that waits for a score, is not an empty table', () => {
     panels.set('T', panel('cell-table', 'Table 1', {}, { isReady: () => false }));
     assert.deepEqual([panelStanding('P').kind, panelStanding('P').title], ['working', 'Table 1']);
