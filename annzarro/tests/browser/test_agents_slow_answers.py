@@ -10,12 +10,12 @@ from annzarro.tests.browser import test_agents_page as tp
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
 from annzarro.tests.browser.test_agents_page import browser, on_server  # noqa: F401
 
-HOLD = """(() => { const real = window.fetch; window.__held = []; window.__hold = null; window.__early = false;
- window.fetch = async (...a) => { const url = String(a[0] && a[0].url || a[0]), hold = window.__hold && url.includes(window.__hold), early = window.__early;
+HOLD = """(() => { const real = window.fetch; window.__held = []; window.__hold = null; window.__early = window.__lost = false;
+ window.fetch = async (...a) => { const url = String(a[0] && a[0].url || a[0]), hold = window.__hold && url.includes(window.__hold), early = window.__early, lost = window.__lost;
    if (hold) window.__hold = null;
    const wait = () => new Promise(r => window.__held.push(r));
    if (hold && early) await wait();
-   const reply = await real(...a); if (hold && !early) await wait(); return reply; }; })()"""
+   const reply = await real(...a); if (hold && !early) await wait(); if (hold && lost) throw new TypeError('Failed to fetch'); return reply; }; })()"""
 CANCEL, UNLOCK = ".agents-dialog button:has-text('Cancel')", ".agents-dialog .btn-primary"
 
 
@@ -23,9 +23,10 @@ class LevelMock(AgentMock):
     def answer(self, method, path, headers, body, url):
         if path.endswith("/level"):
             row = next(g for g in self.grants if g["id"] == path.split("/")[1])
-            row.update(level=body["level"], level_page=body["page"])
-            self.bump()
-            return 200, {"level": body["level"], "level_page": body["page"]}, {}
+            if not body.get("renew"):                    # a renewal creates nothing and says what is in force (levels.py)
+                row.update(level=body["level"], level_page=body["page"])
+                self.bump()
+            return 200, {"level": row.get("level", "ask"), "level_page": row.get("level_page")}, {}
         return super().answer(method, path, headers, body, url)
 
 
@@ -39,9 +40,10 @@ class OneDecision(AgentMock):
         return super().answer(method, path, headers, body, url)
 
 
-def _hold(page, url, press, early=False):
-    """Hold the next reply from ``url``, which ``press`` asks for; ``early``: hold the request, so that the server hears it late."""
-    page.evaluate("([url, early]) => { window.__hold = url; window.__early = early; }", [url, early])
+def _hold(page, url, press, early=False, lost=False):
+    """Hold the next reply from ``url``, which ``press`` asks for; ``early``: hold the request, so that the server hears it late;
+    ``lost``: the reply never reaches the page."""
+    page.evaluate("([url, early, lost]) => { window.__hold = url; window.__early = early; window.__lost = lost; }", [url, early, lost])
     press()
     page.wait_for_function("() => window.__held.length === 1", timeout=15000)
 
@@ -138,13 +140,18 @@ def test_a_late_reply_does_not_end_the_unlock_by_a_second_key(asked):
     assert _facts(page) == {"token": True, "locked": False, "panel": True, "dialogs": 0}
 
 
-def test_once_the_key_is_taken_the_dialog_is_gone_so_no_cancel_is_offered_that_would_not_hold(asked):
-    """The state is read after the unlock: the page is unlocked by then, and says so whether or not the reply comes."""
+@pytest.mark.parametrize("lost", [False, True], ids=["slow", "lost"])
+def test_once_the_key_is_taken_the_page_is_unlocked_and_says_so(asked, lost):
+    """The state is read after the unlock. Until it comes no Cancel is offered that would not hold, the button does not say locked, and a click
+    on it asks no second time for a key; the panel then opens."""
     page, _ = asked
-    _hold(page, "/agent/state", lambda: page.click(UNLOCK))
+    _hold(page, "/agent/state", lambda: page.click(UNLOCK), lost=lost)
     page.wait_for_selector(".agents-dialog", state="detached")
-    assert _facts(page)["token"]
+    assert _facts(page) == {"token": True, "locked": False, "panel": False, "dialogs": 0}
+    assert "locked" not in page.evaluate("() => { const b = document.getElementById('btn-agents'); return `${b.title} ${b.getAttribute('aria-label')}`; }").replace("unlocked", "")
+    page.click("#btn-agents")
     _release(page)
+    page.wait_for_selector("#agents-panel:not([hidden])", timeout=30000)
     assert _facts(page) == {"token": True, "locked": False, "panel": True, "dialogs": 0}
 
 
@@ -210,6 +217,68 @@ def test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent(panel):
     page.click(".session-card-ask button:has-text('Let it')")
     _release(page)
     assert mock.grants[0]["level"] == "add"
+
+
+def _choose(page, level, **hold):
+    page.click(".agents-level summary")
+    page.click(f"[data-focus-key='level-{level}-g1']")
+    send = lambda: page.click(".session-card-ask button:has-text('Let it')")  # noqa: E731
+    _hold(page, "/level", send, **hold) if hold else send()
+
+
+@pytest.mark.parametrize("lost", [False, True], ids=["slow", "lost"])
+@pytest.mark.parametrize("by", ["stop", "pause", "lock"])
+def test_a_late_reply_raises_nothing_after_a_stop_a_pause_or_a_lock(panel, by, lost):
+    mock = LevelMock()
+    page = panel(mock, [grant("g1")])
+    _choose(page, "add", lost=lost)
+    _choose(page, "change")
+    page.wait_for_selector(".agents-level[data-level='change']")
+    if by == "pause":
+        for now in ("Resume", "Pause"):
+            page.click("[data-focus-key='pause-g1']")
+            page.wait_for_selector(f"[data-focus-key='pause-g1']:has-text('{now}')")
+    elif by == "lock":
+        page.click("[data-focus-key='lock']")
+        page.wait_for_selector("#btn-agents[data-state='locked']")
+    mock.grants[0].update(level="ask", level_page=None)      # the server's part of each (levels.py); Stop was pressed in another tab
+    mock.bump()
+    if by == "lock":
+        _dialog(page)
+        page.fill("#agents-unlock-key", owner.make_unlock_key(mock.app.config)[0])
+        page.click(UNLOCK)
+        page.wait_for_selector("#agents-panel:not([hidden])")
+    _release(page)
+    assert mock.grants[0]["level"] == "ask"
+
+
+def test_a_lost_raise_then_ask_every_time_is_followed_by_ask(panel):
+    """The lost raise may reach the server after the Ask."""
+    mock = LevelMock()
+    page = panel(mock, [grant("g1")])
+    _choose(page, "change", early=True, lost=True)
+    page.click(".agents-level summary")
+    page.click("[data-focus-key='level-ask-g1']")
+    _release(page)
+    assert [r["body"]["level"] for r in mock.count("POST", "/level")] == ["ask", "change", "ask"] and mock.grants[0]["level"] == "ask"
+    assert page.locator("#agents-panel .session-card-note").count() == 0
+
+
+def test_a_tick_at_values_leaves_the_images_choice_alone(panel):
+    """The row may still show the choice before."""
+    mock = AgentMock(policy={"values": True})
+    row = grant("g1")
+    name = row["datasets"][0]
+    row["scopes"][name]["images"] = "on"
+    page = panel(mock, [row])
+    page.wait_for_selector("#agents-panel input[id$='-values']", timeout=30000)
+    page.evaluate("() => { const at = (end) => document.querySelector(`#agents-panel [id$='${end}']`), images = at('-images'), values = at('-values');"
+                  " images.value = 'ask'; images.dispatchEvent(new Event('change')); values.checked = true; values.dispatchEvent(new Event('change')); }")
+    for _ in range(50):
+        if len(mock.count("POST", "/scope")) == 2:
+            break
+        page.evaluate("() => new Promise(r => setTimeout(r, 100))")
+    assert [{k: v for k, v in r["body"].items() if k != "dataset"} for r in mock.count("POST", "/scope")] == [{"images": "ask"}, {"values": True}]
 
 
 def test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access(panel):

@@ -266,7 +266,7 @@ class AgentMock:
             elif op == "scope" and set(body) == {"see_view"}:
                 g["see_view"] = bool(body["see_view"])
             elif op == "scope":
-                g["scopes"][body["dataset"]] = {"images": body["images"], "values": bool(body.get("values", False))}
+                g["scopes"][body["dataset"]].update({k: body[k] for k in ("images", "values") if body.get(k) is not None})      # grants.py set_scope
             self.bump()
             return 200, g, {}
         if path in ("pause-all", "revoke-all"):
