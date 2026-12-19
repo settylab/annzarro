@@ -99,6 +99,7 @@ def _open_page(browser, url, width=1400, height=900, **ctx):
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(url)
     page.wait_for_selector(f"{OPENER} {ROW}", timeout=30000)
+    page.wait_for_load_state("networkidle")       # start-up builds the opener's list more than once: a test acts on the last one
     return page, context
 
 
@@ -251,7 +252,6 @@ def _wait_in_view(page, pid):
 
 
 def _off_screen_first(page):
-    page.wait_for_load_state("networkidle")       # start-up builds the opener's list more than once: scroll to a row of the last one
     page.locator(f"{OPENER} {ROW}").last.scroll_into_view_if_needed()
     assert not _in_view(page, "cell-plot-O1"), "the layout must put the first plot above the opener"
 
