@@ -7,7 +7,7 @@
  * - A one-row section's Color and Size are three selects: the kind (4 summaries, 2 score kinds), then for a score kind
  *   its method and layer.
  * - A grouping keeps its "Expressed above" (`detect_above`, decision 34) and a measure with no threshold of its own reads
- *   it, so an old link draws the same plot; the plot's own `offer` of WP-4 is read and dropped.
+ *   it, so a link draws the same plot.
  *
  * Run:  node --test annzarro/tests/js/cell-gene-ungated.test.mjs
  */
@@ -107,7 +107,6 @@ test('golden link: a grouping with detect_above 1 draws "Fraction of cells (> 1)
     assert.equal(grouping.recipe.detect_above, 1, 'the grouping keeps its method parameter');
     const { config, problems } = S.normalizeCellGene(link.plot);
     assert.deepEqual(problems, []);
-    assert.ok(!('offer' in config), 'the plot\'s own offer of WP-4 is read and dropped');
     assert.ok(!('detect_above' in config.size), 'nothing is copied into the plot');
 
     // the plot reads the grouping's threshold for a measure with none of its own, as the panel does (baseThreshold)

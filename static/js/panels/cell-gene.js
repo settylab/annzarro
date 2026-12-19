@@ -719,7 +719,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             return cfg;
         }
 
-        /** `next` as a commit makes it, from the configuration `base`. */
+        /** `next` as a commit makes it. */
         function prepare(next) {
             // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
             const l3 = next && next.labels3d;

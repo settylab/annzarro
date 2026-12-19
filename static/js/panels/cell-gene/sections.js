@@ -113,8 +113,7 @@ function cleanCamera(raw) {
  * The configuration of a Cell-Gene Plot (plan 1.6, `cell-gene` version 1), as a link, a panel set and a history entry
  * carry it. Known fields are cleaned; unknown ones (style fields of later steps, a newer build's) are kept as they are.
  * `version`, `mode`, `sections`, `color` and `size` are always written; `cellAxis` once chosen; `scale` and `swap` only
- * when not the default. A stored `offer` (the plot's own offered statistics of WP-4, retired by decision 31) is read
- * and dropped, with no problem said. The 3D view
+ * when not the default. The 3D view
  * (UX 6b, WP-12): `view: '3d'` (absent is 2D), `height` (the bars' own measure; absent is "Same as Color", and a stored
  * one is kept while 3D is off), `camera` (the 3D camera, stored without an undo step), `labels3d` (its labels' Side and
  * Justify, Rotation and Padding, Plot Options ▸ Axes in 3D, defaults absent).
@@ -139,8 +138,6 @@ export function normalizeCellGene(raw) {
     }
     const sections = Array.isArray(src.sections) ? src.sections : [];
     if ('sections' in src && !Array.isArray(src.sections)) problems.push('sections: not a list, none kept');
-    // decision 31: nothing is offered, so the plot's own offer of WP-4 has no meaning left
-    delete config.offer;
     config.color = cleanStatistic(src.color, DEFAULT_COLOR, 'color', problems);
     config.size = cleanStatistic(src.size, DEFAULT_SIZE, 'size', problems);
     const notices = [];

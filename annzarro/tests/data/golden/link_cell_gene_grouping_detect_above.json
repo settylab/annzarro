@@ -31,16 +31,6 @@
   "size": {
    "stat": "fraction_of_cells",
    "layer": "logged"
-  },
-  "offer": {
-   "offered": [
-    "mean",
-    "sd"
-   ],
-   "layers": [
-    "X",
-    "logged"
-   ]
   }
  }
 }
