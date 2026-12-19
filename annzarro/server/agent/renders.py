@@ -468,8 +468,10 @@ def _discard_unuploaded(req):
 
 # ---- the page's side ------------------------------------------------------------------------------------------------------------
 
-def consent(config, user, rid, always, cap_images):
-    """The user pressed Draw. With ``always`` the grant's Images scope for the dataset becomes ``on`` (where the site lets it)."""
+def consent(config, user, rid, always, cap_images, seen=None):
+    """The user pressed Draw. With ``always`` the grant's Images scope for the dataset becomes ``on`` (where the site lets it), in the same
+    step: on an older state than the one now (``seen``, :mod:`.grants`) that is refused, and then nothing is drawn either. Draw alone needs
+    no version: what overrules it ends the request."""
     from . import store
     applied = {"always": False}
 
@@ -483,18 +485,17 @@ def consent(config, user, rid, always, cap_images):
         verdict = _verdict(config, req)
         if verdict.answer == "no":
             raise RenderError(verdict.code, 409)
+        if always and cap_images == "on":
+            try:
+                store.update(config, lambda held: grants.set_scope(held, user, req["grant"], req["dataset"], images="on",
+                                                                   images_cap=cap_images, seen=seen))
+                applied["always"] = True
+            except grants.GrantError as error:
+                if error.code == grants.MOVED:
+                    raise RenderError(error.code, error.status)
         req["consent"] = req["clicked"] = True
         return dict(req)
-    req = update(config, run)
-    if always and cap_images == "on":
-        def scope(data):
-            grants.set_scope(data, user, req["grant"], req["dataset"], images="on", images_cap=cap_images)
-        try:
-            store.update(config, scope)
-            applied["always"] = True
-        except grants.GrantError:
-            pass
-    return req, applied["always"]
+    return update(config, run), applied["always"]
 
 
 def decline(config, user, rid):
