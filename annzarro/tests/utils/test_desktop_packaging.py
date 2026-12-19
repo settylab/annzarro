@@ -460,13 +460,19 @@ def test_dataset_types_are_declared_and_wired_into_the_app():
     [h5ad] = [a for a in build["fileAssociations"] if a["ext"] == "h5ad"]
     assert h5ad["role"] == "Viewer" and h5ad["name"] and h5ad["mimeType"]
     info = build["mac"]["extendInfo"]
-    [doc] = info["CFBundleDocumentTypes"]
+    [doc, h5ad_doc] = info["CFBundleDocumentTypes"]
     assert doc["CFBundleTypeRole"] == "Viewer"
     assert doc["LSTypeIsPackage"] is False
-    [uti] = info["UTImportedTypeDeclarations"]
+    [uti, h5ad_uti] = info["UTImportedTypeDeclarations"]
     assert uti["UTTypeConformsTo"] == ["public.folder"]
     assert uti["UTTypeTagSpecification"]["public.filename-extension"] == ["zarr"]
     assert doc["LSItemContentTypes"] == [uti["UTTypeIdentifier"]]
+    # Finder draws the icon of a declared type; for a bare extension it puts the app icon on a page.
+    assert h5ad_uti["UTTypeConformsTo"] == ["public.data"]
+    assert h5ad_uti["UTTypeTagSpecification"]["public.filename-extension"] == ["h5ad"]
+    assert h5ad_doc["LSItemContentTypes"] == [h5ad_uti["UTTypeIdentifier"]]
+    assert h5ad_doc["CFBundleTypeRole"] == "Viewer"
+    assert h5ad_doc["CFBundleTypeIconFile"] == h5ad_uti["UTTypeIconFile"] == "icon.icns"
     assert "UTExportedTypeDeclarations" not in info  # the type is not ours to own
 
     with open(os.path.join(ELECTRON, "main.js")) as f:
