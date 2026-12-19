@@ -146,5 +146,11 @@ export function createHistoryApplier(host) {
         }
     }
 
-    return { apply: _applyHistoryEntry };
+    /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry. */
+    async function apply() {
+        SessionManager.beginRestore('history', { known: true });
+        try { await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }
+    }
+
+    return { apply };
 }

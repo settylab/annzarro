@@ -89,15 +89,15 @@ export function createProposalHost(page) {
             if (after) entries.record(at, entry.before, after);
         },
 
-        /** Return to the view before the entry at `at`, however many steps were made since (Discard). */
+        /** Return to the view before the entry at `at`, however many steps were made since (Discard). Resolves false, or rejects, where that view failed to load. */
         back(at, before) {
             const by = at ? at - 1 - position() : 0;
             if (!at) return page.applyView({ datasetPath: DataManager.getCurrentDataset(), view: before }, { exact: true, keepFilter: false });
             if (!by) return Promise.resolve();
             return new Promise((resolve) => {
-                const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(); });
-                const timer = setTimeout(finish, STEP_WAIT_MS);
-                function finish() { clearTimeout(timer); stop(); resolve(); }
+                const stop = host.onStep((detail) => { if (detail && 'said' in detail) finish(!detail.failed); });
+                const timer = setTimeout(finish, STEP_WAIT_MS, true);
+                function finish(shown) { clearTimeout(timer); stop(); resolve(shown); }
                 window.history.go(by);
             });
         },

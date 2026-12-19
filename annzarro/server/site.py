@@ -66,6 +66,7 @@ STORAGE_INVENTORY = (
      "Your choice"),
     ("annzarro.previewsKept", "Only where agents are on: the random ids of the previews of an agent\u2019s proposal you kept, for this tab only (session storage)", "Technical"),
     ("annzarro.previewWall", "Only where agents are on: the history position of a preview you discarded, so Redo does not step into it (session storage)", "Technical"),
+    ("annzarro.previewOpen", "Only where agents are on: the random id and history position of the preview on screen and short codes of its address, so a reload returns to your own view (session storage)", "Technical"),
     ("annzarro.noIntentOnce", "Only where agents are on: a mark for one reload that the filter choice on screen is not to be kept (session storage)", "Technical"),
     ("annzarro.structure-search", "The regex and case switches of the Dataset information search", "Your choice"),
     ("annzarro.linkConfirm", "Your \u201cDon't ask again in this browser\u201d for a link opened from the address bar (the value off): an ordinary link then opens at once; a very large one still asks", "Your choice"),

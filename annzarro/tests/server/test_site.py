@@ -461,6 +461,7 @@ STORAGE_KEYS = {
     "annzarro.previewsKept": "static/js/app/preview-entry.js",
     "annzarro.noIntentOnce": "static/js/app/preview-entry.js",
     "annzarro.previewWall": "static/js/app/preview-entry.js",
+    "annzarro.previewOpen": "static/js/app/preview-entry.js",
 }
 #: annzarro* strings that are not storage keys: meta tags, DOM events (annzarro:edit-step, annzarro:edit-copy: the desktop Edit menu asks the page to undo, redo or copy), file names, metadata in exported files
 NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-build", "annzarro:edit-step", "annzarro:edit-copy", "annzarro:open-dataset-browser", "annzarro:open-subset",

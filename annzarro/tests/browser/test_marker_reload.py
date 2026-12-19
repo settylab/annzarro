@@ -72,3 +72,57 @@ def test_a_reload_while_a_draw_is_in_flight_holds_the_view_back(page_on):
     page.wait_for_function("() => document.readyState === 'complete' && !location.search.includes('dataset_path=')")
     assert page.evaluate("() => window.annzarro.getDataset().status") != "open", "a view that did not finish is not drawn by itself"
     holder.drain()
+
+
+# ---- a step back, and the back/forward cache ------------------------------------------------------------------------
+
+B = "cell-plot-B"
+IDX = "((history.state || {}).azIdx || 0)"
+
+
+def _status_after_reload(page):
+    """What the reloaded page opened by itself, once its start-up is over."""
+    page.evaluate("() => { window.beforeTheReload = true; }")
+    page.reload()
+    page.wait_for_function("() => !window.beforeTheReload && window.annzarro && window.annzarro.ready", timeout=60000)
+    return page.evaluate("async () => { await window.annzarro.ready; return window.annzarro.getDataset().status; }")
+
+
+def _one_closed(page, root, data):
+    """Two plots drawn and B closed: an entry to step back from."""
+    page.goto(make_link(root, data / FIRST, ids=(A, B)))
+    for pid in (A, B):
+        page.wait_for_selector(f'.tile[data-tile-id="{pid}"] .js-plotly-plot', timeout=60000)
+    page.wait_for_function("() => !localStorage.getItem('annzarro_restoring') && history.state && history.state.azPage")
+    page.click(f'.tile[data-tile-id="{B}"] .tile-close')
+    page.wait_for_function(f"() => {IDX} === 1")
+
+
+def test_a_new_draw_after_a_step_back_is_held_back_like_any_other(page_on):
+    """The marker of a step does not cover the draw begun after it, though it still stands for a second."""
+    page, root, data = page_on
+    _one_closed(page, root, data)
+    page.evaluate("() => history.back()")
+    # begun in the very tick the step is seen to have ended: inside the settle window whatever the load
+    page.wait_for_function("""() => { const m = window.sessionManager.restoreMarker();
+        if (!m || !m.known || m.hold !== 0) return false;
+        window.sessionManager.beginRestore('test'); return true; }""", polling=20)
+    assert _status_after_reload(page) != "open", "a draw that is no step is held back"
+
+
+def test_a_page_back_from_the_cache_mid_step_has_its_marker_again(page_on):
+    """The browser's events, sent by the test: the page is put in the back/forward cache during a step, returns and goes on drawing."""
+    page, root, data = page_on
+    _one_closed(page, root, data)
+    page.wait_for_function("() => !localStorage.getItem('annzarro_restoring')")
+    visit = """() => { const kept = () => JSON.parse(localStorage.getItem('annzarro_restoring'));
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })); const away = kept();
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); return [away, kept()]; }"""
+    page.evaluate("() => window.sessionManager.beginRestore('history', { known: true })")
+    away, back = page.evaluate(visit)
+    assert away is None, "a step leaves no marker behind"
+    assert back and back["known"], "the page goes on with the step: a tab that ends now is held back"
+    # the same visit with nothing running writes none
+    page.evaluate("() => window.sessionManager.endRestore()")
+    page.wait_for_function("() => { const m = window.sessionManager.restoreMarker(); return !m || m.hold === 0; }")
+    assert page.evaluate(visit) == [None, None]
