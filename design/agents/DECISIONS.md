@@ -411,3 +411,10 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (c) One read at a time in the process; a request that waits 10 s (chosen) goes on without the names, and that answer is not kept. (d) Names that are not
   read are remembered under the store's signature, so a poll does not read again; a store with no signature is tried each time. (e) The page's own
   requests read names as before.
+- 2026-12-19 (implementer, the names of sharded stores) `core/names_gateway.py` reads sharded arrays (`sharding_indexed`, what anndata writes by default in
+  zarr format 3) of a local store: (a) the index of a shard is sized by the metadata, checked against its checksum and checked as a whole (every chunk inside
+  its shard, outside the index, sharing no byte with another), then each chunk goes through the decoders of any other chunk, under the same limits. (b) The
+  room counts five times the index while it is checked, once afterwards; one index is held at a time. (c) Not read: shards within shards, another codec around
+  a shard, an index with another codec than bytes and crc32c, chunks that do not divide their shard. Why: a store written with the defaults gave an agent no
+  numbers of genes. Alternative: let zarr decode the shard, rejected because zarr decodes a chunk to whatever it decodes to. This replaces "sharded arrays"
+  in (b) of the entry of round 14 above.

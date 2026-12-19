@@ -346,6 +346,7 @@ def _many_chunks(path):
         meta["codecs"] = [{"name": "sharding_indexed", "configuration": {"chunk_shape": [1], "codecs": meta["codecs"], "index_location": "end",
                                                                         "index_codecs": [{"name": "bytes", "configuration": {"endian": "little"}}]}}]
     _meta(path, change)
+    os.remove(_shard(path))
     return path
 
 
