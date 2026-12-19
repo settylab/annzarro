@@ -30,7 +30,7 @@ def _extra():
     blanks = np.where(i % 5 == 0, "", np.where(i % 2 == 0, "left", "right")).astype(object)
     endblank = np.where(i % 2 == 0, "left", "right").astype(object)
     endblank[-1] = ""
-    dmix = np.array([None if k % 7 == 0 else ("" if k % 11 == 0 else str(_dates()[k]) + (" 08:15" if k % 3 == 0 else "")) for k in i], dtype=object)
+    dmix = np.array([None if k % 7 == 0 else ("" if k % 11 == 0 else str(_dates()[k])[:10] + (" 08:15" if k % 3 == 0 else "")) for k in i], dtype=object)
     return {"sampled": _dates(), "dmix": dmix, "tagged": tagged, "blanks": blanks, "endblank": endblank,
             "label": (i % 10).astype(str).astype(object),
             "hexy": np.where(i % 2 == 0, "0x1F", "12").astype(object),

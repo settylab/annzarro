@@ -258,12 +258,21 @@ def _typed(key, cells, kind):
     return _text_type(cells) if kind == "string" else kind
 
 
-def _table_columns(inputs, aspects, config):
+def _slot_key(ctx, i):
+    """The key the page gives the column of input ``i`` (``<type>_<key>_<column>``), read from its node's source; None when the node has none."""
+    names = (ctx.get("node") or {}).get("inputs") or []
+    source = (((ctx.get("spec") or {}).get("nodes") or {}).get(names[i]) or {}).get("source") if i < len(names) else None
+    if not isinstance(source, dict) or not isinstance(source.get("slot"), str):
+        return None
+    return re.sub(r"\s+", "_", f"{source['slot']}_{source.get('key')}_{source.get('column') or 'main'}")
+
+
+def _table_columns(inputs, aspects, config, ctx=None):
     """The ``columns`` argument of ``table_rows`` from the column inputs, or None when an input or a named column is missing."""
     criteria = _criteria(config)
     origins = [c["origData"] for c in criteria if isinstance(c.get("origData"), str)]
     columns = []
-    for value, aspect in zip(inputs, aspects):
+    for i, (value, aspect) in enumerate(zip(inputs, aspects)):
         if _base(aspect) != "column":
             continue
         if value is None:
@@ -273,7 +282,7 @@ def _table_columns(inputs, aspects, config):
         title = next((c.get("data") for c in criteria if c.get("origData") == key and isinstance(c.get("data"), str)), label)
         cells, kind = _column_values(value)
         if selects(criteria, key, title):               # only a column a condition names (by key or title) needs the page's type
-            kind = _typed(key, cells, kind)
+            kind = _typed(key if key in origins else _slot_key(ctx or {}, i) or key, cells, kind)   # a column named by title alone: its key from its source
             if kind is None:
                 return None
         columns.append({"key": key, "title": title, "type": kind, "values": cells})
@@ -299,7 +308,7 @@ def table_filter(function, value, step, inputs, ctx):
     elif ctx.get("rows") is not None:                 # the rows its columns work on
         rows = np.asarray(ctx["rows"], dtype=np.int64)
     config = step.get("conditions")
-    columns = _table_columns(inputs, aspects, config)
+    columns = _table_columns(inputs, aspects, config, ctx)
     if columns is None:
         return None
     spec = ctx.get("spec") or {}
