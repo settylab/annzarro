@@ -9,6 +9,7 @@
  */
 import { createPopover } from '../../ui/popover.js';
 import { levelList } from '../../ui/level-list.js';
+import { createViewKeeper } from '../../ui/keep-view.js';
 import { orderSection } from '../../ui/order-section.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { RESERVED } from '../../utils/level-id.js';
@@ -38,6 +39,7 @@ export function createChooseLevels({ D, model, on }) {
     let focusFirst = false;
     let body = null;
     let ctl = null;
+    let view = null;
     let search = '';
     let shownName = '';
     const pop = createPopover({
@@ -45,12 +47,22 @@ export function createChooseLevels({ D, model, on }) {
         render: (host, control) => {
             body = host;
             ctl = control;
+            view = createViewKeeper(host);
             search = '';
             focusFirst = true;
             fill();
-            return () => { body = null; ctl = null; };
+            return () => { body = null; ctl = null; view = null; };
         }
     });
+
+    /** The search text changed: a new list, drawn from its top, and the field keeps the focus. */
+    function searched(text) {
+        search = text;
+        if (view) view.reset();
+        fill();
+        const again = body && body.querySelector('.cgene-levels__search');
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    }
 
     /** The rows and the lists the rules read, from the reply: the tickable ids in the grouping's order. */
     function read(m) {
@@ -81,7 +93,7 @@ export function createChooseLevels({ D, model, on }) {
         const stale = staleOf(state, tickable, off);
         return [
             ...levelList({ el, prefix: 'cgene', label: VOCABULARY.plural.level, shown, rows, searchable: isGroup, long: LONG, search, empties: isGroup ? emptyTicked(rows) : 0,
-                onSearch: (text) => { search = text; fill(); const again = body && body.querySelector('.cgene-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } },
+                onSearch: searched,
                 words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping, untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
                 onTick: (r, on_) => write(countTick(asKept(), info, r.id, on_).levels, W.tickStep(on_, r.label), W.said(on_, r.label)),
                 onOpenGrouping: () => { pop.close('button'); on.openGrouping(m.grouping.id); },
@@ -116,7 +128,7 @@ export function createChooseLevels({ D, model, on }) {
         return [
             el('p', { class: 'cgene-levels__over az-pop-help', text: L.tooMany(name, lim.count, lim.cap) }),
             ...levelList({ el, prefix: 'cgene', label: VOCABULARY.plural.level, shown, rows, searchable: true, long: LONG, search, empties: 0,
-                onSearch: (text) => { search = text; fill(); const again = body && body.querySelector('.cgene-levels__search'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } },
+                onSearch: searched,
                 words: { searchPlaceholder: O.searchLevels, showing: O.showing, offHeading: O.off.levelsHeading, openGrouping: O.off.openGrouping, untickEmpty: O.untickEmpty, untickEmptyTitle: O.untickEmptyTitle },
                 onTick: (r, on_) => write(countTick({ levels: kept }, info, r.id, on_).levels || [], W.tickStep(on_, r.label), W.said(on_, r.label)),
                 onOpenGrouping: () => {},
@@ -145,11 +157,11 @@ export function createChooseLevels({ D, model, on }) {
         const m = model();
         const heading = body.parentElement && body.parentElement.querySelector('.az-popover-title');
         if (heading) heading.textContent = W.title(m.name);
-        const at = Array.from(body.querySelectorAll('input, button')).indexOf(document.activeElement);
-        D.clear(body);
-        const order = orderPart(m);
-        body.appendChild(el('div', { class: 'az-pop-options' }, section('Levels', el('div', { class: 'cgene-levels' }, ...levelsPart(m))), ...(order ? [order] : [])));
-        if (at >= 0) { const again = Array.from(body.querySelectorAll('input, button'))[at]; if (again) again.focus({ preventScroll: true }); }
+        view.redraw(() => {
+            D.clear(body);
+            const order = orderPart(m);
+            body.appendChild(el('div', { class: 'az-pop-options' }, section('Levels', el('div', { class: 'cgene-levels' }, ...levelsPart(m))), ...(order ? [order] : [])));
+        });
         if (focusFirst) { const first = body.querySelector('[data-focus=first]'); if (first) { first.focus({ preventScroll: true }); focusFirst = false; } }
         if (ctl) ctl.update();
     }

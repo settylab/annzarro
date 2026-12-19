@@ -125,7 +125,8 @@ def test_the_question_is_asked_before_the_dataset_loads_and_open_applies_the_set
     assert _opened(page)["ok"] is True
     assert len(page.evaluate(TILES)) == 1
     page.locator(".notification", has_text="Default panel set opened").wait_for(timeout=30000)
-    assert "Back returns to the view you had." in page.locator(".notification", has_text="Default panel set opened").inner_text()
+    # the first view of a tab replaces its entry: there is nothing earlier to go back to, so the notice does not promise Back
+    assert "Back" not in page.locator(".notification", has_text="Default panel set opened").inner_text()
     assert not page.seen["errors"] and not page.seen["dialogs"]
 
 
@@ -142,6 +143,10 @@ def test_back_returns_to_the_view_before_and_forward_does_not_ask(server, page):
     dialog.locator("#open-link-open").click()
     wait_for_open(page, "atlas.zarr")
     page.wait_for_selector(".tile-container .js-plotly-plot", timeout=60000)
+    # an earlier entry exists here, so the notice keeps its Back sentence
+    notice = page.locator(".notification", has_text="Default panel set opened")
+    notice.wait_for(timeout=30000)
+    assert "Back returns to the view you had." in notice.inner_text()
     page.go_back()
     wait_for_open(page, "second.zarr")
     page.wait_for_selector(".tile-container .js-plotly-plot", timeout=60000)
@@ -249,3 +254,26 @@ def test_the_site_can_switch_the_offer_off(tmp_path_factory, browser):
         page.close()
         proc.terminate()
         proc.wait(10)
+
+
+def test_in_the_desktop_app_the_notice_names_the_key_and_follows_the_windows_history(server, page):
+    """The shell answers whether Back has somewhere to go (its window also holds the loading page): the notice follows that answer."""
+    page.add_init_script("""
+        window.__canBack = false;
+        window.api = {platform: 'darwin', navState: async () => ({canBack: window.__canBack, canForward: false})};
+        const mark = () => document.documentElement && document.documentElement.setAttribute('data-desktop', '');
+        mark();
+        document.addEventListener('readystatechange', mark);
+    """)
+    _welcome(page, server)
+    _ask(page, _store(server, "atlas")).locator("#open-link-open").click()
+    notice = page.locator(".notification", has_text="Default panel set opened")
+    notice.wait_for(timeout=60000)
+    assert "Back" not in notice.inner_text(), "the shell says there is no earlier app page: no promise of Back"
+    page.evaluate("() => { window.__canBack = true; document.querySelectorAll('.notification').forEach(n => n.remove()); }")
+    _ask(page, _store(server, "second")).locator("#open-link-open").click()
+    wait_for_open(page, "second.zarr")
+    notice = page.locator(".notification", has_text="Default panel set opened")
+    notice.wait_for(timeout=60000)
+    assert "Back (Cmd+[) returns to the view you had." in notice.inner_text()
+    assert not page.seen["errors"]

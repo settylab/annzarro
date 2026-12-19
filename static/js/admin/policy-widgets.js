@@ -122,6 +122,11 @@ export function keyState(key, { frozen = '' } = {}) {
     return { editable: true, note: '' };
 }
 
+/** Keys shown in this order ahead of the alphabetical rest of their area (the point style, size before opacity). */
+const KEY_ORDER = ['ui.defaults.auto_opacity_level', 'ui.defaults.auto_size_scale', 'ui.defaults.point_size',
+    'ui.defaults.point_opacity'];
+const keyRank = (key) => (KEY_ORDER.includes(key.name) ? KEY_ORDER.indexOf(key.name) : KEY_ORDER.length);
+
 /**
  * Keys by area, in AREAS order and then by name; areas with no key are left out.
  * @param {Array<Object>} keys
@@ -145,7 +150,7 @@ export function groupByArea(keys) {
         .map((area) => ({
             area,
             title: names[area] || area.charAt(0).toUpperCase() + area.slice(1),
-            keys: byArea.get(area).sort((a, b) => a.name.localeCompare(b.name)),
+            keys: byArea.get(area).sort((a, b) => keyRank(a) - keyRank(b) || a.name.localeCompare(b.name)),
         }));
 }
 
@@ -269,6 +274,30 @@ function listEditor(values, commit, { disabled, placeholder }) {
 }
 
 /**
+ * The ids of an enum that is On/Off in meaning, or null. The rule: exactly two offered choices
+ * whose labels (a plain id is its own label), trimmed and case-insensitive, are "on" and "off".
+ * It reads the offered choices, not the storage type, so the desktop's narrowed `dataset.refresh`
+ * (ids all/off, labelled On/Off) draws as the same switch as a boolean key.
+ * @returns {{on: string, off: string}|null}
+ */
+export function onOffChoices(spec) {
+    if (spec.kind !== 'enum' || spec.choices.length !== 2) return null;
+    const byLabel = {};
+    spec.choices.map(choiceOf).forEach(({ id, label }) => { byLabel[label.trim().toLowerCase()] = id; });
+    return byLabel.on !== undefined && byLabel.off !== undefined ? { on: byLabel.on, off: byLabel.off } : null;
+}
+
+/** The switch of a boolean key and of an On/Off enum; `toValue(checked)` maps it to the value to store. */
+function renderSwitch(key, id, disabled, commit, isOn, toValue) {
+    return h('div', { class: 'form-check form-switch' },
+        h('input', {
+            class: 'form-check-input', type: 'checkbox', role: 'switch', id, checked: isOn, disabled,
+            onchange: (e) => commit(toValue(Boolean(e.target.checked)), () => { e.target.checked = isOn; }),
+        }),
+        h('label', { class: 'form-check-label', for: id, text: isOn ? 'on' : 'off' }));
+}
+
+/**
  * The input for one key. `commit(value, revert)` is called with a validated
  * value and a function that puts the input back as it was (for a refused
  * change); `fail(message)` shows a client-side problem.
@@ -283,13 +312,10 @@ export function renderControl(key, disabled, commit, fail) {
     const id = `policy-${key.name.replace(/[^A-Za-z0-9_-]/g, '-')}`;
     switch (spec.kind) {
         case 'bool':
-            return h('div', { class: 'form-check form-switch' },
-                h('input', {
-                    class: 'form-check-input', type: 'checkbox', role: 'switch', id, checked: key.value === true, disabled,
-                    onchange: (e) => commit(Boolean(e.target.checked), () => { e.target.checked = key.value === true; }),
-                }),
-                h('label', { class: 'form-check-label', for: id, text: key.value ? 'on' : 'off' }));
-        case 'enum':
+            return renderSwitch(key, id, disabled, commit, key.value === true, (on) => on);
+        case 'enum': {
+            const onOff = onOffChoices(spec);
+            if (onOff) return renderSwitch(key, id, disabled, commit, key.value === onOff.on, (on) => (on ? onOff.on : onOff.off));
             return h('select', {
                 class: 'form-select form-select-sm', id, disabled, 'aria-label': key.name,
                 onchange: (e) => commit(e.target.value, () => { e.target.value = key.value; }),
@@ -297,6 +323,7 @@ export function renderControl(key, disabled, commit, fail) {
                 const { id: cid, label } = choiceOf(c);
                 return h('option', { value: cid, selected: cid === key.value, text: label });
             }));
+        }
         case 'int':
         case 'float': {
             const input = h('input', {
@@ -356,8 +383,9 @@ export function renderControl(key, disabled, commit, fail) {
  * @param {string} [handlers.frozen] - a reason this whole block cannot be edited
  * @returns {HTMLElement}
  */
-export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '' } = {}) {
+export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '', sourceLabels = {}, hostsLabel = 'Browsers may contact', showKeyNames = true, notes = {} } = {}) {
     const state = keyState(key, { frozen });
+    const note = notes[state.note] || state.note;
     const own = layerState(key, layer);
     const message = h('div', { class: 'invalid-feedback d-block', role: 'alert', hidden: true });
     const fail = (text) => {
@@ -383,7 +411,7 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '' } 
             : h('code', { class: 'policy-readonly-value', text: formatValue(key.type, key.value) }));
     const source = key.locked ? 'locked' : (key.source || 'default');
     const hosts = Array.isArray(key.outbound_hosts_now) && key.outbound_hosts_now.length
-        ? h('div', { class: 'small text-muted', text: `Browsers may contact: ${key.outbound_hosts_now.join(', ')}` }) : null;
+        ? h('div', { class: 'small text-muted', text: `${hostsLabel}: ${key.outbound_hosts_now.join(', ')}` }) : null;
     const inherited = own.set
         ? h('div', { class: 'small text-muted policy-inherited', text: `inherited: ${formatValue(key.type, own.inherited)}` }) : null;
     const capped = own.capped
@@ -396,12 +424,12 @@ export function renderPolicyRow(key, { onChange, layer = 'admin', frozen = '' } 
         h('div', { class: 'policy-name d-flex flex-wrap align-items-center gap-1' },
             h('span', { class: 'fw-semibold policy-label', text: key.label || keyLabel(key) }),
             keyHelp(key, key.label || key.name, { describes: [control] }),
-            h('code', { class: 'small text-muted policy-key', text: key.name })),
+            showKeyNames ? h('code', { class: 'small text-muted policy-key', text: key.name }) : null),
         h('div', { class: 'policy-control' }, control, hosts, inherited, capped, shipped, message,
-            state.note ? h('div', { class: 'small text-muted fst-italic', text: state.note }) : null),
+            note ? h('div', { class: 'small text-muted fst-italic', text: note }) : null),
         h('div', { class: 'policy-meta' },
             key.locked ? h('i', { class: 'fas fa-lock text-muted me-1', title: 'Locked by the config file', 'aria-label': 'locked' }) : null,
-            badge(source, key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'), SOURCE_TITLE[source] || `Value comes from: ${source}`),
+            badge(sourceLabels[source] || source, key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'), SOURCE_TITLE[source] || `Value comes from: ${source}`),
             state.editable && own.set
                 ? h('button', {
                     type: 'button', class: 'btn btn-sm btn-link', text: 'reset', title: 'Remove this value and inherit again',
@@ -437,16 +465,32 @@ function renderIssues(policy, onRemove, titles) {
  * @param {HTMLElement} el
  * @param {{keys: Array<Object>, unknown: Array<Object>}} policy - GET /admin/policy
  * @param {{onChange: function, onRemoveUnknown: function}} handlers
+ * @param {Object} [view] - how the desktop Settings pages draw a part of the registry; the admin page passes none
+ * @param {string[]} [view.areas] - draw only these areas, in this order (the master switch only when `outbound` is one)
+ * @param {Object<string, string>} [view.titles] - heading by area, over the admin page's
+ * @param {Object<string, string>} [view.sourceLabels] - badge words by source ("admin" to "changed")
+ * @param {string|Node} [view.intro] - a paragraph above the first area
+ * @param {string} [view.hostsLabel] - "Browsers may contact" by default
+ * @param {boolean} [view.showKeyNames] - the dotted key beside each label (true by default)
+ * @param {string|Node} [view.masterText] - replaces the master switch's explanation
+ * @param {string} [view.masterTitle] - replaces the master switch's title
+ * @param {Object<string, string>} [view.notes] - replaces the sentence a row gives for why it cannot be edited, by that sentence
+ * @param {string} [view.fixedNote] - replaces "read-only, from the config file" beside a fixed limits area
  */
-export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll } = {}) {
-    const keys = (policy.keys || []).filter((k) => !k.section);     // a key with a `section` has its control on that page
+export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll } = {}, view = {}) {
+    const { areas = null, titles = {}, sourceLabels = {}, intro = null, hostsLabel, showKeyNames = true, masterText = null, masterTitle = null, notes = {},
+        fixedNote = 'read-only, from the config file' } = view;
+    const keys = (policy.keys || []).filter((k) => !k.section && (!areas || areas.includes(k.area)));     // a key with a `section` has its control on that page
     const master = keys.find((k) => k.name === 'outbound.allow_external');
-    const groups = groupByArea(keys.filter((k) => k !== master));
+    let groups = groupByArea(keys.filter((k) => k !== master));
+    if (areas) groups = areas.map((a) => groups.find((g) => g.area === a)).filter(Boolean);
+    const rowView = { sourceLabels, hostsLabel, showKeyNames, notes };
     const blocks = [];
     const banner = renderStoreProblems(policy);
     if (banner) blocks.push(banner);
+    if (intro) blocks.push(typeof intro === 'string' ? h('p', { class: 'policy-intro text-muted', text: intro }) : intro);
     if (master) {
-        blocks.push(renderMasterSwitch(master, onChange));
+        blocks.push(renderMasterSwitch(master, onChange, { sourceLabels, showKeyNames, text: masterText, title: masterTitle }));
     }
     for (const group of groups) {
         const readOnlyArea = group.keys.every((k) => !keyState(k).editable);
@@ -459,18 +503,18 @@ export function renderPolicy(el, policy, { onChange, onRemoveUnknown, onResetAll
                 title: 'Remove every limit set on this page; each returns to the config file\'s value or its default',
                 onclick: () => onResetAll(changed),
             }) : null;
-        const rows = limits
+        const rows = group.keys.some((k) => k.subgroup)
             ? subgroupsOf(group.keys).map((sub) => h('div', { class: 'policy-subgroup', data: { subgroup: sub.title } },
                 sub.title ? h('h3', { class: 'h6 mt-3', text: sub.title }) : null,
-                sub.keys.map((k) => renderPolicyRow(k, { onChange }))))
-            : group.keys.map((k) => renderPolicyRow(k, { onChange }));
+                sub.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }))))
+            : group.keys.map((k) => renderPolicyRow(k, { onChange, ...rowView }));
         blocks.push(h('section', { class: 'policy-group', data: { area: group.area } },
-            h('h2', { class: 'h5' }, group.title,
-                readOnlyArea && limits ? h('small', { class: 'text-muted ms-2', text: 'read-only, from the config file' }) : null,
+            h('h2', { class: 'h5' }, titles[group.area] || group.title,
+                readOnlyArea && limits ? h('small', { class: 'text-muted ms-2', text: fixedNote }) : null,
                 reset),
             rows));
     }
-    const issues = renderIssues(policy, onRemoveUnknown, ['Unknown keys in stored files', 'Stored values that are ignored']);
+    const issues = areas ? null : renderIssues(policy, onRemoveUnknown, ['Unknown keys in stored files', 'Stored values that are ignored']);
     if (issues) blocks.push(issues);
     setChildren(el, blocks);
 }
@@ -516,7 +560,7 @@ export function renderUserPolicy(el, policy, { onChange, onRemoveUnknown } = {})
  * "Gene Set Analysis: no external services", the inverse of `outbound.allow_external`, as the
  * header switch of the tab: on means the key is false.
  */
-function renderMasterSwitch(key, onChange) {
+function renderMasterSwitch(key, onChange, { sourceLabels = {}, showKeyNames = true, text = null, title = null } = {}) {
     const state = keyState(key);
     const noExternal = key.value === false;
     const message = h('span', { class: 'text-danger small ms-2', role: 'alert', hidden: true });
@@ -537,14 +581,14 @@ function renderMasterSwitch(key, onChange) {
     return h('div', { class: 'policy-master d-flex align-items-center justify-content-between', data: { key: key.name, setting: key.name } },
         h('div', null,
             h('div', { class: 'd-flex flex-wrap align-items-center gap-1' },
-                h('span', { class: 'fw-semibold', text: 'Gene Set Analysis: no external services' }),
-                keyHelp(key, 'Gene Set Analysis: no external services', { describes: [input] }),
-                h('code', { class: 'small text-muted', text: key.name })),
-            h('div', { class: 'small text-muted' }, 'Stops the browser from contacting any outside service.',
+                h('span', { class: 'fw-semibold', text: title || 'Gene Set Analysis: no external services' }),
+                keyHelp(key, title || 'Gene Set Analysis: no external services', { describes: [input] }),
+                showKeyNames ? h('code', { class: 'small text-muted', text: key.name }) : null),
+            h('div', { class: 'small text-muted' }, ...(text ? [text] : ['Stops the browser from contacting any outside service.',
                 ' It does not affect remote datasets: the server reading s3://, gs:// and http(s):// stores is set under ',
-                h('a', { href: '#data', text: 'Data sources' }), '.')),
+                h('a', { href: '#data', text: 'Data sources' }), '.']))),
         h('div', { class: 'form-check form-switch m-0' }, input,
             h('label', { class: 'form-check-label', for: 'policy-no-external', text: noExternal ? 'ON' : 'OFF' }),
-            h('span', { class: 'ms-2' }, badge(key.locked ? 'locked' : (key.source || 'default'), key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'))),
+            h('span', { class: 'ms-2' }, badge(sourceLabels[key.locked ? 'locked' : (key.source || 'default')] || (key.locked ? 'locked' : (key.source || 'default')), key.locked ? 'dark' : (SOURCE_TONE[key.source] || 'secondary'))),
             message));
 }

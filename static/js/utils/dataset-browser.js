@@ -46,7 +46,7 @@ import { isAbort } from './load-scope.js';
 import { createRequestScope, getJson, timedOut } from './dataset-browser-requests.js';
 import { createChooser } from './dataset-browser-choose.js';
 import { configureNative } from './dataset-browser-native.js';
-import { dropUnavailable, paintChecking as paintBusy } from './dataset-browser-busy.js';
+import { dropUnavailable, lastFolderOfAbsolute, paintChecking as paintBusy } from './dataset-browser-busy.js';
 import { COUNTS_CAP_MS, carryUnreadable, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
@@ -1522,7 +1522,7 @@ export function createDatasetBrowser(services) {
             const counts = fp && Number.isFinite(fp.n_obs) ? ` (${fp.n_obs.toLocaleString('en-US')} cells x ${fp.n_var.toLocaleString('en-US')} genes)` : '';
             const was = saved ? services.label(saved.path) : (pending.missing || 'an unknown store');
             if (me.restricted) {
-                lines.push(`This view was saved on ${was}, which is not available to you, or no longer exists. Its panels are kept. Choose a dataset to open them on.`);
+                lines.push(`This view was saved on ${lastFolderOfAbsolute(was)}, which is not available to you, or no longer exists. Its panels are kept. Choose a dataset to open them on.`);
                 if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
             } else {
                 lines.push(`This view was saved on ${was}${counts}` + (fp ? '.' : '; it records no fingerprint, so stores are matched by name only.'));

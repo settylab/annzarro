@@ -24,6 +24,7 @@ from flask import current_app, jsonify, request
 from .. import atomic_store
 from ..policy import OVERLAY, USER, PolicyValueError, engine, status_for
 from ..policy.resolver import CONFLICTS, UNKNOWN_KEY
+from .. import desktop_owner, desktop_policy
 from . import audit, overlay, state_dir
 from .guard import require_admin
 
@@ -46,6 +47,7 @@ _SENTENCES = {
     "config_ceiling": "cannot be widened past what the configuration file allows",
     "out_of_order": "is out of order with the limit it must stay below or above",
     ADMIN_USER: "cannot be overridden for an administrator",
+    desktop_policy.REFUSED: desktop_policy.SENTENCE,
 }
 
 
@@ -194,6 +196,8 @@ def _refusal(errors: Mapping[str, str], messages: Mapping[str, str] = ()):
             "errors": dict(errors), **({"messages": dict(messages)} if messages else {})}
     if status == 409:
         body["reason"] = next(r for r in errors.values() if r in conflicts)
+    elif desktop_policy.REFUSED in errors.values():
+        body["reason"] = desktop_policy.REFUSED
     else:
         body["reason"] = "invalid_settings"
     return jsonify(body), status
@@ -243,10 +247,11 @@ def _server_view(eng, config):
     stored = eng.stored(OVERLAY)
     resolved = eng.resolve_all(None)
     issues = _issue_list(eng, OVERLAY, stored)
-    return {"version": eng.version(), "store_problems": _problems(config),
+    view = {"version": eng.version(), "store_problems": _problems(config),
             "keys": [_key_entry(eng, key, resolved[key.name], config) for key in eng.registry],
             "unknown": [{"name": i["name"], "value": i["value"]} for i in issues if i["reason"] == UNKNOWN_KEY],
             "issues": issues}
+    return desktop_policy.apply(eng.registry, view) if desktop_owner.is_owner_mode() else view
 
 
 def _user_view(eng, user, config, is_admin):
@@ -329,7 +334,7 @@ def _order_refusals(eng, stored, changes) -> Dict[str, str]:
 
 # -- views --------------------------------------------------------------------
 
-@require_admin
+@require_admin(owner=True)
 def policy():
     """GET /api/v1/admin/policy, PUT /api/v1/admin/policy {name: value | null}."""
     eng = engine()
@@ -339,6 +344,10 @@ def policy():
     changes, bad = _changes()
     if bad:
         return bad
+    not_offered = desktop_policy.refusals(eng.registry, changes) if desktop_owner.is_owner_mode() else {}
+    if not_offered:
+        _record("overlay", changes, {}, "refused:" + desktop_policy.REFUSED)
+        return _refusal(not_offered)
 
     def mutate(data):
         layer = data.get("policy")

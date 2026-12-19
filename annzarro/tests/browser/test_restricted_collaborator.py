@@ -117,10 +117,11 @@ def test_the_browser_and_its_search_show_only_the_grants(browser, served):
         assert "Your datasets" in places and "pub" in places and "Data directory" not in places
         rows = browser_rows(page)
         assert any(r.endswith("in.zarr") for r in rows) and any(r.endswith("pub") for r in rows), rows
+        assert not any(r.startswith("/") or data in r for r in rows), rows      # the rows' paths name no folder above a grant
         listed = modal.inner_text()
         assert "out.zarr" not in listed and "hidden" not in listed and "deep.zarr" not in listed
         # into the granted folder, by its row and by its place
-        browser_row(page, "/pub").locator(".dsb-name").click()
+        browser_row(page, "pub").locator(".dsb-name").click()
         browser_row(page, "p.zarr").wait_for()
         shown = page.inner_text("#dsb-table-wrap")
         assert "p.zarr" in shown and "out.zarr" not in shown and "hidden" not in shown

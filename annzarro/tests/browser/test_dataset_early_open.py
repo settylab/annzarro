@@ -97,3 +97,39 @@ def test_a_request_before_the_app_started_opens_the_browser_once(server, how):
             assert not errors, errors
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize("held", ["config", "policy/effective"])
+@pytest.mark.parametrize("how", ["click", "ctrl-o"])
+def test_a_request_after_the_button_is_wired_but_before_the_panels_started_opens_the_browser_once_they_have(server, held, how):
+    """The start has three stages: the button only records (early-open.js), then the button is wired but the panels are not up, then the app runs.
+    A request in the middle stage used to throw in ``captureView`` (the panel manager had no tile container yet) and open nothing, whatever
+    came later. The stage is made to last by holding one start-up request; the request is made inside it and the held one then released."""
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            holding = []
+            page.route(f"**/api/v1/{held}*", lambda route: holding.append(route))
+            page.goto(root := server + "/", wait_until="commit")
+            assert root
+            # wired (the early recorder is gone: it no longer marks the button) and not yet started (nothing says the app is running)
+            page.wait_for_function("() => !!window.annzarro && !!window.annzarro.getDataset", timeout=60000)
+            page.wait_for_function(f"() => {{ const b = document.getElementById('dataset-button'); return b && b.dataset.state; }}", timeout=60000)
+            assert holding, "the start-up request is held"
+            assert page.evaluate("() => window.PanelManager && !window.PanelManager.isReady()"), "the panels are not up yet"
+            if how == "click":
+                page.locator("#dataset-button").click()
+            else:
+                page.keyboard.press("Control+o")
+            for route in holding:
+                route.continue_()
+            holding.clear()
+            page.unroute(f"**/api/v1/{held}*")
+            page.wait_for_selector("#dataset-browser", state="visible", timeout=60000)
+            assert page.locator(".modal-backdrop").count() <= 1, "opened twice"
+            assert not errors, errors
+        finally:
+            browser.close()

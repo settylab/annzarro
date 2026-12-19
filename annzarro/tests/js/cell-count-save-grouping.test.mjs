@@ -162,6 +162,16 @@ test('a column input becomes a one-factor grouping with its kept levels and rena
     assert.deepEqual(next.split, config.split ? norm(config).split : undefined, 'the other inputs are untouched');
 });
 
+test('unticked, ticked and fixed move into the factor (the operator report of 0.9.7: unticked levels stay unticked in the new grouping)', () => {
+    const made = from({ mode: 'bar', x: obs('cell_type', { unticked: ['c:B cell'], ticked: ['c:T cell'], fixed: true }) }, 'x');
+    const p = made.recipe.partitionings[0];
+    assert.deepEqual(p.unticked, ['c:B cell']);
+    assert.deepEqual(p.ticked, ['c:T cell']);
+    assert.equal(p.fixed, true);
+    assert.deepEqual(normalizeGrouping(made.recipe).problems, []);
+    assert.deepEqual(made.next('g').x, { source: { type: 'cell-group', key: 'g' } }, 'the input keeps no choice of its own');
+});
+
 test('colours: the plot palette moves to the factor and out of the plot when its input is the one coloured by level (5.1)', () => {
     const base = { mode: 'bar', x: obs('cell_type', { colors: { overrides: { 'c:T cell': '#ff0000' } } }), color: { palette: 'tab10' } };
     // X alone on a bar: the factor takes the palette, and the plot KEEPS it. With no split a bar, a histogram and a density draw

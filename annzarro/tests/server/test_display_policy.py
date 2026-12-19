@@ -23,7 +23,7 @@ def test_the_four_keys_are_in_the_display_area_for_the_server_to_set():
         key = REGISTRY.get(name)
         assert key.area == "display" and key.scope == "server" and key.combine == "override" and key.client and not key.restart
         assert key.config_path == name
-    assert REGISTRY.get("ui.defaults.auto_opacity_level").subgroup == REGISTRY.get("ui.defaults.auto_size_scale").subgroup == "Automatic point style"
+    assert REGISTRY.get("ui.defaults.auto_opacity_level").subgroup == REGISTRY.get("ui.defaults.auto_size_scale").subgroup == "Crowded plots"
 
 
 def test_the_defaults_are_the_shipped_ones():
@@ -67,3 +67,14 @@ def test_the_shipped_config_and_schema_carry_the_two_new_keys():
     assert base["auto_opacity_level"] == 0.2 and base["auto_size_scale"] == 1
     assert (schema["auto_opacity_level"]["minimum"], schema["auto_opacity_level"]["maximum"]) == (0.02, 2)
     assert (schema["auto_size_scale"]["minimum"], schema["auto_size_scale"]["maximum"]) == (0.25, 4)
+
+
+def test_the_words_and_the_two_headings_are_the_decided_ones_and_the_desktop_shares_them():
+    from annzarro.server import desktop_policy
+    labels = {n: REGISTRY.get(n).label for n in NAMES}
+    assert labels == {"ui.defaults.auto_opacity_level": "Opacity level", "ui.defaults.auto_size_scale": "Point size scale",
+                      "ui.defaults.point_size": "Point size", "ui.defaults.point_opacity": "Point opacity"}
+    assert {REGISTRY.get(n).subgroup for n in NAMES[:2]} == {"Small plots"}
+    assert {REGISTRY.get(n).subgroup for n in NAMES[2:]} == {"Crowded plots"}
+    for name in NAMES:
+        assert desktop_policy.WORDS[name] == (REGISTRY.get(name).label, REGISTRY.get(name).description)

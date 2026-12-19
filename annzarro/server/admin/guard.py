@@ -7,7 +7,8 @@ wrapper loop in ``register_auth_routes``), marks it with
 ``_annzarro_admin`` (a test walks ``app.url_map`` and fails for a rule
 without the mark), and checks, in this order, answering at the first failure:
 
-1. login is off: 404 ``admin_requires_login``;
+1. login is off: 404 ``admin_requires_login``, except for the five views marked ``owner=True`` on a
+   desktop server in owner mode, which accept the run's header token (``desktop_owner.py``);
 2. nobody is logged in: 401 JSON for the API, a redirect to the login page
    for ``/admin``;
 3. the user is not an admin (read from the user store, not the cookie): 403
@@ -34,7 +35,7 @@ import threading
 import time
 from functools import wraps
 
-from flask import current_app, jsonify, make_response, request, session
+from flask import current_app, g, jsonify, make_response, request, session
 
 from . import audit, rate_per_minute, reauth_minutes
 from ..csrf import CSRF_HEADER, csrf_ok, csrf_token, log_refusal, start_session  # noqa: F401  (re-exported)
@@ -131,9 +132,42 @@ def _action_name(default):
     return default or f"{request.method} {request.path}"
 
 
-def _check(reauth, action):
+def _check_owner(action):
+    """Login is off: the desktop owner (``desktop_owner``) passes on the run's header token, for the marked
+    views only. None = allowed, else the refusal. Rule 1's 404 stays the answer for everything else, and the
+    Open in Browser cookie, which opened the outer gate, counts for nothing here."""
+    from .. import csrf, desktop_owner
+    if not desktop_owner.is_owner_request():
+        if request.path == desktop_owner.PAGE_ROUTE:
+            return refuse(404, "admin_requires_login", desktop_owner.BROWSER_MESSAGE)
+        return refuse(404, "admin_requires_login",
+                      "The admin interface needs login. Enable it, or use the annzarro CLI.")
+    unsafe = request.method not in SAFE_METHODS
+    if unsafe:
+        if not desktop_owner.is_settings_request():
+            logger.warning("Refused %s %s: not from the Settings window", request.method, request.path)
+            return refuse(403, "settings_window_only", "Settings can be changed from the Settings window only.")
+        if not csrf.origin_ok():
+            logger.warning("Refused %s %s: Origin or Sec-Fetch-Site is not this server's own", request.method, request.path)
+            return refuse(403, "csrf_failed", "The page is out of date. Reload it and try again.")
+        if request.mimetype != "application/json":
+            return refuse(415, "json_required", "Send the request as application/json.")
+    rate = rate_per_minute(current_app.config)
+    wait = _limiter().take((desktop_owner.ACTOR, "write" if unsafe else "read"),
+                           rate if unsafe else rate * READ_RATE_FACTOR)
+    if wait is not None:
+        response = refuse(429, "admin_rate_limited", "Too many admin requests. Slow down.", retry_after=wait)
+        response.headers["Retry-After"] = str(wait)
+        return response
+    g.annzarro_owner = True              # audit.record names the actor from this
+    return None
+
+
+def _check(reauth, action, owner=False):
     config = current_app.config
     if not config.get("auth_enabled", False):
+        if owner:
+            return _check_owner(action)
         return refuse(404, "admin_requires_login",
                       "The admin interface needs login. Enable it, or use the annzarro CLI.")
     from ..core import is_logged_in, login_required_response
@@ -179,18 +213,21 @@ def _check(reauth, action):
     return None
 
 
-def require_admin(view=None, *, reauth=True, action=None):
+def require_admin(view=None, *, reauth=True, action=None, owner=False):
     """Guard an admin view. ``reauth=False`` exempts it from the re-auth
     window (only the re-authentication endpoint). ``action`` names the audit
-    action recorded when a non-admin tries it (default: method and path)."""
+    action recorded when a non-admin tries it (default: method and path).
+    ``owner=True`` marks one of the five views the desktop owner may use with login off
+    (``desktop_owner.OWNER_ENDPOINTS``); no other view takes the mark."""
     def decorate(fn):
         @wraps(fn)
         def guarded(*args, **kwargs):
-            denied = _check(reauth, action)
+            denied = _check(reauth, action, owner)
             if denied is not None:
                 return denied
             return _harden(make_response(fn(*args, **kwargs)))
         guarded._annzarro_admin = True
+        guarded._annzarro_owner = bool(owner)
         guarded._annzarro_gate = "admin"   # the data gate's kind for a route that guards itself (access.py)
         return guarded
     return decorate(view) if view is not None else decorate

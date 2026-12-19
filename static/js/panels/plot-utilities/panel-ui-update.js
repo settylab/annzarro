@@ -458,7 +458,7 @@ function populateLayerItems(settings, columnSelect, plotType, use) {
   fillSections(columnSelect, { loose, sections, chosen: asSet ? heldSet(settings) : items.chosen, chosenKind: asSet ? '' : items.chosenKind });
   columnSelect.disabled = false;
   // the search field joined to the item select, and a way to list the select again after the row's lock changed
-  installChooser(columnSelect, { entity: plotType === 'cells' ? 'genes' : 'cells', focusLabel: (name) => focusedOptionLabel(entity, name, false), ...itemSearch(plotType === 'cells' ? 'genes' : 'cells') });
+  installChooser(columnSelect, { entity: plotType === 'cells' ? 'genes' : 'cells', focusLabel: (name) => focusedOptionLabel(entity, name, false), withSearch: use.search !== false, ...itemSearch(plotType === 'cells' ? 'genes' : 'cells') });
   onRepopulate(columnSelect, () => populateLayerItems(settings, columnSelect, plotType, use));
   ensureMemberSelect(columnSelect, asSet ? settings : null);
   ensureAggregationButton(columnSelect, asSet ? settings : null);
@@ -585,10 +585,11 @@ function fillTypeSelect(select, choices) {
  * @param {Object} settings - Axis settings (will be updated)
  * @param {string} plotType - Either 'cells' or 'genes'
  * @param {Object} datasetStructure - Dataset structure as returned from DataManager
- * @param {{consumer: string, roles: string[], aggregate?: boolean, numeric?: boolean, aggLabel?: Function}} use - the panel type the
- *   selects belong to and the roles the source fills (['x'], ['color']): the type menu lists what that consumer accepts for them
+ * @param {{consumer: string, roles: string[], aggregate?: boolean, numeric?: boolean, aggLabel?: Function, search?: boolean}} use - the panel type the
+ *   selects belong to and the roles the source fills (['x'], ['color']): the type menu lists what that consumer accepts for them;
+ *   `search: false` leaves the name search off the layer's item list (the Cell Plot and the Gene Plot pick by the focus, 0.9.7)
  */
-export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false, follow = true }) {
+export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false, follow = true, search = true }) {
     // A hidden z row (3D off) has no setting: nothing to fill. Turning 3D on makes the setting and fills the row then
     if (!settings) return;
     const $container = jQuery(container);
@@ -605,7 +606,7 @@ export function setupAxisSelector(container, axis, settings, plotType, datasetSt
     // `numeric`: a row that takes a number per cell lists no grouping; `aggLabel(setting)`: what the aggregation button of the row's set is called
     // `grouping`: the row has the `grouping` entry (UX 4.6, a Cell Plot's and a Count Plot's), for a row that takes groups, not a number;
     // `tables`: that entry also lists the cell tables (a Count Plot's)
-    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric, tables: !!tables, follow };
+    const use = { consumer, roles, aggregate: sets, numeric, aggLabel, grouping: sets && grouping && !numeric, tables: !!tables, follow, search };
     $keySelect[0].__aggregate = sets;
     $columnSelect[0].__aggregate = sets;
     $columnSelect[0].__row = { settings, axis, plotType, use, structure: datasetStructure };

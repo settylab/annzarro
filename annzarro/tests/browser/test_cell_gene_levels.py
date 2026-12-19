@@ -236,7 +236,10 @@ def test_a_column_on_the_groups_row_has_the_link_and_a_way_to_make_a_grouping_th
     assert page.locator(f"{POP} .cgene-level__tick input").evaluate_all("els => els.filter(e => !e.checked).length") == 1
     page.click(f"{POP} .cgene-make-grouping")
     until(page, "(id) => window.PanelManager.getPanel(id).getConfig().cellAxis.type === 'cell-group'", P, timeout=30)
-    assert _config(page)["cellAxis"]["unticked"] == ["c:T cell"], "the same ids: the choice carries over"
+    axis = _config(page)["cellAxis"]
+    assert "unticked" not in axis, "the choice moved into the grouping's factor: the axis starts clean"
+    factor = page.evaluate("(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0]", axis["key"])
+    assert factor["unticked"] == ["c:T cell"], "the same ids: the choice carries over, in the grouping's factor"
     _drawn(page)
     assert page.evaluate(GROUPS, TP) == n
 
@@ -324,3 +327,45 @@ def test_over_the_limit_the_row_is_inactive_choose_levels_lists_the_names_tickin
     page.keyboard.press("Escape")
     link = page.evaluate("() => window.PanelManager.saveLayout().panelConfigs")
     assert link[P]["cellAxis"]["ticked"] == ["c:B cell", "c:T cell"]
+
+
+# ---- a tick keeps the list where it was (0.9.8)
+from annzarro.tests.browser.level_scroll import scroll_and_pick, click_box, assert_kept  # noqa: E402
+
+SCROLLER = f"{POP} .az-levels__list"
+ROW = f"{POP} .cgene-level"
+
+
+def _open_sample_levels(page, served):
+    _open_with(page, served, {"type": "obs", "key": "sample"})
+    page.click(LINK)
+    page.wait_for_selector(f"{POP} .cgene-level")
+
+
+def test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus(page, served):
+    _open_sample_levels(page, served)
+    top, ids = scroll_and_pick(page, SCROLLER, ROW)
+    done = []
+    for id_ in ids:
+        click_box(page, ROW, id_)
+        done.append(id_)
+        until(page, "(want) => { const u = window.PanelManager.getPanel('%s').getConfig().cellAxis.unticked || []; return want.every((i) => u.includes(i)); }" % P, done)
+        _drawn(page)
+        assert_kept(page, SCROLLER, ROW, id_, top)
+
+
+def test_typing_in_the_search_starts_the_list_at_the_top_and_opening_does_too(page, served):
+    _open_with(page, served, {"type": "obs", "key": "many"})
+    page.click(LINK)
+    page.wait_for_selector(f"{POP} .cgene-levels__search")
+    assert page.evaluate("(s) => document.querySelector(s).scrollTop", SCROLLER) == 0
+    top, _ids = scroll_and_pick(page, SCROLLER, ROW)
+    page.fill(f"{POP} .cgene-levels__search", "m00")
+    until(page, "([s, f]) => { const l = document.querySelector(s); return l && l.scrollTop === 0 && document.querySelector(f).value === 'm00'; }", [SCROLLER, f"{POP} .cgene-levels__search"])
+    assert page.evaluate("() => document.activeElement.classList.contains('cgene-levels__search')"), "the search keeps the focus"
+    # closed and opened again: at the top
+    page.keyboard.press("Escape")
+    page.click(LINK)
+    page.wait_for_selector(f"{POP} .cgene-level")
+    assert page.evaluate("(s) => document.querySelector(s).scrollTop", SCROLLER) == 0
+

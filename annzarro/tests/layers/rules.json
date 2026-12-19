@@ -3,6 +3,7 @@
  "_comment": "Path rules for changed files the map cannot place (design 2.5). First match wins. Actions: note (no tests), files (add the test files matching 'tests' globs), wide (verdict WIDE, optional 'tests'), grep (add the tests that name a changed JSON key, plus 'tests'). Globs: ** crosses directories, * does not.",
  "rules": [
   {"glob": "CHANGELOG.md", "action": "files", "tests": ["annzarro/tests/utils/test_changelog.py"], "note": "changelog format test; sphinx -W for docs"},
+  {"glob": "changelog.d/**", "action": "files", "tests": ["annzarro/tests/utils/test_changelog_fragments.py"], "note": "news fragment check; sphinx -W for docs"},
   {"glob": "docs/**", "action": "note", "note": "docs only: run sphinx -W"},
   {"glob": "*.md", "action": "note", "note": "docs only: run sphinx -W if it is in the docs tree"},
   {"glob": "static/css/**", "action": "wide", "tests": ["annzarro/tests/static/test_layout_css.py", "annzarro/tests/browser/test_controls_layout.py", "annzarro/tests/browser/test_button_corners.py"], "note": "global CSS reaches every page"},

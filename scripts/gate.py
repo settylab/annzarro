@@ -55,14 +55,17 @@ MAX_CLASSIFY = 30           # more failures than this: label nothing, the run is
 PASS, FAIL, SKIP, CANCEL = "PASS", "FAIL", "SKIPPED", "CANCELLED"
 # Tests the static stage always includes besides annzarro/tests/static (the pinned hygiene tests, and the guards of L1's split
 # into two CI jobs and of the test-store cache).
-STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_no_conflict_markers.py",
+STATIC_PINS = ["annzarro/tests/utils/test_changelog.py", "annzarro/tests/utils/test_changelog_fragments.py",
+               "annzarro/tests/utils/test_no_conflict_markers.py",
                "annzarro/tests/utils/test_repo_hygiene.py", "annzarro/tests/utils/test_layers_plumbing.py",
                "annzarro/tests/utils/test_layers_gate.py", "annzarro/tests/utils/test_layers_l1.py", "annzarro/tests/utils/test_toolchain_pins.py",
                "annzarro/tests/utils/test_store_cache.py",
                "annzarro/tests/utils/test_layers_ci.py::test_tests_yml_l1_jobs_call_the_gate_and_the_canary",
                "annzarro/tests/utils/test_ci_jobs.py::test_the_two_l1_jobs_run_in_parallel_one_lane_each_on_the_same_setup",
                "annzarro/tests/utils/test_ci_jobs.py::test_the_l1_check_fails_unless_both_jobs_passed",
-               "annzarro/tests/utils/test_ci_jobs.py::test_a_listed_test_belongs_to_the_job_its_folder_says"]
+               "annzarro/tests/utils/test_ci_jobs.py::test_a_listed_test_belongs_to_the_job_its_folder_says",
+               # every module the packaged app requires ships (a missing one hangs the app at start, 2026-12-17)
+               "annzarro/tests/utils/test_desktop_packaging.py"]
 
 
 # --------------------------------------------------------------------------------------------------------- basics

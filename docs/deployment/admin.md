@@ -25,7 +25,13 @@ stores goes into one small directory. Where the two disagree, the rule depends o
 
 1. **Login must be on.** The admin routes exist whether or not login is on; with login off every
    one answers `404` `admin_requires_login`, and the `annzarro` command line is the only way to
-   manage users ({doc}`authentication`).
+   manage users ({doc}`authentication`). There is one exception, and it is not a way to administer a server: the
+   {ref}`desktop app <desktop-settings>` runs its own server for one person and shows 73 of the settings in a Settings
+   window. That server lets the holder of its per-run token, sent in the header `X-AnnZarro-Token`, use five routes of
+   this interface and nothing else ({ref}`http-admin-owner`). It does so only when the desktop app started it
+   (`ANNZARRO_ELECTRON_MODE=1` with `ANNZARRO_REQUIRE_TOKEN`), login is off, it is not shared (it listens on loopback, with no
+   `server.hosted` and no `proxy_count`) and its users file has an absolute location. A server you run with `annzarro start`,
+   `annzarro serve` or a container never does, whatever its configuration.
 2. **Make a first admin** with the command line, as the account that runs the server and with
    the same configuration:
 
@@ -400,24 +406,27 @@ it.
 (admin-plot-display)=
 ### Plot display
 
-The **Plot display** group of the Settings page holds the point style a new plot starts with. All four keys are server settings: an
-admin sets them for everyone, there is no per-user value, and a change needs no restart (open pages read it again). A size or an
-opacity a user sets on a plot, or that a link names, is never changed by them.
+The **Plot display** group of the Settings page holds the point style a new plot starts with, under two headings: **Crowded plots**
+and **Small plots**. All four keys are server settings: an admin sets them for everyone, there is no per-user value, and a change
+needs no restart (open pages read it again). A size or an opacity a user sets on a plot, or that a link names, is never changed by
+them.
 
-[`ui.defaults.point_size`]{#policy-ui-defaults-point-size} (default 5, from 0.4 to 20) and
-[`ui.defaults.point_opacity`]{#policy-ui-defaults-point-opacity} (default 1, from 0.002 to 1) are the size and opacity of a plot of a few cells. A plot
-of many cells shrinks its automatic size from the first and never goes above either: the opacity is a cap.
+Under **Crowded plots**, [`ui.defaults.auto_opacity_level`]{#policy-ui-defaults-auto-opacity-level} (**Opacity level**, default 0.2,
+from 0.02 to 2) sets how opaque the automatic opacity draws crowded plots. The automatic opacity is chosen so that the densest parts
+of a plot, where about ten times the average number of points overlap, show about 86% of full colour; the level is that target.
+Doubling it about doubles the opacity of a dense plot, and a small plot reaches the cap sooner. Above 2 nothing under a million points
+is translucent. The Settings page refuses a level outside the range.
 
-[`ui.defaults.auto_opacity_level`]{#policy-ui-defaults-auto-opacity-level} (default 0.2, from 0.02 to 2) sets how opaque the automatic
-opacity draws crowded plots. The automatic opacity is chosen so that the densest parts of a plot, where about ten times the average
-number of points overlap, show about 86% of full colour; the level is that target. Doubling it about doubles the opacity of a dense
-plot, and a small plot reaches the cap sooner. Above 2 nothing under a million points is translucent. The Settings page refuses a level outside the range.
+[`ui.defaults.auto_size_scale`]{#policy-ui-defaults-auto-size-scale} (**Point size scale**, default 1, from 0.25 to 4) multiplies the
+automatic size curve of crowded plots: `size = point_size * min(1, scale * curve)`. A scale above 1 draws larger points, never above
+`point_size`, and plots with few points keep the default size. As the automatic opacity reads the size drawn, larger points are drawn
+fainter: the amount of ink stays the same.
 
-[`ui.defaults.auto_size_scale`]{#policy-ui-defaults-auto-size-scale} (default 1, from 0.25 to 4) multiplies the automatic size curve of
-crowded plots: `size = point_size * min(1, scale * curve)`. A scale above 1 draws larger points, never above `point_size`, and plots
-with few points keep the default size. As the automatic opacity reads the size drawn, larger points are drawn fainter: the amount of
-ink stays the same. The file's names are `ui.defaults.auto_opacity_level` and `ui.defaults.auto_size_scale`; a value outside the range
-is refused by the Settings page and, in the file, at start.
+Under **Small plots**, [`ui.defaults.point_size`]{#policy-ui-defaults-point-size} (**Point size**, default 5, from 0.4 to 20) and
+[`ui.defaults.point_opacity`]{#policy-ui-defaults-point-opacity} (**Point opacity**, default 1, from 0.002 to 1) are the size and
+opacity of a plot of up to about 1,000 points. A plot of more points shrinks its automatic size from the first and never goes above
+either: the opacity is a cap. The file's names are the four keys above; a value outside the range is refused by the Settings page
+and, in the file, at start.
 
 (admin-text-search)=
 ### Searching descriptions

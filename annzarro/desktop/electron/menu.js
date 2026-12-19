@@ -11,6 +11,9 @@
  *   newWindow()       open a window on Welcome beside the target and return its entry
  *   openInBrowser()   File > Open in Browser
  *   setKeepRunning(on) the "Keep Running When the Window Is Closed" checkbox (Windows and Linux)
+ *   openAbout()       About AnnZarro (menu): the About window, or a native dialog while the server is down
+ *   openSettings()    Settings... (menu, Dock): the Settings window, or an app window with the error page while the server is down
+ *   nav               the window navigation (nav-window.js): Back and Forward, and whether each can go
  *   onBuilt()         called after the application menu was replaced (the updater adds its items to the new one)
  *   platform, env     process.platform and process.env (tests)
  *
@@ -22,7 +25,7 @@
 const shellLogic = require('./shell-logic');
 
 function createAppMenu(deps) {
-    const { Menu, shell, app, log, registry, opener, newWindow, openInBrowser, setKeepRunning, onBuilt } = deps;
+    const { Menu, shell, app, log, registry, opener, newWindow, openInBrowser, setKeepRunning, openSettings, openAbout, onBuilt, nav } = deps;
     const platform = deps.platform || process.platform;
     const env = deps.env || process.env;
     // From the server once it runs: the Refresh item and the Panel menu's types
@@ -34,7 +37,8 @@ function createAppMenu(deps) {
 
     function state() {
         const target = registry.target();
-        return { hasWindow: registry.size > 0, hasDataset: Boolean(target && target.dataset) };
+        const { canBack, canForward } = nav && target ? nav.state(target) : {};
+        return { hasWindow: registry.size > 0, hasDataset: Boolean(target && target.dataset), canBack: Boolean(canBack), canForward: Boolean(canForward) };
     }
 
     function template() {
@@ -68,6 +72,8 @@ function createAppMenu(deps) {
             case 'open-recent': return opener.openFromOs(item.path);
             case 'clear-recent': return opener.clearRecents();
             case 'refresh': return opener.refreshDataset(target && target.win);
+            case 'nav-back': return target && nav ? nav.go(target, -1) : false;
+            case 'nav-forward': return target && nav ? nav.go(target, 1) : false;
             case 'edit-undo': return opener.editStep('undo');
             case 'edit-redo': return opener.editStep('redo');
             case 'edit-copy': return opener.editCopy();
@@ -77,6 +83,8 @@ function createAppMenu(deps) {
             }
             case 'open-url': return shell.openExternal(item.url);
             case 'open-in-browser': return openInBrowser();
+            case 'open-settings': return openSettings();
+            case 'open-about': return openAbout();
             case 'toggle-keep-running': return setKeepRunning(Boolean(menuItem && menuItem.checked));
             default: throw new Error(`no action ${item.action}`);
         }

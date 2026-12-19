@@ -180,8 +180,12 @@
       </div>
     </div>
 
+    <p id="dataFolder"></p>
+    <p id="dataFolderMessage" role="status"></p>
+
     <div class="actions">
       <button class="btn" id="restartBtn">Retry</button>
+      <button class="btn secondary" id="dataFolderBtn">Choose Data Folder…</button>
       <button class="btn secondary" id="quitBtn">Quit Application</button>
     </div>
   </div>
@@ -203,6 +207,11 @@
         const appInfo = await window.api.getAppInfo();
         const sysInfo = await window.api.getSystemInfo();
         document.getElementById('logPath').textContent = `Details are in the log: ${appInfo.logFile}`;
+        document.getElementById('dataFolder').textContent = `Data folder: ${appInfo.appDataPath}`;
+        if (appInfo.dataDirFixed) {
+          // set by ANNZARRO_DESKTOP_DATA_DIR: the button stays, the refusal says why
+          document.getElementById('dataFolderBtn').title = 'The data folder is set by ANNZARRO_DESKTOP_DATA_DIR.';
+        }
         
         // Format system information for display
         document.getElementById('systemInfo').textContent = `
@@ -250,6 +259,23 @@ Error getting detailed info: ${err.message}
         }
       });
       
+      // The same native dialog and confirmation as Settings; choosing a folder restarts the server and reloads this window
+      document.getElementById('dataFolderBtn').addEventListener('click', async () => {
+        const button = document.getElementById('dataFolderBtn');
+        const message = document.getElementById('dataFolderMessage');
+        message.textContent = '';
+        button.disabled = true;
+        try {
+          const result = await window.api.chooseDataFolder();
+          if (result && result.error) message.textContent = result.error;
+          // success: main loads the app's page into this window; cancelled: nothing changed
+        } catch (err) {
+          message.textContent = 'The data folder could not be changed.';
+        } finally {
+          button.disabled = false;
+        }
+      });
+
       document.getElementById('quitBtn').addEventListener('click', () => {
         window.close();
       });

@@ -166,6 +166,10 @@ def record(action, target=None, detail=None, outcome="ok"):
     from . import audit_max_mb, state_dir
 
     actor, _ = permissions.current_user()
+    from flask import g
+    if actor is None and getattr(g, "annzarro_owner", False):
+        from .. import desktop_owner
+        actor = desktop_owner.ACTOR
     return append(state_dir(current_app.config, create=True), actor=actor,
                   addr=request.remote_addr, via="web", action=action, target=target,
                   detail=detail, outcome=outcome, max_mb=audit_max_mb(current_app.config),

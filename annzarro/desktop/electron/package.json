@@ -1,7 +1,7 @@
 {
   "name": "annzarro-desktop",
   "productName": "AnnZarro",
-  "version": "0.9.6",
+  "version": "0.9.8",
   "description": "AnnZarro desktop app: the AnnZarro single-cell viewer with its server bundled",
   "main": "main.js",
   "author": {
@@ -52,8 +52,17 @@
       "agents-main.js",
       "shell-logic.js",
       "windows.js",
+      "nav-logic.js",
+      "nav-window.js",
       "menu.js",
       "tray.js",
+      "settings-logic.js",
+      "data-folder-logic.js",
+      "settings-window.js",
+      "aux-window.js",
+      "about-window.js",
+      "about-logic.js",
+      "settings-preload.js",
       "contract.js",
       "server-env.json",
       "preload.js",
@@ -116,6 +125,10 @@
         {
           "from": "licenses/macos-frameworks.txt",
           "to": "LICENSES.macos-frameworks.txt"
+        },
+        {
+          "from": "icons/Assets.car",
+          "to": "Assets.car"
         }
       ],
       "artifactName": "AnnZarro-${version}-macos-${arch}.${ext}",
@@ -123,6 +136,7 @@
       "entitlements": "entitlements.mac.plist",
       "entitlementsInherit": "entitlements.mac.plist",
       "extendInfo": {
+        "CFBundleIconName": "AnnZarro",
         "CFBundleDocumentTypes": [
           {
             "CFBundleTypeName": "Zarr store (folder)",

@@ -69,11 +69,6 @@
 
 /* an input's binning control and its level list live in pop-overs (ui/popover.js, WP-6a): they never change the panel's size */
 .ccnt-binning, .ccnt-levels { margin: 0; }
-.ccnt-levels__list { list-style: none; margin: 0; padding: 0; max-height: 12rem; overflow: auto; }
-.ccnt-level { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
-.ccnt-level__tick { display: inline-flex; align-items: center; gap: 4px; margin: 0; flex: 1 1 auto; min-width: 0; }
-.ccnt-level__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ccnt-level__n { margin-left: auto; color: var(--az-muted); font-variant-numeric: tabular-nums; }
 
 .ccnt-row--labels .btn.active { background: var(--az-surface-3); border-color: var(--az-link); color: var(--az-text); }
 .ccnt-row[hidden] { display: none; }
@@ -190,8 +185,6 @@
 }
 
 /* a group with 0 cells in Choose levels: its name is muted, its count reads 0 (0.8.2 order UX 4.5) */
-.ccnt-level--empty .ccnt-level__label { color: var(--az-muted); }
-.ccnt-levels__search { margin-bottom: 4px; }
 /* what a set reads from: its source type and name, under its line */
 .ccnt-set__source { margin: 0 0 1px 4rem; font-size: 0.6875rem; color: var(--az-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ccnt-choose--warn { color: var(--bs-warning-text-emphasis, #997404); font-weight: 600; }

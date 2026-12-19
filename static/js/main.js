@@ -51,11 +51,10 @@ import { TableScores } from './panels/table-utilities/table-scores.js';
 import { canSnapshot, exportImage, setRecipeProvider } from './utils/plot-export.js';
 import { overrideOnce, maxSubsetCells, resetLearned, subsetCheck, refusalText, threeDGrowth,
     grantTry, clearCrashed, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
-import { riskLines } from './utils/try-anyway.js';
 import { colourKind } from './utils/memory-guard.js';
 import { DEFAULT_LARGE_PLOT_POINTS, estimateLoad } from './utils/subset-presets.js';
 import { ASK_ABOVE_CELLS, growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords, heavyLink } from './utils/growth-guard.js';
-import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, noteAnswer, wasDeclined, linkSize, sizeText, withSubsetSize } from './utils/link-confirm.js';
+import { linkConfirmTicked, setLinkConfirm, siteConfirmsLinks, shouldConfirmLink, noteAnswer, wasDeclined, linkSize, withSubsetSize } from './utils/link-confirm.js';
 import { carriedRequest, intentAfterChoice, intentAfterView, loadKept, saveKept, preflightSpec, requestFromPreflight, noticeContext, carryNotice, lossSentences, dropSubsetSizes, halfSubset, subsetOfSize } from './utils/subset-carry.js';
 import { getFixedCells } from './panels/table-utilities/panel-tracker.js';
 import { NOT_SHOWN } from './panels/plot-utilities/panel-ui-update.js';
@@ -71,6 +70,7 @@ import { convenienceStorage, persistentConvenience } from './utils/convenience-s
 import { createFormatFact } from './utils/dataset-format-fact.js';
 import { structureIfKnown } from './app/structure-known.js';
 import { installOpenCancel } from './app/open-cancel.js';
+import { createReadyOpener } from './app/open-when-ready.js';
 import { createDatasetBrowser } from './utils/dataset-browser.js';
 import { createListingCache } from './utils/dataset-listing-cache.js';
 import { initAboutDialog } from './utils/about-dialog.js';
@@ -111,6 +111,7 @@ import { createSaveDestination } from './save-destination.js';
 import { setPlaceFacts, getPlaceFacts, currentPlaceTexts, currentCardTexts } from './utils/place-facts.js';
 import { YOURS, savedNoticeFor } from './utils/set-places.js';
 import { createSaveInDataset } from './save-in-dataset.js';
+import { fillLinkCard } from './link-card.js';
 import { offerWanted, prepareOffer, OFFER_DIALOG, OFFER_OPENED } from './dataset-offer.js';
 import { createWriteFlagUi } from './write-flag-ui.js';
 import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.js';
@@ -283,6 +284,7 @@ const App = (function() {
             // The site footer stays the page's last row, under the panels
             keepLast(document.getElementById('tile-container'), document.getElementById('site-footer'));
             PanelManager.init('tile-container', { hasAutosave });
+            _opener.ready();
 
             // The open dataset turning unreadable (a revoked grant, a removed store)
             DataManager.setDatasetGoneHandler(_datasetGone);
@@ -401,6 +403,7 @@ const App = (function() {
         } finally {
             // a start-up that failed before the applier was set: the loads waiting for it go on (closed panels)
             SessionManager.startupEnded();
+            _opener.ready();
             _bootDone();
         }
     }
@@ -427,6 +430,7 @@ const App = (function() {
     let _bootDone = () => {};
     const _booted = new Promise(resolve => { _bootDone = resolve; });
     // a click on the dataset button, Ctrl/Cmd+O or the desktop menu before the app started opens the browser, once, now
+    const _opener = createReadyOpener((options) => _showChangeDataset({ browse: true, ...options }));
     _booted.then(() => {
         if (window.annzarroEarlyOpen) {
             window.annzarroEarlyOpen.flush((asked) => {
@@ -456,7 +460,7 @@ const App = (function() {
             ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, shareUrl: () => _buildShareView() }),   // run, leave, viewUrl (app/page-bridge.js)
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
-            openBrowser: (options = {}) => _showChangeDataset({ browse: true, ...options }),
+            openBrowser: (options = {}) => _opener.request(options),
             // the Open link dialog, for the desktop app's File > Open Link... (Cmd/Ctrl+L)
             openLink: (text = '') => _showOpenLink(String(text || '')),
             // a message of the page for the desktop app (a refused drop, say); true when shown
@@ -702,7 +706,7 @@ const App = (function() {
             line,
             where: located.path ? `On ${here}.` : `Not on ${here}: you will choose a dataset.`,
             handle: { datasetPath: target, view, host, tiles },
-            details: (card) => _fillLinkCard(card, { datasetPath: target, view, host, name, stored })
+            details: (card) => fillLinkCard(card, { datasetPath: target, view, host, name, stored }, { panelSetStatus: _panelSetStatus, locateForCard: _locateForCard, linkAssess: _linkAssess, extras: _cards.extras })
         };
     }
 
@@ -716,71 +720,6 @@ const App = (function() {
 
     /** The description and "What will change" of the cards (ui/change-card.js, app/card-extras.js). @private */
     const _cards = createCardExtras({ sessionManager: SessionManager, keptWhere: () => _keptIntent().where });
-
-    /**
-     * The card of a link, the one a panel set shows in the Load dialog, drawn from the link's view: the dataset and whether it is here
-     * (the same status and badges as a panel set's), the panels as the loader's icon strip (a click lists them) and where it came from;
-     * the dialog's footer Open is the one action. A link has no name, date or owner: those lines are left out. @private
-     */
-    async function _fillLinkCard(host, { datasetPath, view, host: from, name, stored = null }) {
-        const panels = linkPanels(view);
-        const status = await _panelSetStatus({ dataset: datasetPath, datasetName: name, view }).catch(() => null);
-        host.replaceChildren();
-        const header = document.createElement('div');
-        header.className = 'session-card-header';
-        const title = document.createElement('h5');
-        title.className = 'session-card-title';
-        title.textContent = name || 'Link';
-        header.appendChild(title);
-        const dataset = document.createElement('div');
-        dataset.className = 'session-card-dataset';
-        const label = document.createElement('span');
-        label.className = 'session-card-subtitle';
-        // the name once when the path is only the name (a.zarr, a.zarr)
-        label.textContent = datasetPath === name ? '' : datasetPath;
-        label.hidden = datasetPath === name;
-        const badge = createDatasetBadge();
-        const styleBadge = createStyleBadge();
-        dataset.append(label, badge.el, styleBadge.el);
-        header.appendChild(dataset);
-        host.appendChild(header);
-        const strip = document.createElement('button');
-        strip.type = 'button';
-        strip.className = 'session-card-preview';
-        host.appendChild(strip);
-        const shown = panels.filter(p => !p.config._closed);
-        if (panels.length) {
-            strip.replaceChildren(panelIconStrip(panels, { max: 7 }));
-            armSetPanels(strip, { panels, label: 'this link', dataset: datasetPath });
-        } else {
-            strip.innerHTML = '<div class="panel-preview-empty">No panels</div>';
-            disarmSetPanels(strip);
-        }
-        const meta = document.createElement('div');
-        meta.className = 'session-card-date small text-muted';
-        meta.textContent = [`${shown.length} open, ${panels.length - shown.length} closed`,
-            view && view.annzarro ? `saved with AnnZarro ${view.annzarro}` : null,
-            stored ? `stored in ${stored}` : null, from ? `from ${from}` : null].filter(Boolean).join(' \u00b7 ');
-        host.appendChild(meta);
-        // how many cells it would show, before anything is loaded: from the link, else from the store when it is here
-        const located = await _locateForCard({ datasetPath, view }).catch(() => null);
-        const assessed = _linkAssess(view, located && located.probe && located.probe.fingerprint ? located.probe.fingerprint : null);
-        const size = document.createElement('div');
-        size.className = 'open-link-size small';
-        size.textContent = sizeText(assessed.size);
-        host.appendChild(size);
-        host.append(_cards.extras(view && view.description, datasetPath, view));
-        if (assessed.heavy) {
-            const why = document.createElement('div');
-            why.className = 'open-link-heavy small text-warning-emphasis mt-1';
-            why.textContent = `Asked because this link shows ${assessed.size.shown.toLocaleString('en-US')} cells. ${assessed.lines.join(' ')}`
-                + (loadAllTries(assessed.memory) ? ` ${riskLines(Config.AUTOSAVE.ENABLED !== false).join(' ')}` : '');
-            host.appendChild(why);
-        }
-        badge.update(status);
-        styleBadge.update(status);
-        return assessed.heavy ? { subsample: assessed.subsample, openBlocked: loadAllTries(assessed.memory), cells: assessed.size.shown } : null;
-    }
 
     /** The server's subset defaults: from the open dataset's reply, else from the page's configuration (nothing is open on a fresh page). @private */
     function _linkDefaults() {
@@ -2366,7 +2305,7 @@ const App = (function() {
         if (window.annzarroEarlyOpen) window.annzarroEarlyOpen.detach();   // the real handlers take over (js/early-open.js)
         _datasetButton = mountDatasetButton({
             button: document.getElementById('dataset-button'),
-            onOpen: () => _showChangeDataset({ browse: true }),
+            onOpen: () => _opener.request(),
             shortcut: _isMac() ? '\u2318O' : 'Ctrl+O',
             back: document.getElementById('dataset-back'),
             onBack: _goBack
@@ -2381,7 +2320,7 @@ const App = (function() {
         document.addEventListener('annzarro:open-dataset-browser', (e) => {
             const folder = e.detail && e.detail.path;
             if (folder) e.preventDefault();
-            _showChangeDataset({ browse: true, startFolder: folder || null });
+            _opener.request({ startFolder: folder || null });
         });
 
         // Setup dataset refresh button
@@ -4894,7 +4833,7 @@ const App = (function() {
             const otherModal = document.querySelector('.modal.show:not(#dataset-browser)');
             if (matchesShortcut(e, shortcuts.OPEN_DATASET)) {
                 e.preventDefault();
-                if (!otherModal && !_browser.isOpen()) _showChangeDataset({ browse: true });
+                if (!otherModal && !_browser.isOpen()) _opener.request();
                 else if (_browser.isOpen()) document.getElementById('dsb-search').focus();
             } else if (matchesShortcut(e, shortcuts.LOAD_SESSION)) {
                 e.preventDefault();
