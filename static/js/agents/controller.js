@@ -132,6 +132,7 @@ export function createController(env) {
         decline: (render) => act(null, (a) => a.decline(render.id), null, render.id),
         pageId,
         openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
+        choosing: (grant) => holder.choosing(grant.id),
         chooseLevel: (grant, level, card) => act(grant, () => holder.choose(grant.id, level), card),
         addDataset: (grant, dataset, card) => act(grant, (a) => a.addDataset(grant.id, dataset), card),
         cancel: (render) => act(null, (a) => a.cancelRender(render.id), null, render.id),
@@ -216,22 +217,22 @@ export function createController(env) {
     // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once
     if (ownerStore) ownerStore.watch(() => { poller.stop(); lockNote = null; gotLocked(); });
 
-    async function unlock(key, wanted = () => true) {
+    /** @param {() => boolean} [accepted] - told that the server took the key; false where the user cancelled meanwhile: the token is dropped, nothing else was done */
+    async function unlock(key, accepted = () => true) {
         const result = await api.exchangeKey(key);
         if (!result || typeof result.token !== 'string') throw new Error('no token');
-        if (!wanted()) return;          // cancelled while the key was checked: the token is dropped, nothing is unlocked
+        if (!accepted()) return false;
         ownerStore.set(result.token);
         ownerStore.dropOthers();
         lockNote = null;
         mode = 'init';
         await poller.kick();
+        return true;
     }
 
     /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
-    async function unlockAndOpen(key, wanted) {
-        await unlock(key, wanted);
-        if (!wanted()) { if (mode !== 'locked') { poller.stop(); gotLocked(); } return; }
-        if (mode === 'ready') panel.open();
+    async function unlockAndOpen(key, accepted) {
+        if (await unlock(key, accepted) && mode === 'ready') panel.open();
     }
 
     button.onOpen(() => {

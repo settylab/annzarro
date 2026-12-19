@@ -36,6 +36,11 @@ function consentCard(render, ctx) {
     return card;
 }
 
+async function denyOrRevoke(api, grant) {
+    // an Allow still being sent was there first: Deny is the later answer, so it holds
+    try { await api.deny(grant.id); } catch (error) { if (error.code !== 'not_pending') throw error; await api.revoke(grant.id); }
+}
+
 function pendingCard(grant, ctx) {
     const from = fromWords(grant.last_address);
     const how = howWords(grant);
@@ -43,7 +48,7 @@ function pendingCard(grant, ctx) {
         h('div', {}, agentName(grant.name), ' wants to connect.'),
         h('div', { class: 'small text-muted' }, [from ? `From ${from}` : '', how, transportWords(grant), clock(grant.created)].filter(Boolean).join(' · ')),
         h('div', { class: 'small' }, ALLOW_ONLY_AFTER),
-        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
+        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant, (api) => denyOrRevoke(api, grant)), { focusKey: `deny-w-${grant.id}` })));
 }
 
 /** The status of a drawing in progress, with Cancel, at the top of the panel. */

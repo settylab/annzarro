@@ -20,8 +20,8 @@ export function openDialog({ title, body, footer, onHidden = () => {} }) {
                     h('button', { class: 'btn-close', attrs: { type: 'button', 'data-bs-dismiss': 'modal', 'aria-label': 'Close' } })),
                 h('div', { class: 'modal-body' }, ...body, error),
                 h('div', { class: 'modal-footer' }, ...footer))));
-    document.body.appendChild(el);
     const modal = new globalThis.bootstrap.Modal(el);
+    document.body.appendChild(el);
     let opener = null;
     // An answer counts only while the dialog is fully open: the first one closes it, and no button or key answers while it fades in or out
     let open = false;

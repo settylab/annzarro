@@ -19,7 +19,7 @@ RUN = """async ([what, clicks]) => {
     done = askAllow({ grant: { id: 'g', name: 'Agent' }, datasets: [{ path: '/d/a.zarr', label: 'a' }, { path: '/d/b.zarr', label: 'b' }], policy: {} }).then(a => { answer = a; });
   } else {
     const { openUnlockDialog } = await import(at('unlock-dialog.js'));
-    const dialog = openUnlockDialog(async (key) => { keys.push(key); });
+    const dialog = openUnlockDialog(async (key, accepted) => { keys.push(key); accepted(); });
     document.getElementById('agents-unlock-key').value = 'x'.repeat(43);
     done = new Promise(r => dialog.el.addEventListener('hidden.bs.modal', r, { once: true }));
   }

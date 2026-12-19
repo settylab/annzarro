@@ -34,7 +34,7 @@ function levelMenu(grant, ctx, card) {
         const item = button(CHOICES[level], async () => {
             opened.delete(grant.id);
             menu.removeAttribute('open');
-            if (level === mine && level !== LEVEL.ask) return;      // Ask also takes back a choice still being sent
+            if (level === mine && !ctx.choosing(grant)) return;      // the level shown also takes back a choice still being sent
             if (level !== LEVEL.ask && !(await askInCard(card, ['Let ', framed(grant.name), `${QUESTION[level]}${TAIL}`], 'Let it'))) return;
             await ctx.chooseLevel(grant, level, card);
         }, { focusKey: `level-${level}-${grant.id}`, attrs: { 'aria-pressed': String(level === mine) } });

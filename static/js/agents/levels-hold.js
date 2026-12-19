@@ -15,6 +15,7 @@ export const RENEW_MS = ms('levelRenewS'); // export-unused-ok: the Node test co
  */
 export function createLevelHolder({ api, page, target = globalThis, setTimer = (fn, ms) => globalThis.setTimeout(fn, ms), clearTimer = (id) => globalThis.clearTimeout(id) }) {
     const held = new Map();       // grant id -> level
+    const sending = new Map();    // grant id -> {out, last}: how many choices are on their way, and the user's last
     let timer = null;
 
     function arm() {
@@ -44,12 +45,27 @@ export function createLevelHolder({ api, page, target = globalThis, setTimer = (
     target.addEventListener('pagehide', release);
 
     return {
-        /** The user's choice from the row's menu. Throws the server's refusal. */
+        /**
+         * The user's choice from the row's menu. Throws the server's refusal. Two choices may reach the server in either order, so one that
+         * was overtaken by another says the last one again when it settles: the last choice holds.
+         */
         async choose(grant, level) {
-            await api.level(grant, level, page);
-            if (level === LEVEL.ask) held.delete(grant); else held.set(grant, level);
-            arm();
+            const turn = sending.get(grant) || { out: 0, last: level };
+            sending.set(grant, turn);
+            turn.out += 1;
+            turn.last = level;
+            try {
+                try { await api.level(grant, level, page); } catch (error) { if (turn.last === level) throw error; }
+                if (turn.last !== level) await api.level(grant, turn.last, page);
+                if (turn.last === LEVEL.ask) held.delete(grant); else held.set(grant, turn.last);
+                arm();
+            } finally {
+                turn.out -= 1;
+                if (!turn.out) sending.delete(grant);
+            }
         },
+        /** Whether a choice for `grant` is still on its way. */
+        choosing: (grant) => sending.has(grant),
         /** The level this page holds for `grant`, or undefined. */
         holds: (grant) => held.get(grant),
         /** Forget every level (Lock: the server ends them itself). */

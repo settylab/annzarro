@@ -29,7 +29,8 @@ export function unlockProblem(error) {
 }
 
 /**
- * @param {(key: string) => Promise<void>} unlock - throws when the key is refused
+ * @param {(key: string, accepted: () => boolean) => Promise<void>} unlock - throws when the key is refused; calls `accepted` once the server took
+ *     it, before anything is unlocked. The dialog closes there, so Cancel is offered only while it still means something; false: cancelled
  * @param {string|null} [note] - what Lock could not do (it got no answer), told on the locked state
  */
 export function openUnlockDialog(unlock, note = null) {
@@ -41,22 +42,26 @@ export function openUnlockDialog(unlock, note = null) {
             h('details', { class: 'small mt-2' }, h('summary', { text: 'Using an SSH tunnel?' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.tunnel }))],
         footer: [],
     });
-    let checking = false, closed = false;
-    dialog.el.addEventListener('hide.bs.modal', () => { closed = true; });
+    let checking = null;       // {cancelled}: the key on its way
+    dialog.el.addEventListener('hide.bs.modal', () => { if (checking) checking.cancelled = true; });
     const go = async () => {
         if (checking) return;
         const key = ownerKeyFromPaste(field.value);
         if (!key) { dialog.setError('That does not look like an unlock key.'); return; }
-        checking = true;
+        const mine = checking = { cancelled: false };
         dialog.setError('');
         try {
-            await unlock(key, () => !closed);
-            field.value = '';
-            dialog.hide();
+            await unlock(key, () => {
+                if (mine.cancelled) return false;
+                checking = null;
+                field.value = '';
+                dialog.hide();
+                return true;
+            });
         } catch (error) {
             dialog.setError(unlockProblem(error));
         } finally {
-            checking = false;
+            if (checking === mine) checking = null;
         }
     };
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
