@@ -45,6 +45,7 @@ const { createDatasetOpener } = require('./dataset-open');
 const stateLogic = require('./state-logic');
 const { createAgents } = require('./agents-main');
 const shellLogic = require('./shell-logic');
+const contract = require('./contract');
 const { createWindowRegistry, leavePage } = require('./windows');
 const { createAppMenu } = require('./menu');
 const { createTray } = require('./tray');
@@ -140,11 +141,11 @@ function serverCommand() {
         return { command: process.env.ANNZARRO_SERVER_BINARY, args: [] };
     }
     if (app.isPackaged) {
-        return { command: path.join(process.resourcesPath, 'server', exe), args: [] };
+        return { command: path.join(process.resourcesPath, 'server', exe), args: [] }; // contract-value-ok: the directory of the bundled server, not the handshake label
     }
     // Source checkout: a server frozen by scripts/build_server.py, if any,
     // else the checkout's own Python package.
-    const frozen = path.join(__dirname, 'server', 'annzarro-server', exe);
+    const frozen = path.join(__dirname, 'server', 'annzarro-server', exe); // contract-value-ok: the directory of the bundled server, not the handshake label
     if (fs.existsSync(frozen)) {
         return { command: frozen, args: [] };
     }
@@ -202,9 +203,9 @@ function waitForServer(url, proc, instanceId, token) {
                 // The first probe carries no secret: whoever holds the port might not be our server. Our server names itself
                 // (X-AnnZarro-Instance) on every answer, a refusal included; only then does the token go to it. Another
                 // AnnZarro that took the same port a moment earlier names another instance.
-                const probe = await fetch(`${url}/api/v1/datasets`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-                if (probe.headers.get('x-annzarro-instance') === instanceId) {
-                    const response = await fetch(`${url}/api/v1/datasets`, {
+                const probe = await fetch(`${url}/api/v1/datasets`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }); // contract-value-ok: the datasets route the app waits for, not the agent interface
+                if (probe.headers.get(contract.headers.instance) === instanceId) {
+                    const response = await fetch(`${url}/api/v1/datasets`, { // contract-value-ok: the datasets route the app waits for, not the agent interface
                         headers: { [shellLogic.TOKEN_HEADER]: token },
                         signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
                     });
@@ -213,7 +214,7 @@ function waitForServer(url, proc, instanceId, token) {
             } catch (err) {
                 // not listening yet, or a probe that timed out
             }
-            if (!done) setTimeout(attempt, 300);
+            if (!done) setTimeout(attempt, 300); // contract-value-ok: milliseconds between two probes of the server, not limits.unlockKeyS
         };
         attempt();
     });
@@ -319,7 +320,7 @@ async function startServerOn(port, dataDir) {
  */
 async function applyServerSettings(url) {
     try {
-        const response = await serverFetch(`${url}/api/v1/auth/me`);
+        const response = await serverFetch(`${url}/api/v1/auth/me`); // contract-value-ok: the sign-in route, not the agent interface
         if (response.ok) {
             const me = await response.json();
             if (appMenu) appMenu.setCanRefresh(me.can_refresh !== false);
@@ -330,7 +331,7 @@ async function applyServerSettings(url) {
     try {
         const [types, policy] = await Promise.all([
             serverFetch(`${url}/static/js/panels/panel-types.json`),
-            serverFetch(`${url}/api/v1/policy/effective`),
+            serverFetch(`${url}/api/v1/policy/effective`), // contract-value-ok: the effective-policy route, not the agent interface
         ]);
         if (!types.ok) return;
         const values = policy.ok ? (await policy.json()).values : null;
@@ -546,10 +547,10 @@ async function smokeCheck(win) {
     const hasPlotly = await win.webContents.executeJavaScript(
         'new Promise(r => { const t = Date.now(); (function w() { if (window.Plotly) r(true); ' +
         'else if (Date.now() - t > 30000) r(false); else setTimeout(w, 200); })(); })');
-    const response = await serverFetch(`${serverUrl}/api/v1/datasets`);
+    const response = await serverFetch(`${serverUrl}/api/v1/datasets`); // contract-value-ok: the datasets route of the smoke check, not the agent interface
     const datasets = await response.json();
     if (!hasPlotly || !response.ok) {
-        throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`);
+        throw new Error(`UI loaded without Plotly (${hasPlotly}) or /api/v1/datasets failed (${response.status})`); // contract-value-ok: the datasets route named in the smoke check message, not the agent interface
     }
     // The preload marks <html> for the frame this platform has (no frame flag on Linux)
     const frame = await win.webContents.executeJavaScript(
@@ -582,7 +583,7 @@ function createWindow({ from = null } = {}) {
         width: 1200,
         height: 800,
         minWidth: 800,
-        minHeight: 600,
+        minHeight: 600, // contract-value-ok: a window height in pixels, not limits.viewResendS
         ...position,
         show: !SMOKE,
         // Linux keeps its native frame: the menu bar shows on Alt and under the page's menu button, not twice

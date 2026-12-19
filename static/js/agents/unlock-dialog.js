@@ -5,12 +5,15 @@
 import { h, button } from './dom.js';
 import { openDialog } from './modal.js';
 import { ownerKeyFromPaste } from './owner.js';
+import { commands, limits } from './contract.js';
+import { minutes } from './connect-prompt.js';
 
-const UNLOCK_WORDS = Object.freeze({
+// export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+export const UNLOCK_WORDS = Object.freeze({
     title: 'Agents are locked on this page.',
     why: 'AnnZarro has no sign-in here, so it needs to know that you are the person who started it.',
     how: 'On the computer where AnnZarro runs, as the same user, run this command and paste the key here:',
-    command: 'annzarro agent unlock',
+    command: commands.unlock,
     // the command prints the port; this page cannot know the server's own (a tunnel's near end is another)
     tunnel: 'Through an SSH tunnel: the tunnel must end at 127.0.0.1 on the port that command prints; after a restart of AnnZarro, make the tunnel again first.',
 });
@@ -19,8 +22,9 @@ const UNLOCK_WORDS = Object.freeze({
 export const EXPIRED_NOTE = 'This page’s unlock has reached its end, so it is locked again.';
 
 /** What to tell the user about a refused key. */
-function unlockProblem(error) {
-    if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return 'That key did not work. A key works once and for 5 minutes: run “annzarro agent unlock” again.';
+// export-unused-ok: held to the contract by agents-contract-connect.test.mjs
+export function unlockProblem(error) {
+    if (error && (error.status === 403 || error.status === 400 || error.status === 401)) return `That key did not work. A key works once and for ${minutes(limits.unlockKeyS)}: run “${commands.unlock}” again.`;
     return 'Could not unlock. Check that AnnZarro is still running, then try again.';
 }
 
@@ -49,7 +53,7 @@ export function openUnlockDialog(unlock, note = null) {
         }
     };
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), button('Unlock', go, { kind: 'primary', focusKey: 'unlock' }));
+    dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), button('Unlock', go, { kind: 'primary', focusKey: 'unlock' })); // contract-value-ok: the focus key of the Unlock button, a name for the page, not the handshake purpose
     dialog.el.addEventListener('shown.bs.modal', () => field.focus());
     dialog.show();
     return dialog;

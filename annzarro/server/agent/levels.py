@@ -21,8 +21,13 @@ from . import activity, grants, owner, store
 from .files import cached
 
 FILE = "levels.json"
-LEVELS = ("ask", "add", "change")      # ordered: each includes the ones before it
-LEASE_S = 150                          # chosen (contract 8.1); the page renews every 30 s
+LEVELS = settings.LEVELS               # ordered: each includes the ones before it
+LEASE_S = 150                          # chosen (contract 8.1)
+RENEW_S = 30                           # chosen: how often the page keeps a lease; a lease outlives several missed renewals
+#: The page's own rule, which nothing here enforces: after this many Undos of the user within ``UNDO_WINDOW_S`` the page stops applying
+#: what an agent proposes without asking (``static/js/agents/proposal-auto.js``).
+UNDOS_MAX = 3
+UNDO_WINDOW_S = 3600
 #: More tiles than this arrive closed and are never applied unasked: the link's own rule (``app/open-view.js MAX_PANELS`` in the page).
 MAX_UNASKED_PANELS = 24
 

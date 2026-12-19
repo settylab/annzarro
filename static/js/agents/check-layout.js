@@ -3,7 +3,9 @@
  * and `layout.png` is composed from them at their places. A page cannot take a screenshot of itself, so the layout is a canvas of the same
  * window size on which each plot's picture is placed at its tile's rectangle.
  */
-const MAX_LAYOUT_SIDE = 8192;      // the upload's limit
+import { limits } from './contract.js';
+
+const MAX_LAYOUT_SIDE = limits.imageSide;      // the upload's limit
 
 /**
  * The composed layout as a PNG data URL: the rows as placed, `width` by `height` (the page is taller than its window when it has several rows), at

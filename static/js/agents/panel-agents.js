@@ -25,7 +25,7 @@ function scopeRow(grant, dataset, policy, act, names) {
     if (policy.values) {
         const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
         values.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, images: scope.images, values: values.checked })));
-        cells.push(' ', h('span', { class: 'form-check form-check-inline small' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates)', attrs: { for: `${id}-values` } })));
+        cells.push(' ', h('span', { class: 'form-check form-check-inline small' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates and the numbers of plots)', attrs: { for: `${id}-values` } })));
     }
     return h('div', { class: 'agents-scope' }, ...cells);
 }

@@ -4,6 +4,7 @@
  */
 
 import { oneLine, cleanBlock } from './connect-prompt.js';
+import { limits } from './contract.js';
 
 /**
  * @param {string} tag
@@ -23,10 +24,11 @@ export function h(tag, props = {}, ...children) {
 
 /**
  * Agent-chosen text in a place of one line (a name, a plot title, a description cut short): quoted, attributed, one line, cut to `max`
- * (40 by default). The one helper every such place uses, so AnnZarro's own words never run on from it (M2-CONTRACT 3h item 6, C4).
+ * (the length of an agent's name, `limits.nameChars`, by default). The one helper every such place uses, so AnnZarro's own words never run on from it (M2-CONTRACT 3h item 6, C4).
  * `framed` is the element; `quoted` is the same text for a place that holds only a string (a label read aloud, a tooltip).
  */
-const AGENT_LINE_MAX = 40;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const AGENT_LINE_MAX = limits.nameChars;
 export const quoted = (text, max = AGENT_LINE_MAX) => `\u201c${oneLine(text, max)}\u201d`;
 export function framed(text, max = AGENT_LINE_MAX) {
     const clean = oneLine(text, max);

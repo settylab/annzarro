@@ -24,7 +24,7 @@ const shell = require('./shell-logic');
 
 const RECENT_FILE = 'recent-datasets.json';
 // How long a call waits for the page to install window.annzarro.openDataset.
-const PAGE_WAIT_MS = 30 * 1000;
+const PAGE_WAIT_MS = 30 * 1000; // contract-value-ok: how long the dataset page may take to load, not limits.levelRenewS
 
 function createDatasetOpener(deps) {
     const { app, dialog, log, registry, newWindow, userDataDir, onRecentsChanged } = deps;

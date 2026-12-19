@@ -21,9 +21,11 @@ import secrets
 
 from flask import current_app, jsonify, request
 
+from annzarro.agent import wire
+
 from . import grants, guard, owner, store, tokens
 
-NONCE = re.compile(r"^[0-9a-f]{32}$")
+NONCE = re.compile(wire.HEX32_PATTERN)
 DECOY_FILE = "prove-decoy.key"       # made once per start, removed with the rest of the run directory's state (limits.clear)
 
 
@@ -64,7 +66,7 @@ _PROCESS_SECRET = None
 
 
 def proof_of(key: bytes, instance: str, grant: str, nonce: str) -> str:
-    return hmac.new(key, "\0".join(("grant", instance, grant, nonce)).encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(key, wire.FIELD_SEP.join(("grant", instance, grant, nonce)).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def prove():
@@ -84,4 +86,4 @@ def prove():
 
 
 def add_to(bp):
-    bp.add_url_rule("/api/v1/agent/prove", "prove", guard.open_route(prove, host=True, browser=False), methods=["POST"])
+    bp.add_url_rule(wire.PROVE_PATH, "prove", guard.open_route(prove, host=True, browser=False), methods=["POST"])

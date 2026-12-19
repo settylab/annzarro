@@ -9,16 +9,24 @@ but the user the drawing was made for.
 """
 from __future__ import annotations
 
+from annzarro.agent import wire
 from flask import current_app, g, jsonify, request, send_file
 
 from annzarro.server import atomic_store
 from . import activity, grants, guard, render_linkage, renders, state as state_module, store
+from .shape import Route, Shape
 from annzarro.server.policy import agents as settings
 
-BASE = "/api/v1/agent/renders"
+BASE = wire.API + "/renders"
 CLAIM_HEADER = "X-AnnZarro-Claim"
 MAX_BODY = 64 * 1024                   # a body that is not an upload
 DRAWN_SHOWN = 12
+
+CONSENT_BODY = Shape({"always": {"type": "boolean", "default": False}}, closed=False, about="Draw, and whether to let this agent draw this dataset unasked")
+CLAIM_BODY = Shape({"kind": {"type": "string", "enum": list(renders.CLAIM_AFTER_S)}}, required=("kind",), closed=False,
+                   about="how this page ranks for the request: a visible tab on the same dataset, any visible tab, a hidden tab")
+# the heartbeat is read leniently: a phase that is none of PHASES, and a current plot that is not one of the request's, change nothing
+HEARTBEAT_BODY = Shape({"phase": {}, "current": {}}, closed=False, about="the phase the page is in and the plot it is drawing now")
 IMAGE_HEADERS = {"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
                  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"}
 
@@ -80,9 +88,10 @@ def _shown(req):
 
 def consent(rid):
     def run():
-        always = _body().get("always", False)
-        if not isinstance(always, bool):
+        body = _body()
+        if CONSENT_BODY.refusal(body) is not None:
             raise renders.RenderError("bad_always")
+        always = CONSENT_BODY.clean(body)["always"]
         req, applied = renders.consent(_config(), _user(), rid, always, settings.setting(_config(), "agent.images"))
         _event(req, 'You let "{agent}" draw {n} plots of {dataset} and receive the images.', "agent.render_consent", always=applied)
         return jsonify({"request": _shown(req), "always": applied})
@@ -116,7 +125,9 @@ def claim(rid):
         body = _body()
         renders.find(renders.read(_config()), _user(), rid)      # someone else's is not found, whatever the body says
         _stop_paused()
-        return jsonify(renders.claim(_config(), _user(), rid, body.get("kind")))
+        if CLAIM_BODY.refusal(body) is not None:
+            raise renders.RenderError("bad_kind")
+        return jsonify(renders.claim(_config(), _user(), rid, body["kind"]))
     return _answer(run)
 
 
@@ -226,14 +237,23 @@ def _drawn_for(config, user):
     return out
 
 
+ROUTES = (
+    Route("render_consent", "POST", "<rid>/consent", consent, CONSENT_BODY),
+    Route("render_decline", "POST", "<rid>/decline", decline),
+    Route("render_claim", "POST", "<rid>/claim", claim, CLAIM_BODY),
+    Route("render_heartbeat", "POST", "<rid>/heartbeat", heartbeat, HEARTBEAT_BODY),
+    Route("render_done", "POST", "<rid>/done", done),
+    Route("render_cancel", "POST", "<rid>/cancel", cancel),
+    Route("render_put_panel", "PUT", "<rid>/panels/<panel>", put_panel),
+    Route("render_get", "GET", "<rid>", get_one),
+    Route("render_image", "GET", "<rid>/panels/<panel>/<fmt>", get_image),
+)
+
+
 def add_to(bp):
     page = guard.page_guard
-    for name, view, method in (("consent", consent, "POST"), ("decline", decline, "POST"), ("claim", claim, "POST"),
-                               ("heartbeat", heartbeat, "POST"), ("done", done, "POST"), ("cancel", cancel, "POST")):
-        bp.add_url_rule(f"{BASE}/<rid>/{name}", f"render_{name}", page(view), methods=[method])
-    bp.add_url_rule(f"{BASE}/<rid>/panels/<panel>", "render_put_panel", page(put_panel), methods=["PUT"])
-    bp.add_url_rule(f"{BASE}/<rid>", "render_get", page(get_one), methods=["GET"])
-    bp.add_url_rule(f"{BASE}/<rid>/panels/<panel>/<fmt>", "render_image", page(get_image), methods=["GET"])
+    for route in ROUTES:
+        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, page(route.view), methods=[route.method])
 
     @bp.after_request
     def _page_seen(response):

@@ -157,7 +157,7 @@ export function createConnectSection(env) {
         if (!pairing || !node) return;
         const tick = () => {
             const left = Math.max(0, Math.round((Date.parse(pairing.expires) - now()) / 1000));
-            node.textContent = left > 0 ? `valid ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} more` : 'expired';
+            node.textContent = left > 0 ? `valid ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} more` : 'expired'; // enum-scan-ok: the words shown for a pairing code that ran out, not a proposal end
             if (left <= 0) { clearInterval(timer); timer = null; env.onChanged(); }
         };
         tick();

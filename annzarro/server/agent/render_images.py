@@ -9,10 +9,12 @@ import re
 import struct
 from typing import Optional, Tuple
 
+from annzarro.headless.panels import MAX_PIXELS
+
 from . import svg_check
 
-#: the longest side of an image (the export's limit)
-MAX_SIDE = 8192
+#: the longest side of an image: the export's limit (``annzarro.headless.panels.MAX_PIXELS``, the one home)
+MAX_SIDE = MAX_PIXELS
 FORMATS = ("png", "jpeg", "webp", "svg")
 MIME = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml"}
 EXT = {"png": "png", "jpeg": "jpg", "webp": "webp", "svg": "svg"}

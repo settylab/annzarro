@@ -1,7 +1,11 @@
 /**
  * The lane's small decisions, pure (tested in Node): which request a page takes, in what rank, and the closed-panel entry "Add to view" makes.
  */
-const CLAIMABLE = ['queued', 'waiting_for_browser'];
+import { enums } from './contract.js';
+import { named } from './enum-names.js';
+
+const CLAIMABLE = enums.renderClaimable;
+const KIND = named(enums.claimKinds);
 
 /**
  * The next request this page may claim: the oldest that needs no consent. In the desktop app only the lane host (`lane`, the hidden
@@ -16,10 +20,10 @@ export function claimable(state, { hold = () => false, lane = false } = {}) {
 
 /** How this page ranks for a request: a visible tab on the same dataset first, any visible tab, then a hidden one. */
 export function claimKind(render, { visible, dataset }) {
-    if (!visible) return 'hidden';
+    if (!visible) return KIND.hidden;
     const here = String(dataset || '');
     const wanted = String(render.dataset || '');
-    return here && wanted && (here === wanted || here.endsWith(`/${wanted}`) || wanted.endsWith(`/${here}`)) ? 'same' : 'visible';
+    return here && wanted && (here === wanted || here.endsWith(`/${wanted}`) || wanted.endsWith(`/${here}`)) ? KIND.same : KIND.visible;
 }
 
 /** The closed-panel entry for one plot of a drawn set: a new id of the same type, the panel's saved configuration. */

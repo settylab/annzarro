@@ -1,0 +1,491 @@
+{
+  "_comment": "Do not edit: written from the agent interface's own modules by `python -m annzarro.server.agent.contract`.",
+  "api": "/api/v1/agent",
+  "mcp": "/mcp",
+  "headers": {
+    "owner": "X-AnnZarro-Owner",
+    "claim": "X-AnnZarro-Claim",
+    "instance": "X-AnnZarro-Instance"
+  },
+  "patterns": {
+    "page": "^[0-9a-f]{16}$",
+    "sha256": "^[0-9a-f]{64}$",
+    "instance": "^[0-9a-f]{32}$"
+  },
+  "enums": {
+    "levels": [
+      "ask",
+      "add",
+      "change"
+    ],
+    "claimKinds": [
+      "same",
+      "visible",
+      "hidden"
+    ],
+    "proposalModes": [
+      "replace",
+      "add"
+    ],
+    "proposalPhases": [
+      "preview",
+      "accepted",
+      "discarded"
+    ],
+    "proposalEnded": [
+      "accepted",
+      "declined",
+      "expired",
+      "superseded",
+      "withdrawn"
+    ],
+    "drawPhases": [
+      "waiting_idle",
+      "drawing"
+    ],
+    "renderFinal": [
+      "done",
+      "partial",
+      "declined",
+      "cancelled",
+      "expired",
+      "failed"
+    ],
+    "renderActive": [
+      "queued",
+      "waiting_for_user",
+      "waiting_for_browser",
+      "waiting_idle",
+      "drawing"
+    ],
+    "renderClaimable": [
+      "queued",
+      "waiting_for_browser"
+    ]
+  },
+  "limits": {
+    "levelLeaseS": 150,
+    "levelRenewS": 30,
+    "unaskedPanels": 24,
+    "undosMax": 3,
+    "undoWindowS": 3600,
+    "drawLeaseS": 35,
+    "drawHeartbeatS": 10,
+    "imageSide": 8192,
+    "viewKeptS": 1800,
+    "viewResendS": 600,
+    "pairingCodeS": 600,
+    "unlockKeyS": 300,
+    "nameChars": 40
+  },
+  "handshake": {
+    "localHello": "/api/v1/agent/local/hello",
+    "localUnlock": "/api/v1/agent/local/unlock",
+    "owner": "/api/v1/agent/owner",
+    "fieldSep": "\u0000",
+    "labelServer": "server",
+    "labelClient": "client",
+    "purposeUnlock": "unlock"
+  },
+  "documents": {
+    "stage": "/agent/stage",
+    "lane": "/agent/lane"
+  },
+  "commands": {
+    "connect": "annzarro agent connect",
+    "check": "annzarro agent check",
+    "unlock": "annzarro agent unlock",
+    "pairTool": "pair",
+    "mcp": "/mcp"
+  },
+  "routes": {
+    "state": {
+      "method": "GET",
+      "path": "state",
+      "body": null
+    },
+    "pairing_make": {
+      "method": "POST",
+      "path": "pairing",
+      "body": null
+    },
+    "pairing_void": {
+      "method": "DELETE",
+      "path": "pairing",
+      "body": null
+    },
+    "grant_allow": {
+      "method": "POST",
+      "path": "grants/<gid>/allow",
+      "body": {
+        "type": "object",
+        "properties": {
+          "datasets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            }
+          },
+          "see_view": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "datasets"
+        ],
+        "additionalProperties": true,
+        "about": "the datasets the user ticked, and whether the agent may see the view"
+      }
+    },
+    "grant_deny": {
+      "method": "POST",
+      "path": "grants/<gid>/deny",
+      "body": null
+    },
+    "grant_revoke": {
+      "method": "POST",
+      "path": "grants/<gid>/revoke",
+      "body": null
+    },
+    "grant_pause": {
+      "method": "POST",
+      "path": "grants/<gid>/pause",
+      "body": null
+    },
+    "grant_resume": {
+      "method": "POST",
+      "path": "grants/<gid>/resume",
+      "body": null
+    },
+    "grant_scope": {
+      "method": "POST",
+      "path": "grants/<gid>/scope",
+      "body": null,
+      "forms": {
+        "add": {
+          "type": "object",
+          "properties": {
+            "dataset": {
+              "type": "string"
+            },
+            "add": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "dataset",
+            "add"
+          ],
+          "additionalProperties": false,
+          "about": "add this dataset to an allowed grant"
+        },
+        "see_view": {
+          "type": "object",
+          "properties": {
+            "see_view": {}
+          },
+          "required": [
+            "see_view"
+          ],
+          "additionalProperties": false,
+          "about": "the row's tick after Allow"
+        },
+        "images": {
+          "type": "object",
+          "properties": {
+            "dataset": {
+              "type": "string"
+            },
+            "images": {},
+            "values": {}
+          },
+          "required": [
+            "dataset"
+          ],
+          "additionalProperties": true,
+          "about": "what one dataset of a grant may hand out"
+        }
+      }
+    },
+    "grant_level": {
+      "method": "POST",
+      "path": "grants/<gid>/level",
+      "body": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "ask",
+              "add",
+              "change"
+            ]
+          },
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "renew": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "level",
+          "page"
+        ],
+        "additionalProperties": false,
+        "about": "the level this page lets the agent have, or the page keeping it (renew)"
+      }
+    },
+    "pause_all": {
+      "method": "POST",
+      "path": "pause-all",
+      "body": {
+        "type": "object",
+        "properties": {
+          "paused": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [],
+        "additionalProperties": true,
+        "about": "pause or resume every agent of the user"
+      }
+    },
+    "revoke_all": {
+      "method": "POST",
+      "path": "revoke-all",
+      "body": null
+    },
+    "view_put": {
+      "method": "PUT",
+      "path": "view",
+      "body": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "dataset": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "view": {
+            "type": "object"
+          },
+          "panels": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "default": null
+          },
+          "dormant": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000,
+            "default": 0
+          }
+        },
+        "required": [
+          "page",
+          "dataset",
+          "view"
+        ],
+        "additionalProperties": false,
+        "about": "the view the page has applied, the records of its panels, and how many parts of the kept filter the dataset lacks"
+      }
+    },
+    "activity": {
+      "method": "GET",
+      "path": "activity",
+      "body": null
+    },
+    "proposal_get": {
+      "method": "GET",
+      "path": "<pid>",
+      "body": null
+    },
+    "proposal_image": {
+      "method": "GET",
+      "path": "<pid>/image",
+      "body": null
+    },
+    "proposal_accept": {
+      "method": "POST",
+      "path": "<pid>/accept",
+      "body": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "auto": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "sha256",
+          "page"
+        ],
+        "additionalProperties": false,
+        "about": "the digest of the document the page compared, this page's id, and whether it was applied unasked"
+      }
+    },
+    "proposal_decline": {
+      "method": "POST",
+      "path": "<pid>/decline",
+      "body": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false,
+        "about": "nothing travels from the user to the agent"
+      }
+    },
+    "proposal_result": {
+      "method": "POST",
+      "path": "<pid>/result",
+      "body": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "accepted",
+              "discarded"
+            ]
+          },
+          "panels": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "default": null
+          },
+          "subset": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "sha256",
+          "page",
+          "phase"
+        ],
+        "additionalProperties": true,
+        "about": "what the page showed of the proposal: its phase, the records of its panels, the subset"
+      }
+    },
+    "render_consent": {
+      "method": "POST",
+      "path": "<rid>/consent",
+      "body": {
+        "type": "object",
+        "properties": {
+          "always": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": true,
+        "about": "Draw, and whether to let this agent draw this dataset unasked"
+      }
+    },
+    "render_decline": {
+      "method": "POST",
+      "path": "<rid>/decline",
+      "body": null
+    },
+    "render_claim": {
+      "method": "POST",
+      "path": "<rid>/claim",
+      "body": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "same",
+              "visible",
+              "hidden"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": true,
+        "about": "how this page ranks for the request: a visible tab on the same dataset, any visible tab, a hidden tab"
+      }
+    },
+    "render_heartbeat": {
+      "method": "POST",
+      "path": "<rid>/heartbeat",
+      "body": {
+        "type": "object",
+        "properties": {
+          "phase": {},
+          "current": {}
+        },
+        "required": [],
+        "additionalProperties": true,
+        "about": "the phase the page is in and the plot it is drawing now"
+      }
+    },
+    "render_done": {
+      "method": "POST",
+      "path": "<rid>/done",
+      "body": null
+    },
+    "render_cancel": {
+      "method": "POST",
+      "path": "<rid>/cancel",
+      "body": null
+    },
+    "render_put_panel": {
+      "method": "PUT",
+      "path": "<rid>/panels/<panel>",
+      "body": null
+    },
+    "render_get": {
+      "method": "GET",
+      "path": "<rid>",
+      "body": null
+    },
+    "render_image": {
+      "method": "GET",
+      "path": "<rid>/panels/<panel>/<fmt>",
+      "body": null
+    }
+  }
+}

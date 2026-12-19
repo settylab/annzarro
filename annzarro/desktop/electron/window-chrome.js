@@ -13,7 +13,7 @@
 // How far down the traffic lights reach (the title below them starts lower), and the
 // height of the Windows overlay, which the panel set buttons clear. The header keeps its
 // height; static/css/desktop-frame.css uses the same numbers.
-const MAC_LIGHTS_BOTTOM_PX = 24;
+const MAC_LIGHTS_BOTTOM_PX = 24; // contract-value-ok: a pixel offset of the traffic lights, not limits.unaskedPanels
 const WIN_OVERLAY_HEIGHT_PX = 32;
 const TRAFFIC_LIGHTS = { x: 14, y: 8 };
 
@@ -54,7 +54,7 @@ function frameArguments(platform) {
 function sanitizeColor(value) {
     const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(value || '').trim());
     if (!m) return null;
-    const hex = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1];
+    const hex = m[1].length === 3 ? m[1].split('').map((c) => c + c).join('') : m[1]; // contract-value-ok: the length of a short hex colour, not limits.undosMax
     return '#' + hex.toLowerCase();
 }
 

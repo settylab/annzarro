@@ -17,12 +17,12 @@ from typing import Optional, TextIO
 from annzarro.agent.bridge import figures, local, tokens
 from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
+from annzarro.agent.wire import INSTANCE_HEADER, MCP_PATH, PROOF_MESSAGE, PROVE_PATH  # noqa: F401  (old homes of these names)
 from annzarro.core.user_error import UserFacingError
 from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
 logger = logging.getLogger(__name__)
 
-MCP_PATH = "/mcp"
 ERR_BRIDGE = -32000
 
 
@@ -37,8 +37,6 @@ def _error(msg_id, text: str, code: int = ERR_BRIDGE) -> dict:
 # are not all loopback (review M2-bridgefix-2 N3), since a name is trusted today without asking what it resolves to.
 PROVE_ON_LOOPBACK = False
 
-PROVE_PATH = "/api/v1/agent/prove"
-PROOF_MESSAGE = b"annzarro server proof v1"
 NOT_PAIRED_WITH = ("The program at `{url}` is not the AnnZarro this agent was paired with. The token was not sent. "
                    "Tell the user.")
 NO_PROOF_ON_LOOPBACK = ("The token was not sent: this connection is to plain loopback, and the bridge cannot read the "
@@ -184,7 +182,7 @@ class Forwarder:
         except StepError as e:
             self.close()  # a message the server may have received is never sent again (it may have acted on it)
             return _error(msg_id, e.message) if needs_answer else None
-        if ans.headers.get("x-annzarro-instance") not in (None, self.record["instance"]):
+        if ans.headers.get(INSTANCE_HEADER.lower()) not in (None, self.record["instance"]):
             self.close()
             return _error(msg_id, "The answer came from another AnnZarro instance; it was dropped.") if needs_answer else None
         if 300 <= ans.status < 400:

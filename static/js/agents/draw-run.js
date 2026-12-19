@@ -8,8 +8,13 @@ import { claimKind } from './draw-pick.js';
 import { composeLayout } from './check-layout.js';
 import { planCheck } from './draw-plan.js';
 import * as heldRequests from './draw-held.js';
+import { named } from './enum-names.js';
+import { enums, ms } from './contract.js';
 
-const HEARTBEAT_MS = 10000;
+const PHASE = named(enums.drawPhases);
+
+// export-unused-ok: held to the contract by agents-contract-draw.test.mjs
+export const HEARTBEAT_MS = ms('drawHeartbeatS');
 
 /**
  * @param {object} d - {api, host, gate, guard, visible, openDataset, openCells, version, isStopped, isRefusal}
@@ -27,7 +32,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         const id = render.id;
         const claim = claimed.claim;
         const limits = claimed.limits;
-        const waiting = gate.immediate ? 'drawing' : 'waiting_idle';     // the desktop app's lane host waits for no quiet moment
+        const waiting = gate.immediate ? PHASE.drawing : PHASE.waiting_idle;     // the desktop app's lane host waits for no quiet moment
         let phase = waiting;
         let current = null;
         let stop = false;
@@ -43,7 +48,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
         try {
             // nothing of the app boots in the frame until the page is quiet (amendment 3: a request starts when the page has had no input for 2 s)
             if (!await gate.whenIdle(() => stop || isStopped(), id)) return;
-            phase = 'drawing';
+            phase = PHASE.drawing;
             const frame = await host.open({ id, dataset: claimed.dataset });
             if (stop) return;
             const ids = claimed.panels.map((p) => p.id);
@@ -61,7 +66,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 before: async () => {          // checked again just before the plot is sized: input since the turn was taken ends the wait
                     phase = waiting;
                     if (!await gate.whenIdle(() => stop || isStopped(), id)) throw new Error('stopped');
-                    phase = 'drawing';
+                    phase = PHASE.drawing;
                 },
                 progress: async (record) => {
                     current = null;
@@ -91,7 +96,7 @@ export function createDrawer({ api, host, gate, guard, visible, openDataset, ope
                 if (!await gate.whenIdle(() => stop || isStopped(), id)) break;
                 const turn = await guard.admit(panel, cells);        // the visible page's memory guard, and a place in its queue of heavy draws
                 if (!turn.ok) { await upload(panel, uploadBody({ panel, ok: false, state: 'refused', reason: turn.why, subset: opened.subset }, { browser: browserName(), version })); current = null; continue; }
-                phase = 'drawing';
+                phase = PHASE.drawing;
                 try {
                     const size = check ? { width: at.width, height: at.height, scale: 1 } : { width: claimed.width || undefined, height: claimed.height || undefined, scale: claimed.scale || undefined };
                     await frame.run(null, { ids: [panel], formats: claimed.formats, timeoutMs, asksEnd: true, ...size },

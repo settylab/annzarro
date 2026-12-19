@@ -22,6 +22,7 @@ from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.agent.bridge.transport import Connection, StepError
 from annzarro.utils import process, server_record
+from annzarro.agent import wire
 from annzarro.utils.loopback import is_loopback
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
@@ -29,8 +30,8 @@ REQUEST_TOKEN_HEADER = "X-AnnZarro-Token"   # the name server/request_token.py c
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
 ELSEWHERE = "This AnnZarro runs on {host}; run the agent there."
 NEEDS_UPDATE = "This AnnZarro app asks for a request token its run file does not carry. Update the AnnZarro app."
-_INSTANCE = re.compile(r"^[0-9a-f]{32}$")
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_INSTANCE = re.compile(wire.HEX32_PATTERN)
+_HEX64 = re.compile(wire.HEX64_PATTERN)
 
 
 class LocalError(Exception):
@@ -72,7 +73,7 @@ def trusted_address(url: str, cert_sha256: Optional[str]) -> bool:
 
 
 def proof(key: bytes, *fields: str) -> str:
-    return hmac.new(key, b"\0".join(f.encode("utf-8") for f in fields), hashlib.sha256).hexdigest()
+    return hmac.new(key, wire.FIELD_SEP.encode("ascii").join(f.encode("utf-8") for f in fields), hashlib.sha256).hexdigest()
 
 
 def _private(path: Path, directory: bool) -> None:
@@ -200,15 +201,15 @@ class LocalSession:
         self.server_nonce = None
         try:
             self.conn.open()
-            ans = self._post("/api/v1/agent/local/hello", {"nonce": cn})
+            ans = self._post(wire.LOCAL_HELLO_PATH, {"nonce": cn})
         except StepError as e:
             raise LocalError(f"Nothing answers for the AnnZarro that wrote the run file: {e.message}") from None
         body = ans.json()
         sn = body.get("nonce") if isinstance(body, dict) else None
-        ok = (ans.status == 200 and isinstance(body, dict) and isinstance(sn, str) and re.fullmatch(r"[0-9a-f]{32}", sn)
+        ok = (ans.status == 200 and isinstance(body, dict) and isinstance(sn, str) and re.fullmatch(wire.HEX32_PATTERN, sn)
               and body.get("instance") == self.run.instance
               and isinstance(body.get("proof"), str)
-              and hmac.compare_digest(body["proof"], proof(self.run.secret, "server", self.run.instance, cn)))
+              and hmac.compare_digest(body["proof"], proof(self.run.secret, wire.LABEL_SERVER, self.run.instance, cn)))
         if not ok:
             self.conn.close()
             raise LocalError(NEEDS_UPDATE if ans.status == 403 and not self.run.request_token else NOT_THE_SERVER)
@@ -223,7 +224,7 @@ class LocalSession:
         if self.server_nonce is None:
             raise LocalError(NOT_THE_SERVER)  # never send a client proof to an unverified server
         sn, self.server_nonce = self.server_nonce, None  # single use
-        body = {"nonce": sn, "proof": proof(self.run.secret, "client", self.run.instance, sn, purpose)}
+        body = {"nonce": sn, "proof": proof(self.run.secret, wire.LABEL_CLIENT, self.run.instance, sn, purpose)}
         body.update(extra or {})
         try:
             ans = self._post(path, body)
@@ -236,13 +237,13 @@ class LocalSession:
         return data
 
     def unlock_key(self) -> dict:
-        data = self._client_request("/api/v1/agent/local/unlock", "unlock")
+        data = self._client_request(wire.LOCAL_UNLOCK_PATH, wire.PURPOSE_UNLOCK)
         if not isinstance(data.get("key"), str):
             raise LocalError("The server's answer held no unlock key.")
         return data
 
     def connect(self, name: str) -> dict:
-        data = self._client_request("/api/v1/agent/local/connect", "connect", {"name": name})
+        data = self._client_request(wire.LOCAL_CONNECT_PATH, wire.PURPOSE_CONNECT, {"name": name})
         if not (isinstance(data.get("token"), str) and data.get("instance") == self.run.instance):
             raise LocalError("The server's answer was not a valid grant.")
         return data

@@ -42,7 +42,8 @@ MAX_PLOTS = 12
 QUEUED_PER_AGENT = 1                 # waiting; one more is running
 PER_USER_BYTES = 128 * 1024 * 1024
 WAIT_S = 10 * 60                     # waiting for a browser, or for the user
-LEASE_S = 35                         # a claim whose heartbeat (every 10 s) is older than this has lapsed
+HEARTBEAT_S = 10                     # how often the page that draws renews its claim (chosen)
+LEASE_S = 35                         # a claim whose heartbeat is older than ``HEARTBEAT_S`` times three and a half has lapsed
 PAGE_SEEN_S = 60                     # a page that asked for the state this recently is "open"
 PLOTS_PER_REQUEST_FACTOR = 3         # plots an hour = this times the requests an hour
 REQUEST_FACTOR = 5                   # a request may take this many plot limits
@@ -60,6 +61,11 @@ PURPOSES = ("check", "figure")
 MAX_FORMATS = 4
 MAX_SCALE = 8
 PAGE_FACTS = ("status", "why", "panels", "done", "total", "current")
+#: how a page that draws says what it is doing (``heartbeat``'s ``phase``); any other word is ignored
+PHASES = ("waiting_idle", "drawing")
+#: the statuses of a request that has not ended, as ``shown`` tells them; the page's drawing lane claims the ``CLAIMABLE`` ones
+ACTIVE = ("queued", "waiting_for_user", "waiting_for_browser") + PHASES
+CLAIMABLE = ("queued", "waiting_for_browser")
 
 clock = grants.clock
 
@@ -568,7 +574,7 @@ def heartbeat(config, user, rid, token, phase=None, current=None):
         claim = _holder(req, token)
         now = clock()
         claim["lease_ts"] = now
-        if phase in ("waiting_idle", "drawing"):
+        if phase in PHASES:
             claim["phase"] = phase
         if isinstance(current, dict) and current.get("panel") in {p["id"] for p in req["panels"]}:
             if (req.get("current") or {}).get("panel") != current["panel"]:

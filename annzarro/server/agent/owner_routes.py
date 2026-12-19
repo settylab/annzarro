@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from flask import current_app, g, jsonify, request
 
+from annzarro.agent import wire
+
 from . import activity, grants, guard, levels, owner, views, app_state
 
 
@@ -20,7 +22,7 @@ def local_hello():
 
 def local_unlock():
     body = guard.body(guard.PROOF_BODY)
-    if not owner.client_proof_ok(current_app.config, app_state().instance, body.get("nonce"), body.get("proof"), "unlock"):
+    if not owner.client_proof_ok(current_app.config, app_state().instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_UNLOCK):
         return guard.refuse("bad_proof", 403)
     key, expires = owner.make_unlock_key(current_app.config)
     return jsonify({"key": key, "expires": expires})
@@ -47,8 +49,8 @@ def lock():
 
 
 def add_to(bp):
-    base = "/api/v1/agent"
-    bp.add_url_rule(f"{base}/local/hello", "local_hello", guard.open_route(local_hello, proof=True, browser=False), methods=["POST"])
-    bp.add_url_rule(f"{base}/local/unlock", "local_unlock", guard.open_route(local_unlock, proof=True, browser=False), methods=["POST"])
+    base = wire.API
+    bp.add_url_rule(wire.LOCAL_HELLO_PATH, "local_hello", guard.open_route(local_hello, proof=True, browser=False), methods=["POST"])
+    bp.add_url_rule(wire.LOCAL_UNLOCK_PATH, "local_unlock", guard.open_route(local_unlock, proof=True, browser=False), methods=["POST"])
     bp.add_url_rule(f"{base}/owner", "owner_exchange", guard.open_route(exchange, proof=True), methods=["POST"])
     bp.add_url_rule(f"{base}/owner", "owner_lock", guard.page_guard(lock), methods=["DELETE"])

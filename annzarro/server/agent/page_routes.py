@@ -5,15 +5,39 @@ bearer), and no route of the agent side (``/mcp``) calls them. A grant that is n
 """
 from __future__ import annotations
 
-import re
-
+from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
 from . import activity, datasets, grants, guard, levels, owner, pairing, proposals, state as state_module, store, tokens, views
+from .shape import PAGE_ID, Route, Shape
 from annzarro.server.policy import agents as settings
 
-BASE = "/api/v1/agent"
+BASE = wire.API
 MAX_DATASETS = 50
+MAX_DORMANT = 10000
+MAX_DATASET_PATH = 1000
+
+# ---- the bodies the page sends: one declared shape for each, the same description the page reads from the contract ------------------
+
+ALLOW_BODY = Shape({"datasets": {"type": "array", "minItems": 1, "maxItems": MAX_DATASETS, "items": {"type": "string"}},
+                    "see_view": {"type": "boolean", "default": False}},
+                   required=("datasets",), closed=False, about="the datasets the user ticked, and whether the agent may see the view")
+LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "page": {"type": "string", "pattern": PAGE_ID},
+                    "renew": {"type": "boolean", "default": False}},
+                   required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew)")
+SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}}, required=("dataset", "add"),
+                       about="add this dataset to an allowed grant")
+SCOPE_VIEW_BODY = Shape({"see_view": {}}, required=("see_view",), about="the row's tick after Allow")
+SCOPE_SET_BODY = Shape({"dataset": {"type": "string"}, "images": {}, "values": {}}, required=("dataset",), closed=False,
+                       about="what one dataset of a grant may hand out")
+PAUSE_ALL_BODY = Shape({"paused": {"type": "boolean", "default": True}}, closed=False, about="pause or resume every agent of the user")
+VIEW_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID},
+                   "dataset": {"type": "string", "minLength": 1, "maxLength": MAX_DATASET_PATH},
+                   "view": {"type": "object"},
+                   "panels": {"type": ["object", "null"], "default": None},
+                   "dormant": {"type": "integer", "minimum": 0, "maximum": MAX_DORMANT, "default": 0}},
+                  required=("page", "dataset", "view"),
+                  about="the view the page has applied, the records of its panels, and how many parts of the kept filter the dataset lacks")
 
 
 def _config():
@@ -94,9 +118,7 @@ def _decide(action, mutate, text, extra=None):
 
 
 def _clean_datasets(raw):
-    """The datasets the user ticked, each one this user may give an agent; None when the list is not acceptable."""
-    if not isinstance(raw, list) or not raw or len(raw) > MAX_DATASETS or not all(isinstance(d, str) for d in raw):
-        return None
+    """The datasets the user ticked (a list ``ALLOW_BODY`` accepted), each one this user may give an agent; None when one is not."""
     out = []
     for text in raw:
         if datasets.resolve(_config(), g.agent_user, text) is None:
@@ -108,12 +130,13 @@ def _clean_datasets(raw):
 
 def allow(gid):
     body = guard.body()
-    chosen = _clean_datasets(body.get("datasets"))
+    bad = ALLOW_BODY.refusal(body)
+    chosen = None if bad == "datasets" else _clean_datasets(body["datasets"])
     if chosen is None:
         return guard.refuse("bad_datasets", 400)
-    see_view = body.get("see_view", False)
-    if not isinstance(see_view, bool):
+    if bad is not None:
         return guard.refuse("bad_see_view", 400)
+    see_view = ALLOW_BODY.clean(body)["see_view"]
     cap = settings.setting(_config(), "agent.images")
     return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
@@ -158,10 +181,9 @@ def resume(gid):
 def level(gid):
     """The user's choice of a level for this page, or the page keeping it (``renew``); contract section 8.1."""
     body = guard.body()
-    chosen, page, renew = body.get("level"), body.get("page"), body.get("renew", False)
-    if (set(body) - {"level", "page", "renew"} or chosen not in levels.LEVELS or not isinstance(renew, bool)
-            or not (isinstance(page, str) and _PAGE_ID.match(page))):
+    if LEVEL_BODY.refusal(body) is not None:
         return guard.refuse("bad_level", 400)
+    chosen, page, renew = (LEVEL_BODY.clean(body)[key] for key in ("level", "page", "renew"))
     try:
         grant = levels.choose(_config(), _user(), gid, chosen, page, renew, request.remote_addr)
     except grants.GrantError as error:
@@ -172,9 +194,9 @@ def level(gid):
 
 def _add_dataset(gid, body):
     """"Add this dataset" (contract section 9): the one way an allowed grant gains a dataset, resolved under the user's own access."""
-    dataset = body.get("dataset")
-    if set(body) != {"dataset", "add"} or not isinstance(dataset, str):
+    if SCOPE_ADD_BODY.refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
+    dataset = body["dataset"]
     real = datasets.resolve(_config(), g.agent_user, dataset)
     if real is None:
         return guard.refuse("not_found", 404)
@@ -200,18 +222,18 @@ def _add_dataset(gid, body):
 def scope(gid):
     body = guard.body()
     if "add" in body:
-        return _add_dataset(gid, body) if body["add"] is True else guard.refuse("bad_scope", 400)
+        return _add_dataset(gid, body)
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
-        if set(body) != {"see_view"}:
+        if SCOPE_VIEW_BODY.refusal(body) is not None:
             return guard.refuse("bad_scope", 400)
         reply = _decide("scope", lambda data: grants.set_see_view(data, _user(), gid, body["see_view"]),
                         'You changed what "{name}" may receive.', {"see_view": body["see_view"]})
         if reply.status_code == 200 and body["see_view"] is False:
             views.drop(_config(), _user())          # the tick is cleared: the view goes now
         return reply
-    dataset = body.get("dataset")
-    if not isinstance(dataset, str):
+    if SCOPE_SET_BODY.refusal(body) is not None:
         return guard.refuse("bad_dataset", 400)
+    dataset = body["dataset"]
     images, values = body.get("images"), body.get("values")
     if images is None and values is None:
         return guard.refuse("nothing_to_set", 400)
@@ -225,9 +247,10 @@ def scope(gid):
 # ---- all agents ------------------------------------------------------------------------------------------------------------
 
 def pause_all():
-    paused = guard.body().get("paused", True)
-    if not isinstance(paused, bool):
+    body = guard.body()
+    if PAUSE_ALL_BODY.refusal(body) is not None:
         return guard.refuse("bad_paused", 400)
+    paused = PAUSE_ALL_BODY.clean(body)["paused"]
     if not paused:
         levels.sweep(_config())      # as in ``resume``
     store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
@@ -262,23 +285,11 @@ def revoke_all():
 
 # ---- the view and the activity ---------------------------------------------------------------------------------------------
 
-_PAGE_ID = re.compile(r"^[0-9a-f]{16}$")
-MAX_DORMANT = 10000
-
-
 def view_upload(body):
     """``PUT view``'s body as the server takes it (M2-CONTRACT 3h item 2), or None: ``{"page", "dataset", "view", "panels",
-    "dormant"}``. A pure function: the page's test mock accepts a body through it and nothing else."""
-    if not isinstance(body, dict) or set(body) - {"page", "dataset", "view", "panels", "dormant"}:
-        return None            # nothing else of the page's state (above all the user's filter intent) is taken
-    page, dataset, view = body.get("page"), body.get("dataset"), body.get("view")
-    panels, dormant = body.get("panels"), body.get("dormant", 0)
-    if not (isinstance(page, str) and _PAGE_ID.match(page) and isinstance(dataset, str) and 0 < len(dataset) <= 1000
-            and isinstance(view, dict) and (panels is None or isinstance(panels, dict))):
-        return None
-    if isinstance(dormant, bool) or not isinstance(dormant, int) or not 0 <= dormant <= MAX_DORMANT:
-        return None
-    return {"page": page, "dataset": dataset, "view": view, "panels": panels, "dormant": dormant}
+    "dormant"}``. ``VIEW_BODY`` says what it holds; nothing else of the page's state (above all the user's filter intent) is taken. A pure
+    function: the page's test mock accepts a body through it and nothing else."""
+    return None if VIEW_BODY.refusal(body) is not None else VIEW_BODY.clean(body)
 
 
 def put_view():
@@ -311,14 +322,25 @@ def get_activity():
     return reply
 
 
+ROUTES = (
+    Route("state", "GET", "state", get_state),
+    Route("pairing_make", "POST", "pairing", make_pairing),
+    Route("pairing_void", "DELETE", "pairing", void_pairing),
+    Route("grant_allow", "POST", "grants/<gid>/allow", allow, ALLOW_BODY),
+    Route("grant_deny", "POST", "grants/<gid>/deny", deny),
+    Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
+    Route("grant_pause", "POST", "grants/<gid>/pause", pause),
+    Route("grant_resume", "POST", "grants/<gid>/resume", resume),
+    Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
+    Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
+    Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),
+    Route("revoke_all", "POST", "revoke-all", revoke_all),
+    Route("view_put", "PUT", "view", put_view, VIEW_BODY),
+    Route("activity", "GET", "activity", get_activity),
+)
+
+
 def add_to(bp):
     page = guard.page_guard
-    bp.add_url_rule(f"{BASE}/state", "state", page(get_state), methods=["GET"])
-    bp.add_url_rule(f"{BASE}/pairing", "pairing_make", page(make_pairing), methods=["POST"])
-    bp.add_url_rule(f"{BASE}/pairing", "pairing_void", page(void_pairing), methods=["DELETE"])
-    for name, view in (("allow", allow), ("deny", deny), ("revoke", revoke), ("pause", pause), ("resume", resume), ("scope", scope), ("level", level)):
-        bp.add_url_rule(f"{BASE}/grants/<gid>/{name}", f"grant_{name}", page(view), methods=["POST"])
-    bp.add_url_rule(f"{BASE}/pause-all", "pause_all", page(pause_all), methods=["POST"])
-    bp.add_url_rule(f"{BASE}/revoke-all", "revoke_all", page(revoke_all), methods=["POST"])
-    bp.add_url_rule(f"{BASE}/view", "view_put", page(put_view), methods=["PUT"])
-    bp.add_url_rule(f"{BASE}/activity", "activity", page(get_activity), methods=["GET"])
+    for route in ROUTES:
+        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, page(route.view), methods=[route.method])

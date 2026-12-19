@@ -325,7 +325,7 @@
   },
   {
    "error": "values_scope_needed",
-   "message": "SVG carries exact coordinates and needs the Values scope, which the user has not given for this dataset."
+   "message": "SVG carries exact coordinates and needs Values (exact coordinates and the numbers of plots), which the user has not given for this dataset."
   }
  ],
  [

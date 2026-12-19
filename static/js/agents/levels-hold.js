@@ -1,9 +1,14 @@
 /**
  * The levels this page holds (M3 contract 8.1): which agents may apply a proposal here without asking. The server keeps the lease and
- * decides; this module keeps it alive every 30 seconds, gives it back when the page goes, and forgets it the moment the server says it is
+ * decides; this module keeps it alive at the server's renewal interval, gives it back when the page goes, and forgets it the moment the server says it is
  * no longer this page's. A renewal says `renew`, which creates nothing: a Stop in another tab, a Pause or a restart stays.
  */
-export const RENEW_MS = 30000; // export-unused-ok: the Node test counts renewals against it
+import { enums, ms } from './contract.js';
+import { named } from './enum-names.js';
+
+const LEVEL = named(enums.levels);
+
+export const RENEW_MS = ms('levelRenewS'); // export-unused-ok: the Node test counts renewals against it, and agents-contract-levels.test.mjs holds it to the contract
 
 /**
  * @param {object} env - {api, page (16 hex), target (where `pagehide` is heard), setTimer, clearTimer}
@@ -32,7 +37,7 @@ export function createLevelHolder({ api, page, target = globalThis, setTimer = (
     }
 
     function release() {
-        for (const grant of held.keys()) api.level(grant, 'ask', page, { keepalive: true }).catch(() => {});
+        for (const grant of held.keys()) api.level(grant, LEVEL.ask, page, { keepalive: true }).catch(() => {});
         held.clear();
         arm();
     }
@@ -42,7 +47,7 @@ export function createLevelHolder({ api, page, target = globalThis, setTimer = (
         /** The user's choice from the row's menu. Throws the server's refusal. */
         async choose(grant, level) {
             await api.level(grant, level, page);
-            if (level === 'ask') held.delete(grant); else held.set(grant, level);
+            if (level === LEVEL.ask) held.delete(grant); else held.set(grant, level);
             arm();
         },
         /** The level this page holds for `grant`, or undefined. */

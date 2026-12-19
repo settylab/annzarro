@@ -163,7 +163,7 @@ def test_builder_publishes_nothing_but_writes_the_update_files():
     assert pkg["build"]["publish"] == [
         {"provider": "github", "owner": "settylab", "repo": "annzarro", "releaseType": "release"}]
     assert "electron-updater" in pkg["dependencies"]
-    assert {"updates.js", "update-logic.js"} <= set(pkg["build"]["files"])
+    assert {"updates.js", "update-logic.js"} <= {p for p in pkg["build"]["files"] if isinstance(p, str)}
     # macOS needs the zip target; Windows and Linux self-update from nsis and AppImage
     assert "zip" in pkg["build"]["mac"]["target"]
     assert "nsis" in pkg["build"]["win"]["target"] and "AppImage" in pkg["build"]["linux"]["target"]

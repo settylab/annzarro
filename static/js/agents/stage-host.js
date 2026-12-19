@@ -16,6 +16,8 @@
  * frame's content, under a `<base>` of the app's address (stage-mode.js reads no address, the dataset is given to `run`).
  */
 
+import { documents } from './contract.js';
+
 /** The frame is removed after this long without a call (the page's memory comes back). */
 const IDLE_MS = 60000;
 /** The longest the frame's app may take to be ready, ms. */
@@ -24,7 +26,7 @@ const READY_MS = 60000;
 /** A hidden tab does not run animation frames: the longest a wait for one lasts, ms. */
 const STEP_MS = 100;
 
-const STAGE = '/agent/stage';
+const STAGE = documents.stage;
 
 /** The next animation frame, or `STEP_MS` later where the browser has paused frames (a tab in the background): a timer is the fallback. */
 function tick(win) {

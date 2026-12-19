@@ -8,10 +8,19 @@
 import { h, button, quoted, framedBlock } from './dom.js';
 import { openDialog } from './modal.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
+import { enums, limits, ms } from './contract.js';
+import { named } from './enum-names.js';
+
+const LEVEL = named(enums.levels);
+const MODE = named(enums.proposalModes);
+// the outcome of an apply is the phase the page settled the proposal in (proposal-apply.js)
+const PHASE = named(enums.proposalPhases);
 
 const ACTING_MS = 3000;
-const UNDO_WINDOW_MS = 60 * 60 * 1000;
-const UNDOS = 3;
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const UNDO_WINDOW_MS = ms('undoWindowS');
+// export-unused-ok: held to the contract by annzarro/tests/js/agents-contract-levels.test.mjs
+export const UNDOS = limits.undosMax;
 
 /**
  * @param {object} env - {api, page, holder, gate (draw-gate.js createIdleGate), state(), host() (app/proposal-host.js), accept (proposal,
@@ -32,7 +41,7 @@ export function createAutoApply(env) {
         const seen = state();
         const grant = seen && (seen.grants || []).find((g) => g.id === proposal.grant);
         if (!grant || grant.paused || seen.paused || grant.level_page !== page || !holder.holds(grant.id)) return false;
-        if (!(grant.level === 'change' || (grant.level === 'add' && proposal.mode === 'add'))) return false;
+        if (!(grant.level === LEVEL.change || (grant.level === LEVEL.add && proposal.mode === MODE.add))) return false;
         const open = host() && host().dataset();
         return env.visible() && !env.blocked() && !!open && sameDatasetPath(open, proposal.dataset);
     }
@@ -44,7 +53,7 @@ export function createAutoApply(env) {
         undos.set(change.grant, at);
         if (at.length < UNDOS) return;
         undos.delete(change.grant);
-        holder.choose(change.grant, 'ask').then(() => env.changed()).catch((error) => console.warn('The level was not lowered:', error));
+        holder.choose(change.grant, LEVEL.ask).then(() => env.changed()).catch((error) => console.warn('The level was not lowered:', error));
         host().notify('Agents', `${quoted(change.name)} asks again: you undid its last ${UNDOS} changes.`, 'info');
     }
 
@@ -80,7 +89,7 @@ export function createAutoApply(env) {
     }
 
     function tell(proposal, change) {
-        const message = proposal.mode === 'add'
+        const message = proposal.mode === MODE.add
             ? `${quoted(proposal.agent)} added ${change.ids.length} panel${change.ids.length === 1 ? '' : 's'}, closed.`
             : `${quoted(proposal.agent)} changed this view: ${quoted(proposal.description, 80)}`;
         const choices = [...(change.position || change.ids ? [{ key: 'undo', label: 'Undo', primary: true }] : []), { key: 'review', label: 'Review' }];
@@ -95,9 +104,9 @@ export function createAutoApply(env) {
         const still = () => mayTry(proposal) && pending(proposal);
         if (!(await gate.whenIdle(() => !still())) || !still()) return;
         watch();
-        const before = proposal.mode === 'add' ? new Set(host().panelIds()) : null;
+        const before = proposal.mode === MODE.add ? new Set(host().panelIds()) : null;
         const result = await accept(proposal, { auto: true });
-        if (result.status !== 'accepted') return;
+        if (result.status !== PHASE.accepted) return;
         const change = { grant: proposal.grant, name: proposal.agent, position: result.position, undone: false,
             ids: before ? host().panelIds().filter((id) => !before.has(id)) : null };
         changes.push(change);

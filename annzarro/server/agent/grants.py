@@ -13,6 +13,8 @@ import secrets
 import time
 from datetime import datetime, timezone
 
+from annzarro.agent.wire import PROOF_MESSAGE  # noqa: F401  (its old home: ``grants.PROOF_MESSAGE``)
+
 from . import levels
 
 #: At most this many agents per user (amendment 1, limits).
@@ -68,7 +70,6 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-PROOF_MESSAGE = b"annzarro server proof v1"
 
 
 def proof_key(token: str) -> str:

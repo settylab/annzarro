@@ -15,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const logic = require('./agents-logic');
+const contract = require('./contract');
 
 /** One handshake at most per this long, ms (chosen: a page asks again every 2 s while it is locked). */
 const HANDSHAKE_EVERY_MS = 5000;
@@ -79,7 +80,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serv
     async function probe() {
         if (!origin || renewing === started) return;
         try {
-            const state = `${origin}/api/v1/agent/state`;
+            const state = `${origin}${logic.API}${contract.routes.state.path}`;
             const reply = await fetch(state, { headers: logic.withOwner(serverHeaders(state, {}), true, token), signal: AbortSignal.timeout(ASK_MS) });
             const body = await reply.json().catch(() => ({}));
             if (body.error === 'locked') await handshake();
@@ -90,7 +91,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serv
 
     const isOwners = (details) => {
         const isAppNav = details.resourceType === 'mainFrame' && Boolean(lane) && details.webContentsId === lane.webContents.id
-            && details.url === `${origin}/agent/lane`;
+            && details.url === `${origin}${contract.documents.lane}`;
         return logic.wantsOwner({ url: details.url, frameOrigin: logic.requesterOrigin(details), isAppNav }, origin);
     };
 
@@ -114,7 +115,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serv
         if (listening) return;
         listening = true;
         session.webRequest.onCompleted((details) => {
-            if (origin && details.statusCode === 403 && details.url.startsWith(`${origin}/api/v1/agent/`)) probe();
+            if (origin && details.statusCode === 403 && details.url.startsWith(`${origin}${logic.API}`)) probe();
         });
     }
 
@@ -142,7 +143,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serv
         window.webContents.on('will-navigate', (event) => event.preventDefault());
         window.webContents.on('render-process-gone', (event, details) => lost(details.reason));
         window.on('closed', () => { if (lane === window) lane = null; });
-        window.loadURL(`${origin}/agent/lane`).catch((err) => lost(err.message));
+        window.loadURL(`${origin}${contract.documents.lane}`).catch((err) => lost(err.message));
     }
 
     /** Make, keep or destroy the hidden window, as laneAction says. */
@@ -156,7 +157,7 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serv
 
     /** Agents switched on that the server could not start: the menu item stays, and the page says why. */
     async function couldNotStart(url) {
-        const ask = `${url}/api/v1/agent/cannot-start`;
+        const ask = `${url}${logic.API}cannot-start`;
         const reply = await fetch(ask, { headers: serverHeaders(ask, {}), signal: AbortSignal.timeout(ASK_MS) });
         return reply.ok && (await reply.json()).cannot_start === true;
     }
@@ -165,10 +166,10 @@ function createAgents({ BrowserWindow, session, log, stateDir, mainWindows, serv
         /** The server at `url` answers: resolves to whether it has agents on (started or not); then the token is there before the page is. */
         async start(url) {
             try {
-                const hello = `${url}/api/v1/agent/hello`;
+                const hello = `${url}${logic.API}hello`;
                 const reply = await fetch(hello, { headers: serverHeaders(hello, {}), signal: AbortSignal.timeout(ASK_MS) });
                 const answer = reply.ok ? await reply.json() : null;
-                if (!answer || !/^[0-9a-f]{32}$/.test(answer.instance)) return await couldNotStart(url);
+                if (!answer || !logic.HEX32.test(answer.instance)) return await couldNotStart(url);
                 origin = url;
                 instance = answer.instance;
             } catch (err) {

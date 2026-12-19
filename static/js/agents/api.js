@@ -9,8 +9,9 @@ import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { OWNER_HEADER } from './owner.js';
+import { headers, contract } from './contract.js';
 
-const INSTANCE_HEADER = 'X-AnnZarro-Instance';
+export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
 
 class AgentApiError extends Error {
@@ -40,7 +41,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
     async function call(method, path, body, extra = {}, more = {}) {
         const init = { ...more, method, credentials: 'same-origin', cache: 'no-store', headers: headers({ ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra }) };
         if (body !== undefined) init.body = JSON.stringify(body);
-        const target = url(`/api/v1/agent/${path}`);
+        const target = url(`${contract.api}/${path}`);
         const response = method === 'GET' ? await fetchImpl(target, init) : await csrfFetch(target, init, { fetchImpl });
         const seen = response.headers && response.headers.get ? response.headers.get(INSTANCE_HEADER) : null;
         if (seen) instance = seen;
@@ -67,7 +68,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** `auth/me` (an existing route, not an agent one): who the filter the user kept belongs to. null when it cannot answer. */
         async me() {
             try {
-                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                const response = await fetchImpl(url('/api/v1/auth/me'), { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' } }); // contract-value-ok: the sign-in route, not the agent interface
                 return response.ok ? await readJson(response) : null;
             } catch { return null; }
         },

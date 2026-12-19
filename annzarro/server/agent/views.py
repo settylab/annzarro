@@ -23,6 +23,7 @@ from .view_form import VIEW_KEYS, normal      # noqa: F401  (the normal form is 
 
 MAX_BYTES = 1 << 20
 TTL_S = 1800
+RESEND_S = 600       # chosen: the page sends an unchanged view again after this long, well within ``TTL_S``
 MAX_PAGES = 4        # chosen
 PREFIX = "view-"
 

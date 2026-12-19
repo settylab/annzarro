@@ -37,6 +37,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from annzarro.agent import wire
 from annzarro.server import atomic_store, request_token
 from annzarro.server.policy import agents as settings
 from annzarro.utils import process
@@ -50,7 +51,7 @@ logger = logging.getLogger(__name__)
 RUN_DIR = "run"
 TOKENS_FILE = "owner-tokens.json"
 TOKEN_PREFIX = "azown_"
-HEADER = "X-AnnZarro-Owner"
+HEADER = wire.OWNER_HEADER
 #: Tokens kept at once; the oldest go first (a page that was locked or closed does not hand its token back).
 MAX_TOKENS = 20
 #: An owner token ends (M3 contract section 11): ``agent.owner_max_age_h`` after the unlock whatever is done with it, and after
@@ -289,7 +290,7 @@ def clear_tokens(config) -> None:
 
 NONCE_TTL_S = 30
 KEY_TTL_S = 300
-_HEX32 = re.compile(r"^[0-9a-f]{32}$")
+_HEX32 = re.compile(wire.HEX32_PATTERN)
 HANDSHAKE_FILE = "handshake.json"
 _EMPTY = {"nonces": {}, "keys": {}}
 
@@ -394,7 +395,7 @@ def start_run(config, instance):
     return None
 
 
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_HEX64 = re.compile(wire.HEX64_PATTERN)
 
 
 VIEWS_MARK = "views.pid"
@@ -470,7 +471,7 @@ def read_run(config, instance):
 
 def mac(run, *fields) -> str:
     """HMAC-SHA256 (lower-case hex) over the fields joined by one 0x00 byte, keyed by the run file's secret."""
-    return hmac.new(bytes.fromhex(run["secret"]), "\0".join(fields).encode("utf-8"), "sha256").hexdigest()
+    return hmac.new(bytes.fromhex(run["secret"]), wire.FIELD_SEP.join(fields).encode("utf-8"), "sha256").hexdigest()
 
 
 def _now() -> float:
@@ -527,7 +528,7 @@ def hello(config, instance, client_nonce):
         return "no_run_file"
     if not valid_nonce(client_nonce):
         return "bad_nonce"
-    return {"instance": instance, "nonce": server_nonce(run), "proof": mac(run, "server", instance, client_nonce)}
+    return {"instance": instance, "nonce": server_nonce(run), "proof": mac(run, wire.LABEL_SERVER, instance, client_nonce)}
 
 
 def client_proof_ok(config, instance, nonce, proof, purpose) -> bool:
@@ -537,7 +538,7 @@ def client_proof_ok(config, instance, nonce, proof, purpose) -> bool:
     if run is None or not isinstance(proof, str):
         return False
     expires = _nonce_expires(run, nonce)
-    if expires is None or not hmac.compare_digest(mac(run, "client", instance, nonce, purpose).encode(), proof.encode("utf-8", "replace")):
+    if expires is None or not hmac.compare_digest(mac(run, wire.LABEL_CLIENT, instance, nonce, purpose).encode(), proof.encode("utf-8", "replace")):
         return False
     return _use_nonce(config, nonce, expires)
 

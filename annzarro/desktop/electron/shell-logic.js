@@ -21,7 +21,7 @@
 const { recentLabels } = require('./dataset-open-logic');
 
 /** Pixels a new window sits right of and below the window it was made from. */
-const CASCADE_OFFSET_PX = 24;
+const CASCADE_OFFSET_PX = 24; // contract-value-ok: a cascade step in pixels, not limits.unaskedPanels
 
 /**
  * A comparable form of a local path: one separator, no trailing separator (the root keeps its own),
@@ -301,7 +301,7 @@ function enabledById(items, out = {}) {
  * ({left, bottom}, or {x, y, width, height}). With no usable box, the top left of the window, below the header.
  */
 function popupPosition(rect) {
-    const fallback = { x: 8, y: 40 };
+    const fallback = { x: 8, y: 40 }; // contract-value-ok: a window position in pixels, not limits.nameChars
     if (!rect || typeof rect !== 'object') return fallback;
     const x = Number.isFinite(rect.left) ? rect.left : rect.x;
     const bottom = Number.isFinite(rect.bottom) ? rect.bottom : (Number.isFinite(rect.y) ? rect.y + (Number.isFinite(rect.height) ? rect.height : 0) : NaN);
@@ -407,8 +407,8 @@ const KEEP_RUNNING_NOTICE = {
 
 // ── The token and Open in Browser ────────────────────────────────────────
 
-const TOKEN_HEADER = 'X-AnnZarro-Token';
-const TICKET_PATH = '/api/v1/desktop/browser-ticket';
+const TOKEN_HEADER = 'X-AnnZarro-Token'; // contract-value-ok: the desktop request token of v0.9.6, not a header of the agent contract
+const TICKET_PATH = '/api/v1/desktop/browser-ticket'; // contract-value-ok: the browser-ticket route of the desktop shell, not the agent interface
 const ENTER_PATH = '/desktop/enter';
 
 /**
