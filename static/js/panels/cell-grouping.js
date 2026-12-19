@@ -37,7 +37,7 @@ import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { UndoStack } from '../utils/gene-signature.js';
 import { normalizeGrouping, sourceName } from '../utils/cell-grouping.js';
 import { createOverKnowledge, needsLevels, factorLimit } from '../utils/factor-limit.js';
-import { storedOrder, orderFromPlot, convertKeys, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
+import { storedOrder, orderFromPlot, settleStoredOrder, withoutInertEntries } from '../utils/grouping-order.js';
 import { visibleWithoutFactors } from '../utils/group-visible.js';
 import { sourceList as scoreSources, noteDatasetLayers, scorePairMenus, scorePairAfter, scoreStartPair } from '../utils/score-source.js';
 import { bindPairSelects } from '../utils/pair-selects.js';
@@ -795,7 +795,7 @@ function createStatus({ D, id, on }) {
         savedOrder.hidden = !extra.savedOrder;
         if (extra.savedOrder) {
             const note = VOCABULARY.order.note;
-            savedOrder.append(extra.savedOrder.kind === 'manual' ? note.noReply(extra.savedOrder.count) : note.noReplyList(extra.savedOrder.count), ' ',
+            savedOrder.append(note.noReply(extra.savedOrder.count), ' ',
                 el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-savedorder__drop', aria: { label: note.dropName },
                     on: { click: () => on.dropOrder() } }, note.dropLabel));
         }
@@ -1011,25 +1011,23 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             _handle = groupSources().sources.watch(_id, {
                 consumer: { kind: 'inspect', panelId: _id, role: 'panel' }, option: { histograms: _asked },
                 visible: () => _visible && !!_dom && _dom.root.isConnected,
-                onChange: (snap) => { _snap = snap; noteKey(snap); convertLegacyOrder(); paint(); syncHistograms(); },
+                onChange: (snap) => { _snap = snap; noteKey(snap); settleOrder(); paint(); syncHistograms(); },
                 onError: (error) => _fail.fail(error)
             });
             _snap = _handle.read();
             noteKey(_snap);
-            convertLegacyOrder();
+            settleOrder();
         }
 
         /**
-         * An order of a link or session from a test build holds `order.keys` (a full list of group keys). Once the grouping has a reply
-         * the list becomes anchors, the fewest that give the same order (group-order-anchors-082.md 5): no undo step, no message and
-         * no request, since the order on screen does not change. A grouping with no reply keeps its keys until it has one.
+         * Once the grouping has a reply, a stored order with several first or last anchors, or two after one group, is written in the
+         * settled form: no undo step, no message and no request, since the order on screen does not change.
          */
-        function convertLegacyOrder() {
+        function settleOrder() {
             if (!_recipe.order) return;
             const s = shown();
             const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
-            // a list of keys becomes anchors; anchors with several first or last, or two after one group, are settled (same list)
-            const out = !ord ? null : (Array.isArray(_recipe.order.keys) ? convertKeys(_recipe, ord) : settleStoredOrder(_recipe, ord));
+            const out = !ord ? null : settleStoredOrder(_recipe, ord);
             if (!out) return;
             const next = { ..._recipe };
             for (const [k, v] of Object.entries(out.patch)) { if (v === undefined) delete next[k]; else next[k] = v; }
@@ -1408,7 +1406,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 reasons: reply ? noGroupReasons(s.made, reply, (i) => sourceName(s.made.partitionings[i].source, sourceTitle)) : [],
                 usedBy: _usedBy,
                 off: offSummary(reply),
-                savedOrder: !reply && storedOrder(_recipe) && ['list', 'manual'].includes(storedOrder(_recipe).kind) ? storedOrder(_recipe) : null
+                savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'manual' ? storedOrder(_recipe) : null
             });
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);
             _dom.root.classList.toggle('cgrp-busy', _busy);

@@ -8,12 +8,10 @@
  *                         anchors?: [{key, after: key|null, pin?}   right after that group, or first (`after: null`)
  *                                   |{key, last: true, pin?}]}      last
  *                        group-order-anchors-082.md 1.1. Only a moved or frozen group has an anchor; every other group follows the rule.
- *                        {keys: [[levelId, ...], ...]}   LEGACY (test builds): a full list, read and converted in memory, never written
  *   partitioning.order   {by: 'size'|'name', reverse?} or {reverse: true}: rules only; none on a binned factor
  *
  * An anchor is stored once per group key (a second for the same key replaces the first and takes the last place). `mode`
- * without an anchor is dropped. With `keys` a `by`, `reverse`, `mode` or `anchors` beside it is dropped (a legacy list is
- * the whole order). A `by` this build does not know is kept as stored and read as the default order, so a later rule does
+ * without an anchor is dropped. A `by` this build does not know is kept as stored and read as the default order, so a later rule does
  * not break an older build. Unknown fields are kept. The order is a display field: it is no part of the hash and never
  * goes to the server.
  *
@@ -24,7 +22,7 @@ import { limit } from './limits.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const KNOWN_RULES = Object.freeze(['size', 'name']);
-const ORDER_FIELDS = ['keys', 'by', 'reverse', 'mode', 'anchors'];
+const ORDER_FIELDS = ['by', 'reverse', 'mode', 'anchors'];
 
 // A key is made once and never changed (every writer spreads or maps a new one), and the order code asks its text millions of
 // times in a sweep and 2,000 times per read at the groups limit: the text is kept with the array.
@@ -102,7 +100,7 @@ function normalizeAnchors(raw, bad, field) {
 
 /** The anchors an order holds (applying or not); `[]` for none. */
 export function anchorsOf(order) {
-    return isObject(order) && !Array.isArray(order.keys) && Array.isArray(order.anchors) ? order.anchors : [];
+    return isObject(order) && Array.isArray(order.anchors) ? order.anchors : [];
 }
 
 /** Whether the order applies its anchors (Manual): `mode: 'manual'` over at least one anchor. */
@@ -114,7 +112,7 @@ export function isManual(order) {
  * An order in its stored form.
  * @param {*} raw
  * @param {(field: string, reason: string) => void} bad - called once per invalid part, with reason 'bad_order'
- * @param {{factor?: boolean}} [opts] - `factor`: a factor's rule (no `keys`)
+ * @param {{factor?: boolean}} [opts] - `factor`: a factor's rule
  * @returns {Object|null} null when the order is the default
  */
 export function normalizeOrder(raw, bad, opts = {}) {
@@ -124,53 +122,22 @@ export function normalizeOrder(raw, bad, opts = {}) {
         return null;
     }
     const out = {};
-    if (raw.keys !== undefined) {
-        if (opts.factor) {
-            bad(`${field}.keys`, 'bad_order');
-        } else if (!Array.isArray(raw.keys)) {
-            bad(`${field}.keys`, 'bad_order');
-        } else {
-            const seen = new Set();
-            const keys = [];
-            for (const item of raw.keys) {
-                const key = validKey(item);
-                if (!key || isSmallKey(key)) {
-                    bad(`${field}.keys`, 'bad_order');
-                    continue;
-                }
-                const text = keyText(key);
-                if (seen.has(text)) continue;
-                seen.add(text);
-                keys.push(key);
-            }
-            const cap = limit('groups');
-            if (keys.length > cap) {
-                bad(`${field}.keys`, 'bad_order');
-                keys.length = cap;
-            }
-            if (keys.length) out.keys = keys;
-        }
+    if (raw.by !== undefined) {
+        if (typeof raw.by === 'string' && raw.by !== '') out.by = raw.by;
+        else bad(`${field}.by`, 'bad_order');
     }
-    if (out.keys) {
-        if (raw.by !== undefined || raw.reverse !== undefined || raw.mode !== undefined || raw.anchors !== undefined) bad(field, 'bad_order');
-    } else {
-        if (raw.by !== undefined) {
-            if (typeof raw.by === 'string' && raw.by !== '') out.by = raw.by;
-            else bad(`${field}.by`, 'bad_order');
-        }
-        if (raw.reverse !== undefined) {
-            if (raw.reverse === true) out.reverse = true;
-            else if (raw.reverse !== false) bad(`${field}.reverse`, 'bad_order');
-        }
-        if (raw.anchors !== undefined || raw.mode !== undefined) {
-            if (opts.factor) {
-                bad(`${field}.${raw.anchors !== undefined ? 'anchors' : 'mode'}`, 'bad_order');
-            } else {
-                const anchors = raw.anchors !== undefined ? normalizeAnchors(raw.anchors, bad, `${field}.anchors`) : [];
-                if (anchors.length) out.anchors = anchors;
-                if (raw.mode !== undefined && raw.mode !== 'manual') bad(`${field}.mode`, 'bad_order');
-                else if (raw.mode === 'manual' && anchors.length) out.mode = 'manual';
-            }
+    if (raw.reverse !== undefined) {
+        if (raw.reverse === true) out.reverse = true;
+        else if (raw.reverse !== false) bad(`${field}.reverse`, 'bad_order');
+    }
+    if (raw.anchors !== undefined || raw.mode !== undefined) {
+        if (opts.factor) {
+            bad(`${field}.${raw.anchors !== undefined ? 'anchors' : 'mode'}`, 'bad_order');
+        } else {
+            const anchors = raw.anchors !== undefined ? normalizeAnchors(raw.anchors, bad, `${field}.anchors`) : [];
+            if (anchors.length) out.anchors = anchors;
+            if (raw.mode !== undefined && raw.mode !== 'manual') bad(`${field}.mode`, 'bad_order');
+            else if (raw.mode === 'manual' && anchors.length) out.mode = 'manual';
         }
     }
     unknownFields(raw, out);
@@ -189,7 +156,7 @@ export function normalizeFactorOrder(raw, bad, binned) {
 
 /** The rule an order stands for: `{rule: 'size'|'name'|null, reverse, known}`; a `by` this build does not know reads as none. */
 export function ruleOf(order) {
-    if (!isObject(order) || Array.isArray(order.keys)) return { rule: null, reverse: false, known: true };
+    if (!isObject(order)) return { rule: null, reverse: false, known: true };
     const known = order.by === undefined || KNOWN_RULES.includes(order.by);
     return { rule: known && order.by ? order.by : null, reverse: known && order.reverse === true, known };
 }

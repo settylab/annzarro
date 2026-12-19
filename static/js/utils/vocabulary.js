@@ -1349,7 +1349,6 @@ const orderInList = Object.freeze({
     }),
     note: Object.freeze({
         noReply: (all) => `A manual order of ${fmt(all)} ${all === 1 ? 'group' : 'groups'} is saved. It is not used here.`,
-        noReplyList: (all) => `An order is saved for ${fmt(all)} ${all === 1 ? 'group' : 'groups'}. It is not used here.`,
         dropName: 'Drop the saved order', dropLabel: 'Drop'
     }),
     add: Object.freeze({
