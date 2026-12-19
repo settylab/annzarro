@@ -6,6 +6,7 @@ import logging
 import pytest
 
 from annzarro.agent import check as check_module
+from annzarro.agent import facts
 from annzarro.agent.check import check_panel_set
 from annzarro.agent.plotspec import answer as answer_module
 from annzarro.agent.plotspec import redact as redact_module
@@ -92,7 +93,7 @@ def test_the_proposal_gate_reads_the_errors_of_a_redacted_answer(store, monkeypa
 
 
 def test_is_protected_covers_the_vocabulary_the_levels_the_codes_and_a_rule_id():
-    for word in ("findings", "level", "error", "warning", "note", "ok", "subset_not_in_dataset", "findings_truncated", "table.filter@1", "cell-plot", "umap"):
+    for word in ("findings", "level", "error", "warning", "note", "ok", "subset_not_in_dataset", "findings_truncated", f"table.filter@{facts.rule('table.filter')['version']}", "cell-plot", "umap"):
         assert is_protected(word) or word == "umap", word
     assert not is_protected("cell_0042") and not is_protected("SAMPLE03_PATIENT12")
 

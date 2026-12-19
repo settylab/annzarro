@@ -1612,6 +1612,7 @@
   "test_a_layer_or_pairwise_column_is_a_dataset_column_for_the_table_filter",
   "test_a_marker_import_in_another_form_is_refused",
   "test_a_non_finite_number_at_every_entry_is_refused_with_its_key",
+  "test_a_non_finite_number_of_the_subset_never_enters_the_specification_and_stops_the_script",
   "test_a_refusal_message_with_a_hostile_key_is_one_printable_ascii_line",
   "test_a_refused_key_that_holds_a_slash_is_one_unambiguous_path",
   "test_a_subset_with_a_where_stops_the_score_and_its_colour_and_not_the_gene_list",
