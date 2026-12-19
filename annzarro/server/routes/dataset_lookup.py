@@ -52,6 +52,11 @@ def _local_entry(config, path):
     from . import dataset_folders
     if "\x00" in path:
         return None
+    user = access.restricted_user()
+    if user:
+        path = path_display.name_read(path)
+        if path is None:
+            return None
     data_dir = os.path.expanduser(config.get("data_dir"))
     expanded = os.path.expanduser(path)
     # a relative path names a store in the data directory (confinement.resolve_relative_dataset_paths)
@@ -64,7 +69,6 @@ def _local_entry(config, path):
         full = granted or full
     if "://" in path or not confinement.listable(config, full):
         return None
-    user = access.restricted_user()
     if user and not access.may_read(user, full):
         return None
     name = os.path.basename(full.rstrip(os.sep)) or full

@@ -1252,7 +1252,8 @@ same; what differs for a restricted user:
 - `GET /sessions/list`, `load`, `export` and the other panel-set routes show their own sets and
   those whose datasets they can all read; the others answer as missing. A save over the name of a
   hidden one is `409 name_taken` (the owner is not named). Fields that hold the sessions
-  directory's path (`file`, `old_file`, `new_file`, `source_file`) are `null`.
+  directory's path (`file`, `old_file`, `new_file`, `source_file`) are `null`, and a set is asked for by `name`: any `file`
+  answers as missing.
 - `GET /status` and `GET /cache/info` answer `403 admin_only`.
 - If `access.json` cannot be read, every non-admin data route answers
   `503 {"reason": "access_unavailable", "code": "store_unreadable"}` until it is repaired; admins

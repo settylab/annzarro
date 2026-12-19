@@ -2460,10 +2460,10 @@ def register_data_routes(app, api_version):
         user = access.restricted_user()
         return bool(user) and data is not None and not access.panelset_visible(user, data)
 
-    def _unreadable_dataset_of(data):
+    def _unreadable_dataset_of(data, sent=False):
         """The first dataset of ``data`` the (restricted) requester may not read, else None."""
         user = access.restricted_user()
-        return access.unreadable_dataset(user, data) if user else None
+        return access.unreadable_dataset(user, data, sent=sent) if user else None
 
     def _without_layout(payload):
         """``payload`` without the sessions directory's path when a restricted user asks."""
@@ -2545,7 +2545,7 @@ def register_data_routes(app, api_version):
             
             if access.is_restricted_requester():
                 path_display.scrub_panel_set(session_data)     # no hint of where this server keeps the store, and no answer to one
-            unreadable = _unreadable_dataset_of(session_data)
+            unreadable = _unreadable_dataset_of(session_data, sent=True)
             if unreadable is not None:
                 return access.not_found(unreadable)
 
@@ -2676,6 +2676,8 @@ def register_data_routes(app, api_version):
             if session_file:
                 # Use provided file path but verify it's in the sessions directory
                 file_path = session_file
+                if access.is_restricted_requester():        # they are told no file's place, so every one reads as missing
+                    return jsonify({"error": f"Session file not found: {os.path.basename(file_path)}"}), 404
                 if not _is_safe_session_path(file_path, sessions_dir):
                     return jsonify({"error": "Invalid session file path"}), 400
             else:
@@ -2723,6 +2725,8 @@ def register_data_routes(app, api_version):
             if session_file:
                 # Use provided file path but verify it's in the sessions directory
                 file_path = session_file
+                if access.is_restricted_requester():        # they are told no file's place, so every one reads as missing
+                    return jsonify({"error": f"Session file not found: {os.path.basename(file_path)}"}), 404
                 if not _is_safe_session_path(file_path, sessions_dir):
                     return jsonify({"error": "Invalid session file path"}), 400
             else:
@@ -2785,6 +2789,8 @@ def register_data_routes(app, api_version):
             if session_file:
                 # Use provided file path but verify it's in the sessions directory
                 file_path = session_file
+                if access.is_restricted_requester():        # they are told no file's place, so every one reads as missing
+                    return jsonify({"error": f"Session file not found: {os.path.basename(file_path)}"}), 404
                 if not _is_safe_session_path(file_path, sessions_dir):
                     return jsonify({"error": "Invalid session file path"}), 400
             else:

@@ -82,10 +82,10 @@ def unjudged(hosted, monkeypatch):  # noqa: F811
     found, judged, judging, asked = set(), set(), [], set()
     judge = access.unreadable_dataset
 
-    def judge_and_remember(user, data, config=None):
+    def judge_and_remember(user, data, *how, **more):
         judging.append(1)
         try:
-            refused = judge(user, data, config)
+            refused = judge(user, data, *how, **more)
             if refused is None:
                 named, hints, _ = permissions.panelset_walk(data)
                 judged.update(named + hints)

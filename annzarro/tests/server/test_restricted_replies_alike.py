@@ -1,9 +1,12 @@
 """
-A reply to a restricted user is the same for every folder they were not given.
+A reply to a restricted user does not tell a folder of the server from the one beside it, in three forms of asking.
 
-The test asks every route of the app twice, once with a folder below the data directory and once with the folder beside it
-(same length, the last letter differs), and compares status, headers and body. The folder as it was sent is first replaced by
-one mark in both, so what is left must be equal. The names of the arguments and of the headers are read from the source, so a
+The test asks every route of the app twice, once with a folder of the server and once with the folder beside it (same length, the
+last letter differs), and compares status, headers and body: a full path below the data directory, a name that leads up out of the
+data directory to a dataset of the user's own, and a file in the folder of the panel sets. The text as it was sent is first replaced
+by one mark in both, so what is left must be equal. Other forms are not asked here. The full path is put in every place of a request
+one at a time; the other two, for the time it takes, in each argument that names a place, in each text of a body, and in all other
+arguments at once. The names of the arguments and of the headers are read from the source, so a
 new route or a new argument is asked too. A route that needs a body to answer gets one from ``BODIES``.
 """
 import copy
@@ -42,6 +45,8 @@ READ = re.compile(r"""args\.(?:get|getlist)\(\s*["']([^"']+)["']""")
 ARGS = set(READ.findall(SOURCE)) | {"unknown_arg"}
 #: Those that are looked at before the route is, whichever it is.
 ANYWHERE = {"dataset_id", "dataset_path", "dir", "folder", "path", "subset", "dataset_rows"}
+#: Those that name a dataset, a folder or a file: the two shorter forms are put in these one at a time.
+PLACES = ANYWHERE - {"subset", "dataset_rows"} | {"file", "url", "name"}
 FIELDS = sorted(set(re.findall(r"""(?:body|data|rename_data|duplicate_data|session_data)(?:\.get\(|\[)\s*["']([^"']+)["']""", SOURCE)))
 HEADERS = sorted((set(re.findall(r"""request\.headers\.get\(\s*["']([^"']+)["']""", SOURCE)) | {"Referer", "User-Agent"}) - {"Accept-Encoding"})
 #: The headers by which a request that writes is taken as the page's own; with another value nothing else of it is read.
@@ -198,9 +203,13 @@ def subset(path):
 class Pairs:
     """Asks for the folder and for the one beside it, and keeps what differed."""
 
-    def __init__(self, app):
-        self.app, self.client = app, login(app)
-        self.paths = (app.folder + "/q", app.folder[:-1] + "b/q")
+    def __init__(self, app, form):
+        self.app, self.client, self.everywhere = app, login(app), form == "a full path"
+        with app.app_context():
+            sets = panel_sets.ensure(app.config)
+        self.paths = {"a full path": (app.folder + "/q", app.folder[:-1] + "b/q"),
+                      "a name that leads up": ("../data/in.zarr", "../datb/in.zarr"),
+                      "a file of the panel sets": (f"{sets}/q.json", f"{sets[:-1]}b/q.json")}[form]
         self.best, self.found, self.requests = {}, {}, 0
 
     def ask(self, name, label, send, prepare=lambda path: None):
@@ -253,6 +262,8 @@ def ask_each_argument(pairs, name, rule, send, prepare):
     file = inspect.getsourcefile(inspect.unwrap(pairs.app.view_functions[rule.endpoint]))
     with open(file, encoding="utf-8") as handle:
         alone = ANYWHERE | set(READ.findall(handle.read()))
+    if not pairs.everywhere:
+        alone &= PLACES
     for argument in sorted(alone):
         pairs.ask(name, f"?{argument}", lambda path: send({argument: path}), prepare)
     pairs.ask(name, "every other argument", lambda path: send(dict.fromkeys(sorted(ARGS - alone), path)), prepare)
@@ -276,6 +287,11 @@ def ask_with_arguments(pairs, name, rule, verb, prepare):
         pairs.ask(name, f"<{argument}>", lambda path: getattr(pairs.client, verb)(address(rule, **{argument: path.lstrip("/")}), query_string=IN), prepare)
 
 
+def asked_of(pairs, body):
+    """The places of ``body`` that are asked: all of them, or only its texts."""
+    return [(where, make) for where, make in changed(body) if pairs.everywhere or not where.endswith(("+item", "+key"))]
+
+
 def ask_with_bodies(pairs, name, rule, verb, prepare):
     url = address(rule)
     for number, body in enumerate(BODIES.get(rule.endpoint, [{}])):
@@ -283,7 +299,7 @@ def ask_with_bodies(pairs, name, rule, verb, prepare):
             return getattr(pairs.client, verb)(url, query_string=query, json=made, **more)
         send(body)                  # what the server remembers of this body it then knows for both
         pairs.ask(name, f"body {number}", lambda path: send(body), prepare)
-        for where, make in changed(body):
+        for where, make in asked_of(pairs, body):
             pairs.ask(name, f"body {number} {where}", lambda path: send(make(path)), prepare)
         pairs.ask(name, f"body {number} every other field", lambda path: send(with_fields(body, path)), prepare)
         if number == 0:
@@ -291,8 +307,9 @@ def ask_with_bodies(pairs, name, rule, verb, prepare):
             pairs.ask(name, "headers", lambda path: send(body, headers={header: path for header in HEADERS if header not in OWN_PAGE}), prepare)
 
 
-def test_no_route_tells_one_folder_from_another(app):
-    pairs = Pairs(app)
+@pytest.mark.parametrize("form", ["a full path", "a name that leads up", "a file of the panel sets"])
+def test_no_route_tells_one_folder_from_another(app, form):
+    pairs = Pairs(app, form)
     for rule in sorted(app.url_map.iter_rules(), key=str):
         for method in sorted(rule.methods - {"OPTIONS", "HEAD"}):
             name, verb = f"{method} {rule}", method.lower()
@@ -302,7 +319,7 @@ def test_no_route_tells_one_folder_from_another(app):
             elif rule.endpoint in ("account_password_change", "logout", "login"):
                 prepare = pairs.sign_in_again
             if rule.endpoint == "import_session":
-                for where, make in changed(FILE):
+                for where, make in asked_of(pairs, FILE):
                     pairs.ask(name, f"file {where}", lambda path: pairs.send_file(make(path)), prepare)
                 pairs.ask(name, "form name", lambda path: pairs.send_file(FILE, name=path), prepare)
             elif method in ("GET", "DELETE"):

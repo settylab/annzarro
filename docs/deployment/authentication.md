@@ -233,7 +233,8 @@ request names (`dataset_path`, the directory browser, the dataset routes) must r
 following symlinks and `..`, inside `server.data_dir` or one of `server.allowed_dirs`. Anything
 else is refused with HTTP 403 and the reason `outside_data_dir`; the message names no server
 directories. Login is checked first, so a client without a session gets 401 (or the login page)
-before any path is looked at.
+before any path is looked at. A restricted user opens a dataset or folder by the name they are shown, or by its
+full path; any other name is answered as missing without being looked for.
 
 - `allowed_dirs` grants a whole directory tree, not single datasets. Listing `/lab/atlases`
   lets every user open any store under `/lab/atlases` by typing its path, whether or not it is

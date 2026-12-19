@@ -46,6 +46,9 @@ from annzarro.utils.host_words import hw, webonly
 
 logger = logging.getLogger(__name__)
 
+#: What stands in for a name that a restricted user is never shown, in the data directory: the same for all of them.
+NO_NAME = ".not-a-shown-name"
+
 #: Query parameters that carry a dataset or directory path on every route.
 PATH_ARGS = ("dataset_path", "dataset_id", "dir")
 
@@ -200,9 +203,9 @@ def resolve_relative_dataset_paths():
         return None
     confined = is_confined(current_app.config)
     base = os.path.expanduser(data_dir)
-    args = None
+    args = _names_read(base)
     for name in ("dataset_path", "dataset_id") + (("path",) if request.endpoint in STORE_PATH_ENDPOINTS else ()):
-        value = request.args.get(name)
+        value = (args or request.args).get(name)
         if not value or is_remote_path(value) or os.path.isabs(os.path.expanduser(value)):
             continue
         if "://" in value:
@@ -218,10 +221,10 @@ def resolve_relative_dataset_paths():
                 args = request.args.copy()
             args[name] = candidate
             from . import access
-            access.remember_spelling(candidate, value)
+            access.remember_spelling(candidate, access.spelled(value))
     # a restricted user's folder arguments are what they were shown too (path_display.py): folder listing, search
     for name in ("folder", "dir") + (("path",) if request.endpoint in DIRECTORY_PATH_ENDPOINTS else ()):
-        value = request.args.get(name)
+        value = (args or request.args).get(name)
         granted = _display_spelling(value) if value and not os.path.isabs(value) else None
         if granted:
             if args is None:
@@ -233,6 +236,51 @@ def resolve_relative_dataset_paths():
         from werkzeug.datastructures import ImmutableMultiDict
         request.args = ImmutableMultiDict(args)
     return None
+
+
+def _names_read(base):
+    """Read every local path and name of a restricted user's request as text (``path_display.name_read``), before any is looked for.
+
+    One they are never shown becomes ``NO_NAME``, whatever it was, and ``access.enforce`` answers as for a dataset that is
+    not there. Returns the arguments to use instead of the request's, or None where nothing changed.
+    """
+    from . import access, path_display
+    url = access.URL_ENDPOINTS.get(request.endpoint)
+    names = PATH_ARGS + ("folder",) + ((url,) if url else ())
+    if request.endpoint in STORE_PATH_ENDPOINTS + DIRECTORY_PATH_ENDPOINTS:
+        names += ("path",)
+    segment = (request.view_args or {}).get("dataset_path")
+    # who asks is read only where something is named: a reply that depends on it (a static file's does not) is kept by no shared cache
+    if not (segment or any(request.args.get(name) for name in names)) or not access.restricted_user():
+        return None
+
+    def read(name, value):
+        cleaned = path_display.name_read(value)
+        if name == url and cleaned is not None and not os.path.isabs(cleaned):
+            cleaned = None              # an address is whole: the route would look for it from the server's working directory
+        if cleaned is None:
+            cleaned = os.path.join(base, NO_NAME)
+            g.setdefault("unclear_names", set()).add(cleaned)
+        elif name == "dir" and not os.path.isabs(cleaned) and not _display_spelling(cleaned):
+            cleaned = os.path.join(base, cleaned)       # in the data directory, as every other name
+        if cleaned != value:
+            access.remember_spelling(cleaned, access.spelled(value))
+        return cleaned
+
+    args = None
+    for name in names:
+        value = request.args.get(name)
+        if value and not is_remote_path(value):
+            cleaned = read(name, value)
+            if cleaned != value:
+                args = args or request.args.copy()
+                args[name] = cleaned
+    if segment and not is_remote_path(segment):
+        cleaned = read("dataset_path", access.spelled(segment))
+        if os.path.join(base, cleaned) != segment:
+            request.view_args["dataset_path"] = os.path.join(base, cleaned)
+            access.remember_spelling(request.view_args["dataset_path"], access.spelled(segment))
+    return args
 
 
 def _display_spelling(value):

@@ -504,20 +504,25 @@ def _resolve_name(config, value):
     return os.path.join(os.path.expanduser(data_dir), os.path.normpath(value)) if data_dir else value
 
 
-def unreadable_dataset(user, data, config=None):
+def unreadable_dataset(user, data, config=None, sent=False):
     """The first dataset of the stored panel set ``data`` that ``user`` may not read (as the set spells it), else None.
 
     What opening the set would open must be readable. A path the set only
     remembers from another server (``datasetAbs``) counts only where it
     points inside this server's data directories, and not in a set of the
     user's own: they are never given it, so it must not change an answer.
+    ``sent``: the set is what this request sent, whoever it says it belongs to. A name in such a set, or in the user's own,
+    is read as one of theirs; a set of another user names its datasets as that user was shown them.
     """
+    from . import path_display
     config = config or current_app.config
     named, hints, truncated = permissions.panelset_walk(data)
     if truncated:
         return "(a panel set too large to check)"       # a path past the bound is never looked at: not readable
+    own = sent or (isinstance(data, dict) and data.get("owner") == user)
     for value in named:
-        if not may_read(user, _resolve_name(config, value)):
+        name = value if is_remote_path(value) or not own else path_display.name_read(value)
+        if name is None or not may_read(user, _resolve_name(config, name)):
             return value
     if isinstance(data, dict) and data.get("owner") == user:
         return None
@@ -926,7 +931,7 @@ def enforce():
     user = permissions.current_user()[0]
     for value, segment in _named(endpoint):
         if not _readable(user, value) or value in g.get("unclear_names", ()):
-            _log_refusal(user, value)
+            _log_refusal(user, spelled(value))
             return not_found(value, segment=segment, endpoint=endpoint)
     return None
 

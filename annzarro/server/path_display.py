@@ -276,6 +276,19 @@ def shown(path):
     return hide(path, user) if user and isinstance(path, str) else path
 
 
+def name_read(value):
+    """The local path or name ``value`` of a restricted user's request with each ``..`` taken back in the text, or None for one they are never shown.
+
+    Nobody is shown a name that leads up out of the place it starts from, or that starts from a folder only the server knows.
+    Whether one of those is there is nobody's to ask, so this does not look: no file is touched.
+    """
+    cleaned = os.path.normpath(value)
+    parts = cleaned.split(os.sep)
+    if parts[0] == ".." or "://" in value or any(os.path.expanduser(text) != text for text in (value, cleaned)):
+        return None
+    return None if os.path.isabs(cleaned) and next(filter(None, parts), "") == "proc" else cleaned
+
+
 def candidates(user, value):
     """Every absolute path a restricted user's display spelling ``value`` may name, in the order :func:`resolve` looks.
 
@@ -283,8 +296,8 @@ def candidates(user, value):
     grants, one inside the other. Whether a path exists is not looked at.
     """
     from . import access
-    cleaned = os.path.normpath(value)
-    if os.path.isabs(cleaned) or cleaned.startswith(".."):
+    cleaned = name_read(value)
+    if cleaned is None or os.path.isabs(cleaned):
         return []
     names = cleaned.split(os.sep)
     found = []
