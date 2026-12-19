@@ -87,8 +87,9 @@ DOCUMENTS = {
     "d1_shown": lambda: _case("d1_shown"),
 }
 
-#: The page says "ready" before these figures are final (the strict xfails below), so the capture waits for what the final one shows:
-#: three bars for three groups, every cell of an unfiltered table in the table, and a number as the colour of every point.
+#: The page can say "ready" before these figures are final, so the capture waits for what the final one shows: three bars for three groups
+#: (the strict xfail below), every cell of an unfiltered table in the table, and a number as the colour of every point (the fourth plot of
+#: ``scored`` was read with grey points in 2 of 10 runs under load, and in none of 25 loads made to look for it).
 FINAL = {
     "scored": "() => ['a', 'b', 'c', 'd'].every((x) => { const d = (" + DATA_OF + ")(`[data-tile-id=\"cell-plot-${x}\"] .js-plotly-plot`); "
               "const c = d && d[0] && d[0].marker && d[0].marker.color; return !!c && typeof c !== 'string' && c.length > 0 && Array.from(c).every((v) => typeof v === 'number'); })",
@@ -546,11 +547,9 @@ def test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key(captured
     assert captured(f"table {column}", document)["figures"]["cell-table-a"]["passing"] == want
 
 
-#: The facts ``settled()`` waits for (static/js/app/headless.js) hold no "drawn, but what it shows is being computed".
-EARLY = "window.annzarroHeadless.settled() says ready while the panel still shows %s: the facts of static/js/app/headless.js hold no such state for a panel that has drawn."
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=EARLY % "the counts of the earlier table filter")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
+    "window.annzarroHeadless.settled() says ready while a Count Plot still shows the counts of the earlier table filter: the facts of "
+    "static/js/app/headless.js hold no such state for a panel that has drawn."))
 def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed(captured, store):
     """The final figure is drawn, the table is narrowed, and the answer with the new counts is held back while the page is asked."""
     def counts(request):
