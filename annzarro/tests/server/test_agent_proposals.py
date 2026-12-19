@@ -201,6 +201,21 @@ def test_neither_the_users_consent_nor_a_path_is_stored(world):
     assert "gene-set-a" in text and "consent" not in text and "autoUpdate" not in text and "proj-x" not in text
 
 
+def test_a_document_that_names_a_server_path_reaches_a_restricted_user_as_it_was_hashed(tmp_path):
+    """No reply shows a restricted user a server path, the document of a proposal included: it is cut before it is hashed, or the
+    page would refuse what it fetched as another document than the card's."""
+    from annzarro.server import access
+    world = World(tmp_path, auth=True)
+    access.set_restricted(world.app.config, "alice", True)
+    access.add_grant(world.app.config, "alice", "store", on_disk(world.app, "a.zarr"), actor="root")
+    titled = doc()
+    titled["view"]["layout"]["panelConfigs"][TILE]["title"] = f"from {on_disk(world.app, 'a.zarr')}"
+    made = world.ok(set=titled)
+    body = world.page.get(f"proposals/{made['proposal']}").get_json()
+    assert hashlib.sha256(body["document"].encode("utf-8")).hexdigest() == made["sha256"]
+    assert str(tmp_path) not in body["document"] and "from a.zarr" in body["document"]
+
+
 def test_no_record_holds_the_document_or_a_filter(world):
     secret = doc(name="SECRETNAME", subset={"where": [{"col": "nothing_SECRETCOL", "op": "==", "value": "SECRETVALUE"}]})
     pid = world.ok(set=secret)["proposal"]
