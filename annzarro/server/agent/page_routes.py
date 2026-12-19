@@ -118,9 +118,11 @@ def _decide(action, mutate, text, extra=None):
 
 
 def _clean_datasets(raw):
-    """The datasets the user ticked (a list ``ALLOW_BODY`` accepted), each one this user may give an agent; None when one is not."""
+    """The datasets the user ticked (a list ``ALLOW_BODY`` accepted), each one this user may give an agent; None when one is not. A
+    restricted user's page sends the names it is shown; the grant keeps the path, which no later grant renames."""
     out = []
     for text in raw:
+        text = datasets.written(g.agent_user, text)
         if datasets.resolve(_config(), g.agent_user, text) is None:
             return None
         if text not in out:
@@ -196,7 +198,7 @@ def _add_dataset(gid, body):
     """"Add this dataset" (contract section 9): the one way an allowed grant gains a dataset, resolved under the user's own access."""
     if SCOPE_ADD_BODY.refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
-    dataset = body["dataset"]
+    dataset = datasets.written(g.agent_user, body["dataset"])
     real = datasets.resolve(_config(), g.agent_user, dataset)
     if real is None:
         return guard.refuse("not_found", 404)
@@ -238,7 +240,11 @@ def scope(gid):
     if images is None and values is None:
         return guard.refuse("nothing_to_set", 400)
     cap, values_on = settings.setting(_config(), "agent.images"), settings.setting(_config(), "agent.values")
-    reply = _decide("scope", lambda data: grants.set_scope(data, _user(), gid, dataset, images, values, images_cap=cap, values_on=values_on),
+
+    def run(data):
+        entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset) or dataset
+        return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on)
+    reply = _decide("scope", run,
                     'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
     _stop_drawings()
     return reply

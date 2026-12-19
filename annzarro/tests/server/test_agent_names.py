@@ -91,6 +91,47 @@ def test_a_restricted_users_agent_is_told_the_name_from_the_granted_folder(tmp_p
     assert call(client, token, "describe_dataset", {"dataset": "team/sub/c.zarr"})[1] is False
 
 
+def restricted_world(tmp_path):
+    """bob, restricted to the folder ``team``, with two datasets below it and one beside it that is not his."""
+    app = make_world(tmp_path, auth=True)
+    for name in ("team/sub/c.zarr", "team/d.zarr", "other/e.zarr"):
+        make_rich_store(tmp_path / "data" / "group" / name, zarr2=True)
+    access.set_restricted(app.config, "bob", True)
+    access.add_grant(app.config, "bob", "dir", str(tmp_path / "data" / "group" / "team"), actor="root")
+    return app, Page(app, "bob")
+
+
+def test_a_restricted_users_page_allows_adds_and_scopes_by_the_name_it_is_shown(tmp_path):
+    """The page of a restricted user knows a dataset only from the granted folder down, so that is what it sends."""
+    app, page = restricted_world(tmp_path)
+    token, gid = page.pair()
+    allow = page.post(f"grants/{gid}/allow", {"datasets": ["team/sub/c.zarr"], "see_view": False})
+    assert allow.status_code == 200, allow.get_json()
+    add = page.post(f"grants/{gid}/scope", {"dataset": "team/d.zarr", "add": True})
+    assert add.status_code == 200, add.get_json()
+    scope = page.post(f"grants/{gid}/scope", {"dataset": "team/sub/c.zarr", "images": "off"})
+    assert scope.status_code == 200, scope.get_json()
+    assert scope.get_json()["scopes"]["team/sub/c.zarr"]["images"] == "off"
+    client = app.test_client()
+    assert call(client, token, "whoami")[0]["datasets"] == ["team/sub/c.zarr", "team/d.zarr"]
+    assert call(client, token, "describe_dataset", {"dataset": "team/sub/c.zarr"})[1] is False
+    from annzarro.server.agent import store
+    kept = store.read(app.config)["grants"][gid]["datasets"]      # the real place, so a later grant that changes the names loses nothing
+    assert kept == [str(tmp_path / "data" / "group" / name) for name in ("team/sub/c.zarr", "team/d.zarr")]
+
+
+def test_a_shown_name_never_reaches_a_dataset_outside_the_grants(tmp_path):
+    app, page = restricted_world(tmp_path)
+    (tmp_path / "data" / "group" / "team" / "way-out.zarr").symlink_to(tmp_path / "data" / "group" / "other" / "e.zarr")
+    _, gid = page.pair()
+    with app.app_context():
+        assert datasets.resolve(app.config, "bob", "team/d.zarr") == str(tmp_path / "data" / "group" / "team" / "d.zarr")
+    for name in ("other/e.zarr", "group/other/e.zarr", "team/../other/e.zarr", "../other/e.zarr", "e.zarr", "a.zarr", "team/way-out.zarr"):
+        assert page.post(f"grants/{gid}/allow", {"datasets": [name], "see_view": False}).status_code == 400, name
+        with app.app_context():
+            assert datasets.resolve(app.config, "bob", name) is None, name
+
+
 def test_a_refusal_carries_no_server_path(tmp_path, monkeypatch):
     app = make_world(tmp_path, auth=False)
     path = str(tmp_path / "data" / "a.zarr")
