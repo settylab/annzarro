@@ -997,6 +997,24 @@ test('storedOrder says an order is saved when there is no reply at all', () => {
 
 // ============================================================================================ link size, round trip
 
+test('a manual order of many groups survives a link, which stays small', async () => {
+    const { encodeViewPayload, decodeViewPayload } = await import('../../../static/js/utils/deeplink.js');
+    const sizes = {};
+    for (const n of [20, 200, 2000]) {
+        const keys = Array.from({ length: n }, (_, i) => [c(`Cell type number ${i}`)]);
+        const anchors = keys.map((key, i) => ({ key, after: i ? keys[i - 1] : null }));
+        const recipe = noProblem({ partitionings: [obs('cell_type')], order: { mode: 'manual', anchors } });
+        assert.equal(recipe.order.anchors.length, n);
+        const payload = await encodeViewPayload({ version: 1, configs: { g1: recipe } });
+        const back = await decodeViewPayload(payload);
+        assert.deepEqual(back.configs.g1, recipe);
+        assert.deepEqual(noProblem(back.configs.g1), recipe);
+        sizes[n] = payload.length;
+    }
+    assert.ok(sizes[2000] < 60000, `an order of 2,000 groups stays a link of tens of kilobytes at most: ${sizes[2000]}`);
+    assert.ok(sizes[20] < 600, `an order of 20 groups: ${sizes[20]}`);
+});
+
 test('a recipe with a rule or reverse survives a link', async () => {
     const { encodeViewPayload, decodeViewPayload } = await import('../../../static/js/utils/deeplink.js');
     for (const order of [{ reverse: true }, { by: 'size', reverse: true }]) {
