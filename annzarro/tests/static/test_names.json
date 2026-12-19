@@ -730,6 +730,15 @@
   "test_the_one_site_dict_builds_the_specification_and_computes_the_numbers",
   "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
  ],
+ "annzarro/tests/agent/plotspec/test_read_time_cut.py": [
+  "test_a_proposal_string_longer_than_what_is_kept_is_dropped_without_values",
+  "test_a_string_longer_than_what_is_kept_is_dropped_when_withheld",
+  "test_a_title_straddling_a_cut_is_told_when_values_go_off_after_the_drawing",
+  "test_control_a_proposal_string_longer_than_what_is_kept_reads_cut_with_values",
+  "test_control_with_values_on_the_words_read_cut_as_before",
+  "test_the_kept_facts_are_bounded",
+  "test_the_page_reads_the_coverage_cut_as_before"
+ ],
  "annzarro/tests/agent/plotspec/test_read_time_told.py": [
   "test_a_drawing_whose_set_cannot_be_read_after_values_go_off_is_refused",
   "test_a_short_title_is_told_between_delimiters",

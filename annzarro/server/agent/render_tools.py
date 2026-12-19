@@ -172,12 +172,13 @@ def get_render(config, user, grant, rid) -> dict:
             told = view["panels"][i] if view else None
             ref = told["handle"] if told else p["id"]
             item = {**render_linkage.of_panel(req, p["id"], document, told, held_back), "title": told["title"] if told else p["title"], "ok": got["ok"],
-                    "message": say(got["message"]), "reason": say(got["reason"]), "notices": say(got["notices"]), "seconds": got["seconds"],
+                    "message": renders.sentence(say(got["message"])), "reason": renders.sentence(say(got["reason"])),
+                    "notices": renders.fact(say(got["notices"])), "seconds": got["seconds"],
                     **({} if held_back else {"subset": got.get("subset")}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
                     "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, i, held_back), "uri": _uri(rid, ref, f)}
                                for f, i in (got.get("images") or {}).items() if not (held_back and f == "svg")]}
-            item["coverage"] = say(item["coverage"])
+            item["coverage"] = renders.fact(say(item["coverage"]))
             figures.append(item)
             if req["purpose"] == "check":
                 for f in (got.get("images") or {}):

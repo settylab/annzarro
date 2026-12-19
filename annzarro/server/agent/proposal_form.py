@@ -332,6 +332,7 @@ def _latest_result(record, detail, view=None):
     if view and view.get("withheld"):
         panels = None if panels is None else {k: {"state": v["state"]} if isinstance(v, dict) and "state" in v else {} for k, v in panels.items()}
     elif view:
+        panels = told_text.drop_cut(panels)          # a string stored short is not told in part
         say = told_text.replacer([(raw, told, False) for raw, told in view["panels"].items()]
                                  + [(raw, told, True) for raw, told in (view.get("titles") or {}).items()]
                                  + [tuple(t) for t in view.get("texts") or []])

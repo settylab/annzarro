@@ -13,7 +13,26 @@ import re
 #: A title that is also an English word ("a") is then rewritten where it ends a phrase: the safe side, since what replaces it is what the agent is told.
 #: An id is always long enough.
 MIN_TITLE = 4
+#: ends a string that was stored shorter than the page wrote it (:func:`kept`). A character no label holds, so cleaning removes it.
+CUT = "\x00"
 _SHORT = r"(?<![^\s'\"(\[])%s(?=$|[\s]*·|[\s]*$|['\",.;:)\]])"
+
+
+def kept(text, limit) -> str:
+    """``text`` as it is stored to be told later: whole, or its first ``limit`` characters marked :data:`CUT`."""
+    return text if len(text) <= limit else text[:limit] + CUT
+
+
+def drop_cut(value):
+    """``value`` (a string, or lists and dicts of them) for an agent without Values: a string marked :data:`CUT` is dropped whole, never in part,
+    because a title that the cut divided is no longer found by :func:`replacer` (a marked key drops its entry)."""
+    if isinstance(value, str):
+        return "" if value.endswith(CUT) else value
+    if isinstance(value, list):
+        return [drop_cut(v) for v in value]
+    if isinstance(value, dict):
+        return {k: drop_cut(v) for k, v in value.items() if not (isinstance(k, str) and k.endswith(CUT))}
+    return value
 
 
 def replacer(pairs):

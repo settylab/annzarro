@@ -28,7 +28,7 @@ from typing import NamedTuple
 from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, render_images, told as told_text, tokens
+from . import datasets, grants, render_images, told as told_text, tokens, view_form
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -455,16 +455,20 @@ def teller(req):
     """The one function that turns a page's words about a plot of ``req`` into what an agent is told: for a stored set drawn without Values
     (``agent_view``) each raw id and title of the request becomes its shown form; any other request passes its words as they are."""
     view = req.get("agent_view")
-    return (told_text.replacer(told_text.of_panels(req["panels"], view["panels"]) + [tuple(t) for t in view.get("texts") or []])
-            if view else None) or (lambda text: text)
+    if not view:
+        return lambda text: text
+    say = told_text.replacer(told_text.of_panels(req["panels"], view["panels"]) + [tuple(t) for t in view.get("texts") or []])
+    return lambda text: told_text.drop_cut(text) if say is None else say(told_text.drop_cut(text))
 
 
 def _teller_of(config, user, rid):
-    """:func:`teller` of the request ``rid`` (identity for one that is not there: the write that follows refuses it)."""
+    """``(teller, viewed)`` of the request ``rid``, ``viewed``: it has an ``agent_view`` (identity and False for one that is not there: the write
+    that follows refuses it)."""
     try:
-        return teller(find(read(config), user, rid))
+        req = find(read(config), user, rid)
     except RenderError:
-        return lambda text: text
+        return (lambda text: text), False
+    return teller(req), bool(req.get("agent_view"))
 
 
 def withheld(config, grant, req) -> bool:
@@ -495,7 +499,8 @@ def at_read(config, grant, req) -> dict:
     _, view = split_shown([plots[p["id"]] for p in req["panels"]])
     view["texts"], titles = told_text.of_document(document, shown_of)
     view["titles"] = {**titles, **view["titles"]}
-    return {**req, "agent_view": view}
+    results = {p: {**got, **got.get("written", {})} for p, got in req["results"].items()}      # as written: told first, cut after
+    return {**req, "agent_view": view, "results": results, "why": req.get("why_written", req["why"])}
 
 
 def shown(config, req, now=None, agent=False) -> dict:
@@ -504,7 +509,7 @@ def shown(config, req, now=None, agent=False) -> dict:
     now = clock() if now is None else now
     status, why = req["status"], req["why"]
     if agent:
-        why = teller(req)(why)      # the reason a drawing ended can be the page's own word about a plot
+        why = sentence(teller(req)(why))      # the reason a drawing ended can be the page's own word about a plot: told, then cut
     if status == "queued":
         if not req["consent"]:
             status = "waiting_for_user"
@@ -717,7 +722,9 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         data = _decode(fmt, raw, lim["image_bytes"])
         total += len(data)
         held[fmt] = data
-    say = _teller_of(config, user, rid)     # the page's words name the set's own ids and titles: told BEFORE they are cut (a name that straddles a cut is no longer whole)
+    # The page's words name the set's own ids and titles, and a name that straddles a cut is no longer found. A request with a view is told here,
+    # before the cut; any other also keeps its words as written, to be told at read time should Values be off then (:func:`at_read`).
+    say, viewed = _teller_of(config, user, rid)
     for key in ("message", "reason", "coverage", "notices", "why"):
         if key in body:
             body = {**body, key: say(body[key])}
@@ -730,6 +737,8 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn"),
         "subset": _small(body.get("subset"), "subset"), "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
         "annzarro": label(body.get("annzarro") or "", 40)}
+    if not viewed and (written := _as_written(body, cleaned)):
+        cleaned["written"] = written
 
     def run(data):
         now = clock()
@@ -773,6 +782,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
                     pass
             files = {}
             record = {**cleaned, "ok": False, "state": "failed", "reason": "AnnZarro could not store this drawing."}
+            record.get("written", {}).pop("reason", None)
         req["results"][panel] = {**record, "images": files, "at": now}
         _make_room(config, data, user, rid)
         return dict(req)
@@ -806,9 +816,11 @@ FACT_KEYS = {
     "subset": {"requested", "applied", "n", "n_total"},
 }
 FACT_TEXT, FACT_LIST, FACT_KEYS_MAX, FACT_DEPTH, FACT_BYTES = 100, 50, 40, 5, 8192
+#: what one fact kept as written may take on disk (the index is read at every step). Chosen. Past it each string is kept at the length it reads at.
+FACT_KEPT_BYTES = 64 * 1024
 
 
-def _walk(value, depth):
+def _walk(value, depth, keep=None):
     """JSON no deeper than ``FACT_DEPTH``: every string cleaned and cut at 100 characters (names and labels come from a dataset), lists and objects
     capped, anything else (a number that is not finite, an object of another kind) dropped."""
     if value is None or isinstance(value, bool):
@@ -816,13 +828,14 @@ def _walk(value, depth):
     if isinstance(value, (int, float)):
         return value if value == value and value not in (float("inf"), float("-inf")) else None
     if isinstance(value, str):
-        return label(value, FACT_TEXT)
+        return label(value, FACT_TEXT) if keep is None else told_text.kept(value, keep)
     if depth >= FACT_DEPTH:
         return None
     if isinstance(value, list):
-        return [_walk(v, depth + 1) for v in value[:FACT_LIST]]
+        return [_walk(v, depth + 1, keep) for v in value[:FACT_LIST]]
     if isinstance(value, dict):
-        return {label(k, 40): _walk(v, depth + 1) for k, v in list(value.items())[:FACT_KEYS_MAX]}
+        return {(label(k, 40) if keep is None else told_text.kept(str(k), keep)): _walk(v, depth + 1, keep)
+                for k, v in list(value.items())[:FACT_KEYS_MAX]}
     return None
 
 
@@ -837,6 +850,34 @@ def _small(value, kind=None):
         value = {k: v for k, v in value.items() if k in FACT_KEYS[kind]}
     cleaned = _walk(value, 0)
     return cleaned if len(json.dumps(cleaned)) <= FACT_BYTES else None
+
+
+def _kept_fact(value, kind=None):
+    """A fact of a request asked with Values, as the page wrote it (:func:`told.kept` strings), to be told first and cleaned and cut after
+    (:func:`fact`), should Values be off when it is read. None exactly where :func:`_small` drops it."""
+    if _small(value, kind) is None:
+        return None
+    if kind in FACT_KEYS:
+        value = {k: v for k, v in value.items() if k in FACT_KEYS[kind]}
+    held = _walk(value, 0, view_form.MAX_KEPT)
+    return held if len(json.dumps(held)) <= FACT_KEPT_BYTES else _walk(value, 0, FACT_TEXT)
+
+
+def fact(value):
+    """A fact as it is read: every string cleaned and cut (a fact already cut reads the same)."""
+    return _walk(value, 0)
+
+
+def sentence(value) -> str:
+    """A sentence of the page (message, reason, why) as it is read."""
+    return label(value or "", view_form.MAX_SENTENCE)
+
+
+def _as_written(body, cleaned) -> dict:
+    """The words of ``body`` that differ from their ``cleaned`` (cut) form, as the page wrote them: what :func:`at_read` tells from."""
+    held = {k: told_text.kept(str(body.get(k) or ""), view_form.MAX_KEPT) for k in ("message", "reason")}
+    held.update(coverage=_kept_fact(body.get("coverage"), "coverage"), notices=_kept_fact(body.get("notices")))
+    return {k: v for k, v in held.items() if v != cleaned[k]}
 
 
 _B64 = re.compile(r"^data:[a-z/+.-]+;base64,", re.I)
@@ -895,8 +936,11 @@ def done(config, user, rid, token):
                                                     "notices": None, "drawn": None, "subset": None, "why": "", "browser": "", "annzarro": "", "images": {}, "at": now})
         good = sum(1 for k, r in req["results"].items() if r["ok"] and k != "layout")
         wanted = len(req["panels"])
-        _end(req, "done" if good == wanted else "partial" if good else "failed",
-             "" if good == wanted else next((r["reason"] or r["message"] for k, r in req["results"].items() if not r["ok"] and k != "layout"), ""), now)
+        failed = next((r for k, r in req["results"].items() if not r["ok"] and k != "layout"), None) if good != wanted else None
+        _end(req, "done" if good == wanted else "partial" if good else "failed", (failed["reason"] or failed["message"]) if failed else "", now)
+        written = {**failed, **failed.get("written", {})} if failed else {}
+        if written and (written["reason"] or written["message"]) != req["why"]:
+            req["why_written"] = written["reason"] or written["message"]
         data["cancels"].pop(req["grant"], None)
         return dict(req)
     return update(config, run)

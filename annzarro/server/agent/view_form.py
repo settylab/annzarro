@@ -22,6 +22,8 @@ from annzarro.agent.check import panel_type_of
 from annzarro.agent.schema import keys_holding, panel_schema, user_owned_keys
 from annzarro.core.dataset_panel_sets import VIEW_KEYS
 
+from . import told as told_text
+
 #: Of those, never kept by the server: where the store is.
 NEVER_KEPT = frozenset({"store", "intent"})
 # The user's own keys (``owner: "user"``) and the keys that hold row names (``holds: "names"``: cell and gene names are data values,
@@ -270,11 +272,11 @@ class _Form:
     # -- the panel records
     def sentence(self, key, value):
         if isinstance(value, str):
-            return value[:MAX_KEPT] if self.raw else label(value, MAX_SENTENCE if key in _SENTENCES else 100)
+            return told_text.kept(value, MAX_KEPT) if self.raw else label(value, MAX_SENTENCE if key in _SENTENCES else 100)
         if value is None or isinstance(value, bool) or _number(value):
             return value
         if key == "lines" and isinstance(value, list):
-            return [v[:MAX_KEPT] if self.raw else label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
+            return [told_text.kept(v, MAX_KEPT) if self.raw else label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
         return _DROP
 
     def flat(self, keys, value):
