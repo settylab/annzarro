@@ -1,0 +1,1 @@
+**Every documentation page also as plain Markdown, and `llms.txt`.** Each page is built as `.md` beside its `.html`, and the documentation root has `llms.txt` (an index for a model) and `llms-full.txt` (the agents page and the schema text in one file). The app itself serves neither.

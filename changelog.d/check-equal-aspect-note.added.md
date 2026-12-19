@@ -1,0 +1,1 @@
+**`panel-sets check` notes a Cell Plot on one embedding with no `equalAspect`.** Written axes open with Equal aspect off (only the chooser turns it on); the note `equal_aspect_unset` says so, and a value written as `false` gets none.
