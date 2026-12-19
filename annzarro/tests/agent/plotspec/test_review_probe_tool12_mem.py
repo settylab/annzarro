@@ -222,27 +222,22 @@ def test_layout12_control(case, tmp_path_factory):
 
 # ------------------------------------------------------------------------------------------------ unit level: the told size against what numcodecs decodes
 
-def test_defect_a_gzip_chunk_of_two_members_is_told_by_all_of_them(tmp_path):
-    """``Layout.sizes`` counts the first gzip member only; numcodecs' GZip decodes every member."""
+def test_defect_a_gzip_chunk_of_two_members_is_told_by_all_of_them():
+    """The first gzip member only was counted; numcodecs' GZip decodes every member. They are counted together: all are read, or none."""
     import numcodecs
-    from annzarro.core import string_chunks as sc
-    path = tmp_path / "g"
-    path.write_bytes(gzip.compress(b"B" * 1000) + gzip.compress(b"A" * (50 << 20)))
-    told = sc._stage_size("gzip", str(path), path.stat().st_size, 500 << 20)
-    real = len(numcodecs.GZip().decode(path.read_bytes()))
-    assert told is None or told >= real, f"told {told:,} B, numcodecs decodes {real:,} B"
+    from annzarro.core import names_gateway as ng
+    data = gzip.compress(b"B" * 1000) + gzip.compress(b"A" * (50 << 20))
+    real = len(numcodecs.GZip().decode(data))
+    assert len(ng._decompress("gzip", data, None, ng.Budget(real))) == real
+    with pytest.raises(ng.NotRead):
+        ng._decompress("gzip", data, None, ng.Budget(real - 1))
 
 
-def test_defect_a_zstd_chunk_of_two_frames_is_told_by_all_of_them(tmp_path):
-    """``_zstd_content_size`` reads the first frame; numcodecs >= 0.16 decodes every frame (0.15 refuses: then the test passes)."""
+def test_defect_a_zstd_chunk_of_two_frames_is_told_by_all_of_them():
+    """The header of the first frame was believed; numcodecs >= 0.16 decodes every frame. Such a chunk is not read."""
     import numcodecs
-    from annzarro.core import string_chunks as sc
+    from annzarro.core import names_gateway as ng
     z = numcodecs.Zstd()
-    path = tmp_path / "s"
-    path.write_bytes(bytes(z.encode(b"B" * 1000)) + bytes(z.encode(b"A" * (50 << 20))))
-    told = sc._stage_size("zstd", str(path), path.stat().st_size, None)
-    try:
-        real = len(z.decode(path.read_bytes()))
-    except Exception:                                                # noqa: BLE001  numcodecs 0.15: "Destination buffer is too small"
-        real = told
-    assert told is None or told >= real, f"told {told:,} B, numcodecs {numcodecs.__version__} decodes {real:,} B"
+    data = bytes(z.encode(b"B" * 1000)) + bytes(z.encode(b"A" * (50 << 20)))
+    with pytest.raises(ng.NotRead):
+        ng._decompress("zstd", data, None, ng.Budget(500 << 20))

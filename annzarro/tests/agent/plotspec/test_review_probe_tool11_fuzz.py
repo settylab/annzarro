@@ -6,7 +6,7 @@ import random
 import numpy as np
 import pytest
 
-from annzarro.core import string_chunks as sc
+from annzarro.core import names_gateway as ng
 from annzarro.tests.agent.plotspec.test_review_probe_tool10_hash import CODEC, _item, _parse
 
 SEEDS = [7, 8]          # chosen: new seeds
@@ -15,11 +15,8 @@ SEEDS = [7, 8]          # chosen: new seeds
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("window", [64, 1000, 70000, 4 << 20])
 def test_random_chunks_1500_new_seeds(window, seed, monkeypatch):
-    monkeypatch.setattr(sc, "WINDOW_BYTES", window)
-    monkeypatch.setattr(sc, "MAX_WINDOW_BYTES", 2 * window)
-    monkeypatch.setattr(sc, "MAX_ITEM_BYTES", 4 * window)
+    monkeypatch.setattr(ng, "PIECE_BYTES", window)
     r = random.Random(seed * 100003 + window)
-    accepted = 0
     for _ in range(1500):
         n = r.choice([1, 2, 3, 5, 10, 50])
         items = ["".join(r.choice("ACGT") for _ in range(r.choice([1, 4, 10, 256])))] * n if r.random() < 0.3 else [_item(r) for _ in range(n)]
@@ -27,21 +24,13 @@ def test_random_chunks_1500_new_seeds(window, seed, monkeypatch):
         enc = CODEC.encode(np.array(items + [""] * pad, dtype=object))
         valid = n if pad else r.choice([None, n])
         want = CODEC.decode(enc).tolist()[:valid]
-        try:
-            got = _parse(enc, valid)
-        except sc.Unparsable:
-            continue
-        accepted += 1
-        assert got == want, f"accepted parse differs: items={items!r} pad={pad} valid={valid}"
-    assert accepted > 300, f"accepted {accepted}"
+        assert _parse(enc, len(items) + pad, valid) == want, f"the parse differs: items={items!r} pad={pad} valid={valid}"
 
 
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.parametrize("window", [64, 1000, 70000, 4 << 20])
 def test_mutated_chunks_1500_new_seeds(window, seed, monkeypatch):
-    monkeypatch.setattr(sc, "WINDOW_BYTES", window)
-    monkeypatch.setattr(sc, "MAX_WINDOW_BYTES", 2 * window)
-    monkeypatch.setattr(sc, "MAX_ITEM_BYTES", 4 * window)
+    monkeypatch.setattr(ng, "PIECE_BYTES", window)
     r = random.Random(seed * 7919 + window)
     for _ in range(1500):
         n = r.choice([1, 2, 3, 5, 10])
@@ -66,15 +55,15 @@ def test_mutated_chunks_1500_new_seeds(window, seed, monkeypatch):
             except Exception as exc:
                 ref, err = None, exc
             try:
-                got = _parse(bytes(b), valid)
-            except (sc.Unparsable, UnicodeDecodeError):
+                got = _parse(bytes(b), valid or n)
+            except (ng.NotRead, UnicodeDecodeError):
                 continue
             assert ref is not None, f"accepted a chunk numcodecs refuses ({err!r}): {bytes(b)[:200]!r}"
             assert valid is None or len(ref) >= valid, f"accepted a chunk of {len(ref)} items for {valid} rows"
             assert got == ref[:valid], f"accepted parse differs from numcodecs: {bytes(b)[:200]!r}"
 
 
-# ---- minor 7 (round 10): a ``|S`` index, the SHORT axis (fewer than CHUNKED_FROM names: get_cell_gene_names, not iter_pieces) -----------------
+# ---- minor 7 (round 10): a ``|S`` index, the SHORT axis (fewer than CHUNKED_FROM names: get_cell_gene_names, not the piece-wise read) -----------------
 
 @pytest.mark.parametrize("fmt", [2, 3])
 def test_defect_a_bytes_index_on_a_short_axis_is_held_as_the_names(fmt, tmp_path):

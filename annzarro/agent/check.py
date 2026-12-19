@@ -124,8 +124,8 @@ FINDING_ROWS: Tuple[Row, ...] = (
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
     Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (more cells than it reads names for, an unreadable "
         "store, or no dataset), so no text the set holds is repeated: it is written as `<free text N>`", "say so when you report; with Values the text is shown"),
-    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), so names in "
-        "the set are not looked up", "say so when you report"),
+    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), or its names are "
+        "too large or stored in a way the check does not read, so names in the set are not looked up", "say so when you report"),
 )
 
 #: The codes the agents page does not list: ``code -> (level, meaning)``.
@@ -895,19 +895,7 @@ class DatasetFacts:
         if entity in self._names:
             return self._names[entity]
         from annzarro.agent import names_cache
-        count = names_cache.axis_count(self.path, entity)              # the length of the index itself: X's shape is not the names' count (a group index, a store with no X)
-        if count is None:
-            count = self.n_obs if entity == "cells" else self.n_vars
-        result: Optional[Set[str]] = None
-        if count <= NAMES_CAP:
-            try:
-
-                def read() -> Set[str]:
-                    return names_cache.read_set(self.path, entity, count)      # past the reader's own cache of names (kept until a refresh)
-                read.expected = count                       # type: ignore[attr-defined]   # the room for them is made before they are read
-                result = names_cache.names_of(self.path, entity, read)      # kept between calls while the store is unchanged (names_cache.py)
-            except Exception:                                # a store that lists its structure but not its names
-                result = None
+        result = names_cache.names(self.path, entity, NAMES_CAP)
         if result is None:
             self.skipped_names.add(entity)
         self._names[entity] = result
@@ -1314,7 +1302,8 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
             result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
             for entity in sorted(facts.skipped_names):
                 result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
-                                   f"({NAMES_CAP:,} names is the most this check reads), so names in the set are not looked up."))
+                                   f"(more than {NAMES_CAP:,}, too large, or stored in a way this check does not read), so names in the set are not "
+                                   "looked up."))
         result.close()
     finally:
         _SHOWN.reset(token)

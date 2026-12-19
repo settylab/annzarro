@@ -4,7 +4,7 @@ a 3,000,000-cell store redacts in < 2 s (names read excluded) and adds < 600 MB 
 The layouts here are the ones the lane did not measure: a categorical or nullable-string index (no pieces: the whole-list read, allowed up to
 the names' length: ``names_cache.whole_read_bytes`` under ``NAMES_READ_LIMIT``), zarr format 3 with gzip / crc32c codecs and highly compressible names (the footprint estimates
 an unknown decompressed size as 4 x the file), zarr format 2 with a compressor the raw parser does not take (the through-zarr estimate of
-``string_chunks.through_zarr_row`` bytes a row), and an .h5ad file. Each store is BUILT in a subprocess and measured in a fresh child by the round 8 harness
+the bytes a row of the old through-zarr path), and an .h5ad file. Each store is BUILT in a subprocess and measured in a fresh child by the round 8 harness
 (``test_review_probe_tool8_cost._child``: VmHWM after clear_refs less VmRSS before the cold call). Synthetic names only.
 
 A ``test_defect_*`` case asserts the bound and fails on 52d43c29c; ``test_layout_control`` cases hold it."""
@@ -162,7 +162,7 @@ def _build10(arg):
 
 def _footprint(arg):
     """In a fresh process: what the read of the store is up against (the length of its index itself, the hashes' peak, the limit). There is no estimate of the
-    read any more: the guard is a running measure (``string_chunks.Budget``), so what it decided is the mode the run reports."""
+    read any more: the guard is a running measure (``names_gateway.Budget``), so what it decided is the mode the run reports."""
     import logging
     logging.disable(logging.CRITICAL)
     a = json.loads(arg)
@@ -192,9 +192,9 @@ DEFECTS = {
     "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2, "kept"),         # round 12: read slice by slice, 122 MB (it was refused by an estimate)
     "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2, "kept"),
     "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2, "kept"),
-    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
-    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
-    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
+    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2, "kept"),
+    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2, "kept"),
+    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "kept"),
 }
 CONTROLS = {
     "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2, "kept"),
@@ -203,17 +203,17 @@ CONTROLS = {
     "categorical_1m_82": ("rand82", 1_000_000, "categorical", None, "default", 2, "kept"),         # a read that fits the limit is made
     "nullable_1m_82": ("rand82", 1_000_000, "nullable", None, "default", 2, "kept"),
     "h5ad_1m_82": ("rand82", 1_000_000, "h5ad", None, "default", 2, "kept"),
-    "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
-    "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
+    "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3, "kept"),
+    "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "kept"),
     "v3_gzip_chunks_1m_comp82_var": ("comp82_var", 3_000_000, "plain", 1_000_000, "gzip", 3, "kept"),
     "v3_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "zstd", 3, "kept"),
-    "v3_crc32c_zstd_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "fallback"),
+    "v3_crc32c_zstd_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "kept"),
     "v3_crc32c_zstd_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c_zstd", 3, "kept"),
     "v3_crc32c_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c", 3, "kept"),
     "v3_crc32c_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "kept"),
-    "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2, "fallback"),
-    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "fallback"),        # round 12: a 1M-row chunk through zarr holds ~ 285 MB x 3 > what is left
-    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "fallback"),
+    "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2, "kept"),
+    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "kept"),        # round 14: inflated into the room that is left, not through zarr
+    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "kept"),
 }
 
 
@@ -275,7 +275,17 @@ def _two(arg):
     probe8._reset_hwm()
     base = probe8._status()["VmRSS"]
     barrier = threading.Barrier(2)
-    texts, reserved = [], []
+    texts, reserved, reading = [], [], set()
+    from annzarro.core import names_gateway as ng
+    real_names = ng.Index.names
+
+    def names(self, budget):                                     # who is reading names now
+        reading.add(id(self))
+        try:
+            yield from real_names(self, budget)
+        finally:
+            reading.discard(id(self))
+    ng.Index.names = names
 
     def one(p):
         barrier.wait()
@@ -284,8 +294,7 @@ def _two(arg):
     def watch():
         import time
         while len(texts) < 2:
-            with NC._lock:
-                reserved.append(len(NC._reserved))
+            reserved.append(len(reading))
             time.sleep(0.01)
     ts = [threading.Thread(target=one, args=(p,)) for p in a["big"][1:3]]
     w = threading.Thread(target=watch, daemon=True)

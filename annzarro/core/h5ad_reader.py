@@ -14,6 +14,7 @@ only, so the cost of a gene column depends on how the file was written --
 see ``_sparse`` and the h5ad notes in the documentation.
 """
 
+import contextlib
 import h5py
 import logging
 from typing import Literal, Tuple, Dict, Any, List, Optional
@@ -23,7 +24,7 @@ from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
 from . import read_guard
-from . import string_chunks
+from . import names_gateway
 from .user_error import UserFacingError
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
@@ -446,97 +447,30 @@ def _uns_value(node, budget=None) -> Any:
 
 
 
-def _cached(ds, budget):
-    """``ds`` opened with a chunk cache that holds one of its chunks (HDF5's default holds 1 MB, so a larger chunk would be inflated again for every slice read
-    out of it); the cache's bytes are counted in ``budget``. ``ds`` itself when it has no chunks or one that size."""
-    try:
-        if ds.chunks is None:
-            return ds
-        nbytes = int(np.prod(ds.chunks)) * max(int(ds.id.get_type().get_size()), 8)
-        if nbytes <= 1 << 20 or (budget is not None and nbytes > budget.room()):
-            return ds
-        from . import store_confine
-        wide = store_confine.open_with_chunk_cache(ds, nbytes + (1 << 16))
-        if budget is not None:
-            budget.fixed += nbytes
-        return wide
-    except Exception:
-        return ds
-
-
-def _h5_pieces(ds, budget):
-    """The names of a 1-D dataset as lists of ``str`` (bytes decoded as UTF-8, anything else as its ``str``), at most :data:`string_chunks.H5_ROWS` rows at a time.
-
-    **A slice is sized before it is read, as far as the file says.** A fixed-width dataset (``|S``): a row holds its item size (the array slice), the bytes
-    objects and the strings (``3 x itemsize + 120``), known from the dtype: the slice has as many rows as that leaves room for (a dataset of ``|S65536`` is read
-    a couple of thousand rows at a time, not 8,192). A variable-length one (plain vlen, categorical categories, nullable values): nothing says how long a name is
-    until it is read, so the first slice is :data:`string_chunks.H5_START` rows, the next at most twice as many, and never more rows than the room holds of the
-    largest row seen so far (``98 + 2 x characters``); every slice is also measured once read (and refused when it does not fit). **What stays unbounded, and
-    is not hidden:** a variable-length slice is read before its names can be measured, so a single name larger than the room is read, then refused; and a slice
-    whose names are all far longer than every name before it (say 4,000 rows of 100 characters after 4,000 of 10: the next slice doubles) overshoots once,
-    by its rows times the difference. The fixed-width case has no such gap."""
-    ds = _cached(ds, budget)
-    string = _is_string(ds)
-    n = int(ds.shape[0])
-    fixed = ds.dtype.kind in "SU"
-    row = 3 * int(ds.dtype.itemsize) + 120 if fixed else 0       # bytes a row of the next slice may hold: from the dtype, or the largest row seen so far
-    rows = string_chunks.H5_ROWS if fixed or budget is None else string_chunks.H5_START
-    lo = 0
-    while lo < n:
-        step = min(rows, n - lo)
-        if budget is not None and row:
-            step = min(step, budget.room() // row)
-            if step < 1:
-                raise string_chunks.TooLarge(f"a row of names would hold {row:,} bytes, {budget.room():,} are left")
-            budget.hold(step * row, "a slice of names")
-        part = ds[lo:lo + step].tolist()
-        if budget is not None:
-            chars = sum(map(len, part)) if string else 0
-            if string and not fixed and part:
-                row = max(row, 98 + 2 * max(map(len, part)))
-            budget.check(len(part) * (98 if string else 120) + 2 * chars, "a slice of names")
-        names = ["" if v is None else v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in part]
-        part = None
-        if budget is not None:
-            budget.release()
-        lo += step
-        if not fixed:
-            rows = min(string_chunks.H5_ROWS, 2 * rows)
-        yield names
-        yield string_chunks.COMMIT
-
-
-def _h5_array_stream(ds):
-    return string_chunks.Stream(int(ds.shape[0]), lambda stream, budget: _h5_pieces(ds, budget))
-
-
-def _names_tree(f, obj_name):
-    """The ``string_chunks.Stream`` of the index of ``obj_name`` in the open file ``f`` (an empty one when there is no table or index)."""
-    if obj_name not in f:
-        logger.warning(f"Dataset has no '{obj_name}' data")
-        return string_chunks.Stream(0)
-    group = f[obj_name]
-    index = _index_name(group)
-    if index not in group:
-        logger.warning(f"Index column '{index}' not found in {obj_name} group")
-        return string_chunks.Stream(0)
-    node = group[index]
-
-    def coded(codes, categories):
-        chunk = int(codes.chunks[0]) if codes.chunks else string_chunks.H5_ROWS
-        return string_chunks.categorical_stream(lambda lo, hi: codes[lo:hi], int(codes.shape[0]), int(codes.dtype.itemsize), chunk, _h5_array_stream(categories))
+def _names_index(f, obj_name) -> names_gateway.Index:
+    """The index of ``obj_name`` in the open file ``f`` (an empty one when there is no table or index)."""
+    group = f[obj_name] if obj_name in f else None
+    node = group.get(_index_name(group)) if group is not None else None
+    if node is None:
+        logger.warning(f"Dataset has no '{obj_name}' index")
+        return names_gateway.Index()
+    array = names_gateway.H5Dataset
     if isinstance(node, h5py.Group):
         enc = _encoding(node)
         if enc == "categorical" or ("codes" in node and "categories" in node):
-            return coded(node["codes"], node["categories"])
+            return names_gateway.Index(array(node["categories"]), codes=array(node["codes"]))
         if (enc or "").startswith("nullable") or ("values" in node and "mask" in node):
-            values = node["values"]
-            return string_chunks.nullable_stream(_h5_array_stream(values), lambda: np.asarray(node["mask"][()], dtype=bool), int(values.shape[0]))
+            return names_gateway.Index(array(node["values"]), mask=array(node["mask"]))
         raise UnsupportedEncodingError(f"Unsupported AnnData encoding '{enc}' at {node.name} (children: {list(node.keys())})")
     ref = node.attrs.get("categories")
     if isinstance(ref, h5py.Reference):
-        return coded(node, f[ref])
-    return _h5_array_stream(node)
+        return names_gateway.Index(array(f[ref]), codes=array(node))
+    return names_gateway.Index(array(node))
+
+
+def _is_bounded_index(group, column) -> bool:
+    """Whether ``column`` of the open table ``group`` is to be read through ``names_gateway``: it names the rows, and an agent's tool runs."""
+    return names_gateway.active() and column == _index_name(group)
 
 
 class h5adReader(CacheSettings):
@@ -803,6 +737,8 @@ class h5adReader(CacheSettings):
     @cached_method
     def get_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"], use_cache: bool = True) -> list[str]:
         obj_name = "obs" if entity == "cells" else "var"
+        if names_gateway.active():
+            return self._listed(dataset_path, entity)
         with _open(dataset_path) as f:
             if obj_name not in f:
                 logger.warning(f"Dataset at {dataset_path} has no '{obj_name}' data")
@@ -815,19 +751,18 @@ class h5adReader(CacheSettings):
             names, _ = _column(f, group[index])
             return [None if n is None else str(n) for n in names.tolist()]
 
-    def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]):
-        """The names of the axis as a ``string_chunks.Stream``: its ``count`` (the length of the index itself) and its pieces, read ``H5_ROWS`` rows of the
-        index dataset at a time (a categorical's codes and categories, a nullable's values and mask, an anndata 0.7 categorical's referenced categories
-        too) and measured as they are read. The same names as ``get_cell_gene_names`` lists."""
-        obj_name = "obs" if entity == "cells" else "var"
-        with _open(dataset_path) as f:
-            count = _names_tree(f, obj_name).count
-
-        def make(stream, budget):
+    def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]) -> names_gateway.Stream:
+        """The names of the axis, for a read within a fixed amount of memory, as ZarrReader.name_stream."""
+        @contextlib.contextmanager
+        def opened():
             with _open(dataset_path) as f:
-                inner = _names_tree(f, obj_name)
-                yield from inner.pieces(budget)
-        return string_chunks.Stream(count, make)
+                yield _names_index(f, "obs" if entity == "cells" else "var")
+        with opened() as index:
+            return names_gateway.Stream(index.count, opened)
+
+    def _listed(self, dataset_path, entity, rows=None) -> list:
+        """The names as get_cell_gene_names lists them, read within a fixed amount of memory."""
+        return [None if n is None else str(n) for n in self.name_stream(dataset_path, entity).listed(rows).tolist()]
 
     @cached_method
     def get_obs_var_codes(self, entity: Literal["cells", "genes"], dataset_path: Optional[str] = None,
@@ -837,7 +772,7 @@ class h5adReader(CacheSettings):
         as ZarrReader.get_obs_var_codes (``ranked``: ``(ranks, used)``)."""
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
-            if layer not in f or column_name not in f[layer]:
+            if layer not in f or column_name not in f[layer] or _is_bounded_index(f[layer], column_name):
                 return None
             obj = f[layer][column_name]
             if isinstance(obj, h5py.Group):
@@ -864,7 +799,7 @@ class h5adReader(CacheSettings):
         ZarrReader.get_category_labels."""
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
-            if layer not in f or column_name not in f[layer]:
+            if layer not in f or column_name not in f[layer] or _is_bounded_index(f[layer], column_name):
                 return None
             obj = f[layer][column_name]
             if isinstance(obj, h5py.Group):
@@ -889,7 +824,7 @@ class h5adReader(CacheSettings):
         ZarrReader.get_obs_var_numeric (no list round trip)."""
         with _open(dataset_path) as f:
             layer = "obs" if entity == "cells" else "var"
-            if layer not in f or column_name not in f[layer]:
+            if layer not in f or column_name not in f[layer] or _is_bounded_index(f[layer], column_name):
                 return None
             values, cats = _column(f, f[layer][column_name], indices)
         if cats:
@@ -902,6 +837,8 @@ class h5adReader(CacheSettings):
     @cached_method
     def get_cell_gene_names_at(self, dataset_path: str, entity: Literal["cells", "genes"], rows) -> list[str]:
         """Names at the sorted positions ``rows`` (a cell subset's names)."""
+        if names_gateway.active():
+            return self._listed(dataset_path, entity, rows)
         obj_name = "obs" if entity == "cells" else "var"
         with _open(dataset_path) as f:
             if obj_name not in f:
@@ -938,8 +875,8 @@ class h5adReader(CacheSettings):
             else:
                 columns_to_get = [col for col in self._obs_var_columns(f, layer) if col != index]
                 if index in group:
-                    names, _ = _column(f, group[index], indices)
-                    data['_index'] = names.tolist()
+                    data['_index'] = (self._listed(dataset_path, entity, indices) if names_gateway.active()
+                                      else _column(f, group[index], indices)[0].tolist())
 
             # A column the caller named that cannot be read is an error with
             # its reason; listing every column, one bad column is reported
@@ -948,6 +885,9 @@ class h5adReader(CacheSettings):
             explicit = column_names is not None
             errors = {}
             for col_name in columns_to_get:
+                if _is_bounded_index(group, col_name):
+                    data[col_name] = self._listed(dataset_path, entity, indices)
+                    continue
                 try:
                     values, cats = _column(f, group[col_name], indices)
                 except Exception as e:

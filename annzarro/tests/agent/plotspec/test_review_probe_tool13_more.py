@@ -28,13 +28,14 @@ def test_probe13_get_proposal_with_a_page_text_naming_the_focused_cell(store, mo
 def genes(path, small_path):
     import resource
     resource.setrlimit(resource.RLIMIT_AS, (14 << 30, 14 << 30))
-    from annzarro.core import get_reader
-    get_reader(small_path).get_cell_gene_names(small_path, "genes")
+    from annzarro.agent import names_cache
+    assert names_cache.names(small_path, "genes")
     with open("/proc/self/clear_refs", "w") as fh:
         fh.write("5")
     base = mem._status("VmRSS")
     try:
-        said = f"read {len(get_reader(path).get_cell_gene_names(path, 'genes'))}"          # the call of evaluators/cellgene.py:474
+        names = names_cache.names(path, "genes")                                  # the call of evaluators/cellgene.py
+        said = "not read" if names is None else f"read {len(names)}"
     except Exception as exc:                                                      # noqa: BLE001
         said = f"raised {type(exc).__name__}"
     return {"peak_added_mb": round(mem._status("VmHWM") - base), "outcome": said}

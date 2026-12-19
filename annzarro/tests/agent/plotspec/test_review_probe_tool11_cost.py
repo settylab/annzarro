@@ -138,10 +138,10 @@ CASES = {
     # mixed lengths: the long names sit off the rows the round-11 .h5ad sampling read (true mean 43 / 135, sampled 20)
     "h5ad_mix10_off_edge": ("mix10_20_250_off", 1_430_000, "h5ad", None, "default", 2, "kept"),
     "cat_mix10_edge": ("mix10_20_250_on", 1_300_000, "categorical", None, "default", 2, "kept"),
-    # through zarr (gzip in format 2 is not read raw): the decoded size is counted by inflating the file
-    "plain_gzip_one_chunk_40_edge": ("rand40", 2_300_000, "plain", 2_300_000, "gzip", 2, "fallback"),
-    "plain_gzip_one_chunk_150_edge": ("rand150", 840_000, "plain", 840_000, "gzip", 2, "fallback"),
-    "plain_gzip_one_chunk_250_edge": ("rand250", 530_000, "plain", 530_000, "gzip", 2, "fallback"),
+    # gzip in format 2: inflated into the room that is left (it was refused before round 14)
+    "plain_gzip_one_chunk_40_edge": ("rand40", 2_300_000, "plain", 2_300_000, "gzip", 2, "kept"),
+    "plain_gzip_one_chunk_150_edge": ("rand150", 840_000, "plain", 840_000, "gzip", 2, "kept"),
+    "plain_gzip_one_chunk_250_edge": ("rand250", 530_000, "plain", 530_000, "gzip", 2, "kept"),
     # raw parse
     "plain_blosc_lz4_2p5m_250": ("rand250", 2_500_000, "plain", 650_000, "blosc_lz4", 2, "kept"),
     "plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 2, "kept"),
@@ -155,8 +155,7 @@ DEFECTS = {                 # failed on 4578ddc24 in jobs 14305601/14305603/1430
     # adversarial: half the names 250 characters, none at a row the round-11 sampling read (true mean 135, sampled 20)
     "h5ad_mix2_off_edge": ("mix2_20_250_off", 1_430_000, "h5ad", None, "default", 2, "kept"),
     # zlib and LZ4 state no size a header-reading guard knew (the round-11 guard took 104 characters a name): one chunk of 250-character names
-    "cat_zlib_250_edge": ("rand250", 1_000_000, "categorical", None, "zlib", 2, {2: "kept", 3: "fallback"}),
-    # the mode per zarr major (zarr 2 and zarr 3 chunk it differently), as it holds at ce2b5e71c; the memory lane's round 13 may move it (the bound it reads)
+    "cat_zlib_250_edge": ("rand250", 1_000_000, "categorical", None, "zlib", 2, "kept"),
     "plain_zlib_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "zlib", 2, "fallback"),
     "plain_lz4_one_chunk_250_edge": ("rand250", 1_150_000, "plain", 1_150_000, "lz4", 2, "fallback"),
     # under CHUNKED_FROM (500,000) the whole read had no guard at all (adversarial length, chosen)
@@ -196,9 +195,6 @@ def _run11(case, spec, tmp_path_factory):
     print("\n" + msg + "\n" + row)
     warnings.warn(row, stacklevel=1)
     assert not run["leaked"], f"a planted name stands in the answer | {msg}"
-    if isinstance(expected, dict):                                     # a mode that depends on the zarr major
-        from annzarro.tests import zarr_compat
-        expected = expected[3 if zarr_compat.ZARR_V3 else 2]
     if expected is not None:
         assert mode == expected, f"expected the mode {expected} | {msg}"
     assert run["cold_redaction_s"] < SECONDS_BOUND, f"redaction {run['cold_redaction_s']:.2f} s | {msg}"
@@ -237,15 +233,15 @@ def _gzip_member_past_4gib(path):
     return total
 
 
-def _fake_array():
-    return types.SimpleNamespace(chunks=(ROWS,), shape=(ROWS,), dtype=np.dtype(object))
+def _fake_array(meta):
+    return types.SimpleNamespace(chunks=(ROWS,), shape=(ROWS,), dtype=np.dtype(object), fill_value="", metadata=types.SimpleNamespace(to_dict=lambda: meta))
 
 
 def test_defect_gzip_chunk_decoding_past_4_gib_is_not_approved_from_its_wrapped_isize(tmp_path):
     """One real gzip chunk of 3,000,000 names whose decoded size passes 2**32 (its trailer says 1 MB: the size modulo 2**32): format 3 (raw) and format 2
     (through zarr) must refuse it under the budget; the size is counted by inflating, never read from the trailer. (Round 11 approved it: 175 / 246 MiB.)"""
     from annzarro.agent import names_cache as NC
-    from annzarro.core import string_chunks as sc
+    from annzarro.core import names_gateway as ng
     v3 = tmp_path / "v3" / "obs" / "_index"
     (v3 / "c").mkdir(parents=True)
     true = _gzip_member_past_4gib(v3 / "c" / "0")
@@ -264,25 +260,22 @@ def test_defect_gzip_chunk_decoding_past_4_gib_is_not_approved_from_its_wrapped_
     msg = f"tool11-gzip-isize: {ROWS:,} items of {ITEM} chars, true decoded {true:,} B, file {stored:,} B, ISIZE {isize:,} B"
     print("\n" + msg)
     assert true > 2 ** 32 and isize == true % 2 ** 32, f"precondition: the trailer wraps | {msg}"
-    for fmt, directory in ((3, v3), (2, v2)):
-        layout = sc.Layout(str(directory))
-        assert layout.ok
-        assert layout.sizes(0, ROWS, room=NC.NAMES_READ_LIMIT) is None, f"format {fmt}: the chunk is counted past the room, not read from its trailer | {msg}"
-        with pytest.raises(sc.TooLarge):
-            list(sc.iter_pieces(_fake_array(), str(directory), str(tmp_path / f"v{fmt}"), budget=sc.Budget(NC.NAMES_READ_LIMIT)))
+    for directory, name in ((v3, "zarr.json"), (v2, ".zarray")):
+        with pytest.raises(ng.NotRead):
+            list(ng.ZarrArray(_fake_array(json.loads((directory / name).read_text())), str(directory)).pieces(ng.Budget(NC.NAMES_READ_LIMIT)))
 
 
-# ------------------------------------------------------------------------------------------------ the hold through zarr is over what zarr peaks at
+# ------------------------------------------------------------------------------------------------ what is counted for a chunk is over what reading it peaks at
 
 def _through_child(arg):
     """In a fresh process: build one chunk of ``rows`` names of ``length`` characters (gzip or zlib in format 2, or fixed-width ``<U`` with gzip), read it
-    as ``iter_pieces`` reads a chunk through zarr, and report the peak RSS added next to ``string_chunks.through_hold`` for it."""
+    as the gateway does, and report the peak RSS added next to what its budget counted."""
     import gc
     import logging
     logging.disable(logging.CRITICAL)
     a = json.loads(arg)
     import numcodecs
-    from annzarro.core import string_chunks as sc
+    from annzarro.core import names_gateway as ng
     from annzarro.tests import zarr_compat
     from annzarro.tests.agent.plotspec import test_review_probe_tool8_cost as probe8
     rng = np.random.default_rng(1)
@@ -300,26 +293,37 @@ def _through_child(arg):
     gc.collect()
     directory = os.path.join(a["dir"], "t.zarr", "n")
     array = zarr_compat.open_group(os.path.join(a["dir"], "t.zarr"), mode="r")["n"]
-    stored, decoded = sc.Layout(directory).sizes(0, rows)
-    hold = sc.through_hold(stored, decoded, rows)
+    stored, budget = os.path.getsize(os.path.join(directory, "0")), ng.Budget(ng.READ_LIMIT)
+    budget.hold(ng.WORKSPACE, "the pieces")
     gc.collect()
     probe8._reset_hwm()
     base = probe8._status()["VmRSS"]
-    count = sum(len(sc.piece_names(p)) for p in sc.iter_pieces(array, directory, None) if p is not sc.COMMIT and p is not sc.RESTART)
+    count = sum(len(p) for p in ng.ZarrArray(array, directory).pieces(budget))
     peak = (probe8._status()["VmHWM"] - base) * 2 ** 20
+    decoded = budget.made - ng.CHUNK_WORK
+
+    def fits(limit):
+        tight = ng.Budget(limit)
+        try:
+            tight.hold(ng.WORKSPACE, "the pieces")
+            return sum(len(p) for p in ng.ZarrArray(array, directory).pieces(tight)) == rows
+        except ng.NotRead:
+            return False
+    hold = ng.WORKSPACE + stored + decoded                                 # a stream is inflated into the room that is left: no hold() says its size
+    assert fits(hold) and not fits(hold - 1), "what is counted is what the smallest budget that reads the chunk allows"
     print("RESULT " + json.dumps({"rows_read": count, "peak": peak, "hold": hold, "stored": stored, "decoded": decoded}), flush=True)
 
 
 @pytest.mark.parametrize("length", [40, 150, 250])
 @pytest.mark.parametrize("kind,codec", [("vlen", "gzip"), ("vlen", "zlib"), ("U", "gzip")])
-def test_the_hold_of_a_chunk_through_zarr_is_over_the_peak_zarr_reaches(kind, codec, length, tmp_path):
-    """The multiplier (``string_chunks.THROUGH_FACTOR``) is chosen over a MEASURED size: at 200,000 rows of three lengths, in both zarr majors, the peak added
-    by reading a chunk through zarr stays under the hold the guard counts for it (measured ratio at most 2.32 of the unmultiplied size, factor 3)."""
+def test_what_is_counted_for_a_chunk_is_over_the_peak_its_read_reaches(kind, codec, length, tmp_path):
+    """At 200,000 rows of three lengths, in both zarr majors, the peak added by reading a chunk stays under what the budget counted for it. (It was measured for
+    a chunk read through zarr, with a multiplier; no chunk is now.)"""
     import zarr
     rows = 200_000
     run = nine._run("import sys; from annzarro.tests.agent.plotspec.test_review_probe_tool11_cost import _through_child; _through_child(sys.argv[1])",
                     {"dir": str(tmp_path), "rows": rows, "length": length, "codec": codec, "kind": kind}, {"ANNZARRO_TEST_ZARR_FORMAT": "2"})
-    msg = (f"through-zarr hold, zarr {zarr.__version__}, {kind} {codec} {rows:,} x {length}: peak {run['peak'] / 2 ** 20:.0f} MB, hold {run['hold'] / 2 ** 20:.0f} MB "
+    msg = (f"gateway hold, zarr {zarr.__version__}, {kind} {codec} {rows:,} x {length}: peak {run['peak'] / 2 ** 20:.0f} MB, hold {run['hold'] / 2 ** 20:.0f} MB "
            f"(stored {run['stored'] / 2 ** 20:.0f}, decoded {run['decoded'] / 2 ** 20:.0f}), ratio peak / hold {run['peak'] / run['hold']:.2f}")
     print("\n" + msg)
     warnings.warn(msg, stacklevel=1)

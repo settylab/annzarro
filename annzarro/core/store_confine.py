@@ -484,15 +484,6 @@ class _Unjudgeable(Exception):
     """A link of an HDF5 file whose name could not be read: what it leads to cannot be judged, so the file is refused."""
 
 
-def open_with_chunk_cache(dataset, cache_bytes: int):
-    """``dataset`` opened again, by its own name in its own file, with an HDF5 chunk cache of ``cache_bytes`` (a chunk larger than the default 1 MB
-    is otherwise inflated again for every slice read out of it). The low-level call is named here only."""
-    import h5py
-    dapl = h5py.h5p.create(h5py.h5p.DATASET_ACCESS)
-    dapl.set_chunk_cache(521, int(cache_bytes), 0.75)
-    return h5py.Dataset(h5py.h5d.open(dataset.file.id, dataset.name.encode(), dapl))
-
-
 def _dataset_refs(dataset):
     """``(kind, name)`` of the files a dataset (an HDF5 ``DatasetID``) is stored in or built from: external storage and virtual
     sources. A name that cannot be read, or an external-storage name h5py may have cut, raises ``_Unjudgeable``."""

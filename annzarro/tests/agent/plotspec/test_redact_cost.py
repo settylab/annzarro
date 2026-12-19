@@ -260,9 +260,9 @@ def test_the_gene_names_of_a_long_axis_read_chunk_by_chunk_are_the_names_the_rea
     store = store_module.make_store(tmp_path / "plot.zarr")
     expected = set(core_module.get_reader(store).get_cell_gene_names(store, "genes", disable_caching=True))
     seen = []
-    from annzarro.core import string_chunks
-    real = string_chunks.iter_pieces
-    monkeypatch.setattr(string_chunks, "iter_pieces", lambda *a, **k: (seen.append(1), real(*a, **k))[1])
+    from annzarro.core import names_gateway
+    real = names_gateway.ZarrArray.pieces
+    monkeypatch.setattr(names_gateway.ZarrArray, "pieces", lambda *a, **k: (seen.append(1), real(*a, **k))[1])
     monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
     got = names_cache.read_set(store, "genes", count=len(expected))
     assert seen, "the piece-wise path ran"

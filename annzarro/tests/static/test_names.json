@@ -413,7 +413,7 @@
   "test_what_the_port_does_not_model_is_refused_not_guessed"
  ],
  "annzarro/tests/agent/plotspec/test_names_read_piece_wise.py": [
-  "test_an_h5ad_index_is_read_in_slices_of_h5_rows",
+  "test_an_h5ad_index_is_read_in_slices_of_piece_rows",
   "test_read_set_reads_piece_wise_under_a_budget_on_both_sides_of_chunked_from"
  ],
  "annzarro/tests/agent/plotspec/test_normalize.py": [
@@ -1225,8 +1225,8 @@
   "test_two_concurrent_cold_calls_on_two_stores"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool10_hash.py": [
-  "test_a_raw_piece_voided_by_a_restart_is_not_a_member",
-  "test_an_adversarial_chunk_is_unparsable_or_exactly_numcodecs",
+  "test_a_chunk_that_breaks_halfway_gives_no_set",
+  "test_an_adversarial_chunk_is_refused_or_exactly_numcodecs",
   "test_defect_a_bytes_index_is_held_as_the_names_not_as_their_repr",
   "test_defect_a_chunk_holding_fewer_items_than_its_rows_is_not_accepted",
   "test_defect_the_decoded_size_of_a_gzip_format_3_chunk_is_not_underestimated",
@@ -1234,8 +1234,8 @@
   "test_every_name_the_reader_lists_is_a_member_of_the_long_axis_set",
   "test_find_names_with_a_name_set_is_find_names_with_the_strings",
   "test_the_server_code_does_not_fix_the_hash_seed",
-  "test_vlen_pieces_of_mutated_chunks_are_void_or_exactly_numcodecs",
-  "test_vlen_pieces_of_random_chunks_are_numcodecs_decode_or_unparsable"
+  "test_vlen_names_of_mutated_chunks_are_refused_or_exactly_numcodecs",
+  "test_vlen_names_of_random_chunks_are_numcodecs_decode"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope.py": [
   "test_a_right_and_a_wrong_raw_id_get_the_same_refusal",
@@ -1257,7 +1257,7 @@
   "test_defect_gzip_chunk_decoding_past_4_gib_is_not_approved_from_its_wrapped_isize",
   "test_defect_layout11_holds_the_bound",
   "test_layout11_control",
-  "test_the_hold_of_a_chunk_through_zarr_is_over_the_peak_zarr_reaches"
+  "test_what_is_counted_for_a_chunk_is_over_the_peak_its_read_reaches"
  ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool11_fuzz.py": [
   "test_control_a_str_index_on_a_short_axis_is_held_as_the_names",
@@ -1946,7 +1946,6 @@
   "test_a_piece_with_a_newline_inside_a_name_is_cut_by_the_lengths",
   "test_a_read_that_cannot_fit_the_limit_is_not_started_and_the_names_are_unreadable",
   "test_an_h5ad_index_is_read_in_slices_and_measured",
-  "test_pieces_that_were_not_committed_are_not_names",
   "test_the_bytes_a_chunk_holds_are_the_chunks_not_the_axis",
   "test_the_cell_names_of_a_long_axis_are_read_as_a_name_set",
   "test_the_gene_names_of_a_long_axis_stay_strings",
@@ -1954,6 +1953,19 @@
   "test_the_set_finds_what_a_set_of_strings_finds_in_any_text",
   "test_with_names_kept_as_hashes_a_stored_name_is_redacted",
   "test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks"
+ ],
+ "annzarro/tests/agent/test_names_one_reader.py": [
+  "test_a_request_that_waited_too_long_is_not_remembered_as_the_stores_answer",
+  "test_askers_of_a_store_that_is_being_read_do_not_wait_longer_than_the_limit",
+  "test_names_that_are_not_read_are_not_asked_for_again_until_the_store_changes",
+  "test_no_tool_reads_names_outside_the_gateway",
+  "test_the_agents_code_reads_names_in_one_module",
+  "test_the_gene_of_a_describe_says_when_the_names_are_not_read",
+  "test_the_numbers_of_every_plot_type_read_no_names_outside_the_gateway",
+  "test_the_numbers_say_why_when_the_gene_names_are_not_read",
+  "test_the_scan_finds_a_planted_read",
+  "test_the_watch_sees_a_read_outside_the_gateway_and_none_of_the_gateways",
+  "test_two_stores_are_read_one_after_the_other_also_when_the_first_fails"
  ],
  "annzarro/tests/agent/test_plot_spec_cli.py": [
   "test_a_clean_set_prints_its_specification_as_json_and_exits_0",
@@ -7397,44 +7409,70 @@
   "test_synthetic_names_every_path"
  ],
  "annzarro/tests/core/test_name_pieces.py": [
-  "test_a_chunk_read_through_zarr_over_the_budget_is_refused_before_it_is_read",
-  "test_a_chunk_whose_boundaries_do_not_chain_is_void",
-  "test_a_chunk_whose_size_cannot_be_told_is_refused_under_a_budget",
+  "test_a_chunk_that_breaks_halfway_is_refused_and_not_read_through_zarr",
+  "test_a_chunk_whose_boundaries_do_not_chain_is_not_read",
+  "test_a_codec_the_gateway_does_not_undo_is_not_read",
   "test_a_codec_with_no_size_in_its_header_is_refused_not_assumed",
-  "test_a_fixed_width_array_has_its_decoded_size_from_its_dtype_whatever_the_directory",
+  "test_a_fixed_width_chunk_has_its_decoded_size_from_its_dtype",
   "test_a_format_3_array_is_not_read_raw_by_the_name_subset_reader",
+  "test_a_gzip_chunk_in_format_3_is_counted_and_its_checksum_is_looked_at",
+  "test_a_gzip_or_zlib_chunk_is_read_at_the_budget_and_refused_a_byte_below_it",
   "test_a_gzip_trailer_that_lies_is_not_believed",
-  "test_a_raw_parse_that_fails_halfway_is_void_and_the_chunk_is_read_through_zarr",
-  "test_iter_pieces_reads_both_formats_raw",
+  "test_a_raw_array_holds_the_file_and_its_decompressed_bytes",
+  "test_an_array_with_no_local_directory_is_not_read",
+  "test_both_formats_are_read_without_zarr_decoding_a_chunk",
   "test_lz4_states_its_size_in_its_first_four_bytes",
-  "test_pieces_are_exact_or_void_on_random_layouts",
+  "test_pieces_are_exact_on_random_layouts",
   "test_pieces_hold_the_items_in_order_whatever_the_window",
   "test_pieces_of_a_padded_last_chunk_stop_at_the_valid_items",
-  "test_the_decoded_size_of_a_gzip_chunk_in_format_3_is_counted_and_a_checksum_copies_the_file",
-  "test_the_decoded_size_of_a_gzip_or_zlib_chunk_is_counted_not_read_from_a_trailer",
-  "test_the_hold_of_a_raw_array_is_the_file_and_its_decompressed_bytes",
-  "test_the_json_of_the_chunk_layout_is_what_the_raw_reader_expects",
   "test_the_pieces_hold_a_window_of_transient_memory_not_a_chunk_of_it",
-  "test_what_a_chunk_holds_through_zarr_grows_with_the_length_of_the_names"
+  "test_what_a_chunk_holds_grows_with_the_length_of_the_names"
+ ],
+ "annzarro/tests/core/test_names_gateway.py": [
+  "test_a_blosc_chunk_of_one_block_of_400_mb",
+  "test_a_chunk_of_codes_or_flags_far_longer_than_its_axis",
+  "test_a_chunk_that_is_cut_short_or_changed_is_never_a_wrong_name",
+  "test_a_name_with_one_wide_character_counts_four_bytes_a_character",
+  "test_a_zstd_chunk_that_states_no_size",
+  "test_an_axis_of_chunks_that_were_never_written_ends",
+  "test_an_axis_without_an_index_is_named_by_position",
+  "test_an_h5ad_heap_collection_far_larger_than_the_names_in_it",
+  "test_an_h5ad_layout_with_no_bounded_decoder",
+  "test_h5ad_as_anndata_writes_it",
+  "test_h5ad_behind_a_user_block_and_with_chunks_left_out",
+  "test_h5ad_filters_left_out_for_one_chunk",
+  "test_h5ad_fixed_width",
+  "test_h5ad_groups",
+  "test_h5ad_references_that_lie",
+  "test_h5ad_strings",
+  "test_h5ad_strings_whose_references_are_in_any_order",
+  "test_the_readers_list_names_through_the_gateway_only_while_bounded",
+  "test_the_turn_is_one_threads_may_be_asked_again_and_is_given_back_by_an_exception",
+  "test_what_parsing_an_h5ad_heap_holds_is_inside_what_is_set_aside_for_it",
+  "test_what_parsing_holds_is_inside_what_is_set_aside_for_it",
+  "test_zarr_chunks_that_were_never_written",
+  "test_zarr_fixed_width",
+  "test_zarr_format_3_strings",
+  "test_zarr_groups",
+  "test_zarr_strings"
  ],
  "annzarro/tests/core/test_names_read_bounds.py": [
+  "test_a_chunk_bigger_than_told_is_refused",
+  "test_a_codec_whose_output_cannot_be_bounded_is_refused",
   "test_a_fixed_width_slice_is_sized_by_its_itemsize_before_it_is_read",
-  "test_a_gzip_file_is_counted_whole_and_refused_when_it_does_not_end_with_its_member",
-  "test_a_variable_length_dataset_starts_small_and_grows_only_while_the_largest_row_fits",
-  "test_a_zstd_file_is_told_by_its_one_frame",
-  "test_a_zstd_file_of_several_frames_or_with_trailing_bytes_is_not_told",
-  "test_a_zstd_file_of_two_frames_is_refused_by_the_raw_decode",
-  "test_budget_growth_counts_the_sink_beside_what_the_chunk_holds",
-  "test_decode_into_refuses_a_chunk_bigger_than_told",
-  "test_decode_into_refuses_a_codec_whose_output_it_cannot_bound",
-  "test_inflate_into_gives_exactly_the_told_bytes",
-  "test_inflate_into_refuses_a_second_gzip_member_and_trailing_bytes",
-  "test_inflate_into_refuses_a_stream_that_inflates_to_less",
-  "test_inflate_into_refuses_a_stream_that_inflates_to_more",
+  "test_a_zstd_chunk_of_one_frame_is_read",
+  "test_a_zstd_chunk_of_several_frames_with_trailing_bytes_or_cut_short_is_refused",
+  "test_inflate_gives_exactly_the_told_bytes",
+  "test_inflate_refuses_a_second_gzip_member_past_the_told_size_and_trailing_bytes",
+  "test_inflate_refuses_a_stream_that_inflates_to_less",
+  "test_inflate_refuses_a_stream_that_inflates_to_more",
   "test_read_set_keeps_a_chunk_whose_sink_and_hold_fit",
   "test_read_set_stops_inside_a_chunk_when_the_sink_and_the_chunk_together_pass_the_limit",
+  "test_the_budget_counts_the_sink_beside_what_the_chunk_holds",
   "test_the_layout_is_the_opened_arrays_not_the_file_on_disk",
-  "test_the_raw_reader_decodes_into_the_told_size"
+  "test_the_lengths_of_variable_length_names_are_summed_before_one_is_made",
+  "test_the_members_of_a_gzip_chunk_are_counted_together_and_their_number_is_bounded",
+  "test_the_subset_reader_decodes_as_before"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",

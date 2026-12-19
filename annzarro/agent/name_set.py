@@ -11,7 +11,7 @@ is written as ``<cell name>`` (redaction) or, for a Values-on check, that one mi
 (SipHash, 64 bits, salted per process): the set lives in the process that built it and is never written out or compared across processes. A
 set is exact where it matters for secrecy: it never misses a name it holds.
 
-The set is built piece by piece (:class:`Builder`): only a piece of decoded names (:data:`string_chunks.PIECE_ROWS`) exists at a time.
+The set is built piece by piece (:class:`Builder`): only a piece of decoded names (``names_gateway.PIECE_ROWS``) exists at a time.
 """
 import operator
 from typing import Any, Iterable, List
@@ -63,8 +63,7 @@ class NameSet:
 
 
 class Builder:
-    """Builds a :class:`NameSet` from pieces (``(joined bytes, lengths)`` pairs of ``string_chunks``, or lists of strings), a chunk at a time:
-    a chunk's pieces count only after :meth:`commit`, :meth:`restart` drops them (the chunk is read again another way)."""
+    """Builds a :class:`NameSet` from pieces (lists of strings)."""
 
     def __init__(self) -> None:
         from annzarro.agent.plotspec import redact
@@ -73,37 +72,23 @@ class Builder:
         self._marks = np.frombuffer(self.heads, dtype=np.uint8)
         self._hashes: List[np.ndarray] = []
         self._lengths: set = set()
-        self._pending: List[np.ndarray] = []
-        self._pending_lengths: set = set()
         self.rows = 0                                                    # the names added so far (held as one 8-byte hash each, until finish)
 
     def nbytes(self) -> int:
         """The bytes the builder holds now: the head filter and a hash a name added."""
         return len(self.heads) + 8 * self.rows
 
-    def add(self, piece: Any) -> None:
-        from annzarro.core.string_chunks import piece_names
-        parts = piece_names(piece)
+    def add(self, parts: List[str]) -> None:
         count = len(parts)
         if not count:
             return
         self.rows += count
-        self._pending.append(np.fromiter(map(hash, parts), dtype=np.int64, count=count))
-        self._pending_lengths.update(np.unique(np.fromiter(map(len, parts), dtype=np.int64, count=count)).tolist())
+        self._hashes.append(np.fromiter(map(hash, parts), dtype=np.int64, count=count))
+        self._lengths.update(np.unique(np.fromiter(map(len, parts), dtype=np.int64, count=count)).tolist())
         marks = np.fromiter(map(hash, map(self._head, parts)), dtype=np.int64, count=count)
-        self._marks[marks & self._mask] = 1                              # the head filter only gains marks: a void chunk leaves harmless ones
-
-    def commit(self) -> None:
-        self._hashes.extend(self._pending)
-        self._lengths |= self._pending_lengths
-        self._pending, self._pending_lengths = [], set()
-
-    def restart(self) -> None:
-        self.rows -= sum(len(p) for p in self._pending)
-        self._pending, self._pending_lengths = [], set()
+        self._marks[marks & self._mask] = 1
 
     def finish(self) -> NameSet:
-        self.commit()
         if self._hashes:
             joined = np.concatenate(self._hashes).view(np.uint64)
         else:

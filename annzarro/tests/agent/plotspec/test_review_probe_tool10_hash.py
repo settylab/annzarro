@@ -1,5 +1,5 @@
 """Review probe, lane 11 round 10, area hash: the hashed cell-name set (``agent.name_set``), ``names_cache.read_set`` at a long axis and the
-piece-wise vlen-utf8 parse (``core.string_chunks``). The redaction must never under-redact: every string the reader knows as a cell name must be a
+piece-wise vlen-utf8 parse (``core.names_gateway``). The redaction must never under-redact: every string the reader knows as a cell name must be a
 member. ``test_defect_*`` assert the correct behaviour and fail on 52d43c29c; the others are controls.
 
 Stores are built with zarr 3 (format 2 and 3 arrays); ``names_cache.CHUNKED_FROM`` is lowered to 10 so a 30-name axis takes the hashed path."""
@@ -14,21 +14,17 @@ import pytest
 
 from annzarro.agent import name_set, names_cache
 from annzarro.agent.plotspec import redact
-from annzarro.core import string_chunks as sc
+from annzarro.core import names_gateway as ng
 from annzarro.tests import zarr_compat
 
 CODEC = numcodecs.VLenUTF8()
 ALPH = ["a", "Z", "\n", "\r", "\x00", " ", "é", "漢", "😀", "\x01", "\u2028", "-", "1"]
 
 
-def _parse(data, valid):
-    out = []
-    for joined, lengths in sc.vlen_pieces(data, valid):
-        at = 0
-        for size in lengths.tolist():
-            out.append(joined[at:at + size].decode("utf-8"))
-            at += size + 1
-    return out
+def _parse(data, rows, valid=None):
+    """The first ``valid`` names (None: all) of a chunk that should hold ``rows``."""
+    data = np.frombuffer(bytes(data), dtype=np.uint8)
+    return [n for piece in ng.vlen_names(data, rows, rows if valid is None else valid, ng.Budget(1 << 40)) for n in piece]
 
 
 def _item(r):
@@ -40,10 +36,9 @@ def _item(r):
 
 
 @pytest.mark.parametrize("window", [64, 1000, 4 << 20])
-def test_vlen_pieces_of_random_chunks_are_numcodecs_decode_or_unparsable(window, monkeypatch):
-    monkeypatch.setattr(sc, "WINDOW_BYTES", window)
+def test_vlen_names_of_random_chunks_are_numcodecs_decode(window, monkeypatch):
+    monkeypatch.setattr(ng, "PIECE_BYTES", window)
     r = random.Random(window)
-    accepted = 0
     for _ in range(300):
         n = r.choice([1, 2, 3, 5, 10, 50])
         if r.random() < 0.3:
@@ -55,18 +50,13 @@ def test_vlen_pieces_of_random_chunks_are_numcodecs_decode_or_unparsable(window,
         enc = CODEC.encode(np.array(items + [""] * pad, dtype=object))
         valid = n if pad else r.choice([None, n])
         want = CODEC.decode(enc).tolist()[:valid]
-        try:
-            got = _parse(enc, valid)
-        except sc.Unparsable:
-            continue
-        accepted += 1
-        assert got == want, f"accepted parse differs from numcodecs: items={items!r} pad={pad} valid={valid} got={got!r}"
-    assert accepted > 100, f"the fuzz exercised the accepting paths ({accepted} accepted)"
+        got = _parse(enc, n + pad, valid)
+        assert got == want, f"the parse differs from numcodecs: items={items!r} pad={pad} valid={valid} got={got!r}"
 
 
 @pytest.mark.parametrize("window", [64, 1000, 4 << 20])
-def test_vlen_pieces_of_mutated_chunks_are_void_or_exactly_numcodecs(window, monkeypatch):
-    monkeypatch.setattr(sc, "WINDOW_BYTES", window)
+def test_vlen_names_of_mutated_chunks_are_refused_or_exactly_numcodecs(window, monkeypatch):
+    monkeypatch.setattr(ng, "PIECE_BYTES", window)
     r = random.Random(1000 + window)
     for _ in range(300):
         n = r.choice([1, 2, 3, 5, 10])
@@ -91,8 +81,8 @@ def test_vlen_pieces_of_mutated_chunks_are_void_or_exactly_numcodecs(window, mon
             except Exception as exc:
                 ref, err = None, exc
             try:
-                got = _parse(bytes(b), valid)
-            except (sc.Unparsable, UnicodeDecodeError):
+                got = _parse(bytes(b), n, valid)
+            except (ng.NotRead, UnicodeDecodeError):
                 continue
             assert ref is not None, f"accepted a chunk numcodecs refuses ({err!r}): {bytes(b)!r} -> {got!r}"
             assert got == ref[:valid], f"accepted parse differs from numcodecs: {bytes(b)!r} got={got!r} want={ref[:valid]!r}"
@@ -120,15 +110,15 @@ ADVERSARIAL = {
 
 
 @pytest.mark.parametrize("case", sorted(ADVERSARIAL))
-def test_an_adversarial_chunk_is_unparsable_or_exactly_numcodecs(case):
+def test_an_adversarial_chunk_is_refused_or_exactly_numcodecs(case):
     data = ADVERSARIAL[case]
     try:
         ref = CODEC.decode(data).tolist()
     except Exception:
         ref = None
     try:
-        got = _parse(data, None)
-    except (sc.Unparsable, UnicodeDecodeError):
+        got = _parse(data, struct.unpack_from("<I", data)[0])
+    except (ng.NotRead, UnicodeDecodeError):
         return
     assert ref is not None and got == ref, f"{case}: accepted {got!r}, numcodecs {ref!r}"
 
@@ -141,29 +131,29 @@ def test_defect_a_chunk_holding_fewer_items_than_its_rows_is_not_accepted():
     got = []
     try:
         got = _parse(data, 5)
-    except sc.Unparsable:
+    except ng.NotRead:
         return
-    assert len(got) == 5, f"vlen_pieces(valid=5) accepted a chunk of {len(got)} items: {got!r}"
+    assert len(got) == 5, f"a chunk of 5 rows: accepted a chunk of {len(got)} items: {got!r}"
 
 
 # ------------------------------------------------------------------------------------------------ parser: memory
 
 
 def test_defect_the_zero_run_window_never_holds_more_than_the_footprint_counts():
-    """``raw_hold`` counts 8 * WINDOW_BYTES (32 MiB) for the parse; an item of 16 MiB - 1 (header ff ff ff 00, no zero byte for 16 MiB) makes
-    the window double to 32 MiB and the masks of that window (zero, ~zero[1:], np.append, &) hold about 5 times the chunk."""
+    """An item of 16 MiB - 1 (header ff ff ff 00, no zero byte for 16 MiB) made the old window double to 32 MiB; what the parse holds now stays under what the
+    budget sets aside for the pieces (WORKSPACE) and counts for that name."""
+    from annzarro.tests.core.test_name_pieces import Recorder
     items = [b"cell_0001", b"x" * ((1 << 24) - 1), b"cell_0002"]
-    data = _chunk(items)
+    data, budget = np.frombuffer(_chunk(items), dtype=np.uint8), Recorder()
     tracemalloc.start()
     try:
         base = tracemalloc.get_traced_memory()[0]
-        got = sum(len(lengths) for _, lengths in sc.vlen_pieces(data, len(items)))
+        got = sum(len(names) for names in ng.vlen_names(data, len(items), len(items), budget))
         peak = tracemalloc.get_traced_memory()[1] - base
     finally:
         tracemalloc.stop()
-    assert got == 3
-    assert peak <= 8 * sc.WINDOW_BYTES, (f"transient {peak / 2**20:.0f} MiB for a {len(data) / 2**20:.0f} MiB chunk, over the "
-                                         f"{8 * sc.WINDOW_BYTES / 2**20:.0f} MiB the footprint counts")
+    assert got == 3 and budget.peak >= len(items[1])
+    assert peak <= ng.WORKSPACE + budget.peak, f"transient {peak / 2**20:.0f} MiB for a {len(data) / 2**20:.0f} MiB chunk, counted {budget.peak / 2**20:.0f} MiB"
 
 
 def _zarr3():
@@ -184,13 +174,10 @@ def test_defect_the_decoded_size_of_a_gzip_format_3_chunk_is_not_underestimated(
     path = str(tmp_path / "gz.zarr")
     a = zarr.create_array(path, shape=(n,), dtype=str, chunks=(n,), compressors=[GzipCodec()], zarr_format=3)
     a[...] = np.array(items, dtype=object).astype(str)
-    raw = sc._LocalVlenArray.open(path, None, v3=True)
-    assert raw is not None
-    with open(raw.chunk_file(0), "rb") as fh:
-        data = fh.read()
-    decoded = len(raw.decode(data))
-    estimate = sc.Layout(path).sizes(0, n)[1]
-    assert estimate >= decoded, f"estimate {estimate:,} bytes < decoded {decoded:,} bytes (file {len(data):,})"
+    from annzarro.tests.core.test_name_pieces import Recorder
+    budget, decoded = Recorder(), 4 + sum(4 + len(i) for i in items)
+    assert [x for piece in ng.ZarrArray(a, path).pieces(budget) for x in piece] == items
+    assert budget.peak >= decoded, f"counted {budget.peak:,} bytes < decoded {decoded:,} bytes"
 
 
 # ------------------------------------------------------------------------------------------------ NameSet against a set of strings
@@ -205,14 +192,7 @@ def test_find_names_with_a_name_set_is_find_names_with_the_strings():
         b = name_set.Builder()
         for i in range(0, len(names), 97):
             part = names[i:i + 97]
-            if r.random() < 0.5:
-                b.add(part)
-            else:
-                b.add(("\n".join(part).encode(), [len(x.encode()) for x in part]))
-            if r.random() < 0.2:
-                b.restart()
-                b.add(part)
-            b.commit()
+            b.add(part)
         held = b.finish()
         assert all(x in held for x in names), "a name the builder was given is not a member"
         strings = ["".join(r.choice(names) if r.random() < 0.6 else "".join(r.choice(alph) for _ in range(r.randint(0, 20)))
@@ -316,20 +296,15 @@ def test_defect_a_bytes_index_is_held_as_the_names_not_as_their_repr(fmt, long_a
     assert not missed, f"{type(held).__name__} misses {len(missed)} decoded names, e.g. {missed[:2]!r}; holds repr form: {repr(str(ASCII[0].encode())) and str(ASCII[0].encode()) in held}"
 
 
-def test_a_raw_piece_voided_by_a_restart_is_not_a_member(long_axis, tmp_path, monkeypatch):
-    """A raw parse that yields a piece and then fails: the piece is void (RESTART), the chunk is read through zarr; the NameSet holds every
-    name and not the void piece's."""
+def test_a_chunk_that_breaks_halfway_gives_no_set(long_axis, tmp_path, monkeypatch):
+    """A parse that yields a piece and then fails: no half set, and the chunk is not read another way."""
     path = _plain(tmp_path, 2, ASCII)
 
-    def broken(data, valid=None):
-        yield b"VOID_cell_bogus\nVOID_cell_other", np.array([15, 15])
-        raise sc.Unparsable("probe")
-    monkeypatch.setattr(sc, "vlen_pieces", broken)
-    held = names_cache.read_set(path, "cells", len(ASCII))
-    assert isinstance(held, name_set.NameSet)
-    assert all(x in held for x in ASCII), "a name of a chunk read again through zarr is missing"
-    assert "VOID_cell_bogus" not in held and "VOID_cell_other" not in held, "a void piece stands"
-    assert len(held) == len(ASCII)
+    def broken(chunk, rows, valid, budget):
+        yield ["VOID_cell_bogus", "VOID_cell_other"]
+        raise ng.NotRead("probe")
+    monkeypatch.setattr(ng, "vlen_names", broken)
+    assert names_cache.read_set(path, "cells", len(ASCII)) is None
 
 
 def test_the_server_code_does_not_fix_the_hash_seed():
