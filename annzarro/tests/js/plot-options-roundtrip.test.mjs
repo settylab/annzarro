@@ -89,8 +89,9 @@ for (const c of cases) {
                 assert.deepEqual(back[k], config[k], `${k} differs after ${route}`);
             }
             // the other options of the panel: the same too, none gained or lost on the way
-            const { id, title, ...rest } = back;
-            const { id: id0, title: title0, ...rest0 } = config;
+            const rest = { ...back };
+            const rest0 = { ...config };
+            for (const field of ['id', 'title']) { delete rest[field]; delete rest0[field]; }
             assert.deepEqual(rest, rest0);
         });
     }

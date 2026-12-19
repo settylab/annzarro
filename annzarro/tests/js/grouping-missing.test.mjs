@@ -12,7 +12,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const O = await import('../../../static/js/utils/grouping-order.js');
-const A = await import('../../../static/js/utils/order-anchors.js');
 const { normalizeGrouping, groupNames, generatedGroupNames } = await import('../../../static/js/utils/cell-grouping.js');
 const { groupingColours } = await import('../../../static/js/utils/grouping-colours.js');
 const { keyText } = await import('../../../static/js/utils/order-schema.js');

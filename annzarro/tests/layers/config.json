@@ -1,5 +1,5 @@
 {
-  "lint_warning_cap": 178,
+  "lint_warning_cap": 102,
   "l1_budget_seconds": {
     "planned": 480,
     "hard": 600

@@ -47,8 +47,8 @@ for (const entityType of ['cells', 'genes']) {
         for (let i = 0; i < 5; i++) {
             if (cleanup) cleanup();
             cleanup = setupTableEventListeners({
-                id: 'p1', settings: {}, tableContainer: null, dataTable: null,
-                entityType, title: 't', refreshTable: () => { refreshes++; }
+                id: 'p1', settings: {}, dataTable: null,
+                entityType, refreshTable: () => { refreshes++; }
             });
         }
         document.dispatchEvent(new CustomEvent('refreshTable', { detail: { id: 'p1' } }));

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  autorangeValue, createLayout, flipRelayout, isAutorange, isFlipped, keptViewRanges, orientRange, rangesForSize,
+  autorangeValue, createLayout, flipRelayout, isAutorange, isFlipped, orientRange, rangesForSize,
   equalAspectZoom, isSceneFlipped, sceneAutorange,
 } from "../../../static/js/panels/plot-utilities/plot-make-helper.js";
 import { stableAxisRanges } from "../../../static/js/panels/plot-utilities/plot-make.js";

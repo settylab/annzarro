@@ -37,7 +37,7 @@ globalThis.jQuery = chain;
 globalThis.$ = chain;
 const plotlyCalls = [];
 globalThis.Plotly = new Proxy({}, {
-    get: (t, fn) => (...args) => { plotlyCalls.push(fn); return Promise.resolve(); }
+    get: (t, fn) => () => { plotlyCalls.push(fn); return Promise.resolve(); }
 });
 
 const { DataManager } = await import('../../../static/js/data-manager.js');

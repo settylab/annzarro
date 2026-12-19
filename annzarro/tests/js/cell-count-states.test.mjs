@@ -90,7 +90,7 @@ test('Heatmap: X × Y over 200 × 200 says both counts and both limits', () => {
 });
 
 test('Histogram and Density: Color by over 200 levels is refused with Remove Color by', () => {
-    for (const [mode, phrase] of [['histogram', 'a histogram'], ['density', 'a density']]) {
+    for (const mode of ['histogram', 'density']) {
         const config = { mode, x: obs('depth'), split: obs('sample') };
         assert.deepEqual(said(config), {
             state: 'refused', reason: 'too_many_levels',
@@ -286,7 +286,7 @@ test('a grid refused for the size of an input says that input, its count and the
         state: 'refused', title: 'Count 1', reason, message: null, estimate: { seconds: 1.2, tier: 'auto', max_s: 600 },
         header: { refused: { reason, count, limit, axis } }
     });
-    for (const [mode, as] of [['hist2d', '2D histogram'], ['density2d', '2D density']]) {
+    for (const mode of ['hist2d', 'density2d']) {
         const n = S.gridNotice(refused(2, 30, 8), { role: 'grid' }, 8090, facts(mode));
         assert.equal(n.state, 'refused');
         assert.equal(n.headline, "Grouping 1 has 30 levels. More than 8 can't be drawn; choose a subset.");

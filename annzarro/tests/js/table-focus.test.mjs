@@ -89,8 +89,8 @@ async function afterFocusChange(tableEntityType, columns, changed, opts) {
     const settings = { id, columns };
     const { dt, log } = fakeDataTable(settings, tableEntityType === 'cells' ? CELLS.length : GENES.length, opts);
     const cleanup = setupTableEventListeners({
-        id, settings, tableContainer: null, dataTable: dt, entityType: tableEntityType,
-        title: 't', refreshTable: () => { refreshes++; }
+        id, settings, dataTable: dt, entityType: tableEntityType,
+        refreshTable: () => { refreshes++; }
     });
     if (changed === 'cells') {
         document.dispatchEvent(new CustomEvent('focusedCellChanged', { detail: { cell: 'c1' } }));

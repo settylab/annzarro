@@ -168,8 +168,8 @@ async function changeFocus(settings, tableEntityType, cell, gene) {
         column: () => ({ header: () => ({}) })
     };
     const cleanup = setupTableEventListeners({
-        id: settings.id, settings, tableContainer: null, dataTable: dt, entityType: tableEntityType,
-        title: 't', refreshTable: () => { rebuilt++; }
+        id: settings.id, settings, dataTable: dt, entityType: tableEntityType,
+        refreshTable: () => { rebuilt++; }
     });
     focusedCell = cell;
     focusedGene = gene;

@@ -18,7 +18,7 @@ const { notifyEach } = await import('../../../static/js/utils/notify-panels.js')
 function panel(id, behaviour, log) {
     return {
         getId: () => id,
-        onDataUpdate(type, data) {
+        onDataUpdate() {
             log.push(`start ${id}`);
             if (behaviour === 'throw') throw new Error(`${id}: no obs column 'highres_celltype'`);
             if (behaviour === 'reject') return Promise.reject(new Error(`${id}: 404`));
@@ -37,7 +37,7 @@ test('a throwing and a rejecting panel do not stop the panels after them', async
         panel('p1', 'ok', log), panel('p2', 'slow', log), panel('p3', 'throw', log),
         panel('p4', 'reject', log), panel('p5', 'ok', log), panel('p6', 'sync', log)
     ];
-    const outcomes = await notifyEach(new Set(panels), 'datasetChanged', {}, (p, e) => reported.push(p.getId()));
+    const outcomes = await notifyEach(new Set(panels), 'datasetChanged', {}, (p) => reported.push(p.getId()));
     assert.deepEqual(outcomes.map(o => [o.id, o.ok]),
         [['p1', true], ['p2', true], ['p3', false], ['p4', false], ['p5', true], ['p6', true]]);
     assert.deepEqual(reported, ['p3', 'p4']);

@@ -29,7 +29,7 @@ globalThis.document = {
 
 const calls = [];
 let failMode = null;     // 'sync' | 'async' | null
-const fail = (fn) => {
+const fail = () => {
     if (failMode === 'sync') throw new Error('Something went wrong with axis scaling');
     if (failMode === 'async') return Promise.reject(new Error('Something went wrong with axis scaling'));
     return Promise.resolve();

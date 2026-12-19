@@ -138,7 +138,7 @@ test("refreshPlan: hosted non-admins reload locally; admins and desktop clear th
 test("a 403 from /cache/reset is an expected answer, not an error", async () => {
   globalThis.document = new EventTarget();
   globalThis.window = { addEventListener() {}, location: { href: "http://localhost/" } };
-  globalThis.fetch = async (url, opts) => (String(url).includes("cache/reset")
+  globalThis.fetch = async (url) => (String(url).includes("cache/reset")
     ? new Response(JSON.stringify({ status: "error", reason: "admin_only" }), { status: 403 })
     : new Response("{}", { status: 404 }));
   const errors = [];

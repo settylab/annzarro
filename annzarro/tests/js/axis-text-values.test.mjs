@@ -23,7 +23,6 @@ const { createFilterMask, hasAxisValue } = await import('../../../static/js/pane
 const { classifyFilterStats } = await import('../../../static/js/utils/coverage.js');
 
 const run = (entities, x, y) => {
-    const n = x.length;
     const data = { entities, [entities]: x.map((_, i) => `e${i}`), x: { values: x }, y: { values: y },
         colorType: 'constant', color: null, tableEntities: null, tableFilterMask: null };
     return createFilterMask(data, { tableFilter: 'none', z: null, hideNaN: false });
