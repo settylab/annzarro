@@ -102,3 +102,51 @@ test('the stepper in the stats bar shows the part and steps through onApply', as
     SubsetControl.update();
     assert.equal(els['subset-parts'].hidden, true);
 });
+
+test('a number being typed stays in the box while the header is written again', async () => {
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+    let current = info(2);
+    DataManager.getSubset = () => current;
+    DataManager.getSubsetReply = () => current;
+    DataManager.getCurrentDataset = () => '/d.zarr';
+    const applied = [];
+    let shown;
+    SubsetControl.init({ onApply: (spec) => { applied.push(spec.part); return new Promise(resolve => { shown = resolve; }); } });
+    SubsetControl.update();
+    const input = els['subset-part-input'];
+    applied.length = 0;
+    input.value = '900';
+    input.fire('input');
+    current = info(3);
+    SubsetControl.update();
+    assert.equal(input.value, '900', 'the typed number was replaced');
+    input.fire('keydown', { key: 'Enter' });
+    assert.equal(applied.at(-1), 899);
+    current = info(899);
+    shown();
+    await tick();
+    assert.equal(input.value, '900');
+
+    // left with nothing new to ask for: the box says the part shown again
+    input.value = '5';
+    input.fire('input');
+    input.fire('blur');
+    assert.equal(input.value, '900');
+});
+
+test('an emptied box asks for no part and says the part shown again', () => {
+    DataManager.getSubset = () => info(2);
+    DataManager.getSubsetReply = () => info(2);
+    DataManager.getCurrentDataset = () => '/d.zarr';
+    const applied = [];
+    SubsetControl.init({ onApply: (spec) => { applied.push(spec.part); } });
+    SubsetControl.update();
+    const input = els['subset-part-input'];
+    for (const leave of [['change'], ['keydown', { key: 'Enter' }]]) {
+        input.value = '';
+        input.fire('input');
+        input.fire(...leave);
+        assert.equal(input.value, '3');
+    }
+    assert.deepEqual(applied, []);
+});
