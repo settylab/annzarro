@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 
 const GS = await import('../../../static/js/utils/group-sources.js');
 const { createGroupStore } = await import('../../../static/js/utils/group-store.js');
-const { createLimiter } = await import('../../../static/js/utils/derived-store.js');
+const { createLimiter, createDerivedStore } = await import('../../../static/js/utils/derived-store.js');
 const { packBitset } = await import('../../../static/js/utils/cell-grouping.js');
 const { resolveGroup } = await import('../../../static/js/utils/group-reference.js');
 const { Ledger } = await import('../../../static/js/utils/memory-guard.js');
@@ -1017,4 +1017,96 @@ test('a grouping used as a factor carries that grouping\'s factors on its part, 
     const next = w.sources.replyOf('g2', reply).partitionings[0];
     assert.notEqual(next.factors, first.factors);
     assert.equal(w.sources.replyOf('g2', reply).partitionings[0].factors, next.factors);
+});
+
+/** A world whose grouping is drawn by a Gene Plot: the moments of group B, with each estimate answered by the test. */
+async function genesWorld() {
+    const asked = { groups: [], genes: [] }, computed = { groups: [], genes: [] };
+    const apiOf = (kind, values) => ({
+        estimate: ({ recipe }) => new Promise((resolve) => asked[kind].push({ recipe, answer: (seconds = 1) => resolve({ estimate: { seconds, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }) })),
+        compute: async (req) => { computed[kind].push(req.recipe); return values(req.recipe); }
+    });
+    const levelsOf = (recipe) => recipe.partitionings[0].levels || ['c:B cell', 'c:T cell'];
+    const groupsReply = (recipe) => ({ header: { type: 'result', version: 1, shape: 'grouping', n_shown: 6, n_grouped: 6, small: {},
+        partitionings: [{ kind: 'categorical', levels: levelsOf(recipe).map((id) => ({ id, n: 3 })) }], groups: levelsOf(recipe).map((id) => ({ key: [id], n: 3 })) },
+    values: { codes: Uint8Array.from({ length: 6 }, () => 0) } });
+    const raw = { version: 1, partitionings: [obs('cell_type')] };
+    const panels = { g1: { title: 'Grouping 1', raw } };
+    const timers = [];
+    const sources = GS.createGroupSources({
+        store: createGroupStore({ api: apiOf('groups', groupsReply), limiter: createLimiter(2) }),
+        genesStore: createDerivedStore({ api: apiOf('genes', () => ({ header: {}, values: { moments: new Float64Array(5), reply: { n_shown: 6 } } })), limiter: createLimiter(2) }),
+        host: { source: (id) => (panels[id] ? { title: panels[id].title, kind: 'grouping', recipe: () => panels[id].raw, shape: GS.GROUPING } : null),
+            off: () => false, upstream: () => null, cycleOf: () => null, titleOf: (id) => id, kindOf: () => 'grouping', sourceTitle: () => undefined },
+        context: () => ({ dataset: 'd.zarr', subset: null, cells: 6 }), liveDelayMs: 10,
+        setTimer: (fn) => { const t = { fn, off: false }; timers.push(t); return t; }, clearTimer: (t) => { if (t) t.off = true; }
+    });
+    const consumer = { kind: 'plot', panelId: 'p1' };
+    let moments = null;
+    /** As utils/group-stat-source.js: the moments are watched while the group is one of the grouping's. */
+    const draw = () => {
+        const g = groups.read();
+        const reply = g.values && g.values.reply;
+        if (!reply || !reply.groups.some((x) => x.key[0] === 'c:B cell')) { if (moments) moments.release(); moments = null; return null; }
+        if (!moments) moments = sources.watchGenes('g1', { consumer, option: { group: ['c:B cell'], layer: 'X' }, onChange: () => draw() });
+        return moments.read();
+    };
+    const groups = sources.watch('g1', { consumer, option: {}, onChange: () => draw() });
+    const answer = async (kind, seconds) => { for (const e of asked[kind].splice(0)) e.answer(seconds); await settle(); };
+    const fire = () => { for (const t of timers.splice(0)) if (!t.off) t.fn(); return settle(); };
+    draw(); await settle(); await answer('groups'); await answer('genes'); draw();
+    assert.equal(draw().state, 'ready');
+    assert.equal(computed.genes.length, 1);
+    return { sources, asked, computed, draw, fire, answer, edit: (partitioning) => { panels.g1 = { ...panels.g1, raw: { version: 1, partitionings: [partitioning] } }; sources.sourceChanged('g1'); } };
+}
+
+const LEFT = 'c:T cell';
+/** Run the timers and answer estimates until nothing is asked any more. */
+async function finishAll(w, seconds) {
+    for (let i = 0; i < 6; i++) { await w.fire(); await w.answer('groups', seconds); await w.answer('genes', seconds); }
+}
+
+for (const first of ['genes', 'groups']) {
+    test(`a group an edit takes away is asked nothing, also when the estimate of the ${first} answers first`, async () => {
+        const w = await genesWorld();
+        w.edit(obs('cell_type', { levels: [LEFT] }));
+        await w.fire();
+        await w.answer(first);
+        await w.fire();
+        await w.answer(first === 'genes' ? 'groups' : 'genes');
+        await finishAll(w);
+        assert.equal(w.computed.groups.length, 2, 'the groups of the edit');
+        assert.equal(w.draw(), null, 'the group is gone');
+        assert.equal(w.computed.genes.length, 1, 'no moments of a group that is gone');
+    });
+}
+
+test('an edit that keeps the group asks for its moments once, after the groups', async () => {
+    const w = await genesWorld();
+    w.edit(obs('cell_type', { levels: ['c:B cell'] }));
+    await finishAll(w);
+    assert.equal(w.computed.groups.length, 2);
+    assert.equal(w.computed.genes.length, 2);
+    assert.equal(w.draw().state, 'ready');
+});
+
+test('while an edit waits for "Update groups" the moments stay those of the groups shown', async () => {
+    const w = await genesWorld();
+    w.edit(obs('cell_type', { levels: ['c:B cell'] }));
+    await finishAll(w, 30);
+    assert.ok(w.sources.heldOf('g1'), 'the edit is held');
+    assert.equal(w.draw().state, 'ready');
+    assert.equal(w.computed.genes.length, 1);
+    w.sources.update('g1');
+    await finishAll(w);
+    assert.equal(w.computed.genes.length, 2);
+    assert.equal(w.draw().state, 'ready');
+});
+
+test('an edit taken back while it waits leaves everything as it was', async () => {
+    const w = await genesWorld();
+    w.edit(obs('cell_type', { levels: [LEFT] }));
+    w.edit(obs('cell_type'));
+    await finishAll(w);
+    assert.deepEqual([w.computed.groups.length, w.computed.genes.length, w.draw().state], [1, 1, 'ready']);
 });

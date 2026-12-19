@@ -362,6 +362,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         editHashOf: (resolved) => keyOf(resolved),
         keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,
         countOf: (values) => values.reply.n_shown,
+        onApplied: (id) => { if (genesInner) genesInner.sourceChanged(id); },
         kind: 'grouping', thing: 'grouping'
     });
 
@@ -370,13 +371,15 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     // groups or the threshold is an edit here, and an edit of a name or a colour is none
     // The moments wait for the groups: an edit of the grouping is asked for its groups first, so a group the edit took away
     // is found gone before anything is asked of it (the consumer keeps what it shows meanwhile, as behind any gate).
+    // So the moments never run ahead: while an edit waits for the groups' estimate or for "Update groups", their recipe is the
+    // one the groups show, whichever of the two estimates answers first.
     const genesReaders = {
         get(id) {
             const src = readers.get(id);
             if (!src) return null;
             // a table's cells need no grouping resolved: the bitset is the group
             if (tableOfCells(id)) return src;
-            return { ...src, gate: (dependant) => src.gate(dependant) || (inner.isReady(id, {})
+            return { ...src, recipe: () => inner.shownWhileWaiting(id) || src.recipe(), gate: (dependant) => src.gate(dependant) || (inner.isReady(id, {})
                 ? null : { state: 'computing', progress: null, estimate: null, message: null, reason: null }) };
         },
         off: readers.off

@@ -71,6 +71,7 @@ const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
  * @param {(values: *) => number} [options.countOf] - the cells a value covers, checked against `context().cells`
  * @param {string} [options.kind] - a source's kind when it does not say
  * @param {string} [options.thing] - what a value is called, in the cells-mismatch message
+ * @param {(id: string) => void} [options.onApplied] - an edit that waited was applied: for what follows this source's applied recipe
  * @param {number} [options.liveDelayMs] - the pause after the last edit
  * @param {Function} [options.setTimer]
  * @param {Function} [options.clearTimer]
@@ -78,7 +79,7 @@ const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
 export function createDerivedSources({ store, sources, context, variantOf, hashOf = () => null, editHashOf, keyOf,
     copyOf = (recipe) => recipe,
     isOption = () => true, failureStates = {}, countOf = (values) => values.length,
-    kind: defaultKind = null, thing = 'value', liveDelayMs = 350,
+    kind: defaultKind = null, thing = 'value', onApplied = () => {}, liveDelayMs = 350,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
     /** @type {Set<Object>} every handle, in the order consumers came */
     const handles = new Set();
@@ -331,6 +332,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         pending.delete(id);
         if (src) applied.set(id, copyOf(src.recipe()));
         notifySource(id);
+        onApplied(id);
     }
 
     async function decide(id, mine) {
@@ -579,7 +581,10 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
         heldOf,
 
-        /** For tests. */
-        appliedOf(id) { return applied.get(id) || null; }
+        /** The recipe the consumers show. */
+        appliedOf(id) { return applied.get(id) || null; },
+
+        /** The recipe the consumers show while an edit of the source waits (for its estimate, or held), else null. */
+        shownWhileWaiting(id) { return pending.has(id) ? applied.get(id) || null : null; }
     };
 }
