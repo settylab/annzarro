@@ -211,7 +211,7 @@ SITE_FORMS = {
 @needs_run
 @pytest.mark.parametrize("which", sorted(SITE_FORMS))
 def test_finding_a_site_limit_the_product_accepts_is_applied(which, script, path):
-    """cost_limits.check (server/limits.py:255) accepts 100.0 for a whole-number limit; full_script keeps only ints (adapters/__init__.py:59)."""
+    """cost_limits.check (server/limits.py:260) accepts 100.0 for a whole-number limit; full_script keeps only ints (adapters/__init__.py:59)."""
     given, applied = SITE_FORMS[which]
     assert cost_limits.check({"grid_categorical_levels": given}) == []
     product = grid(path, "categorical", [S("t200")], grid_categorical_levels=applied)

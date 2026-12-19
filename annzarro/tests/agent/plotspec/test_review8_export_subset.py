@@ -1,7 +1,7 @@
 """Review round 8 of the export, area subset (S1 part, S2 balance, the stop names, as fixed at 48f3ddc35). Probes, not lane tests.
 
 What the page does with a stored subset was read off the real code and run under node: deeplink.js:390 ``normalizeViewSubset`` (first
-``canonicalSubset``) when the set or link opens, main.js:1058-1063 hands that canonical view.subset to ``DataManager.setSubsetRequest``, and
+``canonicalSubset``) when the set or link opens, main.js:997-1003 hands that canonical view.subset to ``DataManager.setSubsetRequest``, and
 data-manager.js:640 ``subsetParam`` (second ``canonicalSubset``) makes the request text. A throw in the first pass drops the subset; a server
 refusal opens the site's default (data-manager.js:651-657). The server side is core/subset.py ``parse_spec`` on that exact text.
 
