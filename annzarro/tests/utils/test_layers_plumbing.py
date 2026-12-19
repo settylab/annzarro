@@ -336,7 +336,7 @@ def test_layers_config_is_valid():
     path = os.path.join(REPO, "annzarro", "tests", "layers", "config.json")
     with open(path) as fh:
         config = json.load(fh)
-    assert config["lint_warning_cap"] == 178
+    assert config["lint_warning_cap"] == 102
     assert config["l1_budget_seconds"]["planned"] < config["l1_budget_seconds"]["hard"]
 
 

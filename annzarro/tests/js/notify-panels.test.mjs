@@ -37,10 +37,10 @@ test('a throwing and a rejecting panel do not stop the panels after them', async
         panel('p1', 'ok', log), panel('p2', 'slow', log), panel('p3', 'throw', log),
         panel('p4', 'reject', log), panel('p5', 'ok', log), panel('p6', 'sync', log)
     ];
-    const outcomes = await notifyEach(new Set(panels), 'datasetChanged', {}, (p) => reported.push(p.getId()));
+    const outcomes = await notifyEach(new Set(panels), 'datasetChanged', {}, (p, e) => reported.push([p.getId(), e.message]));
     assert.deepEqual(outcomes.map(o => [o.id, o.ok]),
         [['p1', true], ['p2', true], ['p3', false], ['p4', false], ['p5', true], ['p6', true]]);
-    assert.deepEqual(reported, ['p3', 'p4']);
+    assert.deepEqual(reported, [['p3', "p3: no obs column 'highres_celltype'"], ['p4', 'p4: 404']], 'each with its own error');
     for (const id of ['p1', 'p2', 'p5', 'p6']) assert.ok(log.includes(`done ${id}`), `${id} finished`);
 });
 
