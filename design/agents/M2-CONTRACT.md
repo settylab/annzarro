@@ -104,8 +104,8 @@ every route (3h item 4).
 | `POST local/unlock`, `POST local/connect` | client HMAC proof (A4 step 3) | make an unlock key / start a pending grant without a code (`--local`) |
 | `GET state` | page | `{"policy", "login", "owner_warning", "grants": [...], "pairing": {...}|null, "renders": [...], "drawn": [...], "activity_tail": [...], "paused"}` with `ETag`; `304` from the store stamps |
 | `POST pairing`, `DELETE pairing` | page | make or void the one code: out `{"code": "K7QF-2MXD-9RTW-H4NP", "expires"}` (3j) |
-| `POST grants/<id>/allow \| deny \| revoke \| pause \| resume \| scope` | page | the user's decisions; `allow` takes `{"datasets": [...], "see_view": bool}`; `scope` takes `{"dataset", "images": "off"|"ask"|"on", "values": bool}` (values only where `agent.values` is on) or `{"see_view": bool}` alone |
-| `POST pause-all`, `POST revoke-all` | page | panel foot (A1); `pause-all` takes `{"paused": bool}`, `false` is Resume all (3b) |
+| `POST grants/<id>/allow \| deny \| revoke \| pause \| resume \| scope` | page | the user's decisions; `allow` takes `{"datasets": [...], "see_view": bool}`; `scope` takes `{"dataset", "images": "off"|"ask"|"on", "values": bool}` (values only where `agent.values` is on) or `{"see_view": bool}` alone. What raises also takes `version`; a late `deny` revokes (M3 contract 8.6) |
+| `POST pause-all`, `POST revoke-all` | page | panel foot (A1); `pause-all` takes `{"paused": bool}`, `false` is Resume all (3b); resuming takes `version`, and the answer has the grants (M3 contract 8.6) |
 | `PUT view` | page | the page's id, the open dataset, the applied view, panel states and the `dormant` count, only while a grant with `see_view` is active; kept in its normal form, one view for each page (3h item 2) |
 | `GET activity?agent=&before=` | page | the user's own records, newest first, paged: `{"records", "before"}` (3b) |
 | `POST renders/<id>/consent \| claim \| heartbeat \| decline \| done \| cancel`, `PUT renders/<id>/panels/<panel>`, `GET renders/<id>/…` | page | A3 lane; uploads only from the claim holder, once per panel |

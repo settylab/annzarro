@@ -22,7 +22,8 @@ CLAIM_HEADER = "X-AnnZarro-Claim"
 MAX_BODY = 64 * 1024                   # a body that is not an upload
 DRAWN_SHOWN = 12
 
-CONSENT_BODY = Shape({"always": {"type": "boolean", "default": False}}, closed=False, about="Draw, and whether to let this agent draw this dataset unasked")
+CONSENT_BODY = Shape({"always": {"type": "boolean", "default": False}, "version": {}}, closed=False,
+                     about="Draw, and whether to let this agent draw this dataset unasked (then with the version of its grant the user saw)")
 CLAIM_BODY = Shape({"kind": {"type": "string", "enum": list(renders.CLAIM_AFTER_S)}}, required=("kind",), closed=False,
                    about="how this page ranks for the request: a visible tab on the same dataset, any visible tab, a hidden tab")
 # the heartbeat is read leniently: a phase that is none of PHASES, and a current plot that is not one of the request's, change nothing
@@ -92,7 +93,7 @@ def consent(rid):
         if CONSENT_BODY.refusal(body) is not None:
             raise renders.RenderError("bad_always")
         always = CONSENT_BODY.clean(body)["always"]
-        req, applied = renders.consent(_config(), _user(), rid, always, settings.setting(_config(), "agent.images"))
+        req, applied = renders.consent(_config(), _user(), rid, always, settings.setting(_config(), "agent.images"), body.get("version"))
         _event(req, 'You let "{agent}" draw {n} plots of {dataset} and receive the images.', "agent.render_consent", always=applied)
         return jsonify({"request": _shown(req), "always": applied})
     return _answer(run)
