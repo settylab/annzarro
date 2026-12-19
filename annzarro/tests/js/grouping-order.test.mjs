@@ -54,47 +54,29 @@ const noProblem = (raw) => {
 
 // ============================================================================================ the stored form
 
-test('normalizeOrder: a list, a rule, reverse; the default stores nothing; unknown fields and an unknown rule stay', () => {
+test('normalizeOrder: a rule, reverse; the default stores nothing; unknown fields and an unknown rule stay', () => {
     const bad = [];
     const n = (raw) => O.normalizeOrder(raw, (field, reason) => bad.push([field, reason]));
-    assert.deepEqual(n({ keys: [['c:a'], ['c:b', 'bin:0']] }), { keys: [['c:a'], ['c:b', 'bin:0']] });
     assert.deepEqual(n({ by: 'size' }), { by: 'size' });
     assert.deepEqual(n({ by: 'size', reverse: true }), { by: 'size', reverse: true });
     assert.deepEqual(n({ reverse: true }), { reverse: true });
     assert.equal(n({}), null);
     assert.equal(n({ reverse: false }), null);
-    assert.equal(n({ keys: [] }), null);
     assert.deepEqual(n({ by: 'future', mystery: 1 }), { by: 'future', mystery: 1 });
     assert.deepEqual(bad, []);
 });
 
-test('normalizeOrder: one active order, keys win; bad parts are dropped and reported; each key once; the small group has no key', () => {
+test('normalizeOrder: an order that is no object is dropped and reported', () => {
     const bad = [];
     const n = (raw) => O.normalizeOrder(raw, (field, reason) => bad.push([field, reason]));
-    assert.deepEqual(n({ keys: [['c:a']], by: 'size', reverse: true }), { keys: [['c:a']] });
-    assert.deepEqual(bad.map((b) => b[1]), ['bad_order']);
-    bad.length = 0;
-    assert.deepEqual(n({ keys: [['c:a'], ['c:a'], ['@small'], 'x', [], [1], ['c:b']] }), { keys: [['c:a'], ['c:b']] });
-    assert.equal(bad.length, 4, 'the small key, a string, an empty list and a number are each reported; a repeat is not');
-    bad.length = 0;
     assert.equal(n('size'), null);
     assert.deepEqual(bad, [['order', 'bad_order']]);
 });
 
-test('the list is cut at the group limit and reported', async () => {
-    const { limit } = await import('../../../static/js/utils/limits.js');
-    const cap = limit('groups');
-    const keys = Array.from({ length: cap + 5 }, (_, i) => [`c:${i}`]);
-    const bad = [];
-    const out = O.normalizeOrder({ keys }, (f, r) => bad.push([f, r]));
-    assert.equal(out.keys.length, cap);
-    assert.equal(bad.length, 1);
-});
-
-test('a recipe: order and a factor rule are normalised; keys on a factor and any rule on a bin are dropped and reported', () => {
+test('a recipe: order and a factor rule are normalised; anchors on a factor and any rule on a bin are dropped and reported', () => {
     const r = normalizeGrouping({ version: 1, order: { by: 'name' }, partitionings: [
         obs('a', { order: { by: 'size', reverse: true } }),
-        obs('b', { order: { keys: [['c:x']] } }),
+        obs('b', { order: { mode: 'manual', anchors: [{ key: ['c:x'], after: null }] } }),
         { source: { type: 'obs', key: 'c' }, binning: { method: 'equal_count', bins: 3 }, order: { reverse: true } }] });
     assert.deepEqual(r.recipe.order, { by: 'name' });
     assert.deepEqual(r.recipe.partitionings[0].order, { by: 'size', reverse: true });
@@ -107,14 +89,14 @@ test('a recipe: order and a factor rule are normalised; keys on a factor and any
 });
 
 test('a count plot input is a partitioning: an order on it is an unknown field, kept and ignored', () => {
-    const { partitioning, problems } = normalizePartitioning({ source: { type: 'obs', key: 'a' }, order: { keys: [['c:x']] } });
-    assert.deepEqual(partitioning.order, { keys: [['c:x']] });
+    const { partitioning, problems } = normalizePartitioning({ source: { type: 'obs', key: 'a' }, order: { by: 'name' } });
+    assert.deepEqual(partitioning.order, { by: 'name' });
     assert.deepEqual(problems, []);
 });
 
 test('order is a display field: no order and no rule changes the hash or the request', () => {
     const plain = noProblem({ partitionings: [obs('a'), obs('b')] });
-    const ordered = noProblem({ partitionings: [obs('a', { order: { by: 'name' } }), obs('b')], order: { keys: [['c:x', 'c:y']] } });
+    const ordered = noProblem({ partitionings: [obs('a', { order: { by: 'name' } }), obs('b')], order: { mode: 'manual', anchors: [{ key: ['c:x', 'c:y'], after: null }] } });
     assert.equal(groupingHasher(plain)(plain), groupingHasher(ordered)(ordered));
     assert.deepEqual(serverRequest(plain, {}, { codes: true }), serverRequest(ordered, {}, { codes: true }));
     const reversed = noProblem({ partitionings: [obs('a'), obs('b')], order: { by: 'size', reverse: true } });
@@ -170,12 +152,12 @@ test('group overrides: a bad key is reported; two entries for one key are one, t
 });
 
 test('groups with an entry of their own are custom, with its name and color, at their place; freezing asks for nothing', () => {
-    const own = orderOf({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
+    const own = orderOf({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }, { key: ['c:A'], after: ['c:B'] }] },
         groupOverrides: [{ name: 'Gone', key: ['c:Gone'], label: 'Gone group', color: '#112233' }, { name: 'A', key: ['c:A'], label: 'Alpha' }] },
     [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 4], [['c:B'], 3]]);
     assert.deepEqual(own.ord.all.map((g) => [g.key.join(), g.name]), [['c:Gone', 'Gone group'], ['c:B', 'B'], ['c:A', 'Alpha']]);
     assert.equal(own.ord.all[0].colour, '#112233');
-    // Gone and A are custom through their entries; B sits in its natural place after the list is read as anchors, so it is not moved
+    // Gone and A are custom through their entries; B has no anchor and no entry, so it is not
     assert.deepEqual(own.ord.all.map((g) => g.origin), ['custom', 'derived', 'custom']);
     // Freeze (and anything written for the groups) is a display field: the hash and the request do not change
     const { recipe, ord } = oneFactor(null);
@@ -195,8 +177,8 @@ test('no order: the reply\'s order, the identity permutation', () => {
     assert.deepEqual(ord.levels, [TYPES.map(c)]);
 });
 
-test('a legacy list (order.keys, read as anchors): the listed groups that are present in list order, then the rest in default order; a partial list is valid', () => {
-    const { ord } = oneFactor({ keys: [['c:NK'], ['c:B']] });
+test('a chain of anchors from the first place: the placed groups that are present in that order, then the rest in default order; a partial chain is valid', () => {
+    const { ord } = oneFactor({ mode: 'manual', anchors: [{ key: ['c:NK'], after: null }, { key: ['c:B'], after: ['c:NK'] }] });
     assert.deepEqual(keysIn(ord).slice(0, 4), ['c:NK', 'c:B', 'c:T', 'c:Mono']);
     assert.deepEqual([...ord.groups], [2, 0, 1, 3]);
     assert.deepEqual([...ord.rank], [1, 2, 0, 3], 'the rank is the inverse: rank[reply index] is the display position');
@@ -206,7 +188,7 @@ test('a legacy list (order.keys, read as anchors): the listed groups that are pr
 test('the collected small group is last, always, and cannot be listed', () => {
     const levels = TYPES.map(c);
     const groups = [...levels.map((id, i) => [[id], 50 - i]), [['@small'], 3]];
-    for (const order of [null, { keys: [['c:Mono'], ['c:B']] }, { by: 'size', reverse: true }, { reverse: true }, { by: 'name' }]) {
+    for (const order of [null, { mode: 'manual', anchors: [{ key: ['c:Mono'], after: null }, { key: ['c:B'], after: ['c:Mono'] }] }, { by: 'size', reverse: true }, { reverse: true }, { by: 'name' }]) {
         const { ord } = orderOf({ partitionings: [obs('cell_type')], ...(order ? { order } : {}) }, [{ levels }], groups);
         assert.deepEqual(ord.all[ord.all.length - 1].key, ['@small'], JSON.stringify(order));
         assert.equal(ord.all[ord.all.length - 1].small, true);
@@ -267,7 +249,7 @@ test('empty groups: the unused levels of a one-factor grouping, in their place, 
 test('empty groups: a level the data lacks, named by a rename, a colour, an order key or a group setting; one entry per key', () => {
     const levels = ['c:A'];
     const { ord } = orderOf({ partitionings: [obs('x', { labels: { 'c:Gone': 'Gone cells' }, colors: { overrides: { 'c:Hue': '#aa0000' } } })],
-        order: { keys: [['c:Listed'], ['c:A']] },
+        order: { mode: 'manual', anchors: [{ key: ['c:Listed'], after: null }, { key: ['c:A'], after: ['c:Listed'] }] },
         groupOverrides: [{ name: 'Added', key: ['c:Added'], label: 'Added group', color: '#00aa00' }, { name: 'Gone cells', key: ['c:Gone'], color: '#0000aa' }] },
     [{ levels, categories: ['c:A'] }], [[['c:A'], 5]]);
     const by = Object.fromEntries(ord.all.map((g) => [g.key[0], g]));
@@ -286,7 +268,7 @@ test('empty groups: a level the data lacks, named by a rename, a colour, an orde
 test('empty groups are one state whatever the reason, and the names of real groups do not move', () => {
     const levels = ['c:A', 'c:B'];
     const base = orderOf({ partitionings: [obs('x')] }, [{ levels }], [[['c:A'], 5], [['c:B'], 4]]);
-    const withEmpty = orderOf({ partitionings: [obs('x')], order: { keys: [['c:Z']] }, groupOverrides: [{ name: 'A', label: 'Z', color: '#112233' }] },
+    const withEmpty = orderOf({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Z'], after: null }] }, groupOverrides: [{ name: 'A', label: 'Z', color: '#112233' }] },
         [{ levels }], [[['c:A'], 5], [['c:B'], 4]]);
     assert.deepEqual(base.names, ['A', 'B']);
     assert.deepEqual(withEmpty.names, ['Z', 'B'], 'the real group has the setting');
@@ -298,22 +280,22 @@ test('empty groups are one state whatever the reason, and the names of real grou
 test('empty groups are left out: reserved ids, the small group, unticked levels, and several-factor products', () => {
     const levels = ['c:A', '@other', '@na'];
     const parts = [{ levels, categories: ['c:A', 'c:Unticked'] }];
-    const one = orderOf({ partitionings: [obs('x', { levels: ['c:A'] })], order: { keys: [['@other'], ['@na'], ['c:Unticked'], ['c:A']] },
+    const one = orderOf({ partitionings: [obs('x', { levels: ['c:A'] })], order: { mode: 'manual', anchors: [{ key: ['@other'], after: null }, { key: ['@na'], after: ['@other'] }, { key: ['c:Unticked'], after: ['@na'] }, { key: ['c:A'], after: ['c:Unticked'] }] },
         groupOverrides: [{ name: 'U', key: ['c:Unticked'], label: 'U' }] }, parts, [[['c:A'], 5]]).ord;
     assert.deepEqual(one.all.map((g) => g.key[0]), ['c:A'], 'no empty group for other, no value, or a level the user unticked');
     // two factors: no row 1, the product of the levels is not listed
     const two = orderOf({ partitionings: [obs('x'), obs('y')] }, [{ levels: ['c:A', 'c:B'] }, { levels: ['c:1', 'c:2'] }], [[['c:A', 'c:1'], 3]]).ord;
     assert.equal(two.all.length, 1);
     // but a saved or added combination is one
-    const saved = orderOf({ partitionings: [obs('x'), obs('y')], order: { keys: [['c:B', 'c:2']] } }, [{ levels: ['c:A', 'c:B'] }, { levels: ['c:1', 'c:2'] }],
+    const saved = orderOf({ partitionings: [obs('x'), obs('y')], order: { mode: 'manual', anchors: [{ key: ['c:B', 'c:2'], after: null }] } }, [{ levels: ['c:A', 'c:B'] }, { levels: ['c:1', 'c:2'] }],
         [[['c:A', 'c:1'], 3]]).ord;
     assert.deepEqual(keysIn(saved), ['c:B,c:2', 'c:A,c:1']);
     assert.equal(saved.all[0].name, 'B | 2');
 });
 
 test('keys that do not fit the factors are kept and counted, not shown as groups', () => {
-    const { ord } = oneFactor({ keys: [['c:B', 'c:Extra'], ['c:T']] });
-    assert.ok(ord.order.anchors.every((a) => a.key.length === 1), 'the key that does not fit is not converted');
+    const { recipe, ord } = oneFactor({ mode: 'manual', anchors: [{ key: ['c:T'], after: null }, { key: ['c:B', 'c:Extra'], after: ['c:T'] }] });
+    assert.equal(recipe.order.anchors.length, 2, 'the anchor that does not fit is kept');
     assert.deepEqual(keysIn(ord).slice(0, 1), ['c:T']);
     assert.equal(ord.all.length, 4);
 });
@@ -344,10 +326,9 @@ test('one binned factor is sortable, and reverse stays high to low when 4 bins b
     const five = orderOf(raw, [{ levels: ['bin:0', 'bin:1', 'bin:2', 'bin:3', 'bin:4'], edges: [0, 1, 2, 3, 4, 5] }], ['bin:0', 'bin:1', 'bin:2', 'bin:3', 'bin:4'].map((id) => [[id], 5])).ord;
     assert.deepEqual(keysIn(five), ['bin:4', 'bin:3', 'bin:2', 'bin:1', 'bin:0']);
     // a dragged list of four matches by position: the new bin comes last in the default order
-    const list = orderOf({ ...raw, order: { keys: [['bin:3'], ['bin:2'], ['bin:1'], ['bin:0']] } }, [{ levels: ['bin:0', 'bin:1', 'bin:2', 'bin:3', 'bin:4'], edges: [0, 1, 2, 3, 4, 5] }],
+    const list = orderOf({ ...raw, order: { mode: 'manual', anchors: [{ key: ['bin:3'], after: null }, { key: ['bin:2'], after: ['bin:3'] }, { key: ['bin:1'], after: ['bin:2'] }, { key: ['bin:0'], after: ['bin:1'] }] } }, [{ levels: ['bin:0', 'bin:1', 'bin:2', 'bin:3', 'bin:4'], edges: [0, 1, 2, 3, 4, 5] }],
         ['bin:0', 'bin:1', 'bin:2', 'bin:3', 'bin:4'].map((id) => [[id], 5])).ord;
     assert.deepEqual(keysIn(list), ['bin:3', 'bin:2', 'bin:1', 'bin:0', 'bin:4']);
-    assert.equal(list.status.legacy, true);
 });
 
 // ============================================================================================ the factor's order
@@ -392,7 +373,7 @@ test('the default order is composed from the factors\' orders, and an upstream g
 });
 
 test('a stored list wins over the factors\' orders', () => {
-    const { ord } = orderOf({ partitionings: [obs('x', { order: { by: 'name' } })], order: { keys: [['c:b']] } },
+    const { ord } = orderOf({ partitionings: [obs('x', { order: { by: 'name' } })], order: { mode: 'manual', anchors: [{ key: ['c:b'], after: null }] } },
         [{ levels: ['c:b', 'c:a'] }], [[['c:b'], 1], [['c:a'], 1]]);
     assert.deepEqual(keysIn(ord), ['c:b', 'c:a']);
 });
@@ -430,7 +411,7 @@ test('typedLevelId runs the shared vectors: text taken literally, numbers by can
 });
 
 test('duplicateOf: a present group, an empty one, a saved one, and the group limit', () => {
-    const { ord } = orderOf({ partitionings: [obs('x')], order: { keys: [['c:Saved']] }, groupOverrides: [{ name: 'Add', key: ['c:Add'], label: 'Add' }] },
+    const { ord } = orderOf({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Saved'], after: null }] }, groupOverrides: [{ name: 'Add', key: ['c:Add'], label: 'Add' }] },
         [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 5], [['c:B'], 4]]);
     assert.equal(O.duplicateOf(ord, ['c:A']).reason, 'exists');
     assert.equal(O.duplicateOf(ord, ['c:A']).group.n, 5);
@@ -499,7 +480,7 @@ test('an entry with a key matches by that key whatever the group is called; an e
 test('origin and saved of every combination', () => {
     const levels = ['c:A', 'c:B', 'c:C', 'c:D', 'c:E'];
     const raw = { partitionings: [obs('x', { labels: { 'c:B': 'Bee' }, colors: { overrides: { 'c:C': '#112233' } } })],
-        order: { keys: [['c:D'], ['c:Z']] },
+        order: { mode: 'manual', anchors: [{ key: ['c:D'], after: null }, { key: ['c:Z'], after: ['c:D'] }] },
         groupOverrides: [{ name: 'A', key: ['c:A'], label: 'Alpha', color: '#ffffff' }, { name: 'E', key: ['c:E'], label: 'E', color: '#000001' }, { name: 'Z', key: ['c:Z'], label: 'Z' }, { name: 'Q', key: ['c:Q'] }] };
     const { ord } = orderOf(raw, [{ levels, categories: levels }], [['c:A', 'c:B', 'c:C', 'c:D', 'c:E'].map((id) => [[id], 1])].flat());
     const by = Object.fromEntries(ord.all.map((g) => [g.key[0], g]));
@@ -537,10 +518,9 @@ test('freezeGroup: the key, the shown name and colour written out and no keep, o
     assert.deepEqual(read.all.find((g) => g.key[0] === 'c:T').saved, ['name', 'colour', 'position'], 'custom, with what Freeze saved');
     assert.equal(O.freezeGroup(frozen, read, ['c:T']), null, 'a custom group is not frozen');
 
-    // a legacy list is read as anchors and written as such: the keys are gone
-    const withList = oneFactor({ keys: [['c:NK']] });
+    // anchors that are stored stay, and Freeze adds its own
+    const withList = oneFactor({ mode: 'manual', anchors: [{ key: ['c:NK'], after: null }] });
     const listed = O.freezeGroup(withList.recipe, withList.ord, ['c:Mono']);
-    assert.equal('keys' in listed.patch.order, false);
     assert.deepEqual(listed.patch.order.anchors, [{ key: ['c:NK'], after: null }, { key: ['c:Mono'], last: true, pin: true }]);
     assert.deepEqual(namesIn(orderOfRecipe(O.applyPatch(withList.recipe, listed.patch)).ord), namesIn(withList.ord), 'nothing moves on screen');
     assert.ok(orderOfRecipe(O.applyPatch(withList.recipe, listed.patch)).ord.all.find((g) => g.key[0] === 'c:Mono').saved.includes('position'));
@@ -591,7 +571,7 @@ test('a frozen group stays attached after a level rename and a new separator, an
 });
 
 test('freezeAll: every group of the list, one patch of pinned anchors in a chain; a group that has a place only is frozen too', () => {
-    const { recipe, ord } = oneFactor({ keys: [['c:Mono']] });
+    const { recipe, ord } = oneFactor({ mode: 'manual', anchors: [{ key: ['c:Mono'], after: null }] });
     const all = O.freezeAll(recipe, ord);
     assert.equal(all.count, 4, 'Mono has a place saved, nothing else: it is partly custom and Freeze fills it (0.8.2)');
     assert.equal(all.patch.groupOverrides.length, 4);
@@ -652,9 +632,9 @@ test('a frozen group is kept through a change of the data; an automatic one is g
 });
 
 test('a frozen group keeps its place in a manual order through a change of the data', () => {
-    const { recipe, before } = frozenSequence(true, { keys: [['c:NK', 'c:b3'], ['c:Mono', 'c:b3']] });
+    const { recipe, before } = frozenSequence(true, { mode: 'manual', anchors: [{ key: ['c:NK', 'c:b3'], after: null }, { key: ['c:Mono', 'c:b3'], after: ['c:NK', 'c:b3'] }] });
     const placed = (ord) => ord.all.map((g) => g.key.join('/'));
-    const places = placed(twoOrder(frozenSequence(false, { keys: [['c:NK', 'c:b3'], ['c:Mono', 'c:b3']] }).recipe, [['c:B', 'c:T', 'c:NK', 'c:Mono'], ['c:b1', 'c:b2', 'c:b3']], [[A, 5], [B, 4], [['c:NK', 'c:b3'], 3]]).ord);
+    const places = placed(twoOrder(frozenSequence(false, { mode: 'manual', anchors: [{ key: ['c:NK', 'c:b3'], after: null }, { key: ['c:Mono', 'c:b3'], after: ['c:NK', 'c:b3'] }] }).recipe, [['c:B', 'c:T', 'c:NK', 'c:Mono'], ['c:b1', 'c:b2', 'c:b3']], [[A, 5], [B, 4], [['c:NK', 'c:b3'], 3]]).ord);
     assert.deepEqual(places.slice(0, 2), ['c:NK/c:b3', 'c:Mono/c:b3'], 'the list as it was');
     const frozen = twoOrder(recipe, [['c:NK'], ['c:b3']], [[['c:NK', 'c:b3'], 3]]).ord;
     const a = groupAt(frozen, A);
@@ -795,7 +775,7 @@ test('off is no part of the hash and asks the server for nothing', () => {
 test('dropEmptyGroups removes what 2.7.4 says and keeps the rest', () => {
     const levels = ['c:A', 'c:B', 'c:C'];
     const raw = { partitionings: [obs('x', { labels: { 'c:A': 'Alpha', 'c:Gone': 'Gone' }, colors: { palette: 'tab10', overrides: { 'c:A': '#112233', 'c:Gone': '#445566' } }, levels: ['c:A', 'c:B', 'c:C'] })],
-        order: { keys: [['c:Gone'], ['c:A'], ['c:Gone2'], ['c:B']] },
+        order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }, { key: ['c:Gone2'], after: ['c:A'] }] },
         small: { threshold: 3 }, separator: ' / ',
         groupOverrides: [{ name: 'Alpha', key: ['c:A'], label: 'Alpha' }, { name: 'Gone', key: ['c:Gone'], label: 'Gone' }, { name: 'Loose', label: 'no key, matches nothing' }] };
     const { recipe, ord } = orderOf(raw, [{ levels, categories: levels }], [[['c:A'], 5], [['c:B'], 4]]);
@@ -817,7 +797,7 @@ test('dropEmptyGroups removes what 2.7.4 says and keeps the rest', () => {
 });
 
 test('dropEmptyGroups in a grouping of two factors leaves none', () => {
-    const raw = { partitionings: [obs('x'), obs('y')], order: { keys: [['c:Q', 'c:1'], ['c:A', 'c:1']] }, groupOverrides: [{ name: 'Z | 2', key: ['c:Z', 'c:2'], label: 'Z2' }] };
+    const raw = { partitionings: [obs('x'), obs('y')], order: { mode: 'manual', anchors: [{ key: ['c:Q', 'c:1'], after: null }] }, groupOverrides: [{ name: 'Z | 2', key: ['c:Z', 'c:2'], label: 'Z2' }] };
     const { recipe, ord } = orderOf(raw, [{ levels: ['c:A'] }, { levels: ['c:1'] }], [[['c:A', 'c:1'], 5]]);
     const next = O.applyPatch(recipe, O.dropEmptyGroups(recipe, ord).patch);
     assert.equal(next.order, undefined);
@@ -828,7 +808,7 @@ test('dropEmptyGroups in a grouping of two factors leaves none', () => {
 test('the bulk resets, one factor: each leaves what 2.7.5 keeps and removes what it removes', () => {
     const levels = ['c:A', 'c:B', 'c:C'];
     const raw = { partitionings: [obs('x', { levels, labels: { 'c:A': 'Alpha' }, colors: { palette: 'tab10', overrides: { 'c:B': '#112233' } }, order: { by: 'name' } })],
-        order: { keys: [['c:C'], ['c:A']] }, colors: { palette: 'viridis' },
+        order: { mode: 'manual', anchors: [{ key: ['c:C'], after: null }, { key: ['c:A'], after: ['c:C'] }] }, colors: { palette: 'viridis' },
         groupOverrides: [{ name: 'A', key: ['c:A'], label: 'Alpha', color: '#aa0000' }, { name: 'K', key: ['c:K'], label: 'Kept' }, { name: 'C', key: ['c:C'], color: '#00aa00' }] };
     const { recipe } = orderOf(raw, [{ levels }], levels.map((id) => [[id], 3]));
     const names = patched(recipe, O.resetGroupNames(recipe));
@@ -880,7 +860,7 @@ test('the bulk resets, two factors: level renames belong to many groups and stay
 test('each cell of the 2.7.5 table: what each action does to each kind of group', () => {
     const levels = ['c:A', 'c:B', 'c:C'];
     // A: custom with cells (name+colour). B: kept with cells. C: derived, no entry. E1: empty custom (name+colour+key). E2: empty kept.
-    const raw = { partitionings: [obs('x')], order: { keys: [['c:Pos'], ['c:E2']] },
+    const raw = { partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Pos'], after: null }, { key: ['c:E2'], after: ['c:Pos'] }] },
         groupOverrides: [{ name: 'A', key: ['c:A'], label: 'Alpha', color: '#111111' }, { name: 'B', key: ['c:B'], label: 'Bee', color: '#222222' },
             { name: 'E1', key: ['c:E1'], label: 'Empty one', color: '#333333' }, { name: 'E2', key: ['c:E2'], label: 'Empty two', color: '#444444' }] };
     const run = (fn) => {
@@ -952,8 +932,8 @@ test('moveInOrder: one anchor for the moved group; a move to the natural place s
     assert.equal(withAbsent.ord.status.dormant, 1);
 });
 
-test('setOrder: a rule replaces a list; the default removes the field; a factor rule; none on a binned factor', () => {
-    const { recipe } = oneFactor({ keys: [['c:B']] });
+test('setOrder: a rule replaces the one before; the default removes the field; a factor rule; none on a binned factor', () => {
+    const { recipe } = oneFactor({ reverse: true });
     assert.deepEqual(O.setOrder(recipe, 'groups', { by: 'size' }).patch, { order: { by: 'size' } });
     assert.deepEqual(O.setOrder(recipe, 'groups', null).patch, { order: undefined });
     assert.equal(O.setOrder(oneFactor(null).recipe, 'groups', null), null);
@@ -971,7 +951,6 @@ test('reverseOrder: the flag of a rule or of the default (the whole list, mirror
     assert.equal(O.reverseOrder(O.applyPatch(plain, r1.patch), 'groups').patch.order, undefined);
     const size = oneFactor({ by: 'size' }).recipe;
     assert.deepEqual(O.reverseOrder(size, 'groups').patch.order, { by: 'size', reverse: true });
-    assert.deepEqual(O.reverseOrder(oneFactor({ keys: [['c:B'], ['c:T']] }).recipe, 'groups').patch.order, { reverse: true }, 'a legacy list has no rule: reverse is the rule');
     assert.deepEqual(O.reverseOrder(plain, 0).patch.partitionings[0].order, { reverse: true });
 });
 
@@ -988,8 +967,6 @@ test('rekeyOrder: the id at a factor\'s place becomes a group level id, in the o
     const out = O.rekeyOrder(recipe, 0);
     assert.deepEqual(out.patch.order.anchors, [{ key: [groupLevelId(['c:B cell']), 'c:1'], after: null },
         { key: [groupLevelId(['@other']), 'c:2'], after: [groupLevelId(['c:B cell']), 'c:1'] }]);
-    const legacy = O.rekeyOrder(noProblem({ partitionings: [obs('x'), obs('y')], order: { keys: [['c:B cell', 'c:1']] } }), 0);
-    assert.deepEqual(legacy.patch.order.keys, [[groupLevelId(['c:B cell']), 'c:1']]);
     assert.deepEqual(out.patch.groupOverrides[0].key, [groupLevelId(['c:B cell']), 'c:1']);
     assert.deepEqual(out.patch.groupOverrides[1], { name: 'x', label: 'no key' });
     assert.equal(O.rekeyOrder(noProblem({ partitionings: [obs('x')] }), 0), null);
@@ -1003,16 +980,14 @@ test('status: a rule\'s state, or manual with the rule under it, how many groups
     assert.equal(oneFactor({ by: 'size' }).ord.status.state, 'size');
     assert.equal(oneFactor({ by: 'name' }).ord.status.state, 'name');
     const manual = oneFactor({ by: 'size', mode: 'manual', anchors: [{ key: ['c:Mono'], after: null }, { key: ['c:B'], after: ['c:Gone'] }] }).ord.status;
-    assert.deepEqual([manual.state, manual.base, manual.moved, manual.dormant, manual.inactive, manual.legacy], ['manual', 'size', 1, 1, 0, false]);
+    assert.deepEqual([manual.state, manual.base, manual.moved, manual.dormant, manual.inactive], ['manual', 'size', 1, 1, 0]);
     const kept = oneFactor({ by: 'name', anchors: [{ key: ['c:Mono'], after: null }] }).ord.status;
     assert.deepEqual([kept.state, kept.moved, kept.inactive], ['name', 0, 1], 'anchors without the mode are kept and apply to nothing');
-    assert.equal(oneFactor({ keys: [['c:B']] }).ord.status.legacy, true);
     for (const gone of ['partial', 'none', 'withCells', 'unlisted', 'unfit']) assert.equal(gone in manual, false, gone);
 });
 
 test('storedOrder says an order is saved when there is no reply at all', () => {
     assert.equal(O.storedOrder(recipeOf({ partitionings: [obs('x')] })), null);
-    assert.deepEqual(O.storedOrder(recipeOf({ partitionings: [obs('x')], order: { keys: [['c:a'], ['c:b']] } })), { kind: 'list', count: 2, reverse: false });
     assert.deepEqual(O.storedOrder(recipeOf({ partitionings: [obs('x')], order: { by: 'size', mode: 'manual', anchors: [{ key: ['c:a'], after: null }] } })), { kind: 'manual', count: 1, reverse: false });
     assert.equal(O.storedOrder(recipeOf({ partitionings: [obs('x')], order: { anchors: [{ key: ['c:a'], after: null }] } })), null, 'anchors that do not apply say nothing');
     assert.deepEqual(O.storedOrder(recipeOf({ partitionings: [obs('x')], order: { by: 'size', reverse: true } })), { kind: 'size', count: 0, reverse: true });
@@ -1022,21 +997,8 @@ test('storedOrder says an order is saved when there is no reply at all', () => {
 
 // ============================================================================================ link size, round trip
 
-test('a recipe with keys or reverse survives a link, and the size of a list is recorded', async () => {
+test('a recipe with a rule or reverse survives a link', async () => {
     const { encodeViewPayload, decodeViewPayload } = await import('../../../static/js/utils/deeplink.js');
-    const sizes = {};
-    for (const n of [20, 200, 2000]) {
-        const keys = Array.from({ length: n }, (_, i) => [c(`Cell type number ${i}`)]);
-        const recipe = noProblem({ partitionings: [obs('cell_type')], order: { keys } });
-        const payload = await encodeViewPayload({ version: 1, configs: { g1: recipe } });
-        const back = await decodeViewPayload(payload);
-        assert.deepEqual(back.configs.g1, recipe);
-        assert.deepEqual(noProblem(back.configs.g1), recipe);
-        sizes[n] = { json: JSON.stringify(recipe.order).length, link: payload.length };
-    }
-    console.info('group order in a link (bytes of JSON, characters of the link):', JSON.stringify(sizes));
-    assert.ok(sizes[2000].link < 60000, 'a list of 2,000 groups stays a link of tens of kilobytes at most');
-    assert.ok(sizes[20].link < 600);
     for (const order of [{ reverse: true }, { by: 'size', reverse: true }]) {
         const recipe = noProblem({ partitionings: [obs('x')], order });
         assert.deepEqual((await decodeViewPayload(await encodeViewPayload({ configs: { g: recipe } }))).configs.g, recipe);

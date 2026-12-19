@@ -219,7 +219,7 @@ test('orderedRows: a moved group says where it was put, a frozen one says nothin
 });
 
 test('footCounts: custom and groups with 0 cells; the collected group is not counted; an entry with a key counts as custom', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone']] },
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }] },
         groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], label: 'k' }] },
     [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30], [['c:B'], 20], [['@small'], 3]]);
     assert.deepEqual(M.footCounts(rows), { custom: 3, off: 0, empty: 2 });
@@ -292,7 +292,7 @@ test('an off row: its class, its mark, its title and the foot count; an inner gr
 });
 
 test('footItems: one item per kind of group with a count, none at zero (custom and 0 cells)', () => {
-    const { rows } = ordered({ partitionings: [obs('x')], order: { keys: [['c:Gone']] },
+    const { rows } = ordered({ partitionings: [obs('x')], order: { mode: 'manual', anchors: [{ key: ['c:Gone'], after: null }] },
         groupOverrides: [{ name: 'A', key: ['c:A'], label: 'a' }, { name: 'K', key: ['c:K'], label: 'k' }] },
     [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 30], [['c:B'], 20]]);
     assert.deepEqual(M.footItems(rows).map((i) => [i.id, i.count, i.mark]), [['custom', 3, 'custom'], ['empty', 2, null]]);

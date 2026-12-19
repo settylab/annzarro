@@ -1,17 +1,13 @@
 /**
  * Group order by neighbour anchors (group-order-anchors-082.md): the stored form, the resolution, moves, Reset, the two modes
- * (a rule or Manual), Freeze, "Use this order in the grouping", old links with `order.keys`, and a seeded property test against a
+ * (a rule or Manual), Freeze, "Use this order in the grouping", and a seeded property test against a
  * plain list. Pure; the reply is built by hand.
  *
  * Run:  node --test annzarro/tests/js/grouping-anchors.test.mjs
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const O = await import('../../../static/js/utils/grouping-order.js');
 const A = await import('../../../static/js/utils/order-anchors.js');
 const { normalizeGrouping, groupNames, generatedGroupNames } = await import('../../../static/js/utils/cell-grouping.js');
@@ -72,10 +68,6 @@ test('normalizeOrder: anchors, the mode, pins; one anchor per key, the last wins
     assert.deepEqual(bad.map((b) => b[0]), ['order.mode']);
     // idempotent: normalising what was stored changes nothing
     assert.deepEqual(n(full), full);
-    // keys is the whole order: anything beside it is dropped
-    bad.length = 0;
-    assert.deepEqual(n({ keys: [['c:a']], mode: 'manual', anchors: [{ key: ['c:b'], after: null }] }), { keys: [['c:a']] });
-    assert.deepEqual(bad.map((b) => b[1]), ['bad_order']);
 });
 
 test('a factor takes no anchors; a recipe holds them as stored and the hash does not see them', () => {
@@ -488,47 +480,6 @@ test('from a plot: whatever order the plot draws, every missing record is still 
         if (own.last === true) assert.equal(gone.last, true, `run ${run}: the end it held is still the end`);
         if (own.after === null) assert.equal(gone.after, null, `run ${run}: first stays first`);
     }
-});
-
-// ============================================================================================ old links
-
-const golden = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'golden', 'order_legacy_keys.json'), 'utf8'));
-
-test('legacy: order.keys shows what 0.8.2 d090ef98 showed, through anchors, only moved groups are custom by position, and keys are never written', () => {
-    for (const cs of golden.cases) {
-        const { recipe, ord } = orderOf(cs.raw, cs.parts, cs.groups);
-        assert.deepEqual(ord.all.map((g) => [g.key, g.name, g.n, g.index]), cs.shown.map((g) => [g.key, g.name, g.n, g.index]), cs.name);
-        assert.equal(ord.status.legacy, true, cs.name);
-        assert.equal(ord.status.state, 'manual', cs.name);
-        const anchored = ord.all.filter((g) => g.saved.includes('position')).map((g) => keyText(g.key));
-        assert.deepEqual(anchored.sort(), ord.order.anchors.map((a) => keyText(a.key)).sort(), cs.name);
-        assert.ok(anchored.length <= ord.all.length, cs.name);
-        // the conversion: mode and anchors, no keys, and the same list when read again
-        const conv = O.convertKeys(recipe, ord);
-        assert.ok('order' in conv.patch, cs.name);
-        const next = normalizeGrouping(O.applyPatch(recipe, conv.patch)).recipe;
-        assert.equal(next.order === undefined || !('keys' in next.order), true, cs.name);
-        const again = orderOf(next, cs.parts, cs.groups).ord;
-        assert.deepEqual(again.all.map((g) => g.key), ord.all.map((g) => g.key), cs.name);
-        assert.equal(again.status.legacy, false, cs.name);
-        assert.equal(O.convertKeys(next, again), null, 'converting twice changes nothing');
-    }
-});
-
-test('legacy: the minimal anchors, an empty group known only by the list stays in the list, and every writer writes anchors', () => {
-    const complete = golden.cases.find((x) => x.name === 'complete list');
-    const { recipe, ord } = orderOf(complete.raw, complete.parts, complete.groups);
-    assert.equal(ord.order.anchors.length < 4, true, 'NK B T Mono over B T NK Mono: NK moves, the rest stay');
-    assert.deepEqual(ord.order.anchors, [{ key: k('NK'), after: null }]);
-    const empty = golden.cases.find((x) => x.name === 'an empty group known only by the list');
-    const known = orderOf(empty.raw, empty.parts, empty.groups).ord;
-    assert.ok(known.order.anchors.some((a) => a.key[0] === 'c:Gone'), 'forced');
-    assert.equal(known.all.find((g) => g.key[0] === 'c:Gone').index, -1);
-    // a move on a legacy order writes anchors, not keys
-    const moved = O.moveInOrder(recipe, ord, k('Mono'), k('NK'));
-    assert.equal('keys' in moved.patch.order, false);
-    assert.equal(moved.patch.order.mode, 'manual');
-    assert.deepEqual(names(readBack(apply(recipe, moved))), ['Mono', 'NK', 'B', 'T']);
 });
 
 // ============================================================================================ the property test

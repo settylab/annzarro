@@ -83,7 +83,6 @@ STATES = [
      "Order: manual · 2 moved ▾", "manual"),
     ("manual-over-a-rule", {"order": {"by": "name", "mode": "manual", "anchors": [{"key": ["c:T cell"], "after": None}]}}, "Order: manual · 1 moved ▾", "manual"),
     ("rule-with-kept-places", {"order": {"by": "name", "anchors": [{"key": ["c:T cell"], "after": None}]}}, "Order: by name ▾", "name"),
-    ("legacy-list", {"order": {"keys": [["c:T cell"], ["c:B cell"]]}}, "Order: manual · 1 moved ▾", "manual"),
 ]
 
 
@@ -219,19 +218,6 @@ def test_the_menu_of_a_manual_order_offers_put_moved_groups_back_with_its_count(
     assert "order" not in _recipe(page)
     assert _button(page)["state"] == "default"
     until(page, "(sel) => document.activeElement === document.querySelector(sel)", BUTTON)
-
-
-def test_an_order_from_a_test_build_with_a_list_of_keys_converts_on_its_first_reply_with_no_request_and_no_step(page):
-    keys = [["c:T cell"], ["c:B cell"], ["c:NK cell"], ["c:Monocyte"], ["c:Dendritic"], ["c:Platelet"]]
-    _open_order(page, order={"keys": keys})
-    until(page, "(id) => !('keys' in (window.PanelManager.getPanel(id).getRecipe().order || {})) && !!window.PanelManager.getPanel(id).getRecipe().order", GA)
-    # T B NK ... over B T NK ...: of the two runs of five, the one that starts earliest in the list stays, so B is the one that moved
-    assert _recipe(page)["order"] == {"mode": "manual", "anchors": [{"key": ["c:B cell"], "after": ["c:T cell"]}]}
-    assert _names(page)[:6] == ["T cell", "B cell", "NK cell", "Monocyte", "Dendritic", "Platelet"]
-    assert page.evaluate("(id) => window.PanelManager.getPanel(id)._debugState().undo", GA) == 0, "no undo step"
-    assert _button(page)["text"] == "Order: manual · 1 moved ▾"
-    asked = len(page.calls)
-    waits.expect_stays(lambda: len(page.calls) == asked, "the conversion asks the server for nothing", page=page, seconds=0.8)
 
 
 def test_a_sorted_header_carries_aria_sort(page):

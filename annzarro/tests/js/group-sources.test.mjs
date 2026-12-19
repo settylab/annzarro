@@ -796,7 +796,7 @@ test('orderOf: the order edit is no request, the object is the same until the re
     assert.deepEqual([...base.groups], [0, 1, 2]);
     assert.equal(w.sources.orderOf('g1', reply), base, 'made once per reply and recipe');
     const key = h.read().key;
-    g.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:B cell']] } };
+    g.raw = { version: 1, partitionings: [obs('cell_type')], order: { mode: 'manual', anchors: [{ key: ['c:NK cell'], after: null }, { key: ['c:B cell'], after: ['c:NK cell'] }] } };
     w.sources.sourceChanged('g1');
     await w.fire();
     assert.equal(w.calls.compute.length, 1, 'an order edit asks the server for nothing');
@@ -863,7 +863,7 @@ test('a grouping used as a factor follows the inner grouping\'s order, and its p
     assert.deepEqual(Object.keys(part.names), levelIds);
     // the inner grouping is reordered and gains an empty group: nothing is asked
     const computes = w.calls.compute.length;
-    g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:Plasma']] },
+    g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { mode: 'manual', anchors: [{ key: ['c:NK cell'], after: null }, { key: ['c:Plasma'], after: ['c:NK cell'] }] },
         groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], label: 'Plasma cell', color: '#abcdef' }] };
     w.sources.sourceChanged('g1');
     await w.fire();

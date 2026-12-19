@@ -227,15 +227,13 @@ test('F6, the grouping\'s order: anchors, names, colors and the eye of an absent
     const kept = (r) => ({ anchors: (r.order || {}).anchors, overrides: r.groupOverrides, visible: r.visible });
     const before = JSON.stringify(kept(recipe));
     assert.ok(before.includes('Gone'), 'the recipe holds the entries');
-    // the operations that run on a reply: the settle of stored anchors, the inert-entry drop, the legacy key conversion, a plain normalise
+    // the operations that run on a reply: the settle of stored anchors, the inert-entry drop, a plain normalise
     const settled = O.settleStoredOrder(recipe, ord);
     const afterSettle = settled ? normalizeGrouping(O.applyPatch(recipe, settled.patch)).recipe : recipe;
     assert.ok(JSON.stringify(kept(afterSettle)).includes('Gone'), 'settling the anchors keeps the absent group\'s entries');
     const pruned = O.withoutInertEntries(recipe, ord);
     assert.ok(JSON.stringify(kept(pruned)).includes('Gone name') && JSON.stringify(kept(pruned)).includes('#123456'), 'an entry that sets a name and a color is not inert');
     assert.deepEqual(kept(normalizeGrouping(JSON.parse(JSON.stringify(recipe))).recipe), kept(recipe), 'normalising again changes nothing');
-    const legacy = O.convertKeys(recipe, ord);
-    assert.ok(!legacy, 'a current order has nothing to convert');
 });
 
 test('F6, a returning level: its name, color and place are there again; a level never stored is new', () => {

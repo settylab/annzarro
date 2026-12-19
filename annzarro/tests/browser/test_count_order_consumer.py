@@ -14,6 +14,7 @@ else:
 
 from annzarro.tests.browser import test_cell_count_panel as cc  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.group_order import chain_order  # noqa: E402
 
 served = cc.served
 page = cc.page
@@ -58,7 +59,8 @@ def _ticks_of(page):
     return page.evaluate("() => [...document.querySelectorAll(\"[data-popover='levels'] .ccnt-level input[type=checkbox]\")].map(b => b.checked)")
 
 
-ORDER_KEYS = {"keys": [["c:T cell"], ["c:Absent"], ["c:B cell"]]}
+# T cell is first in the data already: only the absent group and B cell are moved
+ORDER_KEYS = {"mode": "manual", "anchors": [{"key": ["c:Absent"], "after": ["c:T cell"]}, {"key": ["c:B cell"], "after": ["c:Absent"]}]}
 
 
 def test_a_group_with_no_cell_is_a_zero_bar_in_the_groupings_order_with_a_plain_tick(page, served):
@@ -75,7 +77,7 @@ def test_a_group_with_no_cell_is_a_zero_bar_in_the_groupings_order_with_a_plain_
 def test_the_bars_follow_the_groupings_order_not_the_kept_lists_order(page, served):
     # finding 2: a kept list stored in another order does not change the grouping's order
     count = cc._count(mode="bar", x={"source": GROUPING, "levels": ["g:" + json.dumps(["c:Platelet"]), "g:" + json.dumps(["c:T cell"])]})
-    _open(page, served, count, _grouping(order={"keys": [["c:T cell"], ["c:Platelet"]]}))
+    _open(page, served, count, _grouping(order=chain_order([["c:T cell"], ["c:Platelet"]])))
     cc._drawn(page, "bar")
     assert _ticks(page)[:2] == ["T cell", "Platelet"], _ticks(page)
     assert cc._bars(page)[("Platelet", None)] == 5 and cc._bars(page)[("T cell", None)] == 300
@@ -146,7 +148,7 @@ def test_a_re_ticked_level_of_a_plain_column_returns_to_its_place_in_the_columns
 
 def test_a_long_list_draws_200_rows_and_a_search_finds_the_rest(page, served):
     keys = [[f"c:Extra {i:03d}"] for i in range(250)]
-    _open(page, served, cc._count(mode="bar", x={"source": GROUPING}), _grouping(order={"keys": keys}))
+    _open(page, served, cc._count(mode="bar", x={"source": GROUPING}), _grouping(order=chain_order(keys)))
     cc._drawn(page, "bar")
     _open_levels(page)
     assert len(_level_ids(page)) == 200
