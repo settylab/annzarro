@@ -163,8 +163,7 @@ def _new_plot(page, kind="cell"):
     page.wait_for_function("(b) => [...document.querySelectorAll('.tile[data-tile-id]')].some(t => !b.includes(t.dataset.tileId))",
                            arg=sorted(before), timeout=30000)
     (new,) = set(page.evaluate(TILES)) - before
-    if kind == "cell":
-        page.wait_for_function(DRAWN, arg=new, timeout=60000)
+    page.wait_for_function(DRAWN, arg=new, timeout=60000)      # the page scrolls to a new plot until it is drawn, which closes a menu
     return new
 
 
