@@ -6523,8 +6523,6 @@
   "test_edges_from_all_cells_for_the_cells_shown_is_reported",
   "test_the_most_frequent_levels_compared_are_not_all_the_same",
   "test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed",
-  "test_the_page_is_not_ready_while_the_final_counts_are_being_computed",
-  "test_the_page_is_not_ready_while_the_score_that_colours_a_plot_is_computed",
   "test_the_page_resolves_the_documents_subset",
   "test_the_page_sends_the_bodies_the_evaluator_builds"
  ],

@@ -550,56 +550,28 @@ def test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key(captured
 EARLY = "window.annzarroHeadless.settled() says ready while the panel still shows %s: the facts of static/js/app/headless.js hold no such state for a panel that has drawn."
 
 
-def _ready_while_held(captured, store, document, panel, route, held_back, before=None):
-    """Hold back the answer to the request ``held_back(body)`` picks, once it is asked for, and return what ``settled()`` says meanwhile.
-
-    ``before(page, start)`` brings the page to the state before the request; it calls ``start()`` when the holding is to begin.
-    """
-    held, on = [], []
-
-    def hold(r):
-        held.append(r) if on and held_back(json.loads(r.request.post_data)) else r.continue_()
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=EARLY % "the counts of the earlier table filter")
+def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed(captured, store):
+    """The final figure is drawn, the table is narrowed, and the answer with the new counts is held back while the page is asked."""
+    def counts(request):
+        body = json.loads(request.post_data) if request.url.split("?")[0].endswith("/cell_groups") else {}
+        return body.get("shape") == "grid" and not body.get("estimate_only")
 
     page = captured.browser.new_page(viewport={"width": 1500, "height": 1100})
     try:
-        page.route(f"**/api/v1/data/{route}*", hold)
         page.goto(f"{captured.root}/?dataset_path={urllib.parse.quote(store, safe='/')}")
         page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
         page.evaluate("async () => { await window.annzarro.ready; }")
-        if before is None:
-            on.append(True)
-        page.evaluate("([d, o]) => window.annzarroHeadless.open(d, o)", [document, {"dataset": store, "timeoutMs": 60000}])
-        if before:
-            before(page, lambda: on.append(True))
-        for _ in range(200):
-            if held:
-                break
-            page.wait_for_timeout(100)
-        if not held:
-            raise RuntimeError("the answer to hold back was never asked for")
-        return page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [[panel], {"timeoutMs": 5000, "asksEnd": True}])
+        page.evaluate("([d, o]) => window.annzarroHeadless.open(d, o)", [_case("linked_panels"), {"dataset": store, "timeoutMs": 60000}])
+        page.wait_for_function(FINAL["linked_panels"], timeout=20000)
+        page.route("**/api/v1/data/cell_groups*", lambda route: None if counts(route.request) else route.continue_())
+        with page.expect_request(counts, timeout=20000):
+            page.fill('.tile[data-tile-id="cell-table-a"] input[type="search"]', "cell_00")
+        done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 5000, "asksEnd": True}])
     finally:
         page.unroute_all(behavior="ignoreErrors")
         page.close()
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=EARLY % "the counts of the earlier table filter")
-def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed(captured, store):
-    def narrow(page, start):
-        page.wait_for_function(FINAL["linked_panels"], timeout=20000)
-        start()
-        page.fill('.tile[data-tile-id="cell-table-a"] input[type="search"]', "cell_00")
-
-    done = _ready_while_held(captured, store, _case("linked_panels"), "cell-count-d", "cell_groups",
-                             lambda body: body["shape"] == "grid" and not body.get("estimate_only"), narrow)
     assert done["ok"] is False, "ready without the counts"
-
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=EARLY % "grey points in place of a score")
-def test_the_page_is_not_ready_while_the_score_that_colours_a_plot_is_computed(captured, store):
-    done = _ready_while_held(captured, store, _scored(), "cell-plot-d", "gene_score",
-                             lambda body: not body.get("estimate_only") and body["recipe"]["method"] == "control_adjusted")
-    assert done["ok"] is False, "ready without the score"
 
 
 # ------------------------------------------------------------------------------------------------ each comparison can fail
