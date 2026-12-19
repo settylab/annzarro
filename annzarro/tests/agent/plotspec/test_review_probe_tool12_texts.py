@@ -73,6 +73,7 @@ def test_defect_r3_an_svg_drawn_with_values_is_read_as_text_after_values_go_off(
     _revoke_values(world, gid)
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
     read = []
+    assert got["results"], "the drawing is in the answer: the checks below have something to check"
     for r in got["results"]:
         for i in r["images"]:
             try:
@@ -89,14 +90,19 @@ def test_defect_r3_an_svg_drawn_with_values_is_read_as_text_after_values_go_off(
     assert not any(REAL.encode() in data for data in read), f"read_resource hands an SVG with its text: {read[0][:200]!r}"
 
 
-def test_control_r3_values_off_at_create_on_at_read_does_not_crash_and_stays_withheld(world):
+def test_control_r3_values_off_at_create_on_at_read_is_told_raw(world):
+    """Values on when it is read is raw, whatever they were when it was asked (round 14; it stayed withheld before)."""
     from annzarro.server.agent import render_tools
     gid = world.agent()
     made = _render(world, gid, _stored(world, _doc_with_closed_table()))
-    _draw(world, gid, made["id"], lambda drawn: {PLOT: _unresolved(drawn["view"]["layout"]["panelConfigs"]["cell-table-near"]["title"])})
+    _draw(world, gid, made["id"], lambda drawn: {PLOT: _unresolved(TABLE_TITLE)})
+    assert REAL not in _text(render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])), "control: withheld while Values are off"
     assert world.page.post(f"grants/{gid}/scope", {"dataset": "a.zarr", "values": True}).status_code == 200
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
-    assert got["results"][0]["recipe"] == "none" and REAL not in _text(got)
+    assert got["results"][0]["recipe"] == "embedded" and REAL in _text(got["results"][0]["notices"])
+    _revoke_values(world, gid)
+    again = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
+    assert again["results"][0]["recipe"] == "none" and REAL not in _text(again)
 
 
 def test_control_r3_values_on_throughout_tells_the_raw_title(world):
@@ -145,7 +151,7 @@ def test_defect_r3_get_proposal_after_values_go_off_tells_the_subset_and_the_raw
     rec = _unresolved(TABLE_TITLE)
     ctx, row = _proposal(store, monkeypatch, doc, True, {"subset": {"requested": SUBSET, "applied": SUBSET, "n": 2, "n_total": 9000},
                                                          "panels": {PLOT: {"state": "nodata", "message": rec["message"], "notices": rec["notices"]}}})
-    assert row["agent_view"] is None, "control: proposed with Values on"
+    assert REAL in _text(_get_proposal(ctx, row, monkeypatch)["result"]), "control: with Values on it is told raw"
     monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: False)       # the user turned Values off
     said = _get_proposal(ctx, row, monkeypatch)
     assert CELL_A not in _text(said) and REAL not in _text(said), \
@@ -167,7 +173,7 @@ def test_defect_get_proposal_tells_a_title_after_the_record_was_cut(store, monke
         assert len(reason) > 100 > reason.index(REAL) + len(REAL)
         record = {"state": "ready", "coverage": {"shown": 10, "total": 22, "unit": "cells", "gaps": [{"reason": reason, "count": 12}]}}
     ctx, row = _proposal(store, monkeypatch, doc, False, {"subset": None, "panels": {PLOT: record}})
-    assert row["agent_view"] is not None, "control: proposed without Values"
+    assert row["withheld"], "control: the withheld form is stored"
     said = _get_proposal(ctx, row, monkeypatch)
     assert REAL not in _text(said), f"get_proposal tells the cell name of a cut title: {_text(said['result']['panels'])[:400]}"
 

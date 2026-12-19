@@ -23,63 +23,52 @@ from annzarro.tests.agent.plotspec.test_review_probe_tool12_texts import LONG, _
     ("B7", "<cell>"),
 ])
 def test_a_short_title_is_told_between_delimiters(text, told):
-    assert told_text.replacer([("B7", "<cell>", True)])(text) == told
+    assert told_text.teller({"B7": "<cell>"})(text) == told
 
 
 @pytest.mark.parametrize("text", ["AB7 and B77", "B7x", "B7 is closed", "xB7"])      # B7 inside a longer word, or followed by a word: left alone
 def test_control_a_short_title_inside_a_longer_word_stays(text):
-    assert told_text.replacer([("B7", "<cell>", True)])(text) == text
+    assert told_text.teller({"B7": "<cell>"})(text) == text
 
 
-def test_control_a_short_id_is_not_a_title_and_is_told_as_a_word():
-    assert told_text.replacer([("abc", "<id>", False)])("see abcd") == "see <id>d"      # unchanged rule: an id is replaced wherever it stands
+def test_a_short_string_of_the_set_is_told_between_delimiters_whatever_it_is():
+    """One rule for every string (round 14: an id under four characters, which no panel has, was told inside a longer word)."""
+    assert told_text.teller({"abc": "<id>"})("see abcd, see abc.") == "see abcd, see <id>."
 
 
-# ---- result records: kept as written, cleaned and cut after the telling ----------------------------------------------------------------------
+# ---- result records: told when they arrive, then cleaned and cut ----------------------------------------------------------------------------
 
-def test_result_body_keeps_a_long_message_whole_and_cleaned_cuts_it_at_300():
-    from annzarro.server.agent import proposal_form as form, view_form
-    text = "x" * 400
-    body = form.result_body({"sha256": "a" * 64, "page": "a" * 16, "phase": "accepted", "subset": None,
-                             "panels": {PLOT: {"state": "nodata", "message": text}}})
-    assert body["panels"][PLOT]["message"] == text, "not cut when it arrives"
-    cut = view_form.cleaned(body["panels"])[PLOT]["message"]
-    assert len(cut) == 300 and cut.endswith("…")
+def _kept(record):
+    from annzarro.server.agent import proposal_form as form
+    body = form.result_body({"sha256": "a" * 64, "page": "a" * 16, "phase": "accepted", "subset": None, "panels": {PLOT: record}})
+    row = {"panels": [{"id": PLOT}], "has_subset": False, "withheld": {"panels": {PLOT: PLOT}, "pairs": {f"a  {REAL}": "a  <cell name>"}}}
+    return form.own_result(row, body)
 
 
-def test_cleaned_collapses_spaces_and_control_characters_after_the_text_was_kept_as_written():
-    from annzarro.server.agent import proposal_form as form, view_form
-    body = form.result_body({"sha256": "a" * 64, "page": "a" * 16, "phase": "accepted", "subset": None,
-                             "panels": {PLOT: {"state": "nodata", "message": "a  b\tc"}}})
-    assert body["panels"][PLOT]["message"] == "a  b\tc"
-    assert view_form.cleaned(body["panels"])[PLOT]["message"] == "a b c"
+def test_a_long_message_is_cut_at_300_in_both_kept_forms():
+    kept = _kept({"state": "nodata", "message": "x" * 400})
+    for form in ("panels", "withheld"):
+        cut = kept[form][PLOT]["message"]
+        assert len(cut) == 300 and cut.endswith("…"), form
 
 
-# ---- a proposal asked with Values and read without them is told from its document ----------------------------------------------------------
+def test_spaces_and_control_characters_collapse_after_the_text_was_told():
+    kept = _kept({"state": "nodata", "message": f"a  {REAL}\tc"})
+    assert kept["panels"][PLOT]["message"] == f"a {REAL} c"
+    assert kept["withheld"][PLOT]["message"] == "a <cell name> c", "the title's two spaces were still there when it was told"
 
-def _document_read(monkeypatch, store, doc):
-    """get_proposal's reads of the stored document and of the dataset's names, answered from ``store`` (the fixture has no data directory)."""
-    from annzarro.agent import check
-    from annzarro.server.agent import proposal_form as form, proposals
-    monkeypatch.setattr(proposals, "document_of", lambda config, pid: (form.canonical(doc), []))
-    monkeypatch.setattr(told_text, "shown_of", lambda config, user_name, dataset, document: check.stored_redaction(str(store), document))
 
+# ---- a proposal asked with Values and read without them ------------------------------------------------------------------------------------
 
 def test_get_proposal_after_values_go_off_tells_the_page_words_and_keeps_them_readable(store, monkeypatch):
     """A stored set proposed with Values on, a long message that names the closed table's title where the cut of 300 would fall. Values off: the
     title is told (the cell name is gone), the rest of the words stays, and the subset is left out."""
     from annzarro.server.agent import datasets
-    from annzarro.agent.check import check_panel_set
     title = f"Cells near {REAL} in the tumour margin of sample proj-x " * 6
     doc = _doc_with_closed_table(table_title=title)
     message = "Filter not applied yet " + _unresolved(title)["message"]
     ctx, row = _proposal(store, monkeypatch, doc, True, {"subset": None, "panels": {PLOT: {"state": "nodata", "message": message}}})
-    row["stored"] = True
-    assert row["agent_view"] is None
     monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: False)
-    _document_read(monkeypatch, store, doc)
-    from annzarro.server.agent import proposal_tools
-    monkeypatch.setattr(proposal_tools.proposals, "stop_ended", lambda *a, **k: None)
     said = _get_proposal(ctx, row, monkeypatch)
     words = _text(said["result"]["panels"])
     assert REAL not in words, words[:300]
@@ -90,20 +79,22 @@ def test_get_proposal_after_values_go_off_tells_the_page_words_and_keeps_them_re
 def test_get_proposal_with_values_on_tells_the_words_as_written(store, monkeypatch):
     ctx, row = _proposal(store, monkeypatch, _doc_with_closed_table(), True,
                          {"subset": None, "panels": {PLOT: {"state": "nodata", "message": _unresolved(TABLE_TITLE)["message"]}}})
-    row["stored"] = True
     said = _get_proposal(ctx, row, monkeypatch)       # the fixture's Values are on
     assert REAL in _text(said["result"]["panels"])
 
 
-def test_get_proposal_whose_view_cannot_be_rebuilt_tells_only_the_states(store, monkeypatch):
+@pytest.mark.parametrize("stored", [True, None])
+def test_get_proposal_without_a_withheld_form_tells_only_the_states_and_says_so(store, monkeypatch, stored):
+    """A row of an earlier version (``stored`` None: it did not say whether the dataset stores the set), or one whose form could not be made."""
     from annzarro.server.agent import datasets
     ctx, row = _proposal(store, monkeypatch, _doc_with_closed_table(), True,
                          {"subset": None, "panels": {PLOT: {"state": "nodata", "message": _unresolved(TABLE_TITLE)["message"]}}})
-    row["stored"] = True
+    row["withheld"], row["stored"] = None, stored
+    row["results"]["accepted"].pop("withheld")
     monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: False)
-    monkeypatch.setattr(told_text, "shown_of", lambda *a, **k: None)
     said = _get_proposal(ctx, row, monkeypatch)
-    assert REAL not in _text(said) and all(set(v) <= {"state"} for v in said["result"]["panels"].values()), said["result"]
+    assert said["result"]["panels"] == {"p0": {"state": "nodata"}} and said["result"]["note"] == told_text.NO_FORM, said["result"]
+    assert REAL not in _text(said)
 
 
 # ---- drawings: the size of an image is the size read, and a view that cannot be rebuilt is a refusal ---------------------------------------------
@@ -124,12 +115,12 @@ def test_the_bytes_of_an_image_are_measured_when_it_is_read(world, monkeypatch):
     assert again["results"][0]["images"][0]["bytes"] == 7
 
 
-def test_a_drawing_whose_set_cannot_be_read_after_values_go_off_is_refused(world, monkeypatch):
-    from annzarro.server.agent import render_tools
-    from annzarro.server.agent.render_tools import ToolRefusal
+def test_a_drawing_whose_dataset_is_gone_is_refused_whatever_is_stored(world, monkeypatch):
+    """The withheld form needs no dataset, but the grant does: a dataset the user can no longer read is answered as one outside the grant."""
+    from annzarro.server.agent import datasets, render_tools
     gid, rid = _drawn_then_revoked(world, _doc_with_closed_table(), lambda drawn: {PLOT: _unresolved(TABLE_TITLE)})
-    monkeypatch.setattr(told_text, "shown_of", lambda *a, **k: None)
-    with pytest.raises(ToolRefusal):
+    monkeypatch.setattr(datasets, "resolve", lambda *a, **k: None)
+    with pytest.raises(render_tools.ToolRefusal) as refused:
         render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
-    with pytest.raises(ToolRefusal):
-        render_tools.cancel_render(world.app.config, world.user, world.grant(gid), rid)
+    assert refused.value.code == "not_in_scope"
+    assert REAL not in _text(render_tools.cancel_render(world.app.config, world.user, world.grant(gid), rid))

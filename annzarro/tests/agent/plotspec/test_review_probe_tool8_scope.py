@@ -162,20 +162,21 @@ def test_two_panels_whose_ids_hold_typed_text_stay_two_panels(store):
 # ---- round 9: the render reply of a stored set ----------------------------------------------------------------------------------------
 
 def _render_reply(store, monkeypatch, document, values):
-    from annzarro.server.agent import activity, datasets, render_tools, renders, tools
+    from annzarro.server.agent import activity, datasets, render_tools, renders, told, tools
     monkeypatch.setattr(datasets, "in_grant", lambda *a: store)
     monkeypatch.setattr(datasets, "resolve", lambda *a: store)
     monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: values)
     monkeypatch.setattr(render_tools, "resolve_set", tools.resolve_set)
     monkeypatch.setattr(activity, "record", lambda *a, **k: None)
 
-    def create(config, user, grant, *, document, shown=None, **k):
-        plots, agent_view = renders.split_shown(renders.plots_of(document, shown))      # the real create keeps the ids and titles as shown
-        return {"agent_view": agent_view, "id": "r1", "grant": "g1", "agent": "agent", "dataset": "plot.zarr", "status": "queued", "why": "", "reason": "", "purpose": "figure",
+    def create(config, user, grant, *, document, shown=None, stored=False, **k):
+        plots, as_told = renders.split_shown(renders.plots_of(document, shown))      # the real create keeps the ids and titles as shown
+        return {"withheld": as_told and {"panels": as_told}, "stored": stored, "id": "r1", "grant": "g1", "agent": "agent", "dataset": "plot.zarr", "status": "queued", "why": "", "reason": "", "purpose": "figure",
                 "panels": plots, "results": {}, "consent": True, "claim": None, "current": None, "created_ts": 0, "formats": ["png"],
                 "user": "u", "sha256": "0" * 64}
     monkeypatch.setattr(renders, "create", create)
     monkeypatch.setattr(renders, "page_open", lambda *a: True)
+    monkeypatch.setattr(told.store, "read", lambda config: {"grants": {"g1": grant}})
     grant = {"id": "g1", "name": "agent", "datasets": ["plot.zarr"]}
     return render_tools.render({}, "u", None, grant, {"dataset": "plot.zarr", "set": document})
 

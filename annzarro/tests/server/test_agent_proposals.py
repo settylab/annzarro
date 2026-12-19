@@ -510,11 +510,8 @@ def test_a_result_is_kept_in_its_normal_form_and_only_for_the_proposals_panels(w
     assert reply.get_json() == {"kept": True}
     held = world.rows()[pid]["results"]["preview"]["panels"]
     assert list(held) == [TILE] and set(held[TILE]) == {"state", "message", "coverage", "notices"}
-    assert held[TILE]["message"] == "M" * 400 and held[TILE]["notices"][0]["text"] == "n\u202ex", "kept as written: it is told, then cleaned and cut when read"
-    from annzarro.server.agent import view_form
-    kept = view_form.cleaned(held)            # what an agent is given of it (proposal_form._latest_result): after the telling
-    assert len(kept[TILE]["message"]) == 300 and "zzz" not in kept[TILE]["coverage"]
-    assert kept[TILE]["notices"] == [{"kind": "refused", "text": "n x"}]
+    assert len(held[TILE]["message"]) == 300 and "zzz" not in held[TILE]["coverage"]
+    assert held[TILE]["notices"] == [{"kind": "refused", "text": "n x"}]
     assert "intent" not in world.stored_text()
 
 

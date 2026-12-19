@@ -429,7 +429,7 @@ def test_fallback_is_at_least_as_strict_as_the_names_mode_on_propose_and_get_pro
         store_module.store_set(store, doc)
         out = {"propose_view": json.dumps(_propose(store, monkeypatch, "stored"), ensure_ascii=False)}
         row = _propose_row(store, monkeypatch, doc)
-        out["proposal_row_agent_view"] = json.dumps(row.get("agent_view"), ensure_ascii=False)
+        out["proposal_row_withheld"] = json.dumps(row["withheld"]["panels"], ensure_ascii=False)
         out["get_proposal"] = json.dumps(_told(row, pid, {"requested": asked, "applied": asked, "n": 2, "n_total": 9000}), ensure_ascii=False)
         return out
     names_cache.clear()

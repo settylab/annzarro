@@ -83,12 +83,12 @@ def test_the_page_reads_the_coverage_cut_as_before(world):
     assert detail["coverage"] == {"headline": label(message, 100), "lines": [label(message, 100)]}
 
 
-# ---- a string longer than what is kept: never a part of it when withheld ------------------------------------------------------------------
+# ---- a string too long to be told: never a part of it when withheld, and a sentence says so ---------------------------------------------------
 
 def _long():
-    from annzarro.server.agent import view_form
-    # the title ends beyond what is kept; the spaces before it collapse, so its first part would come in front of a cut at 100 or 300
-    return "x" + " " * (view_form.MAX_KEPT - len(HEAD) - 2) + TITLE + " is closed."
+    from annzarro.server.agent import told
+    # the spaces before the title collapse, so its first part would come in front of a cut at 100 or 300
+    return "x" + " " * (told.MAX_TEXT - len(HEAD) - 2) + TITLE + " is closed."
 
 
 def test_a_string_longer_than_what_is_kept_is_dropped_when_withheld(world):
@@ -97,6 +97,9 @@ def test_a_string_longer_than_what_is_kept_is_dropped_when_withheld(world):
     got, waited, cancelled = _reads(world, gid, rid)
     said = _text(got) + _text(waited) + _text(cancelled)
     assert REAL not in said, said[:200]
+    item = got["results"][0]
+    assert {item["message"], item["reason"], item["notices"][0]["text"], item["coverage"]["headline"], item["coverage"]["lines"][0],
+            item["coverage"]["gaps"][0]["reason"], got["status_why"], cancelled["status_why"]} == {"A long text was left out."}
 
 
 def test_a_proposal_string_longer_than_what_is_kept_is_dropped_without_values(store, monkeypatch):
@@ -105,6 +108,8 @@ def test_a_proposal_string_longer_than_what_is_kept_is_dropped_without_values(st
     ctx, row = _proposal(store, monkeypatch, doc, False, {"subset": None, "panels": {PLOT: record}})
     said = _get_proposal(ctx, row, monkeypatch)
     assert REAL not in _text(said), _text(said)[:200]
+    told = said["result"]["panels"][PLOT]
+    assert {told["message"], told["notices"][0]["text"], told["coverage"]["lines"][0]} == {"A long text was left out."}
 
 
 def test_control_a_proposal_string_longer_than_what_is_kept_reads_cut_with_values(store, monkeypatch):
@@ -116,8 +121,10 @@ def test_control_a_proposal_string_longer_than_what_is_kept_reads_cut_with_value
     assert said["result"]["panels"][PLOT]["message"] == label(long, 300)
 
 
-def test_the_kept_facts_are_bounded(world):
-    from annzarro.server.agent import renders
-    wide = {"lines": ["y" * 3000] * 50}
-    kept = renders._kept_fact(wide, "coverage")
-    assert len(json.dumps(kept)) <= renders.FACT_KEPT_BYTES
+def test_the_texts_of_one_record_are_told_within_a_bound():
+    """Replaces the bound on what was kept as written (nothing is now): past ``MAX_TOLD`` characters a text is left out, not told raw."""
+    from annzarro.server.agent import told
+    say = told.teller({REAL: "<cell name>"})
+    text = f"{REAL} " * 400
+    said = [say(text) for _ in range(told.MAX_TOLD // len(text) + 5)]
+    assert said[0].startswith("<cell name> ") and said[-1] == told.LEFT_OUT and not any(REAL in s for s in said)
