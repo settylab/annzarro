@@ -277,7 +277,6 @@ def _through_child(arg):
     import numcodecs
     from annzarro.core import names_gateway as ng
     from annzarro.tests import zarr_compat
-    from annzarro.tests.core.test_name_pieces import Recorder
     from annzarro.tests.agent.plotspec import test_review_probe_tool8_cost as probe8
     rng = np.random.default_rng(1)
     alphabet = np.frombuffer(ALPHABET.encode(), dtype=np.uint8)
@@ -294,14 +293,25 @@ def _through_child(arg):
     gc.collect()
     directory = os.path.join(a["dir"], "t.zarr", "n")
     array = zarr_compat.open_group(os.path.join(a["dir"], "t.zarr"), mode="r")["n"]
-    stored, budget = os.path.getsize(os.path.join(directory, "0")), Recorder()
+    stored, budget = os.path.getsize(os.path.join(directory, "0")), ng.Budget(ng.READ_LIMIT)
     budget.hold(ng.WORKSPACE, "the pieces")
     gc.collect()
     probe8._reset_hwm()
     base = probe8._status()["VmRSS"]
     count = sum(len(p) for p in ng.ZarrArray(array, directory).pieces(budget))
     peak = (probe8._status()["VmHWM"] - base) * 2 ** 20
-    print("RESULT " + json.dumps({"rows_read": count, "peak": peak, "hold": budget.peak, "stored": stored, "decoded": budget.made - ng.CHUNK_WORK}), flush=True)
+    decoded = budget.made - ng.CHUNK_WORK
+
+    def fits(limit):
+        tight = ng.Budget(limit)
+        try:
+            tight.hold(ng.WORKSPACE, "the pieces")
+            return sum(len(p) for p in ng.ZarrArray(array, directory).pieces(tight)) == rows
+        except ng.NotRead:
+            return False
+    hold = ng.WORKSPACE + stored + decoded                                 # a stream is inflated into the room that is left: no hold() says its size
+    assert fits(hold) and not fits(hold - 1), "what is counted is what the smallest budget that reads the chunk allows"
+    print("RESULT " + json.dumps({"rows_read": count, "peak": peak, "hold": hold, "stored": stored, "decoded": decoded}), flush=True)
 
 
 @pytest.mark.parametrize("length", [40, 150, 250])
