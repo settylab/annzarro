@@ -67,7 +67,7 @@ _WHOLE = r"(?![^\W_])"                    # the string ends there, and not insid
 _ENDS = r"\s*(?:$|·|[.,;:)])"
 #: The page's sentences that write a string of the set bare: what stands right before it, and right after. There it stands for that string whatever it is, a
 #: word, a number or a single letter. (plotspec/test_told_bare_names.py holds each sentence with the page's code that makes it.)
-_BARE = [(re.compile(before), re.compile(after)) for before, after in (
+_BARE = tuple((re.compile(before), re.compile(after)) for before, after in (
     (r"focused cell ", _WHOLE), (_SENTENCE, r" is not among the cells shown"),                                         # plot-update.js, main.js, notice-rules.js
     (r"\b(?:obs|var|obsm|varm|obsp|varp|layers?|uns)\.|\b(?:obsp|varp)/|\blayer ", _WHOLE),                                # `obs.leiden`
     (r"\bgene ", r" is not in this dataset"), (r" in obsp\.[^:]* for ", _ENDS),   # core/obsp_row.py, large-plot.js
@@ -76,7 +76,7 @@ _BARE = [(re.compile(before), re.compile(after)) for before, after in (
     (r"\blevels? of ", r" (?:left out|is ticked|are ticked)"),                                                          # vocabulary-binning.js, level-limit-words.js
     (r"\bOrder: (?:clustered within )?", r"$|, reversed"), (r"\bNot clustered: ", r" has [\d,.]+ rows"), (r"\bWaiting for ", r" to finish"),
     (_SENTENCE + r"|\bColor by ", r" has [\d,.]+ (?:levels?\b|bins;)| is stored by cell| × [^×]{1,200} is [\d,.]+ × |: [\d,.]+ cells · rest: "),
-    (r" × ", r" is [\d,.]+ × "), (r"\bPanel ", r" (?:is not a closed panel|has no plot)"))]
+    (r" × ", r" is [\d,.]+ × "), (r"\bPanel ", r" (?:is not a closed panel|has no plot)")))
 #: ``layer.counts.GENE``, ``obsp.distances.CELL``: in a slot indexed by names one stands after any later dot (``obsm.X_umap.0`` has a number of its own there)
 _DOTTED = re.compile(r"\b(?:obsp|varp|layers?)\.[^:]*")
 _AFTER_A_DOT = re.compile(_WHOLE)
