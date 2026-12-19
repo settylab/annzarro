@@ -1354,6 +1354,31 @@
   "test_defect_r3_get_render_after_values_go_off_names_the_plot_by_its_raw_id_and_title",
   "test_defect_r3_get_render_after_values_go_off_tells_the_page_text_quoting_a_table_title"
  ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_mem.py": [
+  "test_probe13_control_one_honest_read_alone",
+  "test_probe13_fixed_width_names_are_right",
+  "test_probe13_format_3_is_right_or_refused",
+  "test_probe13_one_read_holds_the_bound",
+  "test_probe13_two_honest_reads_of_two_stores_at_once",
+  "test_probe13_vlen_bytes_is_right_or_refused"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_more.py": [
+  "test_probe13_get_proposal_with_a_page_text_naming_the_focused_cell",
+  "test_probe13_the_gene_names_of_the_numbers_are_bounded"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_poll.py": [
+  "test_probe13_a_poll_is_cheap_after_the_first"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_texts.py": [
+  "test_probe13_a_page_text_that_names_the_sets_focused_cell",
+  "test_probe13_a_title_equal_to_a_key_or_state_keeps_the_record_readable",
+  "test_probe13_char_short_titles_in_sentences",
+  "test_probe13_char_words_of_a_record_that_a_title_can_rewrite",
+  "test_probe13_the_agent_learns_that_a_long_string_was_left_out",
+  "test_probe13_the_store_is_rewritten_with_other_names_before_the_read",
+  "test_probe13_values_go_off_between_the_two_checks_of_one_get_render",
+  "test_probe13_values_go_off_during_wait_for_render"
+ ],
  "annzarro/tests/agent/plotspec/test_review_probe_tool23_a.py": [
   "test_F1a_two_levels_that_clean_alike_stay_two_in_the_numbers",
   "test_F1b_two_ticked_levels_that_clean_alike_stay_two_in_the_steps",
