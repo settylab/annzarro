@@ -13,7 +13,7 @@ let open = null;
 beforeEach(() => {
     const doc = install();
     globalThis.location = HERE;
-    globalThis.window = Object.assign(new EventTarget(), { history: { state: null } });
+    globalThis.window = new EventTarget();
     doc.visibilityState = 'visible';
     // the small DOM knows no attribute selectors; the panel finds its rows by two of them
     const proto = Object.getPrototypeOf(doc.body), plain = proto.querySelectorAll;
@@ -68,7 +68,7 @@ test('every press is sent once, with the version that was painted, and the level
     w.press('Ask every time');
     w.press('Ask every time');
     await settle();
-    assert.deepEqual(w.out.filter((o) => o.name === 'level').map((o) => [o.args[1], o.args[3].version]), [['change', 'v1'], ['ask', 'v1'], ['ask', 'v1']]);
+    assert.deepEqual(w.out.filter((o) => o.name === 'level').map((o) => [o.args[1], o.args[3]]), [['change', { version: 'v1' }], ['ask', { version: 'v1' }], ['ask', { version: 'v1' }]], 'and none is a renewal');
 });
 
 test('a reply is painted before the state is asked again, and the next choice carries its version', async () => {
@@ -118,14 +118,14 @@ test('a refused choice shows the new state at once and one sentence, which stays
     const w = await page();
     w.slow = true;
     await raise(w, 'Change this view without asking');
-    await w.answer('level', false, refusal(409, 'state_moved', { error: 'state_moved', grant: grant({ version: 'v2', see_view: true }) }));
-    const tick = () => w.c.panel.el.all().find((n) => n.attrs.id === 'agents-view-g1').checked;
-    assert.ok(tick(), 'the new state, before the next one is read');
+    w.now.grants = [grant({ version: 'v2', paused: true, last_used: '2026-12-11T14:00:00Z' })];
+    await w.answer('level', false, refusal(409, 'state_moved', { error: 'state_moved', grant: grant({ version: 'v2', paused: true }) }));
+    assert.match(w.text(), /Paused: its requests are refused/, 'the new state, before the next one is read');
     assert.equal(w.text().match(new RegExp(MOVED, 'g')).length, 1);
-    w.now.grants = [grant({ version: 'v2', see_view: true, last_used: '2026-12-11T14:00:00Z' })];
     await w.answer('state', true);
     assert.equal(w.text().match(new RegExp(MOVED, 'g')).length, 1);
-    w.press('Pause');
+    w.press('Resume');
+    assert.deepEqual(w.out.find((o) => o.name === 'resume').args, ['g1', 'v2']);
     assert.doesNotMatch(w.text(), MOVED);
 });
 
