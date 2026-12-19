@@ -266,6 +266,8 @@ def test_the_link_card_under_a_memory_block_is_a_try_and_opening_it_grants_the_l
     page.wait_for_function("() => { const m = document.querySelector('#open-link-card').closest('.modal'); return m.classList.contains('show') && !bootstrap.Modal.getInstance(m)._isTransitioning; }")
     page.keyboard.press("Enter")
     page.wait_for_selector("#open-link-open", state="hidden")
+    waits.expect_stays(lambda: page.evaluate("() => window.annzarro.getDataset().status") == "none",
+                       "Enter is Cancel: no dataset starts to open", page=page, seconds=1.5)
     assert page.locator(f"{TILE} .js-plotly-plot").count() == 0, "Enter is Cancel, not Open"
     page.goto(block_server + "/")
     page.goto(link(block_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
