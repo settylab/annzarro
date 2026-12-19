@@ -335,12 +335,14 @@ def test_no_answer_about_a_stored_record_reads_the_dataset_or_makes_a_redaction(
 
 def test_the_names_of_the_moment_it_was_stored_are_used(world):
     """The dataset's cells are renamed after the drawing was asked: the title still holds the name it held then."""
+    import numpy as np
     import zarr
     gid, rid = _asked(world, _doc_with_closed_table())
     root = zarr.open_group(world.path, mode="r+")
     index = root["obs"].attrs["_index"]
     names = root["obs"][index]
-    names[:] = [f"renamed_{i}" for i in range(names.shape[0])]
+    names[:] = np.array([f"renamed_{i}" for i in range(names.shape[0])], dtype=object)          # zarr 2 takes no list here
+    assert names[42] == "renamed_42", "control: the dataset no longer holds the name"
     _draw(world, gid, rid, lambda drawn: {PLOT: _unresolved(TABLE_TITLE)})
     _values(world, gid, False)
     assert REAL not in _text(_get(world, gid, rid))
