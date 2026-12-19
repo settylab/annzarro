@@ -309,12 +309,17 @@ def test_no_answer_about_a_stored_record_reads_the_dataset_or_makes_a_redaction(
     for g in (gid, pgid):
         _values(world, g, False)
 
+    hits = []          # counted, not only raised: a caller may catch what is raised
+
     def trap(*a, **k):
+        hits.append(1)
         raise AssertionError("an answer read the dataset or made a redaction")
     monkeypatch.setattr(check.DatasetFacts, "read", trap)
     monkeypatch.setattr(redact, "redactor", trap)
-    with pytest.raises(AssertionError):
-        _render(world, world.agent(), "stored")         # control: the trap is on the path that stores a record
+    with pytest.raises(render_tools.ToolRefusal):
+        _render(world, world.agent(), "stored")
+    assert hits, "control: the trap is on the path that stores a record"
+    hits.clear()
     config, grant = world.app.config, world.grant(gid)
     got = render_tools.get_render(config, world.user, grant, rid)
     out = [got, render_tools.wait_for_render(config, world.user, grant, rid, sleep=lambda s: None), render_tools.cancel_render(config, world.user, grant, rid)]
@@ -322,6 +327,7 @@ def test_no_answer_about_a_stored_record_reads_the_dataset_or_makes_a_redaction(
     ticks = iter(range(0, 10_000, 5))
     out += [proposal_tools.get_proposal(_ctx(world, pgid), {"proposal": pid}),
             proposal_tools.wait_for_decision(_ctx(world, pgid), {"proposal": pid}, clock=lambda: next(ticks), sleep=lambda s: None)]
+    assert not hits
     assert REAL not in _text(out) and REAL.encode() not in data
     assert "<cell name>" in _text(out[0]["results"]) and "<cell name>" in _text(out[3]["result"]), "the words are told, not dropped"
 
