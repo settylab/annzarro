@@ -25,6 +25,7 @@ import { worstNotice, paintNotice, paintStripProgress, progressBar, barAfterS, w
 import { askPolicy } from './ask-policy.js';
 import { VOCABULARY } from './vocabulary.js';
 import { actions } from './source-actions.js';
+import { beginWork } from './settle-bus.js';
 
 /** The axes a source can be an x, y or z of; their notice may block the plot (a placeholder instead of a drawing). */
 const AXIS_ROLES = Object.freeze(['x', 'y', 'z']);
@@ -364,14 +365,16 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
     function schedulePaint(host) {
         const d = due.get(host) || {};
         if (d.paint) return;
-        d.paint = setTimer(() => { d.paint = null; paint(host); }, paintMs);
+        const end = beginWork('a notice to show');
+        d.paint = setTimer(() => { d.paint = null; try { paint(host); } finally { end(); } }, paintMs);
         due.set(host, d);
     }
 
     function refreshSoon(host) {
         const d = due.get(host) || {};
         if (d.refresh) return;
-        d.refresh = setTimer(() => { d.refresh = null; refresh(host); }, 30);
+        const end = beginWork('a plot to draw again');
+        d.refresh = setTimer(() => { d.refresh = null; try { refresh(host); } finally { end(); } }, 30);
         due.set(host, d);
     }
 

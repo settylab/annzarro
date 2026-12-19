@@ -17,7 +17,8 @@
  *
  * EDITS. Each source has an APPLIED recipe: the one its consumers show. When the source is edited, the applied recipe
  * follows after a short pause if the slowest estimate of the options in use is under `live_max_s` (from the estimate
- * reply), and otherwise the edits collect (`held`) until `update(id)`. Consumers keep the previous values meanwhile.
+ * reply), and otherwise the edits collect (`held`; never with nobody at the page) until `update(id)`. Consumers keep the previous values
+ * meanwhile: of an earlier state, which the sources say in the page's one list of work (utils/settle-bus.js), and an export waits for it.
  *
  * A store that can (`store.keep`) is told which values a handle still shows after it left their key, so what holds
  * memory outside the heap stays counted until it is replaced; if the store drops them (`keeper.dropped()`), the
@@ -30,10 +31,13 @@
 import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, emptyUsage } from './consumer-kinds.js';
 import { limit } from './limits.js';
+import { isUnattended, notifySettle, reportWork } from './settle-bus.js';
 
 
 /** Store states in which a consumer keeps the values it showed for the same cells. */
 const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
+/** What a consumer reads while its value is on its way: those, the old values kept meanwhile, and a table being built for it. */
+const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']);
 
 /**
  * @typedef {Object} Sources
@@ -178,6 +182,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             const tell = handle.onError || ((e) => handle.onChange({ ...snap, state: 'failed', reason: 'draw_failed', message: drawFailureText('This view', e) }));
             try { tell(error); } catch (again) { console.error('Source consumer error handler:', again); }
         }
+        notifySettle();
     }
 
     function notifyListeners(id) {
@@ -220,8 +225,16 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
     /** Where a consumer stands. */
     function read(handle) {
-        return readOne(handle);
+        const snap = readOne(handle);
+        // a table whose filter needs a score nobody asked for waits for a click, which is no work
+        handle.onItsWay = handle.known && ON_ITS_WAY.includes(snap.state) && snap.scoreState !== 'awaiting';
+        return snap;
     }
+
+    // the work under way for consumers on screen: an edit being checked, or a value on its way (as last read: every change is told)
+    const checking = (id) => pending.has(id) && !pending.get(id).held;
+    reportWork(() => [...handles].filter((h) => (h.onItsWay || checking(h.id)) && h.visible())
+        .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
 
     function readOne(handle) {
         const id = handle.id;
@@ -358,7 +371,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const estimate = reply && reply.estimate;
         // seconds the estimate may be to apply an edit at once: the reply's, else the server's limits.live_update_s
         const live = estimate && typeof estimate.live_max_s === 'number' ? estimate.live_max_s : limit('live_update_s');
-        if (!estimate || estimate.seconds < live) {
+        if (!estimate || estimate.seconds < live || isUnattended()) {
             apply(id);
         } else {
             now.held = true;
@@ -431,7 +444,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             countsAs(kind);   // throws for an unknown kind, before anything is registered
             const handle = {
                 id, option, optionKey: optionKeyOf(option), known: isOption(option), kind, role, panelId, host,
-                visible, onChange, onError, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false,
+                visible, onChange, onError, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false, onItsWay: false,
                 read() { return read(handle); },
                 release() {
                     if (handle.released) return;
@@ -449,6 +462,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
                         if (p && p.timer) clearTimer(p.timer);
                         pending.delete(id);
                     }
+                    notifySettle();
                 },
                 /**
                  * Read another option of the same source (a Cell-Gene Plot's genes): what it shows stays until the new

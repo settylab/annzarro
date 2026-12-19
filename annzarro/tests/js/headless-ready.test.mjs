@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { settledVerdict, settled, noticeEnd } = await import('../../../static/js/utils/headless-ready.js');
-const { onSettleChange, notifySettle } = await import('../../../static/js/utils/settle-bus.js');
+const { onSettleChange, notifySettle, beginWork, reportWork, workUnderWay } = await import('../../../static/js/utils/settle-bus.js');
 const { beginLoad, endLoad, loadsInFlight } = await import('../../../static/js/utils/load-scope.js');
 const { debounced, restyleDone } = await import('../../../static/js/utils/view-point-style.js');
 
@@ -193,4 +193,30 @@ test('a notice is work to wait for or an end, by its kind', () => {
     assert.equal(noticeEnd('stopped'), 'refused');
     assert.equal(noticeEnd('nolayer'), 'nodata');
     assert.equal(noticeEnd(''), 'nodata');
+});
+
+test('work under way on the page holds the verdict, by its own words, until it ends', () => {
+    const v = settledVerdict(base({ work: ['new values of Grouping 1'] }));
+    assert.equal(v.settled, false);
+    assert.deepEqual(v.waiting, [{ panel: null, why: 'new values of Grouping 1' }]);
+    assert.equal(settledVerdict(base({ work: [] })).settled, true);
+});
+
+test('the list of work: one piece, a module that reports its own, each ended once and told', () => {
+    let told = 0;
+    const stop = onSettleChange(() => { told++; });
+    const before = workUnderWay();
+    const end = beginWork('a draw');
+    const same = beginWork('a draw');
+    let mine = ['an answer'];
+    const quiet = reportWork(() => mine);
+    assert.deepEqual(workUnderWay().filter((w) => !before.includes(w)), ['a draw', 'an answer']);
+    end(); end();
+    assert.equal(told, 1, 'a second end is none');
+    assert.ok(workUnderWay().includes('a draw'), 'the other draw goes on');
+    same();
+    mine = [];
+    assert.deepEqual(workUnderWay(), before);
+    quiet();
+    stop();
 });

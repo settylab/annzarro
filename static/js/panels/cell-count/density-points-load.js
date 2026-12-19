@@ -12,6 +12,7 @@ import { limit } from '../../utils/limits.js';
 import { isProviderType, largeAccepts } from '../../utils/source-registry.js';
 import { GROUP_SOURCE } from '../cell-grouping/factors.js';
 import { RESERVED } from '../../utils/level-id.js';
+import { beginWork } from '../../utils/settle-bus.js';
 
 /** The caps now in force: the server's limits.density_points_draw and _load (utils/limits.js), unless a browser test
  *  lowered one in Config.DEFAULTS (DENSITY_POINTS_DRAW, DENSITY_POINTS_LOAD) to stand for a large dataset. */
@@ -58,7 +59,7 @@ export function pointsKey(config, total) {
 * @param {{groupCodes: (id: string) => Promise<{codes, MISSING, groupIds}>}} deps - the panel's watch on a grouping
  * @returns {Promise<{x: Float32Array, y: Float32Array, codes: ?(Uint16Array|Uint32Array), categories: ?string[], total: number}>}
  */
-export async function loadCellPoints(config, { structure, signal, groupCodes, draw = drawCap() }) {
+async function loadCellPoints(config, { structure, signal, groupCodes, draw = drawCap() }) {
     const { loadSeries } = await import('../plot-utilities/large-plot.js');
     const datasetPath = DataManager.getCurrentDataset();
     const series = (p, role) => loadSeries(p.source, datasetPath, structure, signal, { axis: role, role });
@@ -143,4 +144,17 @@ export function pointsForFigure(loaded, levelIds, info = {}) {
         out.level[i] = b >= 0 && at.has(b) ? at.get(b) : -1;
     }
     return out;
+}
+
+/**
+ * Load the cells for a plot that is drawn without them meanwhile: work under way until `settle` has drawn them, or the load is given up.
+ * @param {Object} config
+ * @param {Object} deps - as loadCellPoints
+ * @param {(next: {state: 'ready'|'failed', data?: Object, why?: string}) => void} settle
+ */
+export function startCellPoints(config, deps, settle) {
+    const end = beginWork('the cell points of a plot');
+    deps.signal.addEventListener('abort', end, { once: true });
+    loadCellPoints(config, deps)
+        .then((data) => settle({ state: 'ready', data }), (error) => settle({ state: 'failed', why: String(error && error.message || error) })).finally(end);
 }

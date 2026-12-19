@@ -28,7 +28,7 @@ import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
 import { panelImage, imageOptions } from '../utils/panel-image.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
-import { onSettleChange, notifySettle } from '../utils/settle-bus.js';
+import { onSettleChange, notifySettle, workUnderWay, setUnattended } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
@@ -145,12 +145,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             const thinned = lod === 'preview' || lod === 'stale';
             const pending = styling || thinned;
             let terminal = null;
-            if (!drawn && placeholder && !computing) terminal = placeholder;
+            const panel = PanelManager.getPanel(id);
+            const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
+            if (missing) terminal = { state: 'error', message: missing };
+            else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
             panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
-            asking: asking.length, fonts, panels };
+            work: workUnderWay(), asking: asking.length, fonts, panels };
     }
 
     const reply = (verdict) => ({ panels: verdict.panels, waiting: verdict.waiting, questions: questions() });
@@ -174,6 +177,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         fonts = false;
         observeQuestions();
         seeEverything(true);       // every panel of the set computes, inside the window or not
+        setUnattended(true);       // and nobody is there to press Update
         // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
@@ -312,7 +316,13 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         });
     }
 
-    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent } = {}) {
+    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent, waitMs = 10000 } = {}) {
+        const there = plotOf(id);
+        if (!there || !there._fullLayout) return { error: `Panel ${id} has no plot` };
+        if (!(await drawnInFull(there))) return { refused: 'The plot did not finish drawing in full, so nothing was exported: a thinned picture is not the plot.' };
+        // something began since the plot was final (a resized window paints its notices again): it ends first
+        const due = workUnderWay().length ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
+        if (due.length) return { refused: `The plot does not show the present state yet (${due.map((w) => w.why).join(', ')}), so nothing was exported.` };
         const gd = plotOf(id);
         if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
         const panel = PanelManager.getPanel(id);
@@ -321,7 +331,6 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         const options = exportOptions(settings);
         if (own && own.transparent) options.transparent = true;
         const overrides = { width, height, scale, transparent };
-        if (!(await drawnInFull(gd))) return { refused: 'The plot did not finish drawing in full, so nothing was exported: a thinned picture is not the plot.' };
         const way = pathFor(classOfPlot(panel && panel.getType && panel.getType(), gd), window.__azExportPath || '');
         const out = {};
         let drawn = way.drawn;

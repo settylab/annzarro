@@ -42,7 +42,7 @@ import { densityFigure, DENSITY_MODES } from './cell-count/draw-density.js';
 import { pointsRefusal } from './cell-count/density-points.js';
 import { groupLevelId } from '../utils/level-id.js';
 import { defaultLabelMaps } from '../utils/cell-grouping.js';
-import { pointsRefused, pointsKey, loadCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
+import { pointsRefused, pointsKey, startCellPoints, pointsForFigure } from './cell-count/density-points-load.js';
 import { createControls } from './cell-count/controls.js';
 import { createDrawFailure } from '../utils/draw-failure.js';
 import { makeGroupingOf } from './cell-count/make-grouping.js';
@@ -977,8 +977,7 @@ function vennFitTag(fit) {
             _pointsAbort = control;
             _points = { key, state: 'loading' };
             const settle = (next) => { if (control.signal.aborted) return; _points = { key, ...next }; _drawnFrom = null; paint(); };
-            loadCellPoints(config, { structure: structureRead(), signal: control.signal, groupCodes })
-                .then((data) => settle({ state: 'ready', data }), (error) => settle({ state: 'failed', why: String(error && error.message || error) }));
+            startCellPoints(config, { structure: structureRead(), signal: control.signal, groupCodes }, settle);
             return null;
         }
 
@@ -1257,6 +1256,7 @@ function vennFitTag(fit) {
             axisSource,
             snapshotChanged,
             drawFailed: (error) => _fail.fail(error),
+            missingInFigure: () => (_points.state === 'failed' ? pointsStatus() : ''),
             /** What a notice of a size refusal needs of the plan: the mode, the inputs in the order of the request's axes, their names. */
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,

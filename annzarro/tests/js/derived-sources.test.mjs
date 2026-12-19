@@ -418,3 +418,81 @@ test('a consumer of any kind with no onError hears a failed snapshot when its on
     assert.equal(last[2], 'This view could not be drawn: painter failed. The details are in the browser console.');
     assert.equal(heard.filter((h) => h[0] === 'failed').length, 1, 'told once');
 });
+
+// ------------------------------------------------------------------ work under way (utils/settle-bus.js)
+
+const BUS = await import('../../../static/js/utils/settle-bus.js');
+const underWay = (title) => BUS.workUnderWay().some((w) => w.endsWith(title));
+
+test('an edit is work under way from the moment it is made until its values are read, with no gap', async () => {
+    const w = world();
+    const src = w.add('G1', 'Under way 1', ['x']);
+    const { handle } = w.watch('G1', 'a');
+    await ready(w, handle, 0);
+    assert.equal(underWay('Under way 1'), false, 'nothing is on its way');
+    src.items = ['x', 'y'];
+    w.sources.sourceChanged('G1');
+    assert.equal(handle.read().state, 'ready', 'the old values are shown as ready');
+    assert.equal(underWay('Under way 1'), true, 'in the pause after the edit');
+    const firing = w.fire();
+    assert.equal(underWay('Under way 1'), true, 'while the estimate is asked for');
+    await firing;
+    assert.equal(underWay('Under way 1'), true, 'while the values are computed');
+    w.finish(1);
+    await settle();
+    assert.equal(underWay('Under way 1'), false);
+});
+
+test('a failed or cancelled answer, a held edit, a consumer off screen and a released one are no work under way', async () => {
+    const w = world({ estimateSeconds: (r) => (r.items.length > 1 ? 30 : 1) });
+    const src = w.add('G1', 'Under way 2', ['x']);
+    const { handle } = w.watch('G1', 'a');
+    handle.read();
+    await settle();
+    assert.equal(underWay('Under way 2'), true);
+    w.waiting[0].reject(new Error('broken'));
+    await settle();
+    assert.equal(handle.read().state, 'failed');
+    assert.equal(underWay('Under way 2'), false, 'failed');
+    handle.retry();
+    await settle();
+    assert.equal(underWay('Under way 2'), true);
+    handle.cancel();
+    await settle();
+    assert.equal(underWay('Under way 2'), false, 'cancelled');
+    await ready(w, handle, (handle.retry(), await settle(), w.waiting.length - 1));
+    src.items = ['x', 'y'];
+    w.sources.sourceChanged('G1');
+    await w.fire();
+    assert.ok(handle.read().held);
+    assert.equal(underWay('Under way 2'), false, 'held for Update: it waits for a person');
+    w.add('G2', 'Under way 3', ['z']);
+    const hidden = w.sources.watch('G2', { consumer: { kind: 'plot', role: 'color' }, option: { variant: 'a' }, visible: () => false, onChange: () => {} });
+    hidden.read();
+    await settle();
+    assert.equal(underWay('Under way 3'), false, 'off screen: nothing is asked for it');
+    const shown = w.watch('G2', 'a');
+    shown.handle.read();
+    await settle();
+    assert.equal(underWay('Under way 3'), true);
+    shown.handle.release();
+    assert.equal(underWay('Under way 3'), false, 'released');
+});
+
+test('with nobody at the page an edit over live_max_s is applied, not held', async () => {
+    const w = world({ estimateSeconds: (r) => (r.items.length > 1 ? 30 : 1) });
+    const src = w.add('G1', 'Under way 4', ['x']);
+    const { handle } = w.watch('G1', 'a');
+    await ready(w, handle, 0);
+    BUS.setUnattended(true);
+    try {
+        src.items = ['x', 'y'];
+        w.sources.sourceChanged('G1');
+        await w.fire();
+        assert.equal(handle.read().state, 'updating');
+        assert.equal(handle.read().held, null);
+        assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y']);
+    } finally {
+        BUS.setUnattended(false);
+    }
+});

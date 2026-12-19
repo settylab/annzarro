@@ -38,6 +38,8 @@ export function noticeEnd(kind) {
  * @param {boolean} facts.noData         the page shows its no-data view: nothing will draw
  * @param {number}  facts.loads          loads in flight on the page (utils/load-scope.js loadsInFlight)
  * @param {number}  [facts.asking]       how many of those loads are parked on a question to the user
+ * @param {string[]} [facts.work]        work under way that will change a figure, in words (utils/settle-bus.js workUnderWay): a plot that
+ *    keeps its old drawing meanwhile is not final
  * @param {boolean} facts.fonts          the page's fonts are in
  * @param {Object<string, {drawn: boolean, pending: boolean, terminal: ({state: string, message?: string}|null)}>} facts.panels
  *    `drawn`: the graph has a layout; `pending`: an automatic size or opacity is waiting or being applied;
@@ -58,6 +60,7 @@ export function settledVerdict(facts) {
     if (f.loadingDataset) waiting.push({ panel: null, why: 'the dataset is loading' });
     const busy = Math.max(0, (Number(f.loads) || 0) - (Number(f.asking) || 0));
     if (busy > 0) waiting.push({ panel: null, why: `${busy} load${busy === 1 ? '' : 's'} in flight` });
+    for (const why of f.work || []) waiting.push({ panel: null, why });
     if (!f.fonts) waiting.push({ panel: null, why: 'the fonts are loading' });
     for (const id of ids) {
         const p = f.panels[id] || {};

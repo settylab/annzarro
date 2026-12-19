@@ -89,6 +89,7 @@ import { PLOT_PALETTES } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme, cellGeneLegend } from './plot-utilities/plot-style.js';
 import { drawPlot, fitToContainer } from '../utils/panel-surface.js';
+import { duringWork } from '../utils/settle-bus.js';
 import { Coverage } from '../utils/coverage.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
@@ -1338,7 +1339,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 
         /** Draw what the store holds for the cell axis (the figure of panels/cell-gene/draw.js). Never asks for anything. */
         async function redraw() {
-            try { await redrawNow(); } catch (error) { _fail.fail(error); }
+            try { await duringWork('a plot being drawn', redrawNow); } catch (error) { _fail.fail(error); }
         }
 
         async function redrawNow() {

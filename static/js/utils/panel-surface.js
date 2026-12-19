@@ -52,6 +52,7 @@ import { withLegendInvariant, withLegendState, traceUid } from './legend-entries
 import { watchModebarAnchor } from './modebar-anchor.js';
 import { watchBelowLegend } from './legend-below.js';
 import { syncLegendColumns, watchLegendColumns, withLegendColumns } from './legend-options.js';
+import { duringWork } from './settle-bus.js';
 
 /** Class of the status strip; styled in static/css/styles.css. */
 const STRIP_CLASS = 'plot-status';
@@ -791,7 +792,8 @@ function watchOIT(gd) {
  *
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
-export async function drawPlot(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
+export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args));
+async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
     const cov = coerce(coverage, unit);
     // The notice and status strip first: it takes height from the graph, and
     // drawn after the graph it made a second, full render once the graph was
