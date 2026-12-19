@@ -473,6 +473,15 @@ def test_an_undecided_criterion_still_reads_the_column_its_key_names():
     assert got.get("key") in spec["nodes"] and node["inputs"] == [got["key"]]
 
 
+@needs_run
+def test_a_skipped_criterion_still_reads_the_column_its_key_names_and_stops_nothing(store_path, tmp_path):
+    """A key and no title: the page leaves the condition out, yet finds a loop of panels by the key. The column is an input; its own stop is none."""
+    criteria = [{"condition": "=", "origData": GROUP_KEY, "type": "string", "value": ["group_a"]}]
+    spec, (got,) = record(criteria, [GCOL] + obs("population"), GROUPING)
+    assert got["is"] == "skipped" and got.get("key") in spec["nodes"]["cell-table-a#filter"]["inputs"]
+    assert outcome(doc(criteria, [GCOL] + obs("population"), others=False, more=GROUPING), store_path, tmp_path) == {"numbers": N, "script": N}
+
+
 def test_a_filter_with_no_criterion_has_no_record():
     assert record([], obs("population"))[1] is None
 

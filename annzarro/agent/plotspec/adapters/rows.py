@@ -310,8 +310,6 @@ def table_filter(function, value, step, inputs, ctx):
         rows = np.asarray(inputs[at], dtype=np.int64)
     elif ctx.get("rows") is not None:                 # the rows its columns work on
         rows = np.asarray(ctx["rows"], dtype=np.int64)
-    if any(v is None and _base(a) == "column" for v, a in zip(inputs, aspects)):
-        return None
     try:
         columns, config = bound(step, _column_of(ctx, inputs, aspects))
     except CriterionStop as stop:

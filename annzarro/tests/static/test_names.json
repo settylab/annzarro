@@ -1907,6 +1907,7 @@
   "test_a_filter_with_no_criterion_has_no_record",
   "test_a_gene_table_is_never_given_the_number_of_cells",
   "test_a_grouping_whose_group_names_are_the_pages_is_refused",
+  "test_a_skipped_criterion_still_reads_the_column_its_key_names_and_stops_nothing",
   "test_a_title_no_column_has_is_skipped_where_every_title_is_known",
   "test_an_undecided_criterion_still_reads_the_column_its_key_names",
   "test_dates_by_title_against_days",

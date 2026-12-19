@@ -106,7 +106,8 @@ def decide(config, columns, titles):
     * ``bound``: ``type`` and ``cells``, the elements of the two columns, and ``key``, that of the column its ``origData`` names, when one has
       it (the page translates a saved ``true`` by it);
     * ``skipped``: the page finds no column and leaves the criterion out. Only when every title is known and none is the criterion's, or it has
-      no ``data`` at all (the page's ``rebuild`` then looks for no column, whatever its ``origData``);
+      no ``data`` at all (the page's ``rebuild`` then looks for no column, whatever its ``origData``). The column its ``origData`` names is said
+      all the same (``key``): the page finds a loop of panels by it;
     * ``undecided``: what the page does is not known here (``why``, in words), so nothing that reads the filter has a number. A column that is
       found and computed nowhere here is named too (``type``, ``cells``), and so is the one its ``origData`` names (``key``): the filter depends on it.
     """
@@ -124,10 +125,12 @@ def decide(config, columns, titles):
     def decision(criterion):
         if not isinstance(criterion, dict):
             return undecided("an entry of the filter is not a condition")
-        if "data" not in criterion:
-            return {"is": "skipped"}
-        text, key = criterion["data"], criterion.get("origData")
+        key = criterion.get("origData")
         keyed = [isinstance(key, str) and key != "" and c["key"] == key for c in every]
+        named = {"key": every[keyed.index(True)]["node"]} if True in keyed[1:] else {}
+        if "data" not in criterion:
+            return {"is": "skipped", **named}
+        text = criterion["data"]
         titled = [title_is(c, text) for c in every]
         sure = next((i for i, c in enumerate(every) if keyed[i] or titled[i]), None)
         may_be = [i for i, t in enumerate(titled) if t is None]
@@ -138,7 +141,6 @@ def decide(config, columns, titles):
         last = next((i for i in reversed(range(len(every))) if titled[i]), None)
         types = {sure, *(i for i in may_be if i < sure)}
         cells = {i for i in may_be if last is None or i > last} | (types if last is None else {last})
-        named = {"key": every[keyed.index(True)]["node"]} if True in keyed[1:] else {}
         if len(types) > 1 or len(cells) > 1:
             return undecided("more than one column of the table may have its title", **named)
         first, tested = every[sure], every[cells.pop()]
