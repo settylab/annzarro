@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.agent.describe import label
 from annzarro.server.agent import grants, views, view_form
 from annzarro.tests.server.agent_helpers import Page, make_world, upload
 
@@ -132,7 +131,7 @@ def test_a_saved_view_of_the_app_keeps_its_panels_and_what_they_show(name):
         for axis in ("x", "y", "color"):
             if isinstance(config.get(axis), dict):
                 # an axis's two-line label (a signature over its method) is kept as one line, like every label
-                assert after[panel_id][axis] == {k: label(v) if k == "labelFull" else v
+                assert after[panel_id][axis] == {k: " ".join(v.split("\n")) if k == "labelFull" else v
                                                  for k, v in config[axis].items() if k not in ("history", "auto")}
     assert view["layout"]["hierarchy"] == given["layout"]["hierarchy"]
 
