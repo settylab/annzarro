@@ -1,0 +1,1 @@
+**On macOS, `.h5ad` files show the AnnZarro icon itself in Finder.** Before, Finder drew a blank page with a small AnnZarro icon and the label H5AD, because the app named only the file ending and did not declare a file type with an icon.
