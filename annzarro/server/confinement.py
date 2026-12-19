@@ -227,6 +227,8 @@ def resolve_relative_dataset_paths():
             if args is None:
                 args = request.args.copy()
             args[name] = granted
+            from . import access
+            access.remember_spelling(granted, value)
     if args is not None:
         from werkzeug.datastructures import ImmutableMultiDict
         request.args = ImmutableMultiDict(args)

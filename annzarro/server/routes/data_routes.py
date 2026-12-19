@@ -2150,7 +2150,8 @@ def register_data_routes(app, api_version):
             
             # Check if the directory exists
             if not os.path.exists(directory_path) or not os.path.isdir(directory_path):
-                return jsonify({"error": f"Directory not found: {request.args.get('path')}"}), 404
+                return jsonify({"error": f"Directory not found: {access.spelled(request.args.get('path'))}",
+                                "reason": "not_found"}), 404
             
             # List directories and zarr stores separately
             directories = []

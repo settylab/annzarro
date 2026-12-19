@@ -864,7 +864,7 @@ def not_found(path=None, segment=False, endpoint=None):
         return jsonify({"datasets": []})
     path = spelled(path) if path is not None else None
     if endpoint == "list_directory":
-        return jsonify({"error": f"Directory not found: {request.args.get('path')}"}), 404
+        return jsonify({"error": f"Directory not found: {spelled(request.args.get('path'))}", "reason": "not_found"}), 404
     if endpoint in ("list_dataset_folder", "list_dataset_search"):
         return jsonify({"error": "Folder not found", "reason": "not_found"}), 404
     if segment:
