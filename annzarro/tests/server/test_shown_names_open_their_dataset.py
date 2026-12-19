@@ -138,3 +138,33 @@ def test_a_name_that_is_not_the_users_is_answered_with_the_same_work(hosted, she
             assert ask() == "unavailable"
         counts.append(len([path for path in looked if path.startswith(os.path.dirname(hosted.data))]))
     assert counts[0] == counts[1] > 0, counts
+
+
+def test_a_link_out_of_a_granted_folder_does_not_make_a_name_unclear(hosted, shelf, tmp_path):  # noqa: F811
+    """What it leads to is not the user's, so the name opens the one dataset of theirs that bears it."""
+    root, give = shelf
+    give(f"{hosted.data}/pub")
+    make_rich_store(tmp_path / "elsewhere" / "d.zarr")
+    os.makedirs(f"{root}/pub")
+    os.symlink(tmp_path / "elsewhere" / "d.zarr", f"{root}/pub/d.zarr")
+    access.add_grant(hosted.config, "bob", "dir", f"{root}/pub", actor="alice")
+    assert _shown(hosted, f"{hosted.data}/pub/d.zarr") != "pub/d.zarr"
+    assert _opened(hosted, "pub/d.zarr") == f"{hosted.data}/pub/d.zarr"
+
+
+def test_the_recent_list_opens_neither_of_two_datasets_an_old_name_could_mean(hosted, shelf):  # noqa: F811
+    root, give = shelf
+    give(f"{hosted.data}/pub", f"{root}/pub")
+    names = ["pub/d.zarr", _shown(hosted, f"{hosted.data}/pub/d.zarr"), _shown(hosted, f"{root}/pub/d.zarr")]
+    found = login(hosted, "bob").post("/api/v1/datasets/lookup", json={"paths": names}).get_json()["results"]
+    assert [entry.get("status") == "unavailable" for entry in found] == [True, False, False], found
+
+
+def test_an_old_name_with_a_parent_folder_in_it_is_compared_whole(hosted, shelf):  # noqa: F811
+    """``x/pub`` was the name of a folder while ``y/pub`` was the only other ``pub``."""
+    root, give = shelf
+    give(f"{root}/x/pub", f"{root}/y/pub")
+    old = _shown(hosted, f"{root}/x/pub/d.zarr")
+    assert (old, _opened(hosted, old)) == ("x/pub/d.zarr", f"{root}/x/pub/d.zarr")
+    give(f"{hosted.data}/x/pub")
+    assert _opened(hosted, old) == 404
