@@ -1092,7 +1092,7 @@ export class SelectionTile {
           closeBtn.addEventListener('click', () => {
             if (this.layoutManager && typeof this.layoutManager.closePanel === 'function') {
                 const lm = this.layoutManager, tile = this.tileSelector, close = () => lm.closePanel(tile);
-                if (typeof lm.animate === 'function') lm.animate(close, tile); else close();   // closed like a panel: the neighbours ease into the room
+                if (typeof lm.animate === 'function') lm.animate(close); else close();   // closed like a panel: the neighbours ease into the room
                 delete tile._selectionTileInstance;
             } else {
                 this.remove();
