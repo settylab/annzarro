@@ -34,7 +34,7 @@ from annzarro.core import cell_grid, cell_groups, gene_score, get_reader, group_
 from annzarro.tests.agent.plotspec import cases as cs, store as st  # noqa: E402
 from annzarro.tests.agent.plotspec.numbers_helpers import DATASET  # noqa: E402
 from annzarro.tests.agent.plotspec.test_export import run as run_script  # noqa: E402
-from annzarro.tests.browser.figure_reads import TICKS_OF  # noqa: E402
+from annzarro.tests.browser.figure_reads import DATA_OF, TICKS_OF  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import _serve  # noqa: E402
 
 SUBSET = {"n": st.SUBSET_N, "seed": st.SUBSET_SEED}
@@ -87,9 +87,11 @@ DOCUMENTS = {
     "d1_shown": lambda: _case("d1_shown"),
 }
 
-#: The page says "ready" before these figures are final (the strict xfail below), so the capture waits for what the final one shows:
-#: three bars for three groups, and every cell of an unfiltered table in the table.
+#: The page says "ready" before these figures are final (the strict xfails below), so the capture waits for what the final one shows:
+#: three bars for three groups, every cell of an unfiltered table in the table, and a number as the colour of every point.
 FINAL = {
+    "scored": "() => ['a', 'b', 'c', 'd'].every((x) => { const d = (" + DATA_OF + ")(`[data-tile-id=\"cell-plot-${x}\"] .js-plotly-plot`); "
+              "const c = d && d[0] && d[0].marker && d[0].marker.color; return !!c && typeof c !== 'string' && c.length > 0 && Array.from(c).every((v) => typeof v === 'number'); })",
     "linked_panels": "() => { const t = (" + TICKS_OF + ")(document.querySelector('[data-tile-id=\"cell-count-d\"] .js-plotly-plot')); return !!t && t.length === 3; }",
     "d1_shown": "() => { const t = document.querySelector('[data-tile-id=\"cell-table-a\"] tbody'); return !!t && /\\tin Cell Table/.test(t.innerText) && !/not in Cell Table/.test(t.innerText); }",
 }
@@ -544,31 +546,60 @@ def test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key(captured
     assert captured(f"table {column}", document)["figures"]["cell-table-a"]["passing"] == want
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "window.annzarroHeadless.settled() says ready while a Count Plot still shows the counts of an earlier table filter and its new ones are being "
-    "computed: the facts of static/js/app/headless.js hold no such state for a panel that has drawn once."))
-def test_the_page_is_not_ready_while_the_final_counts_are_being_computed(captured, store):
-    """The answer with the table's final rows is held back: whatever the plot shows until then is not the figure of this document."""
-    document, held = _case("linked_panels"), []
+#: The facts ``settled()`` waits for (static/js/app/headless.js) hold no "drawn, but what it shows is being computed".
+EARLY = "window.annzarroHeadless.settled() says ready while the panel still shows %s: the facts of static/js/app/headless.js hold no such state for a panel that has drawn."
 
-    def hold(route):
-        body = _plain(json.loads(route.request.post_data))
-        final = body["shape"] == "grid" and not body.get("estimate_only") and len(body["sets"]["s0"]["rows"]) == 3000
-        held.append(route) if final else route.continue_()
+
+def _ready_while_held(captured, store, document, panel, route, held_back, before=None):
+    """Hold back the answer to the request ``held_back(body)`` picks, once it is asked for, and return what ``settled()`` says meanwhile.
+
+    ``before(page, start)`` brings the page to the state before the request; it calls ``start()`` when the holding is to begin.
+    """
+    held, on = [], []
+
+    def hold(r):
+        held.append(r) if on and held_back(json.loads(r.request.post_data)) else r.continue_()
 
     page = captured.browser.new_page(viewport={"width": 1500, "height": 1100})
     try:
-        page.route("**/api/v1/data/cell_groups*", hold)
+        page.route(f"**/api/v1/data/{route}*", hold)
         page.goto(f"{captured.root}/?dataset_path={urllib.parse.quote(store, safe='/')}")
         page.wait_for_function("() => !!window.annzarroHeadless", timeout=60000)
         page.evaluate("async () => { await window.annzarro.ready; }")
+        if before is None:
+            on.append(True)
         page.evaluate("([d, o]) => window.annzarroHeadless.open(d, o)", [document, {"dataset": store, "timeoutMs": 60000}])
-        done = page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [["cell-count-d"], {"timeoutMs": 8000, "asksEnd": True}])
-        assert done["ok"] is False, "ready without the final counts"
+        if before:
+            before(page, lambda: on.append(True))
+        for _ in range(200):
+            if held:
+                break
+            page.wait_for_timeout(100)
+        if not held:
+            raise RuntimeError("the answer to hold back was never asked for")
+        return page.evaluate("([i, o]) => window.annzarroHeadless.settled(i, o)", [[panel], {"timeoutMs": 5000, "asksEnd": True}])
     finally:
         page.unroute_all(behavior="ignoreErrors")
         page.close()
-    assert held, "the final counts were never asked for"
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=EARLY % "the counts of the earlier table filter")
+def test_the_page_is_not_ready_while_the_counts_of_a_new_table_filter_are_computed(captured, store):
+    def narrow(page, start):
+        page.wait_for_function(FINAL["linked_panels"], timeout=20000)
+        start()
+        page.fill('.tile[data-tile-id="cell-table-a"] input[type="search"]', "cell_00")
+
+    done = _ready_while_held(captured, store, _case("linked_panels"), "cell-count-d", "cell_groups",
+                             lambda body: body["shape"] == "grid" and not body.get("estimate_only"), narrow)
+    assert done["ok"] is False, "ready without the counts"
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=EARLY % "grey points in place of a score")
+def test_the_page_is_not_ready_while_the_score_that_colours_a_plot_is_computed(captured, store):
+    done = _ready_while_held(captured, store, _scored(), "cell-plot-d", "gene_score",
+                             lambda body: not body.get("estimate_only") and body["recipe"]["method"] == "control_adjusted")
+    assert done["ok"] is False, "ready without the score"
 
 
 # ------------------------------------------------------------------------------------------------ each comparison can fail
