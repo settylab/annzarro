@@ -89,6 +89,7 @@ unasked and can be set to session-only (`site.storage.persistent_convenience: fa
 | `annzarro_beat:<window id>` | Only where the browser has no Web Locks (a plain http address): the time this window last showed it was open, so its autosave is not taken for the autosave of a closed window | Technical |
 | `annzarro_last_sessions` | Earlier autosaved sessions (up to three), offered as last sessions | Convenience |
 | `annzarro_restoring` | A marker that a session was being restored, so one that did not finish (the tab ran out of memory) is not restored by itself again | Technical |
+| `annzarro_drawing` | While a page draws or restores, a copy of the marker above in session storage, so for this tab only, with the random id of the tab: ids, times and a hash of the link, never the name of a dataset or a panel set. A tab that crashed still has it when it is reloaded, so the view it was drawing is not opened by itself again. Removed when the drawing ends or the page is left. Never written where the browser has no Web Locks (a plain http address) | Technical |
 | `annzarro.recents:<origin>\|<user>` | Recently opened dataset paths | Convenience |
 | `annzarro.recentDatasets:<origin>` | The older, per-origin form of the recents list, moved to the key above at first use | Convenience |
 | `annzarro.listings:<origin and prefix>\|<user>` | The dataset listings the dataset browser read last (the first page of the data directory and of each folder opened, at most 40 listings), shown at once when the browser opens while it reads them again | Convenience |
@@ -97,7 +98,7 @@ unasked and can be set to session-only (`site.storage.persistent_convenience: fa
 
 "Close all panels" with its checkbox clears all of it, and the browser's own settings do too.
 The one choice that is about links, `annzarro.linkConfirm`, can also be undone on its own: **Open link…** has a box at its foot, "Ask before opening a link from the address bar", which mirrors the stored value; ticking it removes the key and the next link asks again.
-Session storage holds only the chosen subset size and the default plot look (and, on a site set to session-only, the
+Session storage holds only the keys the table says are kept there (and, on a site set to session-only, the
 convenience items); nothing is written to IndexedDB, Cache Storage or a service worker. The tab's
 own history entry holds a random id of the page that is not kept anywhere else, so that a reload of
 the tab is told apart from a fresh visit.

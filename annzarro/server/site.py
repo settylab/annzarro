@@ -80,6 +80,9 @@ STORAGE_INVENTORY = (
     ("annzarro_last_sessions", "Earlier autosaved sessions (up to three)", "Convenience"),
     ("annzarro_restoring", "A marker that a session was being restored, so one that did not finish is not "
                            "restored by itself again", "Technical"),
+    ("annzarro_drawing", "While a page draws, a copy of the marker above for this tab only (session storage), with the random id of the "
+     "tab (no name of a dataset or a panel set), so a reload right after the tab crashed does not draw the same again; removed when the "
+     "drawing ends or the page is left, and never written where the browser has no Web Locks (a plain http address)", "Technical"),
     ("annzarro.recents:<origin>|<user>", "Recently opened datasets", "Convenience"),
     ("annzarro.recentDatasets:<origin>", "The older form of the recent datasets, moved to the key above",
      "Convenience"),

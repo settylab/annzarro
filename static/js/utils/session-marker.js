@@ -3,7 +3,7 @@
  */
 import { Config } from '../config.js';
 import { convenienceStorage } from './convenience-storage.js';
-import { HISTORY_KEY } from './last-sessions.js';
+import { HISTORY_KEY, navigationType } from './last-sessions.js';
 
 /** Write the history; when the browser's storage is full, with fewer sessions. */
 export function writeHistory(history) {
@@ -20,6 +20,44 @@ export function writeHistory(history) {
             list = list.slice(0, -1);
         }
     }
+}
+
+const DRAWING_KEY = 'annzarro_drawing';
+
+/**
+ * The tab's own note of the page that draws in it (sessionStorage): a copy of that page's restore marker, with its window's id, while the
+ * marker stands. The page takes it away when it goes (pagehide) and then writes none again; it never takes away another page's, which it may
+ * not have read yet. So a page that reloads its tab and finds a note follows one that ended without going: the tab crashed, and its history
+ * entry has lost its state. Or the note is a copy, in a window opened from a page that still draws. The window's Web Lock tells them apart:
+ * a note is written only by a page that holds its window's lock, and believed only when that lock is surely free. So without Web Locks
+ * (a plain http address) there is no note, and a crash is told by the marker's age.
+ * @param {Window} target
+ * @param {string} page - this page's id
+ * @param {{own: () => string|null, isGone: (wid: string) => Promise<boolean>}} locks - window-slots.js lockedWindowId, windowIsGone
+ * @returns {{write: (marker: Object|null) => void, take: () => Promise<Object|null>}} take: at start, the marker of the page that crashed here, or null
+ */
+export function drawingNote(target, page, { own, isGone }) {
+    let left = false;          // this page has gone (it may be back from the back/forward cache, where it may have lost its lock)
+    const read = () => {
+        try { return JSON.parse(target.sessionStorage.getItem(DRAWING_KEY)); } catch { return null; }
+    };
+    const remove = () => { try { target.sessionStorage.removeItem(DRAWING_KEY); } catch { /* storage blocked */ } };
+    const write = (marker) => {
+        const wid = own();
+        if (marker && wid && !left) {
+            try { target.sessionStorage.setItem(DRAWING_KEY, JSON.stringify({ ...marker, wid })); } catch { /* storage blocked or full */ }
+        } else if ((read() || {}).page === page) remove();
+    };
+    target.addEventListener('pagehide', () => { left = true; write(null); });
+    return {
+        write,
+        take: async () => {
+            const note = read();
+            const crashed = !!(note && note.page) && navigationType(target.performance) === 'reload' && await isGone(note.wid);
+            remove();
+            return crashed ? note : null;
+        }
+    };
 }
 
 /**

@@ -28,9 +28,9 @@ import {
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
-import { windowId, rememberWindowId, createAutosaveSlot } from './utils/window-slots.js';
+import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
-import { writeHistory as _writeHistory, dropMarkerWhenQuiet } from './utils/session-marker.js';
+import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote } from './utils/session-marker.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
@@ -985,7 +985,8 @@ const SessionManager = (function() {
 
     /**
      * At start, before anything is restored: which page of this tab came
-     * before (a reload keeps it in the tab's history entry), and whether a
+     * before (a reload keeps it in the tab's history entry; after a crash
+     * the tab's own note has it, session-marker.js), and whether a
      * page that is gone left a restore marker. Its session (and the one the
      * memory guard's crash marker names) is marked "did not finish loading"
      * for good, and the marker is removed.
@@ -998,8 +999,12 @@ const SessionManager = (function() {
             _previousPage = (window.history.state && window.history.state.azPage) || null;
             ownNavigation(() => window.history.replaceState({ ...(window.history.state || {}), azPage: PAGE_ID }, ''));
         } catch { /* a sandboxed frame */ }
+        const crashedHere = await _note.take();
+        if (crashedHere) _previousPage = crashedHere.page;
         const raw = _readJson(RESTORING_KEY);
-        _deadMarker = deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage });
+        // (one marker for all tabs: where another tab's stands in its place, that one is left alone)
+        _deadMarker = crashedHere && (!raw || raw.page !== crashedHere.page) ? crashedHere
+            : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage });
         const crashed = crashedLastTime();
         const keys = new Set();
         if (_deadMarker) {
@@ -1012,7 +1017,7 @@ const SessionManager = (function() {
                 at: Date.now() };
             _markUnfinished(keys, reason);
         }
-        if (_deadMarker) {
+        if (_deadMarker && _deadMarker === raw) {
             try { convenienceStorage(Config.SERVER_CONFIG).removeItem(RESTORING_KEY); } catch { /* storage blocked */ }
         }
     }
@@ -1115,12 +1120,14 @@ const SessionManager = (function() {
 
     let _hold = 0;           // restores running now (beginRestore .. endRestore)
     let _marker = null;      // this page's marker, as written
+    const _note = drawingNote(window, PAGE_ID, { own: lockedWindowId, isGone: windowIsGone });
     let _beatTimer = null;
     let _settleTimer = null;
     const SETTLE_MS = 1000;
     const BEAT_MS = 5000;
 
     function _writeMarker() {
+        _note.write(_marker);
         try {
             const store = convenienceStorage(Config.SERVER_CONFIG);
             if (_marker) store.setItem(RESTORING_KEY, JSON.stringify(_marker));

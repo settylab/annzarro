@@ -444,6 +444,7 @@ STORAGE_KEYS = {
     "annzarro_session_style": "static/js/utils/session-style.js",
     "annzarro_last_sessions": "static/js/utils/last-sessions.js",
     "annzarro_restoring": "static/js/utils/last-sessions.js",
+    "annzarro_drawing": "static/js/utils/session-marker.js",
     "annzarro.recents:": "static/js/utils/dataset-recents.js",
     "annzarro.recentDatasets:": "static/js/utils/dataset-recents.js",
     "annzarro.pins:": "static/js/utils/dataset-pins.js",
@@ -465,7 +466,7 @@ NOT_STORAGE = {"annzarro-window:", "annzarro-csrf", "annzarro-root", "annzarro-b
 STORAGE_USERS = {"static/js/utils/window-slots.js", "static/js/theme-init.js", "static/js/session-manager.js", "static/js/main.js",
                  "static/js/panels/gene-set.js", "static/js/utils/memory-guard-ui.js", "static/js/utils/theme.js",
                  "static/js/utils/site-storage.js", "static/js/utils/convenience-storage.js",
-                 "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js",
+                 "static/js/utils/memory-guard.js", "static/js/panels/gene-set-utilities/consent.js", "static/js/utils/session-marker.js",
                  "static/js/utils/structure-search.js", "static/js/utils/session-style.js",
                  "static/js/utils/link-confirm.js"}
 
