@@ -185,8 +185,10 @@ function tableMap(tableId) {
  * there yet.
  * @param {string} tableId
  * @param {Object} column - `{type, key, column, label}` of a provider with a table half
+ * @param {() => boolean} [visible]
+ * @param {{building?: boolean}} [how] - `building`: the rows are being made from what is read here
  */
-function ensure(tableId, column, visible = null) {
+function ensure(tableId, column, visible = null, { building = false } = {}) {
     const key = getColumnKey(column);
     const map = tableMap(tableId);
     let entry = map.get(key);
@@ -208,8 +210,11 @@ function ensure(tableId, column, visible = null) {
             const half = tableHalfOf(column);
             if (half.visibilityChanged) half.visibilityChanged();
         }
-        // the cells may have changed since the table last built its rows: read where the score stands now
-        update(entry, entry.handle.read(), true);
+        // the cells may have changed since the table last built its rows: read where the score stands now. New values are not taken here
+        // from under an open table: it filters by them when it is told of them (its sink), and until then its rows are not theirs
+        const snap = entry.handle.read();
+        const series = seriesOf(snap);
+        if (building || !SINKS.has(tableId) || !series || series.held === (entry.reader.codes || entry.reader.vec)) update(entry, snap, true);
     }
     return entry;
 }
@@ -226,7 +231,7 @@ function release(tableId, key) {
 export const TableScores = {
     /** The reader a table's score column renders from (made, and the score asked for, when needed). */
     readerOf(tableId, column) {
-        return ensure(tableId, column).reader;
+        return ensure(tableId, column, null, { building: true }).reader;
     },
 
     entry(tableId, column) {

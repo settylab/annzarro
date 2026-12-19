@@ -65,6 +65,7 @@
  "annzarro/tests/browser/test_table_odd_column_names.py": 44.7,
  "annzarro/tests/browser/test_table_search_kept.py": 3.5,
  "annzarro/tests/browser/test_table_search_row.py": 5.9,
+ "annzarro/tests/browser/test_table_waits_for_its_score.py": 25.0,
  "annzarro/tests/browser/test_text_axis_coverage.py": 7.4,
  "annzarro/tests/browser/test_tile_grow.py": 56.1,
  "annzarro/tests/browser/test_typed_positions.py": 17.5,
