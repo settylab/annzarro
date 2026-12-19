@@ -18342,6 +18342,19 @@
   "test_a_name_that_fits_one_grant_or_none",
   "test_a_name_that_fits_two_grants_has_both_paths_and_resolve_takes_the_first"
  ],
+ "annzarro/tests/server/test_path_display_errors.py": [
+  "test_a_reply_too_deep_to_walk_is_the_sentence",
+  "test_a_request_a_route_refuses",
+  "test_a_text_without_a_full_path_stays_byte_for_byte",
+  "test_any_first_letter_of_a_name_counts",
+  "test_no_error_and_no_restriction_leave_other_paths",
+  "test_text_and_pages",
+  "test_the_other_fields_stay",
+  "test_the_path_of_an_own_dataset_is_its_name",
+  "test_the_servers_folder_and_any_other_path_read_alike",
+  "test_the_sign_in_page_gives_back_what_was_sent",
+  "test_whatever_is_cut_from_a_reply_counts_as_a_full_path"
+ ],
  "annzarro/tests/server/test_path_display_json.py": [
   "test_a_literal_that_changes_can_still_be_sent",
   "test_a_long_run_of_backslashes_is_kept",
