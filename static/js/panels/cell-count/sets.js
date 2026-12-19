@@ -51,6 +51,7 @@ import { TABLE_SOURCE, GROUP_SOURCE, SCORE_SOURCE, obspKeys } from '../cell-grou
 import { shareText } from '../cell-grouping/group-rows.js';
 import { toHex } from '../cell-grouping/colours.js';
 import { createPopover } from '../../ui/popover.js';
+import { createTypingKeeper } from './set-typing.js';
 import { inlineRename } from '../../ui/inline-rename.js';
 import { createAddMenu } from '../../ui/add-menu.js';
 import { categoriesOf, obsColumns, settleCondition } from './set-categories.js';
@@ -129,6 +130,7 @@ function mount(host, ctx) {
     /** set index -> what its open row holds before it is committed (a grouping chosen, a condition's selects) */
     const holders = new Map();
     let draft = null;
+    const typed = createTypingKeeper();
     let reviewing = false;
     let renaming = -1;
     /** what the name field of the row being renamed holds, kept across a redraw */
@@ -206,6 +208,7 @@ function mount(host, ctx) {
     // ---------------------------------------------------------------- commits
 
     function commitSets(sets, label) {
+        typed.taken();
         ctx.commit({ ...ctx.config(), sets }, label);
     }
 
@@ -424,6 +427,7 @@ function mount(host, ctx) {
         const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true }); };
         const settle = () => settleCondition(s, value, structure, take);   // a new source is stored at once, with the number the set has
         const take = () => {
+            if (typed.leaving()) return;
             const source = sourceFromSetting(s);
             const v = Number(String(value.value).trim());
             const say = (text) => { holder.problem = text; const p = selector.closest('.ccnt-set__pop').querySelector('.ccnt-set__problem'); p.textContent = text; p.hidden = !text; };
@@ -489,6 +493,7 @@ function mount(host, ctx) {
         const cell = el('input', { type: 'text', class: 'form-control form-control-sm ccnt-sets__cell', data: { field: 'cell' }, placeholder: N.cell,
             autocomplete: 'off', spellcheck: 'false', aria: { label: N.cell }, value: (holder.source && holder.source.column) || '' });
         const take = () => {
+            if (typed.leaving()) return;
             const name = cell.value.trim();
             const why = !key.value ? N.needsMatrix : !name ? N.needsCell : '';
             holder.problem = why;
@@ -550,6 +555,7 @@ function mount(host, ctx) {
             render: (body) => {
                 const wrap = el('div', { class: 'ccnt-set__pop az-pop-options', data: { kind } });
                 const section = el('div', { class: 'az-pop-section__body' });
+                typed.watch(wrap);
                 wrap.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: SET_EDIT.definition }), section));
                 const current = at === 'draft' ? draft : ctx.config().sets[at];
                 if (!current) return;
@@ -686,19 +692,6 @@ function mount(host, ctx) {
 
     // ---------------------------------------------------------------- paint
 
-    /** Which control of an open pop-over has the focus: its field name (or a level's value) and kind. */
-    function focusOf(surface) {
-        const a = document.activeElement;
-        if (!surface || !a || !surface.contains(a)) return null;
-        return { field: a.dataset ? a.dataset.field || a.dataset.axis || '' : '', value: a.value, tag: a.tagName, type: a.type };
-    }
-
-    function refocus(surface, at) {
-        const all = [...surface.querySelectorAll(at.tag.toLowerCase())].filter((e) => e.type === at.type);
-        const hit = all.find((e) => (e.dataset.field || e.dataset.axis || '') === at.field && (at.tag === 'INPUT' && at.type === 'checkbox' ? e.value === at.value : true));
-        if (hit) hit.focus({ preventScroll: true });
-    }
-
     function paint(force = false) {
         if (!alive) return;
         const config = ctx.config();
@@ -733,8 +726,7 @@ function mount(host, ctx) {
 
         // the rows are drawn again, so the open definition goes with its letter and comes back on the new one, its focus kept
         const open = popAt !== -1 && pops.get(popAt) && pops.get(popAt).isOpen() ? pops.get(popAt) : null;
-        const focus = open ? focusOf(open.surface) : null;
-        for (const pop of pops.values()) pop.destroy();
+        typed.leave(open && open.surface, () => { for (const pop of pops.values()) pop.destroy(); });
         pops.clear();
         for (const m of rowMoves) m.destroy();
         rowMoves = [];
@@ -749,7 +741,7 @@ function mount(host, ctx) {
             if (!pop) popAt = -1;
             else {
                 pop.open();
-                if (focus && pop.surface) refocus(pop.surface, focus);
+                typed.comeBack(pop);
             }
         }
         if (pendingFocus && popAt === -1) {
