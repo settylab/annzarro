@@ -54,6 +54,9 @@ _AFTER = r"(?![\w~\-]|\.\w|%(?!E2%80)[89A-Fa-f][0-9A-Fa-f])"
 #: Any full path: a slash where a path starts, then a name (``+/-`` is none). Whatever :func:`hide` cuts begins with one.
 _FULL_PATH = re.compile("/" + _starts("/") + r"(?:[\w.~%]|-\w)")
 _FULL_PATH_ENCODED = re.compile(r"(?i:%2F|\\u002f)[\w.~%\-]")
+#: The same for a Windows path: a drive letter (``C:\\``) or a share (``\\\\host\\``), as it is or percent-encoded.
+_FULL_PATH_WINDOWS = re.compile(r"(?:(?<!\w)|(?<=\\[bfnrt])|(?<=%[0-9A-Fa-f]{2}))[A-Za-z](?::|%3[Aa])(?:\\|%5[Cc])"
+                                r"|(?:\\|%5[Cc]){2}[\w.~%$\-]")
 _NOT_FOUND = re.compile(r'"reason":\s*"not_found"')
 _ESCAPED = re.compile(r"\\u([0-9A-Fa-f]{4})")
 _TAG = re.compile(r"<[^<>]*>")
@@ -270,7 +273,7 @@ def _holds_a_path(text):
     flat = _flat(text)
     # a character written as an escape counts as the character, as it does for the reader of JSON inside the text
     read_out = _ESCAPED.sub(lambda code: chr(int(code.group(1), 16)), flat) if "\\u" in flat else flat
-    return any(_FULL_PATH.search(read) or (("%2" in read or "\\u002" in read) and _FULL_PATH_ENCODED.search(read))
+    return any(_FULL_PATH.search(read) or _FULL_PATH_WINDOWS.search(read) or (("%2" in read or "\\u002" in read) and _FULL_PATH_ENCODED.search(read))
                for read in {text, flat, read_out})
 
 

@@ -6,6 +6,7 @@ import html
 import json
 import random
 import re
+from urllib.parse import quote
 
 import pytest
 from flask import Flask, Response
@@ -98,6 +99,39 @@ def test_whatever_is_cut_from_a_reply_counts_as_a_full_path(replied, monkeypatch
             cut += 1
             missed += [] if path_display._holds_a_path(text) else [text]
     assert cut > 1000 and not missed, missed[:5]
+
+
+WINDOWS = {"drive": ("C:\\srv\\new data", "D:\\other\\x"), "share": ("\\\\host\\tab\\data", "\\\\other\\x\\y")}
+
+
+@pytest.mark.parametrize("text", HELD.values(), ids=HELD)
+@pytest.mark.parametrize("root, other", WINDOWS.values(), ids=WINDOWS)
+def test_a_windows_folder_and_any_other_windows_path_read_alike(replied, monkeypatch, root, other, text):
+    if text == HELD["after a name"]:
+        text = "a {}"                                  # a drive letter that goes on from a name is not one
+    monkeypatch.setattr(path_display, "_roots", lambda: [root])
+    for spell in (str, lambda path: path.replace("\\", "/"), lambda path: json.dumps(path)[1:-1], lambda path: quote(path, safe="")):
+        said = {replied({"error": text.format(spell(path)), "reason": "not_found"}) for path in (root, other)}
+        assert [json.loads(reply) for reply in said] == [{"error": TEXT, "reason": "not_found"}]
+
+
+@pytest.mark.parametrize("text", ["one\\ntwo", "file:\\n", "a\\b", "ratio 1:2", "gene:CD4"])
+def test_a_backslash_alone_is_no_windows_path(replied, text):
+    assert json.loads(replied({"error": text})) == {"error": text}
+
+
+@pytest.mark.parametrize("root", [root for root, _ in WINDOWS.values()], ids=WINDOWS)
+def test_whatever_is_cut_of_a_windows_folder_counts_as_a_full_path(replied, monkeypatch, root):
+    monkeypatch.setattr(path_display, "_grant_rules", lambda user: [])
+    monkeypatch.setattr(path_display, "_roots", lambda: [root])
+    pieces = [root, root.replace("\\", "/"), quote(root, safe=""), json.dumps(root)[1:-1], "/", "\\", "\\n", "%41", ".", "-", " ", '"', ":", "a", "é", "\n", "x\\y"]
+    chosen, missed, cut = random.Random(2), [], 0
+    for _ in range(5_000):
+        text = "".join(chosen.choices(pieces, k=chosen.randint(1, 5)))
+        if path_display.hide(text, "bob") != text:
+            cut += 1
+            missed += [] if path_display._holds_a_path(text) else [text]
+    assert cut > 500 and not missed, missed[:5]
 
 
 def test_a_request_a_route_refuses(hosted):  # noqa: F811
