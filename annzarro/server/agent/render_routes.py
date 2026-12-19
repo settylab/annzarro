@@ -68,7 +68,7 @@ def _answer(call):
     try:
         return call()
     except renders.RenderError as error:
-        reply = guard.refuse(error.code, error.status)
+        reply = guard.refuse(error.code, error.status, **(error.refused.for_page if error.refused else {}))
         if error.retry_after is not None:
             reply.headers["Retry-After"] = str(error.retry_after)
         return reply
@@ -176,9 +176,10 @@ def done(rid):
 # ---- reading ------------------------------------------------------------------------------------------------------------------------
 
 def _need_readable(req):
-    """The user's own reading is stopped by one thing only: a dataset they can no longer read (not by a stopped grant or Images off)."""
-    if renders.may_draw(_config(), {"id": req["grant"], "user": req["user"]}, req["dataset"]).code == "unreadable":
-        raise renders.RenderError("not_in_scope", 403)
+    """The user's own reading is stopped by one thing only: a dataset that is closed to them (not by a stopped grant or Images off)."""
+    refused = renders.closed(_config(), req)
+    if refused is not None:
+        raise renders.RenderError("not_in_scope", 403, refused=refused)
 
 
 def get_one(rid):
@@ -219,7 +220,7 @@ def _drawn_for(config, user):
     root = request.script_root or ""
     done = sorted((r for r in data["requests"].values() if r["user"] == user and r["status"] in ("done", "partial", "cancelled", "failed")
                    and any(x["ok"] for x in r["results"].values())
-                   and renders.may_draw(config, {"id": r["grant"], "user": user}, r["dataset"]).code != "unreadable"),
+                   and renders.closed(config, r) is None),
                   key=lambda r: -r["ended_ts"])[:DRAWN_SHOWN]
     out = []
     for r in done:

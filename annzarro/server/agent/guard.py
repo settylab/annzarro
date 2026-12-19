@@ -46,8 +46,8 @@ def _bearer_sent() -> bool:
     return re.match(r"^\s*bearer(\s|$)", request.headers.get("Authorization", ""), re.I) is not None
 
 
-def refuse(code, status):
-    response = jsonify({"error": code})
+def refuse(code, status, **more):
+    response = jsonify({"error": code, **more})
     response.status_code = status
     response.headers["Cache-Control"] = "no-store"
     return response

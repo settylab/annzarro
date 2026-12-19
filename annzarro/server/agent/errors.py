@@ -41,7 +41,7 @@ ERRORS = {code: Error(*row) for code, row in {
     "invalid_code": (None, "The code is not valid.", "the code is wrong, used or older than ten minutes"),
     "too_many_agents": (None, "The code is not valid.", "the user has as many agents as are allowed"),
     "not_in_scope": (None, "That dataset is not one this agent was given. whoami lists the datasets it may use.",
-                     "the dataset is not one this agent was given (or, for `get_view`, the user did not let it see the view)"),
+                     "the dataset is not one this agent was given, or it cannot be used now: the message says which (or, for `get_view`, the user did not let it see the view)"),
     "dataset_not_in_grant": (None, "That dataset is not one of the datasets the user allowed.", "the dataset is not one this agent was given"),
     "cannot_read": (None, CANNOT_READ, "the dataset cannot be read"),
     "cannot_check": (None, CANNOT_CHECK, "the panel set or the dataset cannot be read"),

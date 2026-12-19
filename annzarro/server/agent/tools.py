@@ -64,7 +64,7 @@ REFUSED_LOG_S = 60
 REFUSED_PER_GRANT = 6
 
 
-def _log_refused(ctx, name):
+def _log_refused(ctx, name, refused):
     """Write an out-of-scope request to the activity and audit log at most once a minute per grant and name, and at most
     ``REFUSED_PER_GRANT`` a minute for a grant in all: a loop of refused names must not push the user's records, or other users' audit
     records, out of their files."""
@@ -78,8 +78,7 @@ def _log_refused(ctx, name):
             del _REFUSED[stale]
     _REFUSED[key] = now
     # the name is what the agent wrote: it goes into a detail of its own, never into the sentence
-    activity.record(ctx.config, user=ctx.user, text=activity.phrase('"{agent}" asked for a dataset it was not given.',
-                                                                    agent=ctx.grant["name"]),
+    activity.record(ctx.config, user=ctx.user, text=activity.phrase(refused.asked, agent=ctx.grant["name"]),
                     action="agent.out_of_scope", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
                     detail={"dataset": label(name)}, outcome="refused")
 
@@ -107,11 +106,9 @@ def already_waiting(taken):
                      data={"budget": "wait", "retry_after_s": taken.retry_after})
 
 
-def _namesake(ctx, name) -> bool:
-    """Whether ``name`` is a dataset of this grant (with the number it bears now, or without) that is refused because another of the
-    user's bears its name. Of any other name the agent learns nothing."""
-    return any(datasets.has_namesake(ctx.config, ctx.user_name, stored) for stored, told in
-               datasets.names(ctx.config, ctx.user_name, ctx.grant).items() if name in (stored, told, datasets.unnumbered(told)))
+def dataset_refused(refused) -> ToolError:
+    """The refusal of a dataset, in the words of ``datasets.refusal``."""
+    return ToolError("not_in_scope", refused.sentence, data=refused.for_agent)
 
 
 def _in_scope(ctx, args):
@@ -120,8 +117,9 @@ def _in_scope(ctx, args):
     name = args["dataset"]          # a string of at least one character: ``_shape`` refused anything else
     given = datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, name)
     if given is None:
-        _log_refused(ctx, name)
-        raise ToolError("not_in_scope", data={"next": datasets.NAMESAKES_AGENT} if _namesake(ctx, name) else None)
+        refused = datasets.refusal(ctx.config, ctx.user_name, ctx.grant, name) or datasets.UNREADABLE
+        _log_refused(ctx, name, refused)
+        raise dataset_refused(refused)
     ctx.dataset = given          # what records and answers name it by
     return datasets.resolve(ctx.config, ctx.user_name, given)
 
@@ -256,8 +254,10 @@ def whoami(ctx, args):
     grant = ctx.grant
     if grant is None:
         raise ToolError("unauthorized")
+    refused = {d: datasets.refusal(ctx.config, ctx.user_name, grant, d) for d in grant["datasets"]}
+    unusable = {d: {"why": no.sentence, **no.for_agent} for d, no in refused.items() if no}
     return {"grant": grant["id"], "name": grant["name"], "status": grant["status"], "paused": bool(grant["paused"] or ctx.user_paused),
-            "datasets": list(grant["datasets"]), "see_view": bool(grant["see_view"]),
+            "datasets": list(grant["datasets"]), **({"unusable": unusable} if unusable else {}), "see_view": bool(grant["see_view"]),
             "scopes": {d: dict(s) for d, s in grant["scopes"].items()},
             **{k: v for k, v in levels.of(ctx.config, grant).items() if k != "level_page"}, "expires": grants.iso(grant["expires_ts"]),
             "limits": _limits(ctx.config)}
@@ -379,7 +379,8 @@ TOOLS = {
                  "or `http`); over plain HTTP `transport_note` is one sentence for the user about the shorter lifetime."),
     "whoami": Tool(whoami, "Who this token is, whether the user has allowed it, and which datasets it may use.", {}, (), "read",
                    {"grant": "The grant's id.", "name": "What the agent called itself.", "status": "`pending`, `allowed` or another state of the grant.",
-                    "paused": "Whether the user, or all of the user's agents, are paused.", "datasets": "The names of the datasets this agent may use.",
+                    "paused": "Whether the user, or all of the user's agents, are paused.", "datasets": "The names of the datasets this agent was given.",
+                    "unusable": "Present where one of them cannot be used now: for each, why, and what to tell the user.",
                     "see_view": "Whether the user let this agent see their open view.", "scopes": "For each dataset, what the agent may receive of it.",
                     "level": "How much the agent may do without asking.", "max_level": "The most the user's settings allow it.",
                     "expires": "When this grant ends.", "limits": "The calls a minute each budget allows, and the drawings an hour."},
@@ -518,7 +519,7 @@ def _drawing(function):
         except render_tools.ToolRefusal as refusal:
             raise ToolError(refusal.code, refusal.message, 429 if refusal.status == 429 else None,
                             retry_after=getattr(refusal, "extra", {}).get("retry_after"),
-                            data={k: v for k, v in getattr(refusal, "extra", {}).items() if k == "sets"}) from None
+                            data={k: v for k, v in getattr(refusal, "extra", {}).items() if k in ("sets", "next")}) from None
     return tool
 
 

@@ -79,8 +79,9 @@ def get_image(pid):
         if row["render"] is None:
             raise proposals.ProposalError("not_found", 404)
         drawing = renders.find(renders.read(_config()), _user(), row["render"])
-        if renders.may_draw(_config(), {"id": drawing["grant"], "user": drawing["user"]}, drawing["dataset"]).code == "unreadable":
-            raise proposals.ProposalError("not_in_scope", 403)
+        refused = renders.closed(_config(), drawing)
+        if refused is not None:
+            raise proposals.ProposalError("not_in_scope", 403, **refused.for_page)
         path, mime = renders.image_path(_config(), drawing, "layout", "png")
         if not path.is_file():
             raise proposals.ProposalError("not_found", 404)

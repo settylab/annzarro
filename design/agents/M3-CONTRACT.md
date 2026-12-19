@@ -215,7 +215,8 @@ accept."
   pending row past its time (lazily, as the render store does), so no timer is needed.
 - `end_for_grant(grant, why)`: pending proposals of a grant become `withdrawn` with `why` "The agent's access
   ended." It is called where 3h item 5 ends a grant's drawings: Revoke, Deny, expiry, `DELETE /mcp`, the
-  administrator's revoke, and when the dataset leaves the user's reach. **Pause does not end them** (decided): a
+  administrator's revoke. When the dataset leaves the agent's reach, `why` says which way (`datasets.refusal`) and
+  Activity gets a record. **Pause does not end them** (decided): a
   pending card is a document already checked, waiting for the user's own decision; pausing stops the agent from
   acting and from hearing, not the user from deciding. While paused: no new proposal, no tool answer but
   `whoami` and `withdraw_proposal`, and nothing applies unasked (section 8.3).

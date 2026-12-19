@@ -15,7 +15,7 @@ from pathlib import Path
 
 from annzarro.server import atomic_store
 
-from . import datasets, grants, levels, proposal_form as form, store, tokens
+from . import activity, datasets, grants, levels, proposal_form as form, store, tokens
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -216,36 +216,51 @@ def _name(user):
 
 
 def _lost(config, row):
-    """``grant`` when the row's grant may no longer propose, ``dataset`` when the dataset left its reach, else None. A pause is
-    neither: a pending card is the user's to decide."""
+    """``"grant"`` when the row's grant may no longer propose, why its agent may not use the dataset (``datasets.Refused``), or None. A
+    pause is neither: a pending card is the user's to decide."""
     grant = store.read(config)["grants"].get(row["grant"])
     if (grant is None or grant["user"] != row["user"] or grant["status"] != "allowed" or not grants.live(grant, grants.clock())
             or not tokens.account_current(config, row["user"], grant.get("account"))):
         return "grant"
-    if datasets.in_grant(config, _name(row["user"]), grant, row["dataset"]) is None:
-        return "dataset"
-    return None
+    return datasets.refusal(config, _name(row["user"]), grant, row["dataset"])
 
 
-def _withdraw_where(config, wanted, why) -> None:
+def _end_lost(row, lost) -> None:
+    _finish(row, "withdrawn", form.WHY_ACCESS if lost == "grant" else lost.ended, clock())
+
+
+def _record_lost(config, row, lost) -> None:
+    """The user's record of a proposal that ended with its dataset: no decision of theirs tells them of it. The end of a grant has its own."""
+    if lost != "grant":
+        activity.record(config, user=row["user"], **activity.about(config, row["user"], lost.record, row["dataset"], agent=row["agent"]),
+                        action="agent.proposal_ended", grant=row["grant"], agent=row["agent"],
+                        detail={"proposal": row["id"], "dataset": row["dataset"][:100], "why": lost.ended})
+
+
+def _withdraw_where(config, lost_of) -> None:
+    """Withdraw each pending proposal for which ``lost_of(row)`` gives a reason (as :func:`_lost`)."""
     def due(data):
-        return [r for r in data["proposals"].values() if r["status"] == form.PENDING and wanted(r)]
+        return [(r, lost) for r, lost in ((r, lost_of(r)) for r in data["proposals"].values() if r["status"] == form.PENDING) if lost]
 
     def run(data):
-        for row in due(data):
-            _finish(row, "withdrawn", why, clock())
+        ended = due(data)
+        for row, lost in ended:
+            _end_lost(row, lost)
+        return [(dict(row), lost) for row, lost in ended]
     if due(read(config)):
-        update(config, run)
+        for row, lost in update(config, run):
+            _record_lost(config, row, lost)
 
 
-def end_for_grant(config, gid, why=form.WHY_ACCESS) -> None:
+def end_for_grant(config, gid) -> None:
     """The pending proposals of grant ``gid`` are withdrawn: Revoke, Deny, ``DELETE /mcp``, the administrator's revoke."""
-    _withdraw_where(config, lambda row: row["grant"] == gid, why)
+    _withdraw_where(config, lambda row: "grant" if row["grant"] == gid else None)
 
 
 def stop_ended(config, user) -> None:
-    """Withdraw the user's pending proposals whose agent's access ended without an event of its own (expiry, a dataset taken away)."""
-    _withdraw_where(config, lambda row: row["user"] == user and _lost(config, row) is not None, form.WHY_ACCESS)
+    """Withdraw the user's pending proposals whose agent's access ended without an event of its own (expiry, a dataset taken away, a name
+    that came to mean two)."""
+    _withdraw_where(config, lambda row: _lost(config, row) if row["user"] == user else None)
 
 
 # ---- decisions --------------------------------------------------------------------------------------------------------------------
@@ -264,7 +279,7 @@ def accept(config, user, pid, sha256, page, auto=False) -> dict:
         if auto and not lost and grant is None:          # gone between the two reads
             lost = "grant"
         if lost:
-            _finish(row, "withdrawn", form.WHY_ACCESS, clock())
+            _end_lost(row, lost)
             return dict(row), lost
         if auto:
             may, why = levels.may_apply(config, grant, dict(row), page)
@@ -275,8 +290,9 @@ def accept(config, user, pid, sha256, page, auto=False) -> dict:
     row, lost = update(config, run)
     if lost == "grant":
         raise ProposalError("not_pending", 409, status="withdrawn")
-    if lost == "dataset":
-        raise ProposalError("not_in_scope", 409)
+    if lost:
+        _record_lost(config, row, lost)
+        raise ProposalError("not_in_scope", 409, **lost.for_page)
     return row
 
 

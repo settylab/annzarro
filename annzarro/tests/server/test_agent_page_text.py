@@ -109,6 +109,41 @@ def test_a_text_that_is_a_path_again_once_one_is_cut_is_refused(world):
     assert [(f["code"], f["path"]) for f in payload["findings"]] == [("path_left", f"set.view.layout.panelConfigs.{TILE}.title")]
 
 
+def test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused(world):
+    """The texts beside the set are held to the same end as the set: hiding them once more must change nothing."""
+    root = sys.prefix
+    first = root.index("/", 1)
+    reason = f"as in {root[:first]}/{root}/{root[first + 1:]}/b.zarr"
+    payload, is_error = world.propose(reason=reason)
+    assert is_error and payload["error"] == "check_failed", payload
+    assert [(f["code"], f["path"]) for f in payload["findings"]] == [("path_left", "reason")]
+    made = render(world, doc(), reason=reason)
+    assert made["status"] == "invalid" and [(f["code"], f["path"]) for f in made["findings"]] == [("path_left", "reason")], made
+
+
+def test_a_drawing_queued_before_its_user_was_restricted_is_cut_when_it_is_claimed(tmp_path):
+    world = World(tmp_path, auth=True)
+    assert world.page.post(f"grants/{world.gid}/scope", {"dataset": "a.zarr", "images": "on"}).status_code == 200
+    made = render(world, titled(f"from {world.app.config['data_dir']}/b.zarr"))
+    restrict(world)
+    reply = world.page.post(f"renders/{made['id']}/claim", {"kind": "same"})
+    assert reply.status_code == 200 and config_of(strict(reply)["document"])["title"] == "from b.zarr"
+
+
+def test_a_drawing_queued_before_its_user_was_restricted_ends_where_a_path_cannot_be_left_out(tmp_path):
+    world = World(tmp_path, auth=True)
+    assert world.page.post(f"grants/{world.gid}/scope", {"dataset": "a.zarr", "images": "on"}).status_code == 200
+    wanted = doc()
+    config_of(wanted)[f"{sys.prefix}/consent"] = CONSENT
+    made = render(world, wanted)
+    restrict(world)
+    reply = world.page.post(f"renders/{made['id']}/claim", {"kind": "same"})
+    assert (reply.status_code, strict(reply)) == (409, {"error": "path_left"})
+    told = call(world.client, world.token, "get_render", {"id": made["id"]})[0]
+    assert told["status"] == "failed" and told["status_why"].startswith("The set names a folder this user is not shown"), told
+    assert not render(world, doc()).get("findings"), "the queue is free"
+
+
 # ---- a value is cut, and the agent is told ----------------------------------------------------------------------------------------
 
 def test_a_cut_value_is_told_with_its_place(world):
@@ -151,6 +186,34 @@ def test_a_text_with_a_path_before_a_quote_leaves_the_agents_state_readable(worl
     document_of(world, made)
     render(world, doc(), reason=f'see {sys.prefix}" x')
     assert strict(world.page.get("state"))["renders"][0]["why"] == 'see " x'
+
+
+def test_a_drawings_reason_is_cut_before_it_is_shortened(world):
+    """A path that stands across the 200th character: shortened first, its start is no path any more and stays."""
+    root = sys.prefix
+    made = render(world, doc(), reason="x" * (200 - len(root)) + f" {root}/b.zarr")
+    assert [f["path"] for f in made["findings"]] == ["reason"]
+    kept = renders.read(world.app.config)["requests"][made["id"]]["reason"]
+    assert kept == "x" * (200 - len(root)) + " b.zarr"
+
+
+def test_places_take_no_room_until_they_are_told(world):
+    """Below a long key every value once held its own copy of the key."""
+    import tracemalloc
+    from annzarro.server.agent import page_text
+
+    n = 32000
+    document = {"k" * n: ["a"] * (n // 4)}
+    tracemalloc.start()
+    found = page_text._strings(document)
+    size = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert len(found) == n // 4 + 1
+    assert size < 200 * n, f"{size} bytes for {n} characters of key and {n // 4} values"          # chosen: it takes some 40 for each
+    long = titled("x")
+    config_of(long)["n" * 5000] = [f"{world.app.config['data_dir']}/b.zarr"] * 3
+    told = [f for f in render(world, long).get("findings", []) if f["code"].startswith("path_left")]
+    assert len(told) == 3 and all(len(f["path"]) <= page_text.PLACE_CHARS for f in told), told
 
 
 # ---- a drawing and the proposal it goes with ----------------------------------------------------------------------------------------
@@ -255,6 +318,18 @@ def test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed(tmp_path)
         assert is_error and (payload["error"], payload.get("next")) == ("not_in_scope", datasets.NAMESAKES_AGENT), payload
     other, is_error = call(client, token, "describe_dataset", {"dataset": "b/pub/d.zarr"})
     assert is_error and "next" not in other
+
+
+def test_a_dataset_the_user_cannot_read_gets_no_word_of_a_namesake(tmp_path):
+    app, page, (x, y) = namesakes(tmp_path, "y1/a/pub", "z1/b/pub")
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": [NAME]}).status_code == 200
+    access.remove_grant(app.config, "bob", str(tmp_path / "data" / "y1" / "a" / "pub"))
+    client = app.test_client()
+    for name in (NAME, "d.zarr", y):
+        payload, is_error = call(client, token, "describe_dataset", {"dataset": name})
+        assert is_error and payload["error"] == "not_in_scope", payload
+        assert "next" not in payload and "same name" not in json.dumps(payload) and "rename" not in json.dumps(payload), payload
 
 
 def test_an_agent_is_not_told_of_a_name_it_was_not_given(tmp_path):

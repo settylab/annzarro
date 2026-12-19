@@ -147,8 +147,9 @@ def _own(ctx, pid):
 
 
 def _need_dataset(ctx, row) -> None:
-    if datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, row["dataset"]) is None:
-        raise tools.ToolError("not_in_scope", "That dataset is no longer one this agent may use.")
+    refused = datasets.refusal(ctx.config, ctx.user_name, ctx.grant, row["dataset"])
+    if refused is not None:
+        raise tools.dataset_refused(refused)
 
 
 def _told(ctx, pid) -> dict:
@@ -208,6 +209,7 @@ def withdraw_proposal(ctx, args):
     if ctx.grant is None or ctx.grant["status"] != "allowed":      # a paused agent may take back what it proposed
         raise tools.ToolError("not_allowed", "The user has not allowed this agent.")
     pid = _pid(args)
+    proposals.stop_ended(ctx.config, ctx.user)
     found = _own(ctx, pid)
     ctx.dataset, before = found["dataset"], found["status"]
     _need_dataset(ctx, found)

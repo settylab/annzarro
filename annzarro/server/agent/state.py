@@ -51,10 +51,11 @@ def build(config, user, instance, token=None) -> dict:
     data = store.read(config)
     paused = bool(data["paused"].get(user, False))
     code = pairing.current(data, user, now)
-    tail, _ = activity.of(config, user, limit=TAIL)
     public_url, note = settings.setting(config, "agent.public_url"), settings.setting(config, "agent.reach_note")
     local = _local_connect(config)
     unlock = _unlock(config, token)
+    provided = {key: PROVIDERS[key](config, user) for key in ("renders", "drawn", "proposals")}
+    tail, _ = activity.of(config, user, limit=TAIL)        # read last: what the providers end is recorded
     return {**({"owner": unlock} if unlock else {}),
         "policy": {"images": settings.setting(config, "agent.images"), "values": settings.setting(config, "agent.values"),
                    "public_url": public_url or None, "reach_note": note or None, "reach": reach.facts(config, local_connect=local)},
@@ -63,9 +64,7 @@ def build(config, user, instance, token=None) -> dict:
         "owner_warning": _login_off(config) and not reach.desktop(),
         "grants": [grants.public(g, paused, data, config=config) for g in grants.user_grants(data, user, now)],
         "pairing": None if code is None else {"live": True, "expires": grants.iso(code["expires_ts"])},      # the code is shown once
-        "renders": PROVIDERS["renders"](config, user),
-        "drawn": PROVIDERS["drawn"](config, user),
-        "proposals": PROVIDERS["proposals"](config, user),
+        **provided,
         "activity_tail": tail,
         "paused": paused,
     }

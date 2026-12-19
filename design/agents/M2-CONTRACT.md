@@ -981,6 +981,11 @@ one statement of whom a request was meant for.
   `ask` without recorded consent: the request goes to `waiting_for_user`, also when it was queued under `on`.
   Drawings finished under `on` stay available under `ask`. The user's own Drawn for you is not the agent's
   hand-out and is unaffected by `no`, except for a dataset the user can no longer read.
+- **One answer for a dataset.** `datasets.refusal(grant, dataset)` says whether the agent may use a dataset of its
+  grant now and, if not, which it is: not given, not to be opened for the user (gone, moved or no longer theirs: the
+  agent is not told which), or a shown name two datasets bear. The code is `not_in_scope` for all three; the sentence
+  and the `next` of every tool, the reason of a proposal or drawing that ends, its record in Activity and
+  `whoami.unusable` come from that answer. A dataset outside the grant is told as not given, whatever it is.
 - **The queue holds only requests that can run.** Every event that stops a grant (Pause, Revoke, the three
   Cancels, expiry, `DELETE /mcp`, Deny) ends its queued and waiting requests at once, each with its reason. The
   head of the queue is the oldest request whose `may_draw` is not `no`, a second guard so that one missed event

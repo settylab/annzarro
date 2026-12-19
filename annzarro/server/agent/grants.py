@@ -216,12 +216,13 @@ def default_images(images_cap="on"):
     return "ask" if CAP_RANK[images_cap] >= CAP_RANK["ask"] else "off"
 
 
-def allow(data, user, gid, datasets, see_view, now, images_cap="on"):
+def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None):
+    """``called``: ``{dataset: the name the agent is told}`` at this moment; a dataset the user loses has no name of its own any more."""
     grant = owned(data, user, gid)
     if grant["status"] != "pending" or not live(grant, now):
         raise GrantError("not_pending", 409)
     grant.update(status="allowed", datasets=list(datasets), see_view=bool(see_view),
-                 scopes={d: {"images": default_images(images_cap), "values": False} for d in datasets})
+                 scopes={d: {"images": default_images(images_cap), "values": False} for d in datasets}, called=dict(called or {}))
     return grant
 
 
@@ -275,7 +276,7 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
     return grant
 
 
-def add_dataset(data, user, gid, dataset, *, images_cap="on", most):
+def add_dataset(data, user, gid, dataset, *, images_cap="on", most, called=None):
     """One more dataset for an allowed grant, at what Allow would have given it: Images ask (off under that cap), Values off."""
     grant = owned(data, user, gid)
     if grant["status"] != "allowed":
@@ -283,6 +284,8 @@ def add_dataset(data, user, gid, dataset, *, images_cap="on", most):
     if len(grant["datasets"]) >= most:
         raise GrantError("too_many_datasets", 403)
     grant["datasets"].append(dataset)
+    if called is not None:
+        grant.setdefault("called", {})[dataset] = called
     grant["scopes"][dataset] = {"images": default_images(images_cap), "values": False}
     return grant
 

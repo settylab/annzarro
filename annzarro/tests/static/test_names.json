@@ -15947,6 +15947,18 @@
  "annzarro/tests/server/test_agent_check_malformed.py": [
   "test_the_check_tool_refuses_a_malformed_set_with_findings"
  ],
+ "annzarro/tests/server/test_agent_dataset_refused.py": [
+  "test_a_dataset_that_can_be_used_again_is_used_again",
+  "test_a_dataset_that_is_gone_is_told_as_one_that_cannot_be_opened",
+  "test_a_drawing_ends_with_its_reason_whoever_asks_first",
+  "test_a_proposal_ends_with_its_reason_and_one_record_whoever_asks_first",
+  "test_activity_says_why_a_dataset_the_agent_asked_for_was_refused",
+  "test_an_accept_after_the_dataset_is_lost_says_why_and_leaves_a_record",
+  "test_every_tool_says_the_same_of_a_dataset_the_agent_cannot_use",
+  "test_nothing_is_said_of_a_dataset_the_agent_was_not_given",
+  "test_the_names_an_agent_was_told_stay_out_of_the_page",
+  "test_whoami_says_which_dataset_cannot_be_used_and_why"
+ ],
  "annzarro/tests/server/test_agent_desktop.py": [
   "test_a_clean_stop_removes_only_its_own_file",
   "test_a_directory_others_can_read_gets_the_file_and_keeps_its_permissions",
@@ -16391,12 +16403,17 @@
   "test_a_cut_value_is_told_with_its_place",
   "test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed",
   "test_a_dataset_that_is_not_the_users_is_not_added",
+  "test_a_dataset_the_user_cannot_read_gets_no_word_of_a_namesake",
   "test_a_drawing_made_before_the_user_was_restricted_still_goes_with_its_proposal",
   "test_a_drawing_of_a_set_that_names_a_path_is_of_the_set_the_user_is_shown",
+  "test_a_drawing_queued_before_its_user_was_restricted_ends_where_a_path_cannot_be_left_out",
+  "test_a_drawing_queued_before_its_user_was_restricted_is_cut_when_it_is_claimed",
+  "test_a_drawings_reason_is_cut_before_it_is_shortened",
   "test_a_name_is_not_taken_for_another_dataset_that_is_shown_by_a_shorter_one",
   "test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it",
   "test_a_path_before_a_key_never_makes_it_the_users_own_key",
   "test_a_path_before_a_key_never_makes_it_the_users_own_key_in_a_drawing",
+  "test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused",
   "test_a_text_that_is_a_path_again_once_one_is_cut_is_refused",
   "test_a_text_that_is_only_a_path_is_refused",
   "test_a_text_with_a_path_before_a_quote_leaves_the_agents_state_readable",
@@ -16404,6 +16421,7 @@
   "test_activity_shows_no_folder_above_a_grant_however_long_the_path",
   "test_an_agent_is_not_told_of_a_name_it_was_not_given",
   "test_only_the_whole_shown_name_is_a_name",
+  "test_places_take_no_room_until_they_are_told",
   "test_the_page_and_the_agent_number_two_datasets_of_one_name_alike",
   "test_the_page_gets_the_document_that_was_hashed_whatever_stands_beside_a_path",
   "test_two_spellings_of_one_dataset_are_one_entry"
@@ -18326,11 +18344,13 @@
  ],
  "annzarro/tests/server/test_path_display_json.py": [
   "test_a_literal_that_changes_can_still_be_sent",
+  "test_a_long_run_of_backslashes_is_kept",
   "test_a_name_below_a_windows_folder_keeps_its_first_letter_and_loses_the_separator",
   "test_a_reply_stays_json_and_the_path_is_gone_whatever_stands_beside_it",
   "test_a_set_whose_text_quotes_the_data_folder_opens_and_downloads",
   "test_text_that_is_not_json_loses_the_path_too",
   "test_the_folder_above_a_grant_goes_whatever_follows_the_grants_name",
+  "test_the_time_grows_with_the_length_of_the_text_not_with_its_square",
   "test_what_is_not_the_path_stays_byte_for_byte"
  ],
  "annzarro/tests/server/test_policy_csp.py": [

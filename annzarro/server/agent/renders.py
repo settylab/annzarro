@@ -23,12 +23,12 @@ import re
 import secrets
 import shutil
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Optional
 
 from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, render_images, tokens
+from . import datasets, grants, page_text, render_images, tokens
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -71,26 +71,36 @@ clock = grants.clock
 
 
 class RenderError(Exception):
-    """A refusal with an ``error`` code, an HTTP status and, for a limit, the seconds to wait."""
+    """A refusal with an ``error`` code, an HTTP status and, for a limit, the seconds to wait; for a dataset, why (``datasets.Refused``)."""
 
-    def __init__(self, code, status=400, retry_after=None, detail=None):
+    def __init__(self, code, status=400, retry_after=None, detail=None, refused=None):
         super().__init__(code)
-        self.code, self.status, self.retry_after, self.detail = code, status, retry_after, detail
+        self.code, self.status, self.retry_after, self.detail, self.refused = code, status, retry_after, detail, refused
 
 
 # ---- may this grant draw this dataset? (M2 contract 3h item 5, invariant 8: a decision is checked where it is used) ----------------
 
 class Verdict(NamedTuple):
     """``answer``: ``on`` (drawn and handed out without asking), ``ask`` (each drawing needs the user's click) or ``no``. ``code`` and
-    ``why`` say why it is ``no``: ``unreadable`` (the user can no longer read the dataset), ``not_in_scope``, ``paused``,
-    ``not_allowed`` or ``images_off``."""
+    ``why`` say why it is ``no``: ``not_in_scope`` (the dataset; ``refused`` says which way), ``paused``, ``not_allowed`` or
+    ``images_off``."""
     answer: str
     code: str = ""
     why: str = ""
+    refused: Optional[datasets.Refused] = None
 
 
-def _refused(code, why) -> Verdict:
-    return Verdict("no", code, why)
+def _refused(code, why, refused=None) -> Verdict:
+    return Verdict("no", code, why, refused)
+
+
+def _name(user):
+    return user[5:] if user.startswith("user:") else None
+
+
+def closed(config, req) -> Optional[datasets.Refused]:
+    """Why the user may not see the drawing ``req`` themselves, or None: only their own reading of its dataset counts, not the agent's."""
+    return datasets.refusal(config, _name(req["user"]), None, req["dataset"])
 
 
 def may_draw(config, grant, dataset) -> Verdict:
@@ -99,9 +109,10 @@ def may_draw(config, grant, dataset) -> Verdict:
     from annzarro.server.policy import agents as settings
     from . import store
     user = grant["user"]
-    name = user[5:] if user.startswith("user:") else None
-    if datasets.resolve(config, name, dataset) is None:
-        return _refused("unreadable", "The user can no longer read this dataset.")
+    name = _name(user)
+    refused = datasets.refusal(config, name, None, dataset)
+    if refused is not None:
+        return _refused("not_in_scope", refused.ended, refused)
     data = store.read(config)
     live = data["grants"].get(grant["id"])
     if live is None or live["user"] != user:
@@ -116,8 +127,9 @@ def may_draw(config, grant, dataset) -> Verdict:
         return _refused("paused", "The user paused all agents.")
     if live["paused"]:
         return _refused("paused", "The agent was paused.")
-    if datasets.in_grant(config, name, live, dataset) is None:
-        return _refused("not_in_scope", "This dataset is not one of the agent's datasets.")
+    refused = datasets.refusal(config, name, live, dataset)
+    if refused is not None:
+        return _refused("not_in_scope", refused.ended, refused)
     images = (live["scopes"].get(dataset) or {}).get("images", "off")
     rank = min(grants.CAP_RANK.get(images, 0), grants.CAP_RANK[settings.setting(config, "agent.images")])
     if rank == 0:
@@ -370,7 +382,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         raise RenderError("images_not_offered", 403)
     verdict = may_draw(config, grant, dataset)
     if verdict.answer == "no" and verdict.code != "images_off":
-        raise RenderError("not_in_scope" if verdict.code == "unreadable" else verdict.code, 403)
+        raise RenderError(verdict.code, 403, refused=verdict.refused)
     rid = secrets.token_hex(8)
 
     def add(data):
@@ -482,7 +494,7 @@ def consent(config, user, rid, always, cap_images):
             raise RenderError("not_waiting", 409)
         verdict = _verdict(config, req)
         if verdict.answer == "no":
-            raise RenderError(verdict.code, 409)
+            raise RenderError(verdict.code, 409, refused=verdict.refused)
         req["consent"] = req["clicked"] = True
         return dict(req)
     req = update(config, run)
@@ -516,6 +528,20 @@ def _claimable(config, req) -> bool:
     return verdict.answer == "on" or (verdict.answer == "ask" and bool(req.get("clicked")))
 
 
+def _claimed_document(config, user, rid):
+    """The document as the user's page receives it now: one queued before its user was restricted may still name a path. Where that
+    cannot be left out, the request ends here."""
+    try:
+        return page_text.as_shown(_name(user), document_of(config, rid), lambda document, _: drop_user_keys(document)).document
+    except (page_text.PathLeft, ValueError):          # ValueError: a number that is not JSON, which no page could read
+        def stop(data):
+            req = find(data, user, rid)
+            if req["status"] == "claimed":
+                _end(req, "failed", page_text.SET_LEFT, clock())
+        update(config, stop)
+        raise RenderError("path_left", 409) from None
+
+
 def claim(config, user, rid, kind):
     """A page takes the request: one claim, a lease. ``kind``: ``same`` (visible, same dataset), ``visible`` or ``hidden``."""
     if kind not in CLAIM_AFTER_S:
@@ -530,7 +556,7 @@ def claim(config, user, rid, kind):
         if req["status"] != "queued":
             raise RenderError("not_waiting", 409)
         if verdict.answer == "no":
-            raise RenderError("not_in_scope" if verdict.code == "unreadable" else verdict.code, 403)
+            raise RenderError(verdict.code, 403, refused=verdict.refused)
         if not (req.get("clicked") or (req["consent"] and verdict.answer == "on")):
             raise RenderError("needs_consent", 409)      # a claim is never consent
         if any(r["user"] == user and r["status"] == "claimed" for r in data["requests"].values()):
@@ -548,8 +574,9 @@ def claim(config, user, rid, kind):
         req["current"] = None
         return dict(req), token
     req, token = update(config, run)
+    document = _claimed_document(config, user, rid)
     lim = limits(config)
-    return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document_of(config, rid),
+    return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document,
             "purpose": req["purpose"], "formats": req["formats"], "width": req["width"], "height": req["height"], "scale": req["scale"],
             "panels": req["panels"], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
             "for": req["agent"]}

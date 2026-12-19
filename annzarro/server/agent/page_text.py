@@ -16,11 +16,13 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Dict, List, NamedTuple
 
+from annzarro.agent.describe import label
 from annzarro.server import path_display
 
 from . import datasets, proposal_form as form
 
 MAX_PLACES = 10              # chosen: the places named one by one
+PLACE_CHARS = 300            # chosen: a place is told up to here
 CUT = "A path was left out of this text, because this user is not shown where their data lies."
 KEY_LEFT = "A key here names a folder this user is not shown. Write the set without it."
 TEXT_LEFT = "This text still names a folder this user is not shown after the path was left out. Write it without paths."
@@ -38,22 +40,33 @@ class PathLeft(Exception):
 class Shown(NamedTuple):
     document: Any
     texts: Dict[str, str]
-    cut: List[str]           # where a value was cut
+    cut: List[tuple]         # where a value was cut, for :func:`cut_findings`
 
 
-def _strings(value, where="", out=None) -> list:
-    """``[(where, is a key, string)]`` in the document's order, an object's keys before its values. ``where`` of a key is its object."""
+def _strings(value, where=None, out=None) -> list:
+    """``[(where, is a key, string)]`` in the document's order, an object's keys before its values. ``where`` of a key is its object. A
+    place is ``(the place that holds it, key or number)`` and is spelled only when it is told (:func:`_spelled`): spelled for every
+    string, a long key would be copied once for each value below it."""
     out = [] if out is None else out
     if isinstance(value, str):
         out.append((where, False, value))
     elif isinstance(value, dict):
         out.extend((where, True, key) for key in value)
         for key, held in value.items():
-            _strings(held, f"{where}.{key}" if where else str(key), out)
+            _strings(held, (where, str(key)), out)
     elif isinstance(value, (list, tuple)):
         for n, held in enumerate(value):
-            _strings(held, f"{where}[{n}]", out)
+            _strings(held, (where, n), out)
     return out
+
+
+def _spelled(where) -> str:
+    """``set.view.subset.where[0].value``."""
+    steps = []
+    while where is not None:
+        where, step = where
+        steps.append(f"[{step}]" if isinstance(step, int) else f".{step[:PLACE_CHARS]}")
+    return label("".join(reversed(steps)).lstrip("."), PLACE_CHARS)
 
 
 def _hidden(user_name, strings) -> list:
@@ -76,7 +89,7 @@ def _refuse_left(user_name, document, texts):
     found = _strings({**texts, "set": document})
     for (where, is_key, text), shown in zip(found, _hidden(user_name, [text for _, _, text in found])):
         if text != shown:
-            raise PathLeft(KEY_LEFT if is_key else TEXT_LEFT, where)
+            raise PathLeft(KEY_LEFT if is_key else TEXT_LEFT, _spelled(where))
     raise PathLeft(SET_LEFT, "set")
 
 
@@ -100,7 +113,7 @@ def as_shown(user_name, document, make: Callable[[Any, Dict[str, str]], Any], **
 def cut_findings(cut) -> list:
     """What the agent is told of the places that were cut: each one, at most ``MAX_PLACES``."""
     from annzarro.agent.check import finding
-    out = [finding("warning", "path_left_out", CUT, path=where) for where in cut[:MAX_PLACES]]
+    out = [finding("warning", "path_left_out", CUT, path=_spelled(where)) for where in cut[:MAX_PLACES]]
     if len(cut) > MAX_PLACES:
         out.append(finding("warning", "path_left_out", f"A path was left out of {len(cut) - MAX_PLACES} more texts."))
     return out

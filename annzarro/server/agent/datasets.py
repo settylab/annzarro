@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import os
 import re
+from typing import NamedTuple, Optional
 
 from annzarro.agent.describe import label
 
 from annzarro.core.remote import is_remote_path
 from annzarro.server import access, confinement, path_display
 from annzarro.server.policy import agents as settings
+from . import errors
 
 
 def restricted(user_name) -> bool:
@@ -26,6 +28,38 @@ def restricted(user_name) -> bool:
 NAMESAKES_PAGE = "More than one of your datasets has this name, so none of them can be given to an agent. Ask an administrator to rename one of the granted folders."
 NAMESAKES_AGENT = ("More than one of the user's datasets has this name, so none of them is used. Tell the user: an administrator can rename one "
                    "of the granted folders.")
+
+
+class Refused(NamedTuple):
+    """Why an agent may not use a dataset now (:func:`refusal`), in the words of every place that tells it. Its code is ``not_in_scope``."""
+    sentence: str                       # what the agent is told that asks
+    ended: str                          # why a proposal or a drawing of it ended: the agent and the page both read it
+    record: str                         # the same for the user's Activity, over ``agent`` and ``dataset``
+    asked: str                          # the user's Activity when the agent asks for it, over ``agent``
+    next: Optional[str] = None          # what the agent can do
+    page_next: Optional[str] = None     # what the user can do
+
+    @property
+    def for_agent(self) -> dict:
+        return {"next": self.next} if self.next else {}
+
+    @property
+    def for_page(self) -> dict:
+        return {"next": self.page_next} if self.page_next else {}
+
+
+NOT_GIVEN = Refused(errors.sentence("not_in_scope"), "The agent's access ended.",
+                    'An agent no longer has a dataset, so a proposal of "{agent}" for {dataset} ended.',
+                    '"{agent}" asked for a dataset it was not given.')
+#: removed, moved out of the data directories or no longer the user's to read: which of them it is, the agent is not told
+UNREADABLE = Refused("AnnZarro cannot open that dataset for the user now, so this agent cannot use it.",
+                     "AnnZarro cannot open the dataset for the user now.",
+                     'AnnZarro cannot open a dataset for you now, so a proposal of "{agent}" for {dataset} ended.',
+                     '"{agent}" asked for a dataset that AnnZarro cannot open for you now.')
+NAMESAKE = Refused("Another of the user's datasets has the same name as that one, so this agent cannot use it.",
+                   "Another of the user's datasets has the same name, so no agent can use either. An administrator can rename one of the granted folders.",
+                   'Two of your datasets have the same name, so a proposal of "{agent}" for {dataset} ended.',
+                   '"{agent}" asked for a dataset that has the same name as another of yours.', NAMESAKES_AGENT, NAMESAKES_PAGE)
 
 
 def _meant(user_name, name) -> dict:
@@ -218,6 +252,36 @@ def named_in_grant(config, user_name, grant, text):
         if resolve(config, user_name, named) == real:
             return named
     return None
+
+
+def _entry(config, user_name, grant, text):
+    """The grant's own entry that ``text`` means, whether or not it can be used now, or None: the entry itself, the name an agent is told
+    (with or without its number) or was told when the user gave it. A dataset that is not in the grant is never looked for."""
+    if text in grant["datasets"]:
+        return text
+    told_now, before = names(config, user_name, grant), grant.get("called") or {}
+    for means in (lambda stored: told_now[stored] == text,
+                  lambda stored: unnumbered(told_now[stored]) == text and has_namesake(config, user_name, stored),
+                  lambda stored: before.get(stored) == text):
+        found = next(filter(means, grant["datasets"]), None)
+        if found is not None:
+            return found
+    return None
+
+
+def refusal(config, user_name, grant, text) -> Optional[Refused]:
+    """None when the agent of ``grant`` may use the dataset ``text`` now, else which of the three it is. The one place that decides it:
+    every tool, every end of a proposal or a drawing and every page reply takes its words from the answer. With ``grant`` None it is asked
+    for the user alone (what they may see of a drawing whose agent is gone), and ``text`` is the name a record keeps."""
+    if grant is not None:
+        if named_in_grant(config, user_name, grant, text) is not None:
+            return None
+        text = _entry(config, user_name, grant, text)
+        if text is None:
+            return NOT_GIVEN
+    elif resolve(config, user_name, text) is not None:
+        return None
+    return NAMESAKE if has_namesake(config, user_name, text) else UNREADABLE
 
 
 def in_grant(config, user_name, grant, text):

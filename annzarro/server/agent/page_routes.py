@@ -83,10 +83,8 @@ def _grant_reply(grant):
 
 def _no_dataset(code, status, *names):
     """The refusal of a dataset that is not there for this user; where a name means two, it also says what to do."""
-    reply = guard.refuse(code, status)
-    if any(datasets.has_namesake(_config(), g.agent_user, name) for name in names):
-        reply.set_data(jsonify({"error": code, "next": datasets.NAMESAKES_PAGE}).get_data())
-    return reply
+    namesake = any(datasets.has_namesake(_config(), g.agent_user, name) for name in names)
+    return guard.refuse(code, status, **(datasets.NAMESAKE.for_page if namesake else {}))
 
 
 def get_state():
@@ -160,7 +158,8 @@ def allow(gid):
         return guard.refuse("bad_see_view", 400)
     see_view = ALLOW_BODY.clean(body)["see_view"]
     cap = settings.setting(_config(), "agent.images")
-    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap),
+    called = datasets.names(_config(), g.agent_user, {"datasets": chosen})
+    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, called=called),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
 
 
@@ -222,13 +221,14 @@ def _add_dataset(gid, body):
     if real is None:
         return _no_dataset("not_found", 404, body["dataset"])
     cap = settings.setting(_config(), "agent.images")
+    called = datasets.names(_config(), g.agent_user, {"datasets": [dataset]})[dataset]
 
     def run(data):
         grant = grants.owned(data, _user(), gid)
         have = datasets.in_grant(_config(), g.agent_user, grant, dataset) is not None
         if grant["status"] == "allowed" and have:
             return dict(grant), False
-        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS)), True
+        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS, called=called)), True
     try:
         grant, added = store.update(_config(), run)
     except grants.GrantError as error:
