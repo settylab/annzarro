@@ -147,12 +147,12 @@ def test_titles_are_chosen_before_paths_are_cut_where_a_page_takes_a_drawing(tmp
 @pytest.mark.parametrize("granted", ["before", "after"])
 @pytest.mark.parametrize("folder", ["private_study", "private_study/" + "x" * 90], ids=["short", "long"])
 @pytest.mark.parametrize("tool", ["whoami", "check_panel_set", "plot_spec"])
-def test_the_folders_above_a_granted_dataset_are_not_told(tmp_path, folder, granted, tool):
+def test_the_folders_above_a_granted_dataset_are_not_told(top, folder, granted, tool):
     """alice is granted the dataset alone: what is above it is not hers to learn."""
     name = folder + "/a.zarr"
-    (tmp_path / "data" / folder).mkdir(parents=True)
-    make_rich_store(tmp_path / "data" / name, zarr2=True)
-    world = World(tmp_path, auth=True, datasets=(name,))
+    (top / "data" / folder).mkdir(parents=True)
+    make_rich_store(top / "data" / name, zarr2=True)
+    world = World(top, auth=True, datasets=(name,))
     access.set_restricted(world.app.config, "alice", True)
     access.add_grant(world.app.config, "alice", "store", on_disk(world.app, name), actor="root")
     token = world.token

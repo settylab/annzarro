@@ -764,14 +764,15 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         data = _decode(fmt, raw, lim["image_bytes"])
         total += len(data)
         held[fmt] = data
-    with datasets.telling(config, _name(user), grant):
+    req = find(read(config), user, rid)
+    with datasets.telling(config, _name(user), {"datasets": [req["dataset"]]}):
         cleaned = {
             "subset_applied": _subset_applied(body.get("subset")),
             "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
             "scaled": bool(body.get("scaled") is True and panel == "layout"),
             "ok": ok, "seconds": _num(body.get("seconds")), "subset": _small(body.get("subset"), "subset"), **_facts(body)}
         # the paths go first, then it is told whole, then cleaned and shortened: a name that a cut divides is no longer found
-        pairs = _withheld_now(config, find(read(config), user, rid)).get("pairs")
+        pairs = _withheld_now(config, req).get("pairs")
         said = cut_paths({k: body.get(k) for k in ("state", *_NO_FACTS)})
         cleaned["withheld"] = None if pairs is None else _facts(told.record(said, told.teller(pairs)))
 
