@@ -1,12 +1,10 @@
 """The names an agent's call reads (``core.names_gateway``): the same names the readers list, or none; every byte made by a decoder that stops where the
 room does; and one read at a time. Synthetic names only."""
-import gzip
 import os
 import struct
 import threading
 import time
 import tracemalloc
-import zlib
 
 import numcodecs
 import numpy as np

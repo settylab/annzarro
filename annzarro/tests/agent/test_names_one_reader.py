@@ -58,7 +58,7 @@ def watched(monkeypatch):
     real = h5py.Dataset.__getitem__
 
     def getitem(self, *a, **k):
-        if _seen is not None and self.name in ("/obs/_index", "/var/_index") and not _in_gateway():
+        if _seen is not None and self.name.startswith(("/obs/_index", "/var/_index")) and not _in_gateway():
             _seen.append(self.name)
         return real(self, *a, **k)
     monkeypatch.setattr(h5py.Dataset, "__getitem__", getitem)
@@ -83,7 +83,15 @@ def stores(tmp_path_factory):
     import anndata
     h5_path = str(folder / "plot.h5ad")
     anndata.read_zarr(zarr_path).write_h5ad(h5_path)
-    return {"zarr": zarr_path, "h5ad": h5_path}
+    import shutil
+    import h5py
+    plain = str(shutil.copy(h5_path, folder / "plain.h5ad"))                   # the index as one dataset; the anndata of today may write a group
+    with h5py.File(plain, "r+") as f:
+        for axis in ("obs", "var"):
+            names = get_reader(h5_path).get_cell_gene_names(h5_path, "cells" if axis == "obs" else "genes")
+            del f[axis]["_index"]
+            f[axis].create_dataset("_index", data=names, dtype=h5py.string_dtype("utf-8")).attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
+    return {"zarr": zarr_path, "h5ad": h5_path, "h5ad_plain": plain}
 
 
 # ------------------------------------------------------------------------------------------------ the numbers of every plot type
@@ -97,7 +105,7 @@ def _index_as_a_column():
         "cell-plot-i": {"id": "cell-plot-i", **cs.umap(), "color": dict(INDEX)},
         "cell-grouping-i": {"id": "cell-grouping-i", "version": 1, "partitionings": [{"source": dict(INDEX)}]},
         "cell-count-i": {"id": "cell-count-i", "version": 1, "mode": "histogram", "x": {"source": dict(INDEX)}},
-        "cell-count-j": {"id": "cell-count-j", "version": 1, "mode": "bar", "x": {"source": dict(INDEX)}, "y": {"source": cs.obs("population")}},
+        "cell-count-j": {"id": "cell-count-j", "version": 1, "mode": "bar", "x": {"source": dict(INDEX)}, "y": cs.source("population")},
     })
 
 
@@ -105,7 +113,7 @@ def _counts():
     """Every mode and statistic of a Cell Count, and the panels of genes (which have no numbers of their own)."""
     def panel(panel_id, **config):
         return {"id": panel_id, "version": 1, **config}
-    x, y, measure = cs.obs("population"), cs.obs("with_na"), {"type": "obs", "key": "measure"}
+    x, y, measure = cs.source("population"), cs.source("with_na"), {"type": "obs", "key": "measure"}
     sets = [{"source": {"type": "obs", "key": "population"}, "member": {"levels": ["c:group_a"]}},
             {"source": {"type": "obs", "key": "with_na"}, "member": {"levels": ["c:group_b"]}}]
     configs = [dict(mode="bar", x=x), dict(mode="pie", x=x), dict(mode="heatmap", x=x, y=y), dict(mode="bar", x=x, split=y, arrangement="fill"),
@@ -113,7 +121,8 @@ def _counts():
                dict(mode="histogram", x={"source": measure, "binning": {"method": "manual", "thresholds": [10, 40, 70]}}),
                dict(mode="upset", sets=sets), dict(mode="venn", sets=sets),
                *(dict(mode="heatmap", x=x, y=y, value={"kind": "measure"}, measure={"source": measure, "stat": stat})
-                 for stat in ("mean", "zscore", "fraction_of_total", "count"))]
+                 for stat in ("mean", "zscore", "fraction_of_total")),
+               dict(mode="heatmap", x=x, y=y, value={"kind": "top_level", "factor": cs.source("rare")})]
     gene = {"type": "var", "key": "_index"}
     return cs.panel_set("counts", {**{f"cell-count-{k}": panel(f"cell-count-{k}", **c) for k, c in enumerate(configs)},
                                    "gene-plot-a": panel("gene-plot-a", x=gene, y=gene, color=gene), "gene-table-a": panel("gene-table-a", columns=[gene]),
@@ -138,7 +147,7 @@ def test_the_watch_sees_a_read_outside_the_gateway_and_none_of_the_gateways(watc
                 assert not seen, seen
 
 
-@pytest.mark.parametrize("kind", ["zarr", "h5ad"])
+@pytest.mark.parametrize("kind", ["zarr", "h5ad", "h5ad_plain"])
 def test_the_numbers_of_every_plot_type_read_no_names_outside_the_gateway(kind, watched, stores, monkeypatch):
     ran, gateway = set(), []
     for rule, function in list(evaluate.EVALUATORS.items()):
@@ -152,12 +161,11 @@ def test_the_numbers_of_every_plot_type_read_no_names_outside_the_gateway(kind, 
     assert gateway, "the gene names of a gene table were read, in the gateway"
     from annzarro.agent import panel_schema
     drawn = {i.rpartition("-")[0] for d in DOCUMENTS.values() for i in d["view"]["layout"]["panelConfigs"]}
-    assert not {t for t, e in panel_schema()["panelTypes"].items() if not e.get("reserved")} - drawn - WITHOUT_NUMBERS
-    assert not set(evaluate.EVALUATORS) - ran - NOT_RUN, sorted(set(evaluate.EVALUATORS) - ran)
+    assert not set(panel_schema()["panelTypes"]) - drawn, "a new panel type needs a document here"
+    assert set(evaluate.EVALUATORS) - ran == NO_STEP, sorted(set(evaluate.EVALUATORS) - ran)
 
 
-WITHOUT_NUMBERS = set()
-NOT_RUN = set()
+NO_STEP = {"count.count", "count.table", "pie.slices"}                         # no step of the builder names these (test_numbers_grids.py calls them itself)
 
 
 # ------------------------------------------------------------------------------------------------ every tool
@@ -178,7 +186,7 @@ def _arguments(stored, document):
 def test_no_tool_reads_names_outside_the_gateway(kind, watched, stores, tmp_path, monkeypatch):
     import shutil
     from annzarro.server.agent import proposal_tools, tools                    # noqa: F401  proposal_tools registers its tools
-    path = str(tmp_path / os.path.basename(stores[kind]))
+    path = str(tmp_path / ("plot." + stores[kind].rpartition(".")[2]))
     (shutil.copytree if kind == "zarr" else shutil.copy)(stores[kind], path)
     document = DOCUMENTS["dots_signature"]
     stored = store_module.store_set(path, document)[len("dataset:"):] if kind == "zarr" else document

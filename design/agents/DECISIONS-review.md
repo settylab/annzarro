@@ -30,7 +30,7 @@ panel set file, the filter intent, a command's output or option, text the user r
 | view-diff: a view silent about focus or subset claims nothing | this is the filter-intent rule R2 | no |
 | Description notices cut at 300 characters; cards show all | | no |
 | Saved-set "what will change" in the strip pop-over, then on the section cards | | no |
-| check: `null` accepted as "not set"; `hierarchy_not_normal` and `panes_sum` warnings; 25 findings per code; `--write` writes nothing on errors; names read up to 3,000,000 entries | each follows what the page does; the parity classes hold them to it | no |
+| check: `null` accepted as "not set"; `hierarchy_not_normal` and `panes_sum` warnings; 25 findings per code; `--write` writes nothing on errors; names read up to 3,000,000 entries and within the memory `core/names_gateway.py` allows | each follows what the page does; the parity classes hold them to it | no |
 | check --render: `not_in_view` a note; `panel_not_ready` an error; `--yes` answers only "Load all?"; `--timeout` as `export` | `--timeout` is an option name the design did not give, but it copies an existing one | no |
 | Parity classes U, K, R, S; class S closed | the stated limit (a `top_level` factor with an unusable source) is acceptable: the render tier catches it | no |
 | M1 policy keys: only `agent.connections` in M1 | | no |

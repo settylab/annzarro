@@ -192,9 +192,9 @@ DEFECTS = {
     "categorical_1p5m_82": ("rand82", 1_500_000, "categorical", None, "default", 2, "kept"),         # round 12: read slice by slice, 122 MB (it was refused by an estimate)
     "categorical_1p5m_104": ("rand104", 1_500_000, "categorical", None, "default", 2, "kept"),
     "h5ad_1p5m_104": ("rand104", 1_500_000, "h5ad", None, "default", 2, "kept"),
-    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
-    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2, "fallback"),
-    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
+    "v2_gzip_one_chunk_2m_82": ("rand82", 2_000_000, "plain", 2_000_000, "gzip", 2, "kept"),
+    "v2_gzip_one_chunk_2m_104": ("rand104", 2_000_000, "plain", 2_000_000, "gzip", 2, "kept"),
+    "v3_gzip_one_chunk_comp104_fixed": ("comp104_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "kept"),
 }
 CONTROLS = {
     "nullable_1p5m_82": ("rand82", 1_500_000, "nullable", None, "default", 2, "kept"),
@@ -203,17 +203,17 @@ CONTROLS = {
     "categorical_1m_82": ("rand82", 1_000_000, "categorical", None, "default", 2, "kept"),         # a read that fits the limit is made
     "nullable_1m_82": ("rand82", 1_000_000, "nullable", None, "default", 2, "kept"),
     "h5ad_1m_82": ("rand82", 1_000_000, "h5ad", None, "default", 2, "kept"),
-    "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
-    "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "fallback"),
+    "v3_gzip_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "gzip", 3, "kept"),
+    "v3_gzip_one_chunk_comp82_fixed": ("comp82_fixed", 3_000_000, "plain", 3_000_000, "gzip", 3, "kept"),
     "v3_gzip_chunks_1m_comp82_var": ("comp82_var", 3_000_000, "plain", 1_000_000, "gzip", 3, "kept"),
     "v3_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "zstd", 3, "kept"),
-    "v3_crc32c_zstd_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "fallback"),
+    "v3_crc32c_zstd_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "kept"),
     "v3_crc32c_zstd_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c_zstd", 3, "kept"),
     "v3_crc32c_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "crc32c", 3, "kept"),
     "v3_crc32c_zstd_one_chunk_comp82_var": ("comp82_var", 3_000_000, "plain", 3_000_000, "crc32c_zstd", 3, "kept"),
-    "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2, "fallback"),
-    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "fallback"),        # round 12: a 1M-row chunk through zarr holds ~ 285 MB x 3 > what is left
-    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "fallback"),
+    "v2_gzip_one_chunk_82": ("rand82", 3_000_000, "plain", 3_000_000, "gzip", 2, "kept"),
+    "v2_gzip_chunks_1m_82": ("rand82", 3_000_000, "plain", 1_000_000, "gzip", 2, "kept"),        # round 14: inflated into the room that is left, not through zarr
+    "v2_zlib_chunks_1m_104": ("rand104", 3_000_000, "plain", 1_000_000, "zlib", 2, "kept"),
 }
 
 
