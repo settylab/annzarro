@@ -116,11 +116,13 @@ def test_the_bytes_of_an_image_are_measured_when_it_is_read(world, monkeypatch):
 
 
 def test_a_drawing_whose_dataset_is_gone_is_refused_whatever_is_stored(world, monkeypatch):
-    """The withheld form needs no dataset, but the grant does: a dataset the user can no longer read is answered as one outside the grant."""
+    """The withheld form needs no dataset, but the grant does: a dataset the user can no longer read is answered as one outside the grant,
+    by a read and by a cancel alike, and the refusal holds no cell name."""
     from annzarro.server.agent import datasets, render_tools
     gid, rid = _drawn_then_revoked(world, _doc_with_closed_table(), lambda drawn: {PLOT: _unresolved(TABLE_TITLE)})
     monkeypatch.setattr(datasets, "resolve", lambda *a, **k: None)
-    with pytest.raises(render_tools.ToolRefusal) as refused:
-        render_tools.get_render(world.app.config, world.user, world.grant(gid), rid)
-    assert refused.value.code == "not_in_scope"
-    assert REAL not in _text(render_tools.cancel_render(world.app.config, world.user, world.grant(gid), rid))
+    for ask in (render_tools.get_render, render_tools.cancel_render):
+        with pytest.raises(render_tools.ToolRefusal) as refused:
+            ask(world.app.config, world.user, world.grant(gid), rid)
+        assert refused.value.code == "not_in_scope"
+        assert REAL not in _text([refused.value.message, refused.value.extra])
