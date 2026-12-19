@@ -270,8 +270,8 @@ class Server:
 
 def agreed(start, presses):
     """What the user said last, from the presses in the order they were made: ``(one dict per agent, all paused, unlocked)``. A press counts
-    when the server heard it on an unlocked page; one it answered with ``locked`` did not happen, and the page said so. An Allow that was
-    refused says nothing about the view: it lowers nothing, and the page shows the Allow that won."""
+    when the server heard it on an unlocked page; one it answered with ``locked`` did not happen, and the page said so. One that was refused
+    because the state had moved counts all the same; an Allow so refused takes back the view where it leaves it out."""
     first = {"paused": start["paused"] == "one", "level": "ask", "images": "ask", "values": False, "view": False, "dataset": False, "ended": False}
     agents = [{**first, "access": status == "allowed"} for status in start["status"]]
     all_paused, unlocked = start["paused"] == "all", True
@@ -293,6 +293,8 @@ def agreed(start, presses):
                 one["access"] = True
                 if request.status == 200:
                     one.update(images="ask", values=False, view=arg)
+                elif not arg:
+                    one["view"] = False
             elif op in ("deny", "revoke", "revoke_all"):
                 one["ended"] = True
             elif op in ("pause", "resume"):
