@@ -6,7 +6,7 @@ import { tabChoices } from './panel-tracker.js';
 import { keepAddChoice } from './add-row-keep.js';
 import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { getColumnDisplayName } from './table-data.js';
-import { isDerived } from '../../utils/line-select.js';
+import { isDerived, sameColumn } from '../../utils/line-select.js';
 import { isScoreColumn, subOf } from '../../utils/score-column.js';
 import { tableHalfOf, tableProviders } from '../../utils/table-source.js';
 import { bindPairSelects } from '../../utils/pair-selects.js';
@@ -346,8 +346,8 @@ async function setupGeneTableTabs(tabsContainer, tabContent, datasetStructure, i
     if (firstTab) firstTab.click();
 }
 
-/** The id of a plain column's checkbox in the chooser. */
-const plainCheckboxId = (column, panelId) => `checkbox-${column.type}-${column.key}-${column.column}-${panelId}`.replace(/\s+/g, '_');
+/** The id of a plain column's checkbox in the chooser (a saved obs or var column may leave out `column`). */
+const plainCheckboxId = (column, panelId) => `checkbox-${column.type}-${column.key}-${column.column ?? ''}-${panelId}`.replace(/\s+/g, '_');
 
 /** An option of a select: its value and its text. */
 function optionOf(value, text) {
@@ -938,7 +938,7 @@ function createCheckboxList(container, items, id, settings) {
             const isSelected = settings.columns.some(col => 
                 col.type === item.type && 
                 col.key === item.key && 
-                (col.column === item.column || 
+                (sameColumn(col, item) ||
                  (item.column === 'focused_cell' && col.column === '_focused_cell') ||
                  (item.column === 'focused_gene' && col.column === '_focused_gene'))
             );
@@ -1278,7 +1278,7 @@ function restoreSelectedColumns(id, settings) {
         if (isScoreColumn(col) && !col.column) col.column = subOf(col);
         const own = isScoreColumn(col) ? tableHalfOf(col) : null;
         const checkboxId = own && own.chooser.identity ? checkboxIdFor(col, id)
-            : `checkbox-${col.type}-${col.key}-${col.column}-${id}`.replace(/\s+/g, '_');
+            : plainCheckboxId(col, id);
         const checkbox = document.getElementById(checkboxId);
         if (checkbox) {
             checkbox.checked = true;
