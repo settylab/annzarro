@@ -2518,11 +2518,18 @@
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
+  "test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access",
+  "test_a_dialog_whose_close_was_refused_still_takes_an_answer",
+  "test_a_late_reply_does_not_end_the_unlock_by_a_second_key",
   "test_a_late_reply_does_not_unlock_the_page_behind_a_new_question",
   "test_a_second_unlock_waits_for_the_first",
   "test_after_a_refused_key_the_right_one_unlocks",
+  "test_ask_every_time_holds_where_the_raise_reaches_the_server_after_it",
   "test_ask_every_time_takes_back_a_level_that_is_still_being_sent",
-  "test_enter_twice_on_review_asks_one_question"
+  "test_enter_twice_on_review_asks_one_question",
+  "test_once_the_key_is_taken_the_dialog_is_gone_so_no_cancel_is_offered_that_would_not_hold",
+  "test_the_level_shown_takes_back_a_wider_one_that_is_still_being_sent",
+  "test_two_clicks_on_agents_open_one_unlock_dialog"
  ],
  "annzarro/tests/browser/test_agents_ux.py": [
   "test_a_dataset_is_named_not_pathed",
