@@ -27,7 +27,7 @@ from collections import OrderedDict
 
 from flask import jsonify, request
 
-from .. import access, confinement, listing_probes
+from .. import access, confinement, listing_probes, path_display
 from ...core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -182,4 +182,6 @@ def register_dataset_lookup_routes(app_, api_version):
             return jsonify({"error": f"At most {MAX_PATHS} paths per request; {len(paths)} sent.",
                             "reason": "cap_exceeded", "requested": len(paths), "limit": MAX_PATHS,
                             "unit": "paths"}), 400
-        return jsonify({"results": lookup(app_.config, paths)})
+        # an entry without a store repeats the path as it was sent
+        return jsonify({"results": [{**entry, "path": path_display.own(entry["path"])} if "status" in entry else entry
+                                    for entry in lookup(app_.config, paths)]})

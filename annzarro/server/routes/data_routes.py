@@ -1819,7 +1819,8 @@ def register_data_routes(app, api_version):
             body["features"] = list(SUBSET_FEATURES)
             if report is not None:
                 body["carry"] = report
-            return jsonify(body)
+            # the spec, its key and the report repeat the condition as it was sent
+            return jsonify({**body, **{name: path_display.own(body[name]) for name in ("subset", "key", "carry") if name in body}})
         except Exception as exc:
             if isinstance(exc, DataRequestError) and exc.reason == "subset_superseded":
                 # Expected, not an error: the page asked for another part while
@@ -1922,7 +1923,7 @@ def register_data_routes(app, api_version):
             return jsonify({
                 "statistics": stats,
                 "dataset_path": dataset_path,
-                "data_path": data_path
+                "data_path": path_display.own(data_path)
             })
         except ReadTooLargeError as e:
             return _read_too_large_response(e)
@@ -2566,7 +2567,7 @@ def register_data_routes(app, api_version):
             # Notice if sanitization changed the name
             message = f"Session saved as {session_data['name']}"
             if original_name != session_data["name"]:
-                message += f" (original name '{original_name}' was sanitized)"
+                message += f" (original name '{path_display.own(original_name)}' was sanitized)"
             
             return jsonify(_without_layout({
                 "status": "success",
@@ -2748,7 +2749,7 @@ def register_data_routes(app, api_version):
             
             return jsonify({
                 "status": "success",
-                "message": f"Session {session_name or os.path.basename(file_path)} deleted successfully"
+                "message": f"Session {path_display.own(session_name) or os.path.basename(file_path)} deleted successfully"
             })
         except atomic_store.LockTimeout:
             raise
@@ -2963,7 +2964,7 @@ def register_data_routes(app, api_version):
             
             return jsonify(_without_layout({
                 "status": "success",
-                "message": f"Session renamed from '{old_name}' to '{new_name}'",
+                "message": f"Session renamed from '{path_display.own(old_name)}' to '{path_display.own(new_name)}'",
                 "old_file": old_file_path,
                 "new_file": new_file_path,
                 "session": session_data,
@@ -3134,7 +3135,7 @@ def register_data_routes(app, api_version):
             
             return jsonify(_without_layout({
                 "status": "success",
-                "message": f"Session duplicated from '{source_name}' to '{new_name}'",
+                "message": f"Session duplicated from '{path_display.own(source_name)}' to '{path_display.own(new_name)}'",
                 "source_file": source_file_path,
                 "new_file": new_file_path,
                 "session": session_data,
@@ -3246,7 +3247,7 @@ def register_data_routes(app, api_version):
             # Notice if sanitization changed the name
             message = f"Session imported as {session_data['name']}"
             if original_name != session_data["name"]:
-                message += f" (original name '{original_name}' was sanitized)"
+                message += f" (original name '{path_display.own(original_name)}' was sanitized)"
             
             return jsonify(_without_layout({
                 "status": "success",

@@ -62,7 +62,7 @@ import logging
 
 from flask import jsonify, request
 
-from .. import access
+from .. import access, path_display
 from ...core import cell_grid, cell_groups, gene_moments, gene_score, get_reader, read_guard, remote
 from ...core import cost_limits, group_boxes, group_boxes_groups, group_boxes_points, group_cache, group_features
 from ...core import subset as cell_subset
@@ -802,7 +802,7 @@ def _boxes_response(app_, reader, dataset_path, body, force=False):
         return data_routes._reader_error_response(exc, dataset_path)
     estimate = plan.estimate()
     if parsed.estimate_only:
-        return jsonify({"estimate": estimate, "missing": plan.missing})
+        return jsonify({"estimate": estimate, "missing": path_display.own(plan.missing)})
     job = _BoxesJob(plan, None)
     refusal = _refusal(job, {**body, "force": force}, estimate["layout"])
     if refusal is not None:
@@ -868,7 +868,7 @@ def register_cell_groups_routes(app_, api_version):
         estimate = plan.estimate()
 
         if parsed.estimate_only:
-            return jsonify({"estimate": estimate, "missing": missing})
+            return jsonify({"estimate": estimate, "missing": path_display.own(missing)})
         refusal = _refusal(job, {**body, "force": force}, estimate["layout"])
         if refusal is not None:
             return refusal

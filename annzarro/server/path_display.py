@@ -18,6 +18,9 @@ authentication.md). The listings already give them ``rel_path`` from the granted
   there; a granted folder in another root resolves by its own name.
 * **Stored sets:** :func:`scrub_panel_set` drops the hints (``datasetAbs``, ``view.store.abs``) from a set a
   restricted user writes or reads.
+* **The reader's own text:** what the requester wrote comes back as they wrote it. The route that knows who wrote a text
+  marks it: :func:`own` for what this request sent. A mark stands for the text in that one place. The reply is cut as a whole, the marks with it, and the
+  texts are put in after that: a path the server adds to the same reply is still cut, also where it equals such a text.
 
 Unrestricted users and admins see paths as before: the documentation says panel sets and links name server
 paths for them, and single-user and desktop servers have no one to hide them from.
@@ -25,6 +28,7 @@ paths for them, and single-user and desktop servers have no one to hide them fro
 import json
 import os
 import re
+import secrets
 import sys
 from urllib.parse import quote
 
@@ -333,6 +337,33 @@ def scrub_panel_set(doc):
     return doc
 
 
+def own(value, indent=None):
+    """``value`` (a text, or a list or dict of them) as a mark for a JSON reply made whole, where the requester wrote it.
+
+    Only for what this request sent, never for what merely equals it. A text may stand inside a
+    longer one. Anyone not restricted, and a text that can hold no path, gets ``value`` itself.
+    """
+    from . import access
+    if not isinstance(value, (str, list, dict)) or (isinstance(value, str) and not any(sign in value for sign in "/\\%")):
+        return value
+    if access.restricted_user() is None:
+        return value
+    if indent is None:
+        text = current_app.json.dumps(value, separators=(",", ":"))
+    else:
+        text = json.dumps(value, indent=indent).replace("\n", "\n" + " " * indent)
+    prefix, texts = g.setdefault("own_texts", (f"own-{secrets.token_hex(16)}-", []))
+    texts.append(text)
+    return f"{prefix}{len(texts) - 1}-"
+
+
+def _with_own(body, marked):
+    """``body``, a JSON text, with the texts :func:`own` marked in place of their marks."""
+    prefix, texts = marked
+    return re.sub(f'"{prefix}(\\d+)-"|{prefix}(\\d+)-',
+                  lambda mark: texts[int(mark[1])] if mark[1] else texts[int(mark[2])][1:-1], body)
+
+
 def _holds_a_path(text):
     """Whether ``text`` holds a full path, as it is or as the reader of JSON inside it gets it."""
     flat = _flat(text)
@@ -388,13 +419,19 @@ def _hide_reply(response):
     if (public_form or response.direct_passthrough or response.is_streamed or "Content-Encoding" in response.headers
             or not response.mimetype or not response.mimetype.startswith(TEXT_TYPES)):
         return response
-    user = access.restricted_user()
-    if user is None:
+    user, marked = access.restricted_user(), g.get("own_texts")
+    if user is None and marked is None:
         return response
     body = response.get_data(as_text=True)
-    if response.status_code < 400:
+    if user is None:            # not restricted any more since the route marked the texts
+        shown_body = _with_own(body, marked)
+    elif response.status_code < 400:
         shown_body = hide(body, user)
+        if marked:
+            shown_body = _with_own(shown_body, marked)
     else:
+        if marked:              # an error gives nobody's full path back
+            body = _with_own(body, marked)
         shown_body = _error_shown(body, user, markup=response.mimetype == "text/html")
     if shown_body != body:
         response.set_data(shown_body)
