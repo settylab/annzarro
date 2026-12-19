@@ -2488,6 +2488,11 @@ def register_data_routes(app, api_version):
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))
         session_store.write(file_path, session_data)
 
+    def _json_object():
+        """The JSON object the request carries; ``{}`` where it carries anything else (a form, a list, broken JSON, nothing)."""
+        body = request.get_json(silent=True)
+        return body if isinstance(body, dict) else {}
+
     @app.route(f"/api/{api_version}/sessions/save", methods=["POST"])
     @access.gate("panelset")
     def save_session():
@@ -2506,10 +2511,10 @@ def register_data_routes(app, api_version):
         """
         try:
             # Get session data from request
-            session_data = request.json
+            session_data = _json_object()
             
             if not session_data:
-                return jsonify({"error": "No session data provided"}), 400
+                return jsonify({"error": "No session data provided: send a JSON object."}), 400
             
             if "name" not in session_data:
                 return jsonify({"error": "Session name is required"}), 400
@@ -2879,10 +2884,10 @@ def register_data_routes(app, api_version):
         """
         try:
             # Get rename data from request
-            rename_data = request.json
+            rename_data = _json_object()
             
             if not rename_data:
-                return jsonify({"error": "No rename data provided"}), 400
+                return jsonify({"error": "No rename data provided: send a JSON object."}), 400
             
             if "old_name" not in rename_data or "new_name" not in rename_data:
                 return jsonify({"error": "Both old_name and new_name are required"}), 400
@@ -2999,7 +3004,7 @@ def register_data_routes(app, api_version):
                 "reason": "admin_only",
             }), 403
 
-        data = request.json or {}
+        data = _json_object()
         name = data.get("name")
         owner = data.get("owner")
         if not name or not owner:
@@ -3054,10 +3059,10 @@ def register_data_routes(app, api_version):
         """
         try:
             # Get duplicate data from request
-            duplicate_data = request.json
+            duplicate_data = _json_object()
             
             if not duplicate_data:
-                return jsonify({"error": "No duplicate data provided"}), 400
+                return jsonify({"error": "No duplicate data provided: send a JSON object."}), 400
             
             if "source_name" not in duplicate_data or "new_name" not in duplicate_data:
                 return jsonify({"error": "Both source_name and new_name are required"}), 400
@@ -3175,10 +3180,12 @@ def register_data_routes(app, api_version):
             try:
                 session_data = json.loads(file.read())
                 file.seek(0)  # Reset file pointer after reading
-            except json.JSONDecodeError:
+            except ValueError:          # broken JSON, or bytes that are no text
                 return jsonify({"error": "Invalid session file: not a valid JSON file"}), 400
             
             # Validate session data
+            if not isinstance(session_data, dict):
+                return jsonify({"error": "Invalid session file: it holds no panel set"}), 400
             if "name" not in session_data:
                 return jsonify({"error": "Invalid session file: missing name property"}), 400
             
