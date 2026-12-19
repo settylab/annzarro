@@ -27,9 +27,12 @@ export function writeHistory(history) {
  * with it, so a reload inside the settle window reopens the view. One that goes mid-draw keeps it, which is what a reload after
  * a frozen draw reads (last-sessions.js deadMarker). `quiet` also holds where the reload opens another view than the one being drawn, one
  * the tab has shown (session-manager.js). A tab that crashes sends no pagehide, so its marker stands whatever `quiet` would say.
+ * A page put in the back/forward cache is sent pagehide too, and goes on where it was when it returns: `back` gets the marker that `drop` took.
  * @param {Window} target
- * @param {{quiet: () => boolean, drop: () => void}} page - quiet: the page holds a marker that a reload need not heed; drop: remove it
+ * @param {{quiet: () => boolean, drop: () => Object|null, back: (marker: Object) => void}} page - quiet: the page holds a marker that a reload need not heed; drop: remove it and return it; back: the page returned
  */
-export function dropMarkerWhenQuiet(target, { quiet, drop }) {
-    target.addEventListener('pagehide', () => { if (quiet()) drop(); });
+export function dropMarkerWhenQuiet(target, { quiet, drop, back }) {
+    let taken = null;
+    target.addEventListener('pagehide', () => { taken = quiet() ? drop() : null; });
+    target.addEventListener('pageshow', (event) => { if (event.persisted && taken) back(taken); });
 }

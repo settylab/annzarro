@@ -1190,19 +1190,28 @@ const SessionManager = (function() {
     ledger.onChange(_scheduleSettle);
     // a step back, and a preview nobody decided, are no draw to hold back: their reload opens a view the tab has shown before
     dropMarkerWhenQuiet(window, { quiet: () => !!_marker && !outOfMemoryPanels().length
-        && (!!_marker.known || onUndecidedPreview() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose });
+        && (!!_marker.known || onUndecidedPreview() || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });
+
+    /** The page is back from the back/forward cache: where it goes on restoring or drawing, the marker it left without (`left`) stands again. */
+    function _takeMarkerBack(left) {
+        if (_marker || (_hold === 0 && drawsInFlight() === 0)) return;
+        _marker = { ...left, beat: Date.now() };
+        _writeMarker();
+    }
 
     /**
      * The user leaves for one of the app's own pages (admin, account) on purpose:
      * this page's marker goes, so a restore or draw still running is not taken
      * for a page that ended, and the way back opens the view as it was left.
      * A draw that ran out of memory keeps its marker.
+     * @returns {Object|null} the marker that went
      */
     function leaveOnPurpose() {
-        if (_marker && !(_marker.failed && _marker.failed.length)) {
-            _marker = null;
-            _writeMarker();
-        }
+        if (!_marker || (_marker.failed && _marker.failed.length)) return null;
+        const gone = _marker;
+        _marker = null;
+        _writeMarker();
+        return gone;
     }
 
     /** Whether a restore is running or this page's marker stands (for tests). */
