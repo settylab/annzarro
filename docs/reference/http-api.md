@@ -1311,6 +1311,8 @@ same; what differs for a restricted user:
   takes to tell them apart (`root-a/pub`, `root-b/pub`). The same name is accepted back as `dataset_path`,
   `path`, `folder` or `dir`, so a client can send what it was shown. A panel set a restricted user saves, loads
   or exports carries no `datasetAbs` and no `view.store.abs`.
+- In an error, each text that may hold a full path (`/srv/data/x.zarr`) is one fixed sentence; `reason` and the other fields
+  stay. The path of a dataset they may read is shown as its display name instead.
 - `GET /directories/home` answers `{"directory": null}`. Their listings start at their grants
   and name no folder above one: `parent` is `null` at a grant, and `rel_path` is relative to the
   granted folder (`null` on `/datasets/<path>`).
