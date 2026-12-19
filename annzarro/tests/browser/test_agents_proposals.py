@@ -753,6 +753,109 @@ def test_redo_is_disabled_when_only_a_discarded_preview_is_ahead(server, browser
     ctx.close()
 
 
+# ------------------------------------------------------------------- a reload, or a step, at the worst moment of a preview
+
+#: a draw that has not finished: the page's restore marker stands, as it does while the proposal's panels are still being drawn
+DRAWING = "() => window.sessionManager.beginRestore('test')"
+OPENED = "async () => { await window.annzarro.ready; return window.annzarro.getDataset().status; }"
+
+
+def _reloaded(page, trigger=None):
+    """Reload, and wait until the new page's start-up is over: what it opened by itself is on screen by then. Returns the dataset's status."""
+    page.evaluate("() => { window.beforeTheReload = true; }")
+    page.reload() if trigger is None else page.evaluate(trigger)
+    page.wait_for_function("() => !window.beforeTheReload && window.annzarro && window.annzarro.ready", timeout=60000)
+    return page.evaluate(OPENED)
+
+
+def _drawing_then(way, page, at):
+    page.evaluate(DRAWING)
+    if way == "Back":
+        page.go_back()
+    elif way == "Discard":
+        page.click("#agents-preview-bar button:has-text('Discard')")
+    if way != "none":
+        page.wait_for_function(f"(at) => ({IDX})() === at", arg=at)
+
+
+@pytest.mark.parametrize("way", ["Back", "Discard", "none"])
+def test_a_reload_while_the_proposal_is_still_drawn_opens_the_view_before(server, browser, way):
+    """The marker of the proposal's draw said "did not finish" of the view before it, so the reloaded page opened nothing, for good."""
+    ctx, page, _, _ = _previewing(server, browser)
+    _drawing_then(way, page, page.evaluate(IDX) - 1)
+    assert _reloaded(page) == "open", "the view from before the preview opens by itself"
+    assert _tiles(page) == [P1] and page.query_selector("#agents-preview-bar") is None
+    assert page.evaluate(IDX) == 0
+    ctx.close()
+
+
+def test_a_reload_while_undo_is_applied_opens_the_view_undo_returns_to(server, browser):
+    """The same without any agent: Undo of the user's own change, reloaded before the panels are drawn again."""
+    _, a, _ = server
+    ctx, page = _open(browser, server, _mock(a))
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+    page.wait_for_function(f"() => ({IDX})() === 1", timeout=20000)
+    page.evaluate(DRAWING)
+    page.evaluate("() => history.back()")
+    page.wait_for_function(f"() => ({IDX})() === 0")
+    assert _reloaded(page) == "open", "the view Undo returned to opens by itself"
+    assert _tiles(page) == [P1]
+    ctx.close()
+
+
+def test_a_tab_that_ends_without_leaving_during_a_step_back_is_still_held_back(server, browser):
+    """A tab that crashes removes nothing: the marker of the step stands, and the view is not drawn by itself again."""
+    ctx, page, _, _ = _previewing(server, browser)
+    page.evaluate("""() => { const remove = Storage.prototype.removeItem;
+        Storage.prototype.removeItem = function (key) { if (key !== 'annzarro_restoring') remove.call(this, key); }; }""")
+    _drawing_then("Back", page, page.evaluate(IDX) - 1)
+    page.wait_for_function("() => !!localStorage.getItem('annzarro_restoring')")
+    assert _reloaded(page) != "open"
+    ctx.close()
+
+
+def test_a_reload_that_loses_the_history_state_still_leaves_the_preview(server, browser):
+    """The browser starts the new page without the entry's state when the page writes its address while the reload is already under way."""
+    ctx, page, _, _ = _previewing(server, browser)
+    at = page.evaluate(IDX) - 1
+    lost = """async () => { const { ownNavigation } = await import('/static/js/utils/own-navigation.js');
+        ownNavigation(() => history.replaceState(null, '')); location.reload(); }"""
+    assert _reloaded(page, lost) == "open"
+    assert _tiles(page) == [P1] and page.query_selector("#agents-preview-bar") is None, "the undecided proposal is not the user's view"
+    assert page.evaluate(IDX) == at
+    ctx.close()
+
+
+def test_a_link_put_in_the_address_during_a_preview_opens(server, browser):
+    """Its entry has no state either, and it is the user's: the page does not step out of it."""
+    root, a, _ = server
+    ctx, page, _, _ = _previewing(server, browser)
+    fragment = link(root, a, {P2: plot(P2)}).split("#", 1)[1]
+    assert _reloaded(page, f"() => {{ location.hash = {json.dumps(fragment)}; }}") == "open"
+    assert _tiles(page) == [P2]
+    ctx.close()
+
+
+def test_the_bar_stays_after_back_until_the_proposal_is_off_the_screen(server, browser):
+    ctx, page, _, _ = _previewing(server, browser)
+    page.evaluate("""(pid) => {
+        window.seen = [];
+        const look = () => {
+            const bar = document.getElementById('agents-preview-bar');
+            window.seen.push({ proposal: !!document.querySelector(`.tile[data-tile-id='${pid}']`), bar: !!bar,
+                off: !!bar && [...bar.querySelectorAll('button')].every((b) => b.disabled) });
+        };
+        new MutationObserver(look).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+    }""", P3)
+    page.go_back()
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    seen = page.evaluate("() => window.seen")
+    assert not [s for s in seen if s["proposal"] and not s["bar"]], "the proposal was on screen without its bar"
+    assert [s for s in seen if s["proposal"] and s["off"]], "its buttons are off while the view goes back"
+    ctx.close()
+
+
 def test_redo_after_undoing_a_kept_preview_is_enabled(server, browser):
     ctx, page, mock, _ = _previewing(server, browser)
     page.click("#agents-preview-bar button:has-text('Keep')")
