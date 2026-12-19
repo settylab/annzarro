@@ -5167,6 +5167,10 @@
   "test_the_column_chooser_adds_the_score_to_a_cell_table_and_a_table_that_has_it_shows_it_ticked",
   "test_ticked_row_shows_symbol"
  ],
+ "annzarro/tests/browser/test_gene_set_names_withheld.py": [
+  "test_a_focused_gene_without_an_id",
+  "test_a_list_of_missing_genes"
+ ],
  "annzarro/tests/browser/test_gene_set_panel.py": [
   "test_a_changed_selection_is_stale_without_a_request_and_refresh_fetches_once",
   "test_a_closed_source_uses_its_frozen_selection",
