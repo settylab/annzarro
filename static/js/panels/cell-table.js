@@ -44,6 +44,7 @@ const CellTablePanel = (function() {
         let _controlsContainer = null;
         let _dataTable = null;
         let _tableListenersCleanup = null;
+        let _opened = false;      // the first load of the rows has ended (rows, or a reason there are none): nobody reads the table before
         
         // Initialize settings with default options
         const _settings = {
@@ -198,6 +199,10 @@ const CellTablePanel = (function() {
                         error.message || 'unknown error',
                         { source: 'loading dataset', unit: 'cells' }), 'cells');
                 }
+                if (!_opened) {          // it ended before the rows were asked for: what waits for this table hears why
+                    _opened = true; TableResolver.claim(_id);
+                    TableResolver.panelSettled(_id, 'failed', error.message || 'unknown error');
+                }
             }
         }
         
@@ -240,6 +245,7 @@ const CellTablePanel = (function() {
             const settle = (how, why) => {
                 if (!claimed) return;
                 claimed = false;
+                _opened = true;
                 TableResolver.panelSettled(_id, how, why);
             };
             try {
@@ -313,6 +319,7 @@ const CellTablePanel = (function() {
                 
                 // Initialize DataTable
                 if (tableData.data.length > 0) {
+                    _opened = true;        // its rows are told from inside the next call
                     _dataTable = initializeDataTable(_tableContainer, tableData, _settings, _plotType);
                     claimed = false;       // initializeDataTable told the resolver and the plots
                     // its rows, in the browser memory guard's ledger (a subset change redraws them)
@@ -481,18 +488,12 @@ const CellTablePanel = (function() {
             return Promise.resolve();
         }
         
-        /**
-         * Get panel ID
-         * @returns {string} - Panel ID
-         */
+        /** @returns {string} - Panel ID */
         function getId() {
             return _id;
         }
         
-        /**
-         * Get panel title
-         * @returns {string} - Panel title
-         */
+        /** @returns {string} - Panel title */
         function getTitle() {
             return _title;
         }
@@ -608,12 +609,12 @@ const CellTablePanel = (function() {
         }
 
         /**
-         * Whether other panels may read this table's rows: not while its filter reads a score that
-         * is not ready (the rows are held, utils/score-column.js), and the plots and Gene Set
-         * Analysis panels that read it wait with it.
+         * Whether other panels may read this table's rows: not before its first load has ended (a table that has not loaded is not one
+         * that keeps no cell), and not while its filter reads a score that is not ready (the rows are held, utils/score-column.js).
+         * The plots and Gene Set Analysis panels that read it wait with it.
          */
         function isReady() {
-            return !_dataTable || !scoreGate();
+            return _dataTable ? !scoreGate() : _opened;
         }
 
         /**
