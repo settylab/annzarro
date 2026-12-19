@@ -258,13 +258,20 @@ def _typed(key, cells, kind):
     return _text_type(cells) if kind == "string" else kind
 
 
-def _slot_key(ctx, i):
-    """The key the page gives the column of input ``i`` (``<type>_<key>_<column>``), read from its node's source; None when the node has none."""
+def _slot(ctx, i):
+    """``(key, title)`` the page gives the column of input ``i``, read from its node's source (``<type>_<key>_<column>``; the title is the
+    key, with ``:<column>`` for obsm and varm and ``: <column>`` for obsp, varp and layer); ``(None, None)`` when the node has no source."""
     names = (ctx.get("node") or {}).get("inputs") or []
     source = (((ctx.get("spec") or {}).get("nodes") or {}).get(names[i]) or {}).get("source") if i < len(names) else None
     if not isinstance(source, dict) or not isinstance(source.get("slot"), str):
-        return None
-    return re.sub(r"\s+", "_", f"{source['slot']}_{source.get('key')}_{source.get('column') or 'main'}")
+        return None, None
+    slot, key, column = source["slot"], source.get("key"), source.get("column")
+    title = str(key)
+    if slot in ("obsm", "varm"):
+        title = f"{key}:{column}"
+    elif slot in ("obsp", "varp", "layer") and column:
+        title = f"{key}: {column}"
+    return re.sub(r"\s+", "_", f"{slot}_{key}_{column or 'main'}"), title
 
 
 def _table_columns(inputs, aspects, config, ctx=None):
@@ -279,10 +286,11 @@ def _table_columns(inputs, aspects, config, ctx=None):
             return None
         label = _label(aspect)
         key = _key_for(label, origins)
-        title = next((c.get("data") for c in criteria if c.get("origData") == key and isinstance(c.get("data"), str)), label)
+        source_key, source_title = _slot(ctx or {}, i)
+        title = next((c.get("data") for c in criteria if c.get("origData") == key and isinstance(c.get("data"), str)), source_title or label)
         cells, kind = _column_values(value)
         if selects(criteria, key, title):               # only a column a condition names (by key or title) needs the page's type
-            kind = _typed(key if key in origins else _slot_key(ctx or {}, i) or key, cells, kind)   # a column named by title alone: its key from its source
+            kind = _typed(key if key in origins else source_key or key, cells, kind)   # a column named by title alone: its key from its source
             if kind is None:
                 return None
         columns.append({"key": key, "title": title, "type": kind, "values": cells})

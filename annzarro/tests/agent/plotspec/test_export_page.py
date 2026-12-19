@@ -114,6 +114,19 @@ def test_check_a_criterion_that_names_its_column_by_title_only_counts_days_in_th
 
 
 @needs_run
+def test_check_a_title_only_criterion_on_an_obsm_column_is_found_by_the_title_the_page_gives_it(tmp_path, store_path, data):
+    """The page titles an obsm column ``<key>:<column>``, which is not the label the specification gives it."""
+    cut = float(np.median(data.obsm["X_umap"][:, 0]))
+    config = {"logic": "AND", "criteria": [{"condition": ">", "data": "X_umap:0", "type": "num", "value": [str(cut)]}]}
+    document = cm.panel_set("title-obsm", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obsm", "key": "X_umap", "column": "0"}],
+                                                            "searchBuilderEnabled": True, "searchBuilderConfig": config}})
+    spec, numbers, _ = numbers_of(document, tmp_path, store_path)
+    want = np.flatnonzero(data.obsm["X_umap"][:, 0] > cut)
+    assert 0 < want.size < st.N_OBS
+    assert numbers["cell-table-a#filter"] == want.tolist()
+
+
+@needs_run
 def test_check_a_log_colour_with_hide_nan_and_hide_outliers_counts_as_numpy_does(tmp_path, store_path, data):
     """log10 of ``measure`` (least positive 20 is the floor), Max 1.5 in drawn units: NaN hidden, above 1.5 (and the infinities) hidden."""
     document = cm.panel_set("logmask", {"cell-plot-a": plot({"type": "obs", "key": "measure", "log": True}, hideNaN=True, hideOutliers=True,

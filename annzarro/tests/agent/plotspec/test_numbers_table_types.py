@@ -127,6 +127,15 @@ def test_a_criterion_that_names_its_column_by_title_only_gets_the_type_of_that_c
     assert passing(by_key) == passing(answer)                                          # naming it both ways gives the same rows
 
 
+def test_a_title_only_criterion_on_an_obsm_column_is_found_by_its_page_title(store_path, data):
+    cut = float(np.median(data.obsm["X_umap"][:, 0]))
+    want = int(np.count_nonzero(data.obsm["X_umap"][:, 0] > cut))
+    assert 0 < want < N
+    document = doc([{"condition": ">", "data": "X_umap:0", "type": "num", "value": [str(cut)]}], plot=False)
+    document["view"]["layout"]["panelConfigs"]["cell-table-a"]["columns"] = [{"type": "obsm", "key": "X_umap", "column": "0"}]
+    assert passing(run(document, store_path)) == nh.held("int", want)
+
+
 @pytest.mark.parametrize("bad", [None, "x"], ids=["null", "text"])
 def test_an_unbuildable_date_criterion_clears_the_whole_filter(store_path, bad):
     only = crit("population", "=", ["group_c"])
