@@ -38,7 +38,7 @@ test('a marked dataset turns the no-dataset screens into "not available", old an
     const built = screen();
     screens.markDatasetUnavailable('/srv/data/secret.zarr');
     assert.equal(built.title.textContent, 'Dataset not available');
-    assert.match(built.text.textContent, /secret\.zarr is not available to you, or no longer exists/);
+    assert.match(built.text.textContent, /secret\.zarr is not available to you, or no longer exists\. Please/);
     assert.equal(built.dataset.unavailable, 'true');
     const later = screens.noDatasetScreenHtml('cell-plot-2');
     assert.match(later, /Dataset not available/);
@@ -49,6 +49,21 @@ test('a marked dataset turns the no-dataset screens into "not available", old an
     assert.equal(built.text.textContent, 'Please select a dataset to begin visualization');
     assert.match(screens.noDatasetScreenHtml('cell-plot-3'), /No dataset loaded/);
     assert.equal(screens.datasetUnavailable(), null);
+});
+
+test('a dataset held by a name may be there under another one; a full path, an address or nothing held may not', () => {
+    for (const name of ['pub/d.zarr', 'd.zarr', 'a/pub/d.h5ad', 'sub dir/x.zarr']) {
+        assert.equal(screens.notAvailableText(name),
+            `${name} is not available to you, or no longer exists under this name. Please select a dataset.`);
+    }
+    for (const path of ['/data/proj-x/d.zarr', '~/d.zarr', 'C:\\data\\d.zarr', 'c:/data/d.zarr', '\\\\node01\\data\\d.zarr',
+        's3://bucket/d.zarr', 'https://example.org/d.zarr', 'file:///data/d.zarr']) {
+        assert.equal(screens.notAvailableText(path),
+            `${path} is not available to you, or no longer exists. Please select a dataset.`);
+    }
+    for (const none of [null, undefined, '']) {
+        assert.equal(screens.notAvailableText(none), 'This dataset is not available to you, or no longer exists. Please select a dataset.');
+    }
 });
 
 test('a name that carries markup is text, never HTML', () => {

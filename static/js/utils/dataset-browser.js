@@ -48,6 +48,7 @@ import { createChooser } from './dataset-browser-choose.js';
 import { configureNative } from './dataset-browser-native.js';
 import { dropUnavailable, lastFolderOfAbsolute, paintChecking as paintBusy } from './dataset-browser-busy.js';
 import { COUNTS_CAP_MS, carryUnreadable, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
+import { notAvailableWords } from './no-dataset-screen.js';
 import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
@@ -1522,13 +1523,13 @@ export function createDatasetBrowser(services) {
             const counts = fp && Number.isFinite(fp.n_obs) ? ` (${fp.n_obs.toLocaleString('en-US')} cells x ${fp.n_var.toLocaleString('en-US')} genes)` : '';
             const was = saved ? services.label(saved.path) : (pending.missing || 'an unknown store');
             if (me.restricted) {
-                lines.push(`This view was saved on ${lastFolderOfAbsolute(was)}, which is not available to you, or no longer exists. Its panels are kept. Choose a dataset to open them on.`);
+                lines.push(`This view was saved on ${lastFolderOfAbsolute(was)}, which ${notAvailableWords(saved ? saved.path : pending.missing)}. Its panels are kept. Choose a dataset to open them on.`);
                 if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
             } else {
                 lines.push(`This view was saved on ${was}${counts}` + (fp ? '.' : '; it records no fingerprint, so stores are matched by name only.'));
             }
         } else if (S.mode === 'change' && S.unavailableName) {
-            lines.push(`${S.unavailableName} is not available to you, or no longer exists.`);
+            lines.push(`${S.unavailableName} ${notAvailableWords(S.unavailableName)}.`);
             if (me.admin_contact) lines.push(`Ask ${me.admin_contact} for access.`);
         }
         banner.textContent = '';

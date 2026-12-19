@@ -207,7 +207,8 @@ What a restricted user sees, and how the check works:
   different directory, as on a case-sensitive volume (Linux), where names that differ in case are different
   directories.
 - **Open tabs.** A link or panel set naming a dataset outside the grants opens the layout with a
-  "Dataset not available" notice. A grant revoked while a dataset is open turns the next read into the dataset browser, with a banner saying
+  "Dataset not available" notice. Where it names the dataset by a short name (`pub/d.zarr`), the notice says that it is not available
+  to them, or no longer exists *under this name*: another grant can make a name longer, so the dataset may be in the list under its longer name. A grant revoked while a dataset is open turns the next read into the dataset browser, with a banner saying
   the dataset is not available; what the browser already holds cannot be recalled.
 - **Fail closed.** If `access.json` cannot be read, the server cannot tell who is restricted, so every
   non-admin gets `503 access_unavailable` on the data routes, and their policy falls back to the most

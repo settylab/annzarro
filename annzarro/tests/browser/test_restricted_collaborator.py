@@ -9,7 +9,7 @@ see, find, or be told about:
   data directory;
 * a deep link to a dataset outside the grants opens the layout without data and
   says "not available to you, or no longer exists", on the notice, on the
-  placeholder panels and on the no-dataset screen;
+  placeholder panels and on the no-dataset screen; a link by name adds "under this name";
 * a grant revoked while a dataset is open turns the next read into the same
   notice and returns to the browser, which names it;
 * the panel sets listed to him are his own and those on datasets he can read;
@@ -160,6 +160,7 @@ def test_a_deep_link_outside_the_grants_is_not_available(browser, served):
         notice = page.inner_text("#notification-container")
         assert "Dataset not available" in notice
         assert "not available to you, or no longer exists" in notice
+        assert "under this name" not in page.inner_text("body"), "the link gives a full path"
         # nothing says it exists, and nothing says where the data directory is
         assert "not on this server" not in notice
         assert os.path.dirname(data) not in page.inner_text("body").replace(data, "")
@@ -181,6 +182,22 @@ def test_a_deep_link_outside_the_grants_is_not_available(browser, served):
             page.goto(f"{base}/?dataset_path=out.zarr")
             page.wait_for_selector(".notification-title", timeout=30000)
             page.screenshot(path=os.path.join(SHOT, "restricted-not-available.png"))
+        assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_a_link_by_name_says_the_dataset_is_not_there_under_this_name(browser, served):
+    """A dataset's name can get longer with a new grant, so the page speaks only of the name it holds."""
+    app, base, data = served
+    context, page, errors = sign_in(browser, base, "bob")
+    try:
+        page.goto(f"{base}/?dataset_path=out.zarr")
+        page.wait_for_selector(".notification-title", timeout=30000)
+        words = "not available to you, or no longer exists under this name."
+        assert f"out.zarr is {words}" in page.inner_text("#notification-container")
+        open_browser(page)
+        assert f"out.zarr, which is {words}" in page.inner_text("#dataset-browser-banner")
         assert not errors, errors
     finally:
         context.close()

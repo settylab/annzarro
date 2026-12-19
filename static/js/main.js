@@ -97,7 +97,7 @@ import { startDesktopFrame } from './utils/desktop-frame.js';
 import { keepLast } from './utils/site-footer.js';
 import { panelSetDateText } from './utils/panelset-date.js';
 import { createLoadActions, createDatasetBadge, createStyleBadge, helpContent, clearTips } from './panelset-load-ui.js';
-import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
+import { markDatasetUnavailable, clearDatasetUnavailable, notAvailableText, notAvailableWords, UNAVAILABLE_TITLE } from './utils/no-dataset-screen.js';
 import { vendorProblem } from './utils/vendor-check.js';
 import { refusedNameText, overwriteTargets, savedSetNamed } from './utils/panel-set-name.js';
 import { panelIconStrip } from './ui/panel-entry.js';
@@ -1260,7 +1260,7 @@ const App = (function() {
         const message = located.differs
             ? `The store at ${missing} differs from the one this view was saved on. Its settings are kept.`
             : unavailable
-                ? `This view's dataset, ${missing}, is not available to you, or no longer exists. Its settings are kept.`
+                ? `This view's dataset, ${missing}, ${notAvailableWords(located.missing || (saved && saved.path))}. Its settings are kept.`
                 : `This view's dataset, ${missing}, is not ${hw.onHere}. Its settings are kept.`;
         if (layout) {
             PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
@@ -1274,7 +1274,7 @@ const App = (function() {
             : located.failed
                 ? `${located.failed.path} could not be read: ${located.failed.error}`
                 : unavailable
-                    ? `${missing} is not available to you, or no longer exists.`
+                    ? `${missing} ${notAvailableWords(located.missing || (saved && saved.path))}.`
                     : `${missing} is not ${hw.onHere}, and no store in its data directory matches it.`;
         // a file a killed program left marked "open for writing": the same notice and action as an open that fails (desktop app)
         if (located.failed && located.failed.reason === 'stale_write_flag') {
