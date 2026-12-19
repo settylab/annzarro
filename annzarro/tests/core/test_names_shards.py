@@ -303,6 +303,36 @@ def test_a_shard_that_is_replaced_while_it_is_read(tmp_path):
         next(pieces)
 
 
+def test_a_shard_that_is_deleted_while_it_is_read(tmp_path):
+    """Its index was read, so it was there: the rest of its names are not those of a shard that was never written."""
+    path = _plain(tmp_path)
+    pieces = ng.ZarrArray(_Told(path, lambda meta, config: None), os.path.join(path, "obs", "_index")).pieces(ng.Budget(ng.READ_LIMIT))
+    assert next(pieces) == VLEN["barcodes"][:200]
+    os.remove(_shard(path))
+    with pytest.raises(ng.NotRead, match="changed while"):
+        next(pieces)
+
+
+@pytest.mark.parametrize("change", ["replaced", "deleted"])
+def test_a_store_changed_during_the_read_says_so_and_is_read_at_once_afterwards(tmp_path, monkeypatch, change):
+    from annzarro.agent import names_cache
+    path, other, real = _plain(tmp_path), _plain(tmp_path, "other.zarr"), ng._Shards.fetch
+    kept = _stored(path)
+
+    def changing(self, where, k, budget):
+        if k == 1:
+            os.remove(_shard(path)) if change == "deleted" else os.replace(_shard(other), _shard(path))
+        return real(self, where, k, budget)
+    with monkeypatch.context() as patch:
+        patch.setattr(ng._Shards, "fetch", changing)
+        with pytest.raises(ng.NotRead) as refused:
+            names_cache.names(path, "cells")
+    assert "changed while they were read. Ask again" in refused.value.cause.value
+    with open(_shard(path), "wb") as fh:
+        fh.write(kept)
+    assert list(names_cache.names(path, "cells"))[:3] == VLEN["barcodes"][:3]
+
+
 def test_a_changed_byte_in_a_shard_is_never_a_wrong_name(tmp_path):
     """gzip keeps a checksum of what it holds and the index has its own: the names, or none."""
     from zarr import codecs as zc
