@@ -116,7 +116,8 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
                   and p.name == f"agent-{data['instance']}.json" and _HEX64.match(str(data.get("secret", "")))
                   and isinstance(data.get("port"), int))
             if ok and elsewhere(data):
-                away.append(elsewhere(data))
+                if prefix is None or data["instance"].startswith(prefix):
+                    away.append(elsewhere(data))
                 continue
             if not ok or not process.alive(data.get("pid"), data.get("started")):
                 continue

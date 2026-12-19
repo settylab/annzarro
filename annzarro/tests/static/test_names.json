@@ -32,6 +32,8 @@
  ],
  "annzarro/tests/agent/bridge/test_app_token.py": [
   "test_a_403_on_the_hello_without_a_token_says_to_update_the_app",
+  "test_a_foreign_record_does_not_answer_for_another_instance_asked_for",
+  "test_a_host_name_that_changes_does_not_change_the_machine",
   "test_a_local_agent_connects_to_the_guarded_app_through_the_run_file",
   "test_a_run_file_from_another_machine_is_skipped_and_no_token_is_sent",
   "test_a_run_file_without_a_machine_never_has_its_token_sent",
@@ -40,7 +42,9 @@
   "test_a_wrong_token_in_the_run_file_is_refused_and_not_echoed",
   "test_an_endpoint_from_another_machine_is_skipped_with_its_host_named",
   "test_an_old_run_file_without_a_machine_is_still_usable_without_a_token",
+  "test_another_boot_session_is_another_machine_and_gets_no_token",
   "test_mcp_connect_carries_the_token_on_mcp_itself",
+  "test_the_machine_includes_the_network_namespace",
   "test_the_run_file_and_the_endpoint_are_written_with_this_machine",
   "test_the_run_file_object_never_shows_the_token",
   "test_the_token_rides_every_request_of_the_session_not_only_the_first",

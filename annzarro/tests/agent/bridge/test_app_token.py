@@ -166,3 +166,62 @@ def test_mcp_connect_carries_the_token_on_mcp_itself(stub, state, home):  # noqa
     assert json.loads(out.getvalue()) == {"jsonrpc": "2.0", "id": 1, "result": {"echo": "tools/list"}}
     mcp = [r for r in stub.requests if r["path"] == "/mcp"]
     assert len(mcp) == 1 and mcp[0]["headers"].get(HEADER) == TOKEN
+
+
+def test_a_host_name_that_changes_does_not_change_the_machine(stub, state, monkeypatch):  # noqa: F811
+    """Where Linux has no boot id (macOS), the machine must not follow the host name: a laptop's name changes with the network."""
+    def no_boot_id(*a, **k):
+        raise OSError("no /proc")
+    monkeypatch.setattr(process, "open", no_boot_id, raising=False)
+    monkeypatch.setattr(process.sys, "platform", "darwin")
+    monkeypatch.setattr(process, "_sysctl", lambda name: "BOOT-SESSION-1", raising=False)
+    monkeypatch.setattr(process.socket, "gethostname", lambda: "mac-a.corp.example")
+    write_run(state, stub, request_token=TOKEN)
+    monkeypatch.setattr(process.socket, "gethostname", lambda: "Mac-A.local")
+    assert connect.unlock(str(state))
+    assert [r["headers"].get(HEADER) for r in stub.requests if r["headers"].get(HEADER)]  # the token went to the machine's own record
+
+
+def test_another_boot_session_is_another_machine_and_gets_no_token(state, monkeypatch):  # noqa: F811
+    plain = StubAnnZarro()
+    try:
+        def no_boot_id(*a, **k):
+            raise OSError("no /proc")
+        monkeypatch.setattr(process, "open", no_boot_id, raising=False)
+        monkeypatch.setattr(process.sys, "platform", "darwin")
+        monkeypatch.setattr(process, "_sysctl", lambda name: "BOOT-SESSION-1", raising=False)
+        write_run(state, plain, request_token=TOKEN)
+        monkeypatch.setattr(process, "_sysctl", lambda name: "BOOT-SESSION-2", raising=False)
+        with pytest.raises(local.LocalError):
+            connect.unlock(str(state))
+        assert plain.requests == []
+    finally:
+        plain.stop()
+
+
+def test_the_machine_includes_the_network_namespace(monkeypatch):
+    if not os.path.exists("/proc/self/ns/net"):
+        pytest.skip("no network namespace here")
+    first = process.machine_id()
+    assert first.endswith(":" + str(os.stat("/proc/self/ns/net").st_ino))
+    real = os.stat
+
+    def other_namespace(path, *a, **k):
+        if str(path) == "/proc/self/ns/net":
+            class S:
+                st_ino = 1
+            return S()
+        return real(path, *a, **k)
+    monkeypatch.setattr(process.os, "stat", other_namespace)
+    assert process.machine_id().endswith(":1") and process.machine_id() != first
+
+
+def test_a_foreign_record_does_not_answer_for_another_instance_asked_for(state):  # noqa: F811
+    plain = StubAnnZarro()
+    try:
+        write_run(state, plain, pid=1, machine="BOOT-ID-OF-NODE-A", host="node01")
+        with pytest.raises(local.LocalError) as refused:
+            local.read_run_file(str(state), "abcdef01")
+        assert "abcdef01" in str(refused.value) and "node01" not in str(refused.value)
+    finally:
+        plain.stop()
