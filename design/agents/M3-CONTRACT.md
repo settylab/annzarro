@@ -111,7 +111,7 @@ grant's `level` (`levels.of`) and `max_level`.
 | `POST proposals/<id>/accept` | in `{"sha256", "page", "auto"?: bool}`; out `{"status": "accepted"}`; `409 {"error": "not_pending", "status"}`, `409 {"error": "hash_mismatch"}`, `409 {"error": "not_in_scope"}`, `403 {"error": "level", "why"}` for a refused `auto` |
 | `POST proposals/<id>/decline` | in `{}`; out `{"status": "declined"}`; `409 not_pending` |
 | `POST proposals/<id>/result` | in `{"sha256", "page", "phase": "preview"\|"accepted"\|"discarded", "panels": {...}\|null, "subset": {...}\|null}`; out `{"kept": bool}` |
-| `allow`, `resume`, `scope`, `level`, `pause-all`, `renders/<id>/consent` | gain `"version"` in the body; `409 {"error": "state_moved", ...}` with the state as it is now (8.6). `pause-all` answers `{"paused", "version", "grants"}` |
+| `allow`, `resume`, `scope`, `level`, `pause-all`, `renders/<id>/consent` | gain `"version"` in the body; `409 {"error": "state_moved", ...}` with the state as it is now (`consent`: the error alone; 8.6). `pause-all` answers `{"paused", "version", "grants"}` |
 | `POST grants/<id>/deny` | on an agent that is allowed by now: revokes it (8.6) |
 | `POST grants/<id>/level` | in `{"level": "ask"\|"add"\|"change", "page", "version", "renew"?: true}`; out the grant object; `403 {"error": "above_cap"}`. With `renew` the request only extends a live lease and never makes one (8.1) |
 | `POST grants/<id>/scope` | gains the body `{"dataset", "add": true}` (section 9) |
@@ -653,7 +653,9 @@ A request may be late, lost or overtaken, and the user may have two tabs. The pa
    `version`, on the grant, and the user's alone at the top. A grant stored without a count reads as 0. What the agent does, a level that
    lapses and a renewal move nothing.
 2. **What raises carries the version the user saw.** If it is not the one now, or there is none, the answer is `409 {"error":
-   "state_moved"}`, nothing is raised, and the body holds the state as it is now (`grant`, or `paused`, `version` and `grants`).
+   "state_moved"}`, nothing is raised, and the body holds the state as it is now (`grant`, or `paused`, `version` and `grants`; a drawing's
+   `consent` answers the error alone, and the page asks for the state). The refused choice moves the version too: it is the user's last word,
+   so an older and wider one still on its way is refused as well.
 3. **What lowers, or changes nothing, always applies**, whatever the version, and moves the version: after Ask at Ask, a raise still on its
    way is refused.
 4. **The page never repeats a choice.** It shows the new state and says: "Something changed before this choice arrived, so nothing more was
@@ -672,7 +674,10 @@ Raise or lower is judged by the server against what is in force at that moment:
 
 - A choice with a lowering and a raising part (Images and Values in one body; a lower level than another page holds): on an old version the
   lowering part applies, the raising part does not, and the answer is `state_moved`.
-- Draw without "Always" needs no version: Decline, Pause, Revoke and Images off end the request itself.
+- An Allow on an older state that leaves out the view takes back the view an earlier Allow gave, and answers `state_moved`.
+- Images below the stored choice lower, also where the administrator's cap holds back more for now.
+- Draw without "Always" needs no version: Decline, Pause, Revoke and Images off end the request itself, also while it is being drawn; what
+  was not handed out yet is discarded. "Always" is a choice about the agent: a later Decline leaves it, Images takes it back.
 - **Lock** ends the owner tokens, the unlock keys made before it and the levels, and moves the user's version. An unlock still on its way
   finds its key gone (`invalid_key`), and the dialog says that a key does not work after a Lock.
 - **One step.** The version is compared, the count moved and the change made under the grant store's lock. A level is judged and written

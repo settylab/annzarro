@@ -43,9 +43,9 @@ class GrantError(Exception):
     """A refusal with a code (an ``error`` string of the API) and an HTTP status. ``keeps``: what was changed before it stands
     (``store.update`` writes it), for a choice whose lowering part applies and whose raising part does not."""
 
-    def __init__(self, code, status=400, keeps=False):
+    def __init__(self, code, status=400, keeps=False, lowered=False):
         super().__init__(code)
-        self.code, self.status, self.keeps = code, status, keeps
+        self.code, self.status, self.keeps, self.lowered = code, status, keeps, lowered
 
 
 MOVED = "state_moved"
@@ -63,12 +63,19 @@ def version(data, grant) -> str:
 def current(data, grant, seen, raises=True):
     """Refuse a raise decided on an older state. Asked before anything else is judged, so that the page is told why."""
     if raises and seen != version(data, grant):
-        raise GrantError(MOVED, 409)
+        refused(grant)
 
 
 def decided(grant):
     """The user has decided something on ``grant``, whether or not it changed anything."""
     grant["decided"] = grant.get("decided", 0) + 1
+
+
+def refused(grant, lowered=False):
+    """A raise on an older state. It is the user's last word all the same: the version moves, so that an older and wider one still on its way
+    is refused too. ``lowered``: a part of it took something back, which stands."""
+    decided(grant)
+    raise GrantError(MOVED, 409, keeps=True, lowered=lowered)
 
 
 def user_decided(data, user):
@@ -259,6 +266,9 @@ def default_images(images_cap="on"):
 
 def allow(data, user, gid, datasets, see_view, now, images_cap="on", seen=None):
     grant = owned(data, user, gid)
+    if grant["status"] == "allowed" and grant["see_view"] and not see_view and seen != version(data, grant):
+        grant["see_view"] = False         # an earlier Allow was heard first: what the later one leaves out is taken back
+        refused(grant, lowered=True)
     current(data, grant, seen)
     if grant["status"] != "pending" or not live(grant, now):
         raise GrantError("not_pending", 409)
@@ -322,22 +332,24 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
     if scope is None:
         raise GrantError("dataset_not_in_grant", 404)
     in_force = min(CAP_RANK[scope["images"]], CAP_RANK[images_cap])
-    raises = {"images": images is not None and CAP_RANK[images] > in_force,
+    # below the stored choice it lowers, also where the administrator's cap holds even less for now: the cap may rise again
+    less = images is not None and CAP_RANK[images] < CAP_RANK[scope["images"]]
+    raises = {"images": images is not None and CAP_RANK[images] > in_force and not less,
               "values": bool(values) and not (values_on and scope["values"])}
     asked = {key: value for key, value in (("images", images), ("values", values)) if value is not None}
     moved = [key for key in asked if raises[key] and seen != version(data, grant)]
     if moved and len(moved) == len(asked):
-        raise GrantError(MOVED, 409)
+        refused(grant)
     if grant["status"] != "allowed":
         raise GrantError("not_allowed", 409)
-    if images is not None and CAP_RANK[images] > CAP_RANK[images_cap]:
+    if images is not None and CAP_RANK[images] > CAP_RANK[images_cap] and not less:
         raise GrantError("images_not_offered", 403)
     if values and not values_on:
         raise GrantError("values_not_offered", 403)
     scope.update({key: value for key, value in asked.items() if key not in moved})
-    decided(grant)
     if moved:
-        raise GrantError(MOVED, 409, keeps=True)
+        refused(grant, lowered=True)
+    decided(grant)
     return grant
 
 

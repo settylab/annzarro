@@ -576,7 +576,8 @@ external service, saving, deleting or renaming, anything about agents or setting
 `replace` proposal with a `subset` key, which changes the cells shown. So leave `subset` out.
 
 **When a choice arrives late.** Your last answer holds, also over a slow connection and with AnnZarro open in two tabs. Pause, Revoke,
-**Ask every time** and every other choice that gives an agent less always apply. A choice that gives an agent more applies only if
+**Ask every time** and every other choice that gives an agent less always apply once they reach AnnZarro; if the connection loses one,
+the page says that it may not have arrived. A choice that gives an agent more applies only if
 nothing about that agent was decided since the page showed it to you. Otherwise the row shows how it stands now and says "Something
 changed before this choice arrived, so nothing more was allowed": choose again if you still want it.
 

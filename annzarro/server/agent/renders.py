@@ -501,6 +501,10 @@ def consent(config, user, rid, always, cap_images, seen=None):
 def decline(config, user, rid):
     def run(data):
         req = find(data, user, rid)
+        if req["status"] == "claimed":              # a Draw was heard first: what is being drawn ends and is not handed out
+            _end(req, "cancelled", "The user declined.", clock())
+            _discard_unuploaded(req)
+            return dict(req)
         if req["status"] != "queued":
             raise RenderError("not_waiting", 409)
         _end(req, "declined", "The user declined.", clock())

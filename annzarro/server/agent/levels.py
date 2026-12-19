@@ -214,7 +214,7 @@ def choose(config, user, gid, level, page, seen=None, address=None) -> None:
         have, elsewhere = _rank(old["level"]) if old else 0, old is not None and old["page"] != page
         moved = (_rank(level) > have or elsewhere) and seen != grants.version(data, grant)
         if moved and _rank(level) >= have:
-            raise grants.GrantError(grants.MOVED, 409)
+            return grant, None, True
         if grant["status"] != "allowed" or not grants.live(grant, now):
             raise grants.GrantError("not_allowed", 409)
         if grant["paused"] or data["paused"].get(user):
@@ -231,7 +231,7 @@ def choose(config, user, gid, level, page, seen=None, address=None) -> None:
         grants.decided(grant)
         done.append((dict(grant), changed))
         if moved:
-            raise grants.GrantError(grants.MOVED, 409, keeps=True)
+            raise grants.GrantError(grants.MOVED, 409, keeps=True)      # the version moves with every choice, a refused one too
     try:
         store.update(config, run)
     except grants.GrantError as error:
