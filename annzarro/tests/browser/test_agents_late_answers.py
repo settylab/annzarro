@@ -218,6 +218,7 @@ def test_a_lost_first_reply_says_nothing_in_a_second_question(asked):  # noqa: F
     _release(page)
     assert _facts(page) == {**LOCKED, "dialogs": 1} and page.text_content(".agents-dialog [role=alert]") == ""
     page.click(UNLOCK)
+    page.wait_for_selector(".agents-dialog", state="detached")
     page.wait_for_selector("#agents-panel:not([hidden])")
     assert _facts(page) == UNLOCKED
 
@@ -256,6 +257,7 @@ def test_a_cancel_here_leaves_the_other_tab_unlocked(asked, on_server):  # noqa:
     _dialog(other)
     other.fill("#agents-unlock-key", owner.make_unlock_key(mock.app.config)[0])
     other.click(UNLOCK)
+    other.wait_for_selector(".agents-dialog", state="detached")
     other.wait_for_selector("#agents-panel:not([hidden])")
     page.bring_to_front()
     _hold(page, "/agent/owner", lambda: page.click(UNLOCK))
