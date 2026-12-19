@@ -221,10 +221,12 @@ def test_always_on_a_drawing_is_a_raise_and_draw_alone_is_not(world):
     with app.app_context():
         env = Env(app, page)
         gid = env.agent()
-        one, two = (env.make(gid)["id"] for _ in range(2))
+        one = env.make(gid)["id"]
         reply = page.post(f"renders/{one}/consent", {"always": True, "version": "old"})
         assert (reply.status_code, reply.get_json()) == (409, {"error": "state_moved"})
         assert not renders.read(app.config)["requests"][one]["consent"] and shown(page, gid)["scopes"]["a.zarr"]["images"] == "ask"
         assert page.post(f"renders/{one}/consent", {"always": False, "version": "old"}).status_code == 200
+        env.end(one)
+        two = env.make(gid)["id"]
         assert page.post(f"renders/{two}/consent", {"always": True}).get_json()["always"] is True
         assert shown(page, gid)["scopes"]["a.zarr"]["images"] == "on"

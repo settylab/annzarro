@@ -24,7 +24,7 @@ from annzarro.tests.server.test_agent_renders import CLAIM, Env, png, uri
 SHA = hashlib.sha256(b"SAMPLE_A").hexdigest()
 PAGE = PAGE_ID
 GRANT_KEYS = {"created", "datasets", "expires", "id", "last_address", "last_used", "level", "level_page", "max_level", "name", "paused",
-              "scopes", "see_view", "status"}
+              "scopes", "see_view", "status", "version"}
 
 
 @pytest.fixture(autouse=True)
@@ -370,11 +370,17 @@ def test_scope_values_not_a_bool_is_bad_values_even_while_the_switch_is_off(app_
 
 # ---- pause-all --------------------------------------------------------------------------------------------------------------------
 
+def all_agents(page, paused):
+    """The whole answer of ``pause-all``: what ``GET state`` says of all agents, and ``paused`` as asked."""
+    state = page.get("state").get_json()
+    return {"paused": paused, "version": state["version"], "grants": state["grants"]}
+
+
 def test_pause_all_default_is_paused_true_and_false_resumes(app_page):
     _, page = app_page
     for body, expected in (({}, True), ({"paused": False}, False), ({"paused": True}, True), ({"paused": False}, False)):
         reply = page.post("pause-all", body)
-        assert (reply.status_code, reply.get_json()) == (200, {"paused": expected})
+        assert (reply.status_code, reply.get_json()) == (200, all_agents(page, expected))
 
 
 @pytest.mark.parametrize("paused", ["x", "false", 1, 0, None, [], {}])
@@ -388,13 +394,13 @@ def test_pause_all_reads_unknown_keys_and_non_objects_as_the_default(app_page, b
     """SURPRISE: any body that is not an object, and any extra key, pauses (the default is ``paused: true``)."""
     _, page = app_page
     reply = page.client.post("/api/v1/agent/pause-all", headers=page.headers, json=body)
-    assert (reply.status_code, reply.get_json()) == (200, {"paused": True})
+    assert (reply.status_code, reply.get_json()) == (200, all_agents(page, True))
 
 
 def test_pause_all_with_no_body_pauses(app_page):
     _, page = app_page
     reply = page.client.post("/api/v1/agent/pause-all", headers=page.headers)
-    assert (reply.status_code, reply.get_json()) == (200, {"paused": True})
+    assert (reply.status_code, reply.get_json()) == (200, all_agents(page, True))
 
 
 # ---- PUT view: the pure validator and the route ------------------------------------------------------------------------------------
