@@ -76,8 +76,8 @@ def running(tmp_path, request):
         owner = {"X-AnnZarro-Owner": json.loads(conn.getresponse().read())["token"]}
         conn = http.client.HTTPConnection("127.0.0.1", urllib.parse.urlsplit(server.url).port, timeout=30)
         conn.request("GET", "/api/v1/agent/state", headers=owner)
-        gid = json.loads(conn.getresponse().read())["grants"][0]["id"]
-        conn = _post(server.url, f"/api/v1/agent/grants/{gid}/allow", {"datasets": [str(data / "a.zarr")]}, owner)
+        grant = json.loads(conn.getresponse().read())["grants"][0]
+        conn = _post(server.url, f"/api/v1/agent/grants/{grant['id']}/allow", {"datasets": [str(data / "a.zarr")], "version": grant["version"]}, owner)
         assert conn.getresponse().status == 200
         yield server, state
     finally:

@@ -297,6 +297,78 @@
     "see_view": {}
    },
    "refusal": "see_view"
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "datasets": [
+     "x"
+    ],
+    "version": {}
+   },
+   "refusal": null
   }
  ],
  "grant_level": [
@@ -579,6 +651,146 @@
     "renew": {}
    },
    "refusal": "renew"
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "level": "ask",
+    "page": "0123456789abcdef",
+    "version": {}
+   },
+   "refusal": null
+  }
+ ],
+ "grant_resume": [
+  {
+   "body": {},
+   "refusal": null
+  },
+  {
+   "body": {
+    "unknown_key": 1
+   },
+   "refusal": null
+  },
+  {
+   "body": null,
+   "refusal": ""
+  },
+  {
+   "body": [],
+   "refusal": ""
+  },
+  {
+   "body": "x",
+   "refusal": ""
+  },
+  {
+   "body": 1,
+   "refusal": ""
+  },
+  {
+   "body": {
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": {}
+   },
+   "refusal": null
   }
  ],
  "grant_scope/add": [
@@ -740,6 +952,70 @@
     "dataset": "x"
    },
    "refusal": "add"
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "add": true,
+    "dataset": "x",
+    "version": {}
+   },
+   "refusal": null
   }
  ],
  "grant_scope/images": [
@@ -929,6 +1205,62 @@
     "values": {}
    },
    "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "dataset": "x",
+    "version": {}
+   },
+   "refusal": null
   }
  ],
  "grant_scope/see_view": [
@@ -1004,6 +1336,62 @@
   {
    "body": {
     "see_view": {}
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "see_view": "x",
+    "version": {}
    },
    "refusal": null
   }
@@ -1088,6 +1476,54 @@
     "paused": {}
    },
    "refusal": "paused"
+  },
+  {
+   "body": {
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": {}
+   },
+   "refusal": null
   }
  ],
  "proposal_accept": [
@@ -2088,6 +2524,54 @@
     "always": {}
    },
    "refusal": "always"
+  },
+  {
+   "body": {
+    "version": "x"
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": null
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": true
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": 0
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": 1.5
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": ""
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": []
+   },
+   "refusal": null
+  },
+  {
+   "body": {
+    "version": {}
+   },
+   "refusal": null
   }
  ],
  "render_heartbeat": [
