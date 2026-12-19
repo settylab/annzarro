@@ -200,26 +200,33 @@ def shown(path):
     return hide(path, user) if user and isinstance(path, str) else path
 
 
-def resolve(user, value):
-    """The absolute path a restricted user's display spelling ``value`` names, or None.
+def candidates(user, value):
+    """Every absolute path a restricted user's display spelling ``value`` may name, in the order :func:`resolve` looks.
 
-    ``value`` is relative and starts with the display name of a granted folder or store (what
-    :func:`access.display_path` makes: the grant's own name, with parent names where two grants share one).
+    One grant can hold below it what another is shown as: a folder ``a`` with ``pub`` in it, and a second folder ``pub`` that
+    is shown as ``a/pub`` to tell it from a third. Whether a path exists is not looked at.
     """
     from . import access
     cleaned = os.path.normpath(value)
     if os.path.isabs(cleaned) or cleaned.startswith(".."):
-        return None
+        return []
     names = cleaned.split(os.sep)
-    grants = access.grants_of(user).active()
-    kept = anchors(grants)
-    for real, depth in kept.items():
-        shown_names = real.split(os.sep)[len(real.split(os.sep)) - (depth + 1):]
-        if names[:depth + 1] == shown_names:
+    found = []
+    for real, depth in anchors(access.grants_of(user).active()).items():
+        if names[:depth + 1] == real.split(os.sep)[-(depth + 1):]:
             candidate = os.path.join(above(real, depth), cleaned)
             if candidate == real or candidate.startswith(real + os.sep):
-                return candidate
-    return None
+                found.append(candidate)
+    return found
+
+
+def resolve(user, value):
+    """The absolute path a restricted user's display spelling ``value`` names (the first of :func:`candidates`), or None.
+
+    ``value`` is relative and starts with the display name of a granted folder or store (what
+    :func:`access.display_path` makes: the grant's own name, with parent names where two grants share one).
+    """
+    return next(iter(candidates(user, value)), None)
 
 
 def scrub_panel_set(doc):
