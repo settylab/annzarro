@@ -2492,6 +2492,14 @@
   "test_unknown_types_stop_by_title",
   "test_which_column"
  ],
+ "annzarro/tests/agent/plotspec/test_told_bare_names.py": [
+  "test_a_name_that_is_a_word_of_the_sentence_is_withheld_where_the_name_stands",
+  "test_a_name_the_page_writes_bare_is_withheld_whatever_it_is",
+  "test_control_the_pages_own_words_and_numbers_stay",
+  "test_control_the_start_of_a_longer_name_is_not_the_name",
+  "test_the_page_still_makes_the_sentence",
+  "test_what_stands_before_a_name_is_looked_for_once_in_a_text"
+ ],
  "annzarro/tests/agent/plotspec/test_told_text.py": [
   "test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it",
   "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
@@ -2847,6 +2855,7 @@
  "annzarro/tests/agent/test_names_one_reader.py": [
   "test_a_request_that_waited_too_long_is_not_remembered_as_the_stores_answer",
   "test_askers_of_a_store_that_is_being_read_do_not_wait_longer_than_the_limit",
+  "test_control_the_scan_leaves_other_code_alone",
   "test_names_that_are_not_read_are_not_asked_for_again_until_the_store_changes",
   "test_no_tool_reads_names_outside_the_gateway",
   "test_the_agents_code_reads_names_in_one_module",
@@ -2856,6 +2865,15 @@
   "test_the_scan_finds_a_planted_read",
   "test_the_watch_sees_a_read_outside_the_gateway_and_none_of_the_gateways",
   "test_two_stores_are_read_one_after_the_other_also_when_the_first_fails"
+ ],
+ "annzarro/tests/agent/test_names_why_not_read.py": [
+  "test_a_check_without_a_dataset_says_so",
+  "test_a_read_that_ran_out_of_time_is_remembered_for_five_minutes",
+  "test_a_refusal_for_what_the_store_is_stays_until_the_store_changes",
+  "test_a_wait_that_was_too_long_is_not_remembered",
+  "test_control_the_same_store_has_no_such_note_when_its_names_are_read",
+  "test_each_place_gives_the_one_cause_it_was",
+  "test_every_cause_the_gateway_has_is_told_here"
  ],
  "annzarro/tests/agent/test_plot_spec_cli.py": [
   "test_a_clean_set_prints_its_specification_as_json_and_exits_0",
@@ -8478,6 +8496,18 @@
   "test_the_lengths_of_variable_length_names_are_summed_before_one_is_made",
   "test_the_members_of_a_gzip_chunk_are_counted_together_and_their_number_is_bounded",
   "test_the_subset_reader_decodes_as_before"
+ ],
+ "annzarro/tests/core/test_names_read_ends.py": [
+  "test_a_read_ends_when_its_time_is_over",
+  "test_control_a_read_within_its_time_is_whole",
+  "test_every_cause_has_a_sentence_of_its_own_and_those_that_pass_say_to_ask_again",
+  "test_names_that_do_not_fit_and_names_stored_another_way_have_their_own_cause",
+  "test_names_that_were_never_written_end_too",
+  "test_one_chunk_that_decodes_slowly_ends_inside_the_chunk",
+  "test_rows_that_have_no_index_are_listed_within_the_room",
+  "test_rows_that_have_no_index_end_too",
+  "test_the_wait_for_a_turn_is_longer_than_a_read",
+  "test_what_an_old_h5py_does_not_have_is_a_cause_and_no_attribute_error"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",

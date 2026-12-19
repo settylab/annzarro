@@ -175,7 +175,8 @@ def test_read_set_stops_inside_a_chunk_when_the_sink_and_the_chunk_together_pass
                 added.append(i)
                 yield ["x" * 100] * 2                             # a few strings: the sink's size is faked below
     monkeypatch.setattr(names_cache._Strings, "nbytes", lambda self: 120 << 20 if len(added) >= 3 else 0)
-    assert _read(monkeypatch, make, 40) is None
+    with pytest.raises(ng.NotRead):
+        _read(monkeypatch, make, 40)
     assert len(added) == 3                                        # it stopped at the piece that took the sink over, 17 pieces were never made
 
 

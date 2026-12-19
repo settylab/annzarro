@@ -7,6 +7,7 @@ import pytest
 
 from annzarro.agent import name_set, names_cache
 from annzarro.agent.plotspec import redact
+from annzarro.core import names_gateway
 from annzarro.tests.agent.plotspec import store as store_module
 from annzarro.tests.agent.plotspec import test_review_probe_tool8_cost as probe8
 from annzarro.tests import zarr_compat
@@ -37,7 +38,6 @@ def test_a_name_set_holds_its_names_and_nothing_else():
 
 
 def test_a_piece_with_a_newline_inside_a_name_is_cut_by_the_lengths():
-    from annzarro.core import names_gateway
     items = ["a\nb", "cdef", "g\n\nh"]
     joined = "\n".join(items).encode()
     builder = name_set.Builder()
@@ -105,7 +105,7 @@ def _store(tmp_path, n=3000, chunks=1000, compressor="default"):
 @pytest.mark.parametrize("compressor", ["default", None])
 def test_the_cell_names_of_a_long_axis_are_read_as_a_name_set(small_axis, tmp_path, compressor):
     path, names, _ = _store(tmp_path, compressor=compressor)
-    held = names_cache.read_set(path, "cells", len(names))
+    held = names_cache.read_set(path, "cells")
     assert isinstance(held, name_set.NameSet) and len(held) == len(names)
     assert all(n in held for n in names[::97]) and "CELL999999_x1-1" not in held
 
@@ -113,7 +113,7 @@ def test_the_cell_names_of_a_long_axis_are_read_as_a_name_set(small_axis, tmp_pa
 def test_the_gene_names_of_a_long_axis_stay_strings(small_axis, tmp_path):
     """The genes are small, never hashed (the free-text mode takes them as structure names, which needs the strings)."""
     path, names, _ = _store(tmp_path)
-    got = names_cache.read_set(path, "genes", 2000)               # the count says the axis is long: the branch of a long axis
+    got = names_cache.read_set(path, "genes")               # the count says the axis is long: the branch of a long axis
     assert isinstance(got, set) and "gene_01" in got
 
 
@@ -121,13 +121,13 @@ def test_a_read_that_cannot_fit_the_limit_is_not_started_and_the_names_are_unrea
     path, names, _ = _store(tmp_path)
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", 1 << 20)           # the fixed part of a hashed read alone is 40 MB
     started = []
-    from annzarro.core import names_gateway
     real = names_gateway.ZarrArray.pieces
     monkeypatch.setattr(names_gateway.ZarrArray, "pieces", lambda *a, **k: started.append(1) or real(*a, **k))
-    assert names_cache.read_set(path, "cells", len(names)) is None
+    with pytest.raises(names_gateway.NotRead):
+        names_cache.read_set(path, "cells")
     assert not started, "the hashes alone would not fit: nothing is read"
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", names_gateway.READ_LIMIT)
-    assert names_cache.read_set(path, "cells", len(names)) is not None and started, "control: the spy sees a read"
+    assert names_cache.read_set(path, "cells") is not None and started, "control: the spy sees a read"
 
 
 def _hold(path):
@@ -149,8 +149,9 @@ def test_the_bytes_a_chunk_holds_are_the_chunks_not_the_axis(small_axis, tmp_pat
     holds = [_hold(path_small), _hold(path_big)]
     assert 0 < holds[0] < holds[1]
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds[0] + holds[1]) // 2 + Builder().nbytes() + 8 * len(names))
-    assert names_cache.read_set(path_small, "cells", len(names)) is not None
-    assert names_cache.read_set(path_big, "cells", len(names)) is None
+    assert names_cache.read_set(path_small, "cells") is not None
+    with pytest.raises(names_gateway.NotRead):
+        names_cache.read_set(path_big, "cells")
 
 
 def _answer(path):
@@ -192,16 +193,16 @@ def test_a_chunk_of_long_names_is_refused_where_the_same_count_of_short_ones_is_
     holds = {k: _hold(v) for k, v in stores.items()}
     assert holds["long"] > holds["short"] + 8_000_000, holds
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", (holds["short"] + holds["long"]) // 2 + names_cache._Strings().nbytes())
-    got = names_cache.read_set(stores["short"], "cells", 3000)
+    got = names_cache.read_set(stores["short"], "cells")
     assert isinstance(got, set) and len(got) == 3000
-    assert names_cache.read_set(stores["long"], "cells", 3000) is None
+    with pytest.raises(names_gateway.NotRead):
+        names_cache.read_set(stores["long"], "cells")
 
 
 def test_an_h5ad_index_is_read_in_slices_and_measured(tmp_path, monkeypatch):
     import anndata
     import pandas as pd
     import scipy.sparse as sp
-    from annzarro.core import names_gateway
     names = [f"SAMPLE03_PATIENT12_{i:08d}" + "x" * (i % 7) for i in range(3000)]          # 27 to 33 characters
     ad = anndata.AnnData(X=sp.csr_matrix((3000, 3), dtype=np.float32), obs=pd.DataFrame(index=pd.Index(names)),
                          var=pd.DataFrame(index=["g1", "g2", "g3"]))
@@ -214,7 +215,8 @@ def test_an_h5ad_index_is_read_in_slices_and_measured(tmp_path, monkeypatch):
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", room + 1_000_000)
     assert names_cache.read_set(path, "cells") == set(names), "control: the names take less than 1 MB"
     monkeypatch.setattr(names_cache, "NAMES_READ_LIMIT", room + 100 * 500)                # under what the first 500 names take
-    assert names_cache.read_set(path, "cells") is None
+    with pytest.raises(names_gateway.NotRead):
+        names_cache.read_set(path, "cells")
 
 
 @pytest.mark.parametrize("kind", ["categorical", "nullable"])

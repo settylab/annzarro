@@ -452,7 +452,6 @@ def test_fallback_is_at_least_as_strict_as_the_names_mode_on_propose_and_get_pro
     assert not worse, f"the fallback shows what the names mode withholds: {worse} | {msg}"
 
 
-@pytest.mark.xfail(strict=False, reason="recorded, not fixed (round 11 minor 6): the note words the 3,000,000 cap for a store the guard turned away at fewer cells; nothing leaks")
 def test_defect_values_on_check_of_a_guarded_store_says_why_the_names_were_not_read(store, monkeypatch):
     """A Values-on check of a store the guard turns away notes names_not_checked; its text gives the 3,000,000 cap as the reason although the
     store has 9,000 cells (the lane's open item)."""
