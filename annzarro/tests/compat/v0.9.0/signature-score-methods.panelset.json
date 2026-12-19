@@ -6,16 +6,16 @@
     "focusedCell": "cell_0000",
     "focusedGene": "GENE000"
   },
-  "created_at": "2026-12-18T19:45:30.761165",
+  "created_at": "2026-12-18T20:10:47.515976",
   "dataset": "fixture_small.zarr",
-  "datasetAbs": "/tmp/az-q52-14328238.te0MHs/tmp/az-corpus-akgrv9rj/data/fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14329385.rqRkFD/tmp/az-corpus-0_t8pc1b/data/fixture_small.zarr",
   "datasetName": "",
-  "modified_at": "2026-12-18T19:45:30.761165",
+  "modified_at": "2026-12-18T20:10:47.515976",
   "modified_by": null,
   "name": "signature-score-methods",
   "owner": null,
   "panelConfigs": {
-    "cell-plot-1797651918892": {
+    "cell-plot-1797653435482": {
       "config": {
         "autoPointOpacity": true,
         "autoPointSize": true,
@@ -40,7 +40,7 @@
               "key": "leiden"
             }
           },
-          "key": "gene-signature-1797651918628",
+          "key": "gene-signature-1797653435238",
           "label": "Gene Signature 1",
           "labelFull": "Gene Signature 1\nz-score mean \u00b7 X",
           "layer": "X",
@@ -75,7 +75,7 @@
             "type": "obs"
           }
         ],
-        "id": "cell-plot-1797651918892",
+        "id": "cell-plot-1797653435482",
         "legendColumnGap": null,
         "legendColumns": null,
         "legendDotSize": null,
@@ -144,12 +144,12 @@
         "z": null,
         "zeroLineWidth": 1
       },
-      "id": "cell-plot-1797651918892",
+      "id": "cell-plot-1797653435482",
       "isSelectionTile": false,
       "title": "Cell Plot 1",
       "type": "cell-plot"
     },
-    "cell-plot-1797651920559": {
+    "cell-plot-1797653437147": {
       "config": {
         "autoPointOpacity": true,
         "autoPointSize": true,
@@ -174,7 +174,7 @@
               "key": "leiden"
             }
           },
-          "key": "gene-signature-1797651918628",
+          "key": "gene-signature-1797653435238",
           "label": "Gene Signature 1",
           "labelFull": "Gene Signature 1\nmean \u00b7 X",
           "layer": "X",
@@ -209,7 +209,7 @@
             "type": "obs"
           }
         ],
-        "id": "cell-plot-1797651920559",
+        "id": "cell-plot-1797653437147",
         "legendColumnGap": null,
         "legendColumns": null,
         "legendDotSize": null,
@@ -278,12 +278,12 @@
         "z": null,
         "zeroLineWidth": 1
       },
-      "id": "cell-plot-1797651920559",
+      "id": "cell-plot-1797653437147",
       "isSelectionTile": false,
       "title": "Cell Plot 2",
       "type": "cell-plot"
     },
-    "cell-plot-1797651922009": {
+    "cell-plot-1797653438713": {
       "config": {
         "autoPointOpacity": true,
         "autoPointSize": true,
@@ -308,7 +308,7 @@
               "key": "leiden"
             }
           },
-          "key": "gene-signature-1797651918628",
+          "key": "gene-signature-1797653435238",
           "label": "Gene Signature 1",
           "labelFull": "Gene Signature 1\nsum \u00b7 X",
           "layer": "X",
@@ -343,7 +343,7 @@
             "type": "obs"
           }
         ],
-        "id": "cell-plot-1797651922009",
+        "id": "cell-plot-1797653438713",
         "legendColumnGap": null,
         "legendColumns": null,
         "legendDotSize": null,
@@ -412,12 +412,12 @@
         "z": null,
         "zeroLineWidth": 1
       },
-      "id": "cell-plot-1797651922009",
+      "id": "cell-plot-1797653438713",
       "isSelectionTile": false,
       "title": "Cell Plot 3",
       "type": "cell-plot"
     },
-    "cell-plot-1797651923490": {
+    "cell-plot-1797653440234": {
       "config": {
         "autoPointOpacity": true,
         "autoPointSize": true,
@@ -442,7 +442,7 @@
               "key": "leiden"
             }
           },
-          "key": "gene-signature-1797651918628",
+          "key": "gene-signature-1797653435238",
           "label": "Gene Signature 1",
           "labelFull": "Gene Signature 1\ncontrol-adjusted \u00b7 X",
           "layer": "X",
@@ -477,7 +477,7 @@
             "type": "obs"
           }
         ],
-        "id": "cell-plot-1797651923490",
+        "id": "cell-plot-1797653440234",
         "legendColumnGap": null,
         "legendColumns": null,
         "legendDotSize": null,
@@ -546,12 +546,12 @@
         "z": null,
         "zeroLineWidth": 1
       },
-      "id": "cell-plot-1797651923490",
+      "id": "cell-plot-1797653440234",
       "isSelectionTile": false,
       "title": "Cell Plot 4",
       "type": "cell-plot"
     },
-    "cell-plot-1797651924987": {
+    "cell-plot-1797653441866": {
       "config": {
         "autoPointOpacity": true,
         "autoPointSize": true,
@@ -576,7 +576,7 @@
               "key": "leiden"
             }
           },
-          "key": "gene-signature-1797651918628",
+          "key": "gene-signature-1797653435238",
           "label": "Gene Signature 1",
           "labelFull": "Gene Signature 1\nfraction of genes \u00b7 X",
           "layer": "X",
@@ -611,7 +611,7 @@
             "type": "obs"
           }
         ],
-        "id": "cell-plot-1797651924987",
+        "id": "cell-plot-1797653441866",
         "legendColumnGap": null,
         "legendColumns": null,
         "legendDotSize": null,
@@ -680,12 +680,12 @@
         "z": null,
         "zeroLineWidth": 1
       },
-      "id": "cell-plot-1797651924987",
+      "id": "cell-plot-1797653441866",
       "isSelectionTile": false,
       "title": "Cell Plot 5",
       "type": "cell-plot"
     },
-    "cell-plot-1797651926608": {
+    "cell-plot-1797653443417": {
       "config": {
         "autoPointOpacity": true,
         "autoPointSize": true,
@@ -710,7 +710,7 @@
               "key": "leiden"
             }
           },
-          "key": "gene-signature-1797651918628",
+          "key": "gene-signature-1797653435238",
           "label": "Gene Signature 1",
           "labelFull": "Gene Signature 1\n% of total \u00b7 X",
           "layer": "X",
@@ -745,7 +745,7 @@
             "type": "obs"
           }
         ],
-        "id": "cell-plot-1797651926608",
+        "id": "cell-plot-1797653443417",
         "legendColumnGap": null,
         "legendColumns": null,
         "legendDotSize": null,
@@ -814,12 +814,12 @@
         "z": null,
         "zeroLineWidth": 1
       },
-      "id": "cell-plot-1797651926608",
+      "id": "cell-plot-1797653443417",
       "isSelectionTile": false,
       "title": "Cell Plot 6",
       "type": "cell-plot"
     },
-    "gene-signature-1797651918628": {
+    "gene-signature-1797653435238": {
       "config": {
         "bins": 25,
         "clip": 10,
@@ -837,13 +837,13 @@
         "title": "Gene Signature 1",
         "version": 1
       },
-      "id": "gene-signature-1797651918628",
+      "id": "gene-signature-1797653435238",
       "isSelectionTile": false,
       "title": "Gene Signature 1",
       "type": "gene-signature"
     }
   },
-  "timestamp": "2026-12-19T03:45:30.754Z",
+  "timestamp": "2026-12-19T04:10:47.510Z",
   "view": {
     "annzarro": "0.9.1",
     "constants": {
@@ -855,54 +855,54 @@
     },
     "layout": {
       "controlState": {
-        "cell-plot-1797651918892": true,
-        "cell-plot-1797651920559": true,
-        "cell-plot-1797651922009": true,
-        "cell-plot-1797651923490": true,
-        "cell-plot-1797651924987": true,
-        "cell-plot-1797651926608": true
+        "cell-plot-1797653435482": true,
+        "cell-plot-1797653437147": true,
+        "cell-plot-1797653438713": true,
+        "cell-plot-1797653440234": true,
+        "cell-plot-1797653441866": true,
+        "cell-plot-1797653443417": true
       },
       "hierarchy": [
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "gene-signature-1797651918628",
+          "id": "gene-signature-1797653435238",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-plot-1797651918892",
+          "id": "cell-plot-1797653435482",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-plot-1797651920559",
+          "id": "cell-plot-1797653437147",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-plot-1797651922009",
+          "id": "cell-plot-1797653438713",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-plot-1797651923490",
+          "id": "cell-plot-1797653440234",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-plot-1797651924987",
+          "id": "cell-plot-1797653441866",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-plot-1797651926608",
+          "id": "cell-plot-1797653443417",
           "type": "tile"
         },
         {
@@ -910,7 +910,7 @@
         }
       ],
       "panelConfigs": {
-        "cell-plot-1797651918892": {
+        "cell-plot-1797653435482": {
           "autoPointOpacity": true,
           "autoPointSize": true,
           "axisLineWidth": 1,
@@ -934,7 +934,7 @@
                 "key": "leiden"
               }
             },
-            "key": "gene-signature-1797651918628",
+            "key": "gene-signature-1797653435238",
             "label": "Gene Signature 1",
             "labelFull": "Gene Signature 1\nz-score mean \u00b7 X",
             "layer": "X",
@@ -969,7 +969,7 @@
               "type": "obs"
             }
           ],
-          "id": "cell-plot-1797651918892",
+          "id": "cell-plot-1797653435482",
           "legendColumnGap": null,
           "legendColumns": null,
           "legendDotSize": null,
@@ -1038,7 +1038,7 @@
           "z": null,
           "zeroLineWidth": 1
         },
-        "cell-plot-1797651920559": {
+        "cell-plot-1797653437147": {
           "autoPointOpacity": true,
           "autoPointSize": true,
           "axisLineWidth": 1,
@@ -1062,7 +1062,7 @@
                 "key": "leiden"
               }
             },
-            "key": "gene-signature-1797651918628",
+            "key": "gene-signature-1797653435238",
             "label": "Gene Signature 1",
             "labelFull": "Gene Signature 1\nmean \u00b7 X",
             "layer": "X",
@@ -1097,7 +1097,7 @@
               "type": "obs"
             }
           ],
-          "id": "cell-plot-1797651920559",
+          "id": "cell-plot-1797653437147",
           "legendColumnGap": null,
           "legendColumns": null,
           "legendDotSize": null,
@@ -1166,7 +1166,7 @@
           "z": null,
           "zeroLineWidth": 1
         },
-        "cell-plot-1797651922009": {
+        "cell-plot-1797653438713": {
           "autoPointOpacity": true,
           "autoPointSize": true,
           "axisLineWidth": 1,
@@ -1190,7 +1190,7 @@
                 "key": "leiden"
               }
             },
-            "key": "gene-signature-1797651918628",
+            "key": "gene-signature-1797653435238",
             "label": "Gene Signature 1",
             "labelFull": "Gene Signature 1\nsum \u00b7 X",
             "layer": "X",
@@ -1225,7 +1225,7 @@
               "type": "obs"
             }
           ],
-          "id": "cell-plot-1797651922009",
+          "id": "cell-plot-1797653438713",
           "legendColumnGap": null,
           "legendColumns": null,
           "legendDotSize": null,
@@ -1294,7 +1294,7 @@
           "z": null,
           "zeroLineWidth": 1
         },
-        "cell-plot-1797651923490": {
+        "cell-plot-1797653440234": {
           "autoPointOpacity": true,
           "autoPointSize": true,
           "axisLineWidth": 1,
@@ -1318,7 +1318,7 @@
                 "key": "leiden"
               }
             },
-            "key": "gene-signature-1797651918628",
+            "key": "gene-signature-1797653435238",
             "label": "Gene Signature 1",
             "labelFull": "Gene Signature 1\ncontrol-adjusted \u00b7 X",
             "layer": "X",
@@ -1353,7 +1353,7 @@
               "type": "obs"
             }
           ],
-          "id": "cell-plot-1797651923490",
+          "id": "cell-plot-1797653440234",
           "legendColumnGap": null,
           "legendColumns": null,
           "legendDotSize": null,
@@ -1422,7 +1422,7 @@
           "z": null,
           "zeroLineWidth": 1
         },
-        "cell-plot-1797651924987": {
+        "cell-plot-1797653441866": {
           "autoPointOpacity": true,
           "autoPointSize": true,
           "axisLineWidth": 1,
@@ -1446,7 +1446,7 @@
                 "key": "leiden"
               }
             },
-            "key": "gene-signature-1797651918628",
+            "key": "gene-signature-1797653435238",
             "label": "Gene Signature 1",
             "labelFull": "Gene Signature 1\nfraction of genes \u00b7 X",
             "layer": "X",
@@ -1481,7 +1481,7 @@
               "type": "obs"
             }
           ],
-          "id": "cell-plot-1797651924987",
+          "id": "cell-plot-1797653441866",
           "legendColumnGap": null,
           "legendColumns": null,
           "legendDotSize": null,
@@ -1550,7 +1550,7 @@
           "z": null,
           "zeroLineWidth": 1
         },
-        "cell-plot-1797651926608": {
+        "cell-plot-1797653443417": {
           "autoPointOpacity": true,
           "autoPointSize": true,
           "axisLineWidth": 1,
@@ -1574,7 +1574,7 @@
                 "key": "leiden"
               }
             },
-            "key": "gene-signature-1797651918628",
+            "key": "gene-signature-1797653435238",
             "label": "Gene Signature 1",
             "labelFull": "Gene Signature 1\n% of total \u00b7 X",
             "layer": "X",
@@ -1609,7 +1609,7 @@
               "type": "obs"
             }
           ],
-          "id": "cell-plot-1797651926608",
+          "id": "cell-plot-1797653443417",
           "legendColumnGap": null,
           "legendColumns": null,
           "legendDotSize": null,
@@ -1678,7 +1678,7 @@
           "z": null,
           "zeroLineWidth": 1
         },
-        "gene-signature-1797651918628": {
+        "gene-signature-1797653435238": {
           "bins": 25,
           "clip": 10,
           "controls": 50,
@@ -1689,7 +1689,7 @@
             "GENE001",
             "GENE002"
           ],
-          "id": "gene-signature-1797651918628",
+          "id": "gene-signature-1797653435238",
           "input": "X",
           "method": "zscore_mean",
           "seed": null,
@@ -1700,7 +1700,7 @@
       "v": 1
     },
     "store": {
-      "abs": "/tmp/az-q52-14328238.te0MHs/tmp/az-corpus-akgrv9rj/data/fixture_small.zarr",
+      "abs": "/tmp/az-q52-14329385.rqRkFD/tmp/az-corpus-0_t8pc1b/data/fixture_small.zarr",
       "fp": {
         "cells": "af717cf4052702e921b5895d70ec7a15",
         "data": "0cfa34b3b4a952c627fe2b45a6d45912",

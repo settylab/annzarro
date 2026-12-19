@@ -6,16 +6,16 @@
     "focusedCell": "cell_0000",
     "focusedGene": "GENE000"
   },
-  "created_at": "2026-12-18T19:46:09.630763",
+  "created_at": "2026-12-18T20:06:38.206779",
   "dataset": "fixture_small.zarr",
-  "datasetAbs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14329383.XwvYoI/tmp/az-corpus-fykrv7cx/data/fixture_small.zarr",
   "datasetName": "",
-  "modified_at": "2026-12-18T19:46:09.630763",
+  "modified_at": "2026-12-18T20:06:38.206779",
   "modified_by": null,
   "name": "cell-count-density",
   "owner": null,
   "panelConfigs": {
-    "cell-count-1797651943098": {
+    "cell-count-1797653171687": {
       "config": {
         "adjust": 1.5,
         "color": {
@@ -78,13 +78,13 @@
           }
         }
       },
-      "id": "cell-count-1797651943098",
+      "id": "cell-count-1797653171687",
       "isSelectionTile": false,
       "title": "Cell Count Plot 1",
       "type": "cell-count"
     }
   },
-  "timestamp": "2026-12-19T03:46:09.627Z",
+  "timestamp": "2026-12-19T04:06:38.202Z",
   "view": {
     "annzarro": "0.9.1",
     "constants": {
@@ -96,13 +96,13 @@
     },
     "layout": {
       "controlState": {
-        "cell-count-1797651943098": true
+        "cell-count-1797653171687": true
       },
       "hierarchy": [
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797651943098",
+          "id": "cell-count-1797653171687",
           "type": "tile"
         },
         {
@@ -110,12 +110,12 @@
         }
       ],
       "panelConfigs": {
-        "cell-count-1797651943098": {
+        "cell-count-1797653171687": {
           "adjust": 1.5,
           "color": {
             "palette": "Plotly"
           },
-          "id": "cell-count-1797651943098",
+          "id": "cell-count-1797653171687",
           "layers": {
             "fill": true,
             "image": true,
@@ -177,7 +177,7 @@
       "v": 1
     },
     "store": {
-      "abs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+      "abs": "/tmp/az-q52-14329383.XwvYoI/tmp/az-corpus-fykrv7cx/data/fixture_small.zarr",
       "fp": {
         "cells": "af717cf4052702e921b5895d70ec7a15",
         "data": "0cfa34b3b4a952c627fe2b45a6d45912",

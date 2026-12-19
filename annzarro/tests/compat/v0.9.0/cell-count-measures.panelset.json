@@ -6,16 +6,16 @@
     "focusedCell": "cell_0000",
     "focusedGene": "GENE000"
   },
-  "created_at": "2026-12-18T19:47:57.586329",
+  "created_at": "2026-12-18T20:13:14.091613",
   "dataset": "fixture_small.zarr",
-  "datasetAbs": "/tmp/az-q52-14328238.te0MHs/tmp/az-corpus-akgrv9rj/data/fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14329385.rqRkFD/tmp/az-corpus-0_t8pc1b/data/fixture_small.zarr",
   "datasetName": "",
-  "modified_at": "2026-12-18T19:47:57.586329",
+  "modified_at": "2026-12-18T20:13:14.091613",
   "modified_by": null,
   "name": "cell-count-measures",
   "owner": null,
   "panelConfigs": {
-    "cell-count-1797651994823": {
+    "cell-count-1797653511494": {
       "config": {
         "mode": "bar",
         "split": {
@@ -34,12 +34,12 @@
           }
         }
       },
-      "id": "cell-count-1797651994823",
+      "id": "cell-count-1797653511494",
       "isSelectionTile": false,
       "title": "Cell Count Plot 1",
       "type": "cell-count"
     },
-    "cell-count-1797652000120": {
+    "cell-count-1797653516741": {
       "config": {
         "mode": "bar",
         "split": {
@@ -61,12 +61,12 @@
           }
         }
       },
-      "id": "cell-count-1797652000120",
+      "id": "cell-count-1797653516741",
       "isSelectionTile": false,
       "title": "Cell Count Plot 2",
       "type": "cell-count"
     },
-    "cell-count-1797652005302": {
+    "cell-count-1797653521907": {
       "config": {
         "mode": "bar",
         "split": {
@@ -89,12 +89,12 @@
           }
         }
       },
-      "id": "cell-count-1797652005302",
+      "id": "cell-count-1797653521907",
       "isSelectionTile": false,
       "title": "Cell Count Plot 3",
       "type": "cell-count"
     },
-    "cell-count-1797652010536": {
+    "cell-count-1797653527141": {
       "config": {
         "mode": "bar",
         "split": {
@@ -117,12 +117,12 @@
           }
         }
       },
-      "id": "cell-count-1797652010536",
+      "id": "cell-count-1797653527141",
       "isSelectionTile": false,
       "title": "Cell Count Plot 4",
       "type": "cell-count"
     },
-    "cell-count-1797652015766": {
+    "cell-count-1797653532372": {
       "config": {
         "measure": {
           "locked": true,
@@ -153,12 +153,12 @@
           }
         }
       },
-      "id": "cell-count-1797652015766",
+      "id": "cell-count-1797653532372",
       "isSelectionTile": false,
       "title": "Cell Count Plot 5",
       "type": "cell-count"
     },
-    "cell-count-1797652023784": {
+    "cell-count-1797653540290": {
       "config": {
         "measure": {
           "above": 0.5,
@@ -190,12 +190,12 @@
           }
         }
       },
-      "id": "cell-count-1797652023784",
+      "id": "cell-count-1797653540290",
       "isSelectionTile": false,
       "title": "Cell Count Plot 6",
       "type": "cell-count"
     },
-    "cell-count-1797652033105": {
+    "cell-count-1797653549624": {
       "config": {
         "measure": {
           "above": 0.5,
@@ -227,12 +227,12 @@
           }
         }
       },
-      "id": "cell-count-1797652033105",
+      "id": "cell-count-1797653549624",
       "isSelectionTile": false,
       "title": "Cell Count Plot 7",
       "type": "cell-count"
     },
-    "cell-count-1797652042434": {
+    "cell-count-1797653558957": {
       "config": {
         "measure": {
           "locked": true,
@@ -263,12 +263,12 @@
           }
         }
       },
-      "id": "cell-count-1797652042434",
+      "id": "cell-count-1797653558957",
       "isSelectionTile": false,
       "title": "Cell Count Plot 8",
       "type": "cell-count"
     },
-    "cell-count-1797652050486": {
+    "cell-count-1797653567007": {
       "config": {
         "measure": {
           "locked": true,
@@ -299,12 +299,12 @@
           }
         }
       },
-      "id": "cell-count-1797652050486",
+      "id": "cell-count-1797653567007",
       "isSelectionTile": false,
       "title": "Cell Count Plot 9",
       "type": "cell-count"
     },
-    "cell-count-1797652058601": {
+    "cell-count-1797653575074": {
       "config": {
         "measure": {
           "locked": true,
@@ -335,12 +335,12 @@
           }
         }
       },
-      "id": "cell-count-1797652058601",
+      "id": "cell-count-1797653575074",
       "isSelectionTile": false,
       "title": "Cell Count Plot 10",
       "type": "cell-count"
     },
-    "cell-count-1797652066737": {
+    "cell-count-1797653583258": {
       "config": {
         "measure": {
           "locked": true,
@@ -371,13 +371,13 @@
           }
         }
       },
-      "id": "cell-count-1797652066737",
+      "id": "cell-count-1797653583258",
       "isSelectionTile": false,
       "title": "Cell Count Plot 11",
       "type": "cell-count"
     }
   },
-  "timestamp": "2026-12-19T03:47:57.579Z",
+  "timestamp": "2026-12-19T04:13:14.087Z",
   "view": {
     "annzarro": "0.9.1",
     "constants": {
@@ -389,83 +389,83 @@
     },
     "layout": {
       "controlState": {
-        "cell-count-1797651994823": true,
-        "cell-count-1797652000120": true,
-        "cell-count-1797652005302": true,
-        "cell-count-1797652010536": true,
-        "cell-count-1797652015766": true,
-        "cell-count-1797652023784": true,
-        "cell-count-1797652033105": true,
-        "cell-count-1797652042434": true,
-        "cell-count-1797652050486": true,
-        "cell-count-1797652058601": true,
-        "cell-count-1797652066737": true
+        "cell-count-1797653511494": true,
+        "cell-count-1797653516741": true,
+        "cell-count-1797653521907": true,
+        "cell-count-1797653527141": true,
+        "cell-count-1797653532372": true,
+        "cell-count-1797653540290": true,
+        "cell-count-1797653549624": true,
+        "cell-count-1797653558957": true,
+        "cell-count-1797653567007": true,
+        "cell-count-1797653575074": true,
+        "cell-count-1797653583258": true
       },
       "hierarchy": [
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797651994823",
+          "id": "cell-count-1797653511494",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652000120",
+          "id": "cell-count-1797653516741",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652005302",
+          "id": "cell-count-1797653521907",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652010536",
+          "id": "cell-count-1797653527141",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652015766",
+          "id": "cell-count-1797653532372",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652023784",
+          "id": "cell-count-1797653540290",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652033105",
+          "id": "cell-count-1797653549624",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652042434",
+          "id": "cell-count-1797653558957",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652050486",
+          "id": "cell-count-1797653567007",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652058601",
+          "id": "cell-count-1797653575074",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-count-1797652066737",
+          "id": "cell-count-1797653583258",
           "type": "tile"
         },
         {
@@ -473,8 +473,8 @@
         }
       ],
       "panelConfigs": {
-        "cell-count-1797651994823": {
-          "id": "cell-count-1797651994823",
+        "cell-count-1797653511494": {
+          "id": "cell-count-1797653511494",
           "mode": "bar",
           "split": {
             "source": {
@@ -492,8 +492,8 @@
             }
           }
         },
-        "cell-count-1797652000120": {
-          "id": "cell-count-1797652000120",
+        "cell-count-1797653516741": {
+          "id": "cell-count-1797653516741",
           "mode": "bar",
           "split": {
             "source": {
@@ -514,8 +514,8 @@
             }
           }
         },
-        "cell-count-1797652005302": {
-          "id": "cell-count-1797652005302",
+        "cell-count-1797653521907": {
+          "id": "cell-count-1797653521907",
           "mode": "bar",
           "split": {
             "source": {
@@ -537,8 +537,8 @@
             }
           }
         },
-        "cell-count-1797652010536": {
-          "id": "cell-count-1797652010536",
+        "cell-count-1797653527141": {
+          "id": "cell-count-1797653527141",
           "mode": "bar",
           "split": {
             "source": {
@@ -560,8 +560,8 @@
             }
           }
         },
-        "cell-count-1797652015766": {
-          "id": "cell-count-1797652015766",
+        "cell-count-1797653532372": {
+          "id": "cell-count-1797653532372",
           "measure": {
             "locked": true,
             "source": {
@@ -591,8 +591,8 @@
             }
           }
         },
-        "cell-count-1797652023784": {
-          "id": "cell-count-1797652023784",
+        "cell-count-1797653540290": {
+          "id": "cell-count-1797653540290",
           "measure": {
             "above": 0.5,
             "locked": true,
@@ -623,8 +623,8 @@
             }
           }
         },
-        "cell-count-1797652033105": {
-          "id": "cell-count-1797652033105",
+        "cell-count-1797653549624": {
+          "id": "cell-count-1797653549624",
           "measure": {
             "above": 0.5,
             "locked": true,
@@ -655,8 +655,8 @@
             }
           }
         },
-        "cell-count-1797652042434": {
-          "id": "cell-count-1797652042434",
+        "cell-count-1797653558957": {
+          "id": "cell-count-1797653558957",
           "measure": {
             "locked": true,
             "source": {
@@ -686,8 +686,8 @@
             }
           }
         },
-        "cell-count-1797652050486": {
-          "id": "cell-count-1797652050486",
+        "cell-count-1797653567007": {
+          "id": "cell-count-1797653567007",
           "measure": {
             "locked": true,
             "source": {
@@ -717,8 +717,8 @@
             }
           }
         },
-        "cell-count-1797652058601": {
-          "id": "cell-count-1797652058601",
+        "cell-count-1797653575074": {
+          "id": "cell-count-1797653575074",
           "measure": {
             "locked": true,
             "source": {
@@ -748,8 +748,8 @@
             }
           }
         },
-        "cell-count-1797652066737": {
-          "id": "cell-count-1797652066737",
+        "cell-count-1797653583258": {
+          "id": "cell-count-1797653583258",
           "measure": {
             "locked": true,
             "source": {
@@ -783,7 +783,7 @@
       "v": 1
     },
     "store": {
-      "abs": "/tmp/az-q52-14328238.te0MHs/tmp/az-corpus-akgrv9rj/data/fixture_small.zarr",
+      "abs": "/tmp/az-q52-14329385.rqRkFD/tmp/az-corpus-0_t8pc1b/data/fixture_small.zarr",
       "fp": {
         "cells": "af717cf4052702e921b5895d70ec7a15",
         "data": "0cfa34b3b4a952c627fe2b45a6d45912",

@@ -6,16 +6,16 @@
     "focusedCell": "cell_0000",
     "focusedGene": "GENE000"
   },
-  "created_at": "2026-12-18T19:46:28.080119",
+  "created_at": "2026-12-18T20:06:56.872917",
   "dataset": "fixture_small.zarr",
-  "datasetAbs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14329383.XwvYoI/tmp/az-corpus-fykrv7cx/data/fixture_small.zarr",
   "datasetName": "",
-  "modified_at": "2026-12-18T19:46:28.080119",
+  "modified_at": "2026-12-18T20:06:56.872917",
   "modified_by": null,
   "name": "cell-grouping-order",
   "owner": null,
   "panelConfigs": {
-    "cell-grouping-1797651974367": {
+    "cell-grouping-1797653203055": {
       "config": {
         "groupOverrides": [
           {
@@ -53,12 +53,12 @@
         "title": "Grouping 1",
         "version": 1
       },
-      "id": "cell-grouping-1797651974367",
+      "id": "cell-grouping-1797653203055",
       "isSelectionTile": false,
       "title": "Grouping 1",
       "type": "cell-grouping"
     },
-    "cell-grouping-1797651981198": {
+    "cell-grouping-1797653209919": {
       "config": {
         "partitionings": [
           {
@@ -89,13 +89,13 @@
         "title": "Grouping 2",
         "version": 1
       },
-      "id": "cell-grouping-1797651981198",
+      "id": "cell-grouping-1797653209919",
       "isSelectionTile": false,
       "title": "Grouping 2",
       "type": "cell-grouping"
     }
   },
-  "timestamp": "2026-12-19T03:46:28.076Z",
+  "timestamp": "2026-12-19T04:06:56.869Z",
   "view": {
     "annzarro": "0.9.1",
     "constants": {
@@ -107,20 +107,20 @@
     },
     "layout": {
       "controlState": {
-        "cell-grouping-1797651974367": true,
-        "cell-grouping-1797651981198": true
+        "cell-grouping-1797653203055": true,
+        "cell-grouping-1797653209919": true
       },
       "hierarchy": [
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-grouping-1797651974367",
+          "id": "cell-grouping-1797653203055",
           "type": "tile"
         },
         {
           "controlsVisible": true,
           "height": 890,
-          "id": "cell-grouping-1797651981198",
+          "id": "cell-grouping-1797653209919",
           "type": "tile"
         },
         {
@@ -128,7 +128,7 @@
         }
       ],
       "panelConfigs": {
-        "cell-grouping-1797651974367": {
+        "cell-grouping-1797653203055": {
           "groupOverrides": [
             {
               "color": "#d62728",
@@ -139,7 +139,7 @@
               "name": "Renamed level"
             }
           ],
-          "id": "cell-grouping-1797651974367",
+          "id": "cell-grouping-1797653203055",
           "partitionings": [
             {
               "colors": {
@@ -166,8 +166,8 @@
           "title": "Grouping 1",
           "version": 1
         },
-        "cell-grouping-1797651981198": {
-          "id": "cell-grouping-1797651981198",
+        "cell-grouping-1797653209919": {
+          "id": "cell-grouping-1797653209919",
           "partitionings": [
             {
               "levels": [
@@ -201,7 +201,7 @@
       "v": 1
     },
     "store": {
-      "abs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+      "abs": "/tmp/az-q52-14329383.XwvYoI/tmp/az-corpus-fykrv7cx/data/fixture_small.zarr",
       "fp": {
         "cells": "af717cf4052702e921b5895d70ec7a15",
         "data": "0cfa34b3b4a952c627fe2b45a6d45912",
