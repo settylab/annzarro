@@ -333,6 +333,55 @@ def test_a_store_changed_during_the_read_says_so_and_is_read_at_once_afterwards(
     assert set(names_cache.names(path, "cells")) == set(VLEN["barcodes"][:1000])
 
 
+@pytest.mark.parametrize("caller", ["names", "read_set", "listed", "reader"])
+@pytest.mark.parametrize("sharded", [True, False], ids=["shards", "chunks"])
+@pytest.mark.parametrize("kind", ["default", "categorical"])
+def test_a_store_that_goes_away_between_two_of_its_arrays_gives_no_names(tmp_path, monkeypatch, kind, sharded, caller):
+    """anndata keeps an index in two arrays. A file that is not there was never written only while nothing beside it was made or removed."""
+    import shutil
+
+    import anndata
+    import pandas as pd
+    from annzarro.agent import names_cache
+    from annzarro.core import get_reader
+    path, barcodes, real, read = str(tmp_path / "s.zarr"), VLEN["barcodes"][:1000], ng.ZarrArray._fetch, []
+    adata = anndata.AnnData(X=np.zeros((1000, 2), "f4"), obs=pd.DataFrame(index=barcodes), var=pd.DataFrame(index=["a", "b"]))
+    if kind == "categorical":
+        adata.obs.index = pd.CategoricalIndex(barcodes)
+    with anndata.settings.override(zarr_write_format=3, auto_shard_zarr_v3=sharded):
+        adata.write_zarr(path)
+
+    def fetch(self, *args):
+        got = real(self, *args)
+        read.append(1)
+        if len(read) == 1:
+            shutil.rmtree(os.path.join(path, "obs"))
+        return got
+    monkeypatch.setattr(ng.ZarrArray, "_fetch", fetch)
+    with pytest.raises(ng.NotRead) as refused:
+        if caller == "reader":
+            with ng.bounded():
+                get_reader(path).get_cell_gene_names(path, "cells", disable_caching=True)
+        else:
+            getattr(names_cache, caller)(path, "cells")
+    assert refused.value.cause.name == "CHANGED" and read
+
+
+@pytest.mark.parametrize("cut", [1, 2], ids=["its index", "a chunk"])
+def test_a_shard_that_is_cut_while_it_is_read_says_that_the_dataset_changed(tmp_path, monkeypatch, cut):
+    path, real, reads = _plain(tmp_path), os.pread, []
+
+    def pread(fd, size, at):
+        reads.append(1)
+        if len(reads) == cut:
+            os.truncate(_shard(path), 10)
+        return real(fd, size, at)
+    monkeypatch.setattr(os, "pread", pread)
+    with pytest.raises(ng.NotRead) as refused:
+        _read(path)
+    assert refused.value.cause.name == "CHANGED" and len(reads) == cut
+
+
 def test_a_changed_byte_in_a_shard_is_never_a_wrong_name(tmp_path):
     """gzip keeps a checksum of what it holds and the index has its own: the names, or none."""
     from zarr import codecs as zc
