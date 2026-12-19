@@ -59,6 +59,16 @@ test("values print as read-only text", () => {
   assert.equal(formatValue({ kind: "int" }, null), "not set");
 });
 
+test("a computed number prints rounded, a small one keeps three digits", () => {
+  const float = { kind: "float" };
+  assert.equal(formatValue(float, 19660.79999923706), "19660.8");
+  assert.equal(formatValue(float, 0.30000000000000004), "0.3");
+  assert.equal(formatValue(float, 0.00012345), "0.000123");
+  assert.equal(formatValue(float, -2.005001), "-2.01");
+  assert.equal(formatValue(float, 0), "0");
+  assert.equal(formatValue(float, 1234567), "1234567");
+});
+
 test("editability: restart, config scope and locked keys are not editable", () => {
   assert.equal(keyState(key("panel.cell-plot.enabled")).editable, true);
   assert.match(keyState(key("limits.max_requests")).note, /restart/);

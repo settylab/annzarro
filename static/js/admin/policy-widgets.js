@@ -105,6 +105,8 @@ export function formatValue(type, value) {
     if (spec.kind === 'bool') return value ? 'on' : 'off';
     if (spec.kind === 'paste_rules') return Array.isArray(value) ? `${value.length} rule${value.length === 1 ? '' : 's'}` : 'not set';
     if (Array.isArray(value)) return value.length ? value.join(', ') : 'none';
+    // a limit computed from this machine's memory has a long tail of digits
+    if (typeof value === 'number' && !Number.isInteger(value)) return String(Number(Math.abs(value) >= 1 ? value.toFixed(2) : value.toPrecision(3)));
     return String(value);
 }
 
