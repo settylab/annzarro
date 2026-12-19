@@ -127,7 +127,8 @@ what it does. An update found while no window is open is offered when you open o
 **Menus.** The menu bar (macOS) or the menu (Windows and Linux, below) has these menus, and every item works on the
 window you are in; items that need a window or a dataset are greyed out until there is one.
 
-- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
+- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Agents...** (the panel of the AI agents you
+  let in; left out when the configuration switches agent connections off, {doc}`../user-guide/agents`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
   **Copy Share Link**, **Open in Browser**, **Settings...** (`Ctrl+,`; on macOS it is in the **AnnZarro** menu as `Cmd+,`), and on
   Windows and Linux **Keep Running When the Window Is Closed** and **Quit**. **Settings...** always works, with or without a
   window ({ref}`below <desktop-settings>`).
@@ -185,6 +186,8 @@ the folder: the row then reads "The data folder is set by ANNZARRO_DESKTOP_DATA_
 access, data sources, panel switches and the public-site texts are settings of a shared server ({doc}`../deployment/admin`,
 {doc}`../deployment/lab-server`). The Settings page opens only in the app's own window: **Open in Browser** gives the browser
 the view, never the Settings. A browser that asks for it is told to choose **Settings...** in the app.
+Who may connect as an agent is decided in **File > Agents...**; the limits of agents are in the configuration file
+({doc}`../reference/configuration`).
 
 (desktop-open-in-browser)=
 ## Open in Browser

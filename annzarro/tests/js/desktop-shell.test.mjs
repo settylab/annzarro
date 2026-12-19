@@ -1053,3 +1053,12 @@ test('a test profile stands for the home only while the home is the account\'s r
     // macOS paths differ by case on a case-sensitive volume
     assert.equal(p('/users/u', '/Users/u', 'darwin'), '/users/u');
 });
+
+test('the desktop guide names every item of the File menu, Agents included', () => {
+    const guide = fs.readFileSync(new URL('../../../docs/getting-started/desktop-app.md', import.meta.url), 'utf8').replaceAll('…', '...');
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const file = shell.menuTemplate({ platform, hasWindow: true, hasDataset: true, recents: [], agents: true }).find((i) => i.label === 'File').submenu;
+        const labels = file.filter((i) => i.label).map((i) => i.label.replace('…', '...').replace('&&', '&'));
+        assert.deepEqual(labels.filter((label) => !guide.includes(`**${label}**`)), [], platform);
+    }
+});
