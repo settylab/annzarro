@@ -1110,3 +1110,46 @@ test('an edit taken back while it waits leaves everything as it was', async () =
     await finishAll(w);
     assert.deepEqual([w.computed.groups.length, w.computed.genes.length, w.draw().state], [1, 1, 'ready']);
 });
+
+/** Three groupings in a chain, g3 of g2 of g1, each with a plot; every edit is over the limit and waits for Update. */
+async function chainOfThree() {
+    const w = world({ seconds: () => 100 });
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.grouping('g3', 'Grouping 3', [{ source: { type: 'cell-group', key: 'g2' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    w.ports.set('g2', () => ({ grouping: 'g2' }));
+    const plots = ['g1', 'g2', 'g3'].map((id) => w.watch(id));
+    for (let n = 0; n < 6; n++) { for (const h of plots) h.read(); await w.drain(); }
+    assert.deepEqual(plots.map((h) => h.read().state), ['ready', 'ready', 'ready']);
+    const before = w.calls.compute.length;
+    g1.raw = { version: 1, partitionings: [obs('cell_type'), obs('condition')] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.ok(w.sources.heldOf('g1'), 'the edit waits for Update');
+    assert.equal(w.calls.compute.length, before, 'and nothing is computed');
+    return { w, plots, before };
+}
+
+for (const pressed of ['g1', 'g2', 'g3']) {
+    test(`one press of Update on ${pressed} brings the whole chain up to date`, async () => {
+        const { w, plots, before } = await chainOfThree();
+        w.sources.update(pressed);
+        for (let n = 0; n < 6; n++) { await w.fire(); for (const h of plots) h.read(); await w.drain(); }
+        assert.deepEqual(plots.map((h) => [h.read().state, h.read().held]), [['ready', null], ['ready', null], ['ready', null]]);
+        const asked = w.calls.compute.slice(before).map((c) => JSON.stringify(c.recipe));
+        assert.equal(asked.length, 3, 'each computed once');
+        assert.ok(asked.every((r) => r.includes('condition')), 'each from the edited grouping');
+        for (const id of ['g1', 'g2', 'g3']) assert.equal(w.sources.status(id).checking, false);
+    });
+}
+
+test('an Update pressed for one edit does not apply the next one', async () => {
+    const { w, plots } = await chainOfThree();
+    w.sources.update('g3');
+    for (let n = 0; n < 6; n++) { await w.fire(); for (const h of plots) h.read(); await w.drain(); }
+    w.panels.get('g1').raw = { version: 1, partitionings: [obs('condition')] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.ok(w.sources.heldOf('g1'), 'it waits for its own press');
+});

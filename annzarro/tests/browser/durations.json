@@ -69,6 +69,7 @@
  "annzarro/tests/browser/test_text_axis_coverage.py": 7.4,
  "annzarro/tests/browser/test_tile_grow.py": 56.1,
  "annzarro/tests/browser/test_typed_positions.py": 17.5,
+ "annzarro/tests/browser/test_update_reaches_the_chain.py": 20.0,
  "annzarro/tests/browser/test_url_follows_view.py": 8.1,
  "annzarro/tests/browser/test_view_point_style.py": 16.1,
  "annzarro/tests/browser/test_wheel_handover.py": 17.5

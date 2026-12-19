@@ -99,6 +99,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     const sourceListeners = new Map();
     /** @type {Set<string>} sources told of an edit while a gate stood: compared again once it lifts */
     const missed = new Set();
+    /** @type {Set<string>} sources whose next edit is part of an Update pressed already: it is applied, not asked about again */
+    const pressed = new Set();
     let token = 0;
 
     /** @type {WeakMap<Object, Map<string, *>>} applied recipe -> what follows from it */
@@ -344,6 +346,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const p = pending.get(id);
         if (p && p.timer) clearTimer(p.timer);
         pending.delete(id);
+        pressed.delete(id);
         if (src) applied.set(id, copyOf(src.recipe()));
         notifySource(id);
         onApplied(id);
@@ -405,13 +408,14 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             // nothing is asked for
             if (p && p.timer) clearTimer(p.timer);
             pending.delete(id);
+            pressed.delete(id);
             if (editHashOf(live, hash) !== appliedEditHash(was)) applied.set(id, copyOf(live));
             notifySource(id);
             return;
         }
         // nothing is shown for the recipe applied (no input yet, an input a mode cannot use): there is no drawing to keep while an edit
         // is checked, so it is applied at once and the consumers show its progress, never the empty prompt of the old plan
-        if (showsNothing(id, was)) {
+        if (pressed.has(id) || showsNothing(id, was)) {
             if (p && p.timer) clearTimer(p.timer);
             apply(id);
             return;
@@ -461,6 +465,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
                         bySource.delete(id);
                         applied.delete(id);
                         missed.delete(id);
+                        pressed.delete(id);
                         const p = pending.get(id);
                         if (p && p.timer) clearTimer(p.timer);
                         pending.delete(id);
@@ -538,10 +543,16 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             return v ? store.estimateFor(v.recipe, context().dataset, v.hash) : null;
         },
 
-        /** "Update": apply the held edits now. */
-        update(id) {
+        /** "Update": apply the held edits now, of `id` and of the sources it reads and that read it (`chain`, the first read first). */
+        update(id, chain = [id]) {
             if (!sources.get(id)) return false;
-            apply(id);
+            let moved = false;         // whether a source above was edited: the edit it makes of those below is part of this press
+            for (const one of chain) {
+                const edited = pending.has(one);
+                if (edited || one === id) apply(one);
+                if (moved && bySource.has(one)) pressed.add(one);
+                moved = moved || edited;
+            }
             return true;
         },
 

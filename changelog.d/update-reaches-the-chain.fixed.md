@@ -1,0 +1,1 @@
+**One press of Update brings the whole chain up to date.** With a Count Plot of a grouping made from a Cell Table, **Update groups** left the plot on its earlier numbers until **Update count** was pressed as well. One press, in any of the panels, now updates the panels it reads from and all the panels that read them.

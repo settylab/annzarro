@@ -30,6 +30,7 @@
  * binning), with the renames and the separator as they are now: groups still shown while an edit computes keep their
  * names. `namesOf` and `labelsOf` make them once per reply and recipe.
  */
+import { chainOf } from './source-chain.js';
 import { createDerivedSources } from './derived-sources.js';
 import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
@@ -238,10 +239,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 visible: () => inner.handlesOf(id).some((h) => h.visible()),
                 onChange: (snap) => upstreamChanged(id, upId, snap)
             }));
-            hold.lastApplied = null;
-            hold.lastReply = null;
-            hold.lastColours = null;
-            hold.lastOrder = null;
+            Object.assign(hold, { lastApplied: null, lastReply: null, lastColours: null, lastOrder: null });
             mine.set(upId, hold);
             watched.add(upId);
         }
@@ -593,8 +591,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         recheck: () => { inner.recheck(); if (genesInner) genesInner.recheck(); },
         isReady: inner.isReady,
         estimate: inner.estimate,
-        /** "Update groups": apply the held edits now. */
-        update: inner.update,
+        /** "Update groups": apply the held edits now, along the whole chain: one press, and no plot of it keeps earlier numbers. */
+        update: (id) => { const chain = chainOf(id, holds); if (genesInner) genesInner.update(id, chain); return inner.update(id, chain); },
         contextChanged: () => { inner.contextChanged(); if (genesInner) genesInner.contextChanged(); },
         visibilityChanged: () => { inner.visibilityChanged(); if (genesInner) genesInner.visibilityChanged(); },
         status: inner.status,
