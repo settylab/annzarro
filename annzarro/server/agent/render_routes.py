@@ -10,6 +10,7 @@ but the user the drawing was made for.
 from __future__ import annotations
 
 from annzarro.agent import wire
+from annzarro.agent.describe import label
 from flask import current_app, g, jsonify, request, send_file
 
 from annzarro.server import atomic_store
@@ -231,9 +232,9 @@ def _drawn_for(config, user):
             if not got or not got["ok"]:
                 continue
             urls = {f: f"{root}{BASE}/{r['id']}/panels/{p['id']}/{f}" for f in got["images"]}
-            panels.append({**p, **render_linkage.of_panel(r, p["id"], got), "urls": urls})
+            panels.append({**renders.titled(p), **render_linkage.of_panel(r, p["id"], got), "urls": urls})
         first = next((x for x in panels if "png" in x["urls"] or x["urls"]), None)
-        out.append({"id": r["id"], "agent": r["agent"], "at": grants.iso(r["ended_ts"]), "description": r["reason"] or r["set_name"],
+        out.append({"id": r["id"], "agent": r["agent"], "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),
                     "dataset": r["dataset"], "status": r["status"],
                     "thumb_url": (first["urls"].get("png") or next(iter(first["urls"].values()))) if first else None, "panels": panels})
     return out

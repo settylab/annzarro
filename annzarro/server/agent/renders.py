@@ -25,7 +25,7 @@ import shutil
 from pathlib import Path
 from typing import NamedTuple, Optional
 
-from annzarro.agent.describe import label
+from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
 from . import datasets, grants, page_text, render_images, told, tokens, view_form
@@ -323,7 +323,8 @@ def sweep(config, data, now, dropped=None):
 # ---- the document: its plots ---------------------------------------------------------------------------------------------------
 
 def plots_of(document, shown=None) -> list:
-    """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned and cut, they are data). ``shown`` (the check's
+    """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned, they are data; shortened where they are told,
+    :func:`titled`). ``shown`` (the check's
     input-side redaction of one value, for a set the dataset stores) adds ``_shown``: the id and the title as an agent without Values is
     told them, redacted BEFORE they are cut."""
     from annzarro.agent.check import panel_type_of, shown_panel
@@ -339,12 +340,17 @@ def plots_of(document, shown=None) -> list:
         if kind in plot_types:
             config = configs.get(tile) if isinstance(configs.get(tile), dict) else {}
             title = config.get("title") or ""
-            item = {"id": tile, "type": kind, "title": label(title, 100)}
+            item = {"id": tile, "type": kind, "title": plain_label(title, KEPT_CHARS)}
             if shown is not None:
                 whole_id = shown_panel(tile, shown)       # the one form of an id (check.shown_panel), as nodes and findings write it
                 item["_shown"] = {"id": label(whole_id, 100), "id_whole": whole_id, "title": label(shown(title) if title != "" else title, 100)}
             out.append(item)
     return out
+
+
+def titled(plot) -> dict:
+    """``plot`` of a stored request with its title as it is told: the paths go before it is shortened (``describe.without_paths``)."""
+    return {**plot, "title": label(plot["title"], 100)}
 
 
 def select_panels(document, wanted, shown=None, values=False) -> list:
@@ -429,7 +435,8 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
             "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
             "purpose": purpose, "withheld": {"panels": as_told} if as_told is not None else None, "stored": bool(stored),
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
-            "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
+            "reason": plain_label(reason or "", KEPT_CHARS), "sha256": document_hash(document),
+            "set_name": plain_label(document.get("name") or "", KEPT_CHARS),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
             "results": {}, "bytes": 0, "cancels_counted": False}
         if verdict.answer == "no":      # the user's own "off": declined at once, with no card
@@ -533,14 +540,15 @@ def shown(config, req, now=None, choice=told.RAW) -> dict:
     panels = []
     for i, p in enumerate(req["panels"]):
         got = results.get(p["id"])
-        panels.append({**p, **(names[i] if names else {}), "state": told_facts(got, choice)["state"] if got else "", "ok": got["ok"] if got else None})
+        panels.append({**titled(p), **(names[i] if names else {}), "state": told_facts(got, choice)["state"] if got else "", "ok": got["ok"] if got else None})
     current = req.get("current")
     if names and current:
         seen = next((n for p, n in zip(req["panels"], names) if p["id"] == current.get("panel")), {"id": "", "title": ""})
         current = {**current, "panel": seen["id"], "title": seen["title"]}
+    current, reason = titled(current) if current else current, label(req["reason"], 200)
     return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "status_why": _told_why(req, choice),
             # `why` is what the agent wrote as its reason (the page frames it as the agent's words); `status_why` is ours
-            "why": req["reason"], "purpose": req["purpose"], "reason": req["reason"], "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
+            "why": reason, "purpose": req["purpose"], "reason": reason, "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
             "current": current, "created": grants.iso(req["created_ts"]), "formats": req["formats"]}
 
 
@@ -659,11 +667,14 @@ def claim(config, user, rid, kind):
         req["current"] = None
         return dict(req), token
     req, token = update(config, run)
+    held, now = withheld_of(config, rid), _withheld_now(config, req)
+    if now != held:          # the form that belongs to the document this page is given, whoever its user is when it uploads
+        _write(root_dir(config) / rid / "withheld.json", json.dumps(now, separators=(",", ":")).encode("utf-8"))
     document = _claimed_document(config, req)
     lim = limits(config)
     return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document,
             "purpose": req["purpose"], "formats": req["formats"], "width": req["width"], "height": req["height"], "scale": req["scale"],
-            "panels": req["panels"], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
+            "panels": [titled(p) for p in req["panels"]], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
             "for": req["agent"]}
 
 
@@ -753,14 +764,16 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         data = _decode(fmt, raw, lim["image_bytes"])
         total += len(data)
         held[fmt] = data
-    cleaned = {
-        "subset_applied": _subset_applied(body.get("subset")),
-        "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
-        "scaled": bool(body.get("scaled") is True and panel == "layout"),
-        "ok": ok, "seconds": _num(body.get("seconds")), "subset": _small(body.get("subset"), "subset"), **_facts(body)}
-    # told whole, then cleaned and cut: a name that a cut divides is no longer found
-    pairs = _withheld_now(config, find(read(config), user, rid)).get("pairs")
-    cleaned["withheld"] = None if pairs is None else _facts(told.record({k: body.get(k) for k in ("state", *_NO_FACTS)}, told.teller(pairs)))
+    with datasets.telling(config, _name(user), grant):
+        cleaned = {
+            "subset_applied": _subset_applied(body.get("subset")),
+            "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
+            "scaled": bool(body.get("scaled") is True and panel == "layout"),
+            "ok": ok, "seconds": _num(body.get("seconds")), "subset": _small(body.get("subset"), "subset"), **_facts(body)}
+        # the paths go first, then it is told whole, then cleaned and shortened: a name that a cut divides is no longer found
+        pairs = _withheld_now(config, find(read(config), user, rid)).get("pairs")
+        said = cut_paths({k: body.get(k) for k in ("state", *_NO_FACTS)})
+        cleaned["withheld"] = None if pairs is None else _facts(told.record(said, told.teller(pairs)))
 
     def run(data):
         now = clock()

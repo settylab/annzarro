@@ -15,7 +15,7 @@ import time
 
 from flask import g, has_app_context
 
-from annzarro.agent.describe import label
+from annzarro.agent.describe import plain_label as label          # the user's own records: a path is cut by the reply that shows them
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
 from . import datasets, store, tokens

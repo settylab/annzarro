@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from annzarro.agent import layout_form
 from annzarro.agent.check import panel_type_of
-from annzarro.agent.describe import label
+from annzarro.agent.describe import KEPT_CHARS, cut_paths, label, plain_label
 from annzarro.agent.schema import drop_user_keys, panel_schema
 from annzarro.core.dataset_panel_sets import clean_set
 
@@ -57,7 +57,7 @@ def _text(args, name, limit, lines=None):
     spaces and control characters, and one that is too long once cleaned of them."""
     value = args[name]
     keep = value.split("\n") if lines else [value]
-    cleaned = "\n".join(label(line, len(line) + 1) for line in keep).strip("\n")
+    cleaned = "\n".join(plain_label(line, len(line) + 1) for line in keep).strip("\n")
     if not cleaned.strip():
         raise FormError("text_required", f"{name} is required: say what you propose and why.")
     if len(cleaned) > limit or (lines and cleaned.count("\n") >= lines):
@@ -112,8 +112,9 @@ def tiles_of(document) -> list:
 
 
 def panels_of(document) -> list:
-    """Every panel the document holds, ``[{"id", "type", "title"}]``: the open tiles in layout order, then the closed ones."""
-    return [{"id": panel_id, "type": label(panel_type_of(panel_id) or _type_of_config(document, panel_id), 40), "title": label(title or "", 100)}
+    """Every panel the document holds, ``[{"id", "type", "title"}]``: the open tiles in layout order, then the closed ones. The title is kept
+    whole (``describe.KEPT_CHARS``) and shortened where it is told (:func:`public`)."""
+    return [{"id": panel_id, "type": label(panel_type_of(panel_id) or _type_of_config(document, panel_id), 40), "title": plain_label(title or "", KEPT_CHARS)}
             for panel_id, title in told.panel_texts(document)]
 
 
@@ -231,7 +232,7 @@ def own_result(record, upload, pairs=None) -> dict:
     only what the document itself asked for (none at all for a document without a ``subset`` key). For a stored set also ``withheld``: the same
     panels told with ``pairs`` (the row's own where it still holds them) BEFORE they are cleaned and cut; None where there are none."""
     subset, ids = upload["subset"], {p["id"] for p in record["panels"]}
-    wrote = None if upload["panels"] is None else {k: v for k, v in upload["panels"].items() if k in ids}
+    wrote = None if upload["panels"] is None else {k: cut_paths(v) for k, v in upload["panels"].items() if k in ids}
     out = {"panels": view_form.panel_records(wrote)}
     if record.get("withheld"):
         pairs = record["withheld"].get("pairs") if pairs is None else pairs
@@ -339,7 +340,7 @@ def public(record, form, *, now, document=None, findings=None, detail=False, cho
     out = {"id": record["id"], "grant": record["grant"], "agent": record["agent"], "dataset": record["dataset"], "mode": record["mode"],
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],
-           "panels": [dict(p) for p in record["panels"]], "warnings": record["warnings"], "render": record["render"],
+           "panels": [{**p, "title": label(p["title"], 100)} for p in record["panels"]], "warnings": record["warnings"], "render": record["render"],
            "reviewing": reviewing(record, now)}
     if form == "page":
         out.update(document=document, findings=list(findings or []), why=record["why"])

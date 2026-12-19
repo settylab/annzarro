@@ -9,7 +9,7 @@ from __future__ import annotations
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request, send_file
 
-from . import activity, grants, guard, proposal_form as form, proposals, renders, state as state_module
+from . import activity, datasets, grants, guard, proposal_form as form, proposals, renders, state as state_module
 from .shape import Route
 
 BASE = wire.API + "/proposals"
@@ -113,8 +113,10 @@ def decline(pid):
 
 def put_result(pid):
     def run():
-        upload = _body(form.result_body, MAX_RESULT)
-        return jsonify({"kept": proposals.result(_config(), _user(), pid, upload)})
+        row = proposals.find(proposals.read(_config()), _user(), pid)
+        with datasets.telling(_config(), g.agent_user, {"datasets": [row["dataset"]]}):       # what is kept is told to the agent
+            upload = _body(form.result_body, MAX_RESULT)
+            return jsonify({"kept": proposals.result(_config(), _user(), pid, upload)})
     return _answer(run)
 
 

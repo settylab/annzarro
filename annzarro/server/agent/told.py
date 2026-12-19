@@ -18,7 +18,7 @@ import logging
 import re
 import unicodedata
 
-from annzarro.agent.describe import label
+from annzarro.agent.describe import cut_paths, label, plain_label
 
 from . import datasets, store, view_form
 
@@ -144,6 +144,7 @@ def make(document, shown, ids=None) -> dict:
                 titles[panel_id] = shown(title)
     for text in document_strings(document):
         pairs.setdefault(text, shown(text))
+        pairs.setdefault(cut_paths(text), shown(text))              # and as it stands in a sentence of the page whose paths were cut first
     for name, said in getattr(shown, "entries", {}).items():
         pairs.setdefault(name, said)
     return {"pairs": {raw: label(said, 100) for raw, said in pairs.items() if raw and said != raw}, "titles": titles}
@@ -156,7 +157,7 @@ def _written(raw) -> list:
     if raw.isascii() and raw.isprintable() and raw == " ".join(raw.split(" ")).strip() and "  " not in raw and not set(raw) & set("&<>\"'\\"):
         return [raw]
     escaped = html.escape(raw)
-    forms = [raw, label(raw, len(raw) + 1), " ".join(raw.split()), escaped, escaped.replace("&#x27;", "&#39;"), html.escape(raw, quote=False),
+    forms = [raw, plain_label(raw, len(raw) + 1), " ".join(raw.split()), escaped, escaped.replace("&#x27;", "&#39;"), html.escape(raw, quote=False),
              json.dumps(raw)[1:-1], json.dumps(raw, ensure_ascii=False)[1:-1], unicodedata.normalize("NFC", raw), unicodedata.normalize("NFD", raw)]
     return [form for form in dict.fromkeys(forms) if form]
 

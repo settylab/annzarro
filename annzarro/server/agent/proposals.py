@@ -322,7 +322,11 @@ def withdraw(config, user, gid, pid) -> dict:
 def result(config, user, pid, upload) -> bool:
     """Keep what the page says of the proposal (``upload``: ``proposal_form.result_body``). False when it has ended: the page has
     nothing to repair. False too when what the page reports does not fit the user's budget: the review mark is set all the
-    same."""
+    same.
+
+    The pairs are used as they were stored, also where the user was restricted since (a drawing's are not: ``renders._withheld_now``). That is safe
+    only because such a page shows nothing of the proposal: the reply cuts the document, its hash is then another one, and the page refuses it
+    (``proposal-check.js``). Whoever lets a page take it anyway has to bring the pairs to what that page is given."""
     dropped = []
     held = atomic_store.read_json(str(root_dir(config) / f"{pid}.json"), None) if find(read(config), user, pid).get("withheld") else None
 

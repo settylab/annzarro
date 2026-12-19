@@ -13,7 +13,7 @@ redacted by name: echoing it tells the caller nothing, and redacting it would an
   table of all the names is built, the names only answer "is this string one?".
 * **The input side comes first.** The check and the plot specification redact each string of the stored document (the function ``redactor`` returns)
   BEFORE they clean it, cut it, join it with others or JSON-encode it, so a name is never cut in the middle, escaped into another text or left
-  as a short prefix: there is no guessing of the forms a cut gives. Keys and the validation still see the real document. :func:`redact` then runs
+  as a short prefix: there is no guessing of the forms a cut gives. Where server paths are cut (``describe.without_paths``) that comes before the names. Keys and the validation still see the real document. :func:`redact` then runs
   over the answer as a second line, for what the code derives (a pointer, an id), and never over the fields the code writes by position
   (``answer.keeping_structure``);
 * a dataset whose names cannot be read: :func:`free_text`, every string of the document that is not vocabulary, a dataset structure name (the
@@ -61,9 +61,9 @@ def _forms(name: str) -> Iterable[str]:
     if pointer not in (name, joined):
         yield pointer
     if not (name.isprintable() and name == name.strip() and "  " not in name and len(name) <= 100):
-        from annzarro.agent.describe import escaped, label
+        from annzarro.agent.describe import escaped, plain_label
         for limit in (10 ** 6, 100):
-            for cleaned in (label(name, limit), escaped(name, limit)):                 # one line, or with its control characters written as \\uXXXX
+            for cleaned in (plain_label(name, limit), escaped(name, limit)):                 # one line, or with its control characters written as \\uXXXX
                 if cleaned and cleaned != name:
                     yield cleaned
 
@@ -152,11 +152,13 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
 
     ``exact``: strings that are written as ``label`` only when a string is, as a whole, one of them (never found inside another string).
     The function applies to any JSON-able value, so it is also the input side's: the check and the plot specification write each string of the
-    stored document through it (a string, or a container of strings, keys included) BEFORE they clean, cut or join it."""
+    stored document through it (a string, or a container of strings, keys included) BEFORE they clean, cut or join it. The server paths go from a
+    string before its names are looked for (``describe.without_paths``): a name replaced inside a folder's name would hide the path."""
+    from annzarro.agent.describe import cut_paths
     table = _table(names, label)
     whole = {form: label for n in exact if isinstance(n, str) and n and not _LABEL_RE.fullmatch(n) for form in _forms(n)}
     if not table and not whole:
-        return lambda obj: obj
+        return cut_paths
     index = LengthIndex(table)
     cache: Dict[str, str] = {}
 
@@ -167,6 +169,7 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
         return out
 
     def _text(s: str) -> str:
+        s = cut_paths(s)
         if protect is not None and protect(s):
             return s
         if s in table:

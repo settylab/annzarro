@@ -18,12 +18,14 @@ The ``note`` and ``message`` sentences are ours and never quote the dataset.
 """
 from __future__ import annotations
 
+import contextvars
 import math
 import os
 import re
 import time
 import unicodedata
-from typing import Any, Dict, List, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 import numpy as np
 
@@ -60,8 +62,49 @@ class DescribeError(RuntimeError):
 
 # ---- cleaning --------------------------------------------------------------------------------
 
+#: How the server paths are cut from one string, for the call that runs now (``server/agent/tools.call`` sets it for every tool); None elsewhere.
+_CUT: contextvars.ContextVar = contextvars.ContextVar("paths_cut", default=None)
+CUT_DEPTH = 300              # chosen: deeper than a document may nest (``setDepth``); the names are not looked for below it either (``redact.MAX_DEPTH``)
+
+
+@contextmanager
+def without_paths(cut: Optional[Callable[[str], str]]) -> Iterator[None]:
+    """While this runs, ``cut`` takes the server paths out of every text BEFORE it is shortened (:func:`label`, :func:`escaped`, free text) and before
+    names are looked for in it (``redact.redactor``). Both lose a path otherwise: one that was shortened, or that has a name replaced in one of its
+    folders, is no longer known for a path, and a short name stands alone only once its folder is gone. It is set around a call, so that nothing
+    the call runs has to know of the order."""
+    token = _CUT.set(cut)
+    try:
+        yield
+    finally:
+        _CUT.reset(token)
+
+
+def cut_paths(value: Any, depth: int = 0) -> Any:
+    """``value`` with the server paths cut from every string, dict keys included (:func:`without_paths`); itself where none are cut."""
+    cut = _CUT.get()
+    if cut is None or depth > CUT_DEPTH:
+        return value
+    if isinstance(value, str):
+        return cut(value)
+    if isinstance(value, dict):
+        return {cut_paths(k, depth + 1): cut_paths(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [cut_paths(v, depth + 1) for v in value]
+    return value
+
+
+KEPT_CHARS = 4000            # chosen: of a text that is kept whole and shortened where it is told; as much as a path can have (``PATH_MAX`` is 4096)
+
+
 def label(text: Any, limit: int = LABEL_CHARS) -> str:
-    """``text`` as one line of at most ``limit`` characters: control, format and separator characters become spaces."""
+    """``text`` without its server paths (:func:`without_paths`) as one line of at most ``limit`` characters: control, format and separator
+    characters become spaces."""
+    return plain_label(cut_paths(str(text)), limit)
+
+
+def plain_label(text: Any, limit: int = LABEL_CHARS) -> str:
+    """:func:`label` with the paths left in: for the user's own records, and for a text that is kept whole and shortened where it is told."""
     out = []
     for ch in str(text):
         cat = unicodedata.category(ch)
@@ -73,7 +116,7 @@ def label(text: Any, limit: int = LABEL_CHARS) -> str:
 def escaped(text: Any, limit: int = LABEL_CHARS) -> str:
     """``text`` cut at ``limit`` characters with every control, format and separator character written as ``\\uXXXX``: nothing is collapsed or
     stripped, so two levels that differ by a space or an invisible character stay two (``label`` makes them one)."""
-    out = "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") else ch for ch in str(text))
+    out = "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch)[0] == "C" or unicodedata.category(ch) in ("Zl", "Zp") else ch for ch in cut_paths(str(text)))
     return out if len(out) <= limit else out[:limit - 1] + "…"
 
 
@@ -115,7 +158,7 @@ def dumps(value: Any, **options: Any) -> str:
 
 def _free(text: Any, limit: int) -> str:
     """Free text: control characters other than newline and tab removed, cut at ``limit`` characters."""
-    kept = "".join(ch for ch in str(text) if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
+    kept = "".join(ch for ch in cut_paths(str(text)) if ch in "\n\t" or not unicodedata.category(ch).startswith("C"))
     return kept if len(kept) <= limit else kept[:limit - 1] + "…"
 
 

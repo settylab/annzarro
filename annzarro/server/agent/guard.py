@@ -27,7 +27,7 @@ from flask import abort, current_app, g, jsonify, request, session
 from annzarro.server import access, csrf
 from annzarro.utils.loopback import is_loopback
 from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY, UNDECLARED_PROXY_NOTE
-from . import owner
+from . import datasets, owner
 
 logger = logging.getLogger(__name__)
 #: the warning about an undeclared proxy is logged once a process
@@ -427,7 +427,8 @@ def page_guard(view):
                 return refuse("locked", 403)
             g.agent_user = None
             g.agent_page = owner.page_name(request.headers[owner.HEADER])       # the activity says which page decided
-        return view(*args, **kwargs)
+        with datasets.showing(g.agent_user):
+            return view(*args, **kwargs)
     return _mark(guarded, "page")
 
 

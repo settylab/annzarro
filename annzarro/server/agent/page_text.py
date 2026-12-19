@@ -12,9 +12,12 @@ drawing's own document and for the texts beside them:
 The caller takes the hash last, of what this returns.
 
 A set the dataset stores can also hold cell names, which an agent without Values is told only as placeholders (``told.py``). The two rules
-never meet in one string, because of their order. **Paths first, then names:** what is checked, hashed and stored is what :func:`as_shown`
-returned, and ``told.make`` reads that document. So a text that quotes it finds its pair, and a name that only stands alone once the folder
-before it is gone (``/srv/data/A1``) is seen as one. A place in such a set is spelled with the set's own keys, so it is told only where
+do meet in one string: a folder's name can hold a cell's, and a name can stand alone only once its folder is gone. What keeps both is their order,
+**paths first, then names**, and it is kept in one place for every tool and every user, not here: ``describe.without_paths``, which ``tools.call``
+sets. This module cuts the document itself, for the user's page: what is checked, hashed and stored is what :func:`as_shown` returned, and
+``told.make`` reads that document. So a text that quotes it finds its pair, and a name that only stands alone once the folder
+before it is gone (``/srv/data/A1``) is seen as one.
+A place in such a set is spelled with the set's own keys, so it is told only where
 those are (``named``). **As a page takes a drawing:** the titles are chosen first and the paths cut last, so no title brings one back.
 A record stored before its user was restricted was told of with its paths in it: :func:`withheld_as_shown`.
 """

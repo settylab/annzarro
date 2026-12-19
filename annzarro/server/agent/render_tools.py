@@ -78,7 +78,7 @@ def render(config, user, user_name, grant, args) -> dict:
     values = datasets.values_allowed(config, grant, given)
     reason, cut, stored = args.get("reason") or "", [], False
     try:
-        if datasets.restricted(user_name):      # cut before the check, so that what is checked, stored and told of is what is drawn
+        if datasets.restricted(user_name):      # the document itself is cut, so that what is checked, stored and told of is what is drawn
             source = resolve_panel_set(document, real)
             stored = source.kind == "dataset"      # the check is given the document in hand, so it is told whose text it is
             document, texts, cut = page_text.as_shown(user_name, source.document, lambda wanted, _: drop_user_keys(wanted), reason=reason)
@@ -201,7 +201,7 @@ def get_render(config, user, grant, rid) -> dict:
             got, name = renders.told_facts(stored, choice), names[i] if names else None
             ref = name["handle"] if name else p["id"]
             images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f)}
-            item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or p)["title"], "ok": got["ok"],
+            item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or renders.titled(p))["title"], "ok": got["ok"],
                     "message": got["message"], "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
                     **({"subset": got.get("subset")} if choice == told.RAW else {}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),

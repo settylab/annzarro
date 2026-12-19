@@ -211,9 +211,15 @@ def _hide(text, probes, rules):
     return text
 
 
+def hider(user):
+    """:func:`hide` for ``user``, its rules read once: for many texts."""
+    rules = _rules(user)
+    return lambda text: _hide(text, *rules)
+
+
 def hide(text, user):
     """``text`` as ``user`` (a restricted user) may be shown it. JSON stays JSON."""
-    return _hide(text, *_rules(user))
+    return hider(user)(text)
 
 
 def shown(path):

@@ -373,7 +373,8 @@ def put_view():
     if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"]) for x in seeing):
         views.drop_page(_config(), _user(), upload["page"])
         return _no_dataset("no_view_grant", 409, upload["dataset"])
-    view, panels = views.normal(upload["view"], upload["panels"])
+    with datasets.telling(_config(), g.agent_user, {"datasets": [upload["dataset"]]}):          # what is kept is told to agents
+        view, panels = views.normal(upload["view"], upload["panels"])
     if not views.put(_config(), _user(), upload["page"], upload["dataset"], view, panels, upload["dormant"]):
         return guard.refuse("view_too_large", 413)
     return jsonify({"kept": True})

@@ -12,7 +12,7 @@ import os
 import re
 from typing import Any, Callable, NamedTuple, Optional
 
-from annzarro.agent.describe import label
+from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
@@ -80,7 +80,7 @@ def _log_refused(ctx, name, refused):
     # the name is what the agent wrote: it goes into a detail of its own, never into the sentence
     activity.record(ctx.config, user=ctx.user, text=activity.phrase(refused.asked, agent=ctx.grant["name"]),
                     action="agent.out_of_scope", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
-                    detail={"dataset": label(name)}, outcome="refused")
+                    detail={"dataset": plain_label(name)}, outcome="refused")
 
 
 def _rate_limited(budget, wait, message):
@@ -553,7 +553,8 @@ def call(ctx, name, args):
         _spend(ctx, budget)
     from annzarro.core import names_gateway
     try:
-        with names_gateway.bounded():            # whatever the tool runs lists cell and gene names within a fixed amount of memory
+        # whatever the tool runs lists cell and gene names within a fixed amount of memory, and cuts the server paths from a text first of all
+        with names_gateway.bounded(), datasets.telling(ctx.config, ctx.user_name, ctx.grant):
             return entry.function(ctx, args)
     except ToolError:
         raise

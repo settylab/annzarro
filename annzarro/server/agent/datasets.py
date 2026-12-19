@@ -11,7 +11,7 @@ import os
 import re
 from typing import NamedTuple, Optional
 
-from annzarro.agent.describe import label
+from annzarro.agent.describe import label, without_paths
 
 from annzarro.core.remote import is_remote_path
 from annzarro.server import access, confinement, path_display
@@ -300,6 +300,13 @@ def _rewrites(config, user_name, grant) -> dict:
     """``{a server path: (what an agent reads instead, what the match takes or needs after it)}``."""
     base = _data_dir(config)
     out = {}
+    if restricted(user_name):       # a path below one of the user's grants is told from the granted folder down, as their page shows it
+        below = {}
+        for real, kept in path_display.anchors(access.grants_of(user_name).active()).items():
+            lead = path_display.above(real, kept)
+            if lead:
+                below.setdefault(lead + os.sep, []).append(re.escape(real[len(lead) + 1:]))
+        out = {lead: ("", f"(?=(?:{'|'.join(granted)}){_ENDS})") for lead, granted in below.items()}
     for root in confinement.allowed_roots(config):
         key = root.rstrip(os.sep) + os.sep
         if _top(root):      # the folders below go too: only the last part of such a path is kept
@@ -317,20 +324,58 @@ def _rewrites(config, user_name, grant) -> dict:
     return out
 
 
+def path_cut(config, user_name, grant):
+    """``cut(text)``: one string as an agent is told it, without a server path. Its rules are read at the first string that can hold one.
+
+    One pass over each string, the longest path first at every place: nothing written is read again, and a path is taken only where it
+    begins, so a root that recurs inside a name stays there. For a restricted user what their page is not shown goes as well."""
+    def rules():
+        rewrites = _rewrites(config, user_name, grant)
+        order = sorted(rewrites, key=len, reverse=True)
+        pattern = re.compile(_STARTS + "(?:" + "|".join(f"({re.escape(path)}){rewrites[path][1]}" for path in order) + ")")
+        hide = path_display.hider(user_name) if restricted(user_name) else str
+        return lambda text: hide(pattern.sub(lambda m: rewrites[order[m.lastindex - 1]][0], text))
+
+    return _when_needed(rules)
+
+
+def _when_needed(rules):
+    """``rules()``, a function of one string, made once and only for a string that can hold a path."""
+    made = []
+
+    def cut(text):
+        if "/" not in text and "\\" not in text and "%" not in text:
+            return text
+        if not made:
+            made.append(rules())
+        return made[0](text)
+    return cut
+
+
+def telling(config, user_name, grant):
+    """While this runs, every text is made for the agent of ``grant``: its paths are cut before names are looked for in it and before it is shortened
+    (``describe.without_paths``). Around every tool call (``tools.call``), and around what a page reports for an agent to read. A no-op without a grant."""
+    return without_paths(None if grant is None else path_cut(config, user_name, grant))
+
+
+def showing(user_name):
+    """While this runs, every text is made for the page of ``user_name``: a restricted user's loses its paths before it is shortened. The reply hook
+    (``server/path_display.py``) cuts those that are left, but no longer knows one that was shortened."""
+    return without_paths(_when_needed(lambda: path_display.hider(user_name)) if restricted(user_name) else None)
+
+
 def for_agent(config, user_name, grant, payload):
     """``payload`` (what a tool is about to answer) with every server path written as the agent's name of the dataset, and any other path
     below the data directory or an allowed root cut to its part below. The one place a path is taken out of an answer: the grant keeps
     what the page sent, which is what resolves.
 
-    One pass over each string, the longest path first at every place: nothing written is read again, and a path is taken only where it
-    begins, so a root that recurs inside a name stays there."""
-    rewrites = _rewrites(config, user_name, grant)
-    order = sorted(rewrites, key=len, reverse=True)
-    pattern = re.compile(_STARTS + "(?:" + "|".join(f"({re.escape(path)}){rewrites[path][1]}" for path in order) + ")")
+    It is the last look at an answer. What the tool shortens or withholds names in had its paths cut before that, by the same
+    :func:`path_cut` (:func:`telling`)."""
+    cut = path_cut(config, user_name, grant)
 
     def walk(value):
         if isinstance(value, str):
-            return pattern.sub(lambda m: rewrites[order[m.lastindex - 1]][0], value)
+            return cut(value)
         if isinstance(value, dict):
             return {walk(k): walk(v) for k, v in value.items()}
         if isinstance(value, (list, tuple)):

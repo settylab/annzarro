@@ -1240,6 +1240,7 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
     ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
     from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table, structure_names, typed_to_find
     result.structure = structure_names(facts) if facts is not None else set()
+    document = describe.cut_paths(document)              # the names are looked for in what is left once the paths are gone, as the redaction does
     skipped = set(facts.skipped_names) if facts is not None else set()
     names = facts.names("cells") if facts is not None else None
     genes = facts.names("genes") if facts is not None and names is None else None
