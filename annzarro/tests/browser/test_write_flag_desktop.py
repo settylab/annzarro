@@ -122,6 +122,59 @@ def test_the_notice_of_a_flagged_file_offers_to_clear_it_and_undo_puts_it_back(s
         page.ctx.close()
 
 
+#: Give both answers while the dialog fades (in: before it is shown, out: after the first answer), then note that it is gone.
+BOTH = """([fade, first, second]) => {
+    const slow = document.createElement('style');
+    slow.textContent = '.modal.fade .modal-dialog { transition-duration: 1s !important; }';
+    document.head.appendChild(slow);
+    window.__both = { shown: false };
+    const el = () => document.getElementById('write-flag-modal');
+    const press = (how) => {
+        if (how === 'Escape') el().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        else el().querySelector(how).click();
+    };
+    const both = () => {
+        window.__both.before = !window.__both.shown;
+        press(first);
+        press(second);
+    };
+    document.addEventListener('shown.bs.modal', () => { window.__both.shown = true; if (fade === 'out') both(); }, { once: true });
+    if (fade === 'in') document.addEventListener('show.bs.modal', () => {
+        const wait = () => (el().classList.contains('show') ? both() : requestAnimationFrame(wait));
+        requestAnimationFrame(wait);
+    }, { once: true });
+    document.addEventListener('hidden.bs.modal', () => { window.__both.gone = true; }, { once: true });
+}"""
+
+
+@pytest.mark.parametrize("fade", ["in", "out"])
+@pytest.mark.parametrize("first, second, clears", [
+    (".wf-no", ".wf-yes", False), (".btn-close", ".wf-yes", False), ("Escape", ".wf-yes", False), (".wf-yes", ".wf-no", True),
+], ids=["Cancel", "the cross", "Escape", "Clear the mark"])
+def test_the_first_answer_wins_while_the_dialog_fades(server, browser, fade, first, second, clears):
+    root, data = server
+    path = make_file(data / f"fade-{fade}-{first.strip('.')}.h5ad")
+    _flag(path)
+    page = _page(browser)
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "write-flag/clear" in r.url else None)
+    try:
+        _open(page, root, path)
+        button = _notice(page, "marked as open for writing").locator("button", has_text="Clear stale flag")
+        button.wait_for()
+        page.evaluate(BOTH, [fade, first, second])
+        button.click()
+        page.wait_for_function("() => window.__both.gone", timeout=20000)
+        assert page.evaluate("() => window.__both.before") is (fade == "in")
+        if clears:
+            _notice(page, "The mark was cleared and")
+        else:                                                   # what follows a Cancel: the notice again, and nothing was sent
+            _notice(page, "marked as open for writing").locator("button", has_text="Clear stale flag").wait_for()
+        assert bool(sent) is clears and wf.write_flag_set(path) is not clears
+    finally:
+        page.ctx.close()
+
+
 def test_a_file_a_live_program_holds_gets_no_button(server, browser):
     root, data = server
     path = make_file(data / "live.h5ad")

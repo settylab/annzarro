@@ -72,12 +72,15 @@ export function createWriteFlagUi({ notify, reopen, changed = () => {} }) {
             el.querySelector('.wf-no').textContent = lines.no;
             document.body.appendChild(el);
             modal = el;
-            let answer = false;
+            // the first answer wins: the buttons still take clicks while the dialog fades in or out, and a Cancel must stay a Cancel
+            let answer = null;
             const bs = new window.bootstrap.Modal(el);
-            el.querySelector('.wf-yes').addEventListener('click', () => { answer = true; bs.hide(); });
+            const { hide } = bs;
+            bs.hide = () => { answer ??= false; hide.call(bs); };       // every way to close comes here: Cancel, the cross, Escape, a click beside it
+            el.querySelector('.wf-yes').addEventListener('click', () => { answer ??= true; bs.hide(); });
             el.querySelector('.wf-no').addEventListener('click', () => bs.hide());
             el.addEventListener('shown.bs.modal', () => el.querySelector('.wf-no').focus());
-            el.addEventListener('hidden.bs.modal', () => { el.remove(); modal = null; resolve(answer); });
+            el.addEventListener('hidden.bs.modal', () => { el.remove(); modal = null; resolve(answer === true); });
             bs.show();
         });
     }
