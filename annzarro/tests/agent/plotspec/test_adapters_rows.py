@@ -14,6 +14,7 @@ import pytest
 
 from annzarro.agent import facts
 from annzarro.agent.plotspec import reference as package
+from annzarro.agent.plotspec.adapters import NO_STEP
 from annzarro.agent.plotspec.build import build
 from annzarro.tests.agent.plotspec import adapter_util as util
 from annzarro.tests.agent.plotspec.cases import CASES
@@ -22,8 +23,9 @@ ref = util.ref_module("rows")
 ADAPTER = util.load("rows")
 SOURCE = pathlib.Path(ADAPTER.__file__).read_text()
 
-#: Reference functions of the module that no rule marks, so no adapter: with the reason.
-NOT_ADAPTED = {"swarm_sample": "no rule yet: the server's sample, which no node of a specification holds"}
+#: Reference functions of the module that no rule marks, so no adapter: with the reason (none: ``swarm.sample@1`` marks the swarm's sample, and
+#: ``adapters.NO_STEP`` names it).
+NOT_ADAPTED = {}
 #: Step params the registry names that the adapter does not read, with the reason.
 NOT_READ = {
     ("table.filter", "search"): "the live search text is DataTables' own; the reference does not compute it",
@@ -468,10 +470,10 @@ def test_the_needs_and_the_adapters_name_the_same_rules():
 
 def test_every_rule_of_the_reference_module_has_an_adapter_and_each_other_function_is_listed_as_not_adapted():
     marked = {f"{rule}@{version}": function for rule, (version, function) in package.REFERENCES.items() if function.__module__ == ref.__name__}
-    assert set(marked) == set(ADAPTER.ADAPTERS)
+    assert set(marked) - set(NO_STEP) == set(ADAPTER.ADAPTERS)
+    assert set(marked) & set(NO_STEP) == {"swarm.sample@1"}
     unmarked = {n for n, f in util.refs_of(ref).items() if f not in marked.values() and not n.startswith("_")}
-    public_helpers = {n for n in unmarked if n in NOT_ADAPTED}
-    assert public_helpers == set(NOT_ADAPTED) and NOT_ADAPTED["swarm_sample"]
+    assert "swarm_sample" not in unmarked and not NOT_ADAPTED      # the swarm's sample is marked now; the helpers of the module are not rules
 
 
 def test_every_param_the_registry_names_is_read_by_the_adapter_or_listed_with_a_reason():

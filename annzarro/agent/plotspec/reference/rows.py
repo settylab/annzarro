@@ -1,5 +1,5 @@
 """Reference functions of the rows a table passes and of a box's record, and the swarm's sample: the definition in Python of what the
-page computes (the rules ``table.filter`` and ``cellgene.boxes``) and of what the server draws (the sample, which has no rule).
+page computes (the rules ``table.filter`` and ``cellgene.boxes``) and of what the server draws (the sample, the rule ``swarm.sample``).
 
 Plain values in, plain values out: lists, dicts and numpy arrays. Parameters written "chosen" are this module's own.
 
@@ -48,7 +48,7 @@ and maximum, the page's only), the population SD, numpy's histogram of the value
 whiskers, lowest first) and not drawn. Over every cell, never a sample. Chosen: ``whisker=1.5``, ``bins=256``, ``extremes=20`` are the
 page's and the core's defaults.
 
-``swarm_sample`` (no rule yet): a LINE-FOR-LINE COPY of ``annzarro.core.group_boxes_points.sample`` (lines 79-83), so its test guards
+``swarm_sample`` (the rule ``swarm.sample``): a LINE-FOR-LINE COPY of ``annzarro.core.group_boxes_points.sample`` (lines 79-83), so its test guards
 against drift between the two and is NOT independent evidence of what the server draws: the positions of ``min(limit, n)`` cells drawn without
 replacement by ``numpy.random.default_rng([seed, crc32(key)])`` (a group no larger than ``limit`` is sent whole, in a seeded random
 order), and their dataset rows.
@@ -514,6 +514,7 @@ def box_summary(values, whisker=1.5, bins=256, extremes=20):
 # A swarm's sample
 # ---------------------------------------------------------------------------------------------------------------------------
 
+@rule("swarm.sample", 1)
 def swarm_sample(n, key, seed, limit, rows=None):
     """``(positions, rows)`` of the sampled cells of a group of ``n`` cells named ``key``. A copy of ``core/group_boxes_points.py`` 79-83:
     its test (``test_swarm_sample_equals_the_core``) detects drift from the core, it is not independent evidence.

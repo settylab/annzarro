@@ -14,6 +14,7 @@ import pytest
 
 from annzarro.agent import facts
 from annzarro.agent.plotspec import reference
+from annzarro.agent.plotspec.adapters import NO_STEP
 from annzarro.agent.plotspec.build import build
 from annzarro.tests.agent.plotspec.adapter_util import encodable, load, make_ctx, ref_module, same
 from annzarro.tests.agent.plotspec.cases import CASES
@@ -443,7 +444,7 @@ def test_every_rule_with_a_reference_function_has_an_adapter_or_a_reason():
         if function.__module__ != ref.__name__:
             continue
         key = f"{rule_id}@{version}"
-        assert key in module.ADAPTERS or key in NOT_ADAPTED, key
+        assert key in module.ADAPTERS or key in NOT_ADAPTED or key in NO_STEP, key
     assert all(reason for reason in NOT_ADAPTED.values())
     assert all(k not in load("counts").ADAPTERS for k in NOT_ADAPTED)
 

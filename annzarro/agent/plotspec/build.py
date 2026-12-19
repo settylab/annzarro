@@ -27,8 +27,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     Args:
         document: The panel set: ``{"name", "view": {"layout": {"panelConfigs", "hierarchy"}, "subset"?}}`` (the pre-0.4 flat form is read too).
         dataset: ``{"name", "n_obs", "n_var"}`` of the dataset it is read on, or None; ``n_obs`` decides the site's default subset.
-        site: ``{"subset_threshold", "subset_size"}``, the site's defaults; None reads the built-in ones. (``large_plot_points`` is read by the
-            export, ``adapters.full_script(spec, site=...)``, not here.)
+        site: ``{"subset_threshold", "subset_size", "subset_seed"}`` of the site's defaults (``check.site_defaults()`` also holds ``large_plot_points``, which the export reads, ``adapters.full_script(spec, site=...)``, not this builder); None reads the built-in ones.
         reads: A set, or None. Receives ``(panel id, schema path)`` for each data key present in a configuration that the builder took into the
             specification (``partitionings[].binning.bins``); one-source check 7 holds it against the keys the configurations hold.
         max_nodes: Most nodes the answer keeps.
@@ -166,7 +165,7 @@ def _subset(given, named, dataset, site):
         from annzarro.agent.check import site_defaults
         site = site_defaults()
     big = dataset is not None and isinstance(dataset.get("n_obs"), int) and dataset["n_obs"] > site["subset_threshold"]
-    return {"rule": rule, "n": site["subset_size"] if big else None, "seed": 0, "where": [], "balance": None, "default": True}
+    return {"rule": rule, "n": site["subset_size"] if big else None, "seed": site.get("subset_seed", 0), "where": [], "balance": None, "default": True}
 
 
 def _finding(level, code, panel, message, **more):

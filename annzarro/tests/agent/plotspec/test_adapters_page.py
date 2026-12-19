@@ -10,6 +10,7 @@ import pytest
 
 from annzarro.agent import facts
 from annzarro.agent.plotspec import reference
+from annzarro.agent.plotspec.adapters import NO_STEP
 from annzarro.agent.plotspec.build import build
 from annzarro.tests.agent.plotspec import cases as cm
 from annzarro.tests.agent.plotspec.adapter_util import encodable, load, make_ctx, ref_module, same
@@ -17,8 +18,9 @@ from annzarro.tests.agent.plotspec.adapter_util import encodable, load, make_ctx
 PAGE = ref_module("page")
 RULES = {"color.log10@1": "log_color_values", "points.drop@1": "drawn_points", "color.domain@1": "color_domain",
          "draw.order@1": "draw_order", "cellgene.range@1": "color_range"}
-#: reference functions of the module that are marked with no rule of this family: none; ``categorical_colours`` has no rule at all
-NOT_ADAPTED = {"categorical_colours": "no rule names it (the reference module's docstring): nothing in the specification calls it"}
+#: reference functions of the module that are marked with no rule of this family: none (``categorical_colours`` is the rule ``colour.categorical@1``,
+#: which ``adapters.NO_STEP`` names: no node holds a step of it)
+NOT_ADAPTED = {}
 #: step params the registry names that no adapter reads, with the reason
 UNREAD = {"lo": "an output (@data), not an input", "hi": "an output (@data), not an input",
           "dot_min": "the reference computes the colour range only and takes no dot range",
@@ -207,7 +209,8 @@ def test_every_result_can_be_written_as_json():
 def test_needs_and_adapters_name_the_same_rules_and_cover_the_reference():
     assert set(module.NEEDS) == set(module.ADAPTERS) == set(RULES)
     marked = {f"{rule}@{version}": function.__name__ for rule, (version, function) in reference.REFERENCES.items() if function.__module__ == PAGE.__name__}
-    assert marked == RULES
+    assert {k: v for k, v in marked.items() if k not in NO_STEP} == RULES
+    assert {k for k in marked if k in NO_STEP} == {"colour.categorical@1"}
     unmarked = {name for name, fn in vars(PAGE).items() if callable(fn) and getattr(fn, "__module__", None) == PAGE.__name__
                 and not name.startswith("_") and name not in marked.values()}
     assert unmarked == set(NOT_ADAPTED)
@@ -381,3 +384,42 @@ def test_the_log_flag_of_the_colour_node_in_a_built_specification_reaches_the_sc
     got = run(module, "color.domain@1", None, step, [mask], ["mask"], node=node, spec=spec)
     want = PAGE.color_domain(COLOR, step["min"], None, True, False, False, True, "data", False, None, mask["keep"])
     assert same(got, list(want)) and math.isfinite(got[0])
+
+
+def test_no_document_of_the_corpus_and_no_case_builds_a_step_of_a_rule_the_export_leaves_out():
+    from annzarro.tests.agent.plotspec.test_spec_reads_every_key import corpus
+    documents = [d for _, d in corpus()] + [c["document"] for c in cm.CASES]
+    used = {step["rule"] for document in documents for node in build(document)["nodes"].values() for step in node.get("steps") or []}
+    assert documents and not used & set(NO_STEP), sorted(used & set(NO_STEP))
+
+
+def test_no_key_of_the_schema_and_no_family_reaches_a_rule_the_export_leaves_out():
+    """The corpus test above holds the documents; this holds the schema: no key names a NO_STEP rule (``rule``), and no family, by its prefix and any
+    id or value a key of it takes, makes the id of one, so a document the corpus does not have cannot build a step of one either."""
+    from annzarro.agent import facts
+    from annzarro.agent.schema import panel_schema
+    left_out = {r.partition("@")[0] for r in NO_STEP}
+    prefixes = {name: v["prefix"] for name, v in facts.methods().items()}
+    named, families, values = set(), set(), {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            rule = node.get("rule")
+            named.update([rule] if isinstance(rule, str) else rule or [])
+            if isinstance(node.get("family"), str):
+                families.add(node["family"])
+                values.setdefault(node["family"], set()).update(str(v) for v in node.get("values") or node.get("enum") or [])
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    walk(panel_schema()["panelTypes"])
+    assert named and families, "the walk found no keys: the schema's shape changed"
+    assert not {r.partition("@")[0] for r in named} & left_out, sorted({r.partition("@")[0] for r in named} & left_out)
+    assert families <= set(prefixes), sorted(families - set(prefixes))
+    for family in families:
+        ids = {str(i) for i in facts.methods()[family].get("ids") or []} | values[family]
+        reached = {f"{prefixes[family]}.{i}" for i in ids} & left_out
+        assert not reached, (family, sorted(reached))

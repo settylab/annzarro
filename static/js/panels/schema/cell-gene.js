@@ -42,7 +42,7 @@ export const descriptor = {
     entity: 'cells',
     // which rules make each part of a plot, in the order they apply (rules.js; design-0100-one-source.md 5.2)
     // empty lists are aspects that carry a reference or no rule (design-0100-plot-spec.md section 4)
-    aspects: { axis: [], section: [], matrix: [{ family: 'group' }, { family: 'scale' }], set: [{ family: 'rowStep' }], range: ['cellgene.range'], order: ['order.levels', 'cellgene.cluster'], boxes: ['cellgene.boxes'], draw: [] },
+    aspects: { axis: [], section: [], matrix: [{ family: 'group' }, { family: 'scale' }], set: [{ family: 'rowStep' }], range: ['cellgene.range'], order: ['order.levels', 'cellgene.cluster'], boxes: ['cellgene.boxes', 'swarm.sample'], draw: ['cellgene.dots', 'cellgene.swarm'] },
     defaultTitle: 'Cell-Gene Plot 1',
     tileMinHeight: 306,
     notCaptured: [{ what: 'the focused cell or gene behind an unlocked reference', why: 'the view\'s `constants` hold it at capture time; a stored configuration does not' }],

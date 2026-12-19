@@ -151,7 +151,7 @@ listed in one allow-list that a test pins by count (chosen: start at 0; each ent
     family: ['binning', 'equal_width'],                        // words from definitionOf; `math` adds what an agent needs
     math: 'edges = linspace(lo, hi, bins + 1); bin i is [e_i, e_i+1), the last bin closed',
     params: { bins: 'binning.bins', range: 'binning.range', lo: DATA, hi: DATA },
-    outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), outside: out('int') },
+    outputs: { edges: out('float64[]'), lo: out('float64'), hi: out('float64'), n_below: out('int'), n_above: out('int') },
     code: 'annzarro/core/binning.py#edges', reference: 'bin_edges' }),                 // symbols: illustrative
 'point.auto_size': rule(1, {
     math: 'a function of the point count and the plot area in px²',

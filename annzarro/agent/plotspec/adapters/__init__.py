@@ -12,12 +12,28 @@ from pathlib import Path
 from annzarro.agent.plotspec import export, reference
 
 
+#: Rules with a marked reference function that the builder never makes a step of, so no node of a specification names them and the script has
+#: nothing to run them on. Only the count table has a server evaluator that makes its numbers (``_grids_context.count_table``); nothing in the numbers
+#: path makes the colour levels, the pie's slices or the swarm's sample (their functions are oracles held to the page by their tests).
+#: They get no adapter and are not copied into a script; a test holds that no case of the corpus builds a step of one, and another that no key of
+#: the schema and no family reaches one.
+NO_STEP = {
+    "colour.categorical@1": "the colour levels of a categorical column are made by the server's evaluator; no node holds a step of this rule",
+    "count.table@1": "the table of the page's count plot is made by the server's evaluator over its grid; no node holds a step of this rule",
+    "pie.slices@1": "the pie's slices are made by the server's evaluator over its grid; no node holds a step of this rule",
+    "swarm.sample@1": "the swarm's sample is made by the server's evaluator; the builder makes no step of this rule",
+}
+
+
 def reference_modules():
-    """``{function name: (module source text, rule ids)}`` for every marked reference function, rule ids as a step names them (``bin.log@1``)."""
+    """``{function name: (module source text, rule ids)}`` for every marked reference function that a step can name, rule ids as a step names them
+    (``bin.log@1``); the rules of ``NO_STEP`` are left out."""
     for info in pkgutil.iter_modules(reference.__path__):
         importlib.import_module(f"{reference.__name__}.{info.name}")
     modules = {}
     for rule_id, (version, function) in sorted(reference.REFERENCES.items()):
+        if f"{rule_id}@{version}" in NO_STEP:
+            continue
         text = Path(inspect.getsourcefile(function)).read_text(encoding="utf-8")
         modules.setdefault(function.__name__, (text, []))[1].append(f"{rule_id}@{version}")
     return modules
