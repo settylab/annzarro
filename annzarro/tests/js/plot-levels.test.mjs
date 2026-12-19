@@ -318,3 +318,18 @@ test('Forget one absent level, or all: it leaves whichever set holds it', () => 
     assert.deepEqual(forgetStale(st, ['c:a'], [], ['c:old']), S({ ticked: ['c:a'], unticked: ['c:gone'] }));
     assert.deepEqual(forgetStale(st, ['c:a']), S({ ticked: ['c:a'] }));
 });
+
+test('Edit names and order…: the column axis choice becomes the new factor\'s own, and the unticked groups are left out, not made "other"', async () => {
+    const { groupingOfAxis } = await import('../../../static/js/panels/cell-gene/axis-grouping.js');
+    const { normalizeGrouping } = await import('../../../static/js/utils/cell-grouping.js');
+    const axis = { type: 'obs', key: 'cell_type', unticked: ['c:B cell'], ticked: ['c:T cell'], fixed: true };
+    const recipe = groupingOfAxis(axis);
+    assert.deepEqual(normalizeGrouping(recipe).problems, []);
+    const p = recipe.partitionings[0];
+    assert.deepEqual([p.unticked, p.ticked, p.fixed, p.rest], [['c:B cell'], ['c:T cell'], true, 'exclude']);
+    assert.equal(recipe.title, 'cell_type');
+    // every level ticked: the bare column, as before
+    const plain = groupingOfAxis({ type: 'obs', key: 'cell_type' }).partitionings[0];
+    assert.deepEqual(plain, normalizeGrouping({ partitionings: [{ source: { type: 'obs', key: 'cell_type' } }] }).recipe.partitionings[0]);
+    assert.equal(groupingOfAxis({ type: 'obs', key: 'cell_type', unticked: ['c:x'] }).partitionings[0].rest, 'exclude');
+});

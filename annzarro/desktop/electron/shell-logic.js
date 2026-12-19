@@ -19,6 +19,7 @@
 'use strict';
 
 const { recentLabels } = require('./dataset-open-logic');
+const navLogic = require('./nav-logic');
 
 /** Pixels a new window sits right of and below the window it was made from. */
 const CASCADE_OFFSET_PX = 24; // contract-value-ok: a cascade step in pixels, not limits.unaskedPanels
@@ -82,6 +83,12 @@ function cascadePosition(from, area, size) {
 
 
 const KEEP_RUNNING_LABEL = 'Keep Running When the Window Is Closed';
+
+/** Settings...: the window of the app's own settings (settings-window.js). Cmd+, on macOS, Ctrl+, elsewhere. */
+const settingsItem = (id, extra = {}) => ({ id, label: 'Settings...', accelerator: 'CmdOrCtrl+,', action: 'open-settings', ...extra });
+
+/** About AnnZarro: the About window (about-window.js), a small window of its own that needs no app window. */
+const aboutItem = (id) => ({ id, label: 'About AnnZarro', action: 'open-about' });
 
 // ── Menus ────────────────────────────────────────────────────────────────
 
@@ -186,6 +193,8 @@ function fileMenuItems({ platform, hasWindow, hasDataset, recents, canRefresh, k
     if (mac) {
         items.push({ id: 'close-window', role: 'close', enabled: w });
     } else {
+        // Ctrl+, in File (no app menu on these platforms); always enabled, it needs no window
+        items.push(settingsItem('settings'));
         // Off by default; on, closing the last window leaves the server and a tray icon (macOS always stays: no setting)
         items.push({ id: 'keep-running', label: KEEP_RUNNING_LABEL, type: 'checkbox', checked: Boolean(keepRunning), action: 'toggle-keep-running' });
         items.push({ id: 'quit', role: 'quit' });
@@ -223,10 +232,11 @@ function panelMenuItems({ hasWindow, hasDataset, panelTypes }) {
     return items;
 }
 
-/** The View menu: the standard items, which act on a window. */
-function viewMenuItems({ hasWindow }) {
+/** The View menu: Back and Forward (nav-logic.js), then the standard items, which act on a window. */
+function viewMenuItems({ platform, hasWindow, canBack = false, canForward = false }) {
     const enabled = hasWindow;
     return [
+        ...navLogic.goItems(platform, { canBack: hasWindow && canBack, canForward: hasWindow && canForward }),
         { id: 'view-reload', role: 'reload', enabled },
         { id: 'view-actual-size', role: 'resetZoom', enabled },
         { id: 'view-zoom-in', role: 'zoomIn', enabled },
@@ -242,7 +252,7 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
     const mac = platform === 'darwin';
     const url = (id, label, target) => ({ id, label, action: 'open-url', url: target });
     return [
-        ...(mac ? [] : [page('about', 'About AnnZarro', 'about', { opens: true }), { type: 'separator' }]),
+        ...(mac ? [] : [aboutItem('about'), { type: 'separator' }]),
         page('shortcuts', 'Keyboard Shortcuts', 'shortcuts', { accelerator: mac ? 'Cmd+/' : 'F1', opens: true }),
         { type: 'separator' },
         url('help-user-guide', 'AnnZarro User Guide', `${docs}user-guide/index.html`),
@@ -258,16 +268,18 @@ function helpMenuItems({ platform, docs = DOCS_URL }) {
  * enabled, submenu, role, ...} (`action` names what menu.js runs). The state: `hasWindow` (any window
  * is open) and `hasDataset` (the target window shows a dataset). Items marked `opens` stay enabled with
  * no window, and make one first. The updater adds its items to the app menu (macOS) or Help
- * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens the page's dialog.
+ * (elsewhere) after this (updates.js installMenu). No item uses role 'about': About opens its own window (about-window.js), with the page's dialog content.
  */
-function menuTemplate({ platform, hasWindow = false, hasDataset = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL, agents = false }) {
+function menuTemplate({ platform, hasWindow = false, hasDataset = false, canBack = false, canForward = false, recents = [], canRefresh = true, panelTypes = [], keepRunning = false, docs = DOCS_URL, agents = false }) {
     const mac = platform === 'darwin';
-    const state = { platform, hasWindow, hasDataset, recents, canRefresh, panelTypes, keepRunning, docs, agents };
+    const state = { platform, hasWindow, hasDataset, canBack, canForward, recents, canRefresh, panelTypes, keepRunning, docs, agents };
     return [
         ...(mac ? [{
             label: 'AnnZarro',
             submenu: [
-                page('about', 'About AnnZarro', 'about', { opens: true }),
+                aboutItem('about'),
+                { type: 'separator' },
+                settingsItem('settings'),
                 { type: 'separator' },
                 { role: 'services' },
                 { type: 'separator' },
@@ -321,6 +333,8 @@ function dockTemplate() {
         { id: 'dock-new-window', label: 'New Window', action: 'new-window' },
         { id: 'dock-open-dataset', label: 'Open Dataset...', action: 'open-browser', opens: true },
         { id: 'dock-open-in-browser', label: 'Open in Browser', action: 'open-in-browser' },
+        // no accelerator: the Cmd+, of the application menu is the shortcut
+        { id: 'dock-settings', label: 'Settings...', action: 'open-settings' },
     ];
 }
 
@@ -328,16 +342,25 @@ function dockTemplate() {
 
 const SHELL_SETTINGS_FILE = 'shell-settings.json';
 
+/** The version of shell-settings.json that is written. 1 had keepRunning and keepRunningNotice; 2 adds dataDir. */
+const SHELL_SETTINGS_VERSION = 2;
+
 /**
- * The shell settings file's content with every field valid. keepRunning is a Windows and Linux setting: on macOS
+ * The shell settings file's content with every field valid, as version 2 (a version 1 file reads unchanged: its fields
+ * are the same and the new one is empty). keepRunning is a Windows and Linux setting: on macOS
  * the app always stays in the Dock after the last window closes, so the setting does not exist there.
- * keepRunningNotice 'off' is "Don't show again" on the first-close message.
+ * keepRunningNotice 'off' is "Don't show again" on the first-close message. dataDir is the chosen data folder (an absolute
+ * path) or null for the default.
  */
 function normaliseShellSettings(raw, platform) {
     const r = raw && typeof raw === 'object' ? raw : {};
+    const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && !p.includes('\0') // contract-value-ok: a character no path holds, not the handshake's field separator
+        && (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'));
     return {
+        version: SHELL_SETTINGS_VERSION,
         keepRunning: platform !== 'darwin' && r.keepRunning === true,
         keepRunningNotice: r.keepRunningNotice === 'off' ? 'off' : 'show',
+        dataDir: abs(r.dataDir) ? r.dataDir : null,
     };
 }
 
@@ -367,6 +390,7 @@ function trayTemplate({ keepRunning }) {
     return [
         { id: 'tray-open-window', label: 'Open Window', action: 'open-window' },
         { id: 'tray-open-in-browser', label: 'Open in Browser', action: 'open-in-browser' },
+        { id: 'tray-settings', label: 'Settings...', action: 'open-settings' },
         { id: 'tray-keep-running', label: KEEP_RUNNING_LABEL, type: 'checkbox', checked: Boolean(keepRunning), action: 'toggle-keep-running' },
         { type: 'separator' },
         { id: 'tray-quit', label: 'Quit AnnZarro', action: 'quit' },
@@ -408,18 +432,23 @@ const KEEP_RUNNING_NOTICE = {
 // ── The token and Open in Browser ────────────────────────────────────────
 
 const TOKEN_HEADER = 'X-AnnZarro-Token'; // contract-value-ok: the desktop request token of v0.9.6, not a header of the agent contract
+const SETTINGS_HEADER = 'X-AnnZarro-Settings'; // contract-value-ok: the Settings window's second secret, not a header of the agent contract
 const TICKET_PATH = '/api/v1/desktop/browser-ticket'; // contract-value-ok: the browser-ticket route of the desktop shell, not the agent interface
 const ENTER_PATH = '/desktop/enter';
 
 /**
  * The headers of a request from one of the app's windows: the same, plus the server's token when (and only when) the request
- * goes to the app's own server, by origin. Any other request is returned as it is, so the token never leaves for another host.
+ * goes to the app's own server, by origin; with the Settings secret too when `fromSettings` (the request is the Settings window's). Any other request is returned as it is, so the token never leaves for another host.
  */
-function headersWithToken(url, serverUrl, token, headers) {
+function headersWithToken(url, serverUrl, token, headers, settingsToken, fromSettings) {
     const out = { ...(headers || {}) };
     if (!token || !serverUrl) return out;
     try {
-        if (new URL(url).origin === new URL(serverUrl).origin) out[TOKEN_HEADER] = token;
+        if (new URL(url).origin === new URL(serverUrl).origin) {
+            out[TOKEN_HEADER] = token;
+            // the second secret, for the Settings window's requests only: it is what lets a request change a setting
+            if (settingsToken && fromSettings) out[SETTINGS_HEADER] = settingsToken;
+        }
     } catch (err) {
         // not a URL: not ours
     }
@@ -453,10 +482,88 @@ function enterUrl({ serverUrl, ticket, href }) {
     return `${origin}${ENTER_PATH}?t=${encodeURIComponent(ticket)}&next=${encodeURIComponent(next)}${hash ? `#${hash}` : ''}`;
 }
 
+/**
+ * Whether a log file lies inside a test profile. electron-log 4 ignores resolvePathFn (it is
+ * resolvePath there), so a launch against an old electron-log would write to the user's own log.
+ */
+function logInsideProfile(profileDir, logFile) {
+    const norm = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const root = norm(profileDir);
+    return Boolean(root) && norm(logFile).startsWith(`${root}/`);
+}
+
+/**
+ * What an explicit reopen does: a double click on the app icon while it runs (macOS `activate`), or a second
+ * launch (`second-instance`, Windows and Linux). A reopen is never a no-op: the user asked for the app, and a
+ * window that has the focus may still be out of sight (another Space or display), so raising it is idempotent.
+ *
+ * `windows` are the app's windows, last used first, as [{id, minimised, visible, focused}]; `auxFocused` is
+ * 'settings' or 'about' while that window has the focus, else null; `dialogOpen` says a native dialog waits;
+ * `dialogParentId` is the window that dialog is a sheet of, if any. Resolves to
+ *   {action: 'new'}                                    no window is open: make one
+ *   {action: 'raise', id, restore, steal: true}        bring this app window to the front (restore it first if minimised)
+ *   {action: 'aux', which, steal: true}                bring the Settings or About window to the front; the app windows stay as they are
+ *   {action: 'app', steal: true, id}                   bring the app forward and change no window's focus (a dialog waits); id is the dialog's parent window, or null
+ * With a dialog up, the app windows keep their focus; only when none is on screen, or the dialog is a sheet of
+ * a minimised window, is a window restored (the parent, else the last used), because the dialog could not be
+ * reached otherwise. A window the user minimised on purpose is not brought back while another one is visible.
+ * `steal` is always true: the user asked for the app, so it may take the focus from another app.
+ */
+function reopenAction({ windows, auxFocused = null, dialogOpen = false, dialogParentId = null }) {
+    const list = Array.isArray(windows) ? windows : [];
+    const raise = (w) => ({ action: 'raise', id: w.id, restore: Boolean(w.minimised), steal: true });
+    const onScreen = list.find((w) => w.visible && !w.minimised);
+    if (dialogOpen) {
+        const parent = list.find((w) => w.id === dialogParentId);
+        if (parent && parent.minimised) return raise(parent);
+        if (!onScreen && list.length) return raise(list[0]);
+        return { action: 'app', steal: true, id: parent ? parent.id : null };
+    }
+    if (auxFocused) return { action: 'aux', which: auxFocused, steal: true };
+    if (!list.length) return { action: 'new' };
+    const focused = list.find((w) => w.focused);
+    return raise(focused || onScreen || list[0]);
+}
+
+/**
+ * What to do for the focus after a reopen has shown its window, per platform. `app.focus()` is no
+ * "bring the app forward" everywhere: on macOS it activates the app (with `steal`, over other apps), but on
+ * Windows and Linux it focuses the app's FIRST window, which would undo the win.focus() of the window just
+ * raised (Settings, or the last used one). So the app-level call is for macOS only. Resolves to
+ *   {appFocus: 'steal' | 'plain' | null, windowId}
+ * 'steal' = app.focus({steal: true}); 'plain' = app.focus(); windowId = a window to focus instead (or null).
+ * With a dialog waiting on Windows and Linux, nothing is raised, so the dialog's parent is focused (the
+ * operating system hands the focus on to the modal dialog that belongs to it); without a known parent
+ * the plain app.focus() goes to the first window, which is the one that owns the dialog in a one-window app.
+ */
+function reopenFocus({ platform, decision }) {
+    if (platform === 'darwin') return { appFocus: 'steal', windowId: null };
+    if (decision.action !== 'app') return { appFocus: null, windowId: null };
+    if (decision.id !== null && decision.id !== undefined) return { appFocus: null, windowId: decision.id };
+    return { appFocus: 'plain', windowId: null };
+}
+
+/**
+ * The folder that stands for the user's home in a test profile: with a profile set and the home still the
+ * account's real one, the profile (so a test launch never makes ~/annzarro-data in the real home); a test
+ * that sets its own scratch HOME or USERPROFILE keeps it. `realHome` is os.userInfo().homedir (the account
+ * database on macOS and Linux, the profile directory of the token on Windows, never the HOME or
+ * USERPROFILE variable), or null when it cannot be told.
+ */
+function profileHome({ profileDir, home, realHome, platform }) {
+    if (!profileDir || !realHome) return home;
+    const norm = (p) => {
+        const t = String(p || '').replace(/[\\/]+$/, '');
+        return platform === 'win32' ? t.replace(/\//g, '\\').toLowerCase() : t;
+    };
+    return norm(home) === norm(realHome) ? profileDir : home;
+}
+
 module.exports = {
-    TOKEN_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
+    reopenFocus, profileHome, reopenAction, logInsideProfile,
+    TOKEN_HEADER, SETTINGS_HEADER, TICKET_PATH, ENTER_PATH, headersWithToken, viewTarget, enterUrl,
     KEEP_RUNNING_LABEL, SHELL_SETTINGS_FILE, QUIT_PROMPT, KEEP_RUNNING_NOTICE,
-    normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
+    SHELL_SETTINGS_VERSION, normaliseShellSettings, afterAllClosed, trayShown, trayIconFile, trayTemplate, needsQuitPrompt, printedDialog,
     CASCADE_OFFSET_PX, DOCS_URL, RELEASES_URL, ISSUES_URL, HELP_TOPICS,
     normalisePath, samePath, routeOpen, cascadePosition,
     docsBase, helpUrl, panelMenuTypes, menuTemplate, fileMenuItems, editMenuItems, enabledById, dockTemplate, popupPosition, isMenuKey,

@@ -177,7 +177,8 @@ def test_a_link_from_another_server_opens_the_same_panels_here_and_nothing_leave
         page.click("#open-link-open")
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
         toast = _toast(page, "Link opened")
-        assert "Link from " + a_base.split("//")[1] + " opened on this server. Back returns to the view you had." in toast, toast
+        # a fresh tab has no earlier entry to go back to, so the notice leaves the Back sentence out
+        assert toast.strip() == "Link from " + a_base.split("//")[1] + " opened on this server.", toast
         assert all(u.startswith(b_base) or u.startswith("data:") or u.startswith("blob:") for u in requests), \
             [u for u in requests if not u.startswith(b_base)]
         page.wait_for_function("(b) => location.href.startsWith(b + '/?dataset_path=')", arg=b_base, timeout=30_000)
@@ -201,6 +202,7 @@ def test_opening_replaces_the_view_and_back_restores_it(two_servers):
         _paste_into_open_link(page, link)
         page.click("#open-link-open")
         page.wait_for_function("() => /a\\.zarr/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
+        assert "Back returns to the view you had." in _toast(page, "Link opened"), "an earlier entry exists: the notice keeps its Back sentence"
         page.go_back()
         page.wait_for_function("() => /other/.test(document.getElementById('dataset-button').textContent)", timeout=60_000)
         page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)

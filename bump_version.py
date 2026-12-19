@@ -7,7 +7,8 @@ This script updates the version number in all relevant files:
 - pyproject.toml
 - annzarro/desktop/electron/package.json
 - annzarro/desktop/electron/package-lock.json (its root and packages[""] versions)
-- CHANGELOG.md (the Unreleased section becomes the new version's; it must not be empty)
+- CHANGELOG.md (the news fragments in changelog.d/, with any entry left under Unreleased, become the new
+  version's section and the fragments are deleted; there must be at least one entry)
 
 Usage:
   python bump_version.py [major|minor|patch]

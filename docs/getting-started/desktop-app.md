@@ -118,7 +118,7 @@ window saves its state first.
 | Windows and Linux | AnnZarro quits, unless **File > Keep Running When the Window Is Closed** is ticked (off by default). | **File > Quit**, or closing the last window with the setting off. |
 
 With **Keep Running When the Window Is Closed** ticked, a tray icon stays for the whole run. Its menu has **Open
-Window**, **Open in Browser**, the same checkbox and **Quit AnnZarro**; a click on the icon opens a window. The
+Window**, **Open in Browser**, **Settings...**, the same checkbox and **Quit AnnZarro**; a click on the icon opens a window. The
 first time you close the last window this way, AnnZarro says where it went (with **Don't show again**). Some Linux
 desktops (GNOME without an extension) show no tray icon: starting AnnZarro again always opens a window. Unticking the
 box removes the icon, and closing the last window quits again. macOS has no such setting: staying in the Dock is
@@ -127,21 +127,67 @@ what it does. An update found while no window is open is offered when you open o
 **Menus.** The menu bar (macOS) or the menu (Windows and Linux, below) has these menus, and every item works on the
 window you are in; items that need a window or a dataset are greyed out until there is one.
 
-- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
-  **Copy Share Link**, **Open in Browser**, and on Windows and Linux **Keep Running When the Window Is Closed** and **Quit**.
+- **File**: **New Window**, the open items ({ref}`below <desktop-open-dataset>`), **Agents...** (the panel of the AI agents you
+  let in; left out when the configuration switches agent connections off, {doc}`../user-guide/agents`), **Refresh Dataset**, **Save Panel Set...**, **Load Panel Set...**,
+  **Copy Share Link**, **Open in Browser**, **Settings...** (`Ctrl+,`; on macOS it is in the **AnnZarro** menu as `Cmd+,`), and on
+  Windows and Linux **Keep Running When the Window Is Closed** and **Quit**. **Settings...** always works, with or without a
+  window ({ref}`below <desktop-settings>`).
 - **Edit** and **View**: the usual items, plus **Reload** and the zoom items.
 - **Panel**: **Add** and the name of each panel type your server offers (**Add Cell Plot**, **Add Gene Signature** and
   so on), and **Close All Panels**.
 - **Help**: **Keyboard Shortcuts** (`Cmd+/` on macOS, `F1` elsewhere), **AnnZarro User Guide** with a link for each
   topic, **Release Notes** and **Report an Issue**; on Windows and Linux also **About AnnZarro** and the update items. On
   macOS, **About AnnZarro** and the update items are in the **AnnZarro** menu, and the Help search finds menu items
-  by name.
+  by name. **About AnnZarro** opens a small window of its own (about 480 pixels wide) with the version, the links, the
+  citation and the privacy statement: the same text as the About dialog of the web page, which it shows from the same
+  source. It needs no dataset window (on macOS it opens after the last window was closed), a second **About AnnZarro**
+  brings it to the front, and closing it never quits the app. While the server is not running it shows the version in a
+  system message instead.
 
 The Help links open this documentation in your browser (the pages of the version you run, or the latest release's for
 a development build), so they need the internet; the app itself does not.
 
 On Windows and Linux the window has no menu bar you can see. The **☰** button in the header (or `F10`) opens the same
-menu under it. On macOS, the Dock menu has **New Window** (or **Show AnnZarro**), **Open Dataset...** and **Open in Browser**.
+menu under it. On macOS, the Dock menu has **New Window** (or **Show AnnZarro**), **Open Dataset...**, **Open in Browser** and
+**Settings...**.
+
+(desktop-settings)=
+## Settings
+
+**Settings...** opens one window of its own, titled **AnnZarro Settings**, with six panes. A second **Settings...** raises the
+window that is open. It is a page of the app's own server, so it needs the server: while the server is down, **Settings...**
+brings up a window with the error page instead (see {ref}`below <desktop-files>`), and an open Settings window closes with
+the server. Every change takes effect at once and is kept; nothing here restarts the server except the data folder.
+
+| Pane | What it holds |
+|---|---|
+| **General** | **Keep running when the window is closed** (Windows and Linux; the same setting as the **File** menu and the tray, and on macOS a line saying the app stays in the Dock). The **data folder**, with **Change...** and **Show in Finder** (Explorer, Files). **Check for updates automatically** and **Check Now**. **Offer to copy panel sets saved by older versions** (takes effect at the next start). **Show All Messages Again**, which brings back the notices you chose to hide and the update you skipped. The log file and **Show Log File**. |
+| **Plots** | The starting style of new plots: point size, opacity and the two automatic settings for crowded plots. Plots you create from now on use them, in open windows too; plots already open keep their style. |
+| **Privacy** | **Keep everything on this computer**, one switch that overrides the four choices below it (what gene set analysis may send, the links, the services, the species lookup). Turn it on and nothing leaves the computer for gene set analysis; the four choices then read **fixed**. |
+| **Features** | Searching dataset descriptions, **Paste to focus** and its rules, whether **Refresh Dataset** is offered, whether panel sets are saved in the dataset itself (**On** or **Off**; **Off** makes datasets read-only), and the default panel set offer. |
+| **Advanced** | The limits that keep AnnZarro responsive on this computer, in technical wording. You can lower a limit or raise it above its default; raising one can make AnnZarro slow or use all the memory. **Reset all** returns every limit you changed to its default. The memory budgets are shown and fixed for this version. |
+| **Diagnostics** | The app and server versions, **Show Log File**, memory, caches with **Clear cache**, the description search with **Rebuild Now**, and warnings about where the server keeps its state. |
+
+A value shows **default**, **changed** (you changed it) or **fixed** (an environment variable or the configuration decides).
+
+**The data folder.** **Change...** opens the folder dialog, then asks you to confirm. AnnZarro saves the work of every window,
+restarts its server on the new folder, and every window loads again, Settings included. Cancelling, answering **Cancel**,
+or choosing a folder that does not exist or cannot be read changes nothing. The choice is kept in `shell-settings.json` in the
+app's profile and used at every start. If a kept folder is gone at the next start (an unplugged drive), AnnZarro says so once, uses
+`~/annzarro-data` for that run and keeps your choice. The environment variable `ANNZARRO_DESKTOP_DATA_DIR`, when set, decides
+the folder: the row then reads "The data folder is set by ANNZARRO_DESKTOP_DATA_DIR" and cannot be changed.
+
+**Where the files are.** The settings of the **General** pane are the app's own and live in its profile
+(`shell-settings.json`, and the files of the update and panel-set choices); the values of **Plots**, **Privacy**, **Features** and
+**Advanced** are stored by the server in the app's state folder, in `auth/annzarro_admin/overlay.json`, with a record of each change in
+`audit.jsonl` beside it (a support trail; no pane shows it).
+
+**What is not here.** The desktop app does not share its server with other computers and has no administrator page: users,
+access, data sources, panel switches and the public-site texts are settings of a shared server ({doc}`../deployment/admin`,
+{doc}`../deployment/lab-server`). The Settings page opens only in the app's own window: **Open in Browser** gives the browser
+the view, never the Settings. A browser that asks for it is told to choose **Settings...** in the app.
+Who may connect as an agent is decided in **File > Agents...**; the limits of agents are in the configuration file
+({doc}`../reference/configuration`).
 
 (desktop-open-in-browser)=
 ## Open in Browser
@@ -159,6 +205,8 @@ browser, with the data, panels and filters it has.
 - Quitting AnnZarro (or closing its last window, when that would quit) while a browser has been given access asks once
   whether to go on, because the view open there will stop working.
 - With no window open (macOS), the browser gets the bare address of the app.
+- The cookie opens the view and nothing that changes the app: not the {ref}`Settings <desktop-settings>` page, and none of the
+  administration routes behind it ({ref}`http-admin-owner`).
 
 (desktop-open-dataset)=
 ## Open a dataset
@@ -258,7 +306,9 @@ does not update.
 
 | What | Where |
 |---|---|
-| Datasets (read-only, except panel sets saved in a dataset, if enabled) | `~/annzarro-data` (copy or symlink stores here) |
+| Datasets (read-only, except panel sets saved in a dataset, if enabled) | `~/annzarro-data` (copy or symlink stores here), or the folder you chose in **Settings**; `ANNZARRO_DESKTOP_DATA_DIR` decides over both |
+| App settings (keep running, the data folder, the notices) | `shell-settings.json` in the app's profile: macOS `~/Library/Application Support/AnnZarro`, Windows `%APPDATA%\AnnZarro`, Linux `~/.config/AnnZarro` |
+| Plots, Privacy, Features and Advanced settings, and the record of their changes | `auth/annzarro_admin/overlay.json` and `audit.jsonl` in the `state` folder below |
 | App log, including the server's output (`server:` lines) | macOS `~/Library/Logs/AnnZarro/main.log`, Windows `%APPDATA%\AnnZarro\logs\main.log`, Linux `~/.config/AnnZarro/logs/main.log` |
 | State: saved panel sets (`panel-sets/`), server log, PID file, caches | the `state` folder of the app's profile: macOS `~/Library/Application Support/AnnZarro/state`, Windows `%APPDATA%\AnnZarro\state`, Linux `~/.config/AnnZarro/state` |
 | Optional settings | `~/.config/annzarro/config.yaml`, read as by `annzarro start` ({doc}`../reference/configuration`); host, port, data directory and login are fixed by the app. `server.dataset_refresh: off` hides **Refresh Dataset** |
@@ -271,8 +321,9 @@ choice is kept in the app's settings). The copy never deletes anything; once you
 the new location you can delete `~/annzarro-data/sessions` yourself. The same copy runs
 from a terminal as `annzarro panel-sets migrate` ({ref}`panel-sets-location`).
 
-If the server does not start, the app shows an error page that names the log file and offers
-**Retry**.
+If the server does not start, the app shows an error page that names the log file and the data folder, and offers
+**Retry** and **Choose Data Folder...** (the same dialog as in **Settings**). The data folder is the one setting that
+can keep the server from starting, so it stays reachable when the server is down.
 
 (building-the-app)=
 ## Building the app yourself

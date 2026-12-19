@@ -112,6 +112,8 @@ jobs:
         run: python annzarro/desktop/scripts/build_server.py
 
       - name: Smoke-test the frozen server
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
         run: |
           exe=annzarro/desktop/electron/server/annzarro-server/annzarro-server
           [[ "$RUNNER_OS" == Windows ]] && exe="$exe.exe"
@@ -183,6 +185,8 @@ jobs:
         run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
 
       - name: Remove GPL/LGPL libraries from the AppImage
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
         # electron-builder always copies libindicator (GPL-3.0),
         # libappindicator, libgconf-2 and libnotify into the AppImage's usr/lib;
         # AnnZarro needs none of them. Repack without them (mksquashfs behind
@@ -197,6 +201,8 @@ jobs:
           done
 
       - name: Smoke-test the app (twice at once)
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
         # Two self-tests start together, each with its own profile: they race
         # for the same free port, and each must end up with its own server.
         run: |
@@ -214,6 +220,8 @@ jobs:
           exit $status
 
       - name: Offline session test (network cut off)
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
         # Drives the packaged app with playwright-core (no browser download):
         # open a dataset, cell plot, focus a gene and a cell, cell table, PNG
         # export. Any request not to 127.0.0.1, any failed local request or
@@ -228,6 +236,8 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
 
       - name: Shell test (windows, menu, token, Open in Browser)
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 15
         # Drives the packaged app with playwright-core: the server refuses a request without the
         # token; File > New Window makes a second window; a menu command reaches the focused window
         # only; the menu button asks for the menu (Windows, Linux); Open in Browser (printed address,
@@ -242,7 +252,48 @@ jobs:
           run=(node annzarro/desktop/electron/test/shell-lifecycle.js "$app")
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
 
+      - name: Settings window test (window, bridge, keep-running, data folder, last window)
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 15
+        # Drives the packaged app like the shell test, with its own profile, home and data folders per launch: Settings...
+        # opens one window and a second click does not open another; window.appSettings is in that window and in no app
+        # window, and an app window's settings:* call is refused; keep-running is one setting in the pane, the File menu,
+        # the tray and shell-settings.json (Windows, Linux); a point size set in the pane is the effective policy an app
+        # window reads; Show Log File and Show Data Folder print their path; Choose Data Folder (dialog answered from the
+        # environment) changes nothing on a cancel, a "no", a missing or an unreadable folder, and otherwise stores it,
+        # restarts the server on it and loads every window again, Settings included; a relaunch uses it, a missing one
+        # falls back and says so once, ANNZARRO_DESKTOP_DATA_DIR wins and makes the row read-only; killing the server
+        # closes Settings and shows the error page with Choose Data Folder..., and Retry and that button start it again;
+        # closing the last app window with Settings open ends the app (Windows, Linux) or leaves it (macOS).
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   app=$(ls -d annzarro/desktop/electron/dist/mac*/AnnZarro.app)/Contents/MacOS/AnnZarro ;;
+            Windows) app=annzarro/desktop/electron/dist/win-unpacked/AnnZarro.exe ;;
+            Linux)   app=$(find annzarro/desktop/electron/dist/linux-unpacked -maxdepth 1 -type f -name 'annzarro*' -perm -u+x | head -1) ;;
+          esac
+          run=(node annzarro/desktop/electron/test/settings-window.js "$app" annzarro/tests/data/fixture_small.zarr)
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
+      - name: About window test (one window, a second About raises it, closes cleanly, no app window needed)
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
+        # Drives the packaged app like the Settings test: About AnnZarro opens one small About window on /desktop/about
+        # (the running version and the About text, no dataset UI, links that leave the window), a second About raises it,
+        # closing it leaves the app and its window, a dead server closes it and About then falls back to a native message;
+        # closing the last app window with About open ends the app (Windows, Linux) or leaves it, and About then opens
+        # with no app window (macOS).
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   app=$(ls -d annzarro/desktop/electron/dist/mac*/AnnZarro.app)/Contents/MacOS/AnnZarro ;;
+            Windows) app=annzarro/desktop/electron/dist/win-unpacked/AnnZarro.exe ;;
+            Linux)   app=$(find annzarro/desktop/electron/dist/linux-unpacked -maxdepth 1 -type f -name 'annzarro*' -perm -u+x | head -1) ;;
+          esac
+          run=(node annzarro/desktop/electron/test/about-window.js "$app")
+          if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
+
       - name: Port clash and restart tests
+        # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
+        timeout-minutes: 10
         # The default port held by a program that never answers, the port
         # taken while the server starts (macOS/Linux), and a restart after
         # the last dataset was deleted: each must reach a usable window, never

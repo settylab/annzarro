@@ -31,3 +31,12 @@ export function dropUnavailable(S, path) {
     if (S.selected === path) S.selected = null;
     S.notice = 'That dataset is no longer available.';
 }
+
+/**
+ * A restricted user's page is told no folder above a grant, so a link's absolute path cannot be cut back to a name relative to
+ * the data directory: it is named by its last folder, which is all the page can know. Anything not absolute is returned as it is.
+ */
+export function lastFolderOfAbsolute(path) {
+    if (!/^(\/|[A-Za-z]:[\\/])/.test(path)) return path;
+    return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
+}

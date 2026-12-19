@@ -15,7 +15,7 @@ import time
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 
-from . import activity, datasets, errors, grants, render_images, render_linkage, renders
+from . import activity, datasets, errors, grants, page_text, render_images, render_linkage, renders
 
 POLL_S = 0.5
 URI_PREFIX = "annzarro-render://"
@@ -32,7 +32,6 @@ class ToolRefusal(Exception):
 
 
 #: where a code means something else in a drawing than in the registry
-NOT_ALLOWED_DATASET = "That dataset is not one of the datasets the user allowed."
 DRAWINGS_USED = "This agent has used its drawings for this hour."
 
 
@@ -40,10 +39,17 @@ def sentence(code) -> str:
     """The sentence for a refusal's code, in the words of this host (the app never says "server")."""
     if code == "rate_limited":
         return DRAWINGS_USED
-    return NOT_ALLOWED_DATASET if code == "not_in_scope" else errors.sentence(code)
+    return errors.sentence(code)
+
+
+def _dataset_refused(refused) -> ToolRefusal:
+    """The refusal of a dataset, in the words of ``datasets.refusal``."""
+    return ToolRefusal("not_in_scope", refused.sentence, 403, refused.for_agent)
 
 
 def _refuse(error):
+    if error.refused is not None:
+        return _dataset_refused(error.refused)
     extra = {"retry_after": error.retry_after} if error.retry_after is not None else {}
     if error.detail:
         extra.update(error.detail)
@@ -53,9 +59,14 @@ def _refuse(error):
 def render(config, user, user_name, grant, args) -> dict:
     """Queue a drawing. ``user`` is the user key, ``user_name`` the signed-in name (None for the owner)."""
     from annzarro.agent.check import check_panel_set
+    from annzarro.agent.schema import drop_user_keys
+    from annzarro.headless.sources import resolve_panel_set
     real = datasets.in_grant(config, user_name, grant, args.get("dataset"))
     if real is None:
-        raise ToolRefusal("dataset_not_in_grant", sentence("dataset_not_in_grant"), 403)
+        refused = datasets.refusal(config, user_name, grant, args.get("dataset"))
+        if refused in (None, datasets.NOT_GIVEN):
+            raise ToolRefusal("dataset_not_in_grant", sentence("dataset_not_in_grant"), 403)
+        raise _dataset_refused(refused)
     if resolve_set is None:
         raise ToolRefusal("not_available", sentence("not_available"), 503)
     document = resolve_set(config, user_name, real, args.get("set"))
@@ -63,8 +74,15 @@ def render(config, user, user_name, grant, args) -> dict:
     if missing is not None:
         raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
     given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
+    reason, cut = args.get("reason") or "", []
     try:
+        if datasets.restricted(user_name):      # cut before the check, so that what is checked is what is drawn
+            source = resolve_panel_set(document, real).document
+            document, texts, cut = page_text.as_shown(user_name, source, lambda wanted, _: drop_user_keys(wanted), reason=reason)
+            reason = texts["reason"]
         checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given))
+    except page_text.PathLeft as error:
+        return {"status": "invalid", "findings": [page_text.left_finding(error)]}
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
     if not checked.as_dict()["ok"]:
@@ -72,14 +90,14 @@ def render(config, user, user_name, grant, args) -> dict:
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
-                              scale=args.get("scale"), reason=args.get("reason"))
+                              scale=args.get("scale"), reason=reason)
     except renders.RenderError as error:
         raise _refuse(error) from None
-    activity.record(config, user=user, text=activity.phrase('"{agent}" asked to draw {n} plots of {dataset}.', agent=grant["name"],
-                                                           dataset=given, n=str(len(made["panels"]))),
-                    action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None, dataset=given,
+    activity.record(config, user=user, **activity.about(config, user, '"{agent}" asked to draw {n} plots of {dataset}.', given, agent=grant["name"],
+                                                        n=str(len(made["panels"]))),
+                    action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
-    return {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
+    return {**renders.shown(config, made), **({"findings": page_text.cut_findings(cut)} if cut else {}), "next": NEXT_AFTER_RENDER}
 
 
 def subset_not_applied(record) -> bool:
@@ -117,8 +135,8 @@ def _need_may_draw(config, grant, req):
     """Nothing of a drawing is given to an agent that may not draw its dataset now (3h item 5)."""
     verdict = renders.may_draw(config, grant, req["dataset"])
     if verdict.answer == "no":
-        if verdict.code == "unreadable":      # the agent learns what it learns of any dataset outside its grant, not that access was taken
-            raise ToolRefusal("not_in_scope", sentence("not_in_scope"), 403)
+        if verdict.refused is not None:
+            raise _dataset_refused(verdict.refused)
         raise ToolRefusal(verdict.code, verdict.why, 403)
 
 
@@ -185,6 +203,11 @@ def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.s
 
 def cancel_render(config, user, grant, rid) -> dict:
     try:
+        req = renders.find(renders.read(config), user, rid, grant["id"])
+        refused = renders.may_draw(config, grant, req["dataset"]).refused
+        if refused is not None:
+            renders.stop_paused(config, user)          # it ends with its dataset, and the agent is told why
+            raise _dataset_refused(refused)
         req = renders.cancel_by_agent(config, user, grant["id"], rid)
     except renders.RenderError as error:
         raise _refuse(error) from None

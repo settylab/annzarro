@@ -36,6 +36,15 @@ const fmt = (n) => Number(n).toLocaleString('en-US');
 export const SCORE_SOURCE = SCORE_TYPE;
 export const GROUP_SOURCE = cellGroupType();
 export const TABLE_SOURCE = 'table';
+
+/** The entries of the Add factor menu, in order. */
+export const ADD_ENTRIES = Object.freeze([
+    { entry: 'column', label: 'Column…', source: 'obs, obsm' },
+    { entry: 'gene', label: 'Gene…', source: 'layer' },
+    { entry: 'score', label: 'Score…', source: 'layer' },
+    { entry: 'table', label: 'Cell table…', source: 'table' },
+    { entry: 'neighbors', label: 'Neighbors of a cell…', source: 'obsp' }
+]);
 /** Source types whose `key` is another panel's id: a grouping's references. */
 export const PANEL_SOURCES = Object.freeze([TABLE_SOURCE, SCORE_SOURCE, GROUP_SOURCE]);
 

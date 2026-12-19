@@ -91,6 +91,9 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
 
     const all = () => Array.from(entries.values());
 
+    /** The open windows, the last used first. */
+    const ordered = () => order.map((id) => entries.get(id)).filter((e) => e && !e.win.isDestroyed());
+
     /** What shell-logic.routeOpen needs: [{id, dataset}], a claim counting as the dataset. */
     const routing = () => all().map((e) => ({ id: e.id, dataset: e.dataset || e.claim }));
 
@@ -134,7 +137,7 @@ function createWindowRegistry({ onFlush, onChange } = {}) {
     }
 
     return {
-        whenWindow, add, remove, get, fromSender, target, all, routing, setDataset, setReady, whenReady,
+        whenWindow, add, remove, get, fromSender, target, all, ordered, routing, setDataset, setReady, whenReady,
         touch,
         get size() { return entries.size; },
     };

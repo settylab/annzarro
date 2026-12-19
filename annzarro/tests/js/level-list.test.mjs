@@ -39,18 +39,18 @@ function make(rows, over = {}) {
 
 test('each row is a checkbox that reports its tick; the classes carry the prefix', () => {
     const { root, calls } = make([row('a'), row('b', { ticked: false })]);
-    const list = root.all((n) => n.className === 'ccnt-levels__list')[0];
+    const list = root.all((n) => n.className.split(' ').includes('ccnt-levels__list'))[0];
     assert.equal(list.children.length, 2);
     const boxes = root.all((n) => n.tag === 'input' && n.props.type === 'checkbox');
     assert.deepEqual(boxes.map((b) => b.checked), [true, false]);
     boxes[1].checked = true; boxes[1].fire('change');
     assert.deepEqual(calls, [['tick', 'b', true]]);
-    assert.ok(root.all((n) => n.className === 'ccnt-level__label').length === 2);
+    assert.ok(root.all((n) => n.className.split(' ').includes('ccnt-level__label')).length === 2);
 });
 
 test('the groups that are off come under one heading with the way to their grouping, and cannot be ticked', () => {
     const { root, calls } = make([row('a'), row('o1', { off: true, offIn: 'Cell types', tickable: false, ticked: null }), row('o2', { off: true, offIn: 'Cell types', tickable: false, ticked: null })]);
-    const heads = root.all((n) => n.className === 'ccnt-levels__off-head');
+    const heads = root.all((n) => n.className.split(' ').includes('ccnt-levels__off-head'));
     assert.equal(heads.length, 1);
     assert.equal(heads[0].text.startsWith('Off in Cell types'), true);
     assert.equal(root.all((n) => n.tag === 'input' && n.props.type === 'checkbox').length, 1);
@@ -85,7 +85,7 @@ test('Tick all and Tick none are always there, Untick empty groups only with emp
 test('without a mode there is no New levels control and no pinned line (the Count Plot until its amendment)', () => {
     const { root } = make([row('a')]);
     assert.equal(root.all((n) => n.props.role === 'radiogroup').length, 0);
-    assert.equal(root.all((n) => n.className === 'ccnt-levels__pinned').length, 0);
+    assert.equal(root.all((n) => n.className.split(' ').includes('ccnt-levels__pinned')).length, 0);
 });
 
 test('the New levels control ends the section: two radios, the selected one checked and the only tab stop, with the help of that state', () => {
@@ -116,7 +116,7 @@ test('a click on the other segment and the arrows ask for the swap; the selected
 });
 
 test('a fixed list pins its line above the list, naming the present levels that are not ticked when there are some', () => {
-    const wording = (mode) => make([row('a')], { mode }).root.all((n) => n.className === 'ccnt-levels__pinned').map((n) => n.text);
+    const wording = (mode) => make([row('a')], { mode }).root.all((n) => n.className.split(' ').includes('ccnt-levels__pinned')).map((n) => n.text);
     assert.deepEqual(wording({ fixed: false, unticked: 3, onMode: () => {} }), []);
     assert.match(wording({ fixed: true, unticked: 0, onMode: () => {} })[0], /Fixed list: new levels start unticked/);
     assert.match(wording({ fixed: true, unticked: 2, onMode: () => {} })[0], /Fixed list: 2 levels of this dataset are not ticked/);
@@ -131,7 +131,7 @@ test('over the limit: the pinned line says required, the counter shows, Tick all
     const { root, out } = make([row('a', { ticked: false })], { mode: OVER_MODE() });
     assert.equal(out[0].className, 'ccnt-levels__pinned');
     assert.match(out[0].text, /Fixed list \(required\): more than 500 levels can't be drawn/);
-    assert.match(root.all((n) => n.className === 'ccnt-levels__counter')[0].text, /3 of at most 500 ticked/);
+    assert.match(root.all((n) => n.className.split(' ').includes('ccnt-levels__counter'))[0].text, /3 of at most 500 ticked/);
     const buttons = root.all((n) => n.tag === 'button');
     const all = buttons.find((b) => b.text === 'Tick all');
     assert.equal(all.props.disabled, true);
@@ -163,7 +163,7 @@ test('the Not in this dataset block lists absent levels of both sets with their 
     const texts = [];
     for (const fixed of [false, true]) {
         const { root } = make([row('a')], { mode: { fixed, unticked: 0, onMode: () => {}, absent, onForget: (id) => calls.push(['forget', id]), onForgetAll: () => calls.push(['all']) } });
-        const rows = root.all((n) => n.className === 'ccnt-levels__absent-row');
+        const rows = root.all((n) => n.className.split(' ').includes('ccnt-levels__absent-row'));
         texts.push(rows.map((r) => r.text));
         assert.deepEqual(rows.map((r) => r.children[0].checked), [true, false]);
         assert.ok(rows.every((r) => r.children[0].props.disabled));
@@ -176,19 +176,110 @@ test('the Not in this dataset block lists absent levels of both sets with their 
     assert.match(texts[0][0], /Old: ticked, not in this dataset/);
     assert.match(texts[0][1], /c:gone: unticked, not in this dataset/);
     assert.deepEqual(calls, [['forget', 'c:gone'], ['all']]);
-    assert.equal(make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: [] } }).root.all((n) => n.className === 'ccnt-levels__absent').length, 0);
+    assert.equal(make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: [] } }).root.all((n) => n.className.split(' ').includes('ccnt-levels__absent')).length, 0);
 });
 
 test('the absent block counts its rows, offers Forget all only from two rows, and is a collapsed details above ten rows (Amendment 3, F4)', () => {
     const abs = (n) => Array.from({ length: n }, (_, i) => ({ id: `x${i}`, label: `X${i}`, ticked: false }));
     const draw = (n) => make([row('a')], { mode: { fixed: false, unticked: 0, onMode: () => {}, absent: abs(n), onForget: () => {}, onForgetAll: () => {} } }).root;
     const one = draw(1);
-    assert.equal(one.all((n) => n.className === 'ccnt-levels__absent-head')[0].text, 'Not in this dataset (1)');
+    assert.equal(one.all((n) => n.className.split(' ').includes('ccnt-levels__absent-head'))[0].text, 'Not in this dataset (1)');
     assert.equal(one.all((n) => n.className.includes('forget-all')).length, 0, 'one row: no Forget all');
     assert.equal(draw(2).all((n) => n.className.includes('forget-all')).length, 1);
     assert.deepEqual(draw(1).all((n) => n.className.includes('levels__forget') && !n.className.includes('forget-all')).map((n) => n.props.aria.label), ['Forget X0'], 'Forget <name>');
     assert.equal(draw(10).all((n) => n.tag === 'details').length, 0);
     const many = draw(11);
     assert.equal(many.all((n) => n.tag === 'details').length, 1, 'above ten rows the block is collapsed');
-    assert.equal(many.all((n) => n.className === 'ccnt-levels__absent-row').length, 11, 'every row is still there');
+    assert.equal(many.all((n) => n.className.split(' ').includes('ccnt-levels__absent-row')).length, 11, 'every row is still there');
+});
+
+test('every row carries the shared az-level classes beside the panel prefix (one stylesheet for all panels)', () => {
+    for (const prefix of ['ccnt', 'cgene', 'sub']) {
+        const rows = [row('a'), row('b', { empty: true, n: 0 })];
+        const out = levelList({ el, prefix, label: 'levels', shown: { rows, total: 2, limited: false }, rows, searchable: true, long: 1, search: '', empties: 0,
+            onSearch: () => {}, words: WORDS, onTick: () => {}, onOpenGrouping: () => {}, actions: { tickAll: () => {}, tickNone: () => {}, untickEmpty: () => {} } });
+        const root = el('div', {}, ...out);
+        const has = (cls) => root.all((n) => typeof n.className === 'string' && n.className.split(' ').includes(cls));
+        for (const name of ['levels__list', 'level', 'level__tick', 'level__label', 'level__n', 'levels__search', 'levels__actions']) {
+            assert.ok(has(`az-${name}`).length >= 1, `${prefix}: az-${name}`);
+            assert.ok(has(`${prefix}-${name}`).length >= 1, `${prefix}-${name} kept`);
+        }
+        assert.equal(has('az-level').length, 2);
+        assert.equal(has('az-level--empty').length, 1);
+    }
+});
+
+// ---- ui/keep-view.js: a tick draws the body again; the lists, the focus and the closed sections stay where they were
+import { createViewKeeper } from '../../../static/js/ui/keep-view.js';
+
+class Fake {
+    constructor(tag, { cls = '', id, height = 0, kids = [], text = '' } = {}) {
+        Object.assign(this, { tag, cls, kids, text, open: true, disabled: false, parent: null, scrollHeight: height, clientHeight: height ? 100 : 0 });
+        this.dataset = id === undefined ? {} : { id };
+        this._top = 0;
+        this.focused = 0;
+        for (const k of kids) k.parent = this;
+    }
+    get textContent() { return this.text; }
+    get scrollTop() { return this._top; }
+    set scrollTop(v) { this._top = Math.max(0, Math.min(v, Math.max(0, this.scrollHeight - this.clientHeight))); }
+    all(out = []) { for (const k of this.kids) { out.push(k); k.all(out); } return out; }
+    matches(sel) {
+        return sel.split(',').map((s) => s.trim()).some((s) => s === this.tag || (s.startsWith('.') && this.cls.split(' ').includes(s.slice(1))) || (s === '[data-id]' && this.dataset.id !== undefined));
+    }
+    querySelectorAll(sel) { return this.all().filter((e) => e.matches(sel)); }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    closest(sel) { for (let e = this; e; e = e.parent) if (e.matches(sel)) return e; return null; }
+    contains(e) { for (let n = e; n; n = n.parent) if (n === this) return true; return false; }
+    focus() { this.ownerDocument.activeElement = this; }
+}
+const fakeRow = (id) => new Fake('li', { id, kids: [new Fake('input')] });
+/** A body: optional controls before the list (a pinned button), the list of `ids` rows, the host scrollable by `hostHeight`. */
+function body(ids, { before = 0, listHeight = 600, hostHeight = 0, open = true } = {}) {
+    const lead = Array.from({ length: before }, () => new Fake('button'));
+    const list = new Fake('ul', { cls: 'az-levels__list', height: listHeight, kids: ids.map(fakeRow) });
+    const section = new Fake('details', { kids: [new Fake('summary', { text: 'Levels' }), list] });
+    section.open = open;
+    const host = new Fake('div', { height: hostHeight, kids: [...lead, section] });
+    const doc = { activeElement: null };
+    for (const e of [host, ...host.all()]) e.ownerDocument = doc;
+    return { host, list, section, doc };
+}
+
+test('keep-view: the scrolled list and the focused box of a level stay across a redraw that adds a control before the list', () => {
+    const first = body(['a', 'b', 'c', 'd']);
+    const keeper = createViewKeeper(first.host);
+    first.list.scrollTop = 120;
+    first.list.querySelectorAll('input')[1].focus();                  // the box of b
+    let next;
+    keeper.redraw(() => { next = body(['a', 'c', 'd', 'b'], { before: 1 }); first.host.kids = next.host.kids; for (const k of first.host.kids) k.parent = first.host; for (const e of first.host.all()) e.ownerDocument = first.doc; });
+    const list = first.host.querySelector('.az-levels__list');
+    assert.equal(list.scrollTop, 120, 'the new list is put back where it was');
+    const active = first.doc.activeElement;
+    assert.equal(active.closest('[data-id]').dataset.id, 'b', 'the focus follows the level by its id, though b moved and a button now comes first');
+});
+
+test('keep-view: a paint without a list does not forget the place, and reset starts the next list at the top', () => {
+    const view = body(['a', 'b']);
+    const keeper = createViewKeeper(view.host);
+    view.list.scrollTop = 200;
+    const swap = (to) => { view.host.kids = to.host.kids; for (const k of view.host.kids) k.parent = view.host; for (const e of view.host.all()) e.ownerDocument = view.doc; };
+    keeper.redraw(() => swap({ host: new Fake('div', { kids: [new Fake('small', { text: 'wait' })] }) }));      // the reply is awaited: no list
+    assert.equal(view.host.querySelector('.az-levels__list'), null);
+    keeper.redraw(() => swap(body(['a', 'b'])));
+    assert.equal(view.host.querySelector('.az-levels__list').scrollTop, 200, 'back after the wait');
+    view.host.querySelector('.az-levels__list').scrollTop = 200;
+    keeper.reset();
+    keeper.redraw(() => swap(body(['a', 'b'])));
+    assert.equal(view.host.querySelector('.az-levels__list').scrollTop, 0, 'a new list (a search) starts at the top');
+});
+
+test('keep-view: the host scroll and a section the user closed are kept', () => {
+    const view = body(['a'], { hostHeight: 500 });
+    const keeper = createViewKeeper(view.host);
+    view.host.scrollTop = 150;
+    view.section.open = false;
+    keeper.redraw(() => { const n = body(['a'], { hostHeight: 500 }); view.host.kids = n.host.kids; for (const k of view.host.kids) k.parent = view.host; for (const e of view.host.all()) e.ownerDocument = view.doc; });
+    assert.equal(view.host.scrollTop, 150);
+    assert.equal(view.host.querySelector('details').open, false, 'a closed section is not opened again by the redraw');
 });

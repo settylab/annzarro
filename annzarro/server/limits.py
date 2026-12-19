@@ -22,40 +22,45 @@ class Limit:
     integer: bool = True
     zero_off: bool = False
     nullable: bool = False
+    maximum: Optional[float] = None     # the ceiling of the policy key (a value above it is OUT_OF_RANGE); None: the key is unbounded
 
     @property
     def minimum(self) -> int:
         return 0 if self.zero_off else 1
 
 
+#: The ceiling of a memory limit in megabytes (16 TB): far above any machine, far below what a float cannot hold
+MAX_MB = 16_777_216
+
+
 LIMITS: Dict[str, Limit] = {limit.key: limit for limit in (
-    Limit("name_search_max_regex_chars", 200),
-    Limit("name_search_timeout_s", 10, integer=False, zero_off=True),
-    Limit("max_sessions_per_user", 500, zero_off=True),
-    Limit("max_sessions", 5000, zero_off=True),
-    Limit("max_sessions_mb", 256, integer=False, zero_off=True),
-    Limit("dataset_folder_max_entries", 500),
-    Limit("dataset_search_max_depth", 6),
-    Limit("dataset_search_max_entries", 20_000),
-    Limit("dataset_details_check_budget_s", 1.5, integer=False, zero_off=True),
-    Limit("dataset_scan_max_entries", 200_000),
-    Limit("text_index_workers", 2),
-    Limit("text_index_store_timeout_s", 15, integer=False),
-    Limit("text_index_max_stores", 20_000),
-    Limit("text_index_readme_kb", 64),
-    Limit("text_index_max_mb", 64, integer=False),
-    Limit("text_index_ttl_s", 1800, integer=False),
-    Limit("read_user_share_percent", 50, integer=False, zero_off=True),
+    Limit("name_search_max_regex_chars", 200, maximum=100_000),
+    Limit("name_search_timeout_s", 10, integer=False, zero_off=True, maximum=3600),
+    Limit("max_sessions_per_user", 500, zero_off=True, maximum=1_000_000),
+    Limit("max_sessions", 5000, zero_off=True, maximum=10_000_000),
+    Limit("max_sessions_mb", 256, integer=False, zero_off=True, maximum=10_000_000),
+    Limit("dataset_folder_max_entries", 500, maximum=1_000_000),
+    Limit("dataset_search_max_depth", 6, maximum=64),
+    Limit("dataset_search_max_entries", 20_000, maximum=100_000_000),
+    Limit("dataset_details_check_budget_s", 1.5, integer=False, zero_off=True, maximum=3600),
+    Limit("dataset_scan_max_entries", 200_000, maximum=1_000_000_000),
+    Limit("text_index_workers", 2, maximum=256),
+    Limit("text_index_store_timeout_s", 15, integer=False, maximum=86_400),
+    Limit("text_index_max_stores", 20_000, maximum=10_000_000),
+    Limit("text_index_readme_kb", 64, maximum=1_048_576),
+    Limit("text_index_max_mb", 64, integer=False, maximum=1_048_576),
+    Limit("text_index_ttl_s", 1800, integer=False, maximum=31_536_000),
+    Limit("read_user_share_percent", 50, integer=False, zero_off=True, maximum=100),
     Limit("subset_budget_mb", None, integer=False, nullable=True),
-    Limit("subset_wait_s", 30, integer=False, zero_off=True),
-    Limit("compute_budget_mb", 4608, integer=False),
-    Limit("group_code_cache_mb", 512, integer=False),
-    Limit("max_requests", 20000, zero_off=True),
-    Limit("max_requests_jitter", 2000, zero_off=True),
-    Limit("limit_request_line", 0, zero_off=True),
-    Limit("limit_request_fields", 100, zero_off=True),
-    Limit("limit_request_field_size", 8190, zero_off=True),
-    Limit("max_request_mb", 64, integer=False, zero_off=True),
+    Limit("subset_wait_s", 30, integer=False, zero_off=True, maximum=86_400),
+    Limit("compute_budget_mb", 4608, integer=False, maximum=MAX_MB),
+    Limit("group_code_cache_mb", 512, integer=False, maximum=MAX_MB),
+    Limit("max_requests", 20000, zero_off=True, maximum=1_000_000_000),
+    Limit("max_requests_jitter", 2000, zero_off=True, maximum=1_000_000_000),
+    Limit("limit_request_line", 0, zero_off=True, maximum=1_073_741_824),
+    Limit("limit_request_fields", 100, zero_off=True, maximum=32_768),
+    Limit("limit_request_field_size", 8190, zero_off=True, maximum=1_073_741_824),
+    Limit("max_request_mb", 64, integer=False, zero_off=True, maximum=1_048_576),
 )}
 
 
@@ -192,7 +197,7 @@ def _declare_policy_keys() -> None:
             continue
         number = Int if limit.integer else Float
         declare(Key(
-            name=f"limits.{key}", type=number(min=limit.minimum), default=limit.default,
+            name=f"limits.{key}", type=number(min=limit.minimum, max=limit.maximum), default=limit.default,
             scope="config" if key in _RESTART | _CONFIG_ONLY else "server",
             description=f"{_HELP[key]} Default {limit.default:,}. Set in the config file as server.{key}.",
             area="limits", config_path=f"server.{key}", client=False, restart=key in _RESTART, guide=limit_guide(key), label=_LABEL[key],
@@ -220,11 +225,11 @@ def _declare_policy_keys() -> None:
             ("read_budget_mb", derived_budget_mb,
              "Megabytes all pairwise (obsp and varp) reads in flight in one worker may hold together. A read that does not fit "
              "waits up to read_wait_s. Default twice max_read_mb; 0 uses the default.")):
-        declare(Key(name=f"limits.{name}", type=Float(min=0), default=default, scope="config",
+        declare(Key(name=f"limits.{name}", type=Float(min=0, max=MAX_MB), default=default, scope="config",
                     description=f"{text} Set in the config file as server.{name}.", area="limits",
                     config_path=f"server.{name}", client=False, guide=limit_guide(name),
                     label=_LABEL[name], subgroup=SERVER_SUBGROUP))
-    declare(Key(name="limits.read_wait_s", type=Float(min=0), default=5, scope="config",
+    declare(Key(name="limits.read_wait_s", type=Float(min=0, max=86_400), default=5, scope="config",
                 description="Seconds a pairwise read waits for the read budget before it is answered 503 read_busy. Default 5. "
                             "Set in the config file as server.read_wait_s.",
                 area="limits", config_path="server.read_wait_s", client=False, guide=limit_guide("read_wait_s"),
@@ -339,14 +344,42 @@ def current_costs(app) -> Dict[str, Any]:
 
 def _apply_live(app, before: Dict[str, Any], live: Dict[str, Any]) -> None:
     """Put the live ``server.*`` limits the admin changed into the app's configuration, where their readers look,
-    and tell the name search when its limits changed."""
+    and tell the name search when its limits changed. A value that cannot be applied (a stored overlay the type
+    refuses, or a reader that raises on it) is logged once and its key falls back to the default, so a bad value
+    never fails a request or the start."""
+    import logging
     changed = {k for k, v in live.items() if before.get(k, app.config.get(k)) != v}
     for key in changed:
+        if not _applicable(key, live[key]):
+            logging.getLogger(__name__).error("Limit %s holds %r, which cannot be applied; using the default %r",
+                                              key, live[key] if len(repr(live[key])) < 60 else "<huge>", LIMITS[key].default)
+            live[key] = LIMITS[key].default
         app.config[key] = live[key]
     if changed & {"name_search_timeout_s"}:
         from annzarro.core import name_index
-        name_index.configure(app.config.get("name_index_max_mb"), app.config.get("name_search_scan_names"),
-                             app.config.get("name_search_max_regex_chars"), app.config.get("name_search_timeout_s"))
+
+        def configure():
+            name_index.configure(app.config.get("name_index_max_mb"), app.config.get("name_search_scan_names"),
+                                 app.config.get("name_search_max_regex_chars"), app.config.get("name_search_timeout_s"))
+        try:
+            configure()
+        except (OverflowError, ValueError, TypeError) as exc:
+            logging.getLogger(__name__).error("The name search refused its limits (%s); using the default timeout", exc)
+            live["name_search_timeout_s"] = app.config["name_search_timeout_s"] = LIMITS["name_search_timeout_s"].default
+            configure()
+
+
+def _applicable(key: str, value: Any) -> bool:
+    """Whether ``value`` passes the policy type of limit ``key`` and converts to a float (what the readers do)."""
+    from annzarro.server.policy import REGISTRY, PolicyValueError
+    declared = REGISTRY.keys.get(COST_PREFIX + key)
+    try:
+        if declared is not None:
+            declared.type.validate(value)
+        float(value)
+    except (PolicyValueError, OverflowError, ValueError, TypeError):
+        return False
+    return True
 
 
 def install(app) -> None:

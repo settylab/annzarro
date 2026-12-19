@@ -53,6 +53,7 @@ HANDLER_LIMITS = [
 #: listed, is always a failure).
 NOT_REACHED = {
     "pair": {"transport_reason": "only behind an undeclared proxy", "transport_note": "only over plain HTTP"},
+    "whoami": {"unusable": "only where a dataset of the grant cannot be used (``test_agent_dataset_refused``)"},
     "render": {"findings": "only for a set with errors (``test_agent_render_tools``)"},
     "get_render": {"results": "only once a page has drawn", "layout": "only once a page has drawn a layout",
                    "next": "only once a page has drawn, or while the server is busy"},
@@ -210,8 +211,8 @@ def _passes_verdict(fn):
                and any(isinstance(x, ast.Attribute) and x.attr == "code" and getattr(x.value, "id", "") == "verdict" for x in ast.walk(node.args[0])) for node in ast.walk(fn))
 
 
-#: a verdict code that is told to the agent as another (``_need_may_draw``: access taken away reads as a dataset outside the grant)
-TOLD_AS = {"unreadable": "not_in_scope"}
+#: a verdict code that is told to the agent as another: none now
+TOLD_AS = {}
 
 
 def _literal_codes(tree, in_functions=None):

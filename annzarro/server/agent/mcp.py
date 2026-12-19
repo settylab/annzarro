@@ -125,7 +125,7 @@ def _read_resource(rid, params):
     except tools.ToolError as error:
         return _error(rid, -32002, error.code, data=error.data)          # a budget's refusal says how long to wait
     except render_tools.ToolRefusal as refusal:
-        return _error(rid, -32002, refusal.code)
+        return _error(rid, -32002, refusal.code, data={k: v for k, v in getattr(refusal, "extra", {}).items() if k == "next"} or None)
     return _result(rid, {"contents": [{"uri": params["uri"], "mimeType": mime, "blob": base64.b64encode(data).decode("ascii")}]})
 
 

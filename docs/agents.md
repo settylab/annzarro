@@ -513,6 +513,10 @@ A connected agent calls tools at `/mcp` (`annzarro mcp --connect URL` passes the
 the command line in places: `panel_schema` takes `panel_type` (the command's argument is `TYPE`), and `get_view` takes no
 `dataset`, since it answers with the view the user has open.
 
+A dataset the agent was given can stop being usable: the user can no longer open it, or another of their datasets came to have
+the same name. Every tool then refuses it and says which it is, and `whoami` lists it with the reason. Its waiting proposals and
+drawings end for the same reason, and the user's Activity records the end of a proposal.
+
 ## Call limits
 
 Each connected agent may make a number of calls in any 60 seconds, by kind. The kinds are separate: spending one never touches

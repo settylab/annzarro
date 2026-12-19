@@ -215,6 +215,34 @@ def test_edit_names_and_order_on_a_column_makes_a_grouping_and_the_plot_looks_th
     until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).type === 'obs'", P)
 
 
+def test_edit_names_and_order_carries_the_unticked_groups_into_the_new_groupings_factor(page, served):
+    # operator report (0.9.7): groups unticked on the plot are unticked in the same factor of the new grouping, which is then the one place
+    # that says so; the plot draws the same, and one Undo brings the column back with its own unticks
+    axis = {"type": "obs", "key": "cell_type", "unticked": ["c:B cell", "c:Gone"], "ticked": ["c:T cell"], "fixed": True}
+    cfg = {P: _plot(cellAxis=axis, sections=[{"source": S1, "rows": "genes"}]), S1: SIG}
+    _open(page, served, cfg)
+    _drawn(page)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    before = _picture(page)
+    _open_cluster(page)
+    page.click(f"{POP} .cgene-make-grouping")
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).type === 'cell-group'", P)
+    made = page.evaluate("() => window.PanelManager.getAllPanels().filter(p => p.getType() === 'cell-grouping').map(p => p.getId())")
+    assert len(made) == 1
+    factor = page.evaluate("(id) => window.PanelManager.getPanel(id).getRecipe().partitionings[0]", made[0])
+    assert factor["unticked"] == ["c:B cell", "c:Gone"] and factor["ticked"] == ["c:T cell"] and factor["fixed"] is True and factor["rest"] == "exclude", factor
+    now = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().cellAxis", P)
+    assert not any(k in now for k in ("unticked", "ticked", "fixed", "levels")), now    # one source of truth
+    _drawn(page)
+    until(page, "(s) => !!document.querySelector(s + ' .cgene-plot').data", TP)
+    after = _picture(page)
+    assert after["x"] == before["x"] and after["y"] == before["y"] and after["traces"] == before["traces"], (before, after)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).undo()", P)
+    until(page, "(id) => (window.PanelManager.getPanel(id).getConfig().cellAxis || {}).type === 'obs'", P)
+    back = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().cellAxis", P)
+    assert back["unticked"] == ["c:B cell", "c:Gone"], back
+
+
 # ------------------------------------------------------------------ clustering decides a clustered axis (operator, 2026-11-30)
 
 CLUSTER_NAMES = """(s) => { const p = document.querySelector(s + ' .cgene-plot');

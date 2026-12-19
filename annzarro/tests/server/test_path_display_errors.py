@@ -1,0 +1,121 @@
+"""
+A full path in an error reply to a restricted user (path_display._error_shown): the text that holds it is one sentence, whatever
+path it is and wherever it came from. A path the server has and any other path then read alike.
+"""
+import html
+import json
+import random
+import re
+
+import pytest
+from flask import Flask, Response
+
+from annzarro.server import access, path_display
+from annzarro.tests.server.test_no_server_paths import hosted, login  # noqa: F401  (hosted is a fixture)
+
+ROOT, OTHER = "/srv/with space/data", "/srv/with space/datb"
+TEXT = path_display.FULL_PATH_TEXT
+
+
+@pytest.fixture
+def replied(monkeypatch):
+    """``replied(body)``: what the hook makes of that reply to bob, who has the folder ``pub``."""
+    grants = type("G", (), {"active": staticmethod(lambda: [{"real": f"{ROOT}/lab/pub"}])})
+    monkeypatch.setattr(access, "grants_of", lambda user, config=None: grants)
+    monkeypatch.setattr(path_display, "_roots", lambda: [ROOT])
+
+    def reply(body, status=404, user="bob", kind="application/json"):
+        monkeypatch.setattr(access, "restricted_user", lambda: user)
+        with Flask(__name__).test_request_context("/api/x"):
+            text = body if isinstance(body, str) else json.dumps(body)
+            return path_display._hide_reply(Response(text, status=status, mimetype=kind)).get_data(as_text=True)
+    return reply
+
+
+HELD = {
+    "alone": "{}", "in a sentence": "not found: {}/x.", "in quotes": 'no "{}"', "after a line break": "one\n{}", "after a tab": "one\t{}",
+    "after a control character": "one\x01{}", "a file address": "file://{}", "after a name": "a/{}", "after a percent sign": "a%{}", "after a dash": "a —{}",
+    "JSON in the text": '{{"a": "{}"}}', "JSON in JSON": '{{"a": "{{\\"b\\": \\"{}\\"}}"}}',
+}
+
+
+@pytest.mark.parametrize("text", HELD.values(), ids=HELD)
+@pytest.mark.parametrize("spell", [str, lambda path: path.replace("/", "%2F"), lambda path: path.replace("/", "\\u002f")],
+                         ids=["plain", "percent-encoded", "escaped"])
+def test_the_servers_folder_and_any_other_path_read_alike(replied, text, spell):
+    said = {replied({"error": text.format(spell(path)), "reason": "not_found", "seen": [{text.format(spell(path)): 1}]}) for path in (ROOT, OTHER)}
+    assert [json.loads(reply) for reply in said] == [{"error": TEXT, "reason": "not_found", "seen": [{TEXT: 1}]}]
+
+
+def test_the_other_fields_stay(replied):
+    body = {"error": f"no {OTHER}", "reason": "too_large", "exception": "FileNotFoundError", "estimate": {"bytes": 5, "cells": None}, "ok": False}
+    assert json.loads(replied(body)) == {**body, "error": TEXT}
+
+
+@pytest.mark.parametrize("text", ["not found: pub/a.zarr", "n/a, and/or, a / b, ../a, ./a, /", "KO (+/-), Cre+/-", "https://host/a.zarr s3://bucket/a gs://bucket/a gcs://bucket/a", f"http:/{ROOT}", f"http:/{OTHER}"])
+def test_a_text_without_a_full_path_stays_byte_for_byte(replied, text):
+    body = f'{{"error":  "{text}",\n "n": 1.50}}'
+    assert replied(body) == body
+
+
+def test_the_path_of_an_own_dataset_is_its_name(replied):
+    assert json.loads(replied({"error": f"no cells in {ROOT}/lab/pub/a.zarr."})) == {"error": "no cells in pub/a.zarr."}
+    assert json.loads(replied({"error": f"no cells in {ROOT}/lab/pub/a.zarr, see {OTHER}"})) == {"error": TEXT}
+    assert json.loads(replied({"error": f"not found: {ROOT}/lab/pub/a.zarr", "reason": "not_found"})) == {"error": TEXT, "reason": "not_found"}
+
+
+def test_text_and_pages(replied):
+    assert replied(f"no {OTHER}", kind="text/plain") == TEXT and replied("no a.zarr", kind="text/plain") == "no a.zarr"
+    page = '<link href="/static/a.css"><p>Signed <b>out</b></p>'
+    assert replied(page, 405, kind="text/html") == page
+    assert replied(f"{page}<p>{OTHER}</p>", kind="text/html") == TEXT
+
+
+@pytest.mark.parametrize("path", ["/-a/b", "/.a", "/é", "/%41"])
+def test_any_first_letter_of_a_name_counts(replied, path):
+    assert json.loads(replied({"error": f"no {path}"})) == {"error": TEXT}
+
+
+def test_a_reply_too_deep_to_walk_is_the_sentence(replied):
+    deep = '{"error": ' + "[" * 100_000 + f'"{ROOT}"' + "]" * 100_000 + "}"
+    assert ROOT not in replied(deep) and TEXT in replied(deep)
+
+
+def test_no_error_and_no_restriction_leave_other_paths(replied):
+    assert json.loads(replied({"said": OTHER}, 200)) == {"said": OTHER}
+    assert json.loads(replied({"error": f"{ROOT} {OTHER}"}, user=None)) == {"error": f"{ROOT} {OTHER}"}
+
+
+def test_whatever_is_cut_from_a_reply_counts_as_a_full_path(replied, monkeypatch):
+    """hide() and _FULL_PATH share their idea of where a path starts. A text one of them misses would tell the folder."""
+    monkeypatch.setattr(path_display, "_grant_rules", lambda user: [])
+    pieces = ["\u00a0", '{"a": "\\u00a0', '"}', ROOT, ROOT.replace("/", "%2F"), "/", "\\", "\\n", "\\u002f", "%", "%41", ".", "-", "~", " ", '"', ":", "a", "é", "//", "http:/", "file:", "\n", "\x01", "x/y"]
+    chosen, missed, cut = random.Random(1), [], 0
+    for _ in range(20_000):
+        text = "".join(chosen.choices(pieces, k=chosen.randint(1, 6)))
+        with_json = json.dumps([text])
+        if path_display.hide(text, "bob") != text or path_display.hide(with_json, "bob") != with_json:
+            cut += 1
+            missed += [] if path_display._holds_a_path(text) else [text]
+    assert cut > 1000 and not missed, missed[:5]
+
+
+def test_a_request_a_route_refuses(hosted):  # noqa: F811
+    """Through the app: the server's data folder, a folder beside it, and one that is nowhere."""
+    bob, data = login(hosted, "bob"), hosted.data
+    for send in (lambda path: bob.post("/api/v1/data/cell_groups", query_string={"dataset_path": "in.zarr"}, json={path + "/q": 1}),
+                 lambda path: bob.get("/api/v1/data/info", query_string={"dataset_path": path + "/q.zarr"}),
+                 lambda path: bob.get("/api/v1/directories/list", query_string={"path": path + "/q"})):
+        replies = {(reply.status_code, reply.get_data()) for reply in map(send, (data, data[:-1] + "b", "/zz/none"))}
+        assert len(replies) == 1 and next(iter(replies))[0] >= 400, replies
+    assert bob.get("/logout").status_code == 405 and b"<form" in bob.get("/logout").data
+
+
+@pytest.mark.parametrize("field, lead", [("next", ""), ("fragment", "#")])
+def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead):  # noqa: F811
+    """With status 400 it repeats two fields in its form: as they came, whatever path they hold."""
+    bob, data = login(hosted, "bob"), hosted.data
+    pages = [bob.post("/login", data={field: f"{lead}{path}/q", "username": "bob", "login_csrf": "wrong"}) for path in (data, data[:-1] + "b", "/zz/none")]
+    assert {page.status_code for page in pages} == {400}
+    shown = {page.get_data(as_text=True).replace(html.escape(f"{lead}{path}/q"), "<P>") for page, path in zip(pages, (data, data[:-1] + "b", "/zz/none"))}
+    assert len({re.sub(r'name="[a-z_]*csrf[a-z_]*" value="[^"]*"', "", page) for page in shown}) == 1 and all("<P>" in page for page in shown)

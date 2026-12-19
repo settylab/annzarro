@@ -2281,6 +2281,8 @@
   "test_about_with_the_key_fits_a_phone",
   "test_about_with_the_key_shows_the_sign_post_and_keeps_the_lab_logo_apart",
   "test_about_without_the_key_has_the_text_credit_and_requests_no_fred_hutch_image",
+  "test_the_desktop_about_page_has_no_vertical_overflow_at_the_height_of_its_content",
+  "test_the_desktop_about_window_page_shows_the_dialogs_content_and_needs_the_token",
   "test_the_sign_post_file_is_served"
  ],
  "annzarro/tests/browser/test_add_menu_clipping.py": [
@@ -2678,6 +2680,7 @@
   "test_a_bar_plot_with_a_color_by_and_a_heatmap_draw_in_3d",
   "test_a_height_of_its_own_changes_the_bars_and_not_the_colour",
   "test_a_stored_3d_in_a_mode_without_bars_draws_2d_with_no_button_and_no_tag",
+  "test_in_3d_a_click_or_a_drag_from_a_bar_opens_no_save_dialog_and_in_2d_a_click_does",
   "test_over_the_cap_the_3d_button_is_disabled_and_a_stored_3d_is_drawn_in_2d",
   "test_plot_options_has_a_3d_section_and_svg_is_greyed_in_3d",
   "test_the_3d_button_is_shown_only_in_the_modes_that_have_bars_and_the_toolbar_keeps_its_height",
@@ -3026,7 +3029,9 @@
   "test_the_levels_tag_says_how_many_groups_are_drawn_and_the_pop_over_opens_from_the_panel",
   "test_the_link_opens_a_pop_over_with_the_groups_and_names_and_order",
   "test_the_operators_example_in_the_pop_over_untick_two_swap_tick_one_swap_back_and_the_picture_never_moves",
+  "test_typing_in_the_search_starts_the_list_at_the_top_and_opening_does_too",
   "test_unticking_a_group_removes_it_asks_the_server_for_nothing_says_so_and_undo_brings_it_back",
+  "test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus",
   "test_with_every_group_unticked_the_plot_says_so_and_choose_levels_is_the_way_out"
  ],
  "annzarro/tests/browser/test_cell_gene_levels_switch.py": [
@@ -3078,6 +3083,7 @@
  "annzarro/tests/browser/test_cell_gene_order_section.py": [
   "test_a_column_on_the_groups_row_has_no_section_and_no_tag",
   "test_clustered_groups_follow_the_dendrogram_not_the_groupings_order_and_a_reorder_does_not_move_them",
+  "test_edit_names_and_order_carries_the_unticked_groups_into_the_new_groupings_factor",
   "test_edit_names_and_order_on_a_column_makes_a_grouping_and_the_plot_looks_the_same",
   "test_edit_names_and_order_opens_the_groupings_list_and_focuses_its_first_group",
   "test_every_tree_joins_the_columns_it_stands_over_at_their_own_distance_with_a_manual_order_in_the_way",
@@ -3584,7 +3590,8 @@
   "test_one_undo_step_with_a_message_the_input_reads_the_grouping_and_the_new_lists_first_row_has_the_focus",
   "test_other_and_no_value_stay_the_themes_grey",
   "test_the_plot_looks_the_same_after_the_switch_and_the_stand_in_carries_what_the_input_had",
-  "test_the_section_names_the_input_and_a_binned_or_numeric_input_has_none"
+  "test_the_section_names_the_input_and_a_binned_or_numeric_input_has_none",
+  "test_unticked_levels_are_unticked_in_the_new_groupings_factor_and_undo_restores"
  ],
  "annzarro/tests/browser/test_count_grouping_excluded.py": [
   "test_a_grouping_with_rest_exclude_draws_the_bars_its_column_draws",
@@ -3595,7 +3602,9 @@
   "test_a_level_never_seen_is_drawn_by_default_and_left_out_in_a_fixed_list",
   "test_a_remembered_level_the_data_lacks_is_listed_with_its_state_and_forget_removes_it",
   "test_an_older_links_levels_is_a_fixed_list_that_is_not_rewritten_until_the_choice_changes",
-  "test_swapping_the_mode_keeps_the_picture_and_the_link_and_the_list_say_it"
+  "test_swapping_the_mode_keeps_the_picture_and_the_link_and_the_list_say_it",
+  "test_the_list_keeps_its_place_when_the_plots_reply_arrives_later",
+  "test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus"
  ],
  "annzarro/tests/browser/test_count_levels_names.py": [
   "test_a_binned_grouping_lists_its_levels_by_name_once_after_an_update",
@@ -3916,6 +3925,7 @@
   "test_typing_asks_once_per_pause_and_an_empty_query_asks_nothing"
  ],
  "annzarro/tests/browser/test_dataset_early_open.py": [
+  "test_a_request_after_the_button_is_wired_but_before_the_panels_started_opens_the_browser_once_they_have",
   "test_a_request_before_the_app_started_opens_the_browser_once"
  ],
  "annzarro/tests/browser/test_dataset_path_link.py": [
@@ -3961,6 +3971,7 @@
   "test_a_hostile_name_is_text",
   "test_an_open_the_user_chose_with_panels_open_moves_the_panels_and_asks_nothing",
   "test_back_returns_to_the_view_before_and_forward_does_not_ask",
+  "test_in_the_desktop_app_the_notice_names_the_key_and_follows_the_windows_history",
   "test_not_now_opens_the_dataset_as_it_would_without_the_feature",
   "test_the_cross_is_not_now",
   "test_the_desktop_style_open_with_panels_open_asks_and_not_now_moves_the_panels_as_today",
@@ -3990,6 +4001,20 @@
   "test_windows_keeps_the_header_out_of_the_window_controls",
   "test_windows_modal_screenshot",
   "test_windows_toasts_stay_out_of_the_window_controls"
+ ],
+ "annzarro/tests/browser/test_desktop_frame_scrolled.py": [
+  "test_the_header_drags_at_the_top_and_when_the_panels_are_scrolled"
+ ],
+ "annzarro/tests/browser/test_desktop_settings_page.py": [
+  "test_a_limit_out_of_order_shows_the_servers_sentence_and_raising_works",
+  "test_a_point_size_survives_a_reload_and_reaches_a_new_cell_plot",
+  "test_an_app_window_holds_the_run_token_but_cannot_change_a_setting",
+  "test_every_pane_renders_with_its_words",
+  "test_refresh_and_panel_set_keys_are_switches_and_a_change_round_trips",
+  "test_reset_all_clears_every_limit_the_owner_changed",
+  "test_the_cookie_of_open_in_browser_opens_neither_the_page_nor_the_five_routes",
+  "test_the_privacy_master_switch_fixes_the_four_keys_below_it",
+  "test_without_the_header_the_page_is_the_403_text"
  ],
  "annzarro/tests/browser/test_desktop_words.py": [
   "test_a_walk_of_the_desktop_app_never_says_server_host_upload_or_remote",
@@ -4141,7 +4166,9 @@
   "test_an_over_limit_factor_card_shows_a_warning_link_that_opens_its_list_and_reads_fixed_list_once_ticked",
   "test_levels_the_data_lacks_are_listed_greyed_make_no_group_and_can_be_forgotten",
   "test_new_levels_start_unticked_keeps_the_picture_and_is_one_undo_step",
-  "test_unticking_is_remembered_as_unticked_and_the_request_sends_that_list"
+  "test_the_list_keeps_its_place_when_the_groups_reply_arrives_later",
+  "test_unticking_is_remembered_as_unticked_and_the_request_sends_that_list",
+  "test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus"
  ],
  "annzarro/tests/browser/test_factor_to_grouping.py": [
   "test_edit_names_and_order_makes_a_grouping_beside_this_one",
@@ -4916,11 +4943,12 @@
  ],
  "annzarro/tests/browser/test_item_chooser.py": [
   "test_a_bar_height_kept_by_name_reads_back_from_a_link_as_that_gene",
-  "test_a_cell_plot_axis_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
+  "test_a_cell_plot_axis_has_no_search_field_and_the_focused_gene_is_how_it_picks",
   "test_a_cell_plot_axis_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
+  "test_a_cell_plot_opened_with_a_gene_picked_by_name_keeps_it_and_focused_gene_replaces_it",
   "test_a_count_plot_input_finds_a_gene_by_search_keeps_it_and_follows_the_focus_again",
   "test_a_count_plot_input_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
-  "test_a_narrow_gene_plot_row_has_a_search_button_that_opens_the_field_and_keeps_the_row_on_one_line",
+  "test_a_narrow_gene_plot_row_has_no_search_and_stays_on_one_line",
   "test_a_set_condition_keeps_a_named_gene_and_follows_when_focused_gene_is_chosen",
   "test_a_set_condition_locks_only_the_focused_gene_and_a_named_gene_has_no_usable_lock",
   "test_a_set_condition_stores_a_searched_gene_as_a_locked_one_and_shows_it",
@@ -8611,6 +8639,7 @@
   "a plain AnnZarro page shows no site name",
   "a section id is about- plus a lower-case kind, nothing else",
   "an open dialog just moves to the section",
+  "fillAbout fills the site line and shows the privacy statement only in the desktop app (the window and the dialog share it)",
   "no version yet gives an empty line, not 'null'",
   "opening at a section shows the dialog, then expands and focuses the section"
  ],
@@ -8821,6 +8850,7 @@
   "hosts and paths keys are list editors: add validates, remove drops the entry",
   "names, descriptions and values reach the page as text, never as markup",
   "the full tab: master switch inverted, groups in order, unknown keys flagged with remove",
+  "the point style shows Crowded plots first, then Small plots, size before opacity",
   "type specs accept a bare kind and an object",
   "validation by type",
   "values print as read-only text"
@@ -9510,7 +9540,8 @@
   "over a grouping factor\\'s 1,000 bins the action says why not, and only then",
   "over the grouping\\'s 2,000 groups Save is refused with the reason and by how much",
   "the CSV holds the plotted rows, headers first, from one column specification",
-  "the dialog\\'s buttons and title are the vocabulary\\'s"
+  "the dialog\\'s buttons and title are the vocabulary\\'s",
+  "unticked, ticked and fixed move into the factor (the operator report of 0.9.7: unticked levels stay unticked in the new grouping)"
  ],
  "annzarro/tests/js/cell-count-states.test.mjs": [
   "2D histogram and 2D density: Color by over 8 levels is refused with Remove Color by",
@@ -11208,6 +11239,22 @@
   "the panel types a table filter may name, and the plots, are read from the registry and the descriptors",
   "the tables a plot's filter settles against are the types its `tableFilter` names"
  ],
+ "annzarro/tests/js/desktop-about-window.test.mjs": [
+  "About AnnZarro is one item per platform, in the AnnZarro menu (macOS) or Help (Windows, Linux), always enabled",
+  "a second About focuses the open window and makes no other; after it closed the next one opens a new window",
+  "a smoke run quits on every platform whatever the keep-running setting, with the Settings and About windows closed first",
+  "after the last app window: the About window closes where the app then quits, and stays where it stays",
+  "every module the main process requires by a relative path ships in build.files (a missing one stops the packaged app at start)",
+  "links go to the system browser, never into the window; the window never leaves its page",
+  "no accelerator is used twice on any platform with the About item in",
+  "only the About page of this server is the About address; a fragment does not matter",
+  "reload loads the page again from the server\\'s new address; with the server down it does nothing",
+  "the About window: about 480 wide, sandboxed, no preload and no bridge, on the page of this server",
+  "the height for a measured page: the content, within the limits; a bad measure changes nothing",
+  "the native fallback names the version",
+  "the window is made as tall as the page content once it has loaded, measured twice, and scrolls only past the limit",
+  "with the server down no window opens and the native dialog is shown instead"
+ ],
  "annzarro/tests/js/desktop-agents-main.test.mjs": [
   "a renderer that stopped is made again, not at once",
   "a request whose frame is gone still goes out, without the header",
@@ -11253,6 +11300,20 @@
   "the owner header is the contract\\'s",
   "the packaging ships the contract from its one source"
  ],
+ "annzarro/tests/js/desktop-data-folder.test.mjs": [
+  "changeDataFolder: a cancel at the dialog or at the confirmation changes nothing",
+  "changeDataFolder: a restart that fails puts the old folder back and starts on it; an unwritable settings file restarts nothing",
+  "changeDataFolder: an unreadable folder is refused with a sentence before any question; the variable refuses first",
+  "changeDataFolder: confirmed, it flushes, stores, then restarts, in that order",
+  "changeDataFolder: the folder in use needs no restart, unless the server is down (the error page)",
+  "checkFolder: a readable folder passes; a missing path, a file and an unreadable folder get a sentence",
+  "error.html: Choose Data Folder... beside Retry calls window.api.chooseDataFolder() and shows a refusal",
+  "main.js resolves the folder at launch through data-folder-logic and tells about a missing stored folder",
+  "printedAnswers: only under ANNZARRO_DESKTOP_DIALOG=print; the folder from a variable, the confirmation yes unless no",
+  "resolveDataDir: a stored folder that is gone falls back to the default and is named once",
+  "resolveDataDir: the variable wins, then the stored folder, then the default",
+  "the page can never name a path: the bridge, the handlers and the flow take no argument"
+ ],
  "annzarro/tests/js/desktop-dataset-open.test.mjs": [
   "a folder named like a file is not an .h5ad file",
   "an .h5ad file, a zarr store and a plain folder are told apart",
@@ -11278,13 +11339,70 @@
   "the overlay is sent again when a backdrop appears and goes",
   "the page may only send #rgb / #rrggbb colours for the overlay"
  ],
+ "annzarro/tests/js/desktop-nav.test.mjs": [
+  "Back and Forward are enabled only where there is somewhere to go, and with a window",
+  "Back and Forward move only between app pages",
+  "Back never goes to the error page, about:blank, /desktop/enter or another origin",
+  "a notice promises Back only when there is an earlier entry, and names the key in the app",
+  "an app page is the server\\'s origin outside /desktop/",
+  "bad input answers false",
+  "go() moves one entry, only inside the app, and the window events drive it",
+  "main.js and the preload wire it; the new modules are packaged",
+  "settle() waits for a pushState in flight, then answers",
+  "the View menu leads with Back and Forward, with the platform\\'s keys",
+  "withBackHint asks the app in the desktop shell and the page\\'s history in a browser"
+ ],
  "annzarro/tests/js/desktop-packaged-files.test.mjs": [
   "every file the main process requires is packaged",
   "no build path depends on the build script for the contract",
   "the packaged file list holds contract.json"
  ],
+ "annzarro/tests/js/desktop-settings-window.test.mjs": [
+  "Settings... has Cmd+, on macOS in the AnnZarro menu, Ctrl+, on Windows and Linux in File, and is always enabled",
+  "a patch holds keepRunning, autoCheck and panelSetsOffer as booleans, and nothing else",
+  "a patch with one unknown name or one wrong type is refused whole",
+  "a second Settings... focuses the open window and makes no other",
+  "a version 1 file reads unchanged: the same values, the new field empty",
+  "after the last app window: platform, keep-running and an open Settings window",
+  "an apply that fails or an action that throws answers {ok: false, error}",
+  "an inherited or prototype name is not a setting",
+  "every settings:* handler answers the Settings window on its page, and nothing else",
+  "get() values: booleans, the folder, the platform, and what is fixed",
+  "menu.js: Settings... calls the opener, with no window needed",
+  "navigation is held to its own page: other links open in the system browser",
+  "only the Settings page of this server is the Settings address; a fragment does not matter",
+  "reload() loads the page from the new address; notify() tells the page; close() ends it",
+  "set(): a bad patch is refused whole before anything is applied; the actions ignore their arguments",
+  "shell settings version 2: dataDir is an absolute path or null, and the version is always 2",
+  "the Settings window itself is refused when it is not on its page, from a frame, or when closed",
+  "the Settings window: 820 by 640, sandboxed, with its own preload, on the page of this server",
+  "the app windows have no settings:* access and the Settings window none of app:*",
+  "the bridge file exposes exactly the contract: no path argument, three-name set, onChange",
+  "the tray and the Dock have Settings...",
+  "with the server down nothing opens (main then shows the error page in an app window)",
+  "writeFileAtomic: the file is replaced whole, no temporary file stays, a failed write leaves the old file"
+ ],
+ "annzarro/tests/js/desktop-settings.test.mjs": [
+  "Diagnostics leaves out the active users and the worker tile, and adds the versions and the log button",
+  "a read-only data folder and disabled updates are explained, with no button to change them",
+  "a refusal not_on_desktop has a sentence",
+  "importing the shared router boots nothing and asks the server for nothing",
+  "owner mode sends no CSRF header and never retries a re-authentication",
+  "renderPolicy with an area list draws those areas in that order, with titles, badge words and an intro",
+  "set patches hold one of the three names and a boolean",
+  "six panes, in order, by URL fragment",
+  "source labels replace the badge words",
+  "the General model: platform and read-only reasons",
+  "the General model: without the bridge it is the one line",
+  "the General pane puts a refused change back and says why",
+  "the General pane: absent bridge shows the line; a present one is wired",
+  "the Plots pane says what a change reaches",
+  "the Settings entry does not import the admin page's entry or its sections",
+  "the admin page's call renders as before: every area, the admin words, key names",
+  "the master switch follows the outbound area and takes the desktop words"
+ ],
  "annzarro/tests/js/desktop-shell.test.mjs": [
-  "About is the page\\'s dialog on every platform, never the native panel",
+  "About is the app\\'s own About window on every platform (one item), never the native panel",
   "File > Agents... is there only when agents are on (M3-CONTRACT 10.4)",
   "Help links point to the docs of the installed version, stable for a development build, never latest",
   "Open Recent lists the paths, says when there are none, and clears",
@@ -11296,10 +11414,23 @@
   "a cascade that would leave the screen starts again at the corner",
   "a dataset a window already has is focused there",
   "a dataset from outside goes to the window on Welcome, then to new windows, and a repeat focuses",
+  "a dialog up with a known parent names it in the decision",
+  "a log file counts as inside a test profile only when it lies below it",
   "a new window sits 24 px right of and below the one it was made from",
+  "a reopen leaves a window the user minimised on purpose while another one is visible",
+  "a reopen raises the window that already has the focus, which may be out of sight, and never does nothing",
+  "a reopen restores and raises a minimised last used window, taking the focus on purpose",
+  "a reopen shows a hidden window and raises a visible one that is behind other apps",
+  "a reopen takes the last used window when every window is minimised or hidden",
+  "a reopen with a dialog up brings the app forward and changes no window",
+  "a reopen with a dialog up restores a window when the dialog could not be reached otherwise",
+  "a reopen with no window opens one",
+  "a reopen with only Settings or About open raises that window, and never opens another",
   "a target that shows a dataset, or no target, gives a new window",
+  "a test profile stands for the home only while the home is the account\\'s real one",
   "a window on Welcome that is not the target is left alone",
   "accelerators are unique per platform, and the menu\\'s own keys are the ones the design names",
+  "after a reopen the app-level focus is for macOS only, and a waiting dialog is reached through its parent elsewhere",
   "after the last window: macOS stays, Windows and Linux quit unless keep-running is on, a smoke run quits",
   "an already open dataset wins over the target on Welcome",
   "closing waits for the page to save, at most the cap, and never rejects",
@@ -11307,7 +11438,11 @@
   "each window keeps its own dataset, and a claim counts as one until it ends",
   "enabled state: W needs a window, D a dataset in the target, O items work with no window",
   "every Help topic is a page of the user guide",
+  "main.js counts every dialog of the app, also those that throw at once",
+  "main.js decides the Settings window by its webContents id",
   "main.js keeps the secret out of the command line and the log, and sends it only through the guarded paths",
+  "main.js points both electron-log generations, the logs path and the default data folder at a test profile",
+  "main.js sends activate and second-instance through the reopen decision, with the focus stolen only there",
   "menu.js: Help links open in the browser, Open in Browser calls the shell",
   "menu.js: a click acts on the target window; an opening item makes a window when there is none",
   "menu.js: the Panel menu fills in when the server\\'s types arrive, and Add Panel carries the type",
@@ -11316,26 +11451,30 @@
   "menu.js: the popup shows the menu under the button on Windows and Linux, and prints in test mode",
   "paths are compared by place: a trailing slash is nothing, case matters except on Windows",
   "several paths at once go to one window",
-  "the Dock menu: New Window, Open Dataset and Open in Browser",
+  "the Dock menu: New Window, Open Dataset, Open in Browser and Settings",
   "the Edit menu: Undo, Redo and Copy ask the page, the rest is the standard Edit menu",
   "the File menu has one dialog on macOS and one item per kind elsewhere",
   "the File menu leaves Refresh Dataset and its separator out when the configuration turns Refresh off",
   "the Panel menu has one Add item per type the server offers, then Close All Panels",
   "the Panel menu lists the real registry\\'s types, labelled as the page does",
+  "the Settings secret goes only with the Settings window\\'s requests to the app\\'s own server",
   "the checkbox is in the File menu on Windows and Linux above Quit, and not on macOS",
+  "the desktop guide names every item of the File menu, Agents included",
   "the dialog print switch prints the prompt only when asked to",
   "the first window is placed by the system",
   "the keep-running setting is off by default, and does not exist on macOS",
   "the menu button pops the menu up under itself; F10 alone is the menu key",
   "the menu keeps the platform\\'s standard menus; macOS has the AnnZarro menu, the others do not",
   "the next the server would refuse is never sent: one leading slash, no backslash",
+  "the registry lists its windows, last used first",
   "the registry reports every change that menu state depends on",
   "the target is the focused window, else the last focused, else none",
   "the target on Welcome takes the dataset",
   "the token goes to the app\\'s own server and to no other origin",
-  "the tray shows only on Windows and Linux with keep-running on, and has the four entries",
-  "tray.js: a click opens a window, and the menu runs its four actions",
+  "the tray shows only on Windows and Linux with keep-running on, and has the five entries",
+  "tray.js: a click opens a window, and the menu runs its five actions",
   "tray.js: created while the setting is on, gone when it is off, never on macOS",
+  "tray.js: under ANNZARRO_DESKTOP_MENU=print every sync prints what the packaged check reads, and otherwise nothing",
   "whenWindow resolves as soon as a window opens"
  ],
  "annzarro/tests/js/desktop-state.test.mjs": [
@@ -11343,6 +11482,7 @@
   "legacy mode is read from the paths report",
   "only \"Don\\'t ask again\" is remembered",
   "settings with junk fall back to asking",
+  "the Settings secret is set only together with the run token",
   "the app switches on the desktop-only behaviour of the server (ELECTRON_MODE) as well as ELECTRON_APP",
   "the app turns the Fred Hutch logo on for its own server, with no login",
   "the offer is made once per launch and never after \"Don\\'t ask again\"",
@@ -12910,6 +13050,10 @@
   "a fixed list pins its line above the list, naming the present levels that are not ticked when there are some",
   "a long list of a grouping has a search; a short one, or a column, has none; typing reports the text",
   "each row is a checkbox that reports its tick; the classes carry the prefix",
+  "every row carries the shared az-level classes beside the panel prefix (one stylesheet for all panels)",
+  "keep-view: a paint without a list does not forget the place, and reset starts the next list at the top",
+  "keep-view: the host scroll and a section the user closed are kept",
+  "keep-view: the scrolled list and the focused box of a level stay across a redraw that adds a control before the list",
   "over the limit a box cannot be ticked once the cap is reached; the ticked ones stay enabled",
   "over the limit with a long list the search field is marked to take the focus",
   "over the limit: the pinned line says required, the counter shows, Tick all is off with its reason, and the control is disabled on Start unticked",
@@ -13283,6 +13427,10 @@
   "legacy because of a choice or a scene without a blendable object is not a browser fallback",
   "missing float render targets: one short line in US spelling, with the reason",
   "no tag when nothing is translucent, when depth blending runs, or when there is no status"
+ ],
+ "annzarro/tests/js/open-when-ready.test.mjs": [
+  "a request before the panels are up opens once, when they are, with its own options",
+  "once the panels are up every request opens, and a second ready changes nothing"
  ],
  "annzarro/tests/js/opened-form-matrix.test.mjs": [
   "${type}.${key} (${cls}): the four cases",
@@ -13712,6 +13860,7 @@
   "mid-load data (series cleared, not yet stamped) is left alone"
  ],
  "annzarro/tests/js/plot-levels.test.mjs": [
+  "Edit names and order…: the column axis choice becomes the new factor\\'s own, and the unticked groups are left out, not made \"other\"",
   "Forget one absent level, or all: it leaves whichever set holds it",
   "Forget removes a stale level from whichever set holds it, and it then follows the mode; the eye-off ids are not stale",
   "H4: each action puts a level in one set only; Tick all / Tick none leave absent ids alone; the latest manual action wins",
@@ -13881,12 +14030,15 @@
   "a limit says its default beside a value that is not it, and nothing at its default",
   "a locked key shows its value and lock, with no reset even when a stale value is stored",
   "a refusal reason is shown as a sentence on the row",
+  "an On/Off enum keeps the source badge and reset, and shows a refusal like a boolean",
+  "an enum offering exactly On and Off is the same switch as a boolean and writes the matching id",
   "an override a wider setting caps says what applies instead",
   "env and forced sources have their own tone and tooltip, and unreadable files show a red banner",
   "every ignored stored value is listed with its reason, known keys included",
   "for an administrator the block is frozen, and stale overrides are flagged and removable",
   "layerState: a stored layer that counts has an inherited value to return to",
   "mountUserPolicy reads the user's policy, sends changes for that user and shows the reply",
+  "plain on/off ids count, three choices or other labels stay a select",
   "sameValue compares lists and scalars by content",
   "the Limits are listed under their headings, cost limits first and the server's resources last",
   "the user block shows the inherited value beside the override and resets to it"
@@ -15364,6 +15516,7 @@
  "annzarro/tests/server/test_access_matrix_real.py": [
   "test_a_cached_reply_is_never_served_before_the_gate",
   "test_a_denied_directory_on_the_legacy_listing_is_an_empty_list_like_a_missing_one",
+  "test_a_guessed_prefix_of_a_root_gives_the_root_back_in_no_error_reply",
   "test_a_relative_spelling_is_echoed_as_the_client_wrote_it",
   "test_a_restricted_user_cannot_tell_outside_the_roots_from_a_store_they_may_not_read",
   "test_a_restricted_user_is_not_told_where_the_roots_are",
@@ -15835,6 +15988,18 @@
  "annzarro/tests/server/test_agent_check_malformed.py": [
   "test_the_check_tool_refuses_a_malformed_set_with_findings"
  ],
+ "annzarro/tests/server/test_agent_dataset_refused.py": [
+  "test_a_dataset_that_can_be_used_again_is_used_again",
+  "test_a_dataset_that_is_gone_is_told_as_one_that_cannot_be_opened",
+  "test_a_drawing_ends_with_its_reason_whoever_asks_first",
+  "test_a_proposal_ends_with_its_reason_and_one_record_whoever_asks_first",
+  "test_activity_says_why_a_dataset_the_agent_asked_for_was_refused",
+  "test_an_accept_after_the_dataset_is_lost_says_why_and_leaves_a_record",
+  "test_every_tool_says_the_same_of_a_dataset_the_agent_cannot_use",
+  "test_nothing_is_said_of_a_dataset_the_agent_was_not_given",
+  "test_the_names_an_agent_was_told_stay_out_of_the_page",
+  "test_whoami_says_which_dataset_cannot_be_used_and_why"
+ ],
  "annzarro/tests/server/test_agent_desktop.py": [
   "test_a_clean_stop_removes_only_its_own_file",
   "test_a_directory_others_can_read_gets_the_file_and_keeps_its_permissions",
@@ -16182,7 +16347,9 @@
   "test_a_longer_path_beside_a_dataset_keeps_its_own_name",
   "test_a_refusal_carries_no_server_path",
   "test_a_restricted_users_agent_is_told_the_name_from_the_granted_folder",
+  "test_a_restricted_users_page_allows_adds_and_scopes_by_the_name_it_is_shown",
   "test_a_root_at_the_top_of_the_file_system_names_from_the_datasets_own_folder",
+  "test_a_shown_name_never_reaches_a_dataset_outside_the_grants",
   "test_an_allowed_root_whose_path_recurs_inside_a_name",
   "test_the_wait_mark_outlives_the_longest_wait_whatever_its_length",
   "test_the_wait_tools_and_their_docstrings_name_the_one_wait_length",
@@ -16273,6 +16440,33 @@
   "test_the_setting_is_read_where_it_is_used",
   "test_with_agents_off_the_values_are_not_looked_at"
  ],
+ "annzarro/tests/server/test_agent_page_text.py": [
+  "test_a_cut_value_is_told_with_its_place",
+  "test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed",
+  "test_a_dataset_that_is_not_the_users_is_not_added",
+  "test_a_dataset_the_user_cannot_read_gets_no_word_of_a_namesake",
+  "test_a_drawing_made_before_the_user_was_restricted_still_goes_with_its_proposal",
+  "test_a_drawing_of_a_set_that_names_a_path_is_of_the_set_the_user_is_shown",
+  "test_a_drawing_queued_before_its_user_was_restricted_ends_where_a_path_cannot_be_left_out",
+  "test_a_drawing_queued_before_its_user_was_restricted_is_cut_when_it_is_claimed",
+  "test_a_drawings_reason_is_cut_before_it_is_shortened",
+  "test_a_name_is_not_taken_for_another_dataset_that_is_shown_by_a_shorter_one",
+  "test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it",
+  "test_a_path_before_a_key_never_makes_it_the_users_own_key",
+  "test_a_path_before_a_key_never_makes_it_the_users_own_key_in_a_drawing",
+  "test_a_reason_that_is_a_path_again_once_one_is_cut_is_refused",
+  "test_a_text_that_is_a_path_again_once_one_is_cut_is_refused",
+  "test_a_text_that_is_only_a_path_is_refused",
+  "test_a_text_with_a_path_before_a_quote_leaves_the_agents_state_readable",
+  "test_a_user_who_is_shown_paths_gets_the_document_as_it_was_written",
+  "test_activity_shows_no_folder_above_a_grant_however_long_the_path",
+  "test_an_agent_is_not_told_of_a_name_it_was_not_given",
+  "test_only_the_whole_shown_name_is_a_name",
+  "test_places_take_no_room_until_they_are_told",
+  "test_the_page_and_the_agent_number_two_datasets_of_one_name_alike",
+  "test_the_page_gets_the_document_that_was_hashed_whatever_stands_beside_a_path",
+  "test_two_spellings_of_one_dataset_are_one_entry"
+ ],
  "annzarro/tests/server/test_agent_pairing_code.py": [
   "test_a_code_is_sixteen_characters_in_four_groups",
   "test_a_code_of_eight_characters_is_invalid_and_costs_nothing",
@@ -16334,6 +16528,7 @@
   "test_a_body_that_is_not_the_shape_is_refused",
   "test_a_check_error_refuses_and_stores_nothing",
   "test_a_dataset_taken_from_the_user_refuses_the_accept_and_withdraws",
+  "test_a_document_that_names_a_server_path_reaches_a_restricted_user_as_it_was_hashed",
   "test_a_drawing_of_the_same_document_is_attached_whatever_its_description_and_its_picture_served",
   "test_a_drawing_that_does_not_show_the_proposal_is_refused_by_the_word_that_fails",
   "test_a_flat_panel_list_is_cleaned_all_the_same",
@@ -17349,6 +17544,55 @@
   "test_app_variables_include_the_mode_switch",
   "test_server_with_the_apps_variables_is_the_desktop_server"
  ],
+ "annzarro/tests/server/test_desktop_owner.py": [
+  "test_1_no_variables_every_admin_route_is_404",
+  "test_2_the_token_alone_opens_nothing",
+  "test_3_the_desktop_variable_alone_opens_nothing",
+  "test_4_owner_mode_opens_the_five_to_the_header_only",
+  "test_4_the_page_is_served_to_the_header_and_not_to_the_cookie",
+  "test_5_a_shared_server_gets_no_owner_and_says_so",
+  "test_6_with_login_on_the_header_makes_nobody_an_admin",
+  "test_a_get_needs_only_the_run_token",
+  "test_a_relative_users_file_gets_no_owner_and_writes_nothing_in_the_program_files",
+  "test_a_wrong_header_opens_nothing",
+  "test_an_unsafe_owner_request_without_the_settings_secret_is_refused",
+  "test_an_unsafe_request_from_another_origin_is_refused_and_writes_nothing",
+  "test_an_unsafe_request_without_json_is_refused",
+  "test_cache_clear_and_rebuild_are_audited_as_the_owner",
+  "test_health_answers_in_owner_mode_with_one_worker",
+  "test_hosted_false_with_a_network_bind_host_keeps_owner_mode_off",
+  "test_owner_mode_without_the_settings_variable_refuses_every_unsafe_request",
+  "test_the_about_page_exists_only_on_a_server_the_desktop_shell_started",
+  "test_the_about_page_is_the_dialogs_content",
+  "test_the_about_page_needs_the_token_and_no_owner_rights",
+  "test_the_host_stays_pinned",
+  "test_the_owner_has_a_rate_limit",
+  "test_the_owner_marks_are_exactly_the_five",
+  "test_the_owner_reads_and_writes_the_policy_and_it_is_audited_as_the_owner",
+  "test_the_page_route_is_absent_where_owner_mode_is_off",
+  "test_the_page_script_is_the_agreed_name",
+  "test_the_same_origin_the_window_sends_is_accepted",
+  "test_the_settings_secret_alone_is_not_the_run_token",
+  "test_the_settings_secret_is_in_no_reply_or_log",
+  "test_the_token_is_in_no_log_line_reply_or_audit_record",
+  "test_with_both_secrets_the_unsafe_requests_pass"
+ ],
+ "annzarro/tests/server/test_desktop_policy.py": [
+  "test_a_changed_point_size_shows_in_the_effective_policy_without_a_restart",
+  "test_a_hidden_key_is_refused_not_on_desktop_and_nothing_is_written",
+  "test_a_limit_can_be_raised_and_it_is_audited_as_the_owner",
+  "test_an_unknown_name_keeps_the_registrys_refusal",
+  "test_every_agent_setting_is_hidden_and_refused",
+  "test_every_registry_key_has_a_desktop_decision",
+  "test_issues_about_hidden_keys_are_not_shown",
+  "test_refresh_and_panel_set_writes_offer_on_and_off",
+  "test_the_desktop_policy_view_holds_exactly_the_shown_keys",
+  "test_the_fifteen_keys_have_desktop_words_without_admin_user_or_server",
+  "test_the_login_server_view_is_the_whole_registry",
+  "test_the_memory_budgets_are_read_only_config_keys",
+  "test_the_shown_keys_are_exactly_the_decided_ones",
+  "test_the_view_serves_the_desktop_words_and_the_limits_keep_their_text"
+ ],
  "annzarro/tests/server/test_details_error_text.py": [
   "test_a_message_the_store_check_wrote_is_still_said",
   "test_a_remote_refusal_of_ours_is_still_said",
@@ -17363,7 +17607,8 @@
   "test_the_defaults_are_the_shipped_ones",
   "test_the_ends_of_the_range_are_accepted",
   "test_the_four_keys_are_in_the_display_area_for_the_server_to_set",
-  "test_the_shipped_config_and_schema_carry_the_two_new_keys"
+  "test_the_shipped_config_and_schema_carry_the_two_new_keys",
+  "test_the_words_and_the_two_headings_are_the_decided_ones_and_the_desktop_shares_them"
  ],
  "annzarro/tests/server/test_docs_mcp.py": [
   "test_a_layout_to_copy_checks_clean",
@@ -17733,9 +17978,15 @@
  ],
  "annzarro/tests/server/test_logo.py": [
   "test_about_carries_the_logo_with_alt_text",
+  "test_assets_car_is_not_stale_against_its_source",
   "test_desktop_icons_are_the_new_mark",
   "test_every_page_template_names_the_touch_icon",
   "test_favicon_files_are_the_new_mark_at_their_sizes",
+  "test_macos_icon_has_no_16_or_32_px_drawing",
+  "test_the_catalogue_holds_an_icon_named_annzarro",
+  "test_the_crack_is_filled_in_the_icns_and_clear_in_the_ico",
+  "test_the_icon_source_has_the_glass_off",
+  "test_the_macos_app_ships_the_icon_catalogue_with_its_icon_name",
   "test_the_pages_link_every_icon_and_the_files_are_served"
  ],
  "annzarro/tests/server/test_many_categories.py": [
@@ -17898,6 +18149,20 @@
   "test_streams_over_the_cap_are_refused_before_a_byte_with_retry_after",
   "test_the_count_is_the_index_length_not_the_shape_of_x",
   "test_the_empty_and_single_name_axes"
+ ],
+ "annzarro/tests/server/test_no_server_paths.py": [
+  "test_a_granted_folder_outside_the_data_directory_resolves_by_its_own_name",
+  "test_a_panel_set_saved_by_another_user_reaches_bob_without_a_server_path",
+  "test_a_restricted_user_is_shown_the_name_they_can_send_back",
+  "test_a_restricted_user_opens_a_folder_by_the_name_the_listing_gave",
+  "test_a_set_a_restricted_user_writes_carries_no_hint",
+  "test_a_set_read_by_a_restricted_user_comes_without_the_hints",
+  "test_every_get_route_answers_a_restricted_user_without_a_server_path",
+  "test_hide_knows_every_spelling_of_a_path_in_a_reply",
+  "test_hide_knows_the_servers_own_places_and_the_percent_encoded_spelling",
+  "test_other_users_are_shown_server_paths_as_before",
+  "test_the_post_reads_and_the_refusals_name_no_server_path",
+  "test_two_grants_with_one_name_are_told_apart_and_both_open"
  ],
  "annzarro/tests/server/test_no_token_endpoint.py": [
   "test_token_endpoint_is_gone"
@@ -18114,6 +18379,34 @@
   "test_symlink_out_of_the_data_dir_is_refused",
   "test_urls_of_unsupported_schemes_are_checked_like_paths"
  ],
+ "annzarro/tests/server/test_path_display_candidates.py": [
+  "test_a_name_that_fits_one_grant_or_none",
+  "test_a_name_that_fits_two_grants_has_both_paths_and_resolve_takes_the_first"
+ ],
+ "annzarro/tests/server/test_path_display_errors.py": [
+  "test_a_reply_too_deep_to_walk_is_the_sentence",
+  "test_a_request_a_route_refuses",
+  "test_a_text_without_a_full_path_stays_byte_for_byte",
+  "test_any_first_letter_of_a_name_counts",
+  "test_no_error_and_no_restriction_leave_other_paths",
+  "test_text_and_pages",
+  "test_the_other_fields_stay",
+  "test_the_path_of_an_own_dataset_is_its_name",
+  "test_the_servers_folder_and_any_other_path_read_alike",
+  "test_the_sign_in_page_gives_back_what_was_sent",
+  "test_whatever_is_cut_from_a_reply_counts_as_a_full_path"
+ ],
+ "annzarro/tests/server/test_path_display_json.py": [
+  "test_a_literal_that_changes_can_still_be_sent",
+  "test_a_long_run_of_backslashes_is_kept",
+  "test_a_name_below_a_windows_folder_keeps_its_first_letter_and_loses_the_separator",
+  "test_a_reply_stays_json_and_the_path_is_gone_whatever_stands_beside_it",
+  "test_a_set_whose_text_quotes_the_data_folder_opens_and_downloads",
+  "test_text_that_is_not_json_loses_the_path_too",
+  "test_the_folder_above_a_grant_goes_whatever_follows_the_grants_name",
+  "test_the_time_grows_with_the_length_of_the_text_not_with_its_square",
+  "test_what_is_not_the_path_stays_byte_for_byte"
+ ],
  "annzarro/tests/server/test_policy_csp.py": [
   "test_a_base_url_the_client_would_not_use_is_not_allowed",
   "test_a_failure_in_the_computation_allows_no_host",
@@ -18177,6 +18470,15 @@
   "test_routes_and_requires_agree_on_the_server_app",
   "test_the_csp_coverage_guard_goes_red_without_a_csp_test",
   "test_unknown_stored_keys_survive_a_write_of_this_key"
+ ],
+ "annzarro/tests/server/test_policy_overflow.py": [
+  "test_a_live_value_that_cannot_be_applied_falls_back_to_the_default",
+  "test_a_number_a_float_cannot_hold_is_refused",
+  "test_a_put_of_a_huge_int_is_refused_and_the_server_goes_on",
+  "test_an_overlay_already_holding_a_huge_int_still_lets_the_app_start",
+  "test_every_limit_has_its_ceiling",
+  "test_no_limit_is_left_unbounded",
+  "test_the_defaults_are_within_their_ceilings"
  ],
  "annzarro/tests/server/test_policy_panels.py": [
   "test_an_overlay_cannot_widen_what_the_config_narrowed",
@@ -19330,6 +19632,21 @@
   "test_release_refuses_an_empty_unreleased_section",
   "test_the_changelog_opens_with_unreleased_and_has_the_current_version"
  ],
+ "annzarro/tests/utils/test_changelog_fragments.py": [
+  "test_a_bad_fragment_name_or_an_empty_fragment_is_refused",
+  "test_a_leading_dash_is_optional_and_wrapped_lines_are_indented",
+  "test_a_released_section_equals_its_tag",
+  "test_an_empty_folder_composes_nothing",
+  "test_bump_version_composes_and_deletes_in_a_copy",
+  "test_changelog_md_has_no_entries_under_unreleased",
+  "test_every_fragment_has_a_section_name_and_text",
+  "test_legacy_unreleased_entries_merge_with_fragments",
+  "test_no_released_section_of_the_repository_was_edited_after_its_tag",
+  "test_release_composes_deletes_and_dates_the_section",
+  "test_release_with_no_entry_at_all_stops_and_keeps_everything",
+  "test_sections_come_in_order_and_entries_sort_by_file_name",
+  "test_the_docs_text_shows_the_preview_under_unreleased"
+ ],
  "annzarro/tests/utils/test_checkout_is_tested.py": [
   "test_a_spawned_process_imports_this_checkouts_annzarro",
   "test_the_cli_a_server_is_started_with_is_this_checkouts"
@@ -19784,6 +20101,7 @@
   "test_paths_lists_warnings_and_exits_0",
   "test_paths_names_the_flag_and_the_default",
   "test_paths_reports_a_missing_config_file",
+  "test_paths_reports_the_users_file_and_admin_state_inside_the_state_dir_flag",
   "test_project_config_still_works_but_is_deprecated",
   "test_siblings_and_data_inside_state_are_fine",
   "test_start_warns_and_goes_on",
@@ -19792,6 +20110,7 @@
   "test_systemd_directories_lose_to_config_env_and_flag",
   "test_systemd_directories_replace_only_the_defaults",
   "test_systemd_directory_takes_the_first_of_several_and_ignores_relative",
+  "test_the_apps_launch_puts_the_users_file_and_the_overlay_under_its_state_dir",
   "test_without_systemd_the_default_stands"
  ],
  "annzarro/tests/utils/test_stop_pid_file.py": [

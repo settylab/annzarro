@@ -1,0 +1,1 @@
+**The panel sets stored in a dataset say what they are for.** Click the panel icons on a card under "In this dataset" and the list opens with the set's description (shown as plain text, never as formatting) and "What will change" if you load it, as the saved sets already did.

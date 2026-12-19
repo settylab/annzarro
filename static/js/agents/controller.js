@@ -113,7 +113,7 @@ export function createController(env) {
     async function act(grant, call, card, about = grant && grant.id) {
         const place = about ? panel.placeOf(about) : null;
         try { await call(api); } catch (error) {
-            if (card) dialogNote(card, error && error.code === 'locked' ? 'This page is locked.' : 'That did not work. Try again.');
+            if (card) dialogNote(card, error && error.code === 'locked' ? 'This page is locked.' : (error && error.data && error.data.next) || 'That did not work. Try again.');
             if (error && error.code === 'locked') { gotLocked(); return; }
         }
         await poller.kick();

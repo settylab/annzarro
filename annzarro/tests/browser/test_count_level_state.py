@@ -113,3 +113,41 @@ def test_a_remembered_level_the_data_lacks_is_listed_with_its_state_and_forget_r
     cc._drawn(page, "bar", "c.x.ticked === undefined")
     assert _x(page)["unticked"] == ["c:B cell"]
     assert page.locator(f"{POP} .ccnt-levels__absent").count() == 0
+
+
+# ---- a tick keeps the list where it was (0.9.8)
+from annzarro.tests.browser.level_scroll import scroll_and_pick, click_box, assert_kept  # noqa: E402
+
+SCROLLER = f"{POP} .az-levels__list"
+ROW = f"{POP} .ccnt-level"
+
+
+def test_unticking_two_neighbouring_levels_keeps_the_list_scrolled_and_the_focus(page, served):
+    _open(page, served, source={"type": "obs", "key": "sample"})
+    _open_levels(page)
+    top, ids = scroll_and_pick(page, SCROLLER, ROW)
+    done = []
+    for id_ in ids:
+        click_box(page, ROW, id_)
+        done.append(id_)
+        cc._drawn(page, "bar", f"{done!r}.every((i) => (c.x.unticked || []).includes(i))")
+        assert_kept(page, SCROLLER, ROW, id_, top, in_view=ids[1] if id_ == ids[0] else False)      # an unticked level moves to the end of the list; its neighbour stays
+
+
+def test_the_list_keeps_its_place_when_the_plots_reply_arrives_later(page, served):
+    _open(page, served, source={"type": "obs", "key": "sample"})
+    _open_levels(page)
+    top, (first, second) = scroll_and_pick(page, SCROLLER, ROW)
+    held, gate = [], {"open": False}
+    page.route("**/data/cell_groups*", lambda route: route.continue_() if gate["open"] else held.append(route))      # the reply is held until the test lets it go
+    with page.expect_request("**/data/cell_groups*"):                         # the tick asks the plot again
+        click_box(page, ROW, first)
+    assert_kept(page, SCROLLER, ROW, first, top, in_view=second)             # the paint before the reply
+    gate["open"] = True
+    for route in held:
+        route.continue_()
+    cc._drawn(page, "bar", f"({first!r}) && (c.x.unticked || []).includes({first!r})")
+    assert_kept(page, SCROLLER, ROW, first, top, in_view=second)             # the paint after it
+    click_box(page, ROW, second)
+    cc._drawn(page, "bar", f"(c.x.unticked || []).includes({second!r})")
+    assert_kept(page, SCROLLER, ROW, second, top, in_view=False)

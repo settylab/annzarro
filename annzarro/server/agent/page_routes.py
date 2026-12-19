@@ -63,12 +63,28 @@ def _event(grant, text, action, **detail):
 
 # ---- state, pairing --------------------------------------------------------------------------------------------------------
 
-def _dataset_names(rows):
-    """``{path: the name the dataset button shows}`` for every dataset these rows carry (``datasets.shown``)."""
-    paths = []
-    for row in rows:
-        paths += row.get("datasets") or ([row["dataset"]] if row.get("dataset") else [])
-    return datasets.shown(_config(), g.agent_user, list(dict.fromkeys(paths)))
+def _named(rows):
+    """``(rows, {what a row calls a dataset: the name the dataset button shows})`` (``datasets.for_page``)."""
+    return datasets.for_page(_config(), g.agent_user, rows)
+
+
+def _records(rows):
+    """:func:`_named` for activity records. A restricted user's hold the name already (``activity.about``)."""
+    if not datasets.restricted(g.agent_user):
+        return _named(rows)
+    return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
+
+
+def _grant_reply(grant):
+    data = store.read(_config())
+    [row], _ = _named([grants.public(grant, data["paused"].get(_user(), False), data, config=_config())])
+    return jsonify(row)
+
+
+def _no_dataset(code, status, *names):
+    """The refusal of a dataset that is not there for this user; where a name means two, it also says what to do."""
+    namesake = any(datasets.has_namesake(_config(), g.agent_user, name) for name in names)
+    return guard.refuse(code, status, **(datasets.NAMESAKE.for_page if namesake else {}))
 
 
 def get_state():
@@ -79,7 +95,10 @@ def get_state():
         reply = current_app.response_class(status=304)
     else:
         body = state_module.build(_config(), _user(), _instance(), token)
-        body["dataset_names"] = _dataset_names([row for key in ("grants", "renders", "drawn", "proposals", "activity_tail") for row in body[key]])
+        body["dataset_names"] = {}
+        for key in ("grants", "renders", "drawn", "proposals", "activity_tail"):
+            body[key], names = (_records if key == "activity_tail" else _named)(body[key])
+            body["dataset_names"].update(names)
         reply = jsonify(body)
     reply.headers.update(headers)
     return reply
@@ -113,19 +132,20 @@ def _decide(action, mutate, text, extra=None):
     except grants.GrantError as error:
         return _error(error)
     _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
-    data = store.read(_config())
-    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data, config=_config()))
+    return _grant_reply(grant)
 
 
 def _clean_datasets(raw):
-    """The datasets the user ticked (a list ``ALLOW_BODY`` accepted), each one this user may give an agent; None when one is not."""
-    out = []
+    """The datasets the user ticked (a list ``ALLOW_BODY`` accepted), each one this user may give an agent; None when one is not. A
+    restricted user's page sends the names it is shown; the grant keeps the path, which no later grant renames."""
+    out = {}
     for text in raw:
-        if datasets.resolve(_config(), g.agent_user, text) is None:
+        text = datasets.written(g.agent_user, text)
+        real = datasets.resolve(_config(), g.agent_user, text)
+        if real is None:
             return None
-        if text not in out:
-            out.append(text)
-    return out
+        out.setdefault(real, text)          # two spellings of one dataset are one
+    return list(out.values())
 
 
 def allow(gid):
@@ -133,12 +153,13 @@ def allow(gid):
     bad = ALLOW_BODY.refusal(body)
     chosen = None if bad == "datasets" else _clean_datasets(body["datasets"])
     if chosen is None:
-        return guard.refuse("bad_datasets", 400)
+        return _no_dataset("bad_datasets", 400, *([] if bad == "datasets" else body["datasets"]))
     if bad is not None:
         return guard.refuse("bad_see_view", 400)
     see_view = ALLOW_BODY.clean(body)["see_view"]
     cap = settings.setting(_config(), "agent.images")
-    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap),
+    called = datasets.names(_config(), g.agent_user, {"datasets": chosen})
+    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, called=called),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
 
 
@@ -188,35 +209,34 @@ def level(gid):
         grant = levels.choose(_config(), _user(), gid, chosen, page, renew, request.remote_addr)
     except grants.GrantError as error:
         return _error(error)
-    data = store.read(_config())
-    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data, _config()))
+    return _grant_reply(grant)
 
 
 def _add_dataset(gid, body):
     """"Add this dataset" (contract section 9): the one way an allowed grant gains a dataset, resolved under the user's own access."""
     if SCOPE_ADD_BODY.refusal(body) is not None:
         return guard.refuse("bad_scope", 400)
-    dataset = body["dataset"]
+    dataset = datasets.written(g.agent_user, body["dataset"])
     real = datasets.resolve(_config(), g.agent_user, dataset)
     if real is None:
-        return guard.refuse("not_found", 404)
+        return _no_dataset("not_found", 404, body["dataset"])
     cap = settings.setting(_config(), "agent.images")
+    called = datasets.names(_config(), g.agent_user, {"datasets": [dataset]})[dataset]
 
     def run(data):
         grant = grants.owned(data, _user(), gid)
         have = datasets.in_grant(_config(), g.agent_user, grant, dataset) is not None
         if grant["status"] == "allowed" and have:
             return dict(grant), False
-        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS)), True
+        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS, called=called)), True
     try:
         grant, added = store.update(_config(), run)
     except grants.GrantError as error:
         return _error(error)
     if added:
-        _event(grant, activity.phrase('You let "{name}" work with {dataset}.', name=grant["name"], dataset=dataset),
+        _event(grant, activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', dataset, name=grant["name"])["text"],
                "agent.scope_add", dataset=dataset[:100])
-    data = store.read(_config())
-    return jsonify(grants.public(grant, data["paused"].get(_user(), False), data, _config()))
+    return _grant_reply(grant)
 
 
 def scope(gid):
@@ -238,8 +258,14 @@ def scope(gid):
     if images is None and values is None:
         return guard.refuse("nothing_to_set", 400)
     cap, values_on = settings.setting(_config(), "agent.images"), settings.setting(_config(), "agent.values")
-    reply = _decide("scope", lambda data: grants.set_scope(data, _user(), gid, dataset, images, values, images_cap=cap, values_on=values_on),
+
+    def run(data):
+        entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset) or dataset
+        return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on)
+    reply = _decide("scope", run,
                     'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
+    if reply.status_code == 404 and reply.get_json()["error"] == "dataset_not_in_grant":
+        return _no_dataset("dataset_not_in_grant", 404, dataset)
     _stop_drawings()
     return reply
 
@@ -303,7 +329,7 @@ def put_view():
     # a view is kept only for a dataset some grant with the tick holds; a page that moved elsewhere loses its own view, no other's
     if not any(datasets.in_grant(_config(), g.agent_user, x, upload["dataset"]) for x in seeing):
         views.drop_page(_config(), _user(), upload["page"])
-        return guard.refuse("no_view_grant", 409)
+        return _no_dataset("no_view_grant", 409, upload["dataset"])
     view, panels = views.normal(upload["view"], upload["panels"])
     if not views.put(_config(), _user(), upload["page"], upload["dataset"], view, panels, upload["dormant"]):
         return guard.refuse("view_too_large", 413)
@@ -317,7 +343,8 @@ def get_activity():
     except ValueError:
         return guard.refuse("bad_before", 400)
     rows, more = activity.of(_config(), _user(), grant=request.args.get("agent") or None, before=cursor)
-    reply = jsonify({"records": rows, "before": more, "dataset_names": _dataset_names(rows)})
+    rows, names = _records(rows)
+    reply = jsonify({"records": rows, "before": more, "dataset_names": names})
     reply.headers["Cache-Control"] = "no-store"
     return reply
 

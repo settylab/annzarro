@@ -136,6 +136,10 @@ class Enum(PolicyType):
         return (self.ids[0], self.ids[-1]) if len(self.ids) > 1 else None
 
 
+#: The largest whole number a float holds exactly; a bigger one is refused (float() of a huge int overflows)
+MAX_EXACT = 2 ** 53
+
+
 class _Number(PolicyType):
     integer = False
 
@@ -155,6 +159,8 @@ class _Number(PolicyType):
             if not value.is_integer():
                 raise PolicyValueError(BAD_TYPE, "expected a whole number")
             value = int(value)
+        if isinstance(value, int) and abs(value) > MAX_EXACT:       # a float (the readers' type) cannot hold it exactly
+            raise PolicyValueError(OUT_OF_RANGE, "expected a number below 2**53 in size")
         if (self.min is not None and value < self.min) or (self.max is not None and value > self.max):
             raise PolicyValueError(OUT_OF_RANGE, f"expected {self._range()}")
         return value

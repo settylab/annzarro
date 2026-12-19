@@ -198,3 +198,52 @@ test("a limit out of order shows the server's sentence, naming the other limit",
     assert.equal(alert.hidden, false);
     assert.equal(input.value, "600", "the box snaps back");
 });
+
+const onOffKey = (extra = {}) => ({
+  name: "dataset.refresh", type: { kind: "enum", choices: [{ id: "all", label: "On" }, { id: "off", label: "Off" }] },
+  scope: "server", area: "features", description: "d", default: "all", value: "all", source: "default", locked: false,
+  layers: { default: "all" }, inherited: {}, ...extra,
+});
+
+test("an enum offering exactly On and Off is the same switch as a boolean and writes the matching id", async () => {
+  const seen = [];
+  const row = renderPolicyRow(onOffKey(), { onChange: async (n, v) => { seen.push([n, v]); } });
+  assert.equal(find(row, (n) => n.tagName === "SELECT"), null);
+  const input = find(row, (n) => n.tagName === "INPUT");
+  assert.equal(input.getAttribute("role"), "switch");
+  assert.equal(input.checked, true);
+  input.checked = false;
+  await input.dispatch("change");
+  assert.deepEqual(seen, [["dataset.refresh", "off"]]);
+  const off = renderPolicyRow(onOffKey({ value: "off" }), { onChange: async (n, v) => { seen.push([n, v]); } });
+  const offInput = find(off, (n) => n.tagName === "INPUT");
+  assert.equal(offInput.checked, false);
+  offInput.checked = true;
+  await offInput.dispatch("change");
+  assert.deepEqual(seen[1], ["dataset.refresh", "all"]);
+});
+
+test("an On/Off enum keeps the source badge and reset, and shows a refusal like a boolean", async () => {
+  const seen = [];
+  const row = renderPolicyRow(onOffKey({ value: "off", source: "admin", layers: { admin: "off", default: "all" }, inherited: { admin: "all" } }),
+    { onChange: async (n, v) => { seen.push([n, v]); } });
+  assert.equal(text(row, "badge"), "admin");
+  await button(row, "reset").dispatch("click");
+  assert.deepEqual(seen, [["dataset.refresh", null]]);
+  const refuse = async () => { const e = new Error("x"); e.fieldErrors = { "dataset.refresh": "config_ceiling" }; throw e; };
+  const refused = renderPolicyRow(onOffKey(), { onChange: refuse });
+  const input = find(refused, (n) => n.tagName === "INPUT");
+  input.checked = false;
+  await input.dispatch("change");
+  assert.match(find(refused, (n) => n.getAttribute("role") === "alert").textContent, /does not allow a wider value/);
+  assert.equal(input.checked, true);
+});
+
+test("plain on/off ids count, three choices or other labels stay a select", () => {
+  const sel = (choices) => find(renderPolicyRow(onOffKey({ type: { kind: "enum", choices }, value: "a" }), { onChange: async () => {} }),
+    (n) => n.tagName === "SELECT");
+  assert.equal(sel(["on", "off"]), null);
+  assert.ok(sel(["all", "admins", "off"]));
+  assert.ok(sel([{ id: "a", label: "Auto" }, { id: "b", label: "About only" }]));
+  assert.ok(sel([{ id: "a", label: "On" }, { id: "b", label: "Ask" }]));
+});

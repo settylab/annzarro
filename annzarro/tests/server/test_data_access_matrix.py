@@ -174,13 +174,26 @@ NOT_TOLD = {"get_fingerprint": ("rel_path",), "list_dataset_folder": ("parent", 
             "dataset_details": ("path", "rel_path", "link_target")}
 
 
+def _alike(admin, theirs):
+    """Equal JSON, except that a path the admin is told in full is a restricted user's display name for it: the
+    display name is relative and is the tail of the absolute path (the server's layout above it is not told)."""
+    if isinstance(admin, dict) and isinstance(theirs, dict):
+        return admin.keys() == theirs.keys() and all(_alike(admin[k], theirs[k]) for k in admin)
+    if isinstance(admin, list) and isinstance(theirs, list):
+        return len(admin) == len(theirs) and all(_alike(x, y) for x, y in zip(admin, theirs))
+    if isinstance(admin, str) and isinstance(theirs, str) and admin != theirs:
+        return os.path.isabs(admin) and not os.path.isabs(theirs) and admin.endswith("/" + theirs.strip("/"))
+    return admin == theirs
+
+
 def same_but_not_told(rule, a, b):
-    """``same_reply``, except for the fields of ``NOT_TOLD`` (a restricted user's reply lacks them)."""
-    hidden = NOT_TOLD.get(rule.endpoint)
-    if not hidden or a.status_code != 200 or b.status_code != 200:
+    """``same_reply``, except for the fields of ``NOT_TOLD`` (a restricted user's reply lacks them) and the paths an
+    admin's reply spells out and a restricted user's names from the grant down (``path_display``)."""
+    if rule.endpoint in STATEFUL or a.status_code != 200 or b.status_code != 200 or not (a.is_json and b.is_json):
         return same_reply(rule, a, b)
+    hidden = NOT_TOLD.get(rule.endpoint, ())
     strip = lambda reply: {k: v for k, v in reply.get_json().items() if k not in hidden}
-    return strip(a) == strip(b)
+    return _alike(strip(a), strip(b))
 
 
 def blank(reply, *spellings):
@@ -281,6 +294,9 @@ def test_in_grant_reply_is_the_admin_reply_on_every_route(app, restricted):
     fingerprint = _rule(app, "get_fingerprint")
     assert restricted.request(admin, *fingerprint, "in").get_json()["rel_path"] == "in.zarr"
     assert restricted.request(bob, *fingerprint, "in").get_json()["rel_path"] is None
+    echo = _rule(app, "get_data_X")
+    assert restricted.request(admin, *echo, "in").get_json()["dataset_path"] == restricted.stores["in"]
+    assert restricted.request(bob, *echo, "in").get_json()["dataset_path"] == "in.zarr"
 
 
 def test_unrestricted_user_and_admin_are_never_gated(app, restricted):

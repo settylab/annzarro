@@ -282,13 +282,13 @@ test('the menu keeps the platform\'s standard menus; macOS has the AnnZarro menu
     assert.equal(app.at(-1).role, 'quit');
 });
 
-test('About is the page\'s dialog on every platform, never the native panel', () => {
+test('About is the app\'s own About window on every platform (one item), never the native panel', () => {
     for (const platform of PLATFORMS) {
         const items = flat(tmpl(platform));
         assert.equal(items.some((i) => i.role === 'about'), false, platform);
         const about = items.filter((i) => i.label === 'About AnnZarro');
         assert.equal(about.length, 1, platform);
-        assert.deepEqual([about[0].action, about[0].command, about[0].opens], ['run', 'about', true], platform);
+        assert.deepEqual([about[0].action, about[0].command, about[0].opens], ['open-about', undefined, undefined], platform);
     }
     // on Windows and Linux it sits in Help, on macOS in the AnnZarro menu
     assert.ok(menuOf('win32', 'Help').some((i) => i.id === 'about'));
@@ -355,7 +355,7 @@ test('enabled state: W needs a window, D a dataset in the target, O items work w
     const none = flags(false, false);
     const win = flags(true, false);
     const data = flags(true, true);
-    // O: open a window first, so always enabled
+    // O: open a window first, so always enabled (About has a window of its own and is always enabled too)
     for (const id of ['about', 'open-dataset', 'open-path', 'open-link', 'open-recent', 'load-panel-set', 'shortcuts', 'new-window', 'open-in-browser']) {
         for (const f of [none, win, data]) assert.equal(f[id], true, id);
     }
@@ -432,9 +432,9 @@ test('Help links point to the docs of the installed version, stable for a develo
     assert.ok(!JSON.stringify(shell.menuTemplate({ platform: 'linux', recents: [] })).includes('/en/latest/'));
 });
 
-test('the Dock menu: New Window, Open Dataset and Open in Browser', () => {
+test('the Dock menu: New Window, Open Dataset, Open in Browser and Settings', () => {
     const items = shell.dockTemplate();
-    assert.deepEqual(labelsOf(items), ['New Window', 'Open Dataset...', 'Open in Browser']);
+    assert.deepEqual(labelsOf(items), ['New Window', 'Open Dataset...', 'Open in Browser', 'Settings...']);
     assert.equal(items.find((i) => i.id === 'dock-open-dataset').opens, true);
 });
 
@@ -507,7 +507,7 @@ function menuHarness(platform = 'linux', env = {}) {
     };
     const shellApi = { openExternal: (u) => { calls.push(['openExternal', u]); } };
     const log = { info() {}, warn() {}, error() {} };
-    const menu = createAppMenu({ Menu, shell: shellApi, app: { getVersion: () => '0.9.6', isPackaged: true }, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), setKeepRunning: (on) => calls.push(['setKeepRunning', on]), platform, env });
+    const menu = createAppMenu({ Menu, shell: shellApi, app: { getVersion: () => '0.9.6', isPackaged: true }, log, registry, opener, newWindow, openInBrowser: () => calls.push(['openInBrowser']), setKeepRunning: (on) => calls.push(['setKeepRunning', on]), openAbout: () => calls.push('openAbout'), platform, env });
     return { menu, Menu, built, calls, registry, opened, newWindow };
 }
 
@@ -542,10 +542,15 @@ test('menu.js: a click acts on the target window; an opening item makes a window
     // W item with no window does nothing
     await clickItem(h, 'close-all-panels');
     assert.deepEqual(h.calls, []);
-    // O item with no window: a window is made, then the page is asked
+    // About opens its own window and makes no app window
     await clickItem(h, 'about');
+    assert.equal(h.opened.length, 0);
+    assert.deepEqual(h.calls, ['openAbout']);
+    h.calls.length = 0;
+    // O item with no window: a window is made, then the page is asked
+    await clickItem(h, 'load-panel-set');
     assert.equal(h.opened.length, 1);
-    assert.deepEqual(h.calls.at(-1), ['run', 'about', undefined, h.opened[0].win]);
+    assert.deepEqual(h.calls.at(-1), ['run', 'load-panel-set', undefined, h.opened[0].win]);
     // with two windows the focused one gets the command
     const b = h.newWindow();
     b.win.focus();
@@ -627,8 +632,9 @@ test('after the last window: macOS stays, Windows and Linux quit unless keep-run
 });
 
 test('the keep-running setting is off by default, and does not exist on macOS', () => {
-    assert.deepEqual(shell.normaliseShellSettings(null, 'win32'), { keepRunning: false, keepRunningNotice: 'show' });
-    assert.deepEqual(shell.normaliseShellSettings({ keepRunning: true }, 'linux'), { keepRunning: true, keepRunningNotice: 'show' });
+    // version 2 of the file adds `version` and `dataDir` (settings-logic tests cover reading a version 1 file)
+    assert.deepEqual(shell.normaliseShellSettings(null, 'win32'), { version: 2, keepRunning: false, keepRunningNotice: 'show', dataDir: null });
+    assert.deepEqual(shell.normaliseShellSettings({ keepRunning: true }, 'linux'), { version: 2, keepRunning: true, keepRunningNotice: 'show', dataDir: null });
     assert.equal(shell.normaliseShellSettings({ keepRunning: true }, 'darwin').keepRunning, false);
     // only a real true counts, and junk is ignored
     assert.equal(shell.normaliseShellSettings({ keepRunning: 'yes' }, 'win32').keepRunning, false);
@@ -650,14 +656,14 @@ test('the checkbox is in the File menu on Windows and Linux above Quit, and not 
     assert.equal(menuOf('darwin', 'File').some((i) => i.id === 'keep-running'), false);
 });
 
-test('the tray shows only on Windows and Linux with keep-running on, and has the four entries', () => {
+test('the tray shows only on Windows and Linux with keep-running on, and has the five entries', () => {
     assert.equal(shell.trayShown({ platform: 'win32', keepRunning: true }), true);
     assert.equal(shell.trayShown({ platform: 'linux', keepRunning: true }), true);
     assert.equal(shell.trayShown({ platform: 'linux', keepRunning: false }), false);
     assert.equal(shell.trayShown({ platform: 'darwin', keepRunning: true }), false);
     const items = shell.trayTemplate({ keepRunning: true });
     assert.deepEqual(items.filter((i) => i.label).map((i) => i.label),
-        ['Open Window', 'Open in Browser', 'Keep Running When the Window Is Closed', 'Quit AnnZarro']);
+        ['Open Window', 'Open in Browser', 'Settings...', 'Keep Running When the Window Is Closed', 'Quit AnnZarro']);
     assert.deepEqual(items.find((i) => i.id === 'tray-keep-running').checked, true);
     assert.equal(shell.trayTemplate({ keepRunning: false }).find((i) => i.id === 'tray-keep-running').checked, false);
     assert.equal(shell.trayIconFile('win32'), '16x16.png');
@@ -698,7 +704,7 @@ test('whenWindow resolves as soon as a window opens', async () => {
 
 const { createTray } = require('../../desktop/electron/tray.js');
 
-function trayHarness(platform, initial) {
+function trayHarness(platform, initial, env = {}) {
     const state = { keepRunning: initial };
     const made = [];
     const calls = [];
@@ -713,11 +719,12 @@ function trayHarness(platform, initial) {
     const actions = {
         openWindow: () => calls.push('openWindow'),
         openInBrowser: () => calls.push('openInBrowser'),
+        openSettings: () => calls.push('openSettings'),
         setKeepRunning: (on) => calls.push(['setKeepRunning', on]),
         quit: () => calls.push('quit'),
     };
     const log = { info() {}, warn() {}, error() {} };
-    const tray = createTray({ Tray, Menu, nativeImage, iconDir: '/icons', log, platform, getKeepRunning: () => state.keepRunning, actions });
+    const tray = createTray({ Tray, Menu, nativeImage, iconDir: '/icons', log, platform, env, getKeepRunning: () => state.keepRunning, actions });
     return { tray, state, made, calls };
 }
 const settle = () => new Promise((r) => setImmediate(r));
@@ -742,7 +749,32 @@ test('tray.js: created while the setting is on, gone when it is off, never on ma
     assert.equal(mac.made.length, 0);
 });
 
-test('tray.js: a click opens a window, and the menu runs its four actions', async () => {
+test('tray.js: under ANNZARRO_DESKTOP_MENU=print every sync prints what the packaged check reads, and otherwise nothing', () => {
+    const lines = [];
+    const original = console.log;
+    console.log = (line) => lines.push(String(line));
+    try {
+        const quiet = trayHarness('linux', true);
+        quiet.tray.sync();
+        assert.deepEqual(lines, []);
+        const h = trayHarness('linux', false, { ANNZARRO_DESKTOP_MENU: 'print' });
+        h.tray.sync();
+        h.state.keepRunning = true;
+        h.tray.sync();
+        h.state.keepRunning = false;
+        h.tray.sync();
+    } finally {
+        console.log = original;
+    }
+    assert.deepEqual(lines.map((l) => l.replace('ANNZARRO_DESKTOP_TRAY ', '')).map(JSON.parse), [
+        { want: false, shown: false, keepRunning: false },
+        { want: true, shown: true, keepRunning: true },
+        { want: false, shown: false, keepRunning: false },
+    ]);
+    assert.ok(lines.every((l) => l.startsWith('ANNZARRO_DESKTOP_TRAY ')));
+});
+
+test('tray.js: a click opens a window, and the menu runs its five actions', async () => {
     const h = trayHarness('linux', true);
     h.tray.sync();
     const icon = h.made[0];
@@ -752,10 +784,11 @@ test('tray.js: a click opens a window, and the menu runs its four actions', asyn
     const byId = (id) => icon.menu.items.find((i) => i.id === id);
     byId('tray-open-window').click();
     byId('tray-open-in-browser').click();
+    byId('tray-settings').click();
     byId('tray-keep-running').click({ checked: false });
     byId('tray-quit').click();
     await settle();
-    assert.deepEqual(h.calls, ['openWindow', 'openWindow', 'openInBrowser', ['setKeepRunning', false], 'quit']);
+    assert.deepEqual(h.calls, ['openWindow', 'openWindow', 'openInBrowser', 'openSettings', ['setKeepRunning', false], 'quit']);
     assert.equal(byId('tray-keep-running').checked, true);
     h.state.keepRunning = false;
     h.tray.sync();
@@ -772,6 +805,22 @@ test('menu.js: the keep-running checkbox calls the setting and follows it', asyn
     h.Menu.current.getMenuItemById('keep-running').click({ checked: true });
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(h.calls.at(-1), ['setKeepRunning', true]);
+});
+
+test('the Settings secret goes only with the Settings window\'s requests to the app\'s own server', () => {
+    const go = (url, from, secret = 'S') => shell.headersWithToken(url, SERVER, 'T', {}, secret, from);
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, true)['X-AnnZarro-Settings'], 'S');
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, true)['X-AnnZarro-Token'], 'T');
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, false)['X-AnnZarro-Settings'], undefined, 'an app window gets none');
+    assert.equal(go(`${SERVER}/api/v1/admin/policy`, false)['X-AnnZarro-Token'], 'T', 'but the run token');
+    assert.equal(go('https://example.org/', true)['X-AnnZarro-Settings'], undefined, 'another origin gets none');
+    assert.equal(go(`${SERVER}/`, true, null)['X-AnnZarro-Settings'], undefined, 'no secret, none sent');
+    assert.equal(shell.headersWithToken(`${SERVER}/`, SERVER, 'T', {}, 'S')['X-AnnZarro-Settings'], undefined, 'default: not the Settings window');
+});
+
+test('main.js decides the Settings window by its webContents id', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /details\.webContentsId === win\.webContents\.id/);
 });
 
 // ── The token and Open in Browser ────────────────────────────────────────
@@ -830,7 +879,7 @@ test('the next the server would refuse is never sent: one leading slash, no back
 test('main.js keeps the secret out of the command line and the log, and sends it only through the guarded paths', () => {
     const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
     // the environment, not the arguments, carries it
-    assert.match(src, /stateLogic\.serverEnv\(instanceId, token\)/);
+    assert.match(src, /stateLogic\.serverEnv\(instanceId, token, settingsToken\)/);
     // no log call names a token or a ticket variable
     for (const line of src.split('\n').filter((l) => /log\.(info|warn|error)\(/.test(l))) {
         assert.ok(!/\b(token|serverToken|ticket)\b/.test(line), line.trim());
@@ -857,5 +906,159 @@ test('File > Agents... is there only when agents are on (M3-CONTRACT 10.4)', () 
         const at = file.indexOf(item);
         assert.equal(file[at + 1].type, 'separator', platform);
         assert.notEqual(file[at - 1].id, 'agents', platform);
+    }
+});
+
+test('a log file counts as inside a test profile only when it lies below it', () => {
+    assert.equal(shell.logInsideProfile('/t/profile', '/t/profile/logs/main.log'), true);
+    assert.equal(shell.logInsideProfile('/t/profile/', '/t/profile/logs/main.log'), true);
+    assert.equal(shell.logInsideProfile('C:\\t\\p', 'C:\\t\\p\\logs\\main.log'), true);
+    assert.equal(shell.logInsideProfile('/t/profile', '/Users/u/Library/Logs/AnnZarro/main.log'), false);
+    assert.equal(shell.logInsideProfile('/t/profile', '/t/profile-other/logs/main.log'), false);
+    assert.equal(shell.logInsideProfile('', '/x/main.log'), false);
+    assert.equal(shell.logInsideProfile('/t/profile', undefined), false);
+});
+
+test('main.js points both electron-log generations, the logs path and the default data folder at a test profile', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /resolvePathFn = /);
+    assert.match(src, /transports\.file\.resolvePath = /);
+    assert.match(src, /setPath\('logs'/);
+    assert.match(src, /logInsideProfile\(PROFILE_DIR/);
+    assert.match(src, /home: shellLogic\.profileHome\(\{ profileDir: PROFILE_DIR, home: os\.homedir\(\), realHome: realHomeDir\(\)/);
+});
+
+// ── reopenAction ─────────────────────────────────────────────────────────
+
+const win = (id, extra = {}) => ({ id, minimised: false, visible: true, focused: false, ...extra });
+
+test('a reopen with no window opens one', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [] }), { action: 'new' });
+});
+
+test('a reopen with only Settings or About open raises that window, and never opens another', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [], auxFocused: 'settings' }), { action: 'aux', which: 'settings', steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], auxFocused: 'about' }), { action: 'aux', which: 'about', steal: true });
+});
+
+test('a reopen restores and raises a minimised last used window, taking the focus on purpose', () => {
+    assert.deepEqual(
+        shell.reopenAction({ windows: [win(2, { minimised: true, visible: false })] }),
+        { action: 'raise', id: 2, restore: true, steal: true },
+    );
+});
+
+test('a reopen shows a hidden window and raises a visible one that is behind other apps', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { visible: false })] }), { action: 'raise', id: 1, restore: false, steal: true });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)] }), { action: 'raise', id: 1, restore: false, steal: true });
+});
+
+test('a reopen leaves a window the user minimised on purpose while another one is visible', () => {
+    const windows = [win(3, { minimised: true, visible: false }), win(1), win(2)];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 1, restore: false, steal: true });
+});
+
+test('a reopen takes the last used window when every window is minimised or hidden', () => {
+    const windows = [win(4, { minimised: true, visible: false }), win(5, { visible: false })];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 4, restore: true, steal: true });
+});
+
+test('a reopen raises the window that already has the focus, which may be out of sight, and never does nothing', () => {
+    const windows = [win(1), win(2, { focused: true, visible: false })];
+    assert.deepEqual(shell.reopenAction({ windows }), { action: 'raise', id: 2, restore: false, steal: true });
+});
+
+test('a reopen with a dialog up brings the app forward and changes no window', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true }), { action: 'app', steal: true, id: null });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1, { focused: true }), win(2, { minimised: true, visible: false })], dialogOpen: true }), { action: 'app', steal: true, id: null });
+    assert.deepEqual(shell.reopenAction({ windows: [], dialogOpen: true }), { action: 'app', steal: true, id: null });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true, auxFocused: 'settings' }), { action: 'app', steal: true, id: null });
+});
+
+test('a reopen with a dialog up restores a window when the dialog could not be reached otherwise', () => {
+    const gone = { minimised: true, visible: false };
+    // every window minimised: the last used returns
+    assert.deepEqual(shell.reopenAction({ windows: [win(4, gone), win(5, gone)], dialogOpen: true }), { action: 'raise', id: 4, restore: true, steal: true });
+    // the dialog is a sheet of a minimised window while another one is on screen: that parent returns
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 2 }), { action: 'raise', id: 2, restore: true, steal: true });
+    // a sheet of a window that is on screen changes nothing
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2, gone)], dialogOpen: true, dialogParentId: 1 }), { action: 'app', steal: true, id: 1 });
+});
+
+test('main.js sends activate and second-instance through the reopen decision, with the focus stolen only there', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    assert.match(src, /app\.on\('activate', \(\) => reopenApp\(\)\)/);
+    assert.match(src, /shellLogic\.reopenAction\(/);
+    assert.equal((src.match(/steal: true/g) || []).length, 1);
+});
+
+test('the registry lists its windows, last used first', () => {
+    const made = [];
+    const mk = () => { const w = new EventEmitter(); w.webContents = {}; w.isDestroyed = () => false; made.push(w); return w; };
+    const reg = createWindowRegistry();
+    const [a, b] = [reg.add(mk()), reg.add(mk())];
+    assert.deepEqual(reg.ordered().map((e) => e.id), [a.id, b.id]);
+    made[1].emit('focus');
+    assert.deepEqual(reg.ordered().map((e) => e.id), [b.id, a.id]);
+});
+
+test('main.js counts every dialog of the app, also those that throw at once', () => {
+    const src = fs.readFileSync(new URL('../../desktop/electron/main.js', import.meta.url), 'utf8');
+    // the count rises only after the call returned, so a call that throws leaves nothing counted
+    assert.ok(src.indexOf('const pending = original(...args)') < src.indexOf('openDialogs.push(token)'));
+    // updates.js and dataset-open.js are given the very dialog object that is wrapped, and call its methods at call time
+    for (const file of ['updates.js', 'dataset-open.js']) {
+        const mod = fs.readFileSync(new URL(`../../desktop/electron/${file}`, import.meta.url), 'utf8');
+        assert.match(mod, /const \{[^}]*\bdialog\b[^}]*\} = deps;/);
+        assert.doesNotMatch(mod, /require\('electron'\)/);
+    }
+    assert.match(src, /createUpdater\(\{\s*app, dialog,/);
+    assert.match(src, /createDatasetOpener\(\{\s*app, dialog,/);
+});
+
+test('after a reopen the app-level focus is for macOS only, and a waiting dialog is reached through its parent elsewhere', () => {
+    const raise = { action: 'raise', id: 1, restore: false, steal: true };
+    const aux = { action: 'aux', which: 'settings', steal: true };
+    const app = (id) => ({ action: 'app', steal: true, id });
+    for (const decision of [raise, aux, { action: 'new' }, app(1), app(null)]) {
+        assert.deepEqual(shell.reopenFocus({ platform: 'darwin', decision }), { appFocus: 'steal', windowId: null });
+    }
+    for (const platform of ['win32', 'linux']) {
+        // app.focus() would focus the first window and undo the raise of Settings or the last used window
+        for (const decision of [raise, aux, { action: 'new' }]) {
+            assert.deepEqual(shell.reopenFocus({ platform, decision }), { appFocus: null, windowId: null });
+        }
+        assert.deepEqual(shell.reopenFocus({ platform, decision: app(7) }), { appFocus: null, windowId: 7 });
+        assert.deepEqual(shell.reopenFocus({ platform, decision: app(null) }), { appFocus: 'plain', windowId: null });
+    }
+});
+
+test('a dialog up with a known parent names it in the decision', () => {
+    assert.deepEqual(shell.reopenAction({ windows: [win(1), win(2)], dialogOpen: true, dialogParentId: 2 }), { action: 'app', steal: true, id: 2 });
+    assert.deepEqual(shell.reopenAction({ windows: [win(1)], dialogOpen: true }), { action: 'app', steal: true, id: null });
+});
+
+test('a test profile stands for the home only while the home is the account\'s real one', () => {
+    const p = (home, realHome, platform = 'linux') => shell.profileHome({ profileDir: '/t/profile', home, realHome, platform });
+    assert.equal(p('/Users/u', '/Users/u'), '/t/profile');
+    assert.equal(p('/Users/u/', '/Users/u'), '/t/profile');
+    // a test's own scratch HOME stays
+    assert.equal(p('/tmp/scratch-home', '/Users/u'), '/tmp/scratch-home');
+    // no profile, or no way to tell the real home: the home as it is
+    assert.equal(shell.profileHome({ profileDir: null, home: '/Users/u', realHome: '/Users/u', platform: 'linux' }), '/Users/u');
+    assert.equal(p('/Users/u', null), '/Users/u');
+    // Windows: case and separators do not tell two homes apart
+    assert.equal(p('C:\\Users\\U', 'c:/users/u', 'win32'), '/t/profile');
+    assert.equal(p('C:\\Temp\\scratch', 'C:\\Users\\u', 'win32'), 'C:\\Temp\\scratch');
+    // macOS paths differ by case on a case-sensitive volume
+    assert.equal(p('/users/u', '/Users/u', 'darwin'), '/users/u');
+});
+
+test('the desktop guide names every item of the File menu, Agents included', () => {
+    const guide = fs.readFileSync(new URL('../../../docs/getting-started/desktop-app.md', import.meta.url), 'utf8').replaceAll('…', '...');
+    for (const platform of ['darwin', 'win32', 'linux']) {
+        const file = shell.menuTemplate({ platform, hasWindow: true, hasDataset: true, recents: [], agents: true }).find((i) => i.label === 'File').submenu;
+        const labels = file.filter((i) => i.label).map((i) => i.label.replace('…', '...').replace('&&', '&'));
+        assert.deepEqual(labels.filter((label) => !guide.includes(`**${label}**`)), [], platform);
     }
 });

@@ -99,15 +99,15 @@ function overFactorBody({ el, i, p, lim, listing, name, search, onSearch, commit
 
 /**
  * The over-limit editors of a panel: the names of the columns read alone (kept per dataset) and each factor's search text. `body(i, p, lim)` is the editor of factor
- * `i`; `redraw(i)` paints an open editor again (a read ended, a search was typed).
- * @param {{el: Function, DataManager: Object, redraw: (i: number) => void, open: () => Iterable<number>, commitFactor: Function, nameOf: (p: Object) => string}} o
+ * `i`; `redraw(i, fresh)` paints an open editor again (a read ended; a search was typed, `fresh`: the list starts at its top).
+ * @param {{el: Function, DataManager: Object, redraw: (i: number, fresh?: boolean) => void, open: () => Iterable<number>, commitFactor: Function, nameOf: (p: Object) => string}} o
  */
 export function createOverEditor({ el, DataManager, redraw, open, commitFactor, nameOf }) {
     const over = createOverLevels({ DataManager, onChange: () => { for (const k of open()) redraw(k); } });
     const searches = new Map();
     return {
         body: (i, p, lim) => overFactorBody({ el, i, p, lim, listing: over.of(p.source.key), name: nameOf(p), search: searches.get(i) || '', commitFactor,
-            onSearch: (text) => { searches.set(i, text); redraw(i); const field = document.querySelector('.cgrp-levels__search'); if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); } } })
+            onSearch: (text) => { searches.set(i, text); redraw(i, true); const field = document.querySelector('.cgrp-levels__search'); if (field) { field.focus(); field.setSelectionRange(field.value.length, field.value.length); } } })
     };
 }
 
