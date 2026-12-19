@@ -7,17 +7,23 @@ import base64
 import json
 import zlib
 
-# form -> what to find in a stored value: (kind, name[, value])
+# form -> what to find in a stored value: (kind, name[, values]). One rule for every place a reader looks.
 FORMS = {
     "order.keys": ("key-in", "order", "keys"),
-    # of method options: a recipe or options object that names a method or an input layer (a store fingerprint also has `layers`)
-    "offered": ("key-with", "offered"),
-    "layers": ("key-with", "layers"),
+    # of method options, a signature, a Gene Table's scoreOptions and a Cell Grouping: the readers take both with or without
+    # `method` and `input` beside them, since a missing one is the old form they exist for
+    "offered": ("key", "offered"),
+    # only as a list: a Count Plot's live `layers` is an object of switches, and a store fingerprint's list is under store.fp
+    "layers": ("key-list", "layers"),
     "pct_expressing": ("string", "pct_expressing"),
     "pct_above": ("string", "pct_above"),
+    # No release's page writes it, but every release documents it for links and the HTTP API (docs/reference/deep-links.md,
+    # docs/reference/http-api.md), so its readers stay. It is scanned like the others, to show a release that does write it.
     "detected": ("string", "detected"),
     "dotSizes": ("key", "dotSizes"),
-    "density style image": ("key-value", "style", "image"),
+    "density style": ("key-value", "style", ("image", "contours")),
+    "dendrograms true/false": ("key-bool", "dendrograms"),
+    "override keep": ("item-key", "groupOverrides", "keep"),
 }
 
 
@@ -36,17 +42,23 @@ def scan(value, path="$"):
     if isinstance(value, dict):
         for key, item in value.items():
             where = f"{path}.{key}"
-            for form, rule in FORMS.items():
-                if rule[0] == "key" and key == rule[1]:
+            for form, (kind, name, *rest) in FORMS.items():
+                if key != name:
+                    continue
+                if kind in ("key", "string"):
                     yield form, where
-                elif rule[0] == "key-with" and key == rule[1] and ("method" in value or "input" in value):
+                elif kind == "key-list" and isinstance(item, list) and not path.endswith(".store.fp"):
                     yield form, where
-                elif rule[0] == "key-in" and key == rule[1] and isinstance(item, dict) and rule[2] in item:
-                    yield form, f"{where}.{rule[2]}"
-                elif rule[0] == "key-value" and key == rule[1] and item == rule[2]:
+                elif kind == "key-bool" and isinstance(item, bool):
                     yield form, where
-                elif rule[0] == "string" and key == rule[1]:
+                elif kind == "key-value" and item in rest[0]:
                     yield form, where
+                elif kind == "key-in" and isinstance(item, dict) and rest[0] in item:
+                    yield form, f"{where}.{rest[0]}"
+                elif kind == "item-key" and isinstance(item, list):
+                    for i, entry in enumerate(item):
+                        if isinstance(entry, dict) and rest[0] in entry:
+                            yield form, f"{where}[{i}].{rest[0]}"
             yield from scan(item, where)
     elif isinstance(value, list):
         for i, item in enumerate(value):
