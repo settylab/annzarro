@@ -400,7 +400,7 @@ def test_no_key_of_the_schema_and_no_family_reaches_a_rule_the_export_leaves_out
     from annzarro.agent.schema import panel_schema
     left_out = {r.partition("@")[0] for r in NO_STEP}
     prefixes = {name: v["prefix"] for name, v in facts.methods().items()}
-    named, families, values = set(), set(), {}
+    named, families, values, free = set(), set(), {}, []
 
     def walk(node):
         if isinstance(node, dict):
@@ -408,6 +408,8 @@ def test_no_key_of_the_schema_and_no_family_reaches_a_rule_the_export_leaves_out
             named.update([rule] if isinstance(rule, str) else rule or [])
             if isinstance(node.get("family"), str):
                 families.add(node["family"])
+                if not (node.get("values") or node.get("enum")):
+                    free.append(node["family"])                    # a family key with free values: any text could make the id of a rule
                 values.setdefault(node["family"], set()).update(str(v) for v in node.get("values") or node.get("enum") or [])
             for child in node.values():
                 walk(child)
@@ -417,6 +419,7 @@ def test_no_key_of_the_schema_and_no_family_reaches_a_rule_the_export_leaves_out
 
     walk(panel_schema()["panelTypes"])
     assert named and families, "the walk found no keys: the schema's shape changed"
+    assert not free, f"a family key without listed values: the guard cannot see the ids it reaches ({sorted(set(free))})"
     assert not {r.partition("@")[0] for r in named} & left_out, sorted({r.partition("@")[0] for r in named} & left_out)
     assert families <= set(prefixes), sorted(families - set(prefixes))
     for family in families:

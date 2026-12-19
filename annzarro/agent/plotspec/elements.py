@@ -35,6 +35,18 @@ def column_key(ref):
     return _SPECIAL.sub(lambda m: f"␞{ord(m.group(0)):x}␞", text)
 
 
+def column_title(ref):
+    """``getColumnDisplayName`` of the page for the stored columns a table shows (a filter condition may name its column by it: its ``data``)."""
+    slot, key, column = ref.get("type"), ref.get("key"), ref.get("column")
+    if slot in ("obs", "var"):
+        return f"{key}"
+    if slot in ("obsm", "varm"):
+        return f"{key}:{column}"
+    if slot in ("obsp", "varp", "layer"):
+        return f"{key}: {column}" if column else f"{key}"
+    return None
+
+
 # ------------------------------------------------------------------------------------------------ walking a configuration
 
 def walk(schema, entry, cfg):
@@ -265,7 +277,11 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
         reads.update((pid, n) for n in taken)
     columns = {column_key(it["value"]): f"{pid}#column:{labels[it['toks'][1]]}" for it in items
                if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels}
-    return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
+    titles = {}
+    for it in items:
+        if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels and column_title(it["value"]) is not None:
+            titles.setdefault(column_title(it["value"]), []).append(f"{pid}#column:{labels[it['toks'][1]]}")
+    return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "titles": titles, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
 
 

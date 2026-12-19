@@ -243,6 +243,12 @@ def _text_type(cells):
     return "html" if last is None or last == "" or any("<" in c for c in shown) else "string"
 
 
+def selects(criteria, key, title):
+    """Whether a criterion selects the column: by its ``origData`` (the key) or by its ``data`` (the title), as the page's ``rebuild`` does.
+    The one choice of the columns that take the page's type, for the table's numbers and for the export."""
+    return any(c.get("origData") == key or c.get("data") == title for c in criteria if isinstance(c, dict))
+
+
 def _typed(key, cells, kind):
     """The type the page gives a column: ``az-text`` over VALUE_LIST_MAX distinct values, ``az-num`` for a numeric score column, the type read otherwise."""
     if key.split("_")[0] not in _DATASET_TYPES:
@@ -266,7 +272,7 @@ def _table_columns(inputs, aspects, config):
         key = _key_for(label, origins)
         title = next((c.get("data") for c in criteria if c.get("origData") == key and isinstance(c.get("data"), str)), label)
         cells, kind = _column_values(value)
-        if key in origins:                              # only a column a condition names needs the page's type
+        if selects(criteria, key, title):               # only a column a condition names (by key or title) needs the page's type
             kind = _typed(key, cells, kind)
             if kind is None:
                 return None

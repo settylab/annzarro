@@ -229,9 +229,12 @@ def _condition_edges(p, edges):
     """A filter condition that names a column of its own table: the column is computed first (``column:<label> -> filter``)."""
     for nid, node in p["read"]["nodes"].items():
         for bind in node["binds"]:
-            for name in _origins(bind["value"]) if isinstance(bind["value"], dict) else ():
-                if name in p["read"]["columns"]:
-                    edges.append((p["read"]["columns"][name], nid, "filter"))
+            if not isinstance(bind["value"], dict):
+                continue
+            named = [p["read"]["columns"][name] for name in _origins(bind["value"]) if name in p["read"]["columns"]]
+            for title in _titles(bind["value"]):                  # a criterion may name its column by its title alone, as the page finds it
+                named.extend(c for c in p["read"]["titles"].get(title, ()) if c not in named)
+            edges.extend((column, nid, "filter") for column in named)
 
 
 def _origins(group):
@@ -240,6 +243,14 @@ def _origins(group):
             if isinstance(criterion.get("origData"), str):
                 yield criterion["origData"]
             yield from _origins(criterion)
+
+
+def _titles(group):
+    for criterion in group.get("criteria") or []:
+        if isinstance(criterion, dict):
+            if isinstance(criterion.get("data"), str):
+                yield criterion["data"]
+            yield from _titles(criterion)
 
 
 EXPOSED = {aspect for aspects in el.FLOW_ASPECTS.values() for aspect in aspects}     # what other panels read: a default alone does not make it exist

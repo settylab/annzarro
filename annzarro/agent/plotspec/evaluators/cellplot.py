@@ -28,6 +28,7 @@ import re
 import numpy as np
 
 from annzarro.agent.plotspec import requests
+from annzarro.agent.plotspec.elements import column_title
 from annzarro.agent.plotspec.reference import groups as ref_groups, page, rows as ref_rows
 from annzarro.agent.plotspec.adapters import rows as ref_adapter_rows
 
@@ -93,15 +94,11 @@ def _column_key(source):
 
 
 def _column_title(source):
-    """``getColumnDisplayName`` of the page, for the stored columns an evaluator can read."""
-    slot, key, column = source["slot"], source.get("key"), source.get("column")
-    if slot in ("obs", "var"):
-        return f"{key}"
-    if slot in ("obsm", "varm"):
-        return f"{key}:{column}"
-    if slot in ("obsp", "varp", "layer"):
-        return f"{key}: {column}" if column else f"{key}"
-    raise Refused("table_column", f"A table column of the type {slot!r} is not read by the evaluator.")
+    """``getColumnDisplayName`` of the page (the one rule: ``elements.column_title``), for the stored columns an evaluator can read."""
+    title = column_title({"type": source["slot"], "key": source.get("key"), "column": source.get("column")})
+    if title is None:
+        raise Refused("table_column", f"A table column of the type {source['slot']!r} is not read by the evaluator.")
+    return title
 
 
 def _cells_of(column):
@@ -121,7 +118,8 @@ def _cells_of(column):
 def _table_columns(ctx, node):
     """The columns of the table of ``node`` in the order of the document: its ``#column:*`` inputs."""
     panel = node.get("panel")
-    named = {c.get("origData") for step in [_step(node, "table.filter")] if step for c in _flat(step.get("conditions")) if isinstance(c.get("origData"), str)}
+    step = _step(node, "table.filter")
+    criteria = list(_flat(step.get("conditions"))) if step else []
     out = []
     for node_id in ctx.spec.get("order", []):
         other = _nodes(ctx).get(node_id)
@@ -129,11 +127,12 @@ def _table_columns(ctx, node):
             source = other["source"]
             cells, kind = _cells_of(_read(ctx, other))
             key = _column_key(source)
-            if key in named:                      # the type the page's DataTables gives it: the one emulation, lane 12's (adapters.rows)
+            title = _column_title(source)
+            if ref_adapter_rows.selects(criteria, key, title):   # the type the page's DataTables gives it: the one emulation, lane 12's (adapters.rows)
                 kind = ref_adapter_rows._typed(key, cells, kind)
                 if kind is None:
                     raise Refused("table_column_type", f"The type the page gives the table column {key!r} is not known (formatted numbers, hex, odd spaces, impossible days or cells of mixed kinds).")
-            out.append({"key": key, "title": _column_title(source), "type": kind, "values": cells})
+            out.append({"key": key, "title": title, "type": kind, "values": cells})
     return out
 
 
