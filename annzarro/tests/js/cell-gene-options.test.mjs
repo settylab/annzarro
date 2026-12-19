@@ -235,13 +235,6 @@ test('the size legend\'s reference dots never crowd their labels: fewer of them,
     }
 });
 
-test('5.3 smallest_dot, largest_dot: one range of dot sizes in px', () => {
-    const fig = compose({ dotSizes: [5, 12] }).figure;
-    const sizes = matrixTraces(fig)[0].marker.size;
-    assert.ok(sizes.every((s) => s >= 5 && s <= 12), `${sizes.slice(0, 10)}`);
-    assert.ok(sizes.includes(5) && sizes.includes(12), 'both ends are used');
-});
-
 test('5.3 swap_axes: the strips and the dendrograms follow the groups to the other axis', () => {
     const order = clusteredGroups();
     const { figure } = compose({ swap: true, cluster: { genes: 'off', groups: 'all', linkage: 'complete', distance: 'correlation' } }, { order });
@@ -687,16 +680,6 @@ test('Largest dot takes a share of the cell; Smallest dot is px; the configurati
     assert.ok(c.dotScale === 50 && c.dotSmallest === 6, 'both are kept by the configuration');
 });
 
-test('a link from before keeps its px range: dotSizes draws those px until Largest dot is moved', () => {
-    const old = compose({ dotSizes: [5, 12] }, { rows: 40, split: 3 }).figure;
-    const sizes = matrixTraces(old)[0].marker.size;
-    assert.equal(arrayMinOf(sizes), 5);
-    assert.equal(arrayMaxOf(sizes), 12);
-    const moved = matrixTraces(compose({ dotSizes: [5, 12], dotScale: 100 }, { rows: 40, split: 3 }).figure)[0].marker.size;
-    assert.equal(arrayMinOf(moved), 5, 'the smallest of the old range stays');
-    assert.ok(arrayMaxOf(moved) > 12, 'the largest fills the cell');
-});
-
 test('dots are opaque and neither mode draws grid lines', () => {
     for (const mode of ['dots', 'heatmap']) {
         const fig = compose({ mode }).figure;
@@ -795,10 +778,7 @@ test('Largest dot and Smallest dot are Plot Options ▸ Dots fields, and Apply a
     assert.deepEqual([scale.section, scale.type, scale.path, scale.min, scale.max, S.defaultOf(scale, 'cell-gene')], ['panel:dots', 'range', 'dotScale', 10, 200, null]);
     assert.equal(scale.stepFrom, 100, 'unset, the slider stands at a full cell');
     assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [] }).config), 100);
-    assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [], dotSizes: [5, 12] }).config), '12 px (saved)');
-    assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [], dotSizes: [5, 12], dotScale: 80 }).config), 100);
-    // an old link's smallest dot is Smallest dot
-    assert.equal(normalizeCellGene({ version: 1, sections: [], dotSizes: [5, 12] }).config.dotSmallest, 5);
+    assert.equal(S.placeholderOf(scale, normalizeCellGene({ version: 1, sections: [], dotScale: 80 }).config), 100);
     assert.deepEqual([smallest.section, smallest.type, smallest.path, smallest.min, smallest.max, S.defaultOf(smallest, 'cell-gene')], ['panel:dots', 'range', 'dotSmallest', 1, 40, 3]);
     // copied by Apply to other plots and the session default (the look by path)
     const from = normalizeCellGene({ version: 1, mode: 'dots', sections: [], dotScale: 60, dotSmallest: 6 }).config;

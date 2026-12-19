@@ -246,8 +246,7 @@ changes a method or a layer a plot uses, and it asks first only when a score a p
 A change to a parameter is an edit of the signature, like a tick: a quick score updates after a short pause, and one
 that would take 5 seconds or more waits behind **Update score**. A clip edit asks the server for nothing when no
 plot shows a z-score mean, and a seed edit recomputes only control-adjusted scores. Links and panel sets keep every
-parameter. A link made before this release, which listed the methods and layers a signature offered, opens with
-every plot and table on the method and layer it showed.
+parameter.
 
 ```{figure} ../_static/screens/user-guide/signature-methods.png
 :class: screenshot

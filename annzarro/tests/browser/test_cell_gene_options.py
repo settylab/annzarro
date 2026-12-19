@@ -459,23 +459,6 @@ def test_dots_fill_their_cells_and_largest_dot_takes_a_share_of_the_cell(page, s
     until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return c.dotScale === undefined && c.dotSmallest === undefined; }", P)
 
 
-def test_a_link_from_before_keeps_its_dot_px_until_largest_dot_is_moved(page, served):
-    _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=[{"source": S1, "rows": "genes"}], dotSizes=[5, 12]),
-                         S1: _sig(S1, "Markers", GENES[:4])}, open_ids=(P, S1))
-    _drawn(page)
-    _redrawn(page, f"(p) => ({_LARGEST})(p) === 12 && p.data[0].marker.size.reduce((m, v) => (v < m ? v : m), Infinity) === 5")
-    _open_options(page)
-    # the fields show what is drawn: the smallest dot's 5 px, and the largest dot's saved 12 px
-    assert page.locator(_option("dotSmallestNumber")).input_value() == "5"
-    assert page.locator(_option("dotScale")).get_attribute("type") == "range", "Largest dot stays a slider"
-    assert page.locator(_option("dotScaleNumber")).input_value() == ""
-    assert page.locator(_option("dotScaleNumber")).get_attribute("placeholder") == "12 px (saved)", "Largest dot says the px it draws"
-    # moving the slider converts the link: a share of the cell, its smallest dot kept
-    _set_range(page, _option("dotScale"), 80)
-    until(page, "(id) => { const c = window.PanelManager.getPanel(id).getConfig(); return c.dotSizes === undefined && c.dotScale === 80 && c.dotSmallest === 5; }", P)
-    _redrawn(page, f"(p) => Math.abs(({_LARGEST})(p) - 0.8 * (({_CELL})(p) - 2)) < 1")
-
-
 def _type_box(page, name, value):
     page.fill(_option(f"{name}Number"), str(value))
     page.press(_option(f"{name}Number"), "Enter")

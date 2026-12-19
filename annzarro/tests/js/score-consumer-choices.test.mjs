@@ -87,8 +87,8 @@ test('the select the user touches wins; the other moves only when impossible, an
     assert.match(back.say, /^Method changed to /);
 });
 
-test('a new consumer starts on z-score mean · X; an old signature that offered sum on counts starts there', () => {
-    page(signature('gene-signature-1'), signature('gene-signature-2', { offered: ['sum'], layers: ['counts'], input: 'counts', method: 'sum' }));
+test('a new consumer starts on z-score mean · X; a signature that holds sum on counts starts there', () => {
+    page(signature('gene-signature-1'), signature('gene-signature-2', { input: 'counts', method: 'sum' }));
     // a setting with no method and no layer (the user just picked the score, or switched the type from obsm)
     const fresh = provider().subKeyMenu({ type: 'gene-score', key: 'gene-signature-1', column: '0' });
     assert.deepEqual(fresh.adopt, { column: 'zscore_mean', layer: 'X' });

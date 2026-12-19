@@ -1,6 +1,6 @@
 """V1b (aggregation-unify-080.md 15) in a real browser: the Count Plot's shares are fractions (0 to 1), Filled bars reach 1, the
 measure's statistic is the shared aggregation button with the table's entries, its threshold follows a Cell Grouping's Expressed
-above, and a link with the old `pct_above` draws on 0 to 1.
+above.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -124,17 +124,6 @@ def test_on_an_obs_axis_the_threshold_box_is_the_plots_own(page, served):
     cc._drawn(page, "bar")
     box = _threshold_box(page)
     assert box == {"value": "", "placeholder": "0"}, box
-
-
-def test_an_old_link_with_pct_above_draws_on_zero_to_one(page, served):
-    count = cc._count(mode="bar", x=cc.CELL_TYPE, value={"kind": "measure"}, measure={"stat": "pct_above", "source": GENE, "above": 0, "locked": True},
-                      color={"min": 0, "max": 80})
-    cc._open(page, served, {CC: count})
-    cc._drawn(page, "bar", "c.measure && c.measure.stat === 'fraction_of_cells'")
-    cfg = cc._config(page)
-    assert "color" not in cfg or "max" not in cfg["color"], cfg.get("color")
-    values = [y for t in cc._plot(page)["data"] for y in t["y"] if y is not None]
-    assert values and all(0 <= v <= 1 for v in values), values
 
 
 def test_a_groupings_next_edit_of_expressed_above_reaches_the_count_plot(page, served):

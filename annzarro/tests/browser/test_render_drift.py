@@ -905,7 +905,7 @@ CELL_GENE_VOCABULARY = [
     lambda r: (lambda v: (f"reverse {v}", _update(CG, {"reverse": v})))(r.choice([True, None])),
     lambda r: (lambda v: (f"limits {v}", _update(CG, {"limits": v})))(r.choice([None, [0, 1], [None, 2]])),
     lambda r: (lambda v: (f"printValues {v}", _update(CG, {"printValues": v})))(r.choice([True, None])),
-    lambda r: (lambda v: (f"dotSizes {v}", _update(CG, {"dotSizes": v})))(r.choice([None, [5, 30]])),
+    lambda r: (lambda v: (f"dotSmallest {v}", _update(CG, {"dotSmallest": v})))(r.choice([None, 8])),
     lambda r: (lambda v: (f"gap {v}", _update(CG, {"gap": v})))(r.choice([None, 0, 3])),
     lambda r: (lambda v: (f"text colour {v}", _update(CG, {"look": v})))(r.choice([None, {"textColor": "#cc3300"}, {"textColor": "#0033cc"}])),
     lambda r: (lambda v: (f"totals {v}", _update(CG, {"totals": v})))(r.choice([True, None])),

@@ -9,14 +9,6 @@
     }
    }
   ],
-  "offered": [
-   "mean",
-   "pct_expressing",
-   "sd"
-  ],
-  "layers": [
-   "logged"
-  ],
   "detect_above": 1
  },
  "plot": {
@@ -37,7 +29,7 @@
    "layer": "logged"
   },
   "size": {
-   "stat": "pct_expressing",
+   "stat": "fraction_of_cells",
    "layer": "logged"
   },
   "offer": {

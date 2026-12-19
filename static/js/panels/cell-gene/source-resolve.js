@@ -4,7 +4,6 @@
  */
 import { serverRecipe } from '../../utils/gene-signature.js';
 import { titleOfPanel } from '../../utils/group-host.js';
-import { withoutLegacy } from '../../utils/options-model.js';
 import { sectionGenes, tooManyGenesText } from './sections.js';
 
 /**
@@ -35,8 +34,8 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
                 empty: over || (counted.genes.length ? null : `No gene of ${src.title} is in this dataset.`) };
         }
     }
-    // a score parameter (clip, bins, …) changes what a score aggregation reads; the retired offer does not
-    out.optionsKey = out.recipe ? JSON.stringify(withoutLegacy(out.recipe)) : '';
+    // a score parameter (clip, bins, …) changes what a score aggregation reads
+    out.optionsKey = out.recipe ? JSON.stringify(out.recipe) : '';
     const scored = new Map();
     out.scoreRecipe = (column, layer, extra = null) => {
         if (!out.recipe) return null;

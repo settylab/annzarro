@@ -300,7 +300,7 @@ these from scratch.
 | Field | Meaning |
 |---|---|
 | `genes`, `down` | the up and the down genes, sorted by code point, no duplicates; a gene in both lists counts as an up gene |
-| `method` | `zscore_mean` (default), `mean`, `sum`, `control_adjusted`, `detected` (shown as **Fraction of genes**) or `fraction_of_total` |
+| `method` | `zscore_mean` (default), `mean`, `sum`, `control_adjusted`, `fraction_of_genes` (shown as **Fraction of genes**; `detected` is accepted as an older name) or `fraction_of_total` |
 | `input` | the layer the score is read from (`X` by default) |
 | `clip`, `seed`, `bins`, `controls`, `detect_above` | the method's parameters (**Methods ▾**); `clip` is `null` for no clip |
 | `down_weight` | `gene` (default, left out) or `side` |

@@ -19,8 +19,7 @@
  *
  * STYLE FIELDS (plan 1.6: additive, default when absent, never frozen): `colorScale`, `reverse`, `limits: [min, max]`, `center`,
  * `printValues`, `heightLimits: [min, max]` (the 3D bars' range), `dotScale` (10 to 1000: the % of its cell the largest dot fills, the slider to 200; absent, 100), `dotSmallest` (px),
- * `dotOpacity` (0.1 to 1; absent, 1), `dotSizes: [smallest, largest]` (px; written before the dots filled their cells, still read: a link that has it draws
- * those px until Largest dot is moved), `dotMin`, `dotMax` (% at the smallest and largest dot), `gap`
+ * `dotOpacity` (0.1 to 1; absent, 1), `dotMin`, `dotMax` (% at the smallest and largest dot), `gap`
  * (0 to 3 cells), `sectionTitles`, `labels: {genes, groups}`, `titles: {plot, color, size}`, `legend: {colorBar,
  * sizeLegend, strips}`, `totals`, `sortGroups`, and `cluster.dendrograms: {genes, groups}` beside the frozen cluster
  * fields (a stored `true` or `false` reads as both). A field at its default is written as absent, so links stay short.
@@ -117,14 +116,6 @@ function clusterOf(config) {
     return out;
 }
 
-/** A [lo, hi] pair of numbers within [min, max], lo < hi, or null. */
-function rangeOf(v, min, max) {
-    if (!Array.isArray(v) || v.length !== 2 || !isNumber(v[0]) || !isNumber(v[1])) return null;
-    const lo = Math.max(min, Math.min(max, v[0]));
-    const hi = Math.max(min, Math.min(max, v[1]));
-    return lo < hi ? [lo, hi] : null;
-}
-
 /** Size legend dots, spacing and orientation (design cellgene-box-legend-083 B.2); the first of each list is the default. */
 const SIZE_COUNT = Object.freeze({ min: 2, max: 10 });
 const SIZE_SPACINGS = Object.freeze(['value', 'area', 'round']);
@@ -158,7 +149,6 @@ function styleOf(config) {
         },
         printValues: c.printValues === true,
         dotOpacity: isNumber(c.dotOpacity) ? Math.max(DOT_OPACITY.min, Math.min(DOT_OPACITY.max, c.dotOpacity)) : DOT_OPACITY.max,
-        dotSizes: rangeOf(c.dotSizes, DOT_PX.min, DOT_PX.max),
         dotScale: isNumber(c.dotScale) ? Math.max(DOT_SCALE.min, Math.min(DOT_SCALE.typedMax, c.dotScale)) : null,
         dotSmallest: isNumber(c.dotSmallest) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.dotSmallest)) : null,
         legendDotMin: isNumber(c.legendDotMin) ? Math.max(DOT_PX.min, Math.min(DOT_PX.max, c.legendDotMin)) : null,
@@ -235,14 +225,13 @@ const PLOT_OPTION_FIELDS = Object.freeze([...SWARM_FIELDS,
     { id: 'dotOpacity', section: 'panel:dots', type: 'range', path: 'dotOpacity', label: WO.dotOpacity, dflt: DOT_OPACITY.max,
         min: DOT_OPACITY.min, max: DOT_OPACITY.max, step: DOT_OPACITY.step, when: dotsMode },
     // the largest dot as a share of its cell, the smallest in px. Largest dot unset: the dot fills its cell, the slider
-    // stands at 100 and the empty box says what is drawn (placeholder): 100, or a link from before's largest dot in px,
-    // which it keeps (`dotSizes`) until Largest dot is moved (panels/cell-gene.js commit)
+    // stands at 100 and the empty box says what is drawn (placeholder)
     { id: 'dotScale', section: 'panel:dots', type: 'range', path: 'dotScale', label: WO.largestDotOfCell, dflt: null,
         // the slider to 200 % (dots larger than their cell overlap their neighbours), a typed share to 1000 % (operator,
         // 2026-11-25); the help says where typing stops
         min: DOT_SCALE.min, max: DOT_SCALE.max, typedMax: DOT_SCALE.typedMax, step: DOT_SCALE.step, when: dotsMode, stepFrom: DOT_SCALE.full,
         help: WO.largestDotHelp(DOT_SCALE.max, DOT_SCALE.typedMax),
-        placeholder: (c) => { const s = styleOf(c); return s.dotSizes && s.dotScale === null ? WO.largestPx(s.dotSizes[1]) : DOT_SCALE.full; } },
+        placeholder: () => DOT_SCALE.full },
     { id: 'dotSmallest', section: 'panel:dots', type: 'range', path: 'dotSmallest', label: WO.smallestDotPx, dflt: DOT_PX.smallest,
         min: DOT_PX.min, max: DOT_PX.max, step: 1, when: dotsMode },
     // Box and Violin (design A.6): the Boxes section, and Value axis title and Group legend in Axes and Legend
@@ -397,10 +386,8 @@ export function figureExtras(config, { reply, recipe, order, titleOf, colors, gr
     if (s.reverse) color.reversescale = true;
     if (config && config.mode === 'heatmap' && s.printValues) color.printValues = true;
     const size = {};
-    // the largest dot fills a share of its cell (draw.js), unless a link from before gives it in px and Largest dot
-    // was not moved since
-    if (s.dotSizes) [size.smallest, size.largest] = s.dotSizes;
-    if (s.dotScale !== null) { delete size.largest; size.scale = s.dotScale / 100; }
+    // the largest dot fills a share of its cell (draw.js)
+    if (s.dotScale !== null) size.scale = s.dotScale / 100;
     if (s.dotSmallest !== null) size.smallest = s.dotSmallest;
     if (s.legendDotMin !== null) size.legendMin = s.legendDotMin;
     // only what differs from the default reaches the drawing, so an unset legend draws exactly as before

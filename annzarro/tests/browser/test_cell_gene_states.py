@@ -228,8 +228,7 @@ def test_refused_for_a_csr_layer_names_the_layout_and_the_way_out(page, served):
 # ------------------------------------------------------------------ 5. no size (SHR-27)
 
 def test_no_size_draws_one_size_says_why_and_lists_the_layers_that_work_first(page, served):
-    grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}],
-                "offered": ["mean", "fraction_of_cells"], "layers": ["X", "logged", "counts"]}
+    grouping = {"id": GA, "title": "Grouping 1", "version": 1, "partitionings": [{"source": {"type": "obs", "key": "cell_type"}}]}
     _open(page, served, {P: _plot(cellAxis={"type": "cell-group", "key": GA}, sections=_sections(1),
                                   size={"stat": "fraction_of_cells", "layer": "X"}, color={"stat": "mean", "layer": "X"}),
                          S1: _sig(S1, "Markers", GENES[:5]), GA: grouping}, open_ids=(P, S1, GA))

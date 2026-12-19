@@ -355,7 +355,7 @@ test('a density\'s own options: the bandwidth adjust from 0.1 to 10, curves by l
     assert.equal(K.rowsOf('density').density, 1);
     assert.equal(K.rowsOf('density2d').density, 2);
     assert.equal(K.rowsOf('bar').density, 0);
-    const d = norm({ mode: 'density2d', x: obs('depth'), y: obs('score'), adjust: 2.5, scale: 'size', style: 'image' });
+    const d = norm({ mode: 'density2d', x: obs('depth'), y: obs('score'), adjust: 2.5, scale: 'size', layers: { image: true } });
     const o = K.drawOptions(d);
     assert.deepEqual([o.adjust, o.scale, o.layers.image], [2.5, 'size', true]);
     assert.deepEqual([K.drawOptions({ ...d, mode: 'density' }).layers, K.drawOptions({ ...d, mode: 'bar' }).adjust], [null, 1]);
@@ -377,13 +377,11 @@ test('a density never asks for a zero bin: one kept from a histogram stays store
     assert.equal(K.shownConfig(hist), hist, 'a histogram keeps it');
 });
 
-test('a 2D density\'s layers: the stored ones, else the old style, else the default of the Color by', () => {
+test('a 2D density\'s layers: the stored ones, else the default of the Color by', () => {
     const d = norm({ mode: 'density2d', x: obs('depth'), y: obs('score') });
     assert.deepEqual(K.drawOptions(d).layers, { image: false, lines: false, fill: true, points: false }, 'one group: filled isolines');
     const split = { ...d, split: obs('condition') };
     assert.deepEqual(K.drawOptions(split).layers, { image: false, lines: true, fill: true, points: false }, 'a Color by: filled isolines with lines');
-    assert.deepEqual(K.drawOptions({ ...split, style: 'image' }).layers, { image: true, lines: false, fill: false, points: false });
-    assert.deepEqual(K.drawOptions({ ...split, style: 'contours' }).layers, { image: false, lines: true, fill: false, points: false });
-    assert.deepEqual(K.drawOptions({ ...split, style: 'image', layers: { image: true, lines: true } }).layers, { image: true, lines: true, fill: false, points: false });
+    assert.deepEqual(K.drawOptions({ ...split, layers: { image: true, lines: true } }).layers, { image: true, lines: true, fill: false, points: false });
     assert.equal(K.drawOptions({ ...split, mode: 'density' }).layers, null, 'a 1D density has no layers');
 });

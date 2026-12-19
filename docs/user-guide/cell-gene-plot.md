@@ -402,10 +402,7 @@ By default the largest dot fills its cell: the spacing of the genes or of the gr
 2 px gap. The dots therefore grow and shrink with the panel and with the number of genes and groups. **Largest dot
 (% of cell)** in Plot Options draws it at a share of that, and **Smallest dot (px)** sets the smallest; Apply to other
 plots and the session default carry both. When the size legend has too little room for dots that large, it draws its reference dots
-smaller and says so under its title, for example "(legend scaled 1:3)". The smallest dot is 3 px. A view saved before the dots filled their cells
-keeps its dot sizes in px: **Smallest dot** shows its smallest, and the empty **Largest dot** box says "12 px (saved)"
-until you move the slider or type a share. Applying a look whose Largest dot is empty (a full cell) does not change such a view: type the
-share in its own Largest dot. Dots are opaque unless
+smaller and says so under its title, for example "(legend scaled 1:3)". The smallest dot is 3 px. Dots are opaque unless
 you lower **Dot opacity** in Plot Options, and neither the dots nor the heatmap draw grid lines.
 
 (cell-gene-size-legend-dots)=

@@ -64,7 +64,7 @@ test('a score as the statistic carries its recipe inline, and only the fields th
     const plan = M.planGrid(config, ctx);
     assert.deepEqual(plan.request.measures, [{ id: 'm0',
         source: { type: 'gene-score', key: 'gene-signature-S', column: 'zscore_mean', layer: 'logged', recipe } }]);
-    const column = M.planGrid(norm({ ...config, measure: { stat: 'pct_above', above: 1, source: { type: 'obs', key: 'depth' } } }), ctx);
+    const column = M.planGrid(norm({ ...config, measure: { stat: 'fraction_of_cells', above: 1, source: { type: 'obs', key: 'depth' } } }), ctx);
     assert.deepEqual(column.request.measures, [{ id: 'm0', source: { type: 'obs', key: 'depth' }, above: 1 }]);
 });
 

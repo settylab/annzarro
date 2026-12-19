@@ -507,7 +507,7 @@ def test_the_binning_control_shows_no_empty_preview_when_the_reply_has_no_histog
 def test_2d_density_contours_of_a_split_are_drawn_in_the_level_colors(page, served):
     depth = {"source": {"type": "obs", "key": "depth"}}
     score = {"source": {"type": "obs", "key": "score"}}
-    _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, split=CONDITION, style="contours")})
+    _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, split=CONDITION, layers={"lines": True})})
     _drawn(page, "density2d")
     traces = page.evaluate("""(s) => [...document.querySelector(s + ' .ccnt-plot').data].filter(t => t.type === 'contour')
         .map(t => ({ line: t.line.color, cs: t.colorscale }))""", S)
@@ -649,18 +649,6 @@ def test_the_layers_of_a_2d_density_toggle_in_any_combination(page, served, spli
             _layer(page, key, False)
     page.click(f"{S} .ccnt-layer--fill")
     assert page.is_checked(f"{S} .ccnt-layer--fill"), "the last layer stays ticked"
-
-
-def test_an_old_link_with_a_style_reads_as_layers(page, served):
-    depth = {"source": {"type": "obs", "key": "depth"}}
-    score = {"source": {"type": "obs", "key": "score"}}
-    _open(page, served, {CC: _count(mode="density2d", x=depth, y=score, split=CONDITION, style="image")})
-    _drawn(page, "density2d")
-    assert [t["type"] for t in _density_traces(page)] == ["heatmap", "heatmap"]
-    assert page.is_checked(f"{S} .ccnt-layer--image") and not page.is_checked(f"{S} .ccnt-layer--fill")
-    _layer(page, "lines", True)
-    _drawn(page, "density2d", "c.layers && c.layers.lines && c.layers.image && c.style === undefined")
-
 
 
 @pytest.mark.parametrize("combo", [("image",), ("fill",), ("lines",), ("fill", "lines"), ("image", "fill")])

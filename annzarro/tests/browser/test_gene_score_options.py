@@ -203,7 +203,7 @@ def test_the_expression_threshold_is_a_number_from_zero_up_shown_under_fraction_
 
 
 def test_each_method_with_parameters_has_its_own_reset_and_reset_to_defaults_resets_parameters_only(page, served):
-    _sig_open(page, served, input="counts", offered=["mean"], layers=["counts", "X"])
+    _sig_open(page, served, input="counts", method="mean")
     _methods(page)
     assert page.locator(f"{POP} [data-reset-method]:visible").count() == 0, "nothing to reset at the defaults"
     _enter(page, _sel("clip"), "2")
@@ -222,7 +222,6 @@ def test_each_method_with_parameters_has_its_own_reset_and_reset_to_defaults_res
     r = _recipe(page)
     assert (r["clip"], r["seed"], r["bins"], r["detect_above"]) == (10, None, 25, 0)
     assert (r["method"], r["input"]) == ("mean", "counts"), "a reset touches no method and no layer"
-    assert "offered" not in r and "layers" not in r
     assert page.is_disabled(f"{POP} [data-reset-all]")
     assert page.get_attribute(BUTTON, "data-nondefault") == "false"
 
@@ -284,7 +283,6 @@ def test_the_settings_are_in_the_link_and_the_panel_set_without_offered_or_layer
     view, url = _link_of(page, served)
     cfg = view["layout"]["panelConfigs"][SIG]
     assert {k: cfg[k] for k in want} == want
-    assert "offered" not in cfg and "layers" not in cfg
     assert "Float32" not in json.dumps(view)
 
     other = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
@@ -305,7 +303,7 @@ def test_the_settings_are_in_the_link_and_the_panel_set_without_offered_or_layer
     _save_set(page, "score-options")
     saved = page.evaluate("() => PanelManager.saveLayout()")
     text = json.dumps(saved)
-    assert '"controls": 30' in text and '"offered"' not in text and '"layers"' not in text
+    assert '"controls": 30' in text
     root, store = served
     fresh = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
     fresh.add_init_script(INIT)
@@ -322,27 +320,26 @@ def test_the_settings_are_in_the_link_and_the_panel_set_without_offered_or_layer
         fresh.close()
 
 
-def test_an_old_link_with_offered_and_layers_keeps_every_consumer_on_the_layer_it_drew(page, served):
-    # made before decision 31: the signature offered sum on counts first; the plot stored no layer and read counts
-    old = _sig(input="counts", method="sum", offered=["sum"], layers=["counts", "X"])
-    _open(page, served, plots=(("cell-plot-C", _cell(color={**SCORE, "column": "sum"})),), sig=old, sig_open=True)
+def test_a_consumer_saved_without_a_layer_keeps_the_layer_the_signature_reads(page, served):
+    # the signature scores sum on counts; the plot stored no layer and reads counts
+    sig = _sig(input="counts", method="sum")
+    _open(page, served, plots=(("cell-plot-C", _cell(color={**SCORE, "column": "sum"})),), sig=sig, sig_open=True)
     _wait_coloured(page)
     color = page.evaluate("() => window.PanelManager.getPanel('cell-plot-C').getConfig().color")
     assert (color["column"], color["layer"]) == ("sum", "counts"), "the layer it drew before"
     r = _recipe(page)
-    assert (r["method"], r["input"]) == ("sum", "counts") and "offered" not in r and "layers" not in r
+    assert (r["method"], r["input"]) == ("sum", "counts")
     view, _ = _link_of(page, served)
     cfg = view["layout"]["panelConfigs"][SIG]
-    assert "offered" not in cfg and "layers" not in cfg and (cfg["method"], cfg["input"]) == ("sum", "counts")
+    assert (cfg["method"], cfg["input"]) == ("sum", "counts")
     assert page.query_selector(f"{C} .no-longer-offered, {C} [data-lapsed]") is None
 
 
 def test_a_restored_config_is_read_for_its_pair_and_its_parameters(page, served):
     _sig_open(page, served)
-    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ clip: 2, seed: 3, input: 'counts', offered: ['sum'] })", SIG)
+    page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ clip: 2, seed: 3, input: 'counts', method: 'sum' })", SIG)
     r = _recipe(page)
     assert (r["clip"], r["seed"], r["input"], r["method"]) == (2, 3, "counts", "sum")
-    assert "offered" not in r and "layers" not in r
     assert page.get_attribute(BUTTON, "title") == "z-score mean: clip ±2; control-adjusted: seed 3"
     page.evaluate("(id) => window.PanelManager.getPanel(id).updateConfig({ clip: 10, seed: null, input: 'X', method: 'zscore_mean' })", SIG)
     assert page.get_attribute(BUTTON, "data-nondefault") == "false"

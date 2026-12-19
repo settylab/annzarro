@@ -17,7 +17,6 @@ counts, as core/matrix_kind.py reads them from the stored values.
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
 import os
-import re
 
 import pytest
 
@@ -88,8 +87,8 @@ def test_the_grouping_toolbar_has_no_statistics_button(page, served):
 
 
 def test_the_groupings_threshold_is_read_by_the_plot_and_survives_the_groupings_next_edit(page, served):
-    old = _grouping(offered=["mean", "pct_expressing", "sd"], layers=["logged"], detect_above=1)      # an old link: the id of before the rename
-    _open(page, served, {P: _plot(cellAxis=AXIS, sections=[{"source": S1, "rows": "genes"}]), GA: old, S1: _sig(S1, "Markers", GENES[:3])},
+    grouping_1 = _grouping(detect_above=1)
+    _open(page, served, {P: _plot(cellAxis=AXIS, sections=[{"source": S1, "rows": "genes"}]), GA: grouping_1, S1: _sig(S1, "Markers", GENES[:3])},
           open_ids=(P, GA))
     _drawn(page)
     cfg = _config(page)
@@ -100,12 +99,12 @@ def test_the_groupings_threshold_is_read_by_the_plot_and_survives_the_groupings_
     assert "Fraction of cells (> 1) · logged" in hover, hover[:300]
     assert CC.above(page, TP, "size") is None, "no box: the measure follows the grouping"
     assert CC.threshold_line(page, TP, "size").startswith("Expressed above 1, set in Grouping 1's Methods."), "the line shows the grouping's value"
-    # the grouping's next edit drops the retired offered and layers and keeps its threshold; the plot still reads above 1
+    # the grouping's next edit keeps its threshold; the plot still reads above 1
     n = len(page.calls)
     page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)
-    until(page, "(id) => !('offered' in window.PanelManager.getPanel(id).getConfig())", GA)
+    until(page, "(id) => window.PanelManager.getPanel(id).getConfig().partitionings.length === 2", GA)
     grouping = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig()", GA)
-    assert "layers" not in grouping and grouping["detect_above"] == 1, grouping
+    assert grouping["detect_above"] == 1, grouping
     _drawn(page)
     assert all(f["detect_above"] == 1 for f in _features(page.calls[n:])), "the new groups are read above 1 still"
 
@@ -135,19 +134,3 @@ def test_screenshots_of_the_ungated_controls(page, served):
     page.locator(TG).screenshot(path=os.path.join(SHOTS, "so4-grouping-toolbar.png"))
     page.screenshot(path=os.path.join(SHOTS, "so4-values-popover.png"))
 
-
-def test_an_old_link_with_pct_expressing_and_detected_opens_and_draws_on_the_new_scale(page, served):
-    """V1: `pct_expressing` is read as `fraction_of_cells` and `detected` as `fraction_of_genes`; the size and colour ranges stored in the
-    old units are dropped; the plot draws, says nothing, and writes the new ids."""
-    configs = {P: _plot(cellAxis=OBS, sections=[{"source": S1, "rows": "genes"}], size={"stat": "pct_expressing", "layer": "counts"},
-                        dotMin=10, dotMax=80), S1: _sig(S1, "Markers", GENES[:3])}
-    _open(page, served, configs, open_ids=(P, S1))
-    _drawn(page)
-    cfg = _config(page)
-    assert cfg["size"]["stat"] == "fraction_of_cells", cfg["size"]
-    assert "dotMin" not in cfg and "dotMax" not in cfg, cfg
-    hover = page.evaluate("(s) => JSON.stringify(document.querySelector(s + ' .cgene-plot').data[0].hovertext"
-                          " || document.querySelector(s + ' .cgene-plot').data[0].text)", TP)
-    assert "Fraction of cells (> 0) · counts" in hover and "% expressing" not in hover, hover[:300]
-    values = [float(v) for v in re.findall(r"Fraction of cells \(> 0\) · counts: ([0-9.]+)", hover)]
-    assert values and all(0 <= v <= 1 for v in values), values

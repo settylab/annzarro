@@ -182,7 +182,7 @@ const GeneSignaturePanel = (function() {
         /** Replace the recipe's lists and settings (keys of a recipe), as a saved config would. */
         function setRecipe(next) {
             // consumers with no layer take the input as it is now, before it changes: they never move with it
-            if (('input' in next || 'layers' in next || 'offered' in next) && normalizeSettings({ ..._recipe, ...next }, false).input !== _recipe.input) pinConsumersOf();
+            if ('input' in next && normalizeSettings({ ..._recipe, ...next }, false).input !== _recipe.input) pinConsumersOf();
             if (!('genes' in next) && !('down' in next)) {
                 // settings only: the lists stay as they are
                 Object.assign(_recipe, normalizeSettings({ ..._recipe, ...next }, _recipe.down.length > 0));

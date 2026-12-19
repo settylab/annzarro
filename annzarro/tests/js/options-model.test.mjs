@@ -24,7 +24,7 @@ const FAKE_METHODS = [
 
 function fakeModel() {
     return M.createOptionsModel({
-        methods: FAKE_METHODS, defaultMethod: 'pct', defaultOffered: ['pct'], defaultLayer: 'X',
+        methods: FAKE_METHODS, defaultMethod: 'pct', defaultLayer: 'X',
         paramDefaults: { pct: { threshold: 0 }, mean_expr: { threshold: 0 } },
         paramValue: (recipe, key) => (recipe[key] === undefined ? 0 : recipe[key]),
         grade: (method, layer, kind) => (kind === 'signed'
@@ -34,11 +34,10 @@ function fakeModel() {
 }
 
 test('a model is built from a method table and refuses a table that cannot work', () => {
-    assert.throws(() => M.createOptionsModel({ methods: [], defaultMethod: 'a', defaultOffered: [], grade: () => ({}) }), /method table/);
-    assert.throws(() => M.createOptionsModel({ methods: FAKE_METHODS, defaultMethod: 'pct', defaultOffered: ['pct'] }), /grading/);
-    assert.throws(() => M.createOptionsModel({ methods: FAKE_METHODS, defaultMethod: 'nope', defaultOffered: ['pct'], grade: () => ({}) }), /default method/);
-    assert.throws(() => M.createOptionsModel({ methods: [...FAKE_METHODS, FAKE_METHODS[0]], defaultMethod: 'pct', defaultOffered: ['pct'], grade: () => ({}) }), /unique/);
-    assert.throws(() => M.createOptionsModel({ methods: FAKE_METHODS, defaultMethod: 'pct', defaultOffered: ['zzz'], grade: () => ({}) }), /default offered/);
+    assert.throws(() => M.createOptionsModel({ methods: [], defaultMethod: 'a', grade: () => ({}) }), /method table/);
+    assert.throws(() => M.createOptionsModel({ methods: FAKE_METHODS, defaultMethod: 'pct' }), /grading/);
+    assert.throws(() => M.createOptionsModel({ methods: FAKE_METHODS, defaultMethod: 'nope', grade: () => ({}) }), /default method/);
+    assert.throws(() => M.createOptionsModel({ methods: [...FAKE_METHODS, FAKE_METHODS[0]], defaultMethod: 'pct', grade: () => ({}) }), /unique/);
 });
 
 test('one threshold is shared: both methods read the same recipe field, and a change moves both', () => {

@@ -5,7 +5,7 @@
  *
  *   methods         the method table: { value, label, menu, needs, unit }; `needs` names the parameters
  *                   the method uses (keys of the recipe), and two methods may need the same one (a shared threshold)
- *   defaultMethod, defaultOffered, defaultLayer   (defaultOffered only reads a link made before decision 31)
+ *   defaultMethod, defaultLayer
  *   paramDefaults   { method: { key: default } }, for "Reset" under a method
  *   paramValue      (recipe, key) -> the value a method's parameter has, a missing one filled (default: the field)
  *   sameParam       (key, have, want) -> boolean; default strict equality, with a missing value read as null
@@ -16,9 +16,8 @@
  *                   cell count). They are always usable and have no layer
  *
  * and gets, as ONE implementation: `methodChoices`, `layerChoices` and `pairAfter` (ALL methods and ALL of the
- * dataset's layers, graded), the parameters of a method, and the parsing of what is typed. A link made before decision
- * 31 stored `offered` and `layers`: `cleanOffered`, `cleanLayers`, `legacyPair` and `withoutLegacy` only READ them to
- * find the pair it drew, and nothing writes them back. Every grading sentence is phrased by `REASON`.
+ * dataset's layers, graded), the parameters of a method, and the parsing of what is typed. Every grading sentence is
+ * phrased by `REASON`.
  */
 
 // ---------------------------------------------------------------------------
@@ -135,7 +134,7 @@ const strictSame = (key, have, want) => (have === undefined ? null : have) === w
  */
 export function createOptionsModel(spec) {
     const {
-        methods, defaultMethod, defaultOffered, defaultLayer = 'X', paramDefaults = {}, sameParam = strictSame,
+        methods, defaultMethod, defaultLayer = 'X', paramDefaults = {}, sameParam = strictSame,
         grade, context = () => ({}), extraMethods = []
     } = spec;
     if (!Array.isArray(methods) || !methods.length) throw new Error('options-model: a method table is required');
@@ -143,9 +142,6 @@ export function createOptionsModel(spec) {
     const ids = methods.map(m => m.value);
     if (new Set(ids).size !== ids.length) throw new Error('options-model: method ids must be unique');
     if (!ids.includes(defaultMethod)) throw new Error('options-model: the default method must be in the table');
-    if (!Array.isArray(defaultOffered) || !defaultOffered.every(m => ids.includes(m))) {
-        throw new Error('options-model: the default offered list must hold known methods');
-    }
 
     const methodInfo = (method) => methods.find(m => m.value === method) || null;
     const methodLabel = (method) => (methodInfo(method) || { label: String(method) }).label;
@@ -157,23 +153,6 @@ export function createOptionsModel(spec) {
         const defaults = paramDefaults[method];
         if (!defaults) return true;
         return Object.entries(defaults).every(([key, want]) => sameParam(key, recipe[key], want));
-    }
-
-    /**
-     * The methods an old link's `offered` list stands for: known ids only, each once, in menu order; the default list
-     * when there is none; never empty. Read by `legacyPair` only.
-     */
-    function cleanOffered(value, fallback = defaultMethod) {
-        const wanted = new Set(Array.isArray(value) ? value.filter(m => ids.includes(m)) : defaultOffered);
-        if (!wanted.size) wanted.add(ids.includes(fallback) ? fallback : defaultMethod);
-        return ids.filter(m => wanted.has(m));
-    }
-
-    /** The layers an old link's `layers` list stands for: text only, each once, `input` first. Read for links only. */
-    function cleanLayers(value, input) {
-        const seen = new Set([input]);
-        if (Array.isArray(value)) for (const name of value) if (typeof name === 'string' && name !== '') seen.add(name);
-        return [...seen];
     }
 
     const gradeOf = (method, layer, kind, recipe, extra = {}) => grade(method, layer, kind, { ...context(recipe), ...extra });
@@ -282,21 +261,17 @@ export function createOptionsModel(spec) {
             say: REASON.moved('Method', next.label, methodShort(wasMethod || defaultMethod), quoted(layer)) };
     }
 
-    /** What a stored `offered`/`layers` meant as the default pair: see `legacyPair` below. */
-    const legacy = (raw) => legacyPair(api, raw);
-
-    const api = {
-        methods: Object.freeze([...methods]), defaultMethod, defaultOffered: Object.freeze([...defaultOffered]), defaultLayer,
-        paramDefaults, methodInfo, methodLabel, methodShort, isMethodDefault, cleanOffered, cleanLayers, paramsOf,
+    return Object.freeze({
+        methods: Object.freeze([...methods]), defaultMethod, defaultLayer,
+        paramDefaults, methodInfo, methodLabel, methodShort, isMethodDefault, paramsOf,
         /** One method × layer, graded (the provider's grading with the recipe's facts filled in). */
         gradeOption: (method, layer, kind, recipe, extra) => gradeOf(method, layer, kind, recipe, extra),
-        methodChoices, layerChoices, pairAfter, readsNoLayer, legacyPair: legacy
-    };
-    return Object.freeze(api);
+        methodChoices, layerChoices, pairAfter, readsNoLayer
+    });
 }
 
 // ---------------------------------------------------------------------------
-// The free forms, for a caller that holds a model as `source`, and the readers of the retired `offered`/`layers`
+// The free forms, for a caller that holds a model as `source`
 
 /** `model.methodChoices` with the model as `source`. */
 // export-unused-ok: the free form for a caller that holds a model as `source` (Node tests pin it)
@@ -307,29 +282,3 @@ export const layerChoices = ({ source, ...rest }) => source.layerChoices(rest);
 /** `model.pairAfter`; the model is `ctx.source`. */
 // export-unused-ok: the free form for a caller that holds a model as `source` (Node tests pin it)
 export const pairAfter = (changed, value, pair, { source, ...rest }) => source.pairAfter(changed, value, pair, rest);
-
-/**
- * What a stored `offered`/`layers` meant before decision 31, as the pair an unset consumer resolved to: the first
- * offered method (menu order, or the stored `method` once `offered` is gone) on `input`, or on the first layer when no input was stored, else X. Only READ it, to keep
- * an old link drawing what it drew; nothing writes `offered` or `layers` back (`withoutLegacy`).
- * @param {Object} model - an options model
- * @param {Object} [raw] - a stored recipe or options
- * @returns {{method: string, layer: string}}
- */
-export function legacyPair(model, raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
-    // a recipe stripped of `offered` (what is stored now) keeps its `method`; an old one names it by its first offered
-    const method = !Array.isArray(src.offered) && model.methodInfo(src.method) ? src.method
-        : model.cleanOffered(src.offered, model.methodInfo(src.method) ? src.method : model.defaultMethod)[0];
-    let layer = typeof src.input === 'string' && src.input ? src.input : '';
-    if (!layer && Array.isArray(src.layers)) layer = src.layers.find(name => typeof name === 'string' && name !== '') || '';
-    return { method, layer: layer || model.defaultLayer };
-}
-
-/** A copy of stored options or a recipe without the retired `offered` and `layers`. */
-export function withoutLegacy(raw) {
-    const out = { ...(raw && typeof raw === 'object' ? raw : {}) };
-    delete out.offered;
-    delete out.layers;
-    return out;
-}

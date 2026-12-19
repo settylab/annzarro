@@ -1,7 +1,6 @@
 /**
  * SO-1 of decision 31: the ungated, graded lists of methods and layers (utils/options-model.js), their two instances
- * (utils/signature-options.js for scores, utils/group-statistics.js for group statistics), and the readers of the
- * stored `offered`/`layers` that only work out the old default pair and never write the fields back.
+ * (utils/signature-options.js for scores, utils/group-statistics.js for group statistics) and the pair a source starts on.
  *
  * Run:  node --test annzarro/tests/js/offered-removal-model.test.mjs
  */
@@ -30,7 +29,7 @@ test('all 6 methods are listed on each of the 3 layers, and all 3 layers for eac
         assert.deepEqual(list.map((e) => e.value), LAYERS, `layers for ${method}`);
     }
     // nothing the recipe stored changes what is listed
-    const gated = M.methodChoices({ source: S.SIGNATURE_MODEL, recipe: { offered: ['sum'], layers: ['counts'] }, layer: 'X', kinds: KINDS });
+    const gated = M.methodChoices({ source: S.SIGNATURE_MODEL, recipe: { method: 'sum', input: 'counts' }, layer: 'X', kinds: KINDS });
     assert.equal(gated.length, 6);
 });
 
@@ -97,30 +96,23 @@ test('group statistics list all five and Cell count, which reads no layer', () =
     assert.deepEqual([toCount.method, toCount.layer], ['count', null]);
 });
 
-test('legacy {offered: [sum], layers: [counts]} reads as method sum on input counts, and neither field is written back', () => {
-    const legacy = { offered: ['sum'], layers: ['counts'] };
-    assert.deepEqual(M.legacyPair(S.SIGNATURE_MODEL, legacy), { method: 'sum', layer: 'counts' });
-    const out = S.writableOptions(legacy);
+test('a stored method and input are the pair; nothing stored is z-score mean on X', () => {
+    const out = S.writableOptions({ method: 'sum', input: 'counts' });
     assert.equal(out.method, 'sum');
     assert.equal(out.input, 'counts');
-    assert.ok(!('offered' in out) && !('layers' in out), 'no offered, no layers');
-    // an input that was stored wins; the first offered method, in menu order, is the method
-    assert.deepEqual(M.legacyPair(S.SIGNATURE_MODEL, { offered: ['mean', 'zscore_mean'], layers: ['logged'], input: 'X' }), { method: 'zscore_mean', layer: 'X' });
-    // nothing stored: z-score mean on X
-    assert.deepEqual(M.legacyPair(S.SIGNATURE_MODEL, {}), { method: 'zscore_mean', layer: 'X' });
-    assert.deepEqual(M.legacyPair(S.SIGNATURE_MODEL, null), { method: 'zscore_mean', layer: 'X' });
-    // the stripped copy is what a recipe stores: the input is not re-derived from a list that is gone
+    assert.deepEqual(S.writableOptions({}), S.writableOptions(null));
+    assert.deepEqual([S.writableOptions({}).method, S.writableOptions({}).input], ['zscore_mean', 'X']);
+    // writing the options again changes nothing
     assert.deepEqual(S.writableOptions(out), out);
-    assert.deepEqual(M.withoutLegacy({ offered: ['sum'], layers: ['a'], clip: 3 }), { clip: 3 });
     // a gene table's options compare by parameters only
-    assert.equal(S.isDefaultParams({ offered: ['sum'], layers: ['counts'], input: 'counts' }), true);
+    assert.equal(S.isDefaultParams({ input: 'counts' }), true);
     assert.equal(S.isDefaultParams({ clip: 3 }), false);
 });
 
-test('scoreChoices(id): every method and layer of a signature whatever it stored, graded; the legacy pair kept apart', async () => {
+test('scoreChoices(id): every method and layer of a signature whatever it stored, graded; the start pair kept apart', async () => {
     const panel = {
         getType: () => 'gene-signature', getId: () => 'sig1',
-        getRecipe: () => ({ input: 'counts', method: 'sum', offered: ['sum'], layers: ['counts'], genes: ['A'] }),
+        getRecipe: () => ({ input: 'counts', method: 'sum', genes: ['A'] }),
         getGrading: () => ({ kinds: KINDS, stats: STATS })
     };
     globalThis.window = globalThis.window || globalThis;
@@ -130,8 +122,8 @@ test('scoreChoices(id): every method and layer of a signature whatever it stored
     const c = SS.scoreChoices('sig1', {}, { datasetLayers: LAYERS });
     assert.deepEqual(c.methods.map((e) => e.value), S.METHODS);
     assert.deepEqual(c.layers.map((e) => e.value), LAYERS);
-    assert.deepEqual(c.legacy, { method: 'sum', layer: 'counts' });
-    // an unset consumer reads as the legacy pair; a held one is graded on its own layer
+    assert.deepEqual(c.start, { method: 'sum', layer: 'counts' });
+    // an unset consumer starts on the start pair; a held one is graded on its own layer
     assert.equal(find(c.methods, 'fraction_of_total').disabled, false, 'on counts it works');
     const onX = SS.scoreChoices('sig1', { method: 'mean', layer: 'X' }, { datasetLayers: LAYERS });
     assert.equal(find(onX.methods, 'fraction_of_total').disabled, true);

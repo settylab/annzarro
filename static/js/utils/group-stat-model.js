@@ -14,7 +14,6 @@
  * name and units (fraction of cells is 0 to 1), from the same table (utils/group-statistics.js).
  */
 import { statisticColumn, MOMENT_STRIDE } from './cell-gene-model.js';
-import { canonicalStatistic } from './cell-grouping.js';
 import { STATISTIC_INFO, CELL_COUNT, statisticChoices, statisticLayerChoices, statisticPairAfter } from './group-statistics.js';
 import { DEFAULT_CLIP } from './signature-options.js';
 import { stableStringify } from './url-history.js';
@@ -36,7 +35,7 @@ export const VS_REST = 'mean_vs_rest';
 export const statInfo = (stat) => STATISTIC_INFO.find((m) => m.value === stat) || STATISTIC_INFO.find((m) => m.value === DEFAULT_STAT);
 
 /** The statistic a setting holds, or the default for one that holds none (or one this page does not know). */
-export const statOf = (setting) => (setting && STAT_IDS.includes(canonicalStatistic(setting.stat)) ? canonicalStatistic(setting.stat) : DEFAULT_STAT);
+export const statOf = (setting) => (setting && STAT_IDS.includes(setting.stat) ? setting.stat : DEFAULT_STAT);
 
 /** The layer a setting holds, or the default. */
 export const layerOf = (setting) => (setting && setting.layer ? String(setting.layer) : DEFAULT_LAYER);

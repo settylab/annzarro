@@ -554,7 +554,7 @@ def test_link_round_trip_carries_the_recipe_and_nothing_computed(page, served):
     assert cfg["genes"] == ["GENE0001", "GENE0002", "KLF1"] and cfg["clip"] == 4 and cfg["method"] == "zscore_mean"
     assert cfg["version"] == 1 and cfg["down"] == [] and cfg["input"] == "X" and cfg["seed"] is None
     assert "currentEntries" not in cfg and "closedSelection" not in cfg, sorted(cfg)
-    assert set(cfg) <= {"id", "title", "genes", "down", "input", "method", "clip", "seed", "bins", "controls", "detect_above", "offered", "layers", "version"}
+    assert set(cfg) <= {"id", "title", "genes", "down", "input", "method", "clip", "seed", "bins", "controls", "detect_above", "version"}
     recipe_hash = page.evaluate("() => window.PanelManager.getPanel('gene-signature-S').getRecipeHash()")
 
     # the plot's filter was saved by id; closed, the signature goes into the link too

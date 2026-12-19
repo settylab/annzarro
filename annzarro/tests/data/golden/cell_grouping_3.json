@@ -30,14 +30,5 @@
  "small": {
   "mode": "collect"
  },
- "offered": [
-  "mean",
-  "pct_expressing",
-  "mean_expressing"
- ],
- "layers": [
-  "logged",
-  "counts"
- ],
  "detect_above": 0.5
 }

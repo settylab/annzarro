@@ -45,7 +45,6 @@ import { SCORE_SYMBOLS } from './aggregation-symbols.js';
 import { gradedOptions } from './definitions.js';
 import { openMethodsOf } from './threshold-line.js';
 import { DEFAULT_INPUT, METHODS, METHOD_INFO, SIGNATURE_MODEL, methodShort, canonicalMethod } from './signature-options.js';
-import { legacyPair } from './options-model.js';
 import { createSourceAdapter, entityLabel, isSourceType, kindOfType, optionFieldsOf, scoreKeyOptions } from './score-source-panels.js';
 import { findCycle, TableResolver } from './table-resolver.js';
 import { layerKeys } from './structure-keys.js';
@@ -587,15 +586,14 @@ export function scorePairAfter(id, changed, value, pair) {
 }
 
 /**
- * Where a new consumer of source `id` starts (decision 32): z-score mean · X, or the first usable layer for it when
- * that pair cannot be computed. A source with a stored offered list (a link made before decision 31) starts where
- * it started then: its first offered method on its first offered layer (legacyPair).
+ * Where a new consumer of source `id` starts (decision 32): the source's own method and layer (z-score mean · X by
+ * default), or the first usable layer for it when that pair cannot be computed.
  * @param {string} id
  * @returns {{method: string, layer: string}}
  */
 export function scoreStartPair(id) {
     const choices = scoreChoices(id);
-    const want = choices ? choices.legacy : { method: DEFAULT_METHOD, layer: DEFAULT_INPUT };
+    const want = choices ? choices.start : { method: DEFAULT_METHOD, layer: DEFAULT_INPUT };
     if (!choices) return want;
     const p = choices.after('method', want.method, want);
     return { method: p.method, layer: p.layer || want.layer };
@@ -768,15 +766,15 @@ registerSource({
 
 /**
  * What a consumer of the score of signature `id` may choose (decision 31): the two selects, ungated. ALL six methods
- * and ALL the dataset's layers, an impossible pair disabled with its reason (SHR-27); no `offered`, nothing "no longer
+ * and ALL the dataset's layers, an impossible pair disabled with its reason (SHR-27); nothing is "no longer
  * offered". `method`/`layer` are what the consumer holds: the method list is graded on its layer, the layer list for
- * its method, and a held impossible pair stays selectable as "(not available)". `legacy` is the pair a consumer
- * that stored neither resolved to before decision 31 (read from the retired `offered`/`layers`, never written back).
+ * its method, and a held impossible pair stays selectable as "(not available)". `start` is the pair a consumer
+ * that stored neither starts on: the source's own method and layer.
  * @param {string} id - a signature (or gene table) panel id
  * @param {{method?: string, layer?: string}} [held] - the consumer's setting; `layer` '' or absent reads as the source's input
  * @param {{datasetLayers?: string[], facts?: Function}} [opts] - the dataset's layers, X first (default: those noted by
  *   noteDatasetLayers); `facts(layers)` -> {kinds, stats}: what the page knows each layer looks like (default: layerFacts)
- * @returns {{methods: Array<Object>, layers: Array<Object>, legacy: {method: string, layer: string}, after: Function}|null}
+ * @returns {{methods: Array<Object>, layers: Array<Object>, start: {method: string, layer: string}, after: Function}|null}
  *   null when the source is gone; `after(changed, value, pair)` is `pairAfter` with this source's context
  */
 export function scoreChoices(id, held = {}, { datasetLayers = _datasetLayers, facts = layerFacts } = {}) {
@@ -790,13 +788,13 @@ export function scoreChoices(id, held = {}, { datasetLayers = _datasetLayers, fa
     const kinds = { ...page.kinds, ...(grading.kinds || {}) };
     const stats = { ...page.stats, ...(grading.stats || {}) };
     const ctx = { recipe, datasetLayers: layers, kinds, stats };
-    const legacy = legacyPair(SIGNATURE_MODEL, recipe);
-    const method = held.method || legacy.method;
-    const layer = held.layer || legacy.layer;
+    const start = { method: recipe.method, layer: recipe.input };
+    const method = held.method || start.method;
+    const layer = held.layer || start.layer;
     return {
         methods: SIGNATURE_MODEL.methodChoices({ recipe, layer, kinds, stats, held: held.method }),
         layers: SIGNATURE_MODEL.layerChoices({ ...ctx, method, held: held.layer || undefined }),
-        legacy,
+        start,
         after: (changed, value, pair) => SIGNATURE_MODEL.pairAfter(changed, value, pair, ctx)
     };
 }

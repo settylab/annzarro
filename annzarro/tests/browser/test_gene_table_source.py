@@ -263,8 +263,6 @@ def test_a_table_filtered_by_a_table_that_reads_its_score_is_a_cycle_and_asks_fo
 # ------------------------------------------------------------------ 5. Score methods ▾ on the table
 
 OPTIONS = {"input": "X", "method": "zscore_mean", "clip": 3, "bins": 25, "controls": 50, "seed": None, "detect_above": 1}
-# what a link made before decision 31 stored: the offer is read for its pair only, never written back
-OLD_OFFER = {**OPTIONS, "offered": ["zscore_mean", "mean", "fraction_of_genes"], "layers": ["X", "counts"]}
 POP = "[data-popover='methods']"
 METHODS = f"{G} [data-methods]"
 
@@ -288,7 +286,7 @@ def test_a_tables_gene_score_is_two_buttons_beside_the_column_chooser_and_the_ta
     page.wait_for_selector(POP, state="detached")
 
 
-def test_a_tables_parameters_are_stored_as_recipe_fields_without_offered_or_layers(page, served):
+def test_a_tables_parameters_are_stored_as_recipe_fields(page, served):
     _open_table_link(page, served)
     _wait_coloured(page)
     page.click(METHODS)
@@ -305,8 +303,8 @@ def test_a_tables_parameters_are_stored_as_recipe_fields_without_offered_or_laye
     assert page.evaluate("(id) => PanelManager.getPanel(id).getConfig().scoreOptions", TAB) is None, "the defaults store nothing"
 
 
-def test_the_table_options_round_trip_through_a_link_and_a_panel_set_and_an_old_offer_is_read_once(page, served):
-    _open_table_link(page, served, table=_table(scoreOptions=OLD_OFFER))
+def test_the_table_options_round_trip_through_a_link_and_a_panel_set(page, served):
+    _open_table_link(page, served, table=_table(scoreOptions=OPTIONS))
     _wait_coloured(page)
     assert page.evaluate("(id) => PanelManager.getPanel(id).getScoreOptions()", TAB) == OPTIONS
     root, store = served
@@ -324,12 +322,12 @@ def test_the_table_options_round_trip_through_a_link_and_a_panel_set_and_an_old_
         assert other.evaluate("(id) => PanelManager.getPanel(id).getScoreOptions()", TAB) == OPTIONS
     finally:
         other.close()
-    # an edit writes the options back without the retired fields
+    # an edit writes the options back
     page.click(METHODS)
     page.fill(f"#gsig-methods-clip-{TAB}", "4")
     page.press(f"#gsig-methods-clip-{TAB}", "Enter")
     stored = page.evaluate("(id) => PanelManager.getPanel(id).getConfig().scoreOptions", TAB)
-    assert stored == {**OPTIONS, "clip": 4} and "offered" not in stored and "layers" not in stored
+    assert stored == {**OPTIONS, "clip": 4}
     page.keyboard.press("Escape")
     _save_set(page, "table-options")
     fresh = page.context.browser.new_page(viewport={"width": 1500, "height": 1000})
@@ -359,7 +357,7 @@ def test_a_link_from_before_the_table_had_score_options_opens_with_the_defaults(
     _open_table_link(page, served)
     _wait_coloured(page)
     o = page.evaluate("(id) => PanelManager.getPanel(id).getScoreOptions()", TAB)
-    assert (o["input"], o["method"], o["clip"]) == ("X", "zscore_mean", 10) and "offered" not in o and "layers" not in o
+    assert (o["input"], o["method"], o["clip"]) == ("X", "zscore_mean", 10)
 
 
 # ------------------------------------------------------------------ 6. menus and labels

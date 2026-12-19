@@ -96,7 +96,7 @@ function c0(name) { return oracle.cases[name].adjust; }
 
 for (const name of ['umap__a1', 'corr__a1', 'score_depth__a1', 'score_depth__a2', 'umap__a2']) {
     test(`${name} (2D): the image is the oracle's within 2% of its peak, with the diagonal bandwidth`, () => {
-        const { c, figure } = twoD(name, { adjust: c0(name), style: 'image' });
+        const { c, figure } = twoD(name, { adjust: c0(name), layers: { image: true } });
         const trace = figure.data[0];
         assert.equal(trace.type, 'heatmap');
         assert.equal(trace.z.length, c.grid);
@@ -108,8 +108,8 @@ for (const name of ['umap__a1', 'corr__a1', 'score_depth__a1', 'score_depth__a2'
     });
 }
 
-test('the contours style draws filled contours of the same numbers', () => {
-    const { figure } = twoD('umap__a1', { adjust: 1, style: 'contours' });
+test('the filled contours layer draws filled contours of the same numbers', () => {
+    const { figure } = twoD('umap__a1', { adjust: 1, layers: { fill: true } });
     assert.equal(figure.data[0].type, 'contour');
     assert.equal(figure.data[0].contours.coloring, 'fill');
 });
@@ -170,7 +170,7 @@ test('no cell outside the range says so', () => {
 test('the floor sentence appears only when the floor applies, and the sentence names the raised bandwidth', () => {
     assert.equal(oneD('score__a1', { adjust: 1 }).figure.notes.floor, null);
     // a tenth of Scott's rule on 256 x 256 is finer than 1.5 grid steps on both axes
-    const floored = twoD('umap__a1', { adjust: 0.1, style: 'image' }).figure;
+    const floored = twoD('umap__a1', { adjust: 0.1, layers: { image: true } }).figure;
     assert.equal(floored.notes.floor, 'Bandwidth raised to the grid\'s resolution.');
     assert.equal(floored.floored, true);
     assert.ok(floored.notes.bandwidth.startsWith('Bandwidth 0.043 and 0.046 (Scott\'s rule × 0.1)'), floored.notes.bandwidth);
@@ -228,7 +228,7 @@ test('no cell in any bin draws no curve and the sentences still read', () => {
 });
 
 test('2D contours of a split are drawn in each level\'s own color, not the default colorscale', () => {
-    const { figure } = twoD('umap__a1', { adjust: 1, style: 'contours' }, true);
+    const { figure } = twoD('umap__a1', { adjust: 1, layers: { lines: true } }, true);
     const contours = figure.data.filter((t) => t.type === 'contour');
     assert.equal(contours.length, 2);
     for (const t of contours) {
@@ -240,7 +240,7 @@ test('2D contours of a split are drawn in each level\'s own color, not the defau
 
 test('a 2D image of a split shows every level\'s density as opacity on one scale: 0 to the highest density of any level', () => {
     for (const scale of ['level', 'size']) {
-        const { figure } = twoD('umap__a1', { adjust: 1, style: 'image', scale }, true);
+        const { figure } = twoD('umap__a1', { adjust: 1, layers: { image: true }, scale }, true);
         const layers = figure.data.filter((t) => t.type === 'heatmap');
         assert.equal(layers.length, 2);
         const peak = layers.reduce((m, t) => t.z.flat().reduce((a, v) => (v > a ? v : a), m), 0);
@@ -321,16 +321,12 @@ test('one group takes the color map, its direction and its range from the option
     assert.equal(plain.zmin, undefined, 'no range set: the data decides');
 });
 
-test('a link with the old style maps onto layers', () => {
-    assert.deepEqual(M.densityLayers(undefined, 'image', true), { image: true, lines: false, fill: false, points: false });
-    assert.deepEqual(M.densityLayers(undefined, 'image', false), { image: true, lines: false, fill: false, points: false });
-    assert.deepEqual(M.densityLayers(undefined, 'contours', true), { image: false, lines: true, fill: false, points: false });
-    assert.deepEqual(M.densityLayers(undefined, 'contours', false), { image: false, lines: false, fill: true, points: false });
-    assert.deepEqual(M.densityLayers(undefined, undefined, true), { image: false, lines: true, fill: true, points: false }, 'the default with a Color by');
-    assert.deepEqual(M.densityLayers(undefined, undefined, false), { image: false, lines: false, fill: true, points: false }, 'the default for one group');
-    assert.deepEqual(M.densityLayers({ lines: true }, 'image', true), { image: false, lines: true, fill: false, points: false }, 'layers win over a style');
-    assert.deepEqual(M.densityLayers({}, undefined, true), { image: false, lines: true, fill: true, points: false }, 'no layer at all: the default');
-    assert.deepEqual(M.densityLayers({ image: true, fill: true }, undefined, false), { image: true, lines: false, fill: true, points: false });
+test('the layers of a 2D density: the stored ones, else the default of the Color by', () => {
+    assert.deepEqual(M.densityLayers(undefined, true), { image: false, lines: true, fill: true, points: false }, 'the default with a Color by');
+    assert.deepEqual(M.densityLayers(undefined, false), { image: false, lines: false, fill: true, points: false }, 'the default for one group');
+    assert.deepEqual(M.densityLayers({ lines: true }, true), { image: false, lines: true, fill: false, points: false }, 'the stored layers');
+    assert.deepEqual(M.densityLayers({}, true), { image: false, lines: true, fill: true, points: false }, 'no layer at all: the default');
+    assert.deepEqual(M.densityLayers({ image: true, fill: true }, false), { image: true, lines: false, fill: true, points: false });
 });
 
 // --- the cell points layer ---------------------------------------------------------------------------------------------

@@ -8,8 +8,7 @@
  * Zones, top to bottom (UX 2.1): the status (panels/cell-grouping/status.js), the toolbar (Add factor, Methods, Settings,
  * Undo), the factors (factors.js), the groups (G9c). Nothing in the panel expands: a factor's levels or binning, Methods
  * and Settings open in pop-overs (ui/popover.js), so editing moves no box (FB-2 decision h). A grouping offers no
- * statistics (decision 31): a plot lists every statistic and layer itself, and a recipe's retired `offered` and `layers`
- * are kept as stored until the next edit drops them. Methods ▾ (cell-grouping/methods.js, decision 34) sets the
+ * statistics (decision 31): a plot lists every statistic and layer itself. Methods ▾ (cell-grouping/methods.js, decision 34) sets the
  * parameters of the statistics over a group's cells, today Expressed above (`detect_above`, outside the grouping's hash):
  * the plots that read the grouping follow it unless a measure holds its own. Every edit is one
  * undoable step. The panel watches its own
@@ -81,8 +80,6 @@ const TYPE = 'cell-grouping';
 const DEFAULT_TITLE = 'Grouping 1';
 /** Keys of a configuration that are the panel's own, not the recipe's. */
 const PANEL_KEYS = ['id', 'title', 'controlsVisible', '_closed', 'active'];
-/** Recipe fields decision 31 retired: read as stored, dropped by the next edit. */
-const RETIRED_FIELDS = Object.freeze(['offered', 'layers']);
 
 registerReferences(TYPE, groupingReferences);
 
@@ -1108,7 +1105,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const looped = !!cycleIds(_id);
             _undo.push(label, [JSON.stringify(before)]);
             // a change of the factors clears a "show only" selection (no key of it matches the new groups), said, and undone with the step
-            const factors = visibleWithoutFactors(before, withoutInert(dropRetired(next)));
+            const factors = visibleWithoutFactors(before, withoutInert(next));
             if (factors.cleared) said = `${said ? `${said} ` : ''}${VOCABULARY.order.off.said.factorsCleared}`;
             _recipe = normalizeGrouping(factors.recipe).recipe;
             const step = _undo.peek();
@@ -1127,17 +1124,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const s = shown();
             const ord = s ? groupSources().sources.orderOf(_id, s.reply) : null;
             return ord ? withoutInertEntries(next, ord) : next;
-        }
-
-        /**
-         * The recipe of an edit without the fields decision 31 retired (`offered`, `layers`): they gate nothing any more.
-         * `detect_above` stays (decision 34). Undo brings the fields back with the rest of the recipe.
-         */
-        function dropRetired(next) {
-            if (!RETIRED_FIELDS.some((k) => k in next)) return next;
-            const out = { ...next };
-            for (const k of RETIRED_FIELDS) delete out[k];
-            return out;
         }
 
         /**

@@ -513,14 +513,14 @@ const GeneTablePanel = (function() {
         // -------------------------------------------------------------------
         // a source of a gene score: Score methods ▾ (shared with the Gene Signature, panels/score-options)
 
-        /** The option fields now: the defaults until the user sets a parameter. A stored offer (decision 31) is read for its pair only. */
+        /** The option fields now: the defaults until the user sets a parameter. */
         function getScoreOptions() {
             return writableOptions(_settings.scoreOptions);
         }
 
         /**
-         * The options as the config stores them: nothing while the parameters are the defaults and the legacy pair is
-         * z-score mean of X; never `offered` or `layers`.
+         * The options as the config stores them: nothing while the parameters are the defaults and the pair is
+         * z-score mean of X.
          */
         function storableOptions(raw) {
             const o = writableOptions(raw);

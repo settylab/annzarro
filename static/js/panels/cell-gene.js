@@ -108,7 +108,6 @@ import { OPTIONS_PART, figureExtras, barSettings, view3dGate } from './cell-gene
 import { CLICKS_PART } from './cell-gene/clicks.js';
 import { createBoxViews } from './cell-gene/box-views.js';
 import { cellScoreModel, pickCellScore } from './cell-gene/cell-score.js';
-import { withoutKey } from './cell-gene/entries.js';
 import { setBoxTags, coverageOf } from './cell-gene/box-tags.js';
 import { effectiveSmall } from '../utils/cell-grouping.js';
 import { groupingOfAxis } from './cell-gene/axis-grouping.js';
@@ -247,7 +246,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
          */
         const _tx = createTransactions({
             get: () => _config, set: (config) => { _config = config; },
-            normalize: (next, before) => normalizeCellGene(prepare(next, before)).config,
+            normalize: (next) => normalizeCellGene(prepare(next)).config,
             push: (label, before) => { _undo.push(label, [JSON.stringify(before)]); _message = ''; },
             draw: () => { paint(); return redraw(); },
             finish: ({ drawn }) => changed({ drawn })
@@ -721,20 +720,17 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /** `next` as a commit makes it, from the configuration `base`. */
-        function prepare(next, base) {
+        function prepare(next) {
             // Side Fixed (Plot Options ▸ Axes, in 3D) keeps the edges the labels are on now: read from the camera on screen
             const l3 = next && next.labels3d;
             if (l3 && l3.side === 'fixed' && !l3.edges) next = { ...next, labels3d: { ...l3, edges: (_scene ? _scene.currentEdges() : { x: 'min', y: 'max' }) } };
-            // a link from before keeps its px dot range (`dotSizes`) until Largest dot (Plot Options) is moved: then the
-            // largest dot is a share of its cell, as the slider says (its smallest is already Smallest dot, sections.js)
-            if (base.dotSizes !== undefined && next.dotScale !== base.dotScale) next = withoutKey(next, 'dotSizes');
             return next;
         }
 
         /** One undoable step: the configuration becomes `next`. */
         function commit(next, label, { said = '' } = {}) {
             _tx.cancel();
-            next = prepare(next, _config);
+            next = prepare(next);
             if (JSON.stringify(next) === JSON.stringify(_config)) return;
             _undo.push(label, [JSON.stringify(_config)]);
             _config = normalizeCellGene(next).config;

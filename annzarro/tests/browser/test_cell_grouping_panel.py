@@ -318,7 +318,7 @@ def test_job5_a_link_carries_the_recipe_and_nothing_computed_open_and_closed(pag
           open_ids=(GA, TA))
     _ready(page)
     cfg = page.evaluate("() => window.sessionManager.captureView()")["layout"]["panelConfigs"][GA]
-    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "offered", "layers", "detect_above"}, sorted(cfg)
+    assert set(cfg) <= {"id", "title", "version", "partitionings", "separator", "small", "detect_above"}, sorted(cfg)
     assert cfg["partitionings"] == [renamed, CONDITION] and cfg["separator"] == " / " and cfg["small"] == {"mode": "collect"}
     assert "groups" not in json.dumps(cfg) and "n_shown" not in json.dumps(cfg)
 

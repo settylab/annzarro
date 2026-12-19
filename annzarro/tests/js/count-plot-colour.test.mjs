@@ -114,15 +114,15 @@ function twoD(config) {
 }
 
 test('a 2D density without a split draws the config\'s colour scale, as an image or as contours', () => {
-    for (const style of ['image', 'contours']) {
-        const config = norm({ mode: 'density2d', x: obs('score'), y: obs('depth'), style, color: { map: 'Inferno', reverse: true, min: 0, max: 3 } });
+    for (const [style, layers] of [['image', { image: true }], ['contours', { fill: true }]]) {
+        const config = norm({ mode: 'density2d', x: obs('score'), y: obs('depth'), layers, color: { map: 'Inferno', reverse: true, min: 0, max: 3 } });
         const t = DD.densityFigure(config, twoD(config), opts(config)).data[0];
         assert.ok(Array.isArray(t.colorscale), `${style}: Inferno's stops`);
         assert.equal(t.reversescale, true, style);
         assert.equal(t.zmin, 0, style);
         assert.equal(t.zmax, 3, style);
     }
-    const plain = norm({ mode: 'density2d', x: obs('score'), y: obs('depth'), style: 'image' });
+    const plain = norm({ mode: 'density2d', x: obs('score'), y: obs('depth'), layers: { image: true } });
     assert.equal(DD.densityFigure(plain, twoD(plain), opts(plain)).data[0].colorscale, 'Viridis');
 });
 

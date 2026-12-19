@@ -103,7 +103,7 @@ function momentsOf(groups, t) {
 test('golden link: a grouping with detect_above 1 draws "Fraction of cells (> 1)", read from the grouping (decision 34)', () => {
     const link = golden('link_cell_gene_grouping_detect_above');
     const grouping = normalizeGrouping(link.grouping);
-    assert.deepEqual(grouping.problems, [], 'the retired offered and layers load with no problem said');
+    assert.deepEqual(grouping.problems, [], 'the grouping loads with no problem said');
     assert.equal(grouping.recipe.detect_above, 1, 'the grouping keeps its method parameter');
     const { config, problems } = S.normalizeCellGene(link.plot);
     assert.deepEqual(problems, []);

@@ -4,8 +4,6 @@
  "down": [],
  "input": "logged",
  "method": "sum",
- "offered": ["sum"],
- "layers": ["logged", "X"],
  "clip": 3,
  "seed": null,
  "bins": 25,

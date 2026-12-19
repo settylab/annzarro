@@ -339,8 +339,7 @@ group, and a group with little density stays faint beside a dense one. The layer
 group the default is *Filled isolines* in a color map: **Values ▾** sets the map, **Reverse** and the **Min** and **Max**
 of the scale, and a color bar always shows the full scale, even when only isolines are drawn. Over *Density as opacity*, one group's filled isolines are drawn at
 reduced opacity so the image shows through. With **Scale curves by level size** off, each group's density has an area
-of 1; with it on, a group is weighted by its share of the cells. A link made with the earlier *As an image* or *contours*
-setting opens with the matching layers.
+of 1; with it on, a group is weighted by its share of the cells.
 
 **Cell points** colors each cell by the density of its group where it lies: with a Color by, in the group's color; with one group, on the color map. The
 density at a cell is read from the same smoothed grid the isolines come from, so the points and the contours agree. The

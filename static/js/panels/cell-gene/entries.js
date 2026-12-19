@@ -152,9 +152,3 @@ export function chipsToSection(config, source) {
     return withSections(config, list);
 }
 
-/** `obj` without `key` (a copy). */
-export function withoutKey(obj, key) {
-    const out = { ...obj };
-    delete out[key];
-    return out;
-}
