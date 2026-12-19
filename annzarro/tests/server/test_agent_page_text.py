@@ -224,6 +224,18 @@ def test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it(tmp_path
     assert (missing.status_code, missing.get_json()) == (404, {"error": "not_found"})
 
 
+def test_a_name_is_not_taken_for_another_dataset_that_is_shown_by_a_shorter_one(tmp_path):
+    """x is granted by itself too, so it is shown as ``d.zarr``; ``a/pub/d.zarr`` is what the page calls y, and fits x as well."""
+    app, page, (x, y) = namesakes(tmp_path)
+    access.add_grant(app.config, "bob", "store", x, actor="root")
+    with app.app_context():
+        assert [access.display_path("bob", path) for path in (x, y)] == ["d.zarr", NAME]
+    _, gid = page.pair()
+    assert page.post(f"grants/{gid}/allow", {"datasets": [NAME]}).status_code == 400
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["d.zarr"]}).status_code == 200
+    assert store.read(app.config)["grants"][gid]["datasets"] == [x]
+
+
 def test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed(tmp_path):
     """The page opens a dataset by the name it is shown, so a drawing of the one would be a picture of the other."""
     app, page, (x, y) = namesakes(tmp_path, "y1/a/pub", "z1/b/pub")
