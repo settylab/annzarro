@@ -13,9 +13,11 @@ import numpy as np
 import pytest
 
 from annzarro.agent import facts
+from annzarro.agent.plotspec import elements as el
 from annzarro.agent.plotspec import reference as package
 from annzarro.agent.plotspec.adapters import NO_STEP
 from annzarro.agent.plotspec.build import build
+from annzarro.agent.schema import panel_schema
 from annzarro.tests.agent.plotspec import adapter_util as util
 from annzarro.tests.agent.plotspec.cases import CASES
 
@@ -71,8 +73,24 @@ def step_of(**params):
             **params}
 
 
+def column_ref(aspect):
+    """The table column a ``column:<label>`` input stands for: ``column:population`` and ``column:obs_population_main`` are the obs column."""
+    label = aspect.partition(":")[2]
+    if label.startswith("gene-score_"):
+        return dict(zip(("type", "key", "column"), label.split("_", 2)))
+    return {"type": "obs", "key": label[len("obs_"):-len("_main")] if label.startswith("obs_") else label}
+
+
 def run_filter(adapters, step, inputs, aspects, row_input=None, spec=FULL, node=None, value=None):
-    ctx = util.make_ctx(ref, node=node or {}, aspects=aspects, flows=["filter"] * len(aspects), row_input=row_input, spec=spec)
+    """The adapter on a table whose columns are the ``column:*`` inputs, with the record the builder writes for them (``elements.decide``)."""
+    refs = {a: column_ref(a) for a in aspects if a.startswith("column:")}
+    columns = [{"node": a, "ref": r, "key": el.column_key(r)} for a, r in refs.items()]
+    if step["conditions"] is not None:
+        step = {**step, "criteria": el.decide(step["conditions"], columns, el.Titles(panel_schema(), "cells", lambda panel: None))}
+    node = {"inputs": list(aspects), **(node or {})}
+    slots = panel_schema()["slots"]
+    spec = {**spec, "nodes": {a: {"aspect": a, "source": {"slot": r["type"]} if r["type"] in slots else None} for a, r in refs.items()}}
+    ctx = util.make_ctx(ref, node=node, aspects=aspects, flows=["filter"] * len(aspects), row_input=row_input, spec=spec)
     return adapters["table.filter@2"](ctx["refs"]["table_rows"], value, step, list(inputs), ctx)
 
 
@@ -219,14 +237,25 @@ def test_a_text_column_with_more_than_the_list_maximum_is_typed_az_text():
     assert got.size == n
 
 
-def test_a_score_column_is_typed_and_a_categorical_one_is_not_computed():
+def test_a_score_column_is_a_stop_whatever_its_cells_are():
+    """The score an input holds is by the signature's own method, not by the one the column names: no rows, for numbers as for words."""
     config = group({"condition": "=", "data": "sig", "origData": "gene-score_sig_up", "type": "num", "value": [""]})
     spec = {"view": {"subset": None}, "dataset": {"n_obs": 50}}
     numbers = np.arange(50, dtype=np.float64)
-    got = run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [numbers], ["column:gene-score_sig_up"], spec=spec)
-    assert got.size == 50                                          # a typed box, nothing typed: every row passes
+    assert run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [numbers], ["column:gene-score_sig_up"], spec=spec) is None
+    assert ADAPTER._typed("gene-score_sig_up", [], "num") == "az-num"          # the type the numbers give a score's column
     words = np.array(["a", "b"] * 25, dtype=object)
     assert run_filter(ADAPTER.ADAPTERS, step_of(conditions=config), [words], ["column:gene-score_sig_up"], spec=spec) is None
+
+
+def test_a_filter_whose_record_is_missing_or_undecided_is_a_stop_that_says_why():
+    """No column is looked up by the adapter: a criterion with no record has no rows, never every row."""
+    ctx = util.make_ctx(ref, node={"inputs": ["column:population"]}, aspects=["column:population"], flows=["filter"],
+                        spec={**FULL, "nodes": {"column:population": {"source": {"slot": "obs"}}}})
+    for record, why in ((None, "was not decided"), ([{"path": [0], "is": "undecided", "why": "its title is not known"}], "its title is not known")):
+        ctx["quiet"] = []
+        assert ADAPTER.ADAPTERS["table.filter@2"](ctx["refs"]["table_rows"], None, step_of(conditions=IN_B, criteria=record), [POPULATION], ctx) is None
+        assert len(ctx["quiet"]) == 1 and why in ctx["quiet"][0]
 
 
 # --- table.filter@2: dates by day, and a filter the page cannot build -----------------------------------------------------------
@@ -544,7 +573,7 @@ MUTATIONS = {
     "every column read as text": ("return cells, \"num\"", "return cells, \"string\"", filter_checks_hold),
     "the incoming rows not applied": ("return rows[np.asarray(passing, dtype=np.int64)].astype(np.int64)",
                                       "return np.asarray(passing, dtype=np.int64)", filter_checks_hold),
-    "the columns picked by the wrong aspect": ("if _base(aspect) != \"column\":", "if _base(aspect) != \"values\":", filter_checks_hold),
+    "the columns picked by the wrong aspect": ("if _base(aspect) == \"column\"}", "if _base(aspect) == \"values\"}", filter_checks_hold),
     "the whisker dropped": ("for k in (\"whisker\", \"bins\", \"extremes\")", "for k in (\"bins\", \"extremes\")", boxes_checks_hold),
     "the values taken from the wrong aspect": ("if _base(a) == \"values\"", "if _base(a) == \"order\"", boxes_checks_hold),
     "the bins and extremes swapped": ("step[k] for k in", "step[{'bins': 'extremes', 'extremes': 'bins'}.get(k, k)] for k in", boxes_checks_hold),
