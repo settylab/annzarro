@@ -62,7 +62,7 @@ def _label(aspect):
 
 
 class CriterionStop(Exception):
-    """A criterion of the filter whose column is not known, or not computed, here: the words say why."""
+    """A criterion of the filter whose column is not known, or not computed, here: the words say why (letters and spaces, as the script's reasons are)."""
 
 
 def bound(step, column):
@@ -90,7 +90,7 @@ def bound(step, column):
     def criterion(node, path):
         decision = decisions.get(path) or {"is": "undecided", "why": "its column was not decided"}
         if decision["is"] == "undecided":
-            raise CriterionStop("a condition is not computed: " + decision["why"])
+            raise CriterionStop("a condition is not computed because " + decision["why"])
         node = {k: v for k, v in node.items() if k not in ("data", "origData")}
         if decision["is"] == "skipped":
             return node
@@ -284,13 +284,13 @@ def _column_of(ctx, inputs, aspects):
     def column(name):
         slot = ((nodes.get(name) or {}).get("source") or {}).get("slot")
         if slot not in _DATASET_TYPES:                  # a grouping's groups (held by id here, not by name) or a score (by the signature's method)
-            raise CriterionStop("a condition is not computed: it is on a column another panel makes")
+            raise CriterionStop("a condition is not computed because another panel makes its column")
         if given.get(name) is None:
-            raise CriterionStop("a condition is not computed: its column has no value here")
+            raise CriterionStop("")                     # the script says why the column has none
         cells, kind = _column_values(given[name])
         kind = _typed(slot + "_", cells, kind)
         if kind is None:
-            raise CriterionStop("a condition is not computed: the type the page gives its column is not known")
+            raise CriterionStop("a condition is not computed because the type the page gives its column is not known")
         return cells, kind
     return column
 
@@ -313,7 +313,8 @@ def table_filter(function, value, step, inputs, ctx):
     try:
         columns, config = bound(step, _column_of(ctx, inputs, aspects))
     except CriterionStop as stop:
-        ctx.get("quiet", []).append(str(stop))
+        if str(stop):
+            ctx.get("quiet", []).append(str(stop))
         return None
     spec = ctx.get("spec") or {}
     n_obs = (spec.get("dataset") or {}).get("n_obs")

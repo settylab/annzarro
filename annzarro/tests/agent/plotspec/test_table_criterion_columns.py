@@ -1,6 +1,8 @@
 """Which column a table criterion means: decided once, in the builder, and read by the numbers (table, mask, count grid, grouping) and by the
 exported script. Both are held to the reference at column types written by hand (``TYPES``), in the document's column order. A criterion is bound to
 columns, skipped as the page skips it, or undecided: then neither side gives a number."""
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -274,7 +276,16 @@ def test_the_script_names_the_stop(name, store_path, tmp_path):
     criteria, columns, more = UNDECIDED[name]
     done, rows = script_rows(doc(criteria, columns, others=False, more=more), tmp_path, store_path)
     assert rows is None and done.returncode == 0
-    assert 'not computed: "cell-table-a#filter" (' in done.stderr, done.stderr[-800:]
+    assert re.search(r'^not computed: "cell-table-a#filter" \(a condition is not computed because [a-z ]+\)$', done.stderr, re.M), done.stderr[-800:]
+
+
+def test_every_reason_is_words_alone():
+    """A reason of the script's is letters, spaces and hyphens, so that no text of a document can be taken for one."""
+    import ast
+    import inspect
+    calls = [n for n in ast.walk(ast.parse(inspect.getsource(el))) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "undecided"]
+    whys = [n.args[0].value for n in calls]
+    assert len(whys) >= 8 and all(re.fullmatch(r"[A-Za-z][A-Za-z -]*", w) for w in whys), whys
 
 
 @pytest.mark.parametrize("name", list(UNDECIDED))

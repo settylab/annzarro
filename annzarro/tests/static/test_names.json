@@ -1912,6 +1912,7 @@
   "test_an_undecided_criterion_still_reads_the_column_its_key_names",
   "test_dates_by_title_against_days",
   "test_every_condition_by_title",
+  "test_every_reason_is_words_alone",
   "test_everything_that_reads_the_table_is_refused_with_it",
   "test_nested_groups_by_title",
   "test_obsp_titles",

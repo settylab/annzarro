@@ -147,7 +147,7 @@ def decide(config, columns, titles):
         if first["ref"] is None or tested["ref"] is None:
             return undecided("it is on the names of the rows", **named)
         if first is not tested and re.search(r"[<>&\"']", text):
-            return undecided("two columns have its title, which holds a mark the page writes in two ways", **named)
+            return undecided("two columns have its title and it holds a mark the page writes in two ways", **named)
         found = {"type": first["node"], "cells": tested["node"], **named}
         if any(nodes.count(n) > 1 and len({c["key"] for c in columns if c["node"] == n}) > 1 for n in found.values()):
             return undecided("two columns of the table have one name here", **named)

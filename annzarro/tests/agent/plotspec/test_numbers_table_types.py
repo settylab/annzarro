@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from annzarro.agent.plotspec.adapters import rows as adapter_rows
+from annzarro.agent.plotspec.evaluators import cellplot
 from annzarro.agent.plotspec.reference import rows as ref_rows
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
@@ -156,16 +157,24 @@ def test_a_grouping_from_a_table_on_dates_reads_the_days(store_path, data, extra
 # ------------------------------------------------------------------------------------------------ the type each column gets
 
 def _types(monkeypatch, store_path, criteria, columns):
-    seen = []
-    real = ref_rows.table_rows
+    """The type of each column the filter read, by the column's label, and the answer; those types are the ones the reference was given."""
+    read, given = {}, []
+    real, column = ref_rows.table_rows, cellplot._table_column
 
     def spy(n, cols, config):
-        seen.append({c["key"]: c["type"] for c in cols})
+        given.append([c["type"] for c in cols])
         return real(n, cols, config)
 
+    def reading(ctx, node_id):
+        cells, kind = column(ctx, node_id)
+        read[node_id.partition("#column:")[2]] = kind
+        return cells, kind
+
     monkeypatch.setattr(ref_rows, "table_rows", spy)
+    monkeypatch.setattr(cellplot, "_table_column", reading)
     answer = run(doc(criteria, columns=columns, plot=False), store_path)
-    return seen, answer
+    assert given == [list(read.values())], (given, read)
+    return read, answer
 
 
 @pytest.mark.parametrize("column,condition,value,kind,expected", [
@@ -178,19 +187,20 @@ def _types(monkeypatch, store_path, criteria, columns):
 ], ids=["date", "html-tag", "html-last-empty", "numeric-labels", "string", "category"])
 def test_a_named_column_has_the_type_the_page_gives_it(monkeypatch, store_path, column, condition, value, kind, expected):
     seen, answer = _types(monkeypatch, store_path, [crit(column, condition, value, kind)], (column, "population") if column != "population" else ("population",))
-    assert seen and seen[0][f"obs_{column}_main"] == expected, seen
+    assert seen == {column: expected}, seen
     assert passing(answer).get("by") == "server", passing(answer)
 
 
 def test_a_column_over_the_distinct_value_line_is_az_text(monkeypatch, store_path, data):
     monkeypatch.setattr(adapter_rows, "VALUE_LIST_MAX", 2)             # the fixture has 9,000 cells: the line is lowered to reach it
     seen, _ = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("population",))
-    assert seen[0]["obs_population_main"] == "az-text", seen
+    assert seen == {"population": "az-text"}, seen
 
 
 def test_a_column_a_condition_does_not_name_is_not_typed(monkeypatch, store_path):
-    seen, _ = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("hexy", "population"))
-    assert seen[0]["obs_hexy_main"] == "string", seen                  # not named: no page type needed, no refusal
+    seen, answer = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("hexy", "population"))
+    assert seen == {"population": "string"}, seen                      # not named: not read, so no page type needed and no refusal
+    assert passing(answer).get("by") == "server", passing(answer)
 
 
 # ------------------------------------------------------------------------------------------------ numbers at that type

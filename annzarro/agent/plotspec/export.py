@@ -845,7 +845,7 @@ def _named_stop(node, nodes, kind, node_id=""):
     for name in node.get("inputs") or []:
         read = nodes.get(name) or {}
         if kind.get(name) != "code" and any(name in (d.get("type"), d.get("cells")) for step in node.get("steps") or [] for d in step.get("criteria") or []):
-            return "a condition is not computed: its column is not computed here"
+            return "a condition is not computed because its column is not computed here"
         if str(read.get("aspect", "")) == "factor:value" and read.get("keeps") is True and kind.get(name) != "code":
             return "the value's factor source cannot be read here"
     return None
