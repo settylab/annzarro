@@ -12,18 +12,31 @@ from annzarro.tests.browser import agents_order
 from annzarro.tests.browser.agents_mock import OWNER_KEY, AgentMock, grant
 from annzarro.tests.browser.agents_order import MOVED, note
 from annzarro.tests.browser.test_agents_levels import owner_server, playwright  # noqa: F401
-from annzarro.tests.browser.test_agents_page import browser, on_server  # noqa: F401
+from annzarro.tests.browser.test_agents_page import on_server  # noqa: F401
 from annzarro.tests.browser.test_agents_slow_answers import CANCEL, LOCKED, UNLOCK, _dialog, _facts, _hold, _release, asked, open_page, panel  # noqa: F401
 
 ENGINES = os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",")
 
 
-@pytest.fixture(scope="module", params=ENGINES)
-def context(request, owner_server):  # noqa: F811
+@pytest.fixture(scope="module")
+def engines():
     with playwright.sync_playwright() as p:
-        engine = getattr(p, request.param).launch()
-        yield agents_order.context(engine)
-        engine.close()
+        yield p
+
+
+@pytest.fixture(scope="module")
+def browser(engines):
+    """The mock's browser (it answers 304, which WebKit's interception cannot)."""
+    made = engines.chromium.launch()
+    yield made
+    made.close()
+
+
+@pytest.fixture(scope="module", params=ENGINES)
+def context(request, engines):
+    made = getattr(engines, request.param).launch()
+    yield agents_order.context(made)
+    made.close()
 
 
 @pytest.fixture
@@ -76,7 +89,7 @@ STEPS = {
     **{f"{how}-choice-then-{by}": ([("o", 0, "level", "add"), *(["hear o"] if how == "answered" else []), RAISE, "a", *then, *(["hear o"] if how == "late" else [])],
                                    {"level": "ask", "paused": False, "unlocked": True})
        for how in ("answered", "late")
-       for by, then in (("stop", [("b", 1, "level" if how == "answered" else "stop", "ask" if how == "answered" else None), "b"]),
+       for by, then in (("stop", [("b", 1, "stop", None), "b"]),
                         ("pause", [("b", 0, "pause", ON), "b", ("c", 0, "pause", OFF), "c"]),
                         ("lock", [("b", 0, "lock", None), "b", ("c", 0, "unlock", None), "c"]))},
     # the same shape at Images, Values and the view
@@ -145,6 +158,7 @@ def test_a_choice_the_server_failed_at_is_not_made_later(order, context):
     page = order.tabs[0]
     first = order.must(0, "level", "add")
     order.hear(0, first)
+    page.wait_for_selector(f"[data-grant='{order.gid}'] .agents-level[data-level='add']", state="attached", timeout=15000)      # the state says so; the reply is late
     context.route("**/level", lambda route: route.fulfill(status=500, json={"error": "broken"}), times=1)
     second = order.must(0, "level", "change")
     order.hear(0, second)
