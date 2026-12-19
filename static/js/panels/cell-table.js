@@ -45,7 +45,6 @@ const CellTablePanel = (function() {
         let _dataTable = null;
         let _tableListenersCleanup = null;
         let _opened = false;      // the first load of the rows has ended (rows, or a reason there are none): nobody reads the table before
-        
         // Initialize settings with default options
         const _settings = {
             columns: [],

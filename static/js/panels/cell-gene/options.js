@@ -32,7 +32,8 @@ import { SIGNED_SCALE, isSignedStatistic } from '../../utils/signed-colour.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
-import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES } from '../../utils/color-scales.js';
+import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES, scaleStops, trackGradient } from '../../utils/color-scales.js';
+import { refuseSave } from '../../utils/save-guard.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';
@@ -51,7 +52,6 @@ import { createRangeBoxes, drawnRange } from '../../ui/range-boxes.js';
 import { createRangeSlider } from '../../ui/range-slider.js';
 import { bindGesture, linearTrack, memoByValues } from '../plot-utilities/slider-gesture.js';
 import { colorTrackScales, quantileScale } from '../../utils/slider-scales.js';
-import { scaleStops, trackGradient } from '../../utils/color-scales.js';
 import { drawnColourRange } from './draw.js';
 import { mountCenterSlider, mountReferenceLine } from './value-sliders.js';
 import { dendrogramBlocks } from './draw-annotations.js';
@@ -766,7 +766,7 @@ function mount(slot, ctx) {
 
     function downloadCsv() {
         const drawn = ctx.drawn();
-        if (!drawn) return;
+        if (!drawn || refuseSave(ctx.plot(), 'downloaded')) return;
         const text = drawn.model.boxView ? boxCsv(drawn.model.boxView.items, drawn.model.mode === 'swarm') : longCsv(tableOf(drawn.model));
         const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
         const a = el('a', { href: url, download: fileName(ctx.title()) });

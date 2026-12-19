@@ -29,6 +29,8 @@ import { createSettingsAdapter } from './plot-aesthetics-adapter.js';
 import { holdUndo } from './plot-undo.js';
 import { Config } from '../../config.js';
 import { notify } from '../../utils/notify.js';
+import { failInStatus, refuseSave } from '../../utils/save-guard.js';
+export { refuseSave };
 import { markBusy, flashLabel } from '../../utils/button-state.js';
 import { drawnColourEntries } from '../../utils/colour-entries-action.js';
 import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
@@ -1169,7 +1171,7 @@ let _exportInProgress = false;
  * @param {string} [how]             - 'full' (drawn again at the export's size) or 'shown' (as on screen)
  */
 export async function exportPlot(plotContainer, format, settings, how = 'full') {
-  if (!plotContainer) return;
+  if (!plotContainer || refuseSave(plotContainer, 'exported')) return;
   if (_exportInProgress) {
     console.warn('Export already in progress – please wait.');
     return;
@@ -1215,22 +1217,11 @@ function refuseInStatus(gd, verb, check) {
 }
 
 /**
- * An export or copy that failed: a tag in the panel's status strip that stays
- * until the next export succeeds, not a message that vanishes in seconds.
- * @param {HTMLElement} gd - the plot
- * @param {string} text - the tag
- * @param {string} why - the sentence under it
- */
-function failInStatus(gd, text, why) {
-  setStatusTag(gd, 'export', { text, severity: 'error', title: why, pop: { text: why } });
-  nudgeStatusTag(gd, 'export');
-}
-
-/**
  * The modebar camera: a full-resolution PNG when it fits; otherwise the
  * status strip says why, with "Export as shown" (a click, never a reroute).
  */
 registerCameraExport(async (gd, opts) => {
+  if (refuseSave(gd, 'exported')) return;
   // the panel's own export size and scale (Plot Options), else the toolbar's
   const o = typeof gd.__exportOptions === 'function' ? gd.__exportOptions()
     : { width: opts.width || 1200, height: opts.height || 800, scale: opts.scale || 1 };
@@ -1252,7 +1243,7 @@ registerCameraExport(async (gd, opts) => {
  * @returns {Promise<boolean>} whether the image was copied
  */
 export async function copyPlotToClipboard(plotContainer, settings, how = {}) {
-    if (!plotContainer || !plotContainer._fullLayout) return false;       // nothing drawn, nothing to copy
+    if (!plotContainer || !plotContainer._fullLayout || refuseSave(plotContainer, 'copied')) return false;       // nothing drawn, or not the present state
     // Copy honours Export's Scale and Transparent background like the downloads (operator, 2026-12-03 and 12-07); the size in `settings` is the size on screen for Copy (Ctrl/Cmd+C;
     // operator, 2026-12-10) and Export's Width and Height for Copy at export size (export-size.js). A PNG, which has alpha
     const opts = exportOptions(settings);

@@ -31,8 +31,7 @@
 import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, emptyUsage } from './consumer-kinds.js';
 import { limit } from './limits.js';
-import { isUnattended, notifySettle, reportWork } from './settle-bus.js';
-
+import { isUnattended, notifySettle, reportSources, reportWork } from './settle-bus.js';
 
 /** Store states in which a consumer keeps the values it showed for the same cells. */
 const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
@@ -227,14 +226,15 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     function read(handle) {
         const snap = readOne(handle);
         // a table whose filter needs a score nobody asked for waits for a click, which is no work
-        handle.onItsWay = handle.known && ON_ITS_WAY.includes(snap.state) && snap.scoreState !== 'awaiting';
-        return snap;
+        const onItsWay = handle.known && ON_ITS_WAY.includes(snap.state) && snap.scoreState !== 'awaiting';
+        return Object.assign(handle, { state: snap.state, onItsWay }) && snap;
     }
 
     // the work under way for consumers on screen: an edit being checked, or a value on its way (as last read: every change is told)
     const checking = (id) => pending.has(id) && !pending.get(id).held;
     reportWork(() => [...handles].filter((h) => (h.onItsWay || checking(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
+    reportSources({ handles: () => handles, heldOf: (id) => heldOf(id), checking, update: (id) => { if (sources.get(id)) apply(id); } });
 
     function readOne(handle) {
         const id = handle.id;
@@ -444,7 +444,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             countsAs(kind);   // throws for an unknown kind, before anything is registered
             const handle = {
                 id, option, optionKey: optionKeyOf(option), known: isOption(option), kind, role, panelId, host,
-                visible, onChange, onError, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false, onItsWay: false,
+                visible, onChange, onError, key: null, shown: null, mismatchKey: null, lastTitle: '', lastKind: null, released: false, state: null, onItsWay: false,
                 read() { return read(handle); },
                 release() {
                     if (handle.released) return;

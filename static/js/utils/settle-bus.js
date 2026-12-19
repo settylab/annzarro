@@ -65,6 +65,17 @@ export function workUnderWay() {
     return [...all];
 }
 
+const _books = new Set();
+
+/**
+ * A module of derived values lets utils/present-state.js see who reads what, and which changes are not applied. Unlike `reportWork`
+ * this includes a change that waits for a person.
+ * @param {{handles: () => Iterable<Object>, heldOf: (id: string) => (Object|null), checking: (id: string) => boolean, update: (id: string) => *}} book
+ *   a handle has `id`, `kind`, `role`, `panelId`, and as last read `state` and `onItsWay`; the module calls `notifySettle()` at a change
+ */
+export function reportSources(book) { _books.add(book); }
+export const sourceBooks = () => [..._books];
+
 /** Nobody is at the page (a headless export): what would wait for a press of Update is done at once. */
 export function setUnattended(on) { _unattended = !!on; }
 export const isUnattended = () => _unattended;

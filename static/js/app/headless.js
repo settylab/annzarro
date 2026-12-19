@@ -33,6 +33,7 @@ import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
+import { panelStanding, saveRefusal } from '../utils/present-state.js';
 import { seeEverything } from '../utils/host-binding.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
@@ -143,14 +144,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             // a large plot that still shows its open preview (every 4th point) or holds the full picture for an edit is not final
             const lod = gd && gd.dataset ? gd.dataset.azLod : '';
             const thinned = lod === 'preview' || lod === 'stale';
-            const pending = styling || thinned;
+            const old = panelStanding(id);             // a panel it reads, at any distance, is not up to date
+            const pending = styling || thinned || !!(old && old.kind !== 'failed');
             let terminal = null;
             const panel = PanelManager.getPanel(id);
             const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
-            if (missing) terminal = { state: 'error', message: missing };
+            if (missing || (drawn && old && old.kind === 'failed')) terminal = { state: 'error', message: missing || saveRefusal(id) };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
+            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : old ? { why: `it shows the numbers from before a change in '${old.title}'` } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
             work: workUnderWay(), asking: asking.length, fonts, panels };
@@ -323,6 +325,8 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         // something began since the plot was final (a resized window paints its notices again): it ends first
         const due = workUnderWay().length ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
         if (due.length) return { refused: `The plot does not show the present state yet (${due.map((w) => w.why).join(', ')}), so nothing was exported.` };
+        const old = saveRefusal(id);
+        if (old) return { refused: `The plot does not show the present state, so nothing was exported. ${old}` };
         const gd = plotOf(id);
         if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
         const panel = PanelManager.getPanel(id);

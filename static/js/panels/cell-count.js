@@ -70,7 +70,7 @@ import { PLOT_PALETTES, MODEBAR_REMOVE } from '../utils/plot-theme.js';
 import { resolveStyle } from './plot-utilities/options-schema.js';
 import { applyPlotStyle, styleTheme } from './plot-utilities/plot-style.js';
 import { mountPlotOptions } from './plot-utilities/options-popover.js';
-import { exportPlot, copyPlotToClipboard } from './plot-utilities/plot-aesthetics-menu.js';
+import { exportPlot, copyPlotToClipboard, refuseSave } from './plot-utilities/plot-aesthetics-menu.js';
 import { currentTheme, THEME_EVENT } from '../utils/theme.js';
 import { groupColours } from './plot-utilities/colors.js';
 import { drawPlot, setStatusTag, clearCoverageNotice } from '../utils/panel-surface.js';
@@ -1186,7 +1186,7 @@ function vennFitTag(fit) {
 
         /** The CSV of the plotted table (CNT-23). */
         function downloadCsv() {
-            if (!_drawing) return;
+            if (!_drawing || refuseSave(_dom.plot, 'downloaded')) return;
             const { config, table, labels, names } = _drawing;
             const text = (PARTS.sets && PARTS.sets.csv(_id, config)) || countCsv(config, table, { labels, inputNames: names, headers: C.csv, titleOf: sourceTitleOf });
             const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
@@ -1256,7 +1256,7 @@ function vennFitTag(fit) {
             axisSource,
             snapshotChanged,
             drawFailed: (error) => _fail.fail(error),
-            missingInFigure: () => (_points.state === 'failed' ? pointsStatus() : ''),
+            missingInFigure: (loading = false) => (_points.state === 'failed' || (loading && _points.state === 'loading') ? pointsStatus() : ''),
             /** What a notice of a size refusal needs of the plan: the mode, the inputs in the order of the request's axes, their names. */
             refusalFacts: () => ({ mode: shown().mode, inputs: (inputsOf(shown()) || []).map((e) => e.input), nameOf: nameOfInput }),
             routeWays,
