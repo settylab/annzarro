@@ -310,10 +310,8 @@ def test_the_preview_is_where_the_panel_lands(page, name, source, where, zone):
     start_drag(page, source, where(page))
     wait_zone(page, zone)
     page.wait_for_function("() => { const p = document.querySelector('.az-drop-preview'); return p && !p.classList.contains('az-no-anim'); }")
-    # the rectangle settles at its place (it eases there from the zone before it)
-    page.wait_for_function("""() => { const p = document.querySelector('.az-drop-preview'); const r = p.getBoundingClientRect();
-        const was = window.__was || []; window.__was = [r.x, r.y, r.width, r.height]; return was.length && was.every((v, i) => Math.abs(v - window.__was[i]) < 0.5); }""",
-                           polling="raf")
+    # the rectangle is at its place (it eases there from the zone before it, at the end by less than a pixel per frame)
+    page.wait_for_function("() => document.querySelector('.az-drop-preview').getAnimations().length === 0", polling="raf")
     shown = preview_state(page)
     page.mouse.up()
     page.wait_for_function("() => !document.body.classList.contains('az-panel-moving')")
