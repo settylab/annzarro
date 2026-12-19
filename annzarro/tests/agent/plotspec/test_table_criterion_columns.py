@@ -293,6 +293,15 @@ def test_a_title_no_column_has_is_skipped_where_every_title_is_known(criteria, w
     assert outcome(doc(criteria, obs("labe", "population"), others=False), store_path, tmp_path) == {"numbers": want, "script": want}
 
 
+@pytest.mark.parametrize("criteria", [[], [t("nothing", "=", ["x"])]], ids=["no-condition", "a-title-no-column-has"])
+def test_a_gene_table_is_never_given_the_number_of_cells(criteria, store_path):
+    """Its rows are genes, which the evaluator does not read: refused, not the cells of the dataset."""
+    config = {"id": "gene-table-a", "columns": [], "searchBuilderEnabled": True, "searchBuilderConfig": {"logic": "AND", "criteria": criteria}}
+    answer = nh.run(cs.panel_set("genes", {"gene-table-a": config}), store_path, strict=False)
+    got = nh.number(answer, "gene-table-a#filter", "table.filter", "passing")
+    assert got.get("value") is None and got.get("reason") == "gene_axis", got
+
+
 # ---------------------------------------------------------------------------------------- a grouping or a score as a column, in the form the page writes
 
 GROUP_KEY, SCORE_KEY = "cell-group_cell-grouping-b_main", "gene-score_gene-signature-s_zscore_mean"
