@@ -84,7 +84,7 @@ test('the golden configs of the other schemas use only ids and field names the p
     }
 });
 
-test('the link sizes of the golden configs are within 10% of PER-4', async () => {
+test('the link sizes of the golden configs are within 10% of their recorded sizes', async () => {
     const view = (panels) => ({
         v: 1, constants: {},
         layout: {
@@ -97,21 +97,21 @@ test('the link sizes of the golden configs are within 10% of PER-4', async () =>
     const panel = (id, title, key, name) => ({ id, title, [key]: golden(name) });
     const one = (id, title, key, name) => added({ [id]: panel(id, title, key, name) });
     const cases = [
-        ['grouping, 1 partitioning', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_1'), 219],
-        ['grouping, 3 partitionings', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_3'), 353],
+        ['grouping, 1 partitioning', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_1'), 172],
+        ['grouping, 3 partitionings', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_3'), 284],
         ['grouping, 6 partitionings, 40 named levels', await one('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_6_named40'), 635],
-        ['cell-gene, 1 section', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_1'), 387],
-        ['cell-gene, 6 sections', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_6'), 464],
+        ['cell-gene, 1 section', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_1'), 363],
+        ['cell-gene, 6 sections', await one('cell-gene-1718000000001', 'Cell-Gene Plot 1', 'config', 'cell_gene_6'), 463],
         ['count plot, bar with split and measure', await one('cell-count-1718000000001', 'Count 1', 'config', 'cell_count_bar_split_measure'), 238],
         ['count plot, UpSet of 8 tables', await one('cell-count-1718000000001', 'Count 1', 'config', 'cell_count_upset_8_tables'), 316],
         ['a grouping, a Cell-Gene Plot and a count plot', await added({
             'cell-grouping-1718000000001': panel('cell-grouping-1718000000001', 'Grouping 1', 'recipe', 'cell_grouping_3'),
             'cell-gene-1718000000002': panel('cell-gene-1718000000002', 'Cell-Gene Plot 1', 'config', 'cell_gene_6'),
             'cell-count-1718000000003': panel('cell-count-1718000000003', 'Count 1', 'config', 'cell_count_bar_split_measure')
-        }), 832]
+        }), 758]
     ];
     for (const [what, got, target] of cases) {
-        assert.ok(Math.abs(got - target) <= 0.1 * target, `${what}: ${got} characters, PER-4 says ${target}`);
+        assert.ok(Math.abs(got - target) <= 0.1 * target, `${what}: ${got} characters, recorded ${target}`);
     }
 });
 

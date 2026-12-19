@@ -112,12 +112,30 @@ function movedToAllCells(r) {
     return hash;
 }
 
+const KNOWN_GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order', 'visible'];
+
+/**
+ * The 0.8.1 normalised text of a recipe, with `offered` and `layers` read as the unknown fields they are now: 0.8.1 cleaned them
+ * and kept them after `small`, now they keep their raw values where unknown fields go, in the order of the raw recipe.
+ */
+function offerAsUnknown(r) {
+    const raw = r.raw;
+    if (!raw || typeof raw !== 'object' || !('offered' in raw || 'layers' in raw)) return r.normalized;
+    const was = JSON.parse(r.normalized);
+    delete was.offered;
+    delete was.layers;
+    const out = {};
+    for (const key of Object.keys(was)) if (KNOWN_GROUPING_FIELDS.includes(key) || !(key in raw)) out[key] = was[key];
+    for (const key of Object.keys(raw)) if (!KNOWN_GROUPING_FIELDS.includes(key)) out[key] = raw[key];
+    return JSON.stringify(out);
+}
+
 test('0.8.1 recipes normalise byte for byte as before, with the same problems and the same hash', () => {
     const doc = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'recipes_081.json'), 'utf8'));
     assert.ok(doc.recipes.length >= 8);
     for (const r of doc.recipes) {
         const now = normalizeGrouping(r.raw === null ? undefined : r.raw);
-        assert.equal(JSON.stringify(now.recipe), r.normalized, r.name);
+        assert.equal(JSON.stringify(now.recipe), offerAsUnknown(r), r.name);
         assert.deepEqual(now.problems, r.problems, r.name);
         // The one decided change (design "Edges from"): a binning with no edges_from means all cells now, where 0.8.1
         // meant the cells shown. The fixture is never regenerated; its hash is mapped through that change, for a raw
