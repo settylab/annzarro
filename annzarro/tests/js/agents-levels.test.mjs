@@ -26,19 +26,24 @@ function timers() {
 async function holder(api, t = timers()) {
     const { createLevelHolder, RENEW_MS } = await load('agents/levels-hold.js');
     const target = new EventTarget();
-    return { t, target, RENEW_MS, h: createLevelHolder({ api, page: PAGE, target, setTimer: t.set, clearTimer: t.clear }) };
+    // as the controller does it: the answer is shown, and what is shown is what the page holds
+    const ask = async (call) => { const row = await call(); h.shown([{ id: 'g1', ...row }]); };
+    const h = createLevelHolder({ api, page: PAGE, ask, target, setTimer: t.set, clearTimer: t.clear });
+    return { t, target, RENEW_MS, h };
 }
+const row = (id, level, page = PAGE) => ({ id, level, level_page: level === 'ask' ? null : page });
 
-test('a held level is renewed every 30 seconds with renew, and the choice itself is not a renewal', async () => {
+test('a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off', async () => {
     const api = fakeApi();
     const { h, t, RENEW_MS } = await holder(api);
-    await h.choose('g1', 'change');
-    assert.deepEqual(api.calls[0], { grant: 'g1', level: 'change', page: PAGE });
+    h.shown([row('g1', 'change')]);
+    h.shown([row('g1', 'change')]);
     assert.equal(RENEW_MS, 30000);
-    assert.equal(t.due.at(-1).ms, 30000);
+    assert.deepEqual(t.due.map((d) => d.ms), [30000]);
     await t.fire();
-    assert.deepEqual(api.calls[1], { grant: 'g1', level: 'change', page: PAGE, renew: true });
+    assert.deepEqual(api.calls, [{ grant: 'g1', level: 'change', page: PAGE, renew: true }]);
     assert.equal(h.holds('g1'), 'change');
+    assert.equal(t.due.length, 1, 'and the next one is due');
 });
 
 test('a renewal the server answers with another page or ask ends the holding here', async () => {
@@ -46,7 +51,7 @@ test('a renewal the server answers with another page or ask ends the holding her
         let renews = 0;
         const api = fakeApi((grant, level, page, options) => (options.renew ? (renews += 1, lost) : { level, level_page: page }));
         const { h, t } = await holder(api);
-        await h.choose('g1', 'change');
+        h.shown([row('g1', 'change')]);
         await t.fire();
         assert.equal(h.holds('g1'), undefined);
         await t.fire();
@@ -54,13 +59,30 @@ test('a renewal the server answers with another page or ask ends the holding her
     }
 });
 
-test('a page that goes gives its levels back with keepalive; choosing ask stops the renewals', async () => {
+test('the page holds what the last answer shown says it has, and nothing of another page', async () => {
+    const { h } = await holder(fakeApi());
+    h.shown([row('g1', 'add'), row('g2', 'change', OTHER), row('g3', 'ask')]);
+    assert.deepEqual(['g1', 'g2', 'g3'].map(h.holds), ['add', undefined, undefined]);
+    h.shown([row('g1', 'add', OTHER), row('g2', 'change')]);
+    assert.deepEqual(['g1', 'g2'].map(h.holds), [undefined, 'change']);
+    h.clear();
+    assert.equal(h.holds('g2'), undefined);
+});
+
+test('a renewal refused for good ends the holding here; one without an answer does not', async () => {
+    for (const [status, held] of [[404, undefined], [undefined, 'change'], [500, 'change']]) {
+        const { h, t } = await holder(fakeApi(() => { throw Object.assign(new Error('no'), { status }); }));
+        h.shown([row('g1', 'change')]);
+        await t.fire();
+        assert.equal(h.holds('g1'), held, String(status));
+    }
+});
+
+test('a page that goes gives its levels back with keepalive; a level set to ask stops the renewals', async () => {
     const api = fakeApi();
     const { h, target } = await holder(api);
-    await h.choose('g1', 'add');
-    await h.choose('g2', 'change');
-    await h.choose('g2', 'ask');
-    api.calls.length = 0;
+    h.shown([row('g1', 'add'), row('g2', 'change')]);
+    h.shown([row('g1', 'add'), row('g2', 'ask')]);
     target.dispatchEvent(new Event('pagehide'));
     assert.deepEqual(api.calls, [{ grant: 'g1', level: 'ask', page: PAGE, keepalive: true }]);
     assert.equal(h.holds('g1'), undefined);

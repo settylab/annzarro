@@ -5,6 +5,8 @@ bearer), and no route of the agent side (``/mcp``) calls them. A grant that is n
 """
 from __future__ import annotations
 
+import json
+
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
@@ -19,18 +21,21 @@ MAX_DATASET_PATH = 1000
 
 # ---- the bodies the page sends: one declared shape for each, the same description the page reads from the contract ------------------
 
+#: The version of the state the user saw (``grants.version``), sent with what raises. Read leniently: anything but the one now is an old one.
+SEEN = {"version": {}}
 ALLOW_BODY = Shape({"datasets": {"type": "array", "minItems": 1, "maxItems": MAX_DATASETS, "items": {"type": "string"}},
-                    "see_view": {"type": "boolean", "default": False}},
+                    "see_view": {"type": "boolean", "default": False}, **SEEN},
                    required=("datasets",), closed=False, about="the datasets the user ticked, and whether the agent may see the view")
 LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "page": {"type": "string", "pattern": PAGE_ID},
-                    "renew": {"type": "boolean", "default": False}},
+                    "renew": {"type": "boolean", "default": False}, **SEEN},
                    required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew)")
-SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}}, required=("dataset", "add"),
+SCOPE_ADD_BODY = Shape({"dataset": {"type": "string"}, "add": {"type": "boolean", "enum": [True]}, **SEEN}, required=("dataset", "add"),
                        about="add this dataset to an allowed grant")
-SCOPE_VIEW_BODY = Shape({"see_view": {}}, required=("see_view",), about="the row's tick after Allow")
-SCOPE_SET_BODY = Shape({"dataset": {"type": "string"}, "images": {}, "values": {}}, required=("dataset",), closed=False,
+SCOPE_VIEW_BODY = Shape({"see_view": {}, **SEEN}, required=("see_view",), about="the row's tick after Allow")
+SCOPE_SET_BODY = Shape({"dataset": {"type": "string"}, "images": {}, "values": {}, **SEEN}, required=("dataset",), closed=False,
                        about="what one dataset of a grant may hand out")
-PAUSE_ALL_BODY = Shape({"paused": {"type": "boolean", "default": True}}, closed=False, about="pause or resume every agent of the user")
+RESUME_BODY = Shape(SEEN, closed=False, about="end the pause of one agent")
+PAUSE_ALL_BODY = Shape({"paused": {"type": "boolean", "default": True}, **SEEN}, closed=False, about="pause or resume every agent of the user")
 VIEW_BODY = Shape({"page": {"type": "string", "pattern": PAGE_ID},
                    "dataset": {"type": "string", "minLength": 1, "maxLength": MAX_DATASET_PATH},
                    "view": {"type": "object"},
@@ -48,8 +53,20 @@ def _user():
     return grants.user_key(g.agent_user)
 
 
-def _error(error: grants.GrantError):
-    return guard.refuse(error.code, error.status)
+def _now(gid, gone=None):
+    """The grant as the page shows it (its datasets by the names of :func:`_named`), read in one go: its version is never newer than what is
+    said of it. ``gone``: the grant as it was decided, where it has left the store since."""
+    data = store.read(_config())
+    [row], _ = _named([grants.public(data["grants"].get(gid, gone), data["paused"].get(_user(), False), data, _config())])
+    return row
+
+
+def _error(error: grants.GrantError, gid=None):
+    """The refusal; ``state_moved`` also gives the grant as it is now, so that the page shows it at once."""
+    reply = guard.refuse(error.code, error.status)
+    if error.code == grants.MOVED and gid in store.read(_config())["grants"]:
+        reply.set_data(json.dumps({"error": error.code, "grant": _now(gid)}))
+    return reply
 
 
 def _instance():
@@ -73,12 +90,6 @@ def _records(rows):
     if not datasets.restricted(g.agent_user):
         return _named(rows)
     return rows, {row["dataset"]: row["dataset"] for row in rows if row.get("dataset")}
-
-
-def _grant_reply(grant):
-    data = store.read(_config())
-    [row], _ = _named([grants.public(grant, data["paused"].get(_user(), False), data, config=_config())])
-    return jsonify(row)
 
 
 def _no_dataset(code, status, *names):
@@ -122,7 +133,7 @@ def void_pairing():
 
 # ---- the user's decisions on one grant -------------------------------------------------------------------------------------
 
-def _decide(action, mutate, text, extra=None):
+def _decide(gid, action, mutate, text, extra=None):
     """Run ``mutate(data)`` -> grant under the store's lock and record it. ``text`` is a format string over ``name``."""
     def run(data):
         grant = mutate(data)
@@ -130,9 +141,19 @@ def _decide(action, mutate, text, extra=None):
     try:
         grant = store.update(_config(), run)
     except grants.GrantError as error:
-        return _error(error)
+        if error.lowered:          # its lowering part stands
+            grant = store.read(_config())["grants"][gid]
+            if action == "allow":
+                action, text = "scope", 'You changed what "{name}" may receive.'
+            _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}), refused=error.code)
+        return _error(error, gid)
+    if action == "deny" and grant["status"] == "revoked":          # an Allow was there first
+        action, text = "revoke", REVOKED
     _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
-    return _grant_reply(grant)
+    return jsonify(_now(gid, grant))
+
+
+REVOKED = 'You revoked "{name}".'
 
 
 def _clean_datasets(raw):
@@ -159,15 +180,26 @@ def allow(gid):
     see_view = ALLOW_BODY.clean(body)["see_view"]
     cap = settings.setting(_config(), "agent.images")
     called = datasets.names(_config(), g.agent_user, {"datasets": chosen})
-    return _decide("allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, called=called),
+    reply = _decide(gid, "allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, called=called,
+                                                            seen=body.get("version")),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
+    if reply.status_code == 409 and not see_view:
+        views.drop(_config(), _user())              # the tick may have been taken back: the view goes now
+    return reply
 
 
 def deny(gid):
-    reply = _decide("deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
+    return _end(gid, "deny", lambda data: grants.deny(data, _user(), gid, grants.clock()), 'You denied "{name}".')
+
+
+def _end(gid, action, mutate, text):
+    reply = _decide(gid, action, mutate, text)
     if reply.status_code == 200:
         proposals.end_for_grant(_config(), gid)
+    if reply.status_code != 200 or reply.get_json()["status"] == "revoked":      # a denied agent never saw a view
+        views.drop(_config(), _user())
     _stop_drawings()
+    levels.sweep(_config())
     return reply
 
 
@@ -178,17 +210,11 @@ def _stop_drawings():
 
 
 def revoke(gid):
-    reply = _decide("revoke", lambda data: grants.revoke(data, _user(), gid), 'You revoked "{name}".')
-    if reply.status_code == 200:
-        proposals.end_for_grant(_config(), gid)
-    views.drop(_config(), _user())
-    _stop_drawings()
-    levels.sweep(_config())
-    return reply
+    return _end(gid, "revoke", lambda data: grants.revoke(data, _user(), gid), REVOKED)
 
 
 def pause(gid):
-    reply = _decide("pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
+    reply = _decide(gid, "pause", lambda data: grants.set_paused(data, _user(), gid, True), 'You paused "{name}".')
     _stop_drawings()
     levels.sweep(_config())
     return reply
@@ -196,7 +222,8 @@ def pause(gid):
 
 def resume(gid):
     levels.sweep(_config())      # a pause ends a level; one not yet swept must not survive the end of the pause
-    return _decide("resume", lambda data: grants.set_paused(data, _user(), gid, False), 'You resumed "{name}".')
+    seen = guard.body().get("version")
+    return _decide(gid, "resume", lambda data: grants.set_paused(data, _user(), gid, False, seen), 'You resumed "{name}".')
 
 
 def level(gid):
@@ -206,10 +233,13 @@ def level(gid):
         return guard.refuse("bad_level", 400)
     chosen, page, renew = (LEVEL_BODY.clean(body)[key] for key in ("level", "page", "renew"))
     try:
-        grant = levels.choose(_config(), _user(), gid, chosen, page, renew, request.remote_addr)
+        if renew and chosen != "ask":
+            levels.renew(_config(), _user(), gid, chosen, page)
+        else:
+            levels.choose(_config(), _user(), gid, chosen, page, body.get("version"), request.remote_addr)
     except grants.GrantError as error:
-        return _error(error)
-    return _grant_reply(grant)
+        return _error(error, gid)
+    return jsonify(_now(gid))
 
 
 def _add_dataset(gid, body):
@@ -227,16 +257,17 @@ def _add_dataset(gid, body):
         grant = grants.owned(data, _user(), gid)
         have = datasets.in_grant(_config(), g.agent_user, grant, dataset) is not None
         if grant["status"] == "allowed" and have:
+            grants.decided(grant)
             return dict(grant), False
-        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS, called=called)), True
+        return dict(grants.add_dataset(data, _user(), gid, dataset, images_cap=cap, most=MAX_DATASETS, called=called, seen=body.get("version"))), True
     try:
         grant, added = store.update(_config(), run)
     except grants.GrantError as error:
-        return _error(error)
+        return _error(error, gid)
     if added:
         _event(grant, activity.about(_config(), _user(), 'You let "{name}" work with {dataset}.', dataset, name=grant["name"])["text"],
                "agent.scope_add", dataset=dataset[:100])
-    return _grant_reply(grant)
+    return jsonify(_now(gid, grant))
 
 
 def scope(gid):
@@ -246,7 +277,7 @@ def scope(gid):
     if "dataset" not in body and "see_view" in body:        # the row's tick after Allow: ``{"see_view"}`` alone
         if SCOPE_VIEW_BODY.refusal(body) is not None:
             return guard.refuse("bad_scope", 400)
-        reply = _decide("scope", lambda data: grants.set_see_view(data, _user(), gid, body["see_view"]),
+        reply = _decide(gid, "scope", lambda data: grants.set_see_view(data, _user(), gid, body["see_view"], body.get("version")),
                         'You changed what "{name}" may receive.', {"see_view": body["see_view"]})
         if reply.status_code == 200 and body["see_view"] is False:
             views.drop(_config(), _user())          # the tick is cleared: the view goes now
@@ -261,8 +292,8 @@ def scope(gid):
 
     def run(data):
         entry = datasets.named_in_grant(_config(), g.agent_user, grants.owned(data, _user(), gid), dataset) or dataset
-        return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on)
-    reply = _decide("scope", run,
+        return grants.set_scope(data, _user(), gid, entry, images, values, images_cap=cap, values_on=values_on, seen=body.get("version"))
+    reply = _decide(gid, "scope", run,
                     'You changed what "{name}" may receive.', {"dataset": dataset[:100], "images": images, "values": values})
     if reply.status_code == 404 and reply.get_json()["error"] == "dataset_not_in_grant":
         return _no_dataset("dataset_not_in_grant", 404, dataset)
@@ -279,18 +310,30 @@ def pause_all():
     paused = PAUSE_ALL_BODY.clean(body)["paused"]
     if not paused:
         levels.sweep(_config())      # as in ``resume``
-    store.update(_config(), lambda data: data["paused"].__setitem__(_user(), paused))
+    try:
+        store.update(_config(), lambda data: grants.set_all_paused(data, _user(), paused, body.get("version")))
+    except grants.GrantError as error:
+        reply = jsonify({"error": error.code, **_all_now()})
+        reply.status_code = error.status
+        return reply
     if paused:
         views.drop(_config(), _user())       # a paused agent has no view to look at, and none is kept for later
         _stop_drawings()
         levels.sweep(_config())
     activity.record(_config(), user=_user(), text="You paused all agents." if paused else "You resumed all agents.",
                     action="agent.pause_all" if paused else "agent.resume_all", address=request.remote_addr)
-    return jsonify({"paused": paused})
+    return jsonify(_all_now())
+
+
+def _all_now():
+    data = store.read(_config())
+    return {"paused": bool(data["paused"].get(_user(), False)), "version": grants.user_version(data, _user()),
+            "grants": _named(grants.listed(_config(), data, _user()))[0]}
 
 
 def revoke_all():
     def run(data):
+        grants.user_decided(data, _user())
         now = grants.clock()
         ended = []
         for grant in grants.user_grants(data, _user(), now):
@@ -357,7 +400,7 @@ ROUTES = (
     Route("grant_deny", "POST", "grants/<gid>/deny", deny),
     Route("grant_revoke", "POST", "grants/<gid>/revoke", revoke),
     Route("grant_pause", "POST", "grants/<gid>/pause", pause),
-    Route("grant_resume", "POST", "grants/<gid>/resume", resume),
+    Route("grant_resume", "POST", "grants/<gid>/resume", resume, RESUME_BODY),
     Route("grant_scope", "POST", "grants/<gid>/scope", scope, forms={"add": SCOPE_ADD_BODY, "see_view": SCOPE_VIEW_BODY, "images": SCOPE_SET_BODY}),
     Route("grant_level", "POST", "grants/<gid>/level", level, LEVEL_BODY),
     Route("pause_all", "POST", "pause-all", pause_all, PAUSE_ALL_BODY),

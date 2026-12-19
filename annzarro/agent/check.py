@@ -45,6 +45,7 @@ from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Se
 
 from annzarro.agent import describe, filter_intent, layout_form
 from annzarro.agent.schema import SchemaError, panel_schema
+from annzarro.core import names_gateway
 from annzarro.core.store_details import NUMERIC_KINDS
 from annzarro.core.user_error import UserFacingError
 
@@ -122,10 +123,10 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "fix the id, or write the configuration"),
     Row(("bad_format",), ("error",), "a text key does not match the format it reads (the hint names the expression)", "write the text in that format"),
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
-    Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (more cells than it reads names for, an unreadable "
-        "store, or no dataset), so no text the set holds is repeated: it is written as `<free text N>`", "say so when you report; with Values the text is shown"),
-    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), or its names are "
-        "too large or stored in a way the check does not read, so names in the set are not looked up", "say so when you report"),
+    Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (`message` gives the reason), so no text the set holds "
+        "is repeated: it is written as `<free text N>`", "ask again when `message` says so; else say so when you report; with Values the text is shown"),
+    Row(("names_not_checked",), ("note",), f"the cell or gene names of the dataset were not read (`message` gives the reason; the check reads no more than "
+        f"({million_text(NAMES_CAP)}) of them), so names in the set are not looked up", "ask again when `message` says so; else say so when you report"),
 )
 
 #: The codes the agents page does not list: ``code -> (level, meaning)``.
@@ -865,6 +866,7 @@ class DatasetFacts:
     n_vars: int
     _names: Dict[str, Optional[Set[str]]] = field(default_factory=dict)
     skipped_names: Set[str] = field(default_factory=set)
+    _causes: Dict[str, names_gateway.Cause] = field(default_factory=dict)
 
     @classmethod
     def read(cls, path: str) -> "DatasetFacts":
@@ -893,15 +895,20 @@ class DatasetFacts:
         return not (isinstance(total, int) and total > len(sl.get("items", [])))
 
     def names(self, entity: str) -> Optional[Set[str]]:
-        """The cell or gene names, or None when the axis is too long to read (then ``skipped_names`` says so)."""
+        """The cell or gene names, or None when they are not read (then ``skipped_names`` says so, and :meth:`why_not` why)."""
         if entity in self._names:
             return self._names[entity]
         from annzarro.agent import names_cache
-        result = names_cache.names(self.path, entity, NAMES_CAP)
-        if result is None:
+        try:
+            self._names[entity] = names_cache.names(self.path, entity, NAMES_CAP)
+        except names_gateway.NotRead as exc:
+            self._names[entity], self._causes[entity] = None, exc.cause
             self.skipped_names.add(entity)
-        self._names[entity] = result
-        return result
+        return self._names[entity]
+
+    def why_not(self, entity: str) -> str:
+        """Why the names of ``entity`` were not read: the one cause, as the end of a sentence."""
+        return self._causes.get(entity, names_gateway.Cause.FAILED).value.format(most=NAMES_CAP)
 
 
 def _config_ref_entity(walker: _Walker, slot: str) -> Optional[str]:
@@ -1249,10 +1256,10 @@ def _set_redaction(result: "CheckResult", document: Any, facts: Optional[Dataset
         return
     made = redactor(free_text(document, facts, extra_allowed=genes or ()), protect=is_protected)
     result.redaction, result.shown = _keeping_set(_keeping_note(made)), made
+    why = facts.why_not("cells") if facts is not None else names_gateway.Cause.NO_DATASET.value
     result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
-                       f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
-                       "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
-
+                       "free text is written as <free text N>. The check cannot tell a cell name from other text, because the cell names of this dataset "
+                       f"were not read: {why}."))
 
 
 def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...], bool]:
@@ -1303,9 +1310,8 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
             result.tiers.append(2)
             result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
             for entity in sorted(facts.skipped_names):
-                result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
-                                   f"(more than {NAMES_CAP:,}, too large, or stored in a way this check does not read), so names in the set are not "
-                                   "looked up."))
+                result.add(finding("note", "names_not_checked", f"Names in the set are not looked up, because the {'cell' if entity == 'cells' else 'gene'} names "
+                                   f"of this dataset were not read: {facts.why_not(entity)}."))
         result.close()
     finally:
         _SHOWN.reset(token)

@@ -62,7 +62,8 @@ def build(config, user, instance, token=None) -> dict:
         "view_held": views.held(config, user),         # false: the page that has a seeing grant sends its view again
         "login": not _login_off(config),
         "owner_warning": _login_off(config) and not reach.desktop(),
-        "grants": [grants.public(g, paused, data, config=config) for g in grants.user_grants(data, user, now)],
+        "version": grants.user_version(data, user),
+        "grants": grants.listed(config, data, user, now),
         "pairing": None if code is None else {"live": True, "expires": grants.iso(code["expires_ts"])},      # the code is shown once
         **provided,
         "activity_tail": tail,

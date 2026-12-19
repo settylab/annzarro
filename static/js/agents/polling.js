@@ -32,7 +32,8 @@ export function cadence(state, now, { panelOpen = false, previewing = false } = 
 
 /**
  * @param {object} env
- * @param {(etag: string|null) => Promise<{status: 'changed', state: object, etag: string|null} | {status: 'unchanged'} | {status: 'locked'}>} env.read
+ * @param {(etag: string|null) => Promise<{status: 'changed', state: object, etag: string|null} | {status: 'unchanged'} | {status: 'locked'} | {status: 'old'}>} env.read -
+ *   `old`: another answer was shown since this one was asked for, so it is dropped with its ETag and the state is asked again
  * @param {(state: object) => void} env.onState
  * @param {() => void} env.onLocked
  * @param {() => {panelOpen?: boolean}} [env.context] - what the cadence also depends on
@@ -62,6 +63,7 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
             const r = await read(etag);
             failures = 0;
             if (r.status === 'locked') { stopped = true; onLocked(); return; }
+            if (r.status === 'old') again = true;
             if (stopped) return;           // stopped while the request was out (Lock): its answer must not unlock the button again
             if (r.status === 'changed') { etag = r.etag; last = r.state; onState(r.state); }
         } catch {

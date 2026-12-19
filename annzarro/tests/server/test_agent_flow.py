@@ -19,7 +19,7 @@ from annzarro.tests.server.rich_store import make_rich_store
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view",
-              "scopes", "paused", "expires"}
+              "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 PANEL_SET = {"name": "t", "view": {"v": 1, "layout": {"v": 1, "hierarchy": [{"type": "tile", "id": "cell-plot-a"}], "controlState": {},
                                                       "panelConfigs": {"cell-plot-a": {"id": "cell-plot-a"}}}}}

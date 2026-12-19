@@ -558,7 +558,8 @@ def make_unlock_key(config):
 
 
 def exchange_key(config, key):
-    """The page's key for an owner token: ``("ok", token)`` or ``("invalid", None)``. A key works once; a wrong one changes nothing."""
+    """The page's key for an owner token: ``("ok", token)`` or ``("invalid", None)``. A key works once; a wrong one changes nothing. The key
+    goes and the token is made in one step against :func:`lock`."""
     remove_open_files(config, older_than=KEY_TTL_S)          # a file whose five minutes are over
     digest = _digest(key) if isinstance(key, str) and len(key) <= 200 and key.isascii() else None
     try:
@@ -570,11 +571,26 @@ def exchange_key(config, key):
 
     def spend(data):
         _prune(data, _now())
-        return data["keys"].pop(digest, None) is not None
-    if not _handshake(config, spend):
+        return issue_token(config) if data["keys"].pop(digest, None) is not None else None
+    token = _handshake(config, spend)
+    if token is None:
         return "invalid", None
     remove_open_files(config)                                  # the key is spent: the file that carried it has no use
-    return "ok", issue_token(config)
+    return "ok", token
+
+
+def lock(config) -> None:
+    """Lock: every owner token ends, and every unlock key made before it, so that an unlock still on its way finds its key gone."""
+    path = str(run_dir(config) / HANDSHAKE_FILE)
+    with atomic_store.locked(path):
+        clear_tokens(config)
+        try:
+            data = atomic_store.read_json(path, dict(_EMPTY))
+        except ValueError:
+            data = None                                        # no key is found in such a file
+        if data and data.get("keys"):
+            atomic_store.write_json(path, {**data, "keys": {}})
+    remove_open_files(config)                                  # the keys they carried are gone
 
 
 OPEN_PREFIX = "open-"

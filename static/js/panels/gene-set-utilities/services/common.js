@@ -74,7 +74,8 @@ export function mappedCoverage(found, genes, missing, service) {
     const n = genes.length;
     if (found >= n) return Coverage.complete(n, 'genes');
     // the strip's line stays short; its breakdown lists every gene (gap.names)
-    const summary = missing.slice(0, 5).join(', ') + (missing.length > 5 ? `, and ${(missing.length - 5).toLocaleString('en-US')} more` : '');
+    // in quotes, as every name in a sentence: an agent without Values is told the sentence without them (server/agent/told.py)
+    const summary = missing.slice(0, 5).map((g) => `'${g}'`).join(', ') + (missing.length > 5 ? `, and ${(missing.length - 5).toLocaleString('en-US')} more` : '');
     return new Coverage({ shown: found, total: n, unit: 'genes', gaps: [{
         reason: GAP.UNAVAILABLE, kind: 'unmapped', source: service, count: n - found, detail: summary, names: missing.slice() }] });
 }

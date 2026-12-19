@@ -131,7 +131,8 @@
           "see_view": {
             "type": "boolean",
             "default": false
-          }
+          },
+          "version": {}
         },
         "required": [
           "datasets"
@@ -158,7 +159,15 @@
     "grant_resume": {
       "method": "POST",
       "path": "grants/<gid>/resume",
-      "body": null
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {}
+        },
+        "required": [],
+        "additionalProperties": true,
+        "about": "end the pause of one agent"
+      }
     },
     "grant_scope": {
       "method": "POST",
@@ -176,7 +185,8 @@
               "enum": [
                 true
               ]
-            }
+            },
+            "version": {}
           },
           "required": [
             "dataset",
@@ -188,7 +198,8 @@
         "see_view": {
           "type": "object",
           "properties": {
-            "see_view": {}
+            "see_view": {},
+            "version": {}
           },
           "required": [
             "see_view"
@@ -203,7 +214,8 @@
               "type": "string"
             },
             "images": {},
-            "values": {}
+            "values": {},
+            "version": {}
           },
           "required": [
             "dataset"
@@ -234,7 +246,8 @@
           "renew": {
             "type": "boolean",
             "default": false
-          }
+          },
+          "version": {}
         },
         "required": [
           "level",
@@ -253,7 +266,8 @@
           "paused": {
             "type": "boolean",
             "default": true
-          }
+          },
+          "version": {}
         },
         "required": [],
         "additionalProperties": true,
@@ -414,11 +428,12 @@
           "always": {
             "type": "boolean",
             "default": false
-          }
+          },
+          "version": {}
         },
         "required": [],
         "additionalProperties": true,
-        "about": "Draw, and whether to let this agent draw this dataset unasked"
+        "about": "Draw, and whether to let this agent draw this dataset unasked (then with the version of its grant the user saw)"
       }
     },
     "render_decline": {

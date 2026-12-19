@@ -16,8 +16,8 @@ from annzarro.server.agent import activity, grants, limits, owner, pairing, stor
 from annzarro.tests.server.agent_helpers import OTHER_SITE, PAGE_ID, Page, keep_view, make_token, make_world, upload, view_of
 
 CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
-STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names"}
-GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires"}
+STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
+GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
 REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect", "host_known"}
 
@@ -542,18 +542,18 @@ def test_deny_pause_resume_and_their_reach(world):
     assert page.post(f"grants/{gid}/pause").get_json()["paused"] is True
     assert page.get("state").get_json()["grants"][0]["paused"] is True
     assert page.post(f"grants/{gid}/resume").get_json()["paused"] is False
-    assert page.post(f"grants/{gid}/deny").status_code == 409, "an allowed agent is revoked, not denied"
     assert page.post(f"grants/{gid}/revoke").get_json()["status"] == "revoked"
+    assert page.post(f"grants/{gid}/deny").status_code == 409, "an agent that has ended is not denied"
     assert page.post(f"grants/{gid}/pause").status_code == 409
 
 
 def test_pause_all_marks_every_grant_and_resume_clears_it(world):
     app, page = world
     allowed(page, name="one"), allowed(page, name="two")
-    assert page.post("pause-all").get_json() == {"paused": True}
+    assert page.post("pause-all").get_json()["paused"] is True
     state = page.get("state").get_json()
     assert state["paused"] is True and all(g["paused"] for g in state["grants"])
-    assert page.post("pause-all", {"paused": False}).get_json() == {"paused": False}
+    assert page.post("pause-all", {"paused": False}).get_json()["paused"] is False
     state = page.get("state").get_json()
     assert state["paused"] is False and not any(g["paused"] for g in state["grants"])
     assert page.post("pause-all", {"paused": "yes"}).status_code == 400
@@ -613,7 +613,8 @@ def test_set_scope_is_callable_by_the_drawing_lane(world):
     token, gid = allowed(page)
 
     def run(data):
-        grants.set_scope(data, grants.user_key(page.user if app.config["auth_enabled"] else None), gid, "a.zarr", images="on")
+        grants.set_scope(data, grants.user_key(page.user if app.config["auth_enabled"] else None), gid, "a.zarr", images="on",
+                         seen=grants.version(data, data["grants"][gid]))
         return dict(data["grants"][gid])
     assert store.update(app.config, run)["scopes"]["a.zarr"]["images"] == "on"
 

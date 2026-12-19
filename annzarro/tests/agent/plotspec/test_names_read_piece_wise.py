@@ -68,7 +68,7 @@ def test_read_set_reads_piece_wise_under_a_budget_on_both_sides_of_chunked_from(
     if side == "above_chunked_from":
         monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
     calls, Budget = _spy(monkeypatch)
-    got = names_cache.read_set(path, "cells", count=len(expected))
+    got = names_cache.read_set(path, "cells")
     assert calls["whole"] == [], f"a whole read of the index was made: {calls['whole']}"
     assert len(calls["budgets"]) == 1 and isinstance(calls["budgets"][0], Budget), f"the pieces were not read under a Budget: {calls['budgets']}"
     if side == "above_chunked_from":

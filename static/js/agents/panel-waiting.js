@@ -20,7 +20,7 @@ const STATUS = named(enums.renderActive);
 /** `Cell Plot “UMAP by cell type”`: the kind is AnnZarro's word for the type (never the raw id), the title is the agent's (cleaned, cut to 100). */
 const panelWords = (p, max = 100) => `${kindLabel(p.type)} ${quoted(p.title, max)}`;
 
-function consentCard(render, ctx) {
+function consentCard(render, version, ctx) {
     // the server decides whether "always" is on offer (the admin cap `ask` ignores it): the tick shows only when the render record says so
     const alwaysOffered = render.always_offered === true;
     const count = (render.panels || []).length || render.total || 0;
@@ -31,7 +31,7 @@ function consentCard(render, ctx) {
         agentRequest(render.agent, { why: render.why, lines: (render.panels || []).map((p) => panelWords(p)), label: [framed(render.agent), render.why ? '’s reason' : '’s plots'] }),
         alwaysOffered ? h('div', { class: 'form-check mb-1' }, always, h('label', { class: 'form-check-label small', text: 'Always allow images of this dataset for this agent', attrs: { for: `agents-always-${render.id}` } })) : null,
         h('div', { class: 'd-flex gap-2' },
-            button('Draw', () => ctx.draw(render, alwaysOffered && always.checked), { kind: 'primary', focusKey: `draw-${render.id}` }),
+            button('Draw', () => ctx.draw(render, alwaysOffered && always.checked, version), { kind: 'primary', focusKey: `draw-${render.id}` }),
             button('Decline', () => ctx.decline(render), { focusKey: `decline-${render.id}` })));
     return card;
 }
@@ -43,7 +43,7 @@ function pendingCard(grant, ctx) {
         h('div', {}, agentName(grant.name), ' wants to connect.'),
         h('div', { class: 'small text-muted' }, [from ? `From ${from}` : '', how, transportWords(grant), clock(grant.created)].filter(Boolean).join(' · ')),
         h('div', { class: 'small' }, ALLOW_ONLY_AFTER),
-        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
+        h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
 }
 
 /** The status of a drawing in progress, with Cancel, at the top of the panel. */
@@ -68,7 +68,7 @@ export function drawingSection(state, ctx) {
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
-    const cards = [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
+    const cards = [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
         ...(cards.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),

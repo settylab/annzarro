@@ -60,7 +60,6 @@ FINAL = ("done", "partial", "declined", "cancelled", "expired", "failed")
 PURPOSES = ("check", "figure")
 MAX_FORMATS = 4
 MAX_SCALE = 8
-PAGE_FACTS = ("status", "why", "panels", "done", "total", "current")
 #: how a page that draws says what it is doing (``heartbeat``'s ``phase``); any other word is ignored
 PHASES = ("waiting_idle", "drawing")
 #: the statuses of a request that has not ended, as ``shown`` tells them; the page's drawing lane claims the ``CLAIMABLE`` ones
@@ -158,11 +157,17 @@ def _overtake(config, req, verdict, now):
         else:
             _end(req, "declined", verdict.why, now)
         return
+    _forget_results(config, req)
+    req.update(status="queued", consent=False, claim=None, current=None, waiting_ts=now)
+
+
+def _forget_results(config, req):
+    """What was uploaded for ``req`` goes: the files and the facts."""
     directory = root_dir(config) / req["id"]
     for result in req["results"].values():
         for image in (result.get("images") or {}).values():
             (directory / image["file"]).unlink(missing_ok=True)
-    req.update(status="queued", consent=False, claim=None, current=None, results={}, bytes=0, waiting_ts=now)
+    req.update(results={}, bytes=0)
 
 
 # ---- settings ----------------------------------------------------------------------------------------------------------------
@@ -556,8 +561,10 @@ def _discard_unuploaded(req):
 
 # ---- the page's side ------------------------------------------------------------------------------------------------------------
 
-def consent(config, user, rid, always, cap_images):
-    """The user pressed Draw. With ``always`` the grant's Images scope for the dataset becomes ``on`` (where the site lets it)."""
+def consent(config, user, rid, always, cap_images, seen=None):
+    """The user pressed Draw. With ``always`` the grant's Images scope for the dataset becomes ``on`` (where the site lets it), in the same
+    step: on an older state than the one now (``seen``, :mod:`.grants`) that is refused, and then nothing is drawn either. Draw alone needs
+    no version: what overrules it ends the request."""
     from . import store
     applied = {"always": False}
 
@@ -571,26 +578,27 @@ def consent(config, user, rid, always, cap_images):
         verdict = _verdict(config, req)
         if verdict.answer == "no":
             raise RenderError(verdict.code, 409, refused=verdict.refused)
+        if always and cap_images == "on":
+            try:
+                store.update(config, lambda held: grants.set_scope(held, user, req["grant"], req["dataset"], images="on",
+                                                                   images_cap=cap_images, seen=seen))
+                applied["always"] = True
+            except grants.GrantError as error:
+                if error.code == grants.MOVED:
+                    raise RenderError(error.code, error.status)
         req["consent"] = req["clicked"] = True
         return dict(req)
-    req = update(config, run)
-    if always and cap_images == "on":
-        def scope(data):
-            grants.set_scope(data, user, req["grant"], req["dataset"], images="on", images_cap=cap_images)
-        try:
-            store.update(config, scope)
-            applied["always"] = True
-        except grants.GrantError:
-            pass
-    return req, applied["always"]
+    return update(config, run), applied["always"]
 
 
 def decline(config, user, rid):
+    """The user's No, also to a drawing a page has in hand: it ends, and what was uploaded of it goes, so the agent reads nothing more of it."""
     def run(data):
         req = find(data, user, rid)
-        if req["status"] != "queued":
+        if req["status"] not in ("queued", "claimed"):
             raise RenderError("not_waiting", 409)
-        _end(req, "declined", "The user declined.", clock())
+        _end(req, "cancelled" if req["status"] == "claimed" else "declined", "The user declined.", clock())
+        _forget_results(config, req)
         return dict(req)
     return update(config, run)
 
