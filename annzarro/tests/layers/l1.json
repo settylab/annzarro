@@ -1,9 +1,9 @@
 {
-  "meta": {"budgets_worker_seconds": {"browser": 700.0, "python": 1150.4}, "churn_since": "v0.8.2", "durations": "durations.json", "load_factor": 1.35, "map_commit": "2f400438c596dbe87da14f57c705184da02d8c9d", "node_factor": 0.25},
+  "meta": {"budgets_worker_seconds": {"browser": 745.0, "python": 1150.4}, "churn_since": "v0.8.2", "durations": "durations.json", "load_factor": 1.35, "map_commit": "2f400438c596dbe87da14f57c705184da02d8c9d", "node_factor": 0.25},
   "lanes": {
     "browser": {
-      "budget": 700.0,
-      "seconds": 696.501,
+      "budget": 745.0,
+      "seconds": 741.103,
       "coverage": 0.919408,
       "coverage_by_language": {"js": 0.906169, "py": 0.952119},
       "tests": [
@@ -96,6 +96,11 @@
         {"id": "annzarro/tests/browser/test_large_obsp_color.py::test_an_obsp_axis_says_click_a_cell_first_without_a_focus", "reason": "greedy", "seconds": 5.042},
         {"id": "annzarro/tests/browser/test_legend_columns.py::test_a_long_title_over_short_labels_stays_inside_the_graph[2]", "reason": "greedy", "seconds": 4.817},
         {"id": "annzarro/tests/browser/test_legend_columns.py::test_hide_and_isolate_work_from_any_column", "reason": "greedy", "seconds": 4.058},
+        {"id": "annzarro/tests/browser/test_load_clarity.py::test_a_panel_set_load_closes_the_dialog_and_shows_its_tiles", "reason": "pin: 0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3", "seconds": 12.167},
+        {"id": "annzarro/tests/browser/test_load_clarity.py::test_link_names_every_tile_from_the_start", "reason": "pin: 0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3", "seconds": 2.453},
+        {"id": "annzarro/tests/browser/test_load_clarity.py::test_tiles_are_busy_then_ready_and_a_loading_panel_closes", "reason": "pin: 0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3", "seconds": 2.338},
+        {"id": "annzarro/tests/browser/test_load_superseded.py::test_back_during_a_switch_stops_the_older_load_and_shows_the_entry", "reason": "pin: 0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3", "seconds": 14.307},
+        {"id": "annzarro/tests/browser/test_load_superseded.py::test_switching_dataset_mid_link_drops_the_links_panels", "reason": "pin: 0.9.8 regression memory: an early dataset click waited for the whole start-up and reached L3", "seconds": 13.337},
         {"id": "annzarro/tests/browser/test_many_categories.py::test_a_hover_pick_that_does_not_fit_is_refused", "reason": "greedy", "seconds": 6.653},
         {"id": "annzarro/tests/browser/test_many_categories.py::test_many_categories_are_drawn_in_64_colour_groups[barcode-BC0000-1, BC0064-1, BC0128-1 +1 more]", "reason": "greedy", "seconds": 2.155},
         {"id": "annzarro/tests/browser/test_map_picker.py::test_listbox_roles_names_and_keys[gene-plot-a]", "reason": "greedy", "seconds": 3.757},
