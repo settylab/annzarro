@@ -59,7 +59,7 @@ def test_huge_tiny_and_negative_ranges(lo, hi, k):
     check(np.concatenate([rng.uniform(lo, hi, 500), on_and_beside_every_edge(ed)]), lo, hi, k)
 
 
-@pytest.mark.parametrize("k", [2, 10, 100, 512, 2000])
+@pytest.mark.parametrize("k", [2, 10, 100, 512, 2000], ids="{} bins".format)
 def test_float32_data_widened_as_the_engine_does(k):
     rng = np.random.default_rng(32)
     x = rng.normal(0, 3, 20_000).astype(np.float32)
