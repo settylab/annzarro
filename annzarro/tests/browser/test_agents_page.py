@@ -165,6 +165,13 @@ def _open(browser, root, mock, path="/", **kw):
     return ctx, page
 
 
+def _chosen(request):
+    """The body of a choice, without the version of the state it was made on, which every such request carries."""
+    body = dict(request["body"])
+    assert isinstance(body.pop("version"), str)
+    return body
+
+
 def _until_count(page, mock, method, tail, at_least):
     """Wait on the condition "the mock has seen `at_least` such requests" (the page asks the test through an exposed function)."""
     if not getattr(page, "_agents_mock_exposed", False):
@@ -411,7 +418,7 @@ def test_deny_pause_resume_revoke_and_the_scopes(on_server, browser):
     row = ".agents-row[data-grant=g1]"
     page.select_option(f"{row} select", "ask")
     page.wait_for_function("() => document.querySelector('.agents-row[data-grant=g1] select').value === 'ask'")
-    assert mock.count("POST", "grants/g1/scope")[-1]["body"] == {"dataset": "fixture_small.zarr", "images": "ask"}
+    assert _chosen(mock.count("POST", "grants/g1/scope")[-1]) == {"dataset": "fixture_small.zarr", "images": "ask"}
     page.click(f"{row} button:has-text('Pause')")
     page.wait_for_selector(f"{row} button:has-text('Resume')")
     assert "Paused" in page.inner_text(row)
@@ -463,7 +470,7 @@ def test_pause_all_and_revoke_all_in_the_foot(on_server, browser):
     assert page.is_disabled(".agents-row[data-grant=g1] button:has-text('Resume')"), "rows are held while all are paused"
     page.click(".agents-foot button:has-text('Resume all agents')")
     _until_count(page, mock, "POST", "pause-all", 2)
-    assert mock.count("POST", "pause-all")[-1]["body"] == {"paused": False}, "Resume all is pause-all with false (resuming each grant leaves the switch on)"
+    assert _chosen(mock.count("POST", "pause-all")[-1]) == {"paused": False}, "Resume all is pause-all with false (resuming each grant leaves the switch on)"
     assert mock.count("POST", "grants/g1/resume") == [] and mock.paused is False
     page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'paused'")
     page.click(".agents-foot button:has-text('Pause all agents')")
@@ -893,7 +900,7 @@ def test_a_drawing_that_needs_consent_is_a_card_with_the_consent_words(on_server
     page.check("input[id=agents-always-r1]")
     page.click(".agents-card button:has-text('Draw')")
     page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
-    assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": True}
+    assert _chosen(mock.count("POST", "renders/r1/consent")[0]) == {"always": True}
     assert mock.count("POST", "grants/g1/scope") == [], "with the tick the server sets the scope itself"
     ctx.close()
 
@@ -911,7 +918,7 @@ def test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick(on
     assert page.query_selector("input[id=agents-always-r1]") is None
     page.click(".agents-card button:has-text('Draw')")
     page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
-    assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": False}
+    assert _chosen(mock.count("POST", "renders/r1/consent")[0]) == {"always": False}
     ctx.close()
 
 
@@ -977,7 +984,7 @@ def test_the_always_tick_follows_the_render_record_not_the_page_s_own_guess(on_s
     assert page.query_selector("input[id=agents-always-r1]") is None
     page.click(".agents-card button:has-text('Draw')")
     page.wait_for_function("() => document.querySelector('.agents-card[data-render=r1]') === null")
-    assert mock.count("POST", "renders/r1/consent")[0]["body"] == {"always": False}
+    assert _chosen(mock.count("POST", "renders/r1/consent")[0]) == {"always": False}
     ctx.close()
 
 
@@ -991,7 +998,7 @@ def test_the_rows_view_tick_is_a_scope_of_its_own(on_server, browser):
     page.check("#agents-view-g1")
     page.wait_for_function("() => document.querySelector('#agents-view-g1') && document.querySelector('#agents-view-g1').checked")
     _until_count(page, mock, "POST", "grants/g1/scope", 1)
-    assert mock.count("POST", "grants/g1/scope")[-1]["body"] == {"see_view": True}
+    assert _chosen(mock.count("POST", "grants/g1/scope")[-1]) == {"see_view": True}
     assert mock.grants[0]["see_view"] is True
     ctx.close()
 

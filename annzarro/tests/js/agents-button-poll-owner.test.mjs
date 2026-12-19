@@ -251,6 +251,13 @@ test("owner store (3b): the storage event of another tab clearing the key runs t
     assert.equal(cleared, 1);
 });
 
+test("poller: an answer older than what is shown is dropped with its ETag, and the state is asked again at once", async () => {
+    const tags = [], seen = [], answers = [{ status: "old" }, { status: "changed", state: { grants: [] }, etag: '"b"' }];
+    const p = createPoller({ read: async (tag) => { tags.push(tag); return answers.shift(); }, onState: (s) => seen.push(s), onLocked() {}, now: () => NOW, setTimer: () => 1, clearTimer() {} });
+    await p.kick();
+    assert.deepEqual([tags, seen.length], [[null, null], 1]);
+});
+
 test("poller (re-review L1): an answer that lands after stop() (Lock) does not reach onState", async () => {
     let resolve;
     const seen = [];

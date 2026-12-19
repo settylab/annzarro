@@ -9,6 +9,10 @@ Unlock and Lock are not written here. ``POST owner``, ``DELETE owner`` and the `
 routes and page guard (``owner_routes``, ``guard.page_guard``) over a state directory of the mock's own: a wrong key is
 ``invalid_key`` however many came before, a key works once, and Lock ends every owner token. Only the first key and the first token
 are fixed (``OWNER_KEY``, ``OWNER_TOKEN``), so that a test can name them.
+
+The user's decisions (a grant's routes, Pause all, Revoke all) are the server's too: ``page_routes`` over that state directory. ``grants`` and
+``paused`` stay plain values a test sets and reads: they are written to the store before a decision and read from it after, and the
+version of each is the store's. ``elsewhere`` is a decision on another page of the user.
 """
 import base64
 import contextlib
@@ -26,12 +30,15 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, Flask, jsonify
 
-from annzarro.server.agent import AgentState, guard, owner, owner_routes, page_routes, proposal_form, state as state_module
+from annzarro.server.agent import (AgentState, datasets as datasets_module, grants as grant_rules, guard, levels, owner, owner_routes, page_routes,
+                                   proposal_form, state as state_module, store)
 
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
 OWNER_TOKEN = owner.TOKEN_PREFIX + "t" * 40
 ROUTE = re.compile(r".*/api/v1/agent/.*")
+DECISION = re.compile(r"grants/([^/]+)/(allow|deny|revoke|pause|resume|scope|level)|pause-all|revoke-all")
+KEPT = ("status", "datasets", "see_view", "scopes", "paused")      # what the store holds of a row and a decision may change
 #: a 1 x 1 PNG, the layout image of a proposal that was drawn first
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpUhQAAAABJRU5ErkJggg==")
 
@@ -46,13 +53,14 @@ def grant(gid="g1", name="Claude Code", status="allowed", datasets=("fixture_sma
 
 
 def _owner_app(state_dir):
-    """The server's own owner routes, and one route behind its page guard that says whether a request is an unlocked page's."""
+    """The server's own owner and page routes, and one route behind its page guard that says whether a request is an unlocked page's."""
     app = Flask(__name__)
     app.config.update(SECRET_KEY=secrets.token_hex(16), state_dir=state_dir, auth_enabled=False, agent={"connections": True},
                       allowed_hosts=["lab.example.org"], user_file=os.path.join(state_dir, "users.json"))      # the audit log beside it
     app.extensions["annzarro_agent"] = AgentState(instance=INSTANCE)
     bp = Blueprint("agent", __name__)
     owner_routes.add_to(bp)
+    page_routes.add_to(bp)
     bp.add_url_rule("/_unlocked", "unlocked", guard.page_guard(lambda: jsonify({})), methods=["GET"])
     app.register_blueprint(bp)
     return app
@@ -116,9 +124,71 @@ class AgentMock:
         at = urlsplit(url)
         sent = {k: v for k, v in headers.items() if k in ("authorization", "content-type", "origin", "referer", "sec-fetch-site",
                                                           owner.HEADER.lower())}
-        with self._fixed_secrets():
+        # the datasets of a test need not be on the disk: every name is one the user may read
+        with self._fixed_secrets(), patching.patch.object(datasets_module, "resolve", lambda config, user, text: text):
             reply = self.app.test_client().open(path, method=method, base_url=f"{at.scheme}://{at.netloc}", headers=sent, data=data)
         return reply.status_code, reply.get_json(silent=True)
+
+    # -- the user's decisions: the server's routes ---------------------------
+    def _to_store(self):
+        """The rows and ``paused`` as a test left them, in the server's store; a row's version stays what it was."""
+        config, now, ids = self.app.config, time.time(), {g["id"] for g in self.grants}
+        config["agent"] = {"connections": True, "images": self.policy["images"], "values": self.policy["values"]}
+
+        def put(data):
+            data["grants"] = {gid: held for gid, held in data["grants"].items() if gid in ids}
+            for row in self.grants:
+                held = data["grants"].setdefault(row["id"], {"id": row["id"], "user": grant_rules.OWNER, "created_ts": now, "last_used_ts": None,
+                                                             "expires_ts": now + 86400, "token_hash": f"hash-{row['id']}"})
+                held.update(name=row["name"], **{key: row[key] for key in KEPT})
+            if self.paused != data["paused"].get(grant_rules.OWNER, False):
+                data["paused"][grant_rules.OWNER] = self.paused
+        store.update(config, put)
+
+        def hold(rows):
+            for row in self.grants:
+                was = rows.pop(row["id"], {})
+                if row["level"] != "ask":
+                    same = (was.get("level"), was.get("page")) == (row["level"], row["level_page"])
+                    rows[row["id"]] = was if same else {"level": row["level"], "page": row["level_page"], "until": now + levels.LEASE_S}
+        levels._update(config, hold)
+
+    def _from_store(self):
+        data = store.read(self.app.config)
+        self.paused = data["paused"].get(grant_rules.OWNER, False)
+        for row in self.grants:
+            held = json.loads(json.dumps(data["grants"][row["id"]]))
+            now = levels.of(self.app.config, held)
+            row.update(level=now["level"], level_page=now["level_page"], **{key: held[key] for key in KEPT})
+        self.bump()
+
+    def _shown(self, row):
+        """A row as ``GET state`` and the replies give it."""
+        data = store.read(self.app.config)
+        return {**row, "paused": bool(row["paused"] or self.paused), "version": grant_rules.version(data, data["grants"][row["id"]])}
+
+    def _decide(self, method, path, url, headers, body):
+        """The server's own answer to a decision, each grant in it as the test's row shows it."""
+        self._to_store()
+        if self.login:       # the server app here has no sign-in: the session's place is taken by a token the page never sees
+            headers = {**headers, owner.HEADER.lower(): owner.issue_token(self.app.config)}
+        status, told = self._server(method, f"/api/v1/agent/{path}", url, {**headers, "content-type": "application/json"}, json.dumps(body or {}))
+        self._from_store()
+        rows = {row["id"]: self._shown(row) for row in self.grants}
+        if "grants" in told:
+            told["grants"] = list(rows.values())
+        if "grant" in told:
+            told["grant"] = rows[told["grant"]["id"]]
+        return status, rows.get(told.get("id"), told), {}
+
+    def elsewhere(self, path, body=None):
+        """A decision on another page of the user, made on the state as it is now."""
+        self._to_store()
+        at = DECISION.fullmatch(path).group(1)
+        version = self._shown(next(g for g in self.grants if g["id"] == at))["version"] if at else grant_rules.user_version(store.read(self.app.config), grant_rules.OWNER)
+        status, told, _ = self._decide("POST", path, "http://127.0.0.1/", {owner.HEADER.lower(): owner.issue_token(self.app.config)}, {**(body or {}), "version": version})
+        assert status == 200, told
+        return told
 
     # -- state -------------------------------------------------------------
     def bump(self):
@@ -142,10 +212,11 @@ class AgentMock:
         self.bump()
 
     def state(self, token=None):
+        self._to_store()
         unlock = state_module._unlock(self.app.config, token)      # when the asking page's unlock ends, as the server says it
         return {**({"owner": unlock} if unlock else {}),
                 "policy": {**self.policy, "reach": self.reach}, "login": self.login, "owner_warning": not self.login and not self.reach["desktop"],
-                "grants": [{**g, "paused": bool(g["paused"] or self.paused)} for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
+                "version": grant_rules.user_version(store.read(self.app.config), grant_rules.OWNER), "grants": [self._shown(g) for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
                 "activity_tail": self.activity, "paused": self.paused,
                 "dataset_names": self.dataset_names}
@@ -171,7 +242,10 @@ class AgentMock:
             return
         self.requests.append({"method": request.method, "path": path, "headers": headers, "body": body, "url": request.url})
         if path == "owner" and request.method in ("POST", "DELETE") and not self.login:      # with login on the server has no such route
+            self._to_store()
             status, payload = self._server(request.method, "/api/v1/agent/owner", request.url, headers, request.post_data_buffer)
+            if request.method == "DELETE":
+                self._from_store()          # Lock ends the levels
             extra = {"Cache-Control": "no-store"}
         else:
             status, payload, extra = self.answer(request.method, path, headers, body, request.url)
@@ -248,35 +322,8 @@ class AgentMock:
             self.pairing = None
             self.bump()
             return 200, {"ok": True}, {}
-        m = re.fullmatch(r"grants/([^/]+)/(allow|deny|revoke|pause|resume|scope)", path)
-        if m:
-            g = next((g for g in self.grants if g["id"] == m.group(1)), None)
-            if g is None:
-                return 404, {"error": "no_such_grant"}, {}
-            op = m.group(2)
-            if op == "allow":
-                g.update(status="allowed", datasets=body["datasets"], see_view=bool(body["see_view"]),
-                         scopes={d: {"images": "ask", "values": False} for d in body["datasets"]})
-            elif op == "deny":
-                g["status"] = "denied"
-            elif op == "revoke":
-                g["status"] = "revoked"
-            elif op in ("pause", "resume"):
-                g["paused"] = op == "pause"
-            elif op == "scope" and set(body) == {"see_view"}:
-                g["see_view"] = bool(body["see_view"])
-            elif op == "scope":
-                g["scopes"][body["dataset"]].update({k: body[k] for k in ("images", "values") if body.get(k) is not None})      # grants.py set_scope
-            self.bump()
-            return 200, g, {}
-        if path in ("pause-all", "revoke-all"):
-            if path == "revoke-all":
-                for g in self.grants:
-                    g["status"] = "revoked"
-            else:
-                self.paused = bool((body or {}).get("paused", True))      # contract 3b: false is Resume all; an agent's own pause stays
-            self.bump()
-            return 200, ({"paused": self.paused} if path == "pause-all" else {"ok": True}), {}
+        if DECISION.fullmatch(path):
+            return self._decide(method, path, url, headers, body)
         m = re.fullmatch(r"proposals/([^/]+)(?:/(image|accept|decline|result))?", path)
         if m:
             return self.proposal_answer(method, m.group(1), m.group(2), body)
@@ -285,6 +332,14 @@ class AgentMock:
             r = next((r for r in self.renders if r["id"] == m.group(1)), None)
             if r is None:
                 return 404, {"error": "no_such_render"}, {}
+            if m.group(2) == "consent" and (body or {}).get("always") and self.policy["images"] == "on":      # renders.py consent
+                self._to_store()
+                try:
+                    store.update(self.app.config, lambda data: grant_rules.set_scope(data, grant_rules.OWNER, r["grant"], r["dataset"], images="on",
+                                                                                     seen=body.get("version")))
+                except grant_rules.GrantError as error:
+                    return error.status, {"error": error.code}, {}
+                self._from_store()
             r["status"] = {"consent": "queued", "decline": "declined", "cancel": "cancelled"}[m.group(2)]
             self.bump()
             return 200, r, {}

@@ -12,19 +12,20 @@ import { fromWords, transportWords } from './allow-facts.js';
 const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
 function scopeRow(grant, dataset, policy, act, names) {
+    const { version } = grant;
     const scope = (grant.scopes && grant.scopes[dataset]) || { images: 'ask', values: false };
     // a grant at `on` under the administrator's cap `ask` works as `ask`: show what applies
     const choices = policy.images === 'ask' ? ['off', 'ask'] : ['off', 'ask', 'on'];
     const id = `agents-scope-${grant.id}-${dataset}`.replace(/[^A-Za-z0-9_-]/g, '_');
     const images = h('select', { class: 'form-select form-select-sm agents-scope-select', attrs: { id: `${id}-images`, 'aria-label': `Images of ${datasetWords(dataset, names)} for ${quoted(grant.name)}` }, data: { focusKey: `${id}-images` } },
         ...choices.map((c) => h('option', { text: IMAGE_CHOICES[c], attrs: { value: c, selected: (policy.images === 'ask' && scope.images === 'on' ? 'ask' : scope.images) === c } })));
-    images.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, images: images.value })));
+    images.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, images: images.value, version })));
     const cells = [h('div', { class: 'agents-scope-name' }, datasetElement(dataset, names)),
         h('div', { class: 'small text-muted', text: scope.values ? 'Can read: column and gene names' : 'Can read: column and gene names, not the values' })];
     if (policy.images !== 'off') cells.push(' ', h('label', { class: 'small', text: 'Images ', attrs: { for: `${id}-images` } }), images);
     if (policy.values) {
         const values = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `${id}-values`, checked: !!scope.values }, data: { focusKey: `${id}-values` } });
-        values.addEventListener('change', () => act(grant, (api) => api.scope(grant.id, { dataset, values: values.checked })));
+        values.addEventListener('change', () => act(grant.id, (api) => api.scope(grant.id, { dataset, values: values.checked, version })));
         cells.push(' ', h('span', { class: 'form-check form-check-inline small' }, values, h('label', { class: 'form-check-label', text: 'Values (exact coordinates and the numbers of plots)', attrs: { for: `${id}-values` } })));
     }
     return h('div', { class: 'agents-scope' }, ...cells);
@@ -42,18 +43,18 @@ function row(grant, ctx) {
         // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
         tick.checked = grant.see_view === true;
-        tick.addEventListener('change', () => act(grant, (api) => api.seeView(grant.id, tick.checked), card));
+        tick.addEventListener('change', () => act(grant.id, (api) => api.seeView(grant.id, tick.checked, grant.version)));
         lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
         if (grant.paused || ctx.allPaused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
         lines.push(...levelLines(grant, ctx, card));
     }
     const actions = [];
-    const pauseButton = button(grant.paused ? 'Resume' : 'Pause', () => act(grant, (api) => (grant.paused ? api.resume(grant.id) : api.pause(grant.id)), card), { focusKey: `pause-${grant.id}` });
+    const pauseButton = button(grant.paused ? 'Resume' : 'Pause', () => act(grant.id, (api) => (grant.paused ? api.resume(grant.id, grant.version) : api.pause(grant.id))), { focusKey: `pause-${grant.id}` });
     if (ctx.allPaused) { pauseButton.disabled = true; pauseButton.title = 'Resume all agents first'; }
     actions.push(pauseButton);
     actions.push(button('Revoke', async () => {
         const yes = await askInCard(card, ['Revoke access for ', framed(grant.name), '? It is disconnected at once.'], 'Revoke');
-        if (yes) act(grant, (api) => api.revoke(grant.id), card);
+        if (yes) act(grant.id, (api) => api.revoke(grant.id));
     }, { kind: 'danger', focusKey: `revoke-${grant.id}` }));
     card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name)), ...lines, h('div', { class: 'd-flex gap-2 mt-1' }, ...actions));
     return card;
