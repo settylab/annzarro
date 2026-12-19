@@ -100,20 +100,21 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         async lockOwner() { await json(await call('DELETE', 'owner')); },
         makePairing: () => post('pairing'),
         async voidPairing() { await json(await call('DELETE', 'pairing')); },
-        allow: (grant, { datasets, seeView }) => post(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView }),
+        // `version`, where a call takes it: the state the user saw when they chose. The server refuses to widen anything from an older one.
+        allow: (grant, { datasets, seeView, version }) => post(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView, version }),
         deny: (grant) => post(`grants/${id(grant)}/deny`),
         revoke: (grant) => post(`grants/${id(grant)}/revoke`),
         pause: (grant) => post(`grants/${id(grant)}/pause`),
-        resume: (grant) => post(`grants/${id(grant)}/resume`),
+        resume: (grant, version) => post(`grants/${id(grant)}/resume`, { version }),
         /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
-        level: async (grant, level, page, { renew = false, keepalive = false } = {}) => json(await call('POST', `grants/${id(grant)}/level`,
-            { level, page, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
+        level: async (grant, level, page, { version, renew = false, keepalive = false } = {}) => json(await call('POST', `grants/${id(grant)}/level`,
+            { level, page, version, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
         /** "Add this dataset": the one way a grant gains a dataset. */
-        addDataset: (grant, dataset) => post(`grants/${id(grant)}/scope`, { dataset, add: true }),
+        addDataset: (grant, dataset, version) => post(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
-        seeView: (grant, seeView) => post(`grants/${id(grant)}/scope`, { see_view: !!seeView }),
-        scope: (grant, { dataset, images, values }) => post(`grants/${id(grant)}/scope`, { dataset, images, ...(values === undefined ? {} : { values }) }),
-        consent: (render, { always }) => post(`renders/${id(render)}/consent`, { always: !!always }),
+        seeView: (grant, seeView, version) => post(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
+        scope: (grant, { dataset, images, values, version }) => post(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
+        consent: (render, { always, version }) => post(`renders/${id(render)}/consent`, { always: !!always, version }),
         cancelRender: (render) => post(`renders/${id(render)}/cancel`),
         decline: (render) => post(`renders/${id(render)}/decline`),
         /** The page form of a proposal: the card form with `document` (text) and `findings`. */
@@ -129,7 +130,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
         putView: async (body) => { await json(await call('PUT', 'view', body)); },
         /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
-        pauseAll: (paused = true) => post('pause-all', { paused: !!paused }),
+        pauseAll: (paused = true, version = undefined) => post('pause-all', { paused: !!paused, version }),
         revokeAll: () => post('revoke-all'),
         activity: ({ agent, before } = {}) => {
             const q = new URLSearchParams();

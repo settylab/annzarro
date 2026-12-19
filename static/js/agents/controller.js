@@ -8,7 +8,6 @@ import { createPoller } from './polling.js';
 import { createPanel } from './panel.js';
 import { askAllow } from './allow-dialog.js';
 import { openUnlockDialog, EXPIRED_NOTE } from './unlock-dialog.js';
-import { dialogNote } from '../ui/card-dialog.js';
 import { agentHook, setAgentHook } from './hooks.js';
 import { createLevelHolder } from './levels-hold.js';
 import { createAutoApply } from './proposal-auto.js';
@@ -35,6 +34,14 @@ const NO_PROPOSALS = {
     createProposalNotices: () => ({ onState() {}, withdraw() {}, clear() {} }),
 };
 
+/** What the panel says of a decision that does not stand as the user made it. */
+function notDone(error) {
+    if (error.code === 'state_moved') return 'Something changed before this choice arrived, so nothing more was allowed. This is how it stands now: choose again if you still want it.';
+    if (error.status === undefined) return 'AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.';
+    if (error.status === 409 || error.status === 404) return 'This was no longer possible, so nothing was done.';
+    return 'That did not work. Try again.';
+}
+
 /**
  * @param {object} env
  * @param {object} env.api
@@ -53,6 +60,8 @@ export function createController(env) {
     const now = env.now || Date.now;
     let latest = null;
     let mode = 'init';
+    let shown = 0;             // how many answers were shown
+    let visit = 0;             // how often the page was locked
     let stopStage = null;
     let opening = false;       // the user unlocked to reach Agents: the panel opens with the first state
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
@@ -77,9 +86,10 @@ export function createController(env) {
         },
     });
     const win = globalThis.window || new EventTarget();      // Node tests have no window
-    const holder = createLevelHolder({ api, page: pageId, target: win });
+    const holder = createLevelHolder({ api, page: pageId, ask, target: win });
     const auto = createAutoApply({
-        api, page: pageId, holder, gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
+        api, page: pageId, holder: { holds: holder.holds, choose: (grant, level) => ask((a) => a.level(grant, level, pageId)) },
+        gate: createIdleGate({ target: win, loads: loadsInFlight }), state: () => latest, host: proposalHost,
         accept: acceptProposal, now,
         visible: () => document.visibilityState === 'visible',
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it
@@ -102,7 +112,9 @@ export function createController(env) {
         context: () => ({ panelOpen, previewing: !!proposals.previewing() }),
         // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
         read: async (etag) => {
+            const at = shown;
             const answer = await api.state(etag);
+            if (at !== shown) return { status: 'old' };
             if (answer.status === 'unchanged' && latest) uploader.onState(latest);
             return answer;
         },
@@ -111,12 +123,35 @@ export function createController(env) {
         now,
     });
 
-    async function act(grant, call, card, about = grant && grant.id) {
-        const place = about ? panel.placeOf(about) : null;
-        try { await call(api); } catch (error) {
-            if (card) dialogNote(card, error && error.code === 'locked' ? 'This page is locked.' : 'That did not work. Try again.');
-            if (error && error.code === 'locked') { gotLocked(); return; }
+    /**
+     * Send one decision and show the answer: the agent, or all of them, as the server has them now (a refusal says so too). Answers may come
+     * in any order, so one is shown only if no other was shown since its request went out: nothing older ever replaces what is shown.
+     */
+    async function ask(call) {
+        const at = shown;
+        const show = (told) => {
+            if (at !== shown || !latest || !told) return;
+            const rows = told.grants || [told.grant || told];
+            const grants = latest.grants.map((g) => rows.find((r) => r.id === g.id) || g);
+            if (told.grants || grants.some((g, i) => g !== latest.grants[i])) apply({ ...latest, grants, ...(told.grants ? { paused: told.paused, version: told.version } : {}) });
+        };
+        try {
+            show(await call(api));
+        } catch (error) {
+            if (error.code === 'locked' && at === shown) gotLocked();
+            show(error.data);
+            throw error;
         }
+    }
+
+    async function act(about, call) {
+        const place = panel.placeOf(about);
+        const unlocked = visit;
+        panel.say(null);
+        try { await ask(call); } catch (error) {
+            if (error.code !== 'locked' && unlocked === visit) panel.say(place, notDone(error));
+        }
+        if (unlocked !== visit) return;            // locked meanwhile: the page shows nothing of it
         await poller.kick();
         panel.focusAfter(place);
     }
@@ -127,21 +162,20 @@ export function createController(env) {
         askAllowFor: async (grant) => {
             if (document.querySelector('.agents-dialog')) return;      // one question at a time
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
-            if (answer) await act(grant, (a) => a.allow(grant.id, answer));
+            if (answer) await act(grant.id, (a) => a.allow(grant.id, { ...answer, version: grant.version }));
         },
-        draw: (render, always) => act(null, (a) => a.consent(render.id, { always }), null, render.id),
-        decline: (render) => act(null, (a) => a.decline(render.id), null, render.id),
+        draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
+        decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,
         openPath: () => { const d = env.openDatasets()[0]; return d ? d.path : null; },
-        choosing: (grant) => holder.choosing(grant.id),
-        chooseLevel: (grant, level, card) => act(grant, () => holder.choose(grant.id, level), card),
-        addDataset: (grant, dataset, card) => act(grant, (a) => a.addDataset(grant.id, dataset), card),
-        cancel: (render) => act(null, (a) => a.cancelRender(render.id), null, render.id),
+        chooseLevel: (grant, level) => act(grant.id, (a) => a.level(grant.id, level, pageId, { version: grant.version })),
+        addDataset: (grant, dataset) => act(grant.id, (a) => a.addDataset(grant.id, dataset, grant.version)),
+        cancel: (render) => act(render.id, (a) => a.cancelRender(render.id)),
         proposalCard: (proposal) => proposalCard(proposal, cardEnv),
         proposalsKey: () => `${cardEnv.key}|${proposals.previewing()}`,
         revokeAll: async () => {
             const host = document.querySelector('.agents-foot');
-            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act(null, (a) => a.revokeAll(), host, 'all');
+            if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act('all', (a) => a.revokeAll());
         },
         lock: () => lockNow(),
         onChanged: () => poller.kick(),
@@ -151,6 +185,8 @@ export function createController(env) {
     function apply(state) {
         if (mode === 'locked') return;
         latest = state;
+        shown += 1;
+        holder.shown(state.grants || []);
         if (mode !== 'ready') {
             mode = 'ready';
             startStage();
@@ -193,6 +229,8 @@ export function createController(env) {
         mode = 'locked';
         opening = false;
         latest = null;
+        shown += 1;                // an answer to what was asked before is not shown any more
+        visit += 1;
         if (stopStage) { stopStage(); stopStage = null; }
         panel.close();
         if (env.desktop) {
