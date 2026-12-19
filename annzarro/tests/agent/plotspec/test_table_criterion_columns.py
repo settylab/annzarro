@@ -446,6 +446,7 @@ def record(criteria, columns, more=None):
 
 def test_the_step_carries_one_decision_for_each_criterion():
     _, got = record([t("labe", "<", ["5"], origData="obs_dmix_main"), {"logic": "OR", "criteria": [t("nothing", "=", ["1"]), t("Cell ID", "=", ["1"])]}], obs("dmix", "labe"))
+    assert got is not None, "the step carries no record"
     assert [(d["path"], d["is"]) for d in got] == [([0], "bound"), ([1, 0], "skipped"), ([1, 1], "undecided")]
     assert (got[0]["type"], got[0]["cells"]) == ("cell-table-a#column:dmix", "cell-table-a#column:labe")
 
