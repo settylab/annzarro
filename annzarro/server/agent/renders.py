@@ -473,6 +473,31 @@ def withheld(config, grant, req) -> bool:
     return req.get("agent_view") is not None or (bool(req.get("stored")) and not datasets.values_allowed(config, grant, req["dataset"]))
 
 
+def at_read(config, grant, req) -> dict:
+    """``req`` as an agent is to read it NOW. A request of a stored set asked with Values (no ``agent_view``) whose Values are off at read time gets the
+    ``agent_view`` it would have had at the start, rebuilt from the stored document and the dataset's names: the ids, titles and handles of its plots
+    and the texts of every panel of the set, so every route (``get_render``, a wait, a cancel, a resource) tells the same words, not the raw ones.
+    Any other request is returned as it is. A request whose view cannot be rebuilt is refused as a dataset the agent may not use."""
+    if req.get("agent_view") is not None or not withheld(config, grant, req):
+        return req
+    user = grant["user"]
+    document = None
+    try:
+        document = document_of(config, req["id"])
+    except (OSError, ValueError):
+        pass
+    shown_of = told_text.shown_of(config, user[5:] if user.startswith("user:") else None, req["dataset"], document)
+    if shown_of is None:
+        raise RenderError("not_in_scope", 403)
+    plots = {p["id"]: p for p in plots_of(document, shown_of)}
+    if any(p["id"] not in plots for p in req["panels"]):
+        raise RenderError("not_in_scope", 403)
+    _, view = split_shown([plots[p["id"]] for p in req["panels"]])
+    view["texts"], titles = told_text.of_document(document, shown_of)
+    view["titles"] = {**titles, **view["titles"]}
+    return {**req, "agent_view": view}
+
+
 def shown(config, req, now=None, agent=False) -> dict:
     """The request as pages and agents are told it. The status adds what the clock and the other stores say. ``agent``: the form an agent
     is told; a request of a stored set drawn without Values (``agent_view``) says the ids and titles it kept at the start, never the set's."""
@@ -696,10 +721,6 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
     for key in ("message", "reason", "coverage", "notices", "why"):
         if key in body:
             body = {**body, key: say(body[key])}
-    stripped = {}
-    for fmt, data in held.items():
-        kept = render_images.without_recipe(fmt, data)       # the size an agent reads (it is handed the image without the page's recipe)
-        stripped[fmt] = None if kept is None else len(kept)
     cleaned = {
         "subset_applied": _subset_applied(body.get("subset")),
         "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
@@ -741,7 +762,7 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
             for fmt, content in held.items():
                 name = f"{panel}.{render_images.EXT[fmt]}"
                 _write(directory / name, content)
-                files[fmt] = {"file": name, "bytes": len(content), "stripped": stripped.get(fmt)}
+                files[fmt] = {"file": name, "bytes": len(content)}
             req["bytes"] += total
         except OSError:
             # the failure is the server's: this plot ends as failed, so it is neither drawn again nor holds the drawing slot (3h item 5)

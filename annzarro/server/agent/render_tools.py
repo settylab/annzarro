@@ -131,16 +131,22 @@ def _uri(rid, ref, fmt):
 
 
 def _read_size(config, req, panel, fmt, image, held_back) -> int:
-    """The size of the image an agent reads: the stored file, or (without Values) the file without the page's recipe, as stored when it came."""
+    """The size of the image an agent reads: the stored file, or (without Values) the file as ``read_resource`` hands it, without the page's recipe,
+    measured now by the same function (a size kept at upload goes stale when the stripper changes)."""
     if not held_back:
         return image["bytes"]
-    if "stripped" in image:
-        return image["stripped"] or 0
     try:
-        data = render_images.without_recipe(fmt, renders.image_path(config, req, panel, fmt)[0].read_bytes())      # a drawing stored before the size was kept
+        data = render_images.without_recipe(fmt, renders.image_path(config, req, panel, fmt)[0].read_bytes())
     except (renders.RenderError, OSError):
         return 0
     return len(data) if data is not None else 0
+
+
+def _at_read(config, grant, req):
+    try:
+        return renders.at_read(config, grant, req)
+    except renders.RenderError as error:
+        raise _refuse(error) from None
 
 
 def get_render(config, user, grant, rid) -> dict:
@@ -151,6 +157,7 @@ def get_render(config, user, grant, rid) -> dict:
     except renders.RenderError as error:
         raise _refuse(error) from None
     _need_may_draw(config, grant, req)
+    req = _at_read(config, grant, req)
     out = renders.shown(config, req, agent=True)
     view = req.get("agent_view")
     held_back = renders.withheld(config, grant, req)      # without Values NOW (or since the request): no document, no subset, no recipe, no lines
@@ -169,11 +176,13 @@ def get_render(config, user, grant, rid) -> dict:
                     **({} if held_back else {"subset": got.get("subset")}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
                     "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, i, held_back), "uri": _uri(rid, ref, f)}
-                               for f, i in (got.get("images") or {}).items()]}
+                               for f, i in (got.get("images") or {}).items() if not (held_back and f == "svg")]}
             item["coverage"] = say(item["coverage"])
             figures.append(item)
             if req["purpose"] == "check":
                 for f in (got.get("images") or {}):
+                    if held_back and f == "svg":
+                        continue
                     inline.append({"panel": item["panel"], "format": f, "mime": render_images.MIME[f], "uri": _uri(rid, ref, f)})
         out["results"] = figures
         if inline and req["purpose"] == "check":
@@ -214,6 +223,7 @@ def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.s
 def cancel_render(config, user, grant, rid) -> dict:
     try:
         req = renders.cancel_by_agent(config, user, grant["id"], rid)
+        req = renders.at_read(config, grant, req)
     except renders.RenderError as error:
         raise _refuse(error) from None
     return renders.shown(config, req, agent=True)
@@ -242,6 +252,9 @@ def read_resource(config, user, grant, uri):
         req = renders.find(renders.read(config), user, rid, grant["id"])
         _need_may_draw(config, grant, req)
         if fmt is None:
+            raise renders.RenderError("not_found", 404)
+        req = renders.at_read(config, grant, req)
+        if fmt == "svg" and renders.withheld(config, grant, req):      # an SVG keeps the page's own text (titles, labels): no Values, no SVG
             raise renders.RenderError("not_found", 404)
         panel = _of_handle(req, panel)
         path, mime = renders.image_path(config, req, panel, fmt)
