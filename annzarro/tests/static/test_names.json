@@ -16906,6 +16906,9 @@
   "test_the_users_last_word_holds_in_every_order",
   "test_the_users_last_word_holds_with_two_workers"
  ],
+ "annzarro/tests/server/test_agent_decisions_restricted.py": [
+  "test_a_reply_to_a_decision_names_the_dataset_as_the_page_does"
+ ],
  "annzarro/tests/server/test_agent_desktop.py": [
   "test_a_clean_stop_removes_only_its_own_file",
   "test_a_directory_others_can_read_gets_the_file_and_keeps_its_permissions",
@@ -17406,6 +17409,27 @@
   "test_the_place_of_a_path_that_cannot_be_left_out_holds_no_key_of_a_stored_set",
   "test_the_recipe_goes_to_an_agent_with_values_only_and_holds_no_path",
   "test_the_withheld_form_is_left_as_it_is_where_no_path_is_cut"
+ ],
+ "annzarro/tests/server/test_agent_paths_before_names.py": [
+  "test_a_drawing_stored_before_the_restriction_tells_no_folder",
+  "test_a_drawing_whose_user_is_restricted_at_the_claim_alone_tells_no_name",
+  "test_a_finding_tells_no_folder_whatever_its_name_holds",
+  "test_a_path_longer_than_a_label_is_cut_before_the_text_is_shortened",
+  "test_a_restricted_users_agent_is_told_no_folder_of_the_server_itself",
+  "test_a_short_name_behind_a_folder_is_withheld_by_every_tool_alike",
+  "test_a_text_that_names_a_file_of_the_user_tells_no_folder_above_the_grant",
+  "test_a_tool_that_knows_nothing_of_the_order_keeps_it",
+  "test_every_tool_cuts_paths_then_withholds_names_then_shortens",
+  "test_every_tool_is_tried_below",
+  "test_outside_a_call_no_text_is_changed",
+  "test_the_cut_ends_with_the_call_and_one_in_another_holds_alone",
+  "test_the_cut_of_a_call_is_made_once_and_only_for_a_text_that_can_hold_a_path",
+  "test_the_folders_above_a_granted_dataset_are_not_told",
+  "test_the_lines_that_make_a_figure_again_hold_no_path",
+  "test_the_title_of_a_drawing_tells_no_folder_whatever_its_name_holds",
+  "test_the_user_is_shown_their_own_set_as_it_is",
+  "test_titles_are_chosen_before_paths_are_cut_where_a_page_takes_a_drawing",
+  "test_what_a_page_reports_of_a_plot_tells_no_folder"
  ],
  "annzarro/tests/server/test_agent_plain_http.py": [
   "test_a_changed_setting_holds_for_earlier_grants_from_the_next_start",
