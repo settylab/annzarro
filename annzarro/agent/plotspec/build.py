@@ -12,6 +12,7 @@ from annzarro import __version__
 from annzarro.agent import facts
 from annzarro.agent.check import panel_type_of
 from annzarro.agent.plotspec import elements as el
+from annzarro.agent.plotspec.adapters.bins import balance_ignored
 from annzarro.agent.plotspec.graph import order as order_elements
 from annzarro.agent.schema import panel_schema
 
@@ -170,21 +171,23 @@ def _whole(value):
 
 
 def _typed(given, findings):
-    """The subset's ``where``, ``balance`` and ``part`` of the types the server reads; a value of another type, or a condition that is no
-    object, is left out of the specification with a finding (a wrong-typed value is not copied). ``part`` is read as ``n`` and ``seed`` are."""
+    """The subset's ``where``, ``balance`` and ``part`` as the page means them, without copying a wrong-typed value. What the page ignores (a
+    ``where`` that is no list, a ``balance`` that is falsy or empty text in JS) is left out, and the subset is the plain one. What makes the page
+    or the server refuse the subset is left out with a finding: a condition that is no object; and a ``balance`` in effect that is no column name,
+    which stays as a value no reader takes for a name (a list or an object as ``{}``). ``part`` is read as ``n`` and ``seed`` are."""
     def drop(what):
         if findings is not None:
             findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's {what} is not of a type the server reads; it is left out of the specification."))
     where, balance, part = given.get("where"), given.get("balance"), given.get("part")
-    if where is not None and not isinstance(where, list):
-        drop("`where`")
-        where = None
-    entries = [c for c in where or [] if isinstance(c, dict)]
-    if len(entries) < len(where or []):
+    where = where if isinstance(where, list) else []
+    entries = [c for c in where if isinstance(c, dict)]
+    if len(entries) < len(where):
         drop("`where` condition")
-    if balance is not None and not (isinstance(balance, str) and balance):
-        drop("`balance`")
+    if balance_ignored(balance, given.get("n")):
         balance = None
+    elif not isinstance(balance, str):
+        drop("`balance`")
+        balance = _whole(balance) if isinstance(balance, (bool, int, float)) and not isinstance(_whole(balance), str) else {}
     if part is not None:
         part = _whole(part)                            # as ``n`` and ``seed``: a whole float is its int, a value the server refuses is kept or marked
     return entries, balance, part

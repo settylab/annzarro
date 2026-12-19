@@ -88,8 +88,9 @@ def test_check_a_numeric_zero_part_is_no_part_in_the_step_and_in_the_request(par
 
 @pytest.mark.parametrize("part", [False, True, "", "0", [], {}, [1], 1.5, -1], ids=["false", "true", "empty text", "text 0", "[]", "{}", "[1]", "1.5", "-1"])
 def test_check_every_non_numeric_or_bad_part_is_written_and_the_page_drops_it(part):
+    """A list or an object is written as a marker, never copied."""
     assert page_says([json.dumps({"n": 100, "seed": 0, "part": part})]) == [{"dropped": True}]
-    assert build_subset({"n": 100, "seed": 0, "part": part}, True, {"n_obs": st.N_OBS}, LARGE)["part"] == part
+    assert build_subset({"n": 100, "seed": 0, "part": part}, True, {"n_obs": st.N_OBS}, LARGE)["part"] == (f"<{type(part).__name__} of {len(part)}>" if isinstance(part, (list, dict)) else part)
 
 
 # ------------------------------------------------------------------------------------------------ script level

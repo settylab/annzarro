@@ -359,7 +359,7 @@ ANSWER_WORDS = frozenset({
     "spec", "version", "annzarro", "document_sha256", "view", "nodes", "rules", "graph", "order", "cycles", "numbers", "status", "why",
     "truncated", "left_out", "errors_total", "n_obs", "n_var",
     # the elements (``build._node``): their fields, and the words of a status
-    "panel", "aspect", "inputs", "steps", "source", "slot", "axis", "not_captured", "decided_at_open", "elements", "focus", "cell", "channel",
+    "panel", "aspect", "inputs", "steps", "source", "slot", "axis", "not_captured", "decided_at_open", "elements", "focus", "cell", "channel", "keeps",
     "blocked", "cyclic", "not_allowed", "not_applied",
     # the codes that no table lists (``test_every_code_the_code_writes_is_protected`` finds them by their source)
     "loop", "not_specified", "subset_not_applied", "not_a_set", "reference_unreadable", "subset_ignored_in_add", "subset_value_dropped", "answer_truncated", "errors_not_listed",
@@ -395,7 +395,7 @@ def _answer_words() -> frozenset:
 
 def is_protected(s: str) -> bool:
     """Whether ``s`` is a word of the answer (it is never rewritten, key or value): the schema vocabulary, a finding level or code, a key of an
-    answer, a status word, or an id the rule registry lists (``table.filter@1``; a string that only looks like one is not protected)."""
+    answer, a status word, or an id the rule registry lists (``table.filter@2``; a string that only looks like one is not protected)."""
     return s in _answer_words()
 
 
