@@ -156,10 +156,13 @@ export const onUndecidedPreview = () => {
 
 /** A reload that lost the state of a preview's entry: the entry gets it back, by `write`. */
 function recoverState(write) {
+    if (window.self !== window.top) return;      // the mark is the tab's page's: a copy of the app in a frame of it has no say
     const open = read(OPEN);
-    setOpen(null);
-    if (!open || window.history.state || navigationType(window.performance) !== 'reload') return;
-    if (!open.links.includes(hashString(window.location.href))) return;      // a link of the user's, not the preview
+    if (!open || markOf(window.history.state)) return;      // kept until the step out has landed (the popstate listener): this page may be reloaded too
+    if (window.history.state || navigationType(window.performance) !== 'reload' || !open.links.includes(hashString(window.location.href))) {
+        setOpen(null);      // an entry or a link of the user's, not the preview
+        return;
+    }
     const azPreview = { id: open.id, back: open.back, path: datasetIn(window.location.href) };
     write({ azIdx: open.idx, azPreview });
 }
