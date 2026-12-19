@@ -76,17 +76,22 @@ def other_reads(url):
 def _session(root, store, ids=IDS):
     pw = playwright.sync_playwright().start()
     browser = pw.chromium.launch()
-    page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
-    errors = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(make_link(root, store, ids))
-    wait_for_open(page)
-    page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 2", timeout=90_000)
-    # the address follows the view (the first write turns the link's own payload into the page's)
-    page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30_000)
-    # a first step to undo, so that Undo is live before the change under test starts (A11: it is never dimmed for a load)
-    page.locator(".tile[data-tile-id='cell-plot-A'] .tile-toggle-controls").first.click()
-    page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) >= 1 && document.getElementById('view-undo').getAttribute('aria-disabled') === 'false'", timeout=30_000)
+    try:
+        page = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(make_link(root, store, ids))
+        wait_for_open(page)
+        page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 2", timeout=90_000)
+        # the address follows the view (the first write turns the link's own payload into the page's)
+        page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30_000)
+        # a first step to undo, so that Undo is live before the change under test starts (A11: it is never dimmed for a load)
+        page.locator(".tile[data-tile-id='cell-plot-A'] .tile-toggle-controls").first.click()
+        page.wait_for_function("() => ((history.state && history.state.azIdx) || 0) >= 1 && document.getElementById('view-undo').getAttribute('aria-disabled') === 'false'", timeout=30_000)
+    except BaseException:       # the caller has nothing to close yet, and a Playwright left running breaks every later browser test of the worker
+        browser.close()
+        pw.stop()
+        raise
     return pw, browser, page, errors
 
 

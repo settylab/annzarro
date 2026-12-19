@@ -99,6 +99,7 @@ def _open_page(browser, url, width=1400, height=900, **ctx):
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(url)
     page.wait_for_selector(f"{OPENER} {ROW}", timeout=30000)
+    page.wait_for_load_state("networkidle")       # start-up builds the opener's list more than once: a test acts on the last one
     return page, context
 
 
