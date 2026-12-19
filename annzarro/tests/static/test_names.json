@@ -6601,6 +6601,13 @@
   "test_the_notice_of_a_flagged_file_offers_to_clear_it_and_undo_puts_it_back",
   "test_the_save_dialogs_lock_line_offers_the_action_only_to_the_desktop_app_and_only_when_free"
  ],
+ "annzarro/tests/compat/test_corpus_forms.py": [
+  "test_every_entry_has_its_files",
+  "test_no_corpus_entry_holds_a_form_that_only_builds_wrote",
+  "test_the_corpus_has_entries_of_the_releases_that_began_the_panels",
+  "test_the_scan_finds_a_form_planted_in_a_releases_entry",
+  "test_the_scan_finds_each_form"
+ ],
  "annzarro/tests/core/test_any_gene_detected.py": [
   "test_a_cell_without_a_finite_value_is_out_of_the_denominator",
   "test_a_group_none_of_whose_cells_has_a_value_has_no_cells_and_none_above",

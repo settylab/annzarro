@@ -112,6 +112,25 @@ VIEWS = {
 }
 
 
+# Entries a user builds in the release's own UI: the driver of each (drive_*.py: ENTRIES = {name: fn(page, version)}) adds the
+# panels and sets their options by clicking, so the stored form is the one that release writes, not one this file composes.
+# Optional per release: a driver may raise Skip for a control the release does not have, and the entry is left out.
+class Skip(Exception):
+    pass
+
+
+def _drivers():
+    import importlib
+    out = {}
+    for mod in ("drive_cell_gene", "drive_cell_count", "drive_cell_grouping"):
+        try:
+            out.update(importlib.import_module(f"annzarro.tests.compat.{mod}").ENTRIES)
+        except ImportError as exc:
+            if mod not in str(exc):
+                raise
+    return out
+
+
 def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -153,7 +172,8 @@ def main(checkout, version, out_dir=None, only=None):
                     "store": "fixture_small.zarr", "saved_path": store, "entries": {}}
         with sync_playwright() as p:
             browser = p.chromium.launch()
-            for name, view in VIEWS.items():
+            driven = _drivers()
+            for name, view in {**VIEWS, **{n: None for n in driven}}.items():
                 if only and name not in only:
                     continue
                 ctx = browser.new_context(viewport={"width": 1400, "height": 1000}, permissions=["clipboard-read", "clipboard-write"])
@@ -161,15 +181,27 @@ def main(checkout, version, out_dir=None, only=None):
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 # a release from 0.8 on asks about a link's absolute path: the store is named as the data directory names it
-                page.goto(f"{root}/?dataset_path=fixture_small.zarr#view={_payload(view)}")
-                # 0.8 asks before it opens a link; an older release does not
-                try:
-                    page.wait_for_selector("#open-link-open:not([disabled])", timeout=8000)
-                    page.click("#open-link-open")
-                except Exception:
-                    pass
-                page.wait_for_function("() => window.PanelManager && PanelManager.getActivePanels().length > 0", timeout=30000)
-                page.wait_for_timeout(3000)
+                if view is None:
+                    page.goto(f"{root}/?dataset_path=fixture_small.zarr")
+                    page.wait_for_function("() => window.PanelManager && document.querySelector('.tile-container')", timeout=30000)
+                    page.wait_for_timeout(3000)
+                    try:
+                        driven[name](page, version)
+                    except Skip as why:
+                        print(f"{name}: left out on {version}: {why}")
+                        ctx.close()
+                        continue
+                    page.wait_for_timeout(2000)
+                else:
+                    page.goto(f"{root}/?dataset_path=fixture_small.zarr#view={_payload(view)}")
+                    # 0.8 asks before it opens a link; an older release does not
+                    try:
+                        page.wait_for_selector("#open-link-open:not([disabled])", timeout=8000)
+                        page.click("#open-link-open")
+                    except Exception:
+                        pass
+                    page.wait_for_function("() => window.PanelManager && PanelManager.getActivePanels().length > 0", timeout=30000)
+                    page.wait_for_timeout(3000)
                 # the release's own Share Link
                 # a release that copies the link (0.8) is heard as it does; an older one shows it in a field
                 page.evaluate("""() => { window.__azCopied = null; const c = navigator.clipboard; if (!c || c.__azWrapped) return;

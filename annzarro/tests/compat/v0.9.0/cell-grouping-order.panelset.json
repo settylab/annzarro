@@ -1,0 +1,320 @@
+{
+  "constants": {
+    "cellRows": {
+      "cell_0000": 0
+    },
+    "focusedCell": "cell_0000",
+    "focusedGene": "GENE000"
+  },
+  "created_at": "2026-12-18T20:16:37.662671",
+  "dataset": "fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14329385.rqRkFD/tmp/az-corpus-0_t8pc1b/data/fixture_small.zarr",
+  "datasetName": "",
+  "modified_at": "2026-12-18T20:16:37.662671",
+  "modified_by": null,
+  "name": "cell-grouping-order",
+  "owner": null,
+  "panelConfigs": {
+    "cell-grouping-1797653781383": {
+      "config": {
+        "groupOverrides": [
+          {
+            "color": "#56b4e9",
+            "key": [
+              "c:4"
+            ],
+            "label": "4",
+            "name": "4"
+          },
+          {
+            "color": "#d62728",
+            "key": [
+              "c:1"
+            ],
+            "name": "1"
+          },
+          {
+            "key": [
+              "c:3"
+            ],
+            "label": "Renamed group",
+            "name": "3"
+          }
+        ],
+        "order": {
+          "anchors": [
+            {
+              "key": [
+                "c:2"
+              ],
+              "last": true
+            },
+            {
+              "after": [
+                "c:1"
+              ],
+              "key": [
+                "c:3"
+              ]
+            },
+            {
+              "after": null,
+              "key": [
+                "c:1"
+              ]
+            },
+            {
+              "after": [
+                "c:0"
+              ],
+              "key": [
+                "c:4"
+              ],
+              "pin": true
+            }
+          ],
+          "by": "size",
+          "mode": "manual",
+          "reverse": true
+        },
+        "partitionings": [
+          {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          }
+        ],
+        "title": "Grouping 1",
+        "version": 1,
+        "visible": {
+          "keys": [
+            [
+              "c:0"
+            ]
+          ],
+          "mode": "except"
+        }
+      },
+      "id": "cell-grouping-1797653781383",
+      "isSelectionTile": false,
+      "title": "Grouping 1",
+      "type": "cell-grouping"
+    },
+    "cell-grouping-1797653790246": {
+      "config": {
+        "partitionings": [
+          {
+            "order": {
+              "by": "size",
+              "reverse": true
+            },
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          },
+          {
+            "order": {
+              "by": "name"
+            },
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          }
+        ],
+        "title": "Grouping 2",
+        "version": 1
+      },
+      "id": "cell-grouping-1797653790246",
+      "isSelectionTile": false,
+      "title": "Grouping 2",
+      "type": "cell-grouping"
+    }
+  },
+  "timestamp": "2026-12-19T04:16:37.659Z",
+  "view": {
+    "annzarro": "0.9.1",
+    "constants": {
+      "cellRows": {
+        "cell_0000": 0
+      },
+      "focusedCell": "cell_0000",
+      "focusedGene": "GENE000"
+    },
+    "layout": {
+      "controlState": {},
+      "hierarchy": [
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-grouping-1797653781383",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-grouping-1797653790246",
+          "type": "tile"
+        },
+        {
+          "type": "selector"
+        }
+      ],
+      "panelConfigs": {
+        "cell-grouping-1797653781383": {
+          "groupOverrides": [
+            {
+              "color": "#56b4e9",
+              "key": [
+                "c:4"
+              ],
+              "label": "4",
+              "name": "4"
+            },
+            {
+              "color": "#d62728",
+              "key": [
+                "c:1"
+              ],
+              "name": "1"
+            },
+            {
+              "key": [
+                "c:3"
+              ],
+              "label": "Renamed group",
+              "name": "3"
+            }
+          ],
+          "id": "cell-grouping-1797653781383",
+          "order": {
+            "anchors": [
+              {
+                "key": [
+                  "c:2"
+                ],
+                "last": true
+              },
+              {
+                "after": [
+                  "c:1"
+                ],
+                "key": [
+                  "c:3"
+                ]
+              },
+              {
+                "after": null,
+                "key": [
+                  "c:1"
+                ]
+              },
+              {
+                "after": [
+                  "c:0"
+                ],
+                "key": [
+                  "c:4"
+                ],
+                "pin": true
+              }
+            ],
+            "by": "size",
+            "mode": "manual",
+            "reverse": true
+          },
+          "partitionings": [
+            {
+              "source": {
+                "key": "leiden",
+                "type": "obs"
+              }
+            }
+          ],
+          "title": "Grouping 1",
+          "version": 1,
+          "visible": {
+            "keys": [
+              [
+                "c:0"
+              ]
+            ],
+            "mode": "except"
+          }
+        },
+        "cell-grouping-1797653790246": {
+          "id": "cell-grouping-1797653790246",
+          "partitionings": [
+            {
+              "order": {
+                "by": "size",
+                "reverse": true
+              },
+              "source": {
+                "key": "cell_type",
+                "type": "obs"
+              }
+            },
+            {
+              "order": {
+                "by": "name"
+              },
+              "source": {
+                "key": "leiden",
+                "type": "obs"
+              }
+            }
+          ],
+          "title": "Grouping 2",
+          "version": 1
+        }
+      },
+      "v": 1
+    },
+    "store": {
+      "abs": "/tmp/az-q52-14329385.rqRkFD/tmp/az-corpus-0_t8pc1b/data/fixture_small.zarr",
+      "fp": {
+        "cells": "af717cf4052702e921b5895d70ec7a15",
+        "data": "0cfa34b3b4a952c627fe2b45a6d45912",
+        "fields": {
+          "obs": [
+            "_index",
+            "cell_type",
+            "leiden",
+            "total_counts"
+          ],
+          "obsm": [
+            "X_umap"
+          ],
+          "var": [
+            "_index",
+            "gene_name"
+          ]
+        },
+        "genes": "0282218ce5c7e2e273b119224799aabd",
+        "groups": {
+          "/": "c9a188dc",
+          "X": "1d4545e2",
+          "layers": "fe6f3c1f",
+          "obs": "922389d8",
+          "obsm": "973ffd45",
+          "obsp": "4b723512",
+          "raw": "b4a50034",
+          "uns": "7297f769",
+          "var": "40193159",
+          "varm": "e7d74c21",
+          "varp": "a2bbb782"
+        },
+        "meta": "a789db82f8fc2b36ff0f6b99ab213398",
+        "n_obs": 200,
+        "n_var": 20,
+        "v": 1
+      },
+      "name": "fixture_small.zarr",
+      "path": "fixture_small.zarr"
+    },
+    "v": 1
+  }
+}

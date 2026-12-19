@@ -117,10 +117,10 @@ def test_a_users_own_key_is_dropped_by_the_schemas_mark_too(monkeypatch):
     assert view["layout"]["panelConfigs"]["cell-plot-1"] == {"title": "t"}
 
 
-@pytest.mark.parametrize("name", sorted(p.name for p in (REPO / "annzarro/tests/compat").glob("*/*.panelset.json")))
+@pytest.mark.parametrize("name", sorted(f"{p.parent.name}/{p.name}" for p in (REPO / "annzarro/tests/compat").glob("*/*.panelset.json")))
 def test_a_saved_view_of_the_app_keeps_its_panels_and_what_they_show(name):
     """The normal form must not empty a real view: every panel stays, with its title and the data its plots show."""
-    [path] = (REPO / "annzarro/tests/compat").glob(f"*/{name}")
+    path = REPO / "annzarro/tests/compat" / name
     given = json.loads(path.read_text())["view"]
     view, _ = view_form.normal(given, None)
     assert view.get("subset") == given.get("subset")
@@ -130,7 +130,9 @@ def test_a_saved_view_of_the_app_keeps_its_panels_and_what_they_show(name):
         assert after[panel_id].get("title") == config.get("title")
         for axis in ("x", "y", "color"):
             if isinstance(config.get(axis), dict):
-                assert after[panel_id][axis] == {k: v for k, v in config[axis].items() if k not in ("history", "auto")}
+                # an axis's two-line label (a signature over its method) is kept as one line, like every label
+                assert after[panel_id][axis] == {k: " ".join(v.split("\n")) if k == "labelFull" else v
+                                                 for k, v in config[axis].items() if k not in ("history", "auto")}
     assert view["layout"]["hierarchy"] == given["layout"]["hierarchy"]
 
 
