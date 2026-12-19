@@ -5,6 +5,7 @@ The cut works on text, and the text is nearly always JSON: whatever stands befor
 and the path must be gone from every value and every key of it.
 """
 import json
+import time
 from urllib.parse import quote, unquote
 
 import pytest
@@ -119,3 +120,56 @@ def test_a_set_whose_text_quotes_the_data_folder_opens_and_downloads(hosted):  #
         except ValueError as error:
             text = f"not JSON: {error}"
         assert text == 'the folder "" is read\nin.zarr', route
+
+
+# ---- how long it takes ---------------------------------------------------------------------------------------------------------------
+
+def _nested(length):
+    """JSON in a string of JSON, again and again, until ``length`` is reached: each level doubles the backslashes before a quote."""
+    text = "a path: /srv/data/x"
+    while len(text) < length:
+        text = json.dumps([text])
+    return text
+
+
+LONG = {
+    "backslashes": lambda n: "\\" * n,
+    "backslashes, then a path": lambda n: "\\" * n + " /srv/data/x",
+    "a path, then backslashes": lambda n: "/srv/data" + "\\" * n,
+    "backslashes in JSON": lambda n: json.dumps(["\\" * (n // 2), "/srv/data/x"]),
+    "JSON in JSON": _nested,
+    "slashes after a path": lambda n: "/srv/data" + "/" * n,
+    "many paths": lambda n: "/srv/data/x " * (n // 12),
+    "quotes after a path": lambda n: "/srv/data" + '"' * n,
+}
+
+
+def _seconds(text, rounds=3):
+    """The fastest of ``rounds``: what else the machine does only adds."""
+    took = []
+    for _ in range(rounds):
+        start = time.perf_counter()
+        path_display.hide(text, "bob")
+        took.append(time.perf_counter() - start)
+    return min(took)
+
+
+@pytest.mark.parametrize("kind", LONG)
+def test_the_time_grows_with_the_length_of_the_text_not_with_its_square(one_root, kind):
+    """Four times the text takes about four times as long, sixteen times where the time is quadratic. The text is made longer until it
+    can be timed (``floor``), so a slow pattern is found at a short text and a fast one is timed at some 500,000 characters."""
+    one_root("/srv/data")
+    floor, n = 0.1, 8000          # chosen: far above what getting the memory for a long match adds (some 50 ms, once)
+    while (took := _seconds(LONG[kind](n))) < floor and n < 128_000:
+        n *= 4
+    short, long = LONG[kind](n), LONG[kind](4 * n)
+    grown = _seconds(long, rounds=1 if took > 1 else 3) / max(took, floor)
+    allowed = 8 * max(1, len(long) / len(short) / 4)          # chosen: between 4 and 16 (nested JSON grows in steps of its own)
+    assert grown < allowed, f"{len(short)} to {len(long)} characters: {grown:.1f} times as long"
+
+
+@pytest.mark.parametrize("text, want", [("\\" * 500_000, "\\" * 500_000), ("\\" * 500_000 + " /srv/data/x", "\\" * 500_000 + " x")],
+                         ids=["no path", "a path"])
+def test_a_long_run_of_backslashes_is_kept(one_root, text, want):
+    one_root("/srv/data")
+    assert path_display.hide(text, "bob") == want
