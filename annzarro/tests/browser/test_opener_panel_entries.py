@@ -98,7 +98,10 @@ def _open_page(browser, url, width=1400, height=900, **ctx):
     page.errors = []
     page.on("pageerror", lambda e: page.errors.append(str(e)))
     page.goto(url)
-    page.wait_for_selector(f"{OPENER} {ROW}", timeout=30000)
+    # the closed panels of a link are listed first, and the list is built again once the open ones stand: every row is there then
+    code = url.split("#view=")[1]
+    count = len(json.loads(base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)))["layout"]["panelConfigs"])
+    page.wait_for_function("([rows, n]) => document.querySelectorAll(rows).length === n", arg=[f"{OPENER} {ROW}", count], timeout=30000)
     return page, context
 
 
