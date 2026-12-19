@@ -321,8 +321,8 @@ def set_all_paused(data, user, paused, seen=None):
 
 def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False, seen=None):
     """The user's choice for one dataset of an allowed grant. ``images_cap`` is ``agent.images`` (``on`` lets the user choose any,
-    ``ask`` refuses ``on``, ``off`` refuses all but ``off``); ``values`` can be turned on only where ``agent.values`` is on. Where one
-    of the two lowers and the other is a raise on an older state, the first applies and the refusal is for the second."""
+    ``ask`` refuses ``on``, ``off`` refuses all but ``off``, save a choice below the stored one); ``values`` can be turned on only where
+    ``agent.values`` is on. Where one of the two lowers and the other is refused, the first applies and the refusal is for the second."""
     grant = owned(data, user, gid)
     if images is not None and images not in IMAGE_SCOPES:
         raise GrantError("bad_images", 400)
@@ -342,10 +342,14 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
         refused(grant)
     if grant["status"] != "allowed":
         raise GrantError("not_allowed", 409)
-    if images is not None and CAP_RANK[images] > CAP_RANK[images_cap] and not less:
-        raise GrantError("images_not_offered", 403)
-    if values and not values_on:
-        raise GrantError("values_not_offered", 403)
+    barred = "images_not_offered" if images is not None and CAP_RANK[images] > CAP_RANK[images_cap] and not less else \
+        "values_not_offered" if values and not values_on else None
+    if barred:
+        kept = {key: value for key, value in asked.items() if not raises[key]}
+        scope.update(kept)
+        if kept:
+            decided(grant)
+        raise GrantError(barred, 403, keeps=bool(kept), lowered=bool(kept))
     scope.update({key: value for key, value in asked.items() if key not in moved})
     if moved:
         refused(grant, lowered=True)

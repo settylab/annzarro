@@ -654,8 +654,8 @@ A request may be late, lost or overtaken, and the user may have two tabs. The pa
    lapses and a renewal move nothing.
 2. **What raises carries the version the user saw.** If it is not the one now, or there is none, the answer is `409 {"error":
    "state_moved"}`, nothing is raised, and the body holds the state as it is now (`grant`, or `paused`, `version` and `grants`; a drawing's
-   `consent` answers the error alone, and the page asks for the state). The refused choice moves the version too: it is the user's last word,
-   so an older and wider one still on its way is refused as well.
+   `consent` answers the error alone, and the page asks for the state). The refused choice moves the version too (save Resume all, which has
+   no narrower form): it is the user's last word, so an older and wider one still on its way is refused as well.
 3. **What lowers, or changes nothing, always applies**, whatever the version, and moves the version: after Ask at Ask, a raise still on its
    way is refused.
 4. **The page never repeats a choice.** It shows the new state and says: "Something changed before this choice arrived, so nothing more was
@@ -672,12 +672,13 @@ Raise or lower is judged by the server against what is in force at that moment:
 | Values on; the view tick on; Add this dataset | Values off; the view tick off; a dataset the agent has |
 | an unlock key | Lock |
 
-- A choice with a lowering and a raising part (Images and Values in one body; a lower level than another page holds): on an old version the
-  lowering part applies, the raising part does not, and the answer is `state_moved`.
+- A choice with a lowering and a raising part (Images and Values in one body; a lower level than another page holds): on an old version, or
+  where the raise is not offered, the lowering part applies, the raising part does not, and the answer says why (`state_moved`,
+  `images_not_offered`, `values_not_offered`).
 - An Allow on an older state that leaves out the view takes back the view an earlier Allow gave, and answers `state_moved`.
 - Images below the stored choice lower, also where the administrator's cap holds back more for now.
-- Draw without "Always" needs no version: Decline, Pause, Revoke and Images off end the request itself, also while it is being drawn; what
-  was not handed out yet is discarded. "Always" is a choice about the agent: a later Decline leaves it, Images takes it back.
+- Draw without "Always" needs no version: Decline, Pause, Revoke and Images off end the request itself, also while it is being drawn.
+  A Decline takes what was uploaded back, so the agent reads nothing more of it; a Cancel leaves it. "Always" is a choice about the agent: a later Decline leaves it, Images takes it back.
 - **Lock** ends the owner tokens, the unlock keys made before it and the levels, and moves the user's version. An unlock still on its way
   finds its key gone (`invalid_key`), and the dialog says that a key does not work after a Lock.
 - **One step.** The version is compared, the count moved and the change made under the grant store's lock. A level is judged and written
