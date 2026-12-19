@@ -26,7 +26,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
     let modal = null;
     let seq = 0;
     let current = null;     // what the Open button would use: {handle, panelSet, text}
-    let pending = null;     // the address-bar question being asked: {resolve, tickOnDecline}
+    let pending = null;     // the address-bar question being asked: {resolve, tickOnDecline, shown}
     let sample = null;      // the heavy link's subsample size, or null
 
     function build() {
@@ -90,9 +90,10 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
             }
             else el.querySelector('#open-link-field').focus();
         });
-        // closed any other way (Escape, the cross, a click outside) is Cancel
+        el.addEventListener('show.bs.modal', () => { if (pending) pending.shown = true; });
+        // closed any other way (Escape, the cross, a click outside) is Cancel; the end of an earlier showing is no answer to a question not shown yet
         el.addEventListener('hidden.bs.modal', () => {
-            if (pending) {
+            if (pending && pending.shown) {
                 const p = pending;
                 pending = null;
                 const tick = p.tickOnDecline && el.querySelector('#open-link-tick').checked && !el.querySelector('#open-link-tick-row').hidden;
@@ -240,7 +241,7 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
             mode(true, options);
             return new Promise((resolve) => {
                 const mine = ++seq;
-                pending = { resolve, tickOnDecline: !!options.tickOnDecline };
+                pending = { resolve, tickOnDecline: !!options.tickOnDecline, shown: false };
                 modal.show();
                 present(result, mine);
             });

@@ -256,6 +256,34 @@ def test_the_site_can_switch_the_offer_off(tmp_path_factory, browser):
         proc.wait(10)
 
 
+@pytest.mark.parametrize("phase, reached", [
+    ("the dialog", "() => { const d = document.getElementById('open-link-modal'); return !d.classList.contains('show') && d.style.display !== 'none'; }"),
+    ("its backdrop", "() => document.getElementById('open-link-modal').style.display === 'none' && !!document.querySelector('.modal-backdrop')"),
+], ids=["dialog", "backdrop"])
+def test_a_question_asked_while_the_last_one_fades_out_is_asked_and_answered_on_its_own(server, page, phase, reached):
+    """The end of the first showing is no answer to the second question, and the second is not lost."""
+    _welcome(page, server)
+    page.add_style_tag(content=".modal.fade, .modal.fade .modal-dialog, .modal-backdrop.fade { transition-duration: 2s !important; }")
+    page.evaluate("""() => {
+        window.__seen = [];
+        for (const type of ['show', 'hidden']) document.addEventListener(type + '.bs.modal', (e) => { if (e.target.id === 'open-link-modal') window.__seen.push(type); }, true);
+    }""")
+    _ask(page, _store(server, "atlas")).locator("#open-link-open").click()
+    page.locator(".notification", has_text="Default panel set opened").wait_for(timeout=60000)
+    page.evaluate("() => document.querySelectorAll('.notification').forEach(n => n.remove())")
+    page.wait_for_function(reached, timeout=20000)
+    with page.expect_response(lambda r: "/dataset/panel-sets" in r.url and "second.zarr" in r.url):
+        page.evaluate("p => { window.__opened = window.annzarro.openDataset(p); }", _store(server, "second"))
+    assert page.evaluate("() => window.__seen") in (["show"], ["show", "show"]), f"{phase} was still fading when the second question came"
+    page.wait_for_function("() => window.__seen.length === 3", timeout=20000)
+    assert page.evaluate("() => window.__seen") == ["show", "hidden", "show"]
+    assert page.evaluate("() => window.annzarro.getDataset().path").endswith("atlas.zarr"), "nothing opens before the answer"
+    page.locator("#open-link-modal.show #open-link-open").click()
+    wait_for_open(page, "second.zarr")
+    page.locator(".notification", has_text="Default panel set opened").wait_for(timeout=20000)
+    assert not page.seen["errors"]
+
+
 def test_in_the_desktop_app_the_notice_names_the_key_and_follows_the_windows_history(server, page):
     """The shell answers whether Back has somewhere to go (its window also holds the loading page): the notice follows that answer."""
     page.add_init_script("""
