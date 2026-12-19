@@ -28,8 +28,7 @@ engine-dependent day (``2024-02-30``, ``1900-02-29``); an object column with a n
 page gives a text column.
 
 A column a condition names has the type the page gives it: ``az-num`` (``az-text``) for one with more than 10,000 distinct values and for a
-numeric score column (a typed box for Equals and Not); a categorical score column is not computed (whether it lists its categories is the
-provider's).
+score column (a typed box for Equals and Not), which the numbers read and the script does not.
 
 Not read, with the reason: ``search``, ``regex``, ``smart``, ``case_insensitive`` (the live search text is DataTables' own and not
 computed by the reference); ``remove`` (a plot's use of the rows, not a change of them: a rows node keeps the rows either way; the export reads it where it
