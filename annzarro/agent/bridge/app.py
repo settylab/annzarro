@@ -47,7 +47,7 @@ def read_endpoint(instance: Optional[str] = None) -> local.RunFile:
     try:
         return local.read_run_file(state, found)
     except local.LocalError as error:
-        if str(error).startswith((local.NOT_TRUSTED[:40], local.ELSEWHERE[:20])):
+        if str(error).startswith((local.NOT_TRUSTED[:40], local.ELSEWHERE[:20], local.NOT_HERE)):
             raise                                    # the file is there: it names an address this command does not dial, or another machine
         raise local.LocalError(NOT_RUNNING) from None
 

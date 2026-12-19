@@ -12,10 +12,16 @@ from annzarro.tests.server.test_agent_desktop_start import APP, Server, _get
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="stops the server with SIGTERM")
 TOKEN = "RUN-TOKEN-" + "q" * 40
+SETTINGS = "SETTINGS-TOKEN-" + "s" * 40
 
 
-def _guarded(tmp_path):
-    return Server(tmp_path, {**APP, "ANNZARRO_REQUIRE_TOKEN": TOKEN}, ready=(200, 403))
+def _guarded(tmp_path, token=TOKEN, settings=SETTINGS):
+    """As the app starts it: the run's token and the Settings window's secret, both new for every start, both in the environment."""
+    return Server(tmp_path, {**APP, "ANNZARRO_REQUIRE_TOKEN": token, "ANNZARRO_SETTINGS_TOKEN": settings}, ready=(200, 403))
+
+
+def _state_text(tmp_path):
+    return "".join(p.read_text(errors="replace") for p in sorted((tmp_path / "state").rglob("*")) if p.is_file())
 
 
 def test_a_local_agent_pairs_with_the_guarded_app_through_the_run_file(tmp_path):
@@ -44,3 +50,23 @@ def test_an_unguarded_server_writes_no_token_into_its_run_file(tmp_path):
         assert local.read_run_file(str(tmp_path / "state")).request_token is None
     finally:
         server.stop()
+
+
+def test_a_restarted_app_server_writes_a_fresh_run_file_with_the_fresh_token_only(tmp_path):
+    """Retry, or a new data folder, stops the server and starts another one on the same state directory (desktop/electron/main.js)."""
+    records = []
+    for token, settings in ((TOKEN, SETTINGS), (TOKEN + "-2", SETTINGS + "-2")):
+        server = _guarded(tmp_path, token, settings)
+        try:
+            runs = list((tmp_path / "state" / "run").glob("agent-*.json"))
+            assert len(runs) == 1, "the earlier start left its run file"
+            records.append(json.loads(runs[0].read_text()))
+            assert records[-1]["request_token"] == token
+            assert local.read_run_file(str(tmp_path / "state")).request_token == token
+            assert SETTINGS not in _state_text(tmp_path), "the Settings window's secret reached a file"
+        finally:
+            server.stop()
+        assert SETTINGS not in server.log.read_text()
+    first, second = records
+    assert first["instance"] == second["instance"], "the same install: the same file name, rewritten"
+    assert all(first[key] != second[key] for key in ("pid", "secret", "request_token", "started"))

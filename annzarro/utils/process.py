@@ -38,9 +38,9 @@ def alive(pid, since=None) -> bool:
 
 def _sysctl(name: str):
     """A macOS kernel value by name (``sysctlbyname`` through libc), as text; None where it cannot be read."""
-    import ctypes
-    import ctypes.util
     try:
+        import ctypes              # a Python built without _ctypes raises here: the caller then falls back
+        import ctypes.util
         libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.dylib", use_errno=True)
         size = ctypes.c_size_t(0)
         if libc.sysctlbyname(name.encode("ascii"), None, ctypes.byref(size), None, 0) != 0 or not 0 < size.value <= 4096:
@@ -49,7 +49,7 @@ def _sysctl(name: str):
         if libc.sysctlbyname(name.encode("ascii"), buffer, ctypes.byref(size), None, 0) != 0:
             return None
         return buffer.raw[:size.value].rstrip(b"\0").hex() if name == "kern.boottime" else buffer.value.decode("ascii", "replace")
-    except (OSError, AttributeError, ValueError):
+    except (ImportError, OSError, AttributeError, ValueError):
         return None
 
 

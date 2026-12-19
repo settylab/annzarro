@@ -35,6 +35,8 @@
   "test_a_foreign_record_does_not_answer_for_another_instance_asked_for",
   "test_a_host_name_that_changes_does_not_change_the_machine",
   "test_a_local_agent_connects_to_the_guarded_app_through_the_run_file",
+  "test_a_mac_python_without_ctypes_falls_back_to_the_host_name",
+  "test_a_record_of_this_host_with_another_machine_id_says_the_app_is_not_running_here",
   "test_a_run_file_from_another_machine_is_skipped_and_no_token_is_sent",
   "test_a_run_file_without_a_machine_never_has_its_token_sent",
   "test_a_server_without_the_guard_gets_no_header_when_the_run_file_has_no_token",
@@ -15943,6 +15945,7 @@
  ],
  "annzarro/tests/server/test_agent_app_token.py": [
   "test_a_local_agent_pairs_with_the_guarded_app_through_the_run_file",
+  "test_a_restarted_app_server_writes_a_fresh_run_file_with_the_fresh_token_only",
   "test_an_unguarded_server_writes_no_token_into_its_run_file"
  ],
  "annzarro/tests/server/test_agent_budgets.py": [

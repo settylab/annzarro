@@ -5,7 +5,9 @@ import io
 import json
 import logging
 import os
+import socket
 import stat
+import sys
 
 import pytest
 
@@ -129,7 +131,6 @@ def test_an_old_run_file_without_a_machine_is_still_usable_without_a_token(state
 
 def test_the_run_file_and_the_endpoint_are_written_with_this_machine(tmp_path):
     from annzarro.server.agent import desktop
-    import socket
     assert process.machine_id() and process.machine_id() == process.machine_id()
     path = tmp_path / "agent-endpoint.json"
     import unittest.mock as mock
@@ -225,3 +226,25 @@ def test_a_foreign_record_does_not_answer_for_another_instance_asked_for(state):
         assert "abcdef01" in str(refused.value) and "node01" not in str(refused.value)
     finally:
         plain.stop()
+
+
+def test_a_record_of_this_host_with_another_machine_id_says_the_app_is_not_running_here(stub, state, home):  # noqa: F811
+    """After a reboot the record left behind names this very computer: sending the person to "that" computer would be nonsense."""
+    write_run(state, stub, request_token=TOKEN, machine="BOOT-ID-BEFORE-THE-REBOOT", host=socket.gethostname())
+    _endpoint(home, state, machine="BOOT-ID-BEFORE-THE-REBOOT", host=socket.gethostname())
+    for read in (lambda: local.read_run_file(str(state)), app.read_endpoint):
+        with pytest.raises(local.LocalError) as refused:
+            read()
+        assert "not running on this computer" in str(refused.value) and "start it again" in str(refused.value).lower()
+        assert "run the agent there" not in str(refused.value)
+    assert stub.requests == []
+
+
+def test_a_mac_python_without_ctypes_falls_back_to_the_host_name(monkeypatch):
+    def no_boot_id(*a, **k):
+        raise OSError("no /proc")
+    monkeypatch.setattr(process, "open", no_boot_id, raising=False)
+    monkeypatch.setattr(process.sys, "platform", "darwin")
+    monkeypatch.setattr(process.socket, "gethostname", lambda: "mac-a.local")
+    monkeypatch.setitem(sys.modules, "ctypes", None)     # as in a Python built without _ctypes: the import raises ImportError
+    assert process.machine_id() == "mac-a.local"

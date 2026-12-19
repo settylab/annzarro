@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import re
+import socket
 import secrets
 import stat
 from dataclasses import dataclass, field
@@ -29,6 +30,7 @@ NOT_READABLE = "This AnnZarro was started by another user, or its run file canno
 REQUEST_TOKEN_HEADER = "X-AnnZarro-Token"   # the name server/request_token.py checks
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
 ELSEWHERE = "This AnnZarro runs on {host}; run the agent there."
+NOT_HERE = "This AnnZarro is not running on this computer now; start it again, then run the agent."
 NEEDS_UPDATE = "This AnnZarro app asks for a request token its run file does not carry. Update the AnnZarro app."
 _INSTANCE = re.compile(wire.HEX32_PATTERN)
 _HEX64 = re.compile(wire.HEX64_PATTERN)
@@ -84,7 +86,8 @@ def _private(path: Path, directory: bool) -> None:
 
 
 def elsewhere(data) -> Optional[str]:
-    """The sentence for a record written on another machine of a shared home (its pid and port mean nothing here), else None.
+    """The sentence for a record written under another machine id (its pid and port mean nothing here), else None. One that names this
+    host was left by an earlier boot or another network stack of it; any other is from another machine of a shared home.
 
     A record without ``machine`` (an older app's) is not elsewhere: it is used as before, but without the request token.
     """
@@ -92,6 +95,8 @@ def elsewhere(data) -> Optional[str]:
     if machine is None or machine == process.machine_id():
         return None
     host = data.get("host")
+    if host == socket.gethostname():
+        return NOT_HERE
     shown = host if isinstance(host, str) and 0 < len(host) <= 80 and host.isprintable() else "another computer"
     return ELSEWHERE.format(host=shown)
 
