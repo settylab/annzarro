@@ -1,0 +1,247 @@
+"""What an agent is told of a STORED drawing or proposal: as it is, or withheld (Values off).
+
+A set the dataset stores can hold cell names and text its maker wrote. Without Values an agent is told neither. This module is the one place
+that decides it, in three steps that never mix:
+
+* **made once** (:func:`make`), when the drawing or proposal is stored, whether or not Values are on: ``pairs``, each string of the document
+  that the redaction rewrites with what it makes of it, from the dataset's names of that moment. The dataset is not read again;
+* **applied once** (:func:`teller`, :func:`record`), when the page's words arrive: the page's record is stored as it is and withheld, each cleaned
+  and cut after the telling, so a cut never divides a name;
+* **chosen at each answer** (:func:`choose`), from the grant and the setting as they are now: :data:`RAW`, :data:`WITHHELD`, or :data:`NOTHING`
+  for a stored set that has no withheld form (one made by an earlier version, or whose form could not be made)."""
+from __future__ import annotations
+
+import bisect
+import html
+import json
+import logging
+import re
+import unicodedata
+
+from annzarro.agent.describe import label
+
+from . import datasets, store, view_form
+
+logger = logging.getLogger(__name__)
+
+RAW, WITHHELD, NOTHING = "raw", "withheld", "nothing"
+LEFT_OUT = "A long text was left out."
+NO_FORM = "Values are off, and this record has no form that can be told without them: its names, texts and recipe are left out."
+NO_TITLE = "<title left out>"
+
+MIN_TITLE = 4                # a shorter string is told only between delimiters: anywhere else it would rewrite ordinary words
+MAX_TEXT = 4000              # chosen: characters of one text of a page; a longer one is left out, whole
+MAX_TOLD = 256 * 1024        # chosen: characters of all the texts of one record; what comes after is left out
+MAX_CUT = 300                # chosen: how far before an ellipsis the start of a shortened name is looked for
+MAX_DOTS = 20                # chosen: ellipses in one text; a text with more is left out
+
+#: The words AnnZarro's own sentences are made of (chosen). One of them, or a number, is told only where the page quotes it: the page writes
+#: ``3 of 9 cells`` whatever the set's titles are, so the word tells nothing there.
+PAGE_WORDS = frozenset(
+    "a all an and any applied apply are as at be but by can cannot cell cells close closed color colour column columns coverage data dataset "
+    "drawn drew filter filtered focused for from gene genes group groups has have hidden hide in is it its layer legend level levels missing "
+    "more no none not of off on one only open or out over panel panels plot plots point points row rows score selected set show showing shown "
+    "so some subset table tables that the their them there this to total turned under unit units value values view was were which with yet you".split())
+#: What the page writes in a field that is no text: states, reasons, roles, levels, kinds, units (app/headless*.js, utils/coverage.js). Kept always.
+WORDS = frozenset(
+    "ready error missing pending question refused nodata failed empty filtered unavailable unfocused capped outside sampled unreported restricts "
+    "describes warning notice info source tag gap memory focus large normal cells genes values unit kind state stale waiting updating computing "
+    "loading idle building estimating unresolved deleted gone cycle unusable table-unresolved table-empty".split()) | {"no-data", "layer units"}
+_WORD = re.compile(r"[a-z]+(?:-[a-z]+)*")           # another word of the page's code; kept unless the set holds it
+_NUMBER = re.compile(r"[+-]?(?:\d[\d,]*\.?\d*|\.\d+)(?:[eE][+-]?\d+)?%?")
+_VERSION = re.compile(r"\d+(?:\.\w+){1,4}")
+#: The fields that are sentences. Every other string is a word of the page's, or it is dropped.
+TEXTS = frozenset({"message", "reason", "why", "text", "headline", "lines", "detail", "browser"})
+KEYS = frozenset(view_form.RECORD_KEYS + view_form.COVERAGE_KEYS + view_form.GAP_KEYS + view_form.NOTICE_KEYS).union(
+    {"why", "browser", "annzarro", "drawn"}, *view_form.FACT_KEYS.values())
+
+_LABEL = re.compile(r"<cell name>|<free text \d+>")
+_DOTS = re.compile(r"…|\.\.\.")
+_OPEN = ("'", '"', "`", "‘", "“", "«", "&#39;", "&#x27;", "&quot;")
+_CLOSE = ("'", '"', "`", "’", "”", "»", "&#39;", "&#x27;", "&quot;")
+_PHRASE_END = re.compile(r"\s*·|\s*$|[,.;:)\]]")     # how the page's templates go on after a bare title
+_DROP = object()
+
+
+# ---- the choice ------------------------------------------------------------------------------------------------------------------
+
+def choose(config, held) -> str:
+    """How an answer tells ``held`` (a stored drawing or proposal) NOW: the grant is read again, so ask once for an answer and pass it on."""
+    if held.get("stored") is False:            # the agent's own text
+        return RAW
+    grant = store.read(config)["grants"].get(held["grant"])
+    return RAW if grant is not None and datasets.values_allowed(config, grant, held["dataset"]) else strictest(held)
+
+
+def strictest(held) -> str:
+    """The choice for ``held`` while Values are off."""
+    return RAW if held.get("stored") is False else WITHHELD if held.get("withheld") else NOTHING
+
+
+# ---- made when the record is stored ------------------------------------------------------------------------------------------------
+
+def redaction(checked):
+    """The redaction of one value of the set ``checked`` (a ``CheckResult``), or None: the set is the agent's own, or it cannot be made."""
+    if not checked.stored:
+        return None
+    from annzarro.agent.check import stored_redaction
+    try:
+        return stored_redaction(checked)
+    except Exception:
+        logger.exception("the withheld form of a stored set could not be made")
+        return None
+
+
+def panel_texts(document) -> list:
+    """``[(id, whole title)]`` of every panel the document holds, as the page reads them: the open tiles in layout order, then the closed ones.
+    The title is the WHOLE title, as the set holds it (None for none): the page quotes it whole."""
+    from annzarro.agent import layout_form
+    view = document.get("view") if isinstance(document, dict) else None
+    layout = view.get("layout") if isinstance(view, dict) and isinstance(view.get("layout"), dict) else {}
+    configs = layout.get("panelConfigs")
+    if not isinstance(configs, dict):
+        configs = document.get("panelConfigs") if isinstance(document, dict) and isinstance(document.get("panelConfigs"), dict) else {}
+    out = []
+    for panel_id in dict.fromkeys(layout_form.tile_ids(layout.get("hierarchy")) + list(configs)):
+        config = configs.get(panel_id) if isinstance(configs.get(panel_id), dict) else {}
+        title = config.get("title")
+        if title is None and isinstance(config.get("config"), dict):          # the pre-0.4 form
+            title = config["config"].get("title")
+        out.append((panel_id, title))
+    return out
+
+
+def make(document, shown, ids=None) -> dict:
+    """``{"pairs", "titles"}`` of a stored ``document`` under ``shown`` (:func:`redaction`). ``pairs``, ``{string: as told}``: every string of the
+    document, key or value, that the redaction rewrites, and each name it found inside one (a page can quote that alone). A panel id has its one form
+    (``check.shown_panel``), or the one ``ids`` gives. ``titles``, ``{panel id: whole title as told}``: what the page is to draw."""
+    from annzarro.agent.check import shown_panel
+    from annzarro.agent.plotspec.redact import document_strings
+    pairs, titles = dict(ids or {}), {}
+    for panel_id, title in panel_texts(document):
+        if isinstance(panel_id, str):
+            pairs.setdefault(panel_id, shown_panel(panel_id, shown))
+            if title and shown(title) != title:
+                titles[panel_id] = shown(title)
+    for text in document_strings(document):
+        pairs.setdefault(text, shown(text))
+    for name, said in getattr(shown, "entries", {}).items():
+        pairs.setdefault(name, said)
+    return {"pairs": {raw: label(said, 100) for raw, said in pairs.items() if raw and said != raw}, "titles": titles}
+
+
+# ---- applied when the page's words arrive ------------------------------------------------------------------------------------------
+
+def _written(raw) -> list:
+    """The ways a page can write ``raw``: as it is, on one line, escaped for HTML or JSON, in either Unicode form."""
+    if raw.isascii() and raw.isprintable() and raw == " ".join(raw.split(" ")).strip() and "  " not in raw and not set(raw) & set("&<>\"'\\"):
+        return [raw]
+    escaped = html.escape(raw)
+    forms = [raw, label(raw, len(raw) + 1), " ".join(raw.split()), escaped, escaped.replace("&#x27;", "&#39;"), html.escape(raw, quote=False),
+             json.dumps(raw)[1:-1], json.dumps(raw, ensure_ascii=False)[1:-1], unicodedata.normalize("NFC", raw), unicodedata.normalize("NFD", raw)]
+    return [form for form in dict.fromkeys(forms) if form]
+
+
+def _plain(raw) -> bool:
+    return raw.lower() in PAGE_WORDS or _NUMBER.fullmatch(raw) is not None
+
+
+def _quoted(text, i, j) -> bool:
+    """Whether ``text[i:j]`` is quoted, alone or as the first or last of what is quoted (``'A1, Types'``, ``'A1 · rank'``)."""
+    before, opened, closed = text[max(0, i - 6):i], text.endswith(_OPEN, 0, i), text.startswith(_CLOSE, j)
+    return opened and (closed or text.startswith((",", " ·"), j)) or closed and before.endswith((", ", "· "))
+
+
+def _stands(text, i, j) -> bool:
+    """Whether ``text[i:j]``, a string of the set, stands for that string there and not for a word or a number of the page's own."""
+    raw = text[i:j]
+    if _plain(raw):          # the one template that writes a name bare is the focused cell's (plot-update.js, notice-rules.js)
+        return _quoted(text, i, j) or text.endswith("focused cell ", 0, i) or text.startswith(" is not among the cells shown", j)
+    if len(raw) < MIN_TITLE:
+        opened = i == 0 or text[i - 1].isspace() or text[i - 1] in "([" or text.endswith(_OPEN, 0, i)
+        return opened and (text.startswith(_CLOSE, j) or _PHRASE_END.match(text, j) is not None)
+    return not raw.isalpha() or not (text[i - 1:i].isalpha() or text[j:j + 1].isalpha())
+
+
+class teller:
+    """``say(text)``: ``text`` with each string of ``pairs`` as it is told, the longest first at every place, or :data:`LEFT_OUT` for one too long to
+    go through. One for the texts of one record (:data:`MAX_TOLD`)."""
+
+    def __init__(self, pairs):
+        self.told = dict(pairs)
+        for raw, said in pairs.items():
+            for form in _written(raw):
+                self.told.setdefault(form, said)
+        sizes = {}
+        for raw in self.told:
+            sizes.setdefault(raw[:MIN_TITLE], set()).add(len(raw))
+        self.sizes = {head: sorted(found, reverse=True) for head, found in sizes.items()}
+        self.order = sorted(raw for raw in self.told if len(raw) > MIN_TITLE and not _plain(raw))
+        self.room = MAX_TOLD
+
+    def __call__(self, text) -> str:
+        text = str(text or "")
+        if not self.told or not text:
+            return text
+        if len(text) > min(MAX_TEXT, self.room) or len(_DOTS.findall(text)) > MAX_DOTS:
+            return LEFT_OUT
+        self.room -= len(text)
+        cuts, out, i = self._cuts(text), [], 0
+        while i < len(text):
+            kept = _LABEL.match(text, i)
+            if kept:                           # told already (the page drew the told titles)
+                end, said = kept.end(), kept.group()
+            else:
+                end, said = cuts.get(i) or self._at(text, i)
+            out.append(said)
+            i = end
+        return "".join(out)
+
+    def _at(self, text, i) -> tuple:
+        for size in (*self.sizes.get(text[i:i + MIN_TITLE], ()), 3, 2, 1):
+            raw = text[i:i + size]
+            if raw in self.told and _stands(text, i, i + len(raw)):
+                return i + len(raw), self.told[raw]
+        return i + 1, text[i]
+
+    def _cuts(self, text) -> dict:
+        """``{start: (end, as told)}`` of each string the page shortened with an ellipsis, at its end or in its middle."""
+        out = {}
+        for dots in _DOTS.finditer(text):
+            for i in range(max(0, dots.start() - MAX_CUT), dots.start() - MIN_TITLE + 1):
+                if text[i - 1:i].isalnum():
+                    continue
+                part = text[i:dots.start()]
+                k = bisect.bisect_left(self.order, part)
+                if k < len(self.order) and self.order[k].startswith(part):
+                    raw, end = self.order[k], dots.end()
+                    tail = next((n for n in range(min(len(raw), 100), 1, -1) if len(text) >= end + n and raw.endswith(text[end:end + n])), 0)
+                    out[i] = (end + tail, self.told[raw])
+                    break
+        return out
+
+
+def record(value, say):
+    """What a page reports of a plot, withheld: its sentences through ``say``, its numbers, and the words of its own vocabulary. A key or a word that
+    is neither is dropped (a page could put a name there)."""
+    made = _record(value, say, "", 0)
+    return None if made is _DROP else made
+
+
+def _record(value, say, key, depth):
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        if key in TEXTS and not (key == "reason" and value in WORDS):
+            return say(value)
+        if value in WORDS or _WORD.fullmatch(value) and value not in say.told or key == "annzarro" and _VERSION.fullmatch(value):
+            return value
+        return "" if value == "" else _DROP
+    if depth > 8:
+        return _DROP
+    if isinstance(value, list):
+        return [made for made in (_record(v, say, key, depth + 1) for v in value[:view_form.MAX_NODES]) if made is not _DROP]
+    if isinstance(value, dict):
+        told = ((k, _record(v, say, k, depth + 1)) for k, v in value.items() if k in KEYS)
+        return {k: made for k, made in told if made is not _DROP}
+    return _DROP

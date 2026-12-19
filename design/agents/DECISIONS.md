@@ -100,7 +100,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   accepted everywhere ("not set"); `hierarchy_not_normal` and `panes_sum` are warnings (the page rescales); obsm
   columns are checked by position only; at most 25 findings per code, then `findings_truncated`; `--write` writes the
   `clean_set` normal form with Plot Options at default dropped, and nothing when there are errors; names are read
-  only for axes up to 3,000,000 entries (`names_not_checked` beyond).
+  only for axes up to 3,000,000 entries (`names_not_checked` beyond, and for names that `core/names_gateway.py` does not read).
 - 2026-12-11 **Docs set `paper/scale-every-cell-zoom.json`: stray unread key `zoom_range_xy` removed** (`viewport2D`
   already holds it). Why: the schema corpus test flags it as unknown, correctly. Alternative: declare a key the app
   never reads (rejected).
@@ -404,3 +404,10 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   before, so the plot specification keeps reading what the page reads. Why: the readers stay correct until the page
   drops them. Alternative: remove the branch mirrors first, rejected because the specification would then differ from
   the page for a stored set that still holds such a form.
+- 2026-12-19 (implementer, round 14 of the plot specification, the names of cells and genes) (a) `core/names_gateway.py` makes every byte of the names an
+  agent's request reads, for zarr and `.h5ad`: it fetches the stored chunk, decodes it into the room that is left of 500 MB (chosen: 600 MB less a margin)
+  and hands nothing to zarr or HDF5 to decode. (b) What it has no bounded decoder for is not read, and the answer is the free-text mode: sharded arrays,
+  remote stores, bz2, lzma, a filter such as delta, zstd that does not state its size, and in `.h5ad` scaleoffset, nbit, szip, virtual and external data.
+  (c) One read at a time in the process; a request that waits 10 s (chosen) goes on without the names, and that answer is not kept. (d) Names that are not
+  read are remembered under the store's signature, so a poll does not read again; a store with no signature is tried each time. (e) The page's own
+  requests read names as before.

@@ -28,6 +28,7 @@ import numpy as np
 from annzarro.agent import facts
 from annzarro.agent.plotspec import bounds
 from annzarro.agent.plotspec.evaluators import EVALUATORS, _normalize
+from annzarro.core import names_gateway
 
 log = logging.getLogger(__name__)
 
@@ -318,6 +319,9 @@ def _node(ctx, answer, registry, node_id, page_numbers, strict, shown):
                 mine = _run_step(ctx, registry, node_id, node, step, rule, page_numbers)
             except Refused as e:
                 mine = _why(registry, rule_at, "refused", reason=e.reason, **({"limit": e.limit} if e.limit is not None else {}))
+                refused = True
+            except names_gateway.NotRead:                                      # names too large, or stored in a way that is not read (core/names_gateway.py)
+                mine = _why(registry, rule_at, "refused", reason="names_not_read")
                 refused = True
             except Exception as e:                                             # a bug is never an answer; tests run strict
                 if strict:

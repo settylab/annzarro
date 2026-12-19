@@ -4,7 +4,7 @@ The server never draws. An agent's request waits here until one of the user's pa
 (static/js/stage, agents/stage-host.js) and uploads each plot. Everything below is a decision of the server, made under one lock:
 
 ``<state_dir>/agent-renders.json``   the requests (metadata, small): status, claim and lease, panels, counters
-``<state_dir>/agent-renders/<id>/``  the cleaned document and the images, 0700/0600, read through this module only
+``<state_dir>/agent-renders/<id>/``  the cleaned document, its withheld form (``told.make``) and the images, 0700/0600, read through this module only
 ``<state_dir>/agent-render-pages.json``  when each user's page last asked for the state (kept apart: it changes every few seconds
                                      and must not change the state's ``ETag``)
 
@@ -28,7 +28,7 @@ from typing import NamedTuple
 from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys
 from annzarro.server import atomic_store
-from . import datasets, grants, render_images, tokens
+from . import datasets, grants, render_images, told, tokens, view_form
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -244,8 +244,11 @@ def page_open(config, user, now=None) -> bool:
 
 # ---- the clock: expiry, lapsed leases, keeping -------------------------------------------------------------------------------
 
-def _end(req, status, why, now):
+def _end(req, status, why, now, withheld=None):
+    """``why`` in our own words, or the page's: then ``withheld`` is how an agent without Values is told it."""
     req["status"], req["why"], req["ended_ts"] = status, why, now
+    if withheld is not None:
+        req["why_withheld"] = withheld
     req["claim"] = None
     req["current"] = None
 
@@ -302,9 +305,11 @@ def sweep(config, data, now, dropped=None):
 
 # ---- the document: its plots ---------------------------------------------------------------------------------------------------
 
-def plots_of(document) -> list:
-    """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned and cut, they are data)."""
-    from annzarro.agent.check import panel_type_of
+def plots_of(document, shown=None) -> list:
+    """The plots a document opens, in layout order: ``[{id, type, title}]`` (titles cleaned and cut, they are data). ``shown`` (the check's
+    input-side redaction of one value, for a set the dataset stores) adds ``_shown``: the id and the title as an agent without Values is
+    told them, redacted BEFORE they are cut."""
+    from annzarro.agent.check import panel_type_of, shown_panel
     from annzarro.agent.layout_form import tile_ids
     from annzarro.agent.schema import types_with
     view = document.get("view") if isinstance(document, dict) else None
@@ -316,27 +321,46 @@ def plots_of(document) -> list:
         kind = panel_type_of(tile)
         if kind in plot_types:
             config = configs.get(tile) if isinstance(configs.get(tile), dict) else {}
-            out.append({"id": tile, "type": kind, "title": label(config.get("title") or "", 100)})
+            title = config.get("title") or ""
+            item = {"id": tile, "type": kind, "title": label(title, 100)}
+            if shown is not None:
+                whole_id = shown_panel(tile, shown)       # the one form of an id (check.shown_panel), as nodes and findings write it
+                item["_shown"] = {"id": label(whole_id, 100), "id_whole": whole_id, "title": label(shown(title) if title != "" else title, 100)}
+            out.append(item)
     return out
 
 
-def select_panels(document, wanted) -> list:
-    """The plots the request is for: ``wanted`` (ids) or every plot the document opens. A refusal names nothing the document lacks."""
-    plots = plots_of(document)
+def select_panels(document, wanted, shown=None, values=False) -> list:
+    """The plots the request is for: ``wanted`` (ids) or every plot the document opens. A refusal names nothing the document lacks. With
+    ``shown`` and without ``values`` the ids are matched as the agent is told them (a right guess of a redacted id is a wrong one)."""
+    plots = plots_of(document, shown)
     if wanted is None:
         chosen = plots
     else:
         if not isinstance(wanted, list) or not all(isinstance(w, str) for w in wanted):
             raise RenderError("bad_panels")
-        by_id = {p["id"]: p for p in plots}
+        by_id = {}
+        for p in plots:
+            for name in ((p["_shown"]["id"], p["_shown"]["id_whole"]) if shown is not None and not values else (p["id"],)):
+                by_id.setdefault(name, []).append(p)
         if any(w not in by_id for w in wanted):
             raise RenderError("unknown_panel")
-        chosen = [by_id[w] for w in dict.fromkeys(wanted)]
+        picked = {p["id"] for w in wanted for p in by_id[w]}
+        chosen = [p for p in plots if p["id"] in picked]
     if not chosen:
         raise RenderError("no_plots")
     if len(chosen) > MAX_PLOTS:
         raise RenderError("too_many_plots", detail={"max": MAX_PLOTS})
     return chosen
+
+
+def split_shown(chosen) -> tuple:
+    """``(plots, told)``: the plots as the request keeps them and, for plots read with ``shown``, each one's handle, id and title as an agent
+    without Values is told them (else None)."""
+    if not any("_shown" in c for c in chosen):
+        return chosen, None
+    return ([{k: v for k, v in c.items() if k != "_shown"} for c in chosen],
+            [{"handle": f"p{i}", "id": c["_shown"]["id"], "title": c["_shown"]["title"]} for i, c in enumerate(chosen)])
 
 
 def document_hash(document) -> str:
@@ -345,9 +369,11 @@ def document_hash(document) -> str:
 
 # ---- the agent's side: make, read, cancel -------------------------------------------------------------------------------------
 
-def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason):
+def create(config, user, grant, *, dataset, document, purpose, panels, formats, width, height, scale, reason, shown=None, stored=False, values=False):
     """Queue a drawing for ``grant`` (an allowed, unpaused grant that has ``dataset``; the caller has checked the document). Returns the
-    request as the agent sees it."""
+    request as the stored row. ``stored``: the set is one the dataset stores, and ``shown`` its redaction (``told.redaction``; None where it could not
+    be made): the withheld form is made here, always, and each later answer chooses (``told.choose``). ``values``: Values are on for this call, so
+    ``panels`` names the plots as the set does."""
     lim = limits(config)
     document = drop_user_keys(document)     # an agent's set cannot speak for the user (3h item 5): no consent, no autoUpdate
     if purpose not in PURPOSES:
@@ -365,7 +391,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
     for side, name in ((width, "width"), (height, "height")):
         if side is not None and side * (scale or 1) > render_images.MAX_SIDE:
             raise RenderError(f"bad_{name}")          # the export refuses a side times its scale over the limit; so does the upload, after the browser did the work
-    chosen = select_panels(document, panels)
+    chosen, as_told = split_shown(select_panels(document, panels, shown, values))
     if lim["images"] == "off":
         raise RenderError("images_not_offered", 403)
     verdict = may_draw(config, grant, dataset)
@@ -384,7 +410,7 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
         rows.append([now, len(chosen)])
         data["requests"][rid] = {
             "id": rid, "user": user, "grant": grant["id"], "account": grant.get("account"), "agent": grant["name"], "dataset": dataset,
-            "purpose": purpose,
+            "purpose": purpose, "withheld": {"panels": as_told} if as_told is not None else None, "stored": bool(stored),
             "panels": chosen, "formats": formats, "width": width, "height": height, "scale": scale,
             "reason": label(reason or "", 200), "sha256": document_hash(document), "set_name": label(document.get("name") or "", 100),
             "status": "queued", "why": "", "consent": verdict.answer == "on", "clicked": False, "created_ts": now, "claim": None, "current": None,
@@ -396,6 +422,8 @@ def create(config, user, grant, *, dataset, document, purpose, panels, formats, 
     private_files.makedirs(directory)      # the document is on disk before the request can be seen or claimed
     os.chmod(root_dir(config), 0o700)
     _write(directory / "document.json", json.dumps(document, separators=(",", ":")).encode("utf-8"))
+    if as_told is not None:
+        _write(directory / "withheld.json", json.dumps(told.make(document, shown), separators=(",", ":")).encode("utf-8"))
     try:
         made = update(config, add)
     except BaseException:
@@ -419,6 +447,14 @@ def document_of(config, rid):
     return json.loads((root_dir(config) / rid / "document.json").read_text("utf-8"))
 
 
+def withheld_of(config, rid) -> dict:
+    """The withheld form stored beside the document (``told.make``), or an empty one where there is none."""
+    try:
+        return json.loads((root_dir(config) / rid / "withheld.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def find(data, user, rid, grant=None):
     """The user's own request (and the grant's, for an agent), or a 404: someone else's is as if it did not exist."""
     req = data["requests"].get(rid) if isinstance(rid, str) else None
@@ -427,10 +463,39 @@ def find(data, user, rid, grant=None):
     return req
 
 
-def shown(config, req, now=None) -> dict:
-    """The request as pages and agents are told it. The status adds what the clock and the other stores say."""
+#: what a plot's facts are where nothing the page wrote may be told
+_NO_FACTS = {"message": "", "reason": "", "why": "", "coverage": None, "notices": None, "drawn": None, "browser": "", "annzarro": ""}
+
+
+def told_facts(got, choice) -> dict:
+    """The page's facts of one plot (a stored result) for an answer that chose ``choice``."""
+    if choice == told.RAW:
+        return got
+    held = got.get("withheld") if choice == told.WITHHELD else None
+    return {**got, **(held if held is not None else {**_NO_FACTS, "state": got["state"] if got["state"] in told.WORDS else ""})}
+
+
+def told_panels(req, choice):
+    """Each plot of ``req`` as it is named in an answer that chose ``choice``: its handle, id and title; None where the set's own are told."""
+    if choice == told.RAW:
+        return None
+    return req["withheld"]["panels"] if choice == told.WITHHELD else [{"handle": f"p{i}", "id": f"p{i}", "title": ""} for i in range(len(req["panels"]))]
+
+
+def _told_why(req, choice) -> str:
+    if choice == told.RAW:
+        return req["why"]
+    # an earlier version kept no second form: how its drawing failed may be the page's sentence
+    unknown = "withheld" not in req and req["status"] in ("partial", "failed")
+    why = req.get("why_withheld", "" if unknown else req["why"])
+    return f"{why} {told.NO_FORM}".strip() if choice == told.NOTHING else why
+
+
+def shown(config, req, now=None, choice=told.RAW) -> dict:
+    """The request as pages and agents are told it. The status adds what the clock and the other stores say. ``choice``: for an agent, what
+    ``told.choose`` said for this answer; the user's own pages are told the set's ids and titles."""
     now = clock() if now is None else now
-    status, why = req["status"], req["why"]
+    status = req["status"]
     if status == "queued":
         if not req["consent"]:
             status = "waiting_for_user"
@@ -441,14 +506,19 @@ def shown(config, req, now=None) -> dict:
         status = "drawing" if status == "drawing" else "waiting_idle"
     results = {k: v for k, v in req["results"].items() if k != "layout"}      # the composed layout is not a plot
     ok = sum(1 for r in results.values() if r["ok"])
+    names = told_panels(req, choice)
     panels = []
-    for p in req["panels"]:
+    for i, p in enumerate(req["panels"]):
         got = results.get(p["id"])
-        panels.append({**p, "state": got["state"] if got else "", "ok": got["ok"] if got else None})
-    return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "status_why": why,
+        panels.append({**p, **(names[i] if names else {}), "state": told_facts(got, choice)["state"] if got else "", "ok": got["ok"] if got else None})
+    current = req.get("current")
+    if names and current:
+        seen = next((n for p, n in zip(req["panels"], names) if p["id"] == current.get("panel")), {"id": "", "title": ""})
+        current = {**current, "panel": seen["id"], "title": seen["title"]}
+    return {"id": req["id"], "grant": req["grant"], "agent": req["agent"], "dataset": req["dataset"], "status": status, "status_why": _told_why(req, choice),
             # `why` is what the agent wrote as its reason (the page frames it as the agent's words); `status_why` is ours
             "why": req["reason"], "purpose": req["purpose"], "reason": req["reason"], "panels": panels, "done": len(results), "ok": ok, "total": len(req["panels"]),
-            "current": req.get("current"), "created": grants.iso(req["created_ts"]), "formats": req["formats"]}
+            "current": current, "created": grants.iso(req["created_ts"]), "formats": req["formats"]}
 
 
 def cancel_by_agent(config, user, gid, rid):
@@ -549,10 +619,33 @@ def claim(config, user, rid, kind):
         return dict(req), token
     req, token = update(config, run)
     lim = limits(config)
-    return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": document_of(config, rid),
+    return {"claim": token, "request": shown(config, req), "dataset": req["dataset"], "document": _drawn_document(config, req),
             "purpose": req["purpose"], "formats": req["formats"], "width": req["width"], "height": req["height"], "scale": req["scale"],
             "panels": req["panels"], "limits": {"plot_s": lim["plot_s"], "request_s": lim["request_s"], "image_bytes": lim["image_bytes"]},
             "for": req["agent"]}
+
+
+def _drawn_document(config, req):
+    """The document the page draws. Values are asked now, as the page takes the request: without them the titles of EVERY panel are drawn as the
+    agent is told them (a plot's, and a table's, a grouping's or a signature's that a plot quotes); the stored document keeps its own text."""
+    document, choice, titles = document_of(config, req["id"]), told.choose(config, req), {}
+    if choice != told.RAW:
+        titles = withheld_of(config, req["id"]).get("titles") if choice == told.WITHHELD else None
+        if titles is None:
+            titles = {panel: told.NO_TITLE for panel, title in told.panel_texts(document) if title}
+    if not titles or not isinstance(document, dict):
+        return document
+    view, layout = document.get("view"), None
+    layout = view.get("layout") if isinstance(view, dict) else None
+    for configs in (layout.get("panelConfigs") if isinstance(layout, dict) else None, document.get("panelConfigs")):
+        for tile, title in titles.items():
+            config = configs.get(tile) if isinstance(configs, dict) else None
+            if isinstance(config, dict):
+                if "title" in config:
+                    config["title"] = title
+                elif isinstance(config.get("config"), dict) and "title" in config["config"]:       # the pre-0.4 form
+                    config["config"]["title"] = title
+    return document
 
 
 def _holder(req, token):
@@ -622,11 +715,10 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
         "subset_applied": _subset_applied(body.get("subset")),
         "unplaced": int(_num(body.get("unplaced"))) if panel == "layout" else 0,
         "scaled": bool(body.get("scaled") is True and panel == "layout"),
-        "ok": ok, "state": label(body.get("state") or "", 40), "message": label(body.get("message") or "", 300),
-        "reason": label(body.get("reason") or "", 300), "seconds": _num(body.get("seconds")),
-        "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn"),
-        "subset": _small(body.get("subset"), "subset"), "why": label(body.get("why") or "", 200), "browser": label(body.get("browser") or "", 80),
-        "annzarro": label(body.get("annzarro") or "", 40)}
+        "ok": ok, "seconds": _num(body.get("seconds")), "subset": _small(body.get("subset"), "subset"), **_facts(body)}
+    # told whole, then cleaned and cut: a name that a cut divides is no longer found
+    pairs = withheld_of(config, find(read(config), user, rid)["id"]).get("pairs")
+    cleaned["withheld"] = None if pairs is None else _facts(told.record({k: body.get(k) for k in ("state", *_NO_FACTS)}, told.teller(pairs)))
 
     def run(data):
         now = clock()
@@ -669,11 +761,19 @@ def put_panel(config, user, rid, token, panel, body, grant, values_allowed):
                 except OSError:
                     pass
             files = {}
-            record = {**cleaned, "ok": False, "state": "failed", "reason": "AnnZarro could not store this drawing."}
+            ours = {"state": "failed", "reason": "AnnZarro could not store this drawing."}
+            record = {**cleaned, "ok": False, **ours, "withheld": {**(cleaned["withheld"] or _NO_FACTS), **ours}}
         req["results"][panel] = {**record, "images": files, "at": now}
         _make_room(config, data, user, rid)
         return dict(req)
     return update(config, run)
+
+
+def _facts(body) -> dict:
+    """What a page says of a plot, cleaned and cut: none of it is trusted (design invariant 5)."""
+    words = {k: label(body.get(k) or "", limit) for k, limit in (("state", 40), ("message", view_form.MAX_SENTENCE), ("reason", view_form.MAX_SENTENCE),
+                                                                ("why", 200), ("browser", 80), ("annzarro", 40))}
+    return {**words, "coverage": _small(body.get("coverage"), "coverage"), "notices": _small(body.get("notices")), "drawn": _small(body.get("drawn"), "drawn")}
 
 
 def _index(value):
@@ -696,12 +796,6 @@ def _num(value):
     return round(float(value), 2) if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < 1e6 else 0
 
 
-#: the keys each fact the page reports may carry (app/headless-inspect.js, utils/subset-record.js); anything else is dropped
-FACT_KEYS = {
-    "coverage": {"shown", "total", "unit", "role", "complete", "headline", "lines", "gaps"},
-    "drawn": {"points", "traces", "mode", "legend_entries", "x_range", "y_range", "color_range"},
-    "subset": {"requested", "applied", "n", "n_total"},
-}
 FACT_TEXT, FACT_LIST, FACT_KEYS_MAX, FACT_DEPTH, FACT_BYTES = 100, 50, 40, 5, 8192
 
 
@@ -728,10 +822,10 @@ def _small(value, kind=None):
     (8 KB, or the fact is dropped). It reaches an agent, so none of it is trusted (design invariant 5)."""
     if value is None:
         return None
-    if kind in FACT_KEYS:
+    if kind in view_form.FACT_KEYS:
         if not isinstance(value, dict):
             return None
-        value = {k: v for k, v in value.items() if k in FACT_KEYS[kind]}
+        value = {k: v for k, v in value.items() if k in view_form.FACT_KEYS[kind]}
     cleaned = _walk(value, 0)
     return cleaned if len(json.dumps(cleaned)) <= FACT_BYTES else None
 
@@ -788,12 +882,13 @@ def done(config, user, rid, token):
             return dict(req)
         if any(p["id"] not in req["results"] for p in req["panels"]):
             for p in req["panels"]:
-                req["results"].setdefault(p["id"], {"ok": False, "state": "", "message": "", "reason": "Not drawn.", "seconds": 0, "coverage": None,
-                                                    "notices": None, "drawn": None, "subset": None, "why": "", "browser": "", "annzarro": "", "images": {}, "at": now})
+                req["results"].setdefault(p["id"], {**_NO_FACTS, "ok": False, "state": "", "reason": "Not drawn.", "seconds": 0, "subset": None,
+                                                    "images": {}, "at": now, "withheld": {}})
         good = sum(1 for k, r in req["results"].items() if r["ok"] and k != "layout")
         wanted = len(req["panels"])
-        _end(req, "done" if good == wanted else "partial" if good else "failed",
-             "" if good == wanted else next((r["reason"] or r["message"] for k, r in req["results"].items() if not r["ok"] and k != "layout"), ""), now)
+        failed = next((r for k, r in req["results"].items() if not r["ok"] and k != "layout"), None) if good != wanted else None
+        why, withheld = ("", "") if failed is None else (f["reason"] or f["message"] for f in (failed, told_facts(failed, told.WITHHELD)))
+        _end(req, "done" if good == wanted else "partial" if good else "failed", why, now, withheld)
         data["cancels"].pop(req["grant"], None)
         return dict(req)
     return update(config, run)

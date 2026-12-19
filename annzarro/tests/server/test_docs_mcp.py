@@ -108,6 +108,10 @@ def walk_every_tool(tmp_path, monkeypatch, on_answer):
     ask("check_panel_set", {"dataset": "a.zarr", "set": doc()})
     ask("check_panel_set", {"dataset": "a.zarr", "set": "no such set"})
     ask("check_panel_set", {"dataset": "a.zarr", "set": "https://example.org/x.json"})
+    ask("plot_spec", {"dataset": "a.zarr", "set": doc()})
+    ask("plot_spec", {"dataset": "a.zarr", "set": doc(), "panel": "cell-plot-nothing"})          # no_such_panel
+    ask("plot_spec", {"dataset": "a.zarr", "set": "no such set"})                                # set_not_found
+    ask("plot_spec", {"dataset": "a.zarr", "set": "https://example.org/x.json"})                 # source_refused
     ask("get_view", {})
     drawn = ask("render", {"dataset": "a.zarr", "set": doc(), "purpose": "check"})
     ask("get_render", {"id": drawn["id"]})

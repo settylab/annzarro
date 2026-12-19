@@ -70,7 +70,7 @@ def dormant_of(where: Any, has: Callable[[Any], bool], levels: Callable[[Any], O
         if any(col != CELL_NAMES and not has(col) for col in columns_of(c)):
             out.append(c)
             continue
-        if is_group(c) or c.get("op") not in TEXT_OPS:
+        if is_group(c) or not isinstance(c.get("op"), str) or c["op"] not in TEXT_OPS:     # an `op` that is a list or object is no operator
             continue
         known = None if c.get("col") == CELL_NAMES else levels(c.get("col"))
         values = c.get("values") if isinstance(c.get("values"), list) else []

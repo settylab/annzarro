@@ -16,6 +16,7 @@ Features:
 - Handling of all AnnData components (X, obs, var, obsm, varm, layers, obsp, varp)
 """
 
+import contextlib
 import os
 import logging
 import posixpath
@@ -33,7 +34,7 @@ from .metadata_extraction import extract_metadata
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import freshness, nested_columns, store_confine, unconsolidated, zarr_open
 from . import axis_length, cancel, read_guard
-from . import string_chunks
+from . import names_gateway, string_chunks
 from .user_error import UserFacingError
 from . import categories as category_rules
 from .remote import is_remote_path, check_remote_access, open_remote_group, raise_if_timeout
@@ -2045,8 +2046,8 @@ class ZarrReader(CacheSettings):
             return self._read_member(member)
         return category_rules.compact(codes, lambda positions: self._read_member(member, positions))
 
-    def _legacy_categories(self, column):
-        """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one.
+    def _legacy_node(self, column):
+        """``(array, path in the store)`` of the categories of an anndata 0.7 categorical column, or None when ``column`` is not one.
 
         The column is an integer array whose ``categories`` attribute names the categories array relative to its table
         (``__categories/<name>``). A reference h5py wrote is not followed here: the h5ad reader reads those."""
@@ -2056,11 +2057,15 @@ class ZarrReader(CacheSettings):
         table = posixpath.dirname(str(getattr(column, "path", "") or "").strip("/"))
         target = posixpath.normpath(posixpath.join(table, ref))
         try:
-            node = zarr.open_array(store=column.store, path=target, mode="r")
-            return np.asarray(node[:], dtype=object)
+            return zarr.open_array(store=column.store, path=target, mode="r"), target
         except Exception as exc:
             raise_if_timeout(exc)
             raise MissingKeyError(f"The categories of column '{column.basename}' ('{ref}') are not in the store") from exc
+
+    def _legacy_categories(self, column):
+        """The categories (an object array) of an anndata 0.7 categorical column, or None when ``column`` is not one."""
+        found = self._legacy_node(column)
+        return None if found is None else np.asarray(found[0][:], dtype=object)
 
     def _get_categorical_values(self, group, indices=None, return_categories=False):
         """
@@ -2199,7 +2204,8 @@ class ZarrReader(CacheSettings):
             if obs_index_column in root[obj]:
                 try:
                     # Get cell names (handles categorical/nullable encodings)
-                    cell_names = self._get_categorical_values(root[obj][obs_index_column], indices)
+                    cell_names = (self.name_stream(dataset_path, entity).listed(indices) if self._bounded_names(dataset_path, entity)
+                                  else self._get_categorical_values(root[obj][obs_index_column], indices))
                     result['data']['_index'] = cell_names.tolist() if hasattr(cell_names, 'tolist') else list(cell_names)
                 except Exception as e:
                     raise_if_timeout(e)
@@ -2219,6 +2225,9 @@ class ZarrReader(CacheSettings):
         explicit = column_names is not None
         for col in columns_to_get:
             cancel.checkpoint("columns")
+            if self._bounded_names(dataset_path, entity, col):
+                result['data'][col] = self.name_stream(dataset_path, entity).listed(indices).tolist()
+                continue
             col_data = None
             try:
                 # Check if it's a categorical
@@ -2299,7 +2308,7 @@ class ZarrReader(CacheSettings):
         """
         root = self._get_root(dataset_path=dataset_path)
         obj = "obs" if entity == "cells" else "var"
-        if root is None or obj not in root or column_name not in root[obj]:
+        if root is None or obj not in root or column_name not in root[obj] or self._bounded_names(dataset_path, entity, column_name):
             return None
         member = root[obj][column_name]
         if self._is_group(member) and not self._is_nullable_group(member):
@@ -2328,7 +2337,7 @@ class ZarrReader(CacheSettings):
         """
         root = self._get_root(dataset_path=dataset_path)
         obj = "obs" if entity == "cells" else "var"
-        if root is None or obj not in root or column_name not in root[obj]:
+        if root is None or obj not in root or column_name not in root[obj] or self._bounded_names(dataset_path, entity, column_name):
             return None
         group = root[obj][column_name]
         if not self._is_group(group) and not ranked and not used_only:
@@ -2371,7 +2380,7 @@ class ZarrReader(CacheSettings):
         not categorical. With ``with_ids``: ``(labels, level ids)``."""
         root = self._get_root(dataset_path=dataset_path)
         obj = "obs" if entity == "cells" else "var"
-        if root is None or obj not in root or column_name not in root[obj]:
+        if root is None or obj not in root or column_name not in root[obj] or self._bounded_names(dataset_path, entity, column_name):
             return None
         group = root[obj][column_name]
         if (not self._is_group(group) or group.attrs.get('encoding-type') != 'categorical'
@@ -3230,6 +3239,8 @@ class ZarrReader(CacheSettings):
             # Return empty list for dataset without variables
             logger.warning(f"Dataset at {dataset_path} has no '{obj}' data")
             return []
+        if self._bounded_names(dataset_path, entity):
+            return self.name_stream(dataset_path, entity).listed().tolist()
             
         # Check for _index attribute in var group
         index_column = '_index'
@@ -3260,6 +3271,8 @@ class ZarrReader(CacheSettings):
         process kept after the index was built. None for an index stored as
         a categorical or nullable group (then the caller reads the list).
         """
+        if self._bounded_names(dataset_path, entity):
+            return None
         root = self._get_root(dataset_path=dataset_path)
         if root is None:
             raise ValueError(f"Unable to access dataset at path: {dataset_path}")
@@ -3278,6 +3291,46 @@ class ZarrReader(CacheSettings):
         if not is_remote_path(dataset_path) and os.path.isdir(dataset_path):
             local_dir = os.path.join(dataset_path, obj, index_column)
         return string_chunks.iter_chunks(member, local_dir, dataset_path)
+
+    def name_stream(self, dataset_path: str, entity: Literal["cells", "genes"]) -> names_gateway.Stream:
+        """The names of the axis, for a read within a fixed amount of memory (``names_gateway``): the names ``get_cell_gene_names`` lists. Its ``count`` is
+        the length of the index itself (a categorical's codes, a nullable's values), never X's shape."""
+        root = self._get_root(dataset_path=dataset_path)
+        if root is None:
+            raise ValueError(f"Unable to access dataset at path: {dataset_path}")
+        obj = 'var' if entity == 'genes' else 'obs'
+        local = not is_remote_path(dataset_path) and os.path.isdir(dataset_path)
+
+        def array(node, path=None):
+            if self._is_group(node) or len(node.shape) != 1:
+                raise UnsupportedEncodingError("The names are not a one-dimensional array")
+            return names_gateway.ZarrArray(node, os.path.join(dataset_path, path or node.path) if local else None)
+
+        def index():
+            if obj not in root:
+                return names_gateway.Index()
+            column = root[obj].attrs.get('_index', '_index')
+            if column not in root[obj]:
+                return names_gateway.Index(rows=int(axis_length.axis_length(root, obj) or 0))
+            member = root[obj][column]
+            if not self._is_group(member):
+                legacy = self._legacy_node(member)          # an anndata 0.7 categorical: integer codes, the categories in the array its attribute names
+                return names_gateway.Index(array(member)) if legacy is None else names_gateway.Index(array(*legacy), codes=array(member))
+            if member.attrs.get('encoding-type') == 'categorical' and 'codes' in member and 'categories' in member:
+                return names_gateway.Index(array(member['categories']), codes=array(member['codes']))
+            if self._is_nullable_group(member):
+                return names_gateway.Index(array(member['values']), mask=array(member['mask']))
+            raise UnsupportedEncodingError("Unsupported AnnData encoding of the names")
+        found = index()
+        return names_gateway.Stream(found.count, lambda: contextlib.nullcontext(found))
+
+    def _bounded_names(self, dataset_path, entity, column=None) -> bool:
+        """Whether ``column`` of the table of ``entity`` (None: its index) is to be read through ``names_gateway``: it names the rows, and an agent's tool runs."""
+        if not names_gateway.active():
+            return False
+        root = self._get_root(dataset_path=dataset_path)
+        obj = 'var' if entity == 'genes' else 'obs'
+        return root is not None and obj in root and column in (None, root[obj].attrs.get('_index', '_index'))
 
     def count_cell_gene_names(self, dataset_path: str, entity: Literal["cells", "genes"]) -> Optional[int]:
         """How many names the axis has, from the length of its index array
@@ -3303,6 +3356,8 @@ class ZarrReader(CacheSettings):
         and picking afterwards: 0.25 s instead of 2.9 s for 100,000 of
         10 million Tahoe cells, and memory for one chunk, not every name.
         """
+        if self._bounded_names(dataset_path, entity):
+            return self.name_stream(dataset_path, entity).listed(rows).tolist()
         root = self._get_root(dataset_path=dataset_path)
         if root is None:
             raise ValueError(f"Unable to access dataset at path: {dataset_path}")

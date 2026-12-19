@@ -49,6 +49,7 @@ An allowed agent can:
 - read what the datasets you selected contain: the names of columns, genes and embeddings, how
   many groups each column has and its range, never the values of single cells;
 - read the panel sets you can see, and check them;
+- read how the plots of a set are made, as rules (what each plot shows and how it is computed). The numbers that the data decides, such as a colour range, only with the values permission below;
 - see your current view, only with the box above selected;
 - ask to draw plots.
 

@@ -320,7 +320,7 @@ def is_data_spec(spec):
     return spec.get("plots") == "data" or "rule" in spec or "family" in spec or spec.get("kind") in ("dataRef", "panelRef", "factor")
 
 
-def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
+def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None, values=True):
     """One panel's configuration as elements.
 
     Returns ``{"nodes", "refs", "look", "columns", "not_captured", "decided_at_open"}``:
@@ -346,7 +346,7 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
         if aspect not in INSTANCED:
             node(aspect)
     items = walk(schema, entry, cfg)
-    labels = _column_labels(items)
+    labels = _column_labels(items, None if values else (schema, entry.get("entity")))
     refs, taken, look = [], set(), {}
     look_tops = {opt["key"].split(".")[0] for opt in (entry.get("look") or {}).get("options", [])}
     for key, value in cfg.items():
@@ -369,13 +369,14 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
                 continue
         nid = node(aspect, label)
         if it["present"] and spec.get("kind") in ("dataRef", "factor", "panelRef") and not spec.get("transient"):
-            if _take_source(schema, nodes, refs, it, nid):
+            if _take_source(schema, nodes, refs, it, nid, values, entry.get("entity")):
                 taken.add(it["norm"])
         if spec.get("family"):
             if it["present"]:
                 nodes[nid]["families"].append({"family": spec["family"], "value": it["value"], "scope": _scope(it["norm"]), "norm": it["norm"]})
         elif _rules_of(spec):
-            bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1], "value": it["value"],
+            bind = {"rules": _rules_of(spec), "param": spec.get("param") or it["norm"].rsplit(".", 1)[-1],
+                    "value": it["value"],
                     "scope": _scope(it["norm"]), "norm": it["norm"], "toks": it["toks"],
                     "present": it["present"], "selector": "param" not in spec and len(_rules_of(spec)) > 1 and spec.get("kind") == "enum"}
             bind["multi"] = sum(any(r in listing for listing in h.aspects.values()) for r in bind["rules"]) > 1    # two rules named by their own ids
@@ -398,6 +399,13 @@ def read_panel(schema, methods, ptype, pid, cfg, reads=None, registry=None):
                if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict) and it["toks"][1] in labels]
     return {"nodes": nodes, "refs": refs, "look": look, "columns": columns, "not_captured": [dict(x) for x in entry.get("notCaptured", [])],
             "decided_at_open": [{"key": n, "label": s.get("label")} for n, s in entry["keys"].items() if s.get("filledAtOpen") and n not in cfg]}
+
+
+def _names_a_cell(schema, ref, entity):
+    """Whether a listed column's ``column`` is a cell's name (as ``_take_source`` reads a source's)."""
+    info = (schema["slots"].get(ref.get("type")) or {}) if isinstance(ref.get("type"), str) else {}
+    named = info.get("axis") if info.get("axis") in ("cells", "genes") else ("genes" if entity == "cells" else "cells")
+    return info.get("column") == "name" and named == "cells" and ref.get("column") not in (None, "")
 
 
 def _default_at(entry, path):
@@ -471,15 +479,20 @@ def _scope(norm):
     return norm.rsplit(".", 1)[0] if "." in norm else ""
 
 
-def _column_labels(items):
-    """The label of each column of a table, by its index: its source's key, or its column key where two columns share the key."""
+def _column_labels(items, names=None):
+    """The label of each column of a table, by its index: its source's key, or its column key where two columns share the key.
+
+    ``names`` (``(schema, entity)``, without Values): a column named for a cell is labelled by its key and position, so its name does not stand."""
     used, labels = {}, {}
     refs = [it for it in items if it["norm"] == COLUMNS_KEY + "[]" and isinstance(it["value"], dict)]
     for it in refs:
         used[str(it["value"].get("key"))] = used.get(str(it["value"].get("key")), 0) + 1
     for it in refs:
         key = str(it["value"].get("key"))
-        labels[it["toks"][1]] = key if used[key] == 1 else column_key(it["value"])
+        if names is not None and _names_a_cell(names[0], it["value"], names[1]):
+            labels[it["toks"][1]] = f"{key}#{it['toks'][1]}"
+        else:
+            labels[it["toks"][1]] = key if used[key] == 1 else column_key(it["value"])
     return labels
 
 
@@ -488,7 +501,7 @@ def _page_keeps_source(source):
     return isinstance(source, dict) and all(isinstance(source.get(k), str) and source[k] != "" for k in ("type", "key"))
 
 
-def _take_source(schema, nodes, refs, it, nid):
+def _take_source(schema, nodes, refs, it, nid, values=True, entity=None):
     """Record what a data or panel reference reads: a store source on the element, or a reference to another panel (``refs``). True when read."""
     spec, value, kind = it["spec"], it["value"], it["spec"]["kind"]
     via = next((s["via"] for s in reversed(it["chain"]) if s.get("via")), None)
@@ -516,7 +529,9 @@ def _take_source(schema, nodes, refs, it, nid):
         return True
     info = schema["slots"].get(slot) or {}
     record = {"slot": slot, "key": value.get("key"), "axis": info.get("axis")}
-    if value.get("column") not in (None, ""):
+    named = info.get("axis") if info.get("axis") in ("cells", "genes") else ("genes" if entity == "cells" else "cells")   # as check's _config_ref_entity
+    withheld = not values and info.get("column") == "name" and named == "cells"       # a cell's name, locked or the last one focused, is a value (Q65 (a))
+    if value.get("column") not in (None, "") and not withheld:
         record["column"] = value["column"]
     if info.get("column") == "name" and not value.get("locked"):
         record["follows"] = "focus"

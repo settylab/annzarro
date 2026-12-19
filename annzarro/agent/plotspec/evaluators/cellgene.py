@@ -31,7 +31,7 @@ import math
 
 import numpy as np
 
-from annzarro.agent import facts
+from annzarro.agent import facts, names_cache
 from annzarro.agent.plotspec import requests
 from annzarro.agent.plotspec.reference import page as page_ref
 from annzarro.agent.plotspec.reference import stats as stats_ref
@@ -471,7 +471,9 @@ def _panel(ctx, node):
 
 def _make(ctx, panel):
     config = ctx.config(panel)
-    names = set(ctx.reader.get_cell_gene_names(ctx.path, "genes"))
+    names = names_cache.names(ctx.path, "genes")
+    if names is None:
+        raise _refused("names_not_read", "the gene names of this dataset are not read")
     codes, k, grouping_panel = _groups_of(ctx, panel)
     _refuse_groups_off(ctx, config, grouping_panel)
     grouping = ctx.config(grouping_panel)

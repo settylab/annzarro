@@ -44,7 +44,7 @@ _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True:
          "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
          "agent. Default on (each user still has to allow it, and every dataset starts at ask: each drawing shows the user a card first).")
 _declare("agent.values", Bool(), lambda config: not config.get("auth_enabled", False), "Values for agents",
-         "Whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and, later, tools that return numbers. "
+         "Whether a user may let an agent receive Values (exact coordinates and the numbers of plots): SVG drawings and the numbers of the plot specification tool. "
          "Default on without sign-in and off with it (then the tick is not offered to users); each grant's tick per dataset still starts off.")
 _declare("agent.max_level", Enum(list(LEVELS)), lambda config: "ask" if config.get("auth_enabled", False) else "change",
          "Highest level for agents",
@@ -103,7 +103,7 @@ def setting(config: Mapping[str, Any], name: str) -> Any:
                 raise PolicyValueError("bad_type", "expected an http(s) address without a user name, password, query or fragment")
             return value
         except PolicyValueError as exc:
-            logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default)
+            logger.warning("%s is ignored: %s; the default %r applies.", name, exc, key.default_value(dict(config)))
     return key.default_value(dict(config))
 
 

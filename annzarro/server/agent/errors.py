@@ -61,6 +61,7 @@ ERRORS = {code: Error(*row) for code, row in {
     "too_many_plots": (None, "A request may draw at most 12 plots.", "more than 12 plots"),
     "no_plots": (None, "The set opens no plot to draw.", "the set opens no plot"),
     "unknown_panel": (None, "A panel named in `panels` is not a plot of the set.", "`panels` names something that is not a plot of the set"),
+    "no_such_panel": (None, "`panel` is not a panel of the set.", "`panel` names a panel the set does not have"),
     "bad_panels": (None, "bad panels", "`panels` is not a list of panel ids"),
     "bad_purpose": (None, "bad purpose", "`purpose` is not `figure` or `check`"),
     "bad_formats": (None, "bad formats", "`formats` holds something else than the formats offered"),

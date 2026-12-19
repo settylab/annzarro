@@ -9,14 +9,14 @@ follow from the kind and are applied here and nowhere else, never per rule:
 - a value per cell is never listed: ``{n, sha256}``, and ``{n, min, max}`` with no hash where the output is ``approx`` (a z-scored sum, whose
   last digits depend on the order of a sum: M3B-PLAN section 5 "Decided here").
 
-Dataset text (a level or a group name) goes through ``describe.label``, as everywhere (M2-CONTRACT 3h item 6).
+Dataset text (a level or a group name) goes through ``describe.escaped``, which keeps two levels apart that ``describe.label`` would make one; as everywhere (M2-CONTRACT 3h item 6).
 """
 import math
 import re
 
 import numpy as np
 
-from annzarro.agent.describe import label
+from annzarro.agent.describe import escaped
 from annzarro.agent.plotspec.reference.bins import array_sha256
 
 LIST_MAX = 256           # design 11.3 "Lists" (chosen)
@@ -49,7 +49,7 @@ def _scalar(value, kind):
     if value is None:
         return {"value": None}
     if kind == "text":
-        return {"value": label(value)}
+        return {"value": escaped(value)}
     if isinstance(value, (np.generic,)):
         value = value.item()
     if kind == "int":

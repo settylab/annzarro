@@ -683,3 +683,19 @@ a set's text is the user's own content and needs no scope, so only the numbers s
 lane 11's withholding code).
 
 **Answered 2026-12-18 (operator, via the laptop; request 20261218T192102Z):** (a), the narrow reading.
+
+Under J4b, stored drawings and proposals (2026-12-19, integrator, round 14). A drawing or proposal of a set the dataset
+stores keeps two forms of every text. How an agent is told is in one module, `annzarro/server/agent/told.py`:
+- **Made once.** When it is stored, with Values on or off, the server writes the withheld form beside it: every string of
+  the document that the redaction rewrites, with what it makes of it, from the dataset's names of that moment.
+- **Applied once.** When the page's words arrive they are told with those pairs, then cleaned and cut, and kept in both
+  forms. Only sentences are rewritten (`message`, `reason`, `why`, the text of a notice, the headline and lines of the
+  coverage). Keys, states, kinds and numbers stay; another word is dropped if it is none of the page's own. A number, or a
+  word the page's sentences are made of, is replaced only where the page quotes it or names the focused cell. A text over
+  4,000 characters (chosen), or past 256 KiB in one record (chosen), is told as "A long text was left out."
+- **Chosen at each answer**, once, from the grant and `agent.values` as they are then: raw or withheld. No answer reads the
+  dataset or makes a redaction. Values switched on after the request show the set's own text; switched off, they hide it
+  at the next answer. The titles in a picture are chosen when the page takes the request.
+- **A record without a withheld form** (made by an earlier version, or whose form could not be made) is told, without Values,
+  by its status, the states of its plots under the handles `p0`, `p1`, and a sentence that says why; its PNG comes without
+  the recipe and its SVG not at all.
