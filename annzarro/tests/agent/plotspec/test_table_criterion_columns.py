@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from annzarro.agent.plotspec import adapters
+from annzarro.agent.plotspec import adapters, elements as el
 from annzarro.agent.plotspec.build import build
 from annzarro.agent.plotspec.reference import rows as ref_rows, scores as ref_scores
 from annzarro.tests.agent.plotspec import cases as cs
@@ -448,6 +448,19 @@ def test_the_step_carries_one_decision_for_each_criterion():
     _, got = record([t("labe", "<", ["5"], origData="obs_dmix_main"), {"logic": "OR", "criteria": [t("nothing", "=", ["1"]), t("Cell ID", "=", ["1"])]}], obs("dmix", "labe"))
     assert [(d["path"], d["is"]) for d in got] == [([0], "bound"), ([1, 0], "skipped"), ([1, 1], "undecided")]
     assert (got[0]["type"], got[0]["cells"]) == ("cell-table-a#column:dmix", "cell-table-a#column:labe")
+
+
+def test_an_undecided_criterion_still_reads_the_column_its_key_names():
+    """Two statistics of one grouping have titles the page makes, so the criterion is a stop; the graph still says what the filter depends on."""
+    stats = [{"type": "group-stat", "key": "cell-grouping-b", "column": c} for c in ("mean", "fraction")]
+    key = el.column_key(stats[0])
+    configs = {"gene-table-a": {"id": "gene-table-a", "columns": stats, "searchBuilderEnabled": True, "searchBuilderConfig": {
+        "logic": "AND", "criteria": [t("group_a: mean \u00b7 X", ">", ["1"], origData=key)]}}, **GROUPING}
+    spec = build(cs.panel_set("stats", configs), dataset=nh.DATASET)
+    node = spec["nodes"]["gene-table-a#filter"]
+    (got,) = node["steps"][0]["criteria"]
+    assert got["is"] == "undecided" and "type" not in got
+    assert got.get("key") in spec["nodes"] and node["inputs"] == [got["key"]]
 
 
 def test_a_filter_with_no_criterion_has_no_record():

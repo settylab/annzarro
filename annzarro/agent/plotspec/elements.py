@@ -108,7 +108,7 @@ def decide(config, columns, titles):
     * ``skipped``: the page finds no column and leaves the criterion out. Only when every title is known and none is the criterion's, or it has
       no ``data`` at all (the page's ``rebuild`` then looks for no column, whatever its ``origData``);
     * ``undecided``: what the page does is not known here (``why``, in words), so nothing that reads the filter has a number. A column that is
-      found and computed nowhere here is named too (``type``, ``cells``).
+      found and computed nowhere here is named too (``type``, ``cells``), and so is the one its ``origData`` names (``key``): the filter depends on it.
     """
     out, nodes = [], [c["node"] for c in columns]
     every = [{"node": None, "ref": None, "key": INDEX_KEY}] + columns
@@ -138,16 +138,17 @@ def decide(config, columns, titles):
         last = next((i for i in reversed(range(len(every))) if titled[i]), None)
         types = {sure, *(i for i in may_be if i < sure)}
         cells = {i for i in may_be if last is None or i > last} | (types if last is None else {last})
+        named = {"key": every[keyed.index(True)]["node"]} if True in keyed[1:] else {}
         if len(types) > 1 or len(cells) > 1:
-            return undecided("more than one column of the table may have its title")
+            return undecided("more than one column of the table may have its title", **named)
         first, tested = every[sure], every[cells.pop()]
         if first["ref"] is None or tested["ref"] is None:
-            return undecided("it is on the names of the rows")
+            return undecided("it is on the names of the rows", **named)
         if first is not tested and re.search(r"[<>&\"']", text):
-            return undecided("two columns have its title, which holds a mark the page writes in two ways")
-        found = {"type": first["node"], "cells": tested["node"], **({"key": every[keyed.index(True)]["node"]} if True in keyed[1:] else {})}
+            return undecided("two columns have its title, which holds a mark the page writes in two ways", **named)
+        found = {"type": first["node"], "cells": tested["node"], **named}
         if any(nodes.count(n) > 1 and len({c["key"] for c in columns if c["node"] == n}) > 1 for n in found.values()):
-            return undecided("two columns of the table have one name here")
+            return undecided("two columns of the table have one name here", **named)
         if not (titles.stored(first["ref"]) and titles.stored(tested["ref"])):
             return undecided("its column is not computed here", **found)
         return {"is": "bound", **found}
