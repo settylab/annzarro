@@ -509,7 +509,8 @@ def unreadable_dataset(user, data, config=None):
 
     What opening the set would open must be readable. A path the set only
     remembers from another server (``datasetAbs``) counts only where it
-    points inside this server's data directories.
+    points inside this server's data directories, and not in a set of the
+    user's own: they are never given it, so it must not change an answer.
     """
     config = config or current_app.config
     named, hints, truncated = permissions.panelset_walk(data)
@@ -518,6 +519,8 @@ def unreadable_dataset(user, data, config=None):
     for value in named:
         if not may_read(user, _resolve_name(config, value)):
             return value
+    if isinstance(data, dict) and data.get("owner") == user:
+        return None
     roots = confinement.allowed_roots(config)
     for value in hints:
         if not is_remote_path(value) and "://" not in value:

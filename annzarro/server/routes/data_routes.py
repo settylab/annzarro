@@ -2542,11 +2542,11 @@ def register_data_routes(app, api_version):
             if not _is_safe_session_path(session_file, sessions_dir):
                 return jsonify({"error": "Invalid session name"}), 400
             
+            if access.is_restricted_requester():
+                path_display.scrub_panel_set(session_data)     # no hint of where this server keeps the store, and no answer to one
             unreadable = _unreadable_dataset_of(session_data)
             if unreadable is not None:
                 return access.not_found(unreadable)
-            if access.is_restricted_requester():
-                path_display.scrub_panel_set(session_data)     # no hint of where this server keeps the store
 
             with session_store.locked(sessions_dir):
                 # Saving over an existing set replaces it: same rule as delete
@@ -2925,6 +2925,8 @@ def register_data_routes(app, api_version):
                 unreadable = _unreadable_dataset_of(session_data)
                 if unreadable is not None:
                     return access.not_found(unreadable)
+                if access.is_restricted_requester():
+                    path_display.scrub_panel_set(session_data)
             
                 # Renaming removes the set from under its old name: same rule as delete
                 if not permissions.can_modify(session_data):
@@ -3100,6 +3102,8 @@ def register_data_routes(app, api_version):
                 unreadable = _unreadable_dataset_of(session_data)
                 if unreadable is not None:
                     return access.not_found(unreadable)
+                if access.is_restricted_requester():
+                    path_display.scrub_panel_set(session_data)
             
                 # Update session name and timestamp
                 # Store the SANITIZED name: list_sessions hands "name" to a client
@@ -3190,6 +3194,9 @@ def register_data_routes(app, api_version):
             if "name" not in session_data:
                 return jsonify({"error": "Invalid session file: missing name property"}), 400
             
+            if access.is_restricted_requester():
+                path_display.scrub_panel_set(session_data)
+
             # Get custom name from form if provided
             custom_name = request.form.get('name')
             
