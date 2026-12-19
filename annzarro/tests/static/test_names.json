@@ -16387,6 +16387,26 @@
   "test_the_setting_is_read_where_it_is_used",
   "test_with_agents_off_the_values_are_not_looked_at"
  ],
+ "annzarro/tests/server/test_agent_page_text.py": [
+  "test_a_cut_value_is_told_with_its_place",
+  "test_a_dataset_that_gets_a_namesake_is_no_longer_drawn_or_proposed",
+  "test_a_dataset_that_is_not_the_users_is_not_added",
+  "test_a_drawing_made_before_the_user_was_restricted_still_goes_with_its_proposal",
+  "test_a_drawing_of_a_set_that_names_a_path_is_of_the_set_the_user_is_shown",
+  "test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it",
+  "test_a_path_before_a_key_never_makes_it_the_users_own_key",
+  "test_a_path_before_a_key_never_makes_it_the_users_own_key_in_a_drawing",
+  "test_a_text_that_is_a_path_again_once_one_is_cut_is_refused",
+  "test_a_text_that_is_only_a_path_is_refused",
+  "test_a_text_with_a_path_before_a_quote_leaves_the_agents_state_readable",
+  "test_a_user_who_is_shown_paths_gets_the_document_as_it_was_written",
+  "test_activity_shows_no_folder_above_a_grant_however_long_the_path",
+  "test_an_agent_is_not_told_of_a_name_it_was_not_given",
+  "test_only_the_whole_shown_name_is_a_name",
+  "test_the_page_and_the_agent_number_two_datasets_of_one_name_alike",
+  "test_the_page_gets_the_document_that_was_hashed_whatever_stands_beside_a_path",
+  "test_two_spellings_of_one_dataset_are_one_entry"
+ ],
  "annzarro/tests/server/test_agent_pairing_code.py": [
   "test_a_code_is_sixteen_characters_in_four_groups",
   "test_a_code_of_eight_characters_is_invalid_and_costs_nothing",
@@ -18298,6 +18318,19 @@
   "test_sibling_with_shared_prefix_is_refused",
   "test_symlink_out_of_the_data_dir_is_refused",
   "test_urls_of_unsupported_schemes_are_checked_like_paths"
+ ],
+ "annzarro/tests/server/test_path_display_candidates.py": [
+  "test_a_name_that_fits_one_grant_or_none",
+  "test_a_name_that_fits_two_grants_has_both_paths_and_resolve_takes_the_first"
+ ],
+ "annzarro/tests/server/test_path_display_json.py": [
+  "test_a_literal_that_changes_can_still_be_sent",
+  "test_a_name_below_a_windows_folder_keeps_its_first_letter_and_loses_the_separator",
+  "test_a_reply_stays_json_and_the_path_is_gone_whatever_stands_beside_it",
+  "test_a_set_whose_text_quotes_the_data_folder_opens_and_downloads",
+  "test_text_that_is_not_json_loses_the_path_too",
+  "test_the_folder_above_a_grant_goes_whatever_follows_the_grants_name",
+  "test_what_is_not_the_path_stays_byte_for_byte"
  ],
  "annzarro/tests/server/test_policy_csp.py": [
   "test_a_base_url_the_client_would_not_use_is_not_allowed",
