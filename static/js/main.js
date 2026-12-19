@@ -421,6 +421,16 @@ const App = (function() {
     let _bootDone = () => {};
     const _booted = new Promise(resolve => { _bootDone = resolve; });
     // a click on the dataset button, Ctrl/Cmd+O or the desktop menu before the app started opens the browser, once, now
+    /**
+     * The dataset browser, asked for by the user (the button, Cmd/Ctrl+O, the desktop menu): once the app has started. Between the button being wired and
+     * the panels being up, `_showChangeDataset` cannot capture the view (the panel manager has no tile container yet) and a request then opened nothing.
+     */
+    let _openWaiting = false;      // more requests while one waits are the same request
+    const _openBrowserWhenStarted = (options = {}) => {
+        if (_openWaiting) return Promise.resolve();
+        _openWaiting = true;
+        return _booted.then(() => { _openWaiting = false; return _showChangeDataset({ browse: true, ...options }); });
+    };
     _booted.then(() => {
         if (window.annzarroEarlyOpen) {
             window.annzarroEarlyOpen.flush((asked) => {
@@ -450,7 +460,7 @@ const App = (function() {
             ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, shareUrl: () => _buildShareView() }),   // run, leave, viewUrl (app/page-bridge.js)
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
-            openBrowser: (options = {}) => _showChangeDataset({ browse: true, ...options }),
+            openBrowser: (options = {}) => _openBrowserWhenStarted(options),
             // the Open link dialog, for the desktop app's File > Open Link... (Cmd/Ctrl+L)
             openLink: (text = '') => _showOpenLink(String(text || '')),
             // a message of the page for the desktop app (a refused drop, say); true when shown
@@ -2316,7 +2326,7 @@ const App = (function() {
         if (window.annzarroEarlyOpen) window.annzarroEarlyOpen.detach();   // the real handlers take over (js/early-open.js)
         _datasetButton = mountDatasetButton({
             button: document.getElementById('dataset-button'),
-            onOpen: () => _showChangeDataset({ browse: true }),
+            onOpen: () => _openBrowserWhenStarted(),
             shortcut: _isMac() ? '\u2318O' : 'Ctrl+O',
             back: document.getElementById('dataset-back'),
             onBack: _goBack
@@ -2331,7 +2341,7 @@ const App = (function() {
         document.addEventListener('annzarro:open-dataset-browser', (e) => {
             const folder = e.detail && e.detail.path;
             if (folder) e.preventDefault();
-            _showChangeDataset({ browse: true, startFolder: folder || null });
+            _openBrowserWhenStarted({ startFolder: folder || null });
         });
 
         // Setup dataset refresh button
@@ -4843,7 +4853,7 @@ const App = (function() {
             const otherModal = document.querySelector('.modal.show:not(#dataset-browser)');
             if (matchesShortcut(e, shortcuts.OPEN_DATASET)) {
                 e.preventDefault();
-                if (!otherModal && !_browser.isOpen()) _showChangeDataset({ browse: true });
+                if (!otherModal && !_browser.isOpen()) _openBrowserWhenStarted();
                 else if (_browser.isOpen()) document.getElementById('dsb-search').focus();
             } else if (matchesShortcut(e, shortcuts.LOAD_SESSION)) {
                 e.preventDefault();
