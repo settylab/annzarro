@@ -27,7 +27,7 @@
  "annzarro/tests/browser/test_focus_on_load.py": 13.1,
  "annzarro/tests/browser/test_focus_outside_subset.py": 12.7,
  "annzarro/tests/browser/test_gene_set_panel.py": 132.6,
- "annzarro/tests/browser/test_headless_work_under_way.py": 45.0,
+ "annzarro/tests/browser/test_headless_work_under_way.py": 75.0,
  "annzarro/tests/browser/test_keep_3d_camera.py": 36.8,
  "annzarro/tests/browser/test_keep_view.py": 24.5,
  "annzarro/tests/browser/test_large_plot_interact.py": 8.9,

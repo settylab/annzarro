@@ -12,6 +12,8 @@ import json
 import os
 import re
 
+import anndata
+import numpy as np
 import pytest
 
 if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
@@ -133,8 +135,8 @@ def test_an_edit_that_would_wait_for_update_is_applied_where_nobody_can_press_it
     assert slowed and set(slowed) == {"auto"}
 
 
-POINTS = """(id) => document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`).data.filter((t) => t.meta === 'az-points')
-    .reduce((n, t) => n + t.x.length, 0)"""
+POINTS = """(id) => document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`).data.filter((t) => t.type === 'scattergl')
+    .flatMap((t) => Array.from(t.x, (x, i) => [x, t.y[i]]))"""
 OBS = re.compile(r"/api/v1/data/(obs|by_path)\b")       # what the cells of the points are read from; the density itself is counted by the server
 
 
@@ -154,7 +156,11 @@ def test_a_density_is_final_only_with_its_cell_points(page):  # noqa: F811
         route.continue_()
     done = page.evaluate(SETTLED, [[DENSITY], {"timeoutMs": 60000}])
     assert done["ok"] is True and done["panels"][DENSITY]["state"] == "ready", done
-    assert page.evaluate(POINTS, DENSITY) == 200
+    store = anndata.read_zarr(STORE)
+    cells = np.column_stack([np.asarray(store.obsm["X_umap"])[:, 0], store.obs["total_counts"]]).astype(np.float32)
+    drawn = np.array(page.evaluate(POINTS, DENSITY), dtype=np.float32)
+    assert len(drawn) > 0.9 * len(cells), "a cell where the density is next to nothing is left out, not more"
+    assert {tuple(p) for p in drawn} <= {tuple(p) for p in cells}, "each point is a cell of the store"
 
 
 def test_a_density_whose_cell_points_failed_is_an_error_not_a_figure(page):  # noqa: F811
@@ -180,3 +186,21 @@ def test_an_export_waits_for_work_that_began_after_the_plot_was_final(page):  # 
     assert "<svg" in made.get("svg", ""), made
     never = page.evaluate(export, [COUNT, 0])
     assert "svg" not in never and "a notice to show" in never["refused"], list(never)
+
+
+def test_a_plot_that_is_no_longer_final_while_its_image_is_made_gives_none(page):  # noqa: F811
+    """A Cell Plot is exported from its own drawing: work that begins in between and does not end is a refusal, not an image."""
+    assert page.evaluate(OPEN, [_doc(PLOT), {"dataset": STORE, "timeoutMs": 60000}])["status"] == "success"
+    assert page.evaluate(SETTLED, [[PLOT], {"timeoutMs": 60000}])["ok"] is True
+    export = """async ([id, begins]) => {
+        const { beginWork } = await import('/static/js/utils/settle-bus.js');
+        const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
+        const figure = gd.__azExportFigure;
+        let end = null;
+        if (begins) gd.__azExportFigure = (...args) => { end = beginWork('a plot to draw again'); return figure(...args); };
+        const made = await window.annzarroHeadless.exportPanel(id, { formats: ['svg'], width: gd._fullLayout.width, height: gd._fullLayout.height, stagedWaitMs: 500 });
+        if (end) end();
+        return { ...made, began: !!end };
+    }"""
+    never = page.evaluate(export, [PLOT, True])
+    assert never["began"] and "svg" not in never and "a plot to draw again" in never["refused"], list(never)

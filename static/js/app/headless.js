@@ -91,6 +91,10 @@ function webglInfo() {
     }
 }
 
+/** The plot being exported did not become final in time; the message is what it waits for. */
+class NotFinal extends Error {}
+const notYet = (why) => `The plot does not show the present state yet (${why}), so nothing was exported.`;
+
 const nextFrame = () => new Promise((resolve) => {
     const guard = setTimeout(resolve, FRAME_GUARD_MS);
     requestAnimationFrame(() => { clearTimeout(guard); resolve(); });
@@ -318,13 +322,13 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         });
     }
 
-    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent, waitMs = 10000 } = {}) {
+    async function exportPanel(id, { formats = ['png'], width, height, scale, transparent, waitMs = 10000, stagedWaitMs = 120000 } = {}) {
         const there = plotOf(id);
         if (!there || !there._fullLayout) return { error: `Panel ${id} has no plot` };
         if (!(await drawnInFull(there))) return { refused: 'The plot did not finish drawing in full, so nothing was exported: a thinned picture is not the plot.' };
         // something began since the plot was final (a resized window paints its notices again): it ends first
         const due = workUnderWay().length ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
-        if (due.length) return { refused: `The plot does not show the present state yet (${due.map((w) => w.why).join(', ')}), so nothing was exported.` };
+        if (due.length) return { refused: notYet(due.map((w) => w.why).join(', ')) };
         const old = saveRefusal(id);
         if (old) return { refused: `The plot does not show the present state, so nothing was exported. ${old}` };
         const gd = plotOf(id);
@@ -347,11 +351,15 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
                 // plot is refused only if that is too much on its own (the driver empties the cache and asks once more)
                 try {
                     const made = await panelImage(gd, format, { options, overrides, panel: id, how: 'staged',
-                        make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: () => settled([id], { timeoutMs: 120000 }) }) }) });
+                        make: (opts) => exportImageData(gd, 'full', { format, ...opts, draw: (o) => stagedImage(gd, { ...o, settle: async () => {
+                            const end = await settled([id], { timeoutMs: stagedWaitMs });
+                            if (!end.ok) throw new NotFinal(end.waiting.map((w) => w.why).join(', '));
+                        } }) }) });
                     if (made.refused) return { refused: made.refused.text };
                     out[format] = made.value;
                     continue;
                 } catch (error) {
+                    if (error instanceof NotFinal) return { refused: notYet(error.message) };
                     if (!(error instanceof StageGuard)) throw error;
                     drawn = 'twice';
                     why = error.message;

@@ -189,7 +189,6 @@ const CellTablePanel = (function() {
                 // Always initialize the table, even if no columns are selected
                 await refreshTable();
                 if (_undo) _undo.rebase();             // what a dataset and its first build made of the settings is no step
-                
                 console.log(`Dataset ${datasetPath} loaded successfully for cell table panel ${_id}`);
             } catch (error) {
                 console.error(`Error loading dataset for cell table panel ${_id}:`, error);

@@ -27,30 +27,40 @@ DRAWN = """(id) => { const gd = document.querySelector(`.tile[data-tile-id="${id
 HAS_ROWS = "(id) => document.querySelectorAll(`.tile[data-tile-id=\"${id}\"] table tbody tr`).length > 0"
 
 
-def test_a_grouping_of_an_open_table_waits_for_its_rows_and_the_plot_is_right_without_update(browser, server):  # noqa: F811
-    kept = []
-
-    def watch(route):
-        kept.extend(_count(s) for s in (json.loads(route.request.post_data).get("sets") or {}).values())
-        if not _estimates_only(route):
-            route.continue_()
-            return
-        answer = route.fetch()                       # as on a large dataset: an edit of these groups waits for a press of Update
-        body = answer.json()
-        body["estimate"].update(seconds=1000.0, live_max_s=5.0)
-        route.fulfill(response=answer, json=body)
-
-    view = _doc(COUNT)["view"]
+def open_link(page, server, plot=COUNT):  # noqa: F811
+    """The table beside the grouping and the plot, opened from a link."""
+    view = _doc(plot)["view"]
     table, grouping, count = view["layout"]["hierarchy"]
     half = [{"percentage": 50}, {"percentage": 50}]
     view["layout"]["hierarchy"] = [{"type": "split", "direction": "horizontal", "panes": half, "children": [
         table, {"type": "split", "direction": "vertical", "panes": half, "children": [grouping, count]}]}]
     view = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+    page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={view}")
+
+
+def slow_estimates(route):
+    """Every answer about the cost says that it takes long, as on a large dataset: an edit then waits for a press of Update."""
+    if not _estimates_only(route):
+        route.continue_()
+        return
+    answer = route.fetch()
+    body = answer.json()
+    body["estimate"].update(seconds=1000.0, live_max_s=5.0)
+    route.fulfill(response=answer, json=body)
+
+
+def test_a_grouping_of_an_open_table_waits_for_its_rows_and_the_plot_is_right_without_update(browser, server):  # noqa: F811
+    kept = []
+
+    def watch(route):
+        kept.extend(_count(s) for s in (json.loads(route.request.post_data).get("sets") or {}).values())
+        slow_estimates(route)
+
     context = browser.new_context(viewport={"width": 1500, "height": 1000})
     try:
         page = context.new_page()
         page.route("**/api/v1/data/cell_groups*", watch)
-        page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={view}")
+        open_link(page, server)
         page.wait_for_function(HAS_ROWS, arg=TABLE, timeout=60000)
         page.wait_for_function(DRAWN, arg=COUNT, timeout=60000)
         assert kept and set(kept) == {KEPT}, f"the groups were asked for with these numbers of kept cells: {kept}"
