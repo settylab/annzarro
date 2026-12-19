@@ -41,15 +41,22 @@ export function openUnlockDialog(unlock, note = null) {
             h('details', { class: 'small mt-2' }, h('summary', { text: 'Using an SSH tunnel?' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.tunnel }))],
         footer: [],
     });
+    let checking = false, closed = false;
+    dialog.el.addEventListener('hide.bs.modal', () => { closed = true; });
     const go = async () => {
+        if (checking) return;
         const key = ownerKeyFromPaste(field.value);
         if (!key) { dialog.setError('That does not look like an unlock key.'); return; }
+        checking = true;
+        dialog.setError('');
         try {
-            await unlock(key);
+            await unlock(key, () => !closed);
             field.value = '';
             dialog.hide();
         } catch (error) {
             dialog.setError(unlockProblem(error));
+        } finally {
+            checking = false;
         }
     };
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });

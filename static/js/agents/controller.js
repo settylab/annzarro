@@ -124,6 +124,7 @@ export function createController(env) {
         api, instance: () => instance, dataset: () => { const d = env.openDatasets()[0]; return d ? d.label : ''; },
         act,
         askAllowFor: async (grant) => {
+            if (document.querySelector('.agents-dialog')) return;      // one question at a time
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
             if (answer) await act(grant, (a) => a.allow(grant.id, answer));
         },
@@ -215,9 +216,10 @@ export function createController(env) {
     // Lock in another tab of this browser clears the shared token: this tab goes to the locked state at once
     if (ownerStore) ownerStore.watch(() => { poller.stop(); lockNote = null; gotLocked(); });
 
-    async function unlock(key) {
+    async function unlock(key, wanted = () => true) {
         const result = await api.exchangeKey(key);
         if (!result || typeof result.token !== 'string') throw new Error('no token');
+        if (!wanted()) return;          // cancelled while the key was checked: the token is dropped, nothing is unlocked
         ownerStore.set(result.token);
         ownerStore.dropOthers();
         lockNote = null;
@@ -226,13 +228,14 @@ export function createController(env) {
     }
 
     /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
-    async function unlockAndOpen(key) {
-        await unlock(key);
+    async function unlockAndOpen(key, wanted) {
+        await unlock(key, wanted);
+        if (!wanted()) { if (mode !== 'locked') { poller.stop(); gotLocked(); } return; }
         if (mode === 'ready') panel.open();
     }
 
     button.onOpen(() => {
-        if (mode === 'locked' || button.isLocked()) { if (ownerStore) openUnlockDialog(unlockAndOpen, lockNote); return; }
+        if (mode === 'locked' || button.isLocked()) { if (ownerStore && !document.querySelector('.agents-dialog')) openUnlockDialog(unlockAndOpen, lockNote); return; }
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 

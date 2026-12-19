@@ -23,10 +23,13 @@ export function openDialog({ title, body, footer, onHidden = () => {} }) {
     document.body.appendChild(el);
     const modal = new globalThis.bootstrap.Modal(el);
     let opener = null;
-    // An answer counts only while the dialog is fully open: the first one closes it, and nothing pressed while it fades in or out is heard
+    // An answer counts only while the dialog is fully open: the first one closes it, and no button or key answers while it fades in or out
     let open = false;
     el.addEventListener('shown.bs.modal', () => { open = true; });
-    el.addEventListener('hide.bs.modal', () => { open = false; });
+    el.addEventListener('hide.bs.modal', (event) => {
+        open = false;
+        Promise.resolve().then(() => { if (event.defaultPrevented) open = true; });      // a close that was refused: still open
+    });
     for (const type of ['click', 'keydown']) {
         el.addEventListener(type, (event) => {
             if (open || (type === 'keydown' && event.key !== 'Enter' && event.key !== ' ')) return;
