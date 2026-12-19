@@ -56,6 +56,12 @@ def _local_entry(config, path):
     expanded = os.path.expanduser(path)
     # a relative path names a store in the data directory (confinement.resolve_relative_dataset_paths)
     full = expanded if os.path.isabs(expanded) else os.path.join(data_dir, os.path.normpath(expanded))
+    if not os.path.isabs(expanded) and "://" not in path:
+        # a restricted user's names are what they were shown, as in every other request
+        granted = confinement._display_spelling(expanded)
+        if not granted and confinement._is_unclear(expanded, full):
+            return None
+        full = granted or full
     if "://" in path or not confinement.listable(config, full):
         return None
     user = access.restricted_user()

@@ -481,15 +481,15 @@ def display_path(user, real):
     The directories above a grant are not theirs to learn.
     """
     from . import path_display
-    active = grants_of(user).active()
-    best = None
-    for grant in active:
-        if _inside(real, grant["real"]) and (best is None or len(grant["real"]) > len(best)):
-            best = grant["real"]
-    if best is None:
-        return os.path.basename(real)
-    kept = path_display.anchors(active)
-    return os.path.relpath(real, path_display.above(best.rstrip(os.sep), kept.get(best.rstrip(os.sep), 0)) or os.sep)
+    kept = path_display.anchors_of(grants_of(user))
+    best = real
+    while best.rstrip(os.sep) not in kept:
+        parent = os.path.dirname(best)
+        if parent == best:
+            return os.path.basename(real)
+        best = parent
+    best = best.rstrip(os.sep)
+    return os.path.relpath(real, path_display.above(best, kept[best]) or os.sep)
 
 
 # -- panel sets --------------------------------------------------------------------------
@@ -920,7 +920,7 @@ def enforce():
         return None
     user = permissions.current_user()[0]
     for value, segment in _named(endpoint):
-        if not _readable(user, value):
+        if not _readable(user, value) or value in g.get("unclear_names", ()):
             _log_refusal(user, value)
             return not_found(value, segment=segment, endpoint=endpoint)
     return None

@@ -115,6 +115,14 @@ def anchors(grants):
     return _told_apart(kept)
 
 
+def anchors_of(grants):
+    """:func:`anchors` of a user's ``access.Grants``, worked out once for each such object (it never changes once it is made)."""
+    known = grants.__dict__.get("_anchors")
+    if known is None:
+        known = grants._anchors = anchors(grants.active())
+    return known
+
+
 def _told_apart(kept):
     """``kept`` with more parent names where one grant's display name also fits a folder below another grant.
 
@@ -148,17 +156,27 @@ def above(real, kept):
     return os.sep.join(names[:len(names) - (kept + 1)])
 
 
+def _whole_names(name):
+    """``(a spelling of "/" + name, the part of it that is the name)``."""
+    return {(slash + form, form) for form in _forms(name) for slash in ("/", "%2F")}
+
+
 def _grant_rules(user):
     """``(a spelling of the part above a grant, the regex that cuts it from an absolute path under the grant)``
     (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
     from . import access
-    active = access.grants_of(user).active()
-    kept = anchors(active)
+    kept = anchors_of(access.grants_of(user))
     rules = []
     for real in kept:
         lead_text = above(real, kept[real])
         name = real[len(lead_text):].lstrip(os.sep)
-        if not lead_text.strip(os.sep) or not name:
+        if not name:
+            continue
+        if not lead_text.strip(os.sep):
+            # the name is the whole path (``data/pub`` of ``/data/pub``): only the slash it starts with goes. Without this rule the
+            # rule of a data directory would cut more, and two such folders would be one name
+            rules += [(form, re.compile(_BEHIND + re.escape(form[:len(form) - len(end)]) + "(?=" + re.escape(end) + _AFTER + ")"))
+                      for form, end in _whole_names(name)]
             continue
         names = "|".join(re.escape(n) for n in sorted(_forms(name), key=len, reverse=True))
         for lead in _forms(lead_text) | _forms(os.path.realpath(lead_text)):
@@ -265,7 +283,7 @@ def candidates(user, value):
         return []
     names = cleaned.split(os.sep)
     found = []
-    for real, depth in anchors(access.grants_of(user).active()).items():
+    for real, depth in anchors_of(access.grants_of(user)).items():
         if names[:depth + 1] == real.split(os.sep)[-(depth + 1):]:
             candidate = above(real, depth) + os.sep + cleaned      # nothing is above a folder of the file system's root
             if candidate == real or candidate.startswith(real + os.sep):
@@ -280,6 +298,24 @@ def resolve(user, value):
     :func:`access.display_path` makes: the grant's own name, with parent names where two grants share one).
     """
     return next(iter(candidates(user, value)), None)
+
+
+def unclear(user, value, path):
+    """Whether ``value``, which names no grant of ``user`` now, may be a name that was shown for another dataset of theirs than ``path``.
+
+    A grant's name gets longer or shorter when another is added or taken away. ``value`` then still ends the path of its grant.
+    """
+    from . import access
+    names = os.path.normpath(value).split(os.sep)
+    here = os.path.realpath(path)
+    for real in anchors_of(access.grants_of(user)):
+        parts = [part for part in real.split(os.sep) if part]
+        for length in range(1, min(len(parts), len(names)) + 1):
+            if names[:length] == parts[-length:]:
+                other = os.path.join(real or os.sep, *names[length:])
+                if os.path.exists(other) and os.path.realpath(other) != here and access.may_read(user, other):
+                    return True
+    return False
 
 
 def scrub_panel_set(doc):

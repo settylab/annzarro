@@ -211,6 +211,8 @@ def resolve_relative_dataset_paths():
         granted = _display_spelling(value)
         if granted:
             candidate = granted     # what a restricted user was shown (path_display.py)
+        elif _is_unclear(value, candidate):
+            g.setdefault("unclear_names", set()).add(candidate)     # access.enforce answers as for a dataset that is not there
         if confined or os.path.exists(candidate):
             if args is None:
                 args = request.args.copy()
@@ -236,6 +238,13 @@ def _display_spelling(value):
     from . import access, path_display
     user = access.restricted_user()
     return path_display.resolve(user, value) if user else None
+
+
+def _is_unclear(value, candidate):
+    """Whether a restricted requester may have been shown ``value`` for another dataset than ``candidate`` of the data directory."""
+    from . import access, path_display
+    user = access.restricted_user()
+    return bool(user) and path_display.unclear(user, value, candidate)
 
 
 def enforce():
