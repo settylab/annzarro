@@ -127,8 +127,10 @@ def _decide(gid, action, mutate, text, extra=None):
     try:
         grant = store.update(_config(), run)
     except grants.GrantError as error:
-        if error.keeps:            # its lowering part stands
+        if error.lowered:          # its lowering part stands
             grant = store.read(_config())["grants"][gid]
+            if action == "allow":
+                action, text = "scope", 'You changed what "{name}" may receive.'
             _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}), refused=error.code)
         return _error(error, gid)
     if action == "deny" and grant["status"] == "revoked":          # an Allow was there first
@@ -161,8 +163,11 @@ def allow(gid):
         return guard.refuse("bad_see_view", 400)
     see_view = ALLOW_BODY.clean(body)["see_view"]
     cap = settings.setting(_config(), "agent.images")
-    return _decide(gid, "allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, seen=body.get("version")),
+    reply = _decide(gid, "allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, seen=body.get("version")),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
+    if reply.status_code == 409 and not see_view:
+        views.drop(_config(), _user())              # the tick may have been taken back: the view goes now
+    return reply
 
 
 def deny(gid):

@@ -146,11 +146,17 @@ def _overtake(config, req, verdict, now):
         else:
             _end(req, "declined", verdict.why, now)
         return
+    _forget_results(config, req)
+    req.update(status="queued", consent=False, claim=None, current=None, waiting_ts=now)
+
+
+def _forget_results(config, req):
+    """What was uploaded for ``req`` goes: the files and the facts."""
     directory = root_dir(config) / req["id"]
     for result in req["results"].values():
         for image in (result.get("images") or {}).values():
             (directory / image["file"]).unlink(missing_ok=True)
-    req.update(status="queued", consent=False, claim=None, current=None, results={}, bytes=0, waiting_ts=now)
+    req.update(results={}, bytes=0)
 
 
 # ---- settings ----------------------------------------------------------------------------------------------------------------
@@ -569,11 +575,13 @@ def consent(config, user, rid, always, cap_images, seen=None):
 
 
 def decline(config, user, rid):
+    """The user's No, also to a drawing a page has in hand: it ends, and what was uploaded of it goes, so the agent reads nothing more of it."""
     def run(data):
         req = find(data, user, rid)
-        if req["status"] != "queued":
+        if req["status"] not in ("queued", "claimed"):
             raise RenderError("not_waiting", 409)
-        _end(req, "declined", "The user declined.", clock())
+        _end(req, "cancelled" if req["status"] == "claimed" else "declined", "The user declined.", clock())
+        _forget_results(config, req)
         return dict(req)
     return update(config, run)
 
