@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import signal
+import socket
 import sys
 import threading
 from datetime import datetime
@@ -33,6 +34,49 @@ def alive(pid, since=None) -> bool:
     except ValueError:
         return True                        # no time in the record
     return began <= written + SLACK_S
+
+
+def _sysctl(name: str):
+    """A macOS kernel value by name (``sysctlbyname`` through libc), as text; None where it cannot be read."""
+    try:
+        import ctypes              # a Python built without _ctypes raises here: the caller then falls back
+        import ctypes.util
+        libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.dylib", use_errno=True)
+        size = ctypes.c_size_t(0)
+        if libc.sysctlbyname(name.encode("ascii"), None, ctypes.byref(size), None, 0) != 0 or not 0 < size.value <= 4096:
+            return None
+        buffer = ctypes.create_string_buffer(size.value)
+        if libc.sysctlbyname(name.encode("ascii"), buffer, ctypes.byref(size), None, 0) != 0:
+            return None
+        return buffer.raw[:size.value].rstrip(b"\0").hex() if name == "kern.boottime" else buffer.value.decode("ascii", "replace")
+    except (ImportError, OSError, AttributeError, ValueError):
+        return None
+
+
+def machine_id() -> str:
+    """Which machine this is, the same for every process of one boot and one network stack, whatever the network does.
+
+    Linux: the boot id (unique per host and boot, as a host name need not be) and the network namespace, so that a container with its own
+    network stack is another machine. macOS: the boot session id, else the boot time (a host name follows the network there). Elsewhere the
+    host name, which changes only on a rename. A record in a home directory that several machines share (a cluster's login nodes) names a
+    pid and a port that mean nothing on another one.
+    """
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as handle:
+            value = handle.read().strip()
+        if value:
+            try:
+                return f"{value}:{os.stat('/proc/self/ns/net').st_ino}"
+            except OSError:
+                return value
+    except (OSError, ValueError):
+        pass
+    if sys.platform == "darwin":
+        for name in ("kern.bootsessionuuid", "kern.boottime"):
+            value = _sysctl(name)
+            if value:
+                return value
+    return socket.gethostname()
 
 
 def exit_on_sigterm() -> None:

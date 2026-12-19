@@ -28,6 +28,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import shlex
 import stat
 import sys
@@ -37,7 +38,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from annzarro.agent import wire
-from annzarro.server import atomic_store
+from annzarro.server import atomic_store, request_token
 from annzarro.server.policy import agents as settings
 from annzarro.utils import process
 from annzarro.utils.loopback import is_loopback
@@ -378,7 +379,11 @@ def start_run(config, instance):
             return None      # another worker of the same start; anywhere else, every call is a start of its own
         url = local_url(config)
         record = {"instance": instance, "url": url, "port": urlsplit(url).port, "pid": owner_pid(),
-                  "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32)}
+                  "started": datetime.now(timezone.utc).isoformat(), "secret": secrets.token_hex(32),
+                  "machine": process.machine_id(), "host": socket.gethostname()}      # a client on another machine of a shared home skips this file
+        token = os.environ.get(request_token.ENV)
+        if token:        # a server that asks every request for a token tells the programs that read this owner-only file
+            record["request_token"] = token
         if url.startswith("https:"):
             from .reach import certificate_sha256
             record["cert_sha256"] = certificate_sha256(config)

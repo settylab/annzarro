@@ -419,8 +419,9 @@ class Connection:
     """
 
     def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
-                 pin: Optional[str] = None, env=None):
+                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None):
         self.target = parse_url(url)
+        self._headers = dict(headers or {})      # sent with every request on this connection; never shown
         if self.target.scheme == "http" and (ca_file or pin):
             raise UserFacingError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
                              "this address is plain http://, where neither would be used.")
@@ -475,6 +476,7 @@ class Connection:
         if self._conn is None:
             raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` is closed.")
         hdrs = {"Accept": "application/json", "User-Agent": "annzarro-agent-bridge"}
+        hdrs.update(self._headers)
         hdrs.update(headers or {})
         if body is not None:
             hdrs.setdefault("Content-Type", "application/json")

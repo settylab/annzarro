@@ -30,6 +30,28 @@
   "test_the_app_is_found_when_the_directory_of_its_endpoint_file_can_be_read_by_others",
   "test_the_instance_may_be_given_as_a_prefix"
  ],
+ "annzarro/tests/agent/bridge/test_app_token.py": [
+  "test_a_403_on_the_hello_without_a_token_says_to_update_the_app",
+  "test_a_foreign_record_does_not_answer_for_another_instance_asked_for",
+  "test_a_host_name_that_changes_does_not_change_the_machine",
+  "test_a_local_agent_connects_to_the_guarded_app_through_the_run_file",
+  "test_a_mac_python_without_ctypes_falls_back_to_the_host_name",
+  "test_a_record_of_this_host_with_another_machine_id_says_the_app_is_not_running_here",
+  "test_a_run_file_from_another_machine_is_skipped_and_no_token_is_sent",
+  "test_a_run_file_without_a_machine_never_has_its_token_sent",
+  "test_a_server_without_the_guard_gets_no_header_when_the_run_file_has_no_token",
+  "test_a_token_that_cannot_be_a_header_value_is_as_if_there_were_none",
+  "test_a_wrong_token_in_the_run_file_is_refused_and_not_echoed",
+  "test_an_endpoint_from_another_machine_is_skipped_with_its_host_named",
+  "test_an_old_run_file_without_a_machine_is_still_usable_without_a_token",
+  "test_another_boot_session_is_another_machine_and_gets_no_token",
+  "test_mcp_connect_carries_the_token_on_mcp_itself",
+  "test_the_machine_includes_the_network_namespace",
+  "test_the_run_file_and_the_endpoint_are_written_with_this_machine",
+  "test_the_run_file_object_never_shows_the_token",
+  "test_the_token_rides_every_request_of_the_session_not_only_the_first",
+  "test_without_the_token_in_the_run_file_the_guarded_app_still_refuses"
+ ],
  "annzarro/tests/agent/bridge/test_check.py": [
   "test_a_matching_pin_is_the_whole_trust_decision",
   "test_a_pin_decides_for_a_certificate_that_names_another_host",
@@ -11274,6 +11296,7 @@
  "annzarro/tests/js/desktop-agents.test.mjs": [
   "a connection that ended is proved again before the client proof goes",
   "a header a page set is removed, whatever its spelling; the app\\'s own is added only where wanted",
+  "a run file that names its machine (and the request token) is still taken",
   "a server proof that does not verify sends nothing further",
   "only the run file of this server, at its own loopback address, is taken",
   "the handshake encodings are the Python client\\'s (shared vectors)",
@@ -11485,6 +11508,7 @@
   "the Settings secret is set only together with the run token",
   "the app switches on the desktop-only behaviour of the server (ELECTRON_MODE) as well as ELECTRON_APP",
   "the app turns the Fred Hutch logo on for its own server, with no login",
+  "the fixed server variables hold no secret: the run file copies the one the app hands over per run",
   "the offer is made once per launch and never after \"Don\\'t ask again\"",
   "the result dialog shows stdout on success and stderr on failure",
   "the server gets the data folder itself and an explicit state folder",
@@ -15959,6 +15983,11 @@
   "test_removing_a_user_of_a_server_that_never_had_agents_writes_no_agent_file",
   "test_the_new_accounts_agent_does_not_read_the_old_view",
   "test_the_pages_of_an_owner_without_sign_in_purge_nothing"
+ ],
+ "annzarro/tests/server/test_agent_app_token.py": [
+  "test_a_local_agent_pairs_with_the_guarded_app_through_the_run_file",
+  "test_a_restarted_app_server_writes_a_fresh_run_file_with_the_fresh_token_only",
+  "test_an_unguarded_server_writes_no_token_into_its_run_file"
  ],
  "annzarro/tests/server/test_agent_budgets.py": [
   "test_a_call_that_does_not_fit_the_tools_shape_costs_one_read_whatever_tool_it_named",

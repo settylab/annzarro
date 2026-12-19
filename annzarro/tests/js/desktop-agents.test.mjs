@@ -35,6 +35,11 @@ test('only the run file of this server, at its own loopback address, is taken', 
     assert.equal(agents.parseRunFile('not json', { instance: INSTANCE, origin: ORIGIN }), null);
 });
 
+test('a run file that names its machine (and the request token) is still taken', () => {
+    const record = { ...RUN, machine: 'BOOT-ID-OF-NODE-A', host: 'node01', request_token: 'RUN-TOKEN' };
+    assert.equal(agents.parseRunFile(JSON.stringify(record), { instance: INSTANCE, origin: ORIGIN }).url, ORIGIN);
+});
+
 const proofOf = (fields) => createHmac('sha256', Buffer.from(SECRET, 'hex')).update(fields.join('\0')).digest('hex');
 
 /** A stand-in for the server's three routes; `wrong` makes its proof with another secret; records every request. */

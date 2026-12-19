@@ -43,6 +43,7 @@ const SERVER_ENV = require('./server-env.json');
  * variables are in server-env.json, the one place the app, scripts/smoke_server.py and the server tests read.
  * `token` is this run's secret (ANNZARRO_REQUIRE_TOKEN): only the app's window and the app's own requests carry it, so no
  * other program on the computer can use the port. `settingsToken` is the second secret that only the Settings window sends. It goes in the environment, never on the command line or into a log.
+ * The server writes `token`, never `settingsToken`, into its owner-only run file, from where the user's own agent commands (`agent connect --app`) read it.
  */
 function serverEnv(instanceId, token, settingsToken) {
     return {

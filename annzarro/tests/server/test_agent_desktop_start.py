@@ -30,7 +30,7 @@ def _get(url):
 
 
 class Server:
-    def __init__(self, tmp_path, env_extra, user_yaml=None):
+    def __init__(self, tmp_path, env_extra, user_yaml=None, ready=(200,)):
         home, xdg, data, state = (tmp_path / name for name in ("home", "xdg", "data", "state"))
         for folder in (home, xdg / "annzarro", data, state):
             folder.mkdir(parents=True, exist_ok=True)
@@ -52,7 +52,7 @@ class Server:
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline and self.proc.poll() is None:
             try:
-                if _get(self.url + "/api/v1/config")[0] == 200:
+                if _get(self.url + "/api/v1/config")[0] in ready:
                     return
             except OSError:
                 pass
@@ -86,7 +86,7 @@ def test_in_the_app_agents_work_without_a_flag_and_the_endpoint_goes_at_sigterm(
         code, body = _get(server.url + "/agent/lane")
         assert code == 403 and "locked" in body, (code, body[:200])
         record = json.loads(server.endpoint.read_text())
-        assert sorted(record) == ["instance", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
+        assert sorted(record) == ["host", "instance", "machine", "pid", "started", "state_dir"] and record["pid"] == server.proc.pid, record
         paired = server.cli("agent", "connect", "--app", "--name", "probe")
         assert paired.returncode == 0, (paired.stdout, paired.stderr)
     finally:
