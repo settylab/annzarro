@@ -361,9 +361,11 @@ const App = (function() {
                 // the last sessions and the recent datasets). Never an arbitrary store of several: on a
                 // shared server that can be a billion-cell one. A tab that had a dataset open names it
                 // in its address, so its reload does not come here. The desktop app reopens the dataset
-                // opened last (if the server says it may still be read), as a document app does.
+                // opened last (if the server says it may still be read), as a document app does; its
+                // further windows, and one a file is about to open in, start on Welcome.
                 const desktop = isDesktop();
-                const first = firstDatasetChoice(desktop ? await _recentLookup() : [], datasets);
+                const stays = desktop && window.api && window.api.opensLast && !(await window.api.opensLast());
+                const first = stays ? null : firstDatasetChoice(desktop ? await _recentLookup() : [], datasets);
                 if (first) await DatasetState.open(first, { source: 'default' });
             } else if (hasAutosave) {
                 // Genuine autosave restore. If it throws or restores zero panels,

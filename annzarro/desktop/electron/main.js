@@ -1074,6 +1074,8 @@ function setupIpcHandlers() {
         if (!Array.isArray(paths)) return null;
         return opener.openDropped(paths, entry.win);
     });
+    // A starting page asks whether to reopen the dataset opened last (the app's one window) or stay on Welcome
+    handleFromWindow('app:opensLast', false, (entry) => shellLogic.opensLast({ windows: registry.routing(), id: entry.id }));
     // The page reports the dataset it has open, wherever it was opened from
     handleFromWindow('app:datasetOpened', false, (entry, event, p) => opener.datasetOpened(p, entry.win));
     // Kept until the page's folder button moves to app:openDataset

@@ -152,6 +152,8 @@ contextBridge.exposeInMainWorld(
     // The page tells the app which dataset it has open (null for none), however it was opened, so
     // the recent list, the Dock/jump list and the macOS proxy icon follow. Remote URLs clear the icon.
     datasetOpened: (path) => ipcRenderer.invoke('app:datasetOpened', path || null),
+    // Whether this window, starting with nothing asked for, reopens the dataset opened last (else it stays on Welcome)
+    opensLast: () => ipcRenderer.invoke('app:opensLast'),
     // File > Open Dataset... (Cmd/Ctrl+O): callback(folder|null); returns an unsubscribe function
     onMenuOpenDataset: (callback) => {
       if (typeof callback !== 'function') return () => {};
