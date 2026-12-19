@@ -338,9 +338,14 @@ def _error_shown(text, user, markup=False):
     return text if kept == said else json.dumps(kept)
 
 
+#: The sign-in page is the same for everyone and repeats only what its visitor sent, so there is nothing of the server's in it.
+PUBLIC_FORMS = ("login_page", "login")
+
+
 def _hide_reply(response):
+    from flask import request
     from . import access
-    if (response.direct_passthrough or response.is_streamed or "Content-Encoding" in response.headers
+    if (request.endpoint in PUBLIC_FORMS or response.direct_passthrough or response.is_streamed or "Content-Encoding" in response.headers
             or not response.mimetype or not response.mimetype.startswith(TEXT_TYPES)):
         return response
     user = access.restricted_user()

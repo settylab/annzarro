@@ -145,11 +145,22 @@ def test_a_request_a_route_refuses(hosted):  # noqa: F811
     assert bob.get("/logout").status_code == 405 and b"<form" in bob.get("/logout").data
 
 
+SIGN_IN = {
+    "opened": lambda client, field, sent: client.get("/login", query_string={field: sent}),
+    "a form that expired": lambda client, field, sent: client.post("/login", data={field: sent, "username": "bob", "login_csrf": "wrong"}),
+    "a wrong password": lambda client, field, sent: client.post("/login", data={field: sent, "username": "bob", "password": "wrong"}),
+}
+
+
+@pytest.mark.parametrize("ask", SIGN_IN.values(), ids=SIGN_IN)
 @pytest.mark.parametrize("field, lead", [("next", ""), ("fragment", "#")])
-def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead):  # noqa: F811
-    """With status 400 it repeats two fields in its form: as they came, whatever path they hold."""
+def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead, ask):  # noqa: F811
+    """It repeats two fields in its form: as they came, whatever path they hold."""
     bob, data = login(hosted, "bob"), hosted.data
-    pages = [bob.post("/login", data={field: f"{lead}{path}/q", "username": "bob", "login_csrf": "wrong"}) for path in (data, data[:-1] + "b", "/zz/none")]
-    assert {page.status_code for page in pages} == {400}
-    shown = {page.get_data(as_text=True).replace(html.escape(f"{lead}{path}/q"), "<P>") for page, path in zip(pages, (data, data[:-1] + "b", "/zz/none"))}
-    assert len({re.sub(r'name="[a-z_]*csrf[a-z_]*" value="[^"]*"', "", page) for page in shown}) == 1 and all("<P>" in page for page in shown)
+    paths = (data, data[:-1] + "b", "/zz/none")
+    pages = [ask(bob, field, f"{lead}{path}/q") for path in paths]
+    assert len({page.status_code for page in pages}) == 1 and pages[0].status_code in (200, 400)
+    shown = [page.get_data(as_text=True).replace(html.escape(f"{lead}{path}/q"), "<P>") for page, path in zip(pages, paths)]
+    assert len({re.sub(r'name="[a-z_]*csrf[a-z_]*" value="[^"]*"', "", page) for page in shown}) == 1
+    if not (ask is SIGN_IN["opened"] and field == "fragment"):         # a browser never sends a fragment with the address
+        assert all("<P>" in page for page in shown)
