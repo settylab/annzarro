@@ -9,7 +9,7 @@ import { named } from './enum-names.js';
 import { panelRecords, panelIdsOf } from './view-upload.js';
 import { checkedDocument, outlineIds } from './proposal-check.js';
 import { sameDatasetPath } from '../utils/deeplink.js';
-import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch } from '../app/preview-entry.js';
+import { beginPreview, endPreview, keepPreview, closePreview, previewSettled, beforeSwitch, stepUnderWay } from '../app/preview-entry.js';
 import { createPreviewBar } from './proposal-bar.js';
 import { panelSetToView } from '../utils/deeplink.js';
 import { diffOnScreen } from '../app/kept-filter.js';
@@ -148,13 +148,17 @@ export function createProposals(env) {
         for (const tile of document.querySelectorAll('.tile[data-tile-id]')) tile.classList.toggle('agents-proposed', wanted.has(tile.dataset.tileId));
     };
 
-    /** The bar and the outlines go, and the page stops watching; the view stays as it is. */
-    function clear() {
-        const ended = preview;
+    /**
+     * The bar and the outlines go, and the page stops watching; the view stays as it is. `stay`: the bar stays, its buttons off, until
+     * `removeBar()` of what is returned (Back: no button said that the proposal goes, so it is not on screen without its bar).
+     */
+    function clear({ stay = false } = {}) {
+        const removeBar = bar.leaving();
+        if (!stay) removeBar();
+        const ended = { ...preview, removeBar };
         preview = null;
         if (stopStep) { stopStep(); stopStep = null; }
         outline([]);
-        bar.hide();
         env.changed();
         return ended;
     }
@@ -194,10 +198,14 @@ export function createProposals(env) {
     /** The user went Back past the preview's entry, or to another dataset: the bar goes, the proposal stays pending. */
     function left() {
         if (!preview || busy) return;
-        const gone = (preview.position && host().position() < preview.position) || host().dataset() !== preview.dataset;
-        if (!gone) return;
-        const { proposal } = clear();
-        endPreview();
+        const over = (preview.position && host().position() < preview.position) || host().dataset() !== preview.dataset;
+        if (!over) return;
+        const { proposal, removeBar } = clear({ stay: true });
+        closePreview();
+        const gone = () => { removeBar(); previewSettled(); };
+        if (stepUnderWay()) {
+            const stop = host().onStep(() => { if (!stepUnderWay()) { stop(); gone(); } });
+        } else gone();
         send(proposal, PHASE.discarded, null, null);
     }
 

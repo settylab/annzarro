@@ -17,7 +17,7 @@ import * as LayoutMotion from '../utils/layout-motion.js';
 import { createHistoryApplier } from './history-apply.js';
 import { createStepLedger } from './step-ledger.js';
 import { createUndoControls } from './undo-controls.js';
-import { stateFor, previewEnding } from './preview-entry.js';
+import { stateFor, noted, previewEnding } from './preview-entry.js';
 
 /**
  * @param {Object} host - what the main.js closure holds
@@ -84,6 +84,7 @@ export function createViewHistory(host) {
         const current = DatasetState.get().status === 'none' ? null : host.openPath();
         return current ? host.labelOf(current) : '';
     }
+    const _replace = (state, url) => ownNavigation(() => history.replaceState(state, '', url));
     /**
      * Every history write of this module goes through here. A push is one entry further (azIdx + 1), a replace rewrites the one on screen.
      * The entry carries the name of the step that made it (`azDid`, A3 of the design): a label, null for none (the tab's first entry),
@@ -98,10 +99,10 @@ export function createViewHistory(host) {
         const did = typeof named === 'string' && named.length > 60 ? named.slice(0, 59) + '\u2026' : named;
         if (mode === 'push') {
             _historyIndex = (old.azIdx || 0) + 1;
-            ownNavigation(() => history.pushState({ ...stateFor(old, url, preview), azIdx: _historyIndex, azDid: did }, '', url));
+            ownNavigation(() => history.pushState(noted({ ...stateFor(old, url, preview), azIdx: _historyIndex, azDid: did }, url), '', url));
             ledger.pushed(_historyIndex, did);
         } else {
-            ownNavigation(() => history.replaceState({ ...stateFor(old, url), azDid: did }, '', url));
+            _replace(noted({ ...stateFor(old, url), azDid: did }, url), url);
             ledger.replaced(old.azIdx || 0, did);
         }
         ledger.stamp(did);
@@ -587,9 +588,8 @@ export function createViewHistory(host) {
             _urlSyncTimer = null;
             return _syncUrlNow(force ? { force } : {});
         },
-        begin,
-        status,
-        step,
+        putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
+        begin, status, step,
         /** Call `fn({said})` when the steps, their names or the entry on screen change; returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
         isSwitch,

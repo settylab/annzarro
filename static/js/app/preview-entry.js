@@ -4,6 +4,10 @@
  * Discard or Back, a reload) is not shown: the page steps back to the view before the preview. Kept ids are remembered for the tab, as its
  * history is.
  *
+ * A reload can lose the history state: when the page writes its address while the browser is already reloading, the new page starts on the
+ * entry with an older address of it and no state at all. The last marked entry is therefore also kept in the tab's storage (`OPEN`), with
+ * the addresses it had, and a reload that finds no state takes it from there.
+ *
  * `viewSettled` is the one test of whether what is on screen may be read as the user's view (M2 contract 3h): not while a preview runs or is
  * being taken back, not while a history step or a view is being applied, not on an undecided preview's entry.
  *
@@ -11,9 +15,13 @@
  * still boots, a step back out that the browser does not take, an entry the history drops) keeps `viewSettled` false for
  * `STEP_GIVE_UP_MS`, 30 s: uploads of the view are delayed that long, never made of a view in between.
  */
+import { hashString, navigationType } from '../utils/last-sessions.js';
+
 const KEPT = 'annzarro.previewsKept';
 const NO_INTENT = 'annzarro.noIntentOnce';
+const OPEN = 'annzarro.previewOpen';      // {id, back, idx, links}: the undecided preview's entry on screen, and the hashes of the addresses written to it
 const WALL = 'annzarro.previewWall';      // {at, id}: the lowest history position ahead that holds a preview nobody decided
+const MAX_LINKS = 50;      // addresses kept of one entry (chosen: far more than a preview is rewritten)
 /** A step the browser does not take is not waited for longer than this (chosen). */
 const STEP_WAIT_MS = 3000;
 /** A step's view is said to be applied by the history; one that never is (chosen: far above an apply) does not stop uploads for good. */
@@ -61,6 +69,9 @@ export const leaveForSwitch = (path) => (takeBack ? takeBack(path) : null);
 /** The preview never got on screen, or is over with nothing to take back. */
 export function endPreview() { closePreview(); previewSettled(); }
 
+/** Whether a Back or Forward is not applied yet. */
+export const stepUnderWay = () => !!stepping;
+
 /** The step under way has been applied (app/view-history.js says so to its subscribers). */
 export function stepLanded() {
     clearTimeout(stepping);
@@ -72,14 +83,18 @@ export function keepPreview() {
     if (!active) return;
     keptNow.add(active);
     setWall(null);
+    setOpen(null);
     try { store().setItem(KEPT, JSON.stringify([...kept(), active].slice(-20))); } catch { /* storage blocked: this page remembers */ }
     active = null;
 }
 
-const setWall = (wall) => {
-    try { if (wall) store().setItem(WALL, JSON.stringify(wall)); else store().removeItem(WALL); } catch { /* storage blocked: Redo stays enabled, and steps out */ }
+const write = (key, value) => {
+    try { if (value) store().setItem(key, JSON.stringify(value)); else store().removeItem(key); } catch { /* storage blocked: Redo stays enabled, and steps out */ }
 };
-const readWall = () => { try { return JSON.parse(store().getItem(WALL)); } catch { return null; } };
+const read = (key) => { try { return JSON.parse(store().getItem(key)); } catch { return null; } };
+const setWall = (wall) => write(WALL, wall);
+const readWall = () => read(WALL);
+const setOpen = (open) => write(OPEN, open);
 
 /**
  * The position Redo may not reach from `position` (the step ledger's question), or null: a preview that was discarded or left stands there,
@@ -119,6 +134,36 @@ export function stateFor(old, url, preview = null) {
     return rest;
 }
 
+/** The state an entry is about to be written with, as it is; that of an undecided preview is remembered with its address (see the top). */
+export function noted(state, url) {
+    const mark = markOf(state);
+    if (mark) {
+        const open = read(OPEN);
+        const idx = state.azIdx || 0;
+        const links = open && open.idx === idx && open.id === mark.id ? open.links : [];
+        setOpen({ id: mark.id, back: mark.back, idx, links: [...links, hashString(new URL(url, window.location.href).href)].slice(-MAX_LINKS) });
+    } else if (read(OPEN)) {
+        setOpen(null);
+    }
+    return state;
+}
+
+/** Whether the entry on screen is a preview nobody decided, shown or being taken back: a reload leaves it. */
+export const onUndecidedPreview = () => {
+    const mark = markOf(window.history.state);
+    return !!mark && !keptNow.has(mark.id) && !kept().includes(mark.id);
+};
+
+/** A reload that lost the state of a preview's entry: the entry gets it back, by `write`. */
+function recoverState(write) {
+    const open = read(OPEN);
+    setOpen(null);
+    if (!open || window.history.state || navigationType(window.performance) !== 'reload') return;
+    if (!open.links.includes(hashString(window.location.href))) return;      // a link of the user's, not the preview
+    const azPreview = { id: open.id, back: open.back, path: datasetIn(window.location.href) };
+    write({ azIdx: open.idx, azPreview });
+}
+
 // Back or Forward onto a preview nobody decided: nothing shows it, the page steps back out. Added when the module loads, so before the view
 // history's own listener, which then never sees the step.
 if (typeof window !== 'undefined' && window.addEventListener) {
@@ -129,7 +174,10 @@ if (typeof window !== 'undefined' && window.addEventListener) {
             stepping = setTimeout(stepLanded, STEP_GIVE_UP_MS);
         }
         const out = stepsOutOfPreview(event.state);
-        if (!out) return;
+        if (!out) {
+            if (!markOf(event.state)) setOpen(null);      // the address is no longer the preview's
+            return;
+        }
         event.stopImmediatePropagation();
         window.history.go(out);
     });
@@ -149,8 +197,10 @@ export const viewEpoch = () => serial;
 /**
  * At page load, before the address is read: a reload during a preview lands on the view from before it, and that open writes no filter
  * intent (6.3).
+ * @param {(state: Object) => void} write - puts a state on the entry on screen (app/view-history.js, which makes the history writes)
  */
-export function leaveUndecidedPreview() {
+export function leaveUndecidedPreview(write) {
+    recoverState(write);
     const steps = stepsOutOfPreview();
     if (!steps) return Promise.resolve();
     try { store().setItem(NO_INTENT, '1'); } catch { /* storage blocked */ }

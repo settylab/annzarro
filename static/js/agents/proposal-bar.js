@@ -7,11 +7,10 @@ import { h, button } from './dom.js';
 /** @param {{keep: Function, discard: Function}} on */
 export function createPreviewBar({ keep, discard }) {
     let bar = null;
-    const hide = () => { if (bar) bar.remove(); bar = null; };
     return {
         /** @param {string} from - the agent's name, already quoted @param {string[]} [notes] */
         show(from, notes = []) {
-            hide();
+            document.getElementById('agents-preview-bar')?.remove();      // one still leaving included
             bar = h('div', { class: 'agents-preview-bar', attrs: { role: 'region', 'aria-label': 'Preview of a proposal', id: 'agents-preview-bar' } },
                 h('div', { class: 'agents-preview-words' }, h('strong', { text: `Previewing a proposal from ${from}` }),
                     ...notes.map((note) => h('div', { class: 'small', text: note }))),
@@ -19,6 +18,13 @@ export function createPreviewBar({ keep, discard }) {
                 button('Discard', discard, { focusKey: 'preview-discard' }));
             document.body.append(bar);
         },
-        hide,
+        /** The view is on its way back: the bar stays as long as the proposal is on screen, its buttons off. Returns what removes it. */
+        leaving() {
+            const going = bar;
+            bar = null;
+            if (!going) return () => {};
+            for (const b of going.querySelectorAll('button')) b.disabled = true;
+            return () => going.remove();
+        },
     };
 }

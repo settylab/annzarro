@@ -212,7 +212,7 @@ const App = (function() {
             // store are read (that can take seconds on a slow disk), with each tile named where it will be
             // what the user does from here on is noted, even before the address follows the view (the opening view's entry)
             _history.watchActions();
-            await leaveUndecidedPreview();      // a reload during a proposal's preview: the view from before it
+            await leaveUndecidedPreview(_history.putState);      // a reload during a proposal's preview: the view from before it
             const earlyLink = await _parseDeepLink();
             let linkLoad = earlyLink ? _beginLinkLoad(earlyLink) : null;
             
