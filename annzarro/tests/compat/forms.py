@@ -1,6 +1,6 @@
-"""The stored forms that Q52 asks about, and a scan of a stored value for them.
+"""Stored forms that only builds between releases wrote, and a scan of a stored value for them.
 
-legacy_register.tsv rows dev-*: forms that were read for builds between releases. A corpus entry is what a release itself wrote, so a
+The page and the server still read these forms. A corpus entry is what a release itself wrote, so a
 form that no entry of any release holds was not written by a release. test_corpus_forms.py fails when one appears.
 """
 import base64
@@ -13,7 +13,7 @@ FORMS = {
     # of method options, a signature, a Gene Table's scoreOptions and a Cell Grouping: the readers take both with or without
     # `method` and `input` beside them, since a missing one is the old form they exist for
     "offered": ("key", "offered"),
-    # only as a list: a Count Plot's live `layers` is an object of switches, and a store fingerprint's list is under store.fp
+    # only as a list: a Count Plot's live `layers` is an object of switches, and a store fingerprint's list is at store.fp.fields.layers
     "layers": ("key-list", "layers"),
     "pct_expressing": ("string", "pct_expressing"),
     "pct_above": ("string", "pct_above"),
@@ -47,7 +47,7 @@ def scan(value, path="$"):
                     continue
                 if kind in ("key", "string"):
                     yield form, where
-                elif kind == "key-list" and isinstance(item, list) and not path.endswith(".store.fp"):
+                elif kind == "key-list" and isinstance(item, list) and not path.endswith(".store.fp.fields"):
                     yield form, where
                 elif kind == "key-bool" and isinstance(item, bool):
                     yield form, where

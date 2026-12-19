@@ -1,4 +1,4 @@
-"""No release wrote the stored forms that only builds between releases wrote (Q52, legacy_register.tsv rows dev-*).
+"""No release wrote the stored forms that only builds between releases wrote.
 
 Every corpus entry (share link, panel set, state) is what a release itself wrote, through that release's own controls. A form
 named in forms.py found in one means a release wrote it: its reader stays, and this test is the place to move that form off the list.
@@ -50,7 +50,7 @@ def test_the_scan_finds_each_form():
     for form, value in samples.items():
         assert form in {f for f, _ in scan(value)}, form
     # what the releases do write under the same names
-    live = {"order": {"anchors": []}, "style": "points", "method": "mean", "store": {"fp": {"layers": ["X"]}},
+    live = {"order": {"anchors": []}, "style": "points", "method": "mean", "store": {"fp": {"fields": {"layers": ["X"]}}},
             "layers": {"points": True}, "cluster": {"dendrograms": {"genes": True, "groups": False}}, "small": {"mode": "keep"}}
     assert not list(scan(live))
 
@@ -144,7 +144,7 @@ def test_the_scan_finds_a_form_planted_in_a_releases_entry(release, name):
 
 def test_no_corpus_entry_holds_a_form_that_only_builds_wrote():
     found = [(form, label, where) for path in MANIFESTS for label, value in _values(path) for form, where in scan(value)]
-    assert not found, "a release wrote a form that Q52 treats as never released:\n" + "\n".join(f"{f}: {label} at {w}" for f, label, w in found)
+    assert not found, "a release wrote a form that is listed as written only by builds between releases:\n" + "\n".join(f"{f}: {label} at {w}" for f, label, w in found)
 
 
 @pytest.mark.parametrize("manifest_path", MANIFESTS, ids=lambda m: os.path.basename(os.path.dirname(m)))
