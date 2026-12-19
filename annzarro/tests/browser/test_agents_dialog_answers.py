@@ -24,7 +24,8 @@ RUN = """async ([what, clicks]) => {
     done = new Promise(r => dialog.el.addEventListener('hidden.bs.modal', r, { once: true }));
   }
   const el = [...document.querySelectorAll('.agents-dialog')].pop();
-  const press = (name) => { if (el.isConnected) [...el.querySelectorAll('.modal-footer button')].find(b => b.textContent.trim() === name).click(); };
+  const press = (name) => { if (el.isConnected && name === 'Enter') document.getElementById('agents-unlock-key').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    else if (el.isConnected) [...el.querySelectorAll('.modal-footer button')].find(b => b.textContent.trim() === name).click(); };
   for (const [name, when] of clicks) {
     if (when === 'opening') await wait(60); else if (when === 'closing') await wait(60); else await opened;
     press(name);
@@ -57,3 +58,5 @@ def test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing(page, wh
     assert run([yes, "open"], ["Cancel", "closing"]) == {"gone": True, "answer": given}, "the whole answer, once"
     assert run([yes, "opening"]) == {"gone": False, "answer": none}, "a click while it fades in"
     assert run(["Cancel", "opening"], [yes, "open"]) == {"gone": True, "answer": given}, "a Cancel that did nothing does not linger"
+    if what == "unlock":
+        assert run(["Cancel", "open"], ["Enter", "closing"]) == {"gone": True, "answer": none}, "Enter in the key field, after Cancel"

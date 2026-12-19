@@ -2516,6 +2516,14 @@
  "annzarro/tests/browser/test_agents_real_routes.py": [
   "test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"
  ],
+ "annzarro/tests/browser/test_agents_slow_answers.py": [
+  "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
+  "test_a_late_reply_does_not_unlock_the_page_behind_a_new_question",
+  "test_a_second_unlock_waits_for_the_first",
+  "test_after_a_refused_key_the_right_one_unlocks",
+  "test_ask_every_time_takes_back_a_level_that_is_still_being_sent",
+  "test_enter_twice_on_review_asks_one_question"
+ ],
  "annzarro/tests/browser/test_agents_ux.py": [
   "test_a_dataset_is_named_not_pathed",
   "test_a_pending_agent_is_asked_about_in_one_place",
