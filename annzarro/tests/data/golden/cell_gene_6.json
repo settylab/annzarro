@@ -74,6 +74,9 @@
   "groups": "all",
   "linkage": "average",
   "distance": "euclidean",
-  "dendrograms": true
+  "dendrograms": {
+   "genes": true,
+   "groups": true
+  }
  }
 }

@@ -265,7 +265,7 @@ test('5.3 dendrogram, add_dendrogram: a tree for each clustered block; Dendrogra
     const on = compose({ cluster }, { order: clusteredGroups() });
     assert.equal(on.extras.annotations.dendrograms.groups.length, 1);
     one(on.figure, 'dendrogram groups');
-    const off = compose({ cluster: { ...cluster, dendrograms: false } }, { order: clusteredGroups() });
+    const off = compose({ cluster: { ...cluster, dendrograms: { groups: false } } }, { order: clusteredGroups() });
     assert.equal(named(off.figure, 'dendrogram groups').length, 0);
     // clustering off: no tree, whatever the order holds
     assert.equal(named(compose({}, { order: clusteredGroups() }).figure, 'dendrogram groups').length, 0);
@@ -572,14 +572,13 @@ test('WP-2 dendrograms {genes: false} draws the groups\' tree only', () => {
     assert.equal(g.genes.length, 1);
 });
 
-test('WP-2 a legacy dendrograms false hides both trees, true shows both', () => {
-    assert.deepEqual(trees(false), {});
-    const both = trees(true);
-    assert.equal(both.genes.length, 1);
-    assert.equal(both.groups.length, 1);
-    assert.deepEqual(Object.keys(trees(undefined)).sort(), ['genes', 'groups'], 'absent is both');
-    assert.deepEqual(O.figureExtras(normalizeCellGene({ cluster: { dendrograms: false } }).config).cluster.dendrograms, { genes: false, groups: false });
-    assert.deepEqual(O.figureExtras(normalizeCellGene({ cluster: { dendrograms: true } }).config).cluster.dendrograms, { genes: true, groups: true });
+test('WP-2 both dendrograms off draws none; absent, or anything but {genes, groups}, is both', () => {
+    assert.deepEqual(trees({ genes: false, groups: false }), {});
+    for (const value of [undefined, null, true, false, 'x']) {
+        const both = trees(value);
+        assert.equal(both.genes.length, 1, String(value));
+        assert.equal(both.groups.length, 1, String(value));
+    }
 });
 
 test('WP-2 Reverse reverses the color scale of dots and heatmap', () => {

@@ -51,7 +51,7 @@ def test_remove_undo_and_heatmap_with_a_one_row_signature_section(page, served, 
                "color": {"agg": "score_pct_above", "column": "zscore_mean", "layer": "logged"},
                "size": {"agg": "score_pct_above", "column": "mean", "layer": "logged"}}
     cfg = _plot(cellAxis={"type": "cell-group", "key": GA}, size={"stat": "count"},
-                cluster={"genes": "sections", "groups": "first", "linkage": "complete", "distance": "euclidean", "dendrograms": True},
+                cluster={"genes": "sections", "groups": "first", "linkage": "complete", "distance": "euclidean", "dendrograms": {"genes": True, "groups": True}},
                 sections=[{"source": S1, "rows": "genes"}, one_row])
     _open(page, served, {P: cfg, S1: _sig(S1, "Gene Signature 1", GENES[:6]), GA: TWO}, open_ids=(P, S1, GA))
     _drawn(page)

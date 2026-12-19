@@ -100,18 +100,18 @@ const pick = (v, list, dflt) => (list.includes(v) ? v : dflt);
  * The clustering's settings: the stored ones, scanpy's defaults where absent (complete linkage, Pearson correlation,
  * OD 16), and Ward only with Euclidean distance (CXG-21).
  * @param {Object} config - the plot's configuration
- * Dendrograms are two switches, genes and groups (WP-2); a stored `true` or `false` (before 0.8.0) reads as both.
+ * Dendrograms are two switches, genes and groups (WP-2), both on where absent.
  * @returns {{genes: string, groups: string, linkage: string, distance: string, dendrograms: {genes: boolean, groups: boolean}}}
  */
 function clusterOf(config) {
     const c = isObject(config && config.cluster) ? config.cluster : {};
-    const d = c.dendrograms;
+    const d = isObject(c.dendrograms) ? c.dendrograms : {};
     const out = {
         genes: pick(c.genes, GENE_SCOPES, DEFAULT_CLUSTER.genes),
         groups: pick(c.groups, GROUP_SCOPES, DEFAULT_CLUSTER.groups),
         linkage: pick(c.linkage, LINKAGES, DEFAULT_CLUSTER.linkage),
         distance: pick(c.distance, DISTANCES, DEFAULT_CLUSTER.distance),
-        dendrograms: isObject(d) ? { genes: d.genes !== false, groups: d.groups !== false } : { genes: d !== false, groups: d !== false }
+        dendrograms: { genes: d.genes !== false, groups: d.groups !== false }
     };
     if (out.linkage === 'ward') out.distance = 'euclidean';
     return out;

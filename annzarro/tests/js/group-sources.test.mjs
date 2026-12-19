@@ -823,7 +823,7 @@ test('orderOf: the order edit is no request, the object is the same until the re
 test('orderOf: the empty groups the grouping knows come with their names and colours', async () => {
     const w = world();
     w.grouping('g1', 'Grouping 1', [obs('cell_type')], {
-        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], keep: true, label: 'Plasma cell', color: '#abcdef' }] });
+        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], label: 'Plasma cell', color: '#abcdef' }] });
     const h = w.watch('g1', { codes: true });
     await settle();
     await w.finish(0, { levels: TYPE_LEVELS });
@@ -864,7 +864,7 @@ test('a grouping used as a factor follows the inner grouping\'s order, and its p
     // the inner grouping is reordered and gains an empty group: nothing is asked
     const computes = w.calls.compute.length;
     g1.raw = { version: 1, partitionings: [obs('cell_type')], order: { keys: [['c:NK cell'], ['c:Plasma']] },
-        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], keep: true, label: 'Plasma cell', color: '#abcdef' }] };
+        groupOverrides: [{ name: 'Plasma', key: ['c:Plasma'], label: 'Plasma cell', color: '#abcdef' }] };
     w.sources.sourceChanged('g1');
     await w.fire();
     assert.equal(w.calls.compute.length, computes);

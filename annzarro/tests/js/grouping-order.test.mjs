@@ -144,44 +144,39 @@ test('0.8.1 recipes normalise byte for byte as before, with the same problems an
     }
 });
 
-test('a group override records its key; keep is read and not written; an entry with a key stays, one with neither key, label nor colour goes', () => {
+test('a group override records its key; an entry with a key stays, one with neither key, label nor colour goes', () => {
     const r = noProblem({ partitionings: [obs('a')], groupOverrides: [
         { name: 'B', key: ['c:B'], label: 'b cells' },
         { name: 'T', key: ['c:T'] },
-        { name: 'NK', key: ['c:NK'], keep: true },
+        { name: 'NK', key: ['c:NK'] },
         { name: 'Mono', color: '#112233' },
         { name: 'Empty' }] });
     assert.deepEqual(r.groupOverrides.map((o) => o.name), ['B', 'T', 'NK', 'Mono'], 'a key-only entry is a custom group; the entry with nothing goes');
     assert.deepEqual(r.groupOverrides[0].key, ['c:B']);
-    assert.ok(r.groupOverrides.every((o) => !('keep' in o)), 'keep is never written');
     assert.deepEqual(r.groupOverrides[2], { name: 'NK', key: ['c:NK'] });
 });
 
-test('group overrides: a bad key is reported; any keep is accepted silently; two entries for one key are one, the last wins', () => {
+test('group overrides: a bad key is reported; two entries for one key are one, the last wins', () => {
     const r = normalizeGrouping({ version: 1, partitionings: [obs('a')], groupOverrides: [
         { name: 'A', label: 'a', key: 'c:A' },
-        { name: 'B', label: 'b', keep: 'yes', key: ['c:B'] },
-        { name: 'B2', label: 'b2', keep: false, key: ['c:B'] },
-        { name: 'C', label: 'c', keep: true, key: ['c:C'] },
+        { name: 'B', label: 'b', key: ['c:B'] },
+        { name: 'B2', label: 'b2', key: ['c:B'] },
+        { name: 'C', label: 'c', key: ['c:C'] },
         { name: 'C2', label: 'c2', key: ['c:C'] },
-        { name: 'N', label: 'by name', keep: true },
+        { name: 'N', label: 'by name' },
         { name: 'N', label: 'by name, later' }] });
     assert.deepEqual(r.recipe.groupOverrides.map((o) => [o.name, o.label]), [['A', 'a'], ['B2', 'b2'], ['C2', 'c2'], ['N', 'by name, later']]);
     assert.deepEqual(r.problems.map((p) => p.reason), ['bad_group_overrides'], 'only the bad key is reported');
-    assert.ok(r.recipe.groupOverrides.every((o) => !('keep' in o)));
 });
 
-test('a link of an earlier 0.8.2 build (keep: true) loads the same groups, names, colors and places, as custom; freezing asks for nothing', () => {
-    const levels = ['c:A', 'c:B'];
-    const old = { partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
-        groupOverrides: [{ name: 'Gone', key: ['c:Gone'], keep: true, label: 'Gone group', color: '#112233' }, { name: 'A', key: ['c:A'], keep: true, label: 'Alpha' }] };
-    const now = orderOf({ ...old, groupOverrides: old.groupOverrides.map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== 'keep'))) }, [{ levels }], [[['c:A'], 4], [['c:B'], 3]]);
-    const was = orderOf(old, [{ levels }], [[['c:A'], 4], [['c:B'], 3]]);
-    const view = (o) => o.ord.all.map((g) => [g.key.join(), g.name, g.colour, g.index, g.n]);
-    assert.deepEqual(view(was), view(now), 'the same groups, names, colors and places as an entry without the flag');
+test('groups with an entry of their own are custom, with its name and color, at their place; freezing asks for nothing', () => {
+    const own = orderOf({ partitionings: [obs('x')], order: { keys: [['c:Gone'], ['c:B']] },
+        groupOverrides: [{ name: 'Gone', key: ['c:Gone'], label: 'Gone group', color: '#112233' }, { name: 'A', key: ['c:A'], label: 'Alpha' }] },
+    [{ levels: ['c:A', 'c:B'] }], [[['c:A'], 4], [['c:B'], 3]]);
+    assert.deepEqual(own.ord.all.map((g) => [g.key.join(), g.name]), [['c:Gone', 'Gone group'], ['c:B', 'B'], ['c:A', 'Alpha']]);
+    assert.equal(own.ord.all[0].colour, '#112233');
     // Gone and A are custom through their entries; B sits in its natural place after the list is read as anchors, so it is not moved
-    assert.deepEqual(was.ord.all.map((g) => g.origin), ['custom', 'derived', 'custom']);
-    assert.ok(was.recipe.groupOverrides.every((o) => !('keep' in o)), 'the flag is dropped on the way in, so the next save loses it');
+    assert.deepEqual(own.ord.all.map((g) => g.origin), ['custom', 'derived', 'custom']);
     // Freeze (and anything written for the groups) is a display field: the hash and the request do not change
     const { recipe, ord } = oneFactor(null);
     const frozen = noProblem(O.applyPatch(recipe, O.freezeAll(recipe, ord).patch));

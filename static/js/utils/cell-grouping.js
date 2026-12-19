@@ -66,7 +66,7 @@ const DEFAULT_SEPARATOR = ' | ';
 const SOURCE_FIELDS = ['type', 'key', 'column', 'layer'];
 const PARTITIONING_FIELDS = ['source', 'levels', 'unticked', 'ticked', 'fixed', 'rest', 'labels', 'binning', 'colors'];
 const GROUPING_FIELDS = ['version', 'partitionings', 'separator', 'small', 'offered', 'layers', 'detect_above', 'clip', 'colors', 'groupOverrides', 'order', 'visible'];
-const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off', 'keep'];     // `keep` is known so it is never copied on: read, never written
+const GROUP_OVERRIDE_FIELDS = ['name', 'label', 'color', 'key', 'off'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const unknownFields = (raw, known, into) => {
@@ -92,8 +92,7 @@ function colourMap(raw, bad, field) {
  * `off: true` here (the group is turned off); it is read, its key is given to `offKeys` (it moves to `recipe.visible`, 0.8.3) and
  * the entry is returned without it. An entry with a key is
  * valid whatever else it holds (a custom group); one with neither key, label nor colour is dropped. One entry per key (the
- * last one given wins) and, for entries with no key, one per name. `keep`, written by an earlier 0.8.2 build, is accepted
- * without a report and not returned. Null when none is left.
+ * last one given wins) and, for entries with no key, one per name. Null when none is left.
  */
 function normalizeGroupOverrides(raw, bad, offKeys = []) {
     if (!Array.isArray(raw)) {
