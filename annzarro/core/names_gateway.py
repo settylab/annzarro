@@ -539,7 +539,7 @@ class _Shards:
     def _bytes(self, fh, at: int, size: int) -> bytes:
         data = os.pread(fh.fileno(), size, at)
         if len(data) != size:
-            raise NotRead("a shard ends before its chunks do")
+            raise NotRead("a shard was cut while it was read", Cause.CHANGED)                 # its size was looked at before
         return data
 
     def _index(self, fh, stored: int, budget: Budget) -> np.ndarray:
@@ -572,6 +572,7 @@ class ZarrArray(_Array):
         if (self.meta.get("codecs") or [{}])[0].get("name") == "sharding_indexed":
             self.shards = _Shards(self.meta)
             self.meta = {**self.meta, "codecs": self.shards.config.get("codecs") or [{}]}    # those of a chunk
+        self.folders = self._folders()
         strings = self.meta.get("dtype") == "|O" or (self.meta.get("codecs") or [{}])[0].get("name") == "vlen-utf8"
         self.dtype = None if strings else np.dtype(array.dtype)
         self.fill = array.fill_value if array.fill_value is not None or self.dtype is None else np.zeros((), self.dtype)[()]
@@ -605,16 +606,33 @@ class ZarrArray(_Array):
             raise NotRead(f"the codecs {[name for name, _ in steps]} of the names have no bounded decoder")
         return rows, steps
 
+    def _folders(self):
+        """What tells whether a file was made or removed beside the chunks: the folder of the array and that of its chunks, None for one that is not there."""
+        out = []
+        for name in (".", "c") if self.directory is not None else ():
+            try:
+                stat = os.stat(os.path.join(self.directory, name))
+                out.append((stat.st_dev, stat.st_ino, stat.st_mtime_ns))
+            except OSError:
+                out.append(None)
+        return out
+
     def _fetch(self, k: int, lo: int, budget: Budget):
+        data = self._stored_chunk(k, budget)
+        if data is None and (self.folders[0] is None or self._folders() != self.folders):     # not there: never written, or gone since the read began
+            raise NotRead("chunks went away while they were read", Cause.CHANGED)
+        return data, ()
+
+    def _stored_chunk(self, k: int, budget: Budget) -> Optional[bytes]:
         if self.shards is not None:
-            return self.shards.fetch(lambda shard: os.path.join(self.directory, self.key(shard)), k, budget), ()
+            return self.shards.fetch(lambda shard: os.path.join(self.directory, self.key(shard)), k, budget)
         try:
             with store_confine.open_checked(os.path.join(self.directory, self.key(k)), "rb") as fh:
                 stored = os.fstat(fh.fileno()).st_size
                 budget.hold(stored, "a stored chunk")
-                return fh.read(stored), ()
+                return fh.read(stored)
         except FileNotFoundError:
-            return None, ()
+            return None
 
 
 # ------------------------------------------------------------------------------------------------ an HDF5 dataset

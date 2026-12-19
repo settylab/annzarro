@@ -421,7 +421,7 @@ operator question (HANDOVER section 4); the operator confirms them at release va
 - 2026-12-19 (implementer, round 15 of the plot specification, the names of cells and genes) (a) One read of names ends after 8 s (chosen; under the 10 s
   another request waits, so that one still gets its turn). It is then not tried again for 5 minutes (chosen), because the slowness may pass; a refusal for
   what the store is stays until the store changes. (b) Every refusal has one cause (`names_gateway.Cause`), and the check's two notes and the gene of a
-  describe give that one; only the two that pass say to ask again. (c) `told.py` holds the page's sentences that write a name without quotes; each is
+  describe give that one; only those that pass (slow, busy, changed during the read) say to ask again. (c) `told.py` holds the page's sentences that write a name without quotes; each is
   tested against the code that makes it. (d) No module of the agents' packages opens a store or an array; `test_names_one_reader.py` lists the four that
   may reach one, with what for. (e) The stored texts stay plain dicts behind `told.choose`. Alternative: an object that gives its texts only for a choice;
   rejected for now, because the same rows are read by the page's own routes, the claims, the limits and the state's merge, about 80 places in a dozen files.

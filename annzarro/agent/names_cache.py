@@ -20,7 +20,7 @@ what the set holds so far (:meth:`_Strings.nbytes`, ``name_set.Builder.nbytes``)
 room, the read and keeping the set). Names that are not read raise ``names_gateway.NotRead``, whose ``cause`` is told where they were asked for: ``check`` notes
 ``names_not_checked``, and a stored set's redaction uses its free-text mode. **That answer is kept too** (:data:`_refused`), under the same signature: asking
 again does not read again. A read that took longer than ``names_gateway.READ_S`` is kept as refused for ``names_gateway.SLOW_KEPT_S`` only (the slowness may pass),
-and for a store without a signature too; a request that waited ``names_gateway.WAIT_S`` for another read is not kept. Askers that find a read of their own
+and for a store without a signature too; a request that waited ``names_gateway.WAIT_S`` for another read is not kept, nor is one whose store changed during the read. Askers that find a read of their own
 dataset under way share its result.
 
 **What a hit means.** The key is the resolved path and the axis; the entry is used while the store's *signature* is the same: the freshness
