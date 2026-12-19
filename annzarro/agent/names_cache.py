@@ -250,7 +250,7 @@ def _recall(key: Tuple[str, str], sig: Optional[Tuple[Any, ...]]) -> None:
 
 
 def _keep_refusal(key: Tuple[str, str], sig: Optional[Tuple[Any, ...]], cause: names_gateway.Cause) -> None:
-    if cause is names_gateway.Cause.BUSY:                                # nothing is known of this store
+    if cause in (names_gateway.Cause.BUSY, names_gateway.Cause.CHANGED):           # nothing is known of this store, or of what it is now
         return
     slow = cause is names_gateway.Cause.SLOW
     if sig is None and not slow:                                         # nothing would tell that the store changed

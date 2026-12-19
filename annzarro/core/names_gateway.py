@@ -72,6 +72,7 @@ class Cause(enum.Enum):
     NO_DATASET = "there is no dataset to read them from"
     SLOW = f"reading them took more than {READ_S:g} seconds. Ask again in {SLOW_KEPT_S / 60:g} minutes"
     BUSY = "another read of names did not end in time. Ask again"
+    CHANGED = "the dataset was changed while they were read. Ask again"
 
 
 class NotRead(Exception):
@@ -523,13 +524,15 @@ class _Shards:
                     index = self._index(fh, stat.st_size, budget)
                     self.at = (shard, now, index)
                 elif now != file:
-                    raise NotRead("a shard was changed while it was read")
+                    raise NotRead("a shard was changed while it was read", Cause.CHANGED)
                 begin, length = index[k].tolist()
                 if begin == length == ABSENT:
                     return None
                 budget.hold(length, "a stored chunk")
                 return self._bytes(fh, begin, length)
         except FileNotFoundError:
+            if at == shard:                                                                  # its index was read, so it was there
+                raise NotRead("a shard was changed while it was read", Cause.CHANGED) from None
             self.at = (shard, None, None)
             return None
 

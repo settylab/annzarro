@@ -22,6 +22,7 @@ TOLD = {
     "FAILED": "reading them failed",
     "SLOW": "reading them took more than 8 seconds. Ask again in 5 minutes",
     "BUSY": "another read of names did not end in time. Ask again",
+        "CHANGED": "the dataset was changed while they were read. Ask again",
 }
 
 
@@ -86,6 +87,8 @@ def _arrange(cause, tmp_path, monkeypatch, clock):
         monkeypatch.setattr(ZarrReader, "name_stream", _raises(ng.NotRead("an old h5py", *([ng.Cause.OLD] if hasattr(ng, "Cause") else []))))
     elif cause == "FAILED":
         monkeypatch.setattr(ZarrReader, "name_stream", _raises(OSError("the disk went away")))
+    elif cause == "CHANGED":
+        monkeypatch.setattr(ZarrReader, "name_stream", _raises(ng.NotRead("a shard was changed", ng.Cause.CHANGED)))
     elif cause == "SLOW":
         _slow(monkeypatch, clock)
     elif cause == "BUSY":
@@ -135,7 +138,7 @@ def test_each_place_gives_the_one_cause_it_was(place, cause, tmp_path, monkeypat
         done()
     assert len(said) == 1, said
     assert [c for c, text in TOLD.items() if text in said[0]] == [cause], said[0]
-    assert ("sk again" in said[0]) is (cause in ("SLOW", "BUSY")), said[0]
+    assert ("sk again" in said[0]) is (cause in ("SLOW", "BUSY", "CHANGED")), said[0]
 
 
 def test_every_cause_the_gateway_has_is_told_here():

@@ -330,7 +330,7 @@ def test_a_store_changed_during_the_read_says_so_and_is_read_at_once_afterwards(
     assert "changed while they were read. Ask again" in refused.value.cause.value
     with open(_shard(path), "wb") as fh:
         fh.write(kept)
-    assert list(names_cache.names(path, "cells"))[:3] == VLEN["barcodes"][:3]
+    assert set(names_cache.names(path, "cells")) == set(VLEN["barcodes"][:1000])
 
 
 def test_a_changed_byte_in_a_shard_is_never_a_wrong_name(tmp_path):
