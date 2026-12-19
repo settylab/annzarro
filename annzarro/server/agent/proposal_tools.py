@@ -5,16 +5,14 @@ Each call checks the grant and spends the tool limit before anything is resolved
 """
 from __future__ import annotations
 
-import json
 import secrets
 import time
 
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
-from annzarro.server import path_display
 
-from . import activity, datasets, limits, proposal_form as form, proposals, renders, store, tools
+from . import activity, datasets, limits, page_text, proposal_form as form, proposals, renders, store, tools
 
 POLL_S = 0.5
 MAX_FINDINGS = 25
@@ -28,9 +26,9 @@ RENDER_REQUEST, RENDER_DATASET, RENDER_UNFINISHED, RENDER_DOCUMENT, RENDER_IMAGE
 
 
 def _record(ctx, text, action, *, outcome="ok", **detail):
-    activity.record(ctx.config, user=ctx.user, text=activity.phrase(text, agent=ctx.grant["name"], dataset=ctx.dataset or ""),
+    activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, text, ctx.dataset, agent=ctx.grant["name"]),
                     action=action, grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address,
-                    detail={"dataset": (ctx.dataset or "")[:100], **detail}, outcome=outcome, dataset=ctx.dataset)
+                    detail={"dataset": (ctx.dataset or "")[:100], **detail}, outcome=outcome)
 
 
 def _refused_by_check(ctx, findings):
@@ -38,12 +36,9 @@ def _refused_by_check(ctx, findings):
     raise tools.ToolError("check_failed", data={"findings": findings[:MAX_FINDINGS]})
 
 
-def _as_shown(ctx, prepared):
-    """``prepared`` as a restricted user's page receives it: no server path in any text (``path_display``). Cut here, before the hash is
-    taken, since the reply that carries the document is cut too and the page checks the hash of what it got."""
-    if not datasets.restricted(ctx.user_name):
-        return prepared
-    return json.loads(path_display.hide(form.canonical(prepared), ctx.user_name))
+def _as_shown(ctx, document, **texts):
+    """The proposal's document and texts as the user's page receives them (``page_text.as_shown``)."""
+    return page_text.as_shown(ctx.user_name, document, lambda given, words: form.prepare(given, words["description"]), **texts)
 
 
 def _render_failed(ctx, rid, sha256, description):
@@ -58,8 +53,8 @@ def _render_failed(ctx, rid, sha256, description):
     if drawing["status"] not in ("done", "partial"):
         return RENDER_UNFINISHED
     try:
-        drawn = form.digest(form.canonical(_as_shown(ctx, form.prepare(renders.document_of(ctx.config, rid), description))))
-    except (OSError, ValueError, PanelSetError):
+        drawn = form.digest(form.canonical(_as_shown(ctx, renders.document_of(ctx.config, rid), description=description).document))
+    except (OSError, ValueError, PanelSetError, page_text.PathLeft):
         return RENDER_DOCUMENT
     if drawn != sha256:
         return RENDER_DOCUMENT
@@ -97,14 +92,17 @@ def propose_view(ctx, args):
     if form.names_panels_outside(document):
         raise tools.ToolError("legacy_panels_refused")
     try:
-        prepared = form.prepare(document, wanted["description"])
+        prepared, texts, cut = _as_shown(ctx, document, description=wanted["description"], reason=wanted["reason"])
+        text = form.canonical(prepared)
     except PanelSetError:
         _refused_by_check(ctx, [finding("error", "not_a_set", "This is not a panel set: it needs a `view`.")])
-    try:
-        prepared = _as_shown(ctx, prepared)
-        text = form.canonical(prepared)
+    except page_text.PathLeft as error:
+        _refused_by_check(ctx, [page_text.left_finding(error)])
     except ValueError:
         raise tools.ToolError("bad_arguments", "set holds a number that is not JSON.") from None
+    for name, said in texts.items():
+        if not said.strip():
+            raise tools.ToolError("text_required", f"{name} holds nothing but a path, which this user is not shown. Say what you propose and why.")
     try:
         checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset)).as_dict()
     except InputError:
@@ -112,16 +110,16 @@ def propose_view(ctx, args):
     errors = [f for f in checked["findings"] if f["level"] == "error"]
     if errors:
         _refused_by_check(ctx, errors)
-    findings = checked["findings"]
+    findings = checked["findings"] + page_text.cut_findings(cut)
     if wanted["mode"] == "add" and form.has_subset(prepared):
         findings = findings + [finding("note", "subset_ignored_in_add", "`add` does not change which cells are shown: `subset` is ignored.")]
     sha256 = form.digest(text)
     if wanted["render"] is not None:
-        failed = _render_failed(ctx, wanted["render"], sha256, wanted["description"])
+        failed = _render_failed(ctx, wanted["render"], sha256, texts["description"])
         if failed:
             raise tools.ToolError("render_mismatch", data={"failed": failed})
     row, text = form.row(pid=secrets.token_hex(16), user=ctx.user, grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=ctx.dataset,
-                         mode=wanted["mode"], description=wanted["description"], reason=wanted["reason"], document=prepared,
+                         mode=wanted["mode"], description=texts["description"], reason=texts["reason"], document=prepared,
                          findings=findings, now=proposals.clock(), render=wanted["render"])
     row["account"] = ctx.grant.get("account")
     try:

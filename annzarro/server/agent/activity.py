@@ -18,7 +18,7 @@ from flask import g, has_app_context
 from annzarro.agent.describe import label
 from annzarro.server import atomic_store
 from annzarro.server.admin import audit, audit_max_mb, state_dir as admin_dir
-from . import store, tokens
+from . import datasets, store, tokens
 from .instance import state_dir
 from annzarro.utils import private_files
 
@@ -37,8 +37,15 @@ def stamp(config):
 
 
 def phrase(template: str, **values) -> str:
-    """AnnZarro's fixed phrase with each inserted value cleaned and cut at 100 characters."""
+    """AnnZarro's fixed phrase with each inserted value cleaned and cut at 100 characters. A dataset is put in by :func:`about`."""
     return label(template.format(**{k: label(v, 100) for k, v in values.items()}), TEXT_CHARS)
+
+
+def about(config, user, template: str, dataset, **values) -> dict:
+    """The ``text`` and ``dataset`` of a record that names a dataset: the name ``user`` is shown first (``datasets.said``), then
+    shortened."""
+    name = datasets.said(config, user[5:] if user.startswith("user:") else None, dataset)
+    return {"text": phrase(template, dataset=name or "", **values), "dataset": name}
 
 
 def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None,

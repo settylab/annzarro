@@ -107,6 +107,13 @@ def already_waiting(taken):
                      data={"budget": "wait", "retry_after_s": taken.retry_after})
 
 
+def _namesake(ctx, name) -> bool:
+    """Whether ``name`` is a dataset of this grant (with the number it bears now, or without) that is refused because another of the
+    user's bears its name. Of any other name the agent learns nothing."""
+    return any(datasets.has_namesake(ctx.config, ctx.user_name, stored) for stored, told in
+               datasets.names(ctx.config, ctx.user_name, ctx.grant).items() if name in (stored, told, datasets.unnumbered(told)))
+
+
 def _in_scope(ctx, args):
     """The real path of the dataset the call names when it is one of the grant's and the user can still read it, else a refusal (logged at
     most once a minute per name). Every tool that names a dataset checks this at every call."""
@@ -114,7 +121,7 @@ def _in_scope(ctx, args):
     given = datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, name)
     if given is None:
         _log_refused(ctx, name)
-        raise ToolError("not_in_scope")
+        raise ToolError("not_in_scope", data={"next": datasets.NAMESAKES_AGENT} if _namesake(ctx, name) else None)
     ctx.dataset = given          # what records and answers name it by
     return datasets.resolve(ctx.config, ctx.user_name, given)
 
@@ -325,10 +332,9 @@ def get_view(ctx, args):
 
 
 def _log(ctx, what, dataset):
-    text = activity.phrase('"{agent}" {what} {dataset}.', agent=ctx.grant["name"], what=what, dataset=dataset) if dataset else \
-        activity.phrase('"{agent}" {what}.', agent=ctx.grant["name"], what=what)
-    activity.record(ctx.config, user=ctx.user, text=text, action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=dataset,
-                    via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
+    template = '"{agent}" {what} {dataset}.' if dataset else '"{agent}" {what}.'
+    activity.record(ctx.config, user=ctx.user, **activity.about(ctx.config, ctx.user, template, dataset, agent=ctx.grant["name"], what=what),
+                    action="agent.tool", grant=ctx.grant["id"], agent=ctx.grant["name"], via="agent", address=ctx.address, detail={"what": what, "dataset": (dataset or "")[:100]})
 
 
 VIEW_NOTE = ("`view.subset` is what this dataset applies. The user's filter may keep more for other datasets (`dormant` counts them). "
@@ -607,7 +613,7 @@ def register_drawing():
               "width": side("bad_width"), "height": side("bad_height"),
               "scale": {"type": "number", "exclusiveMinimum": 0, "maximum": MAX_SCALE, "on": {"exclusiveMinimum": "bad_scale", "maximum": "bad_scale"}},
               "reason": {"type": "string", "description": "Why, in a sentence the user will read."}},
-             ("dataset",), budget="draw", returns={**RETURNS_STATE, "findings": "With `status: invalid`: the errors of the set, and nothing is queued."},
+             ("dataset",), budget="draw", returns={**RETURNS_STATE, "findings": "With `status: invalid`: the errors of the set, and nothing is queued. Else, only where a path was left out of a text: the places."},
              errors=DRAW_ERRORS + RENDER_ERRORS,
              answers="The queued request: `id` and `status`. A set with errors answers `status: invalid` with `findings` and queues nothing.")
     register("get_render", _drawing(_get_render), "The state of a drawing request and, when done, its figures as references.",

@@ -15,7 +15,7 @@ import time
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 
-from . import activity, datasets, errors, grants, render_images, render_linkage, renders
+from . import activity, datasets, errors, grants, page_text, render_images, render_linkage, renders
 
 POLL_S = 0.5
 URI_PREFIX = "annzarro-render://"
@@ -53,6 +53,8 @@ def _refuse(error):
 def render(config, user, user_name, grant, args) -> dict:
     """Queue a drawing. ``user`` is the user key, ``user_name`` the signed-in name (None for the owner)."""
     from annzarro.agent.check import check_panel_set
+    from annzarro.agent.schema import drop_user_keys
+    from annzarro.headless.sources import resolve_panel_set
     real = datasets.in_grant(config, user_name, grant, args.get("dataset"))
     if real is None:
         raise ToolRefusal("dataset_not_in_grant", sentence("dataset_not_in_grant"), 403)
@@ -63,8 +65,15 @@ def render(config, user, user_name, grant, args) -> dict:
     if missing is not None:
         raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
     given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
+    reason, cut = args.get("reason") or "", []
     try:
+        if datasets.restricted(user_name):      # cut before the check, so that what is checked is what is drawn
+            source = resolve_panel_set(document, real).document
+            document, texts, cut = page_text.as_shown(user_name, source, lambda wanted, _: drop_user_keys(wanted), reason=reason)
+            reason = texts["reason"]
         checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given))
+    except page_text.PathLeft as error:
+        return {"status": "invalid", "findings": [page_text.left_finding(error)]}
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
     if not checked.as_dict()["ok"]:
@@ -72,14 +81,14 @@ def render(config, user, user_name, grant, args) -> dict:
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
-                              scale=args.get("scale"), reason=args.get("reason"))
+                              scale=args.get("scale"), reason=reason)
     except renders.RenderError as error:
         raise _refuse(error) from None
-    activity.record(config, user=user, text=activity.phrase('"{agent}" asked to draw {n} plots of {dataset}.', agent=grant["name"],
-                                                           dataset=given, n=str(len(made["panels"]))),
-                    action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None, dataset=given,
+    activity.record(config, user=user, **activity.about(config, user, '"{agent}" asked to draw {n} plots of {dataset}.', given, agent=grant["name"],
+                                                        n=str(len(made["panels"]))),
+                    action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
-    return {**renders.shown(config, made), "next": NEXT_AFTER_RENDER}
+    return {**renders.shown(config, made), **({"findings": page_text.cut_findings(cut)} if cut else {}), "next": NEXT_AFTER_RENDER}
 
 
 def subset_not_applied(record) -> bool:

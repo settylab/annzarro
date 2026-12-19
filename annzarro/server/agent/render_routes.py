@@ -75,8 +75,8 @@ def _answer(call):
 
 
 def _event(req, text, action, **detail):
-    activity.record(_config(), user=_user(), text=activity.phrase(text, agent=req["agent"], dataset=req["dataset"], n=str(len(req["panels"]))),
-                    action=action, grant=req["grant"], agent=req["agent"], via="web", address=request.remote_addr, dataset=req["dataset"],
+    activity.record(_config(), user=_user(), **activity.about(_config(), _user(), text, req["dataset"], agent=req["agent"], n=str(len(req["panels"]))),
+                    action=action, grant=req["grant"], agent=req["agent"], via="web", address=request.remote_addr,
                     detail={"request": req["id"], "sha256": req["sha256"], "panels": [p["id"] for p in req["panels"]], **detail})
 
 
