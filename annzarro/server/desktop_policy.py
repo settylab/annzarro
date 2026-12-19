@@ -4,10 +4,12 @@ On a single-user desktop the registry is the same one, seen through a filter tha
 when ``desktop_owner.is_owner_mode(app)`` (and nowhere else; the admin page of a login server is unchanged):
 
 * **Shown keys.** Every key of the areas ``display``, ``outbound``, ``features``, ``data`` and ``limits``, except
-  ``HIDDEN_NAMES`` (73 of 103). The areas ``panels`` and ``site`` are hidden whole. A hidden key is *refused*
+  ``HIDDEN_NAMES`` and the ``agent.*`` keys (73 of 117). The areas ``panels`` and ``site`` are hidden whole. A hidden key is *refused*
   (``not_on_desktop``), not merely left out of the answer. ``decision`` answers ``None`` for a key whose area is in
   neither list, and the registry snapshot test (``test_desktop_policy.py``) fails on it, so a key added to the
   registry forces a decision here.
+* **Agents.** Every ``agent.*`` key is hidden: these are set in the configuration file only (read at start), their text is about
+  servers and sign-in, and who may connect is decided in the app's own Agents panel.
 * **Choices.** ``CHOICES`` narrows an enum: ``dataset.refresh`` and ``dataset.panel_sets.write`` offer On and Off,
   because with login off there are no admins to offer the third value to. A PUT of a value that is not offered is
   refused ``not_on_desktop``; a value already stored (``admins``) is kept and left to the registry.
@@ -28,6 +30,8 @@ HIDDEN_NAMES = (
     "limits.limit_request_field_size", "limits.limit_request_fields", "limits.limit_request_line",
     "limits.max_requests", "limits.max_requests_jitter", "limits.read_user_share_percent",
 )
+#: Hidden by prefix: the settings of agent connections (``policy/agents.py``)
+HIDDEN_PREFIX = "agent."
 REFUSED = "not_on_desktop"
 SENTENCE = "is not available in the desktop app"
 
@@ -85,7 +89,7 @@ WORDS = {
 
 def decision(key):
     """``"shown"``, ``"hidden"`` or ``None`` (no decision yet: the registry snapshot test fails on it)."""
-    if key.name in HIDDEN_NAMES or key.area in HIDDEN_AREAS:
+    if key.name in HIDDEN_NAMES or key.name.startswith(HIDDEN_PREFIX) or key.area in HIDDEN_AREAS:
         return "hidden"
     return "shown" if key.area in SHOWN_AREAS else None
 

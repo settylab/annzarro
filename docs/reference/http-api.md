@@ -1175,8 +1175,8 @@ check) answers `404` `admin_requires_login` as before. The rules for the five:
   is no CSRF token and no re-authentication: there is no session to hold one and no password to ask for.
 - The rate limit is the admin one, keyed on the owner.
 - A change is audited with the actor `owner (desktop)`.
-- A `PUT` that names a setting the desktop does not show (a panel switch, a public-site text, `feature.remote_stores`, a
-  worker limit) is refused whole with `400` `not_on_desktop`, and nothing is written. `dataset.refresh` and
+- A `PUT` that names a setting the desktop does not show (a panel switch, a public-site text, `feature.remote_stores`, an
+  agent setting, a worker limit) is refused whole with `400` `not_on_desktop`, and nothing is written. `dataset.refresh` and
   `dataset.panel_sets.write` offer `all` (shown as On) and `off`; a `PUT` of `admins` is `not_on_desktop`. The `GET` reply holds
   only the shown keys, with `label` and `description` in desktop wording for the Plots, Privacy and Features keys, and
   `source` `overlay` for a value the owner changed.
