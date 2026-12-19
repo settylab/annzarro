@@ -15019,6 +15019,1059 @@
    "rows": [3, 7]
   },
   {
+   "name": "a key and no title: under AND",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["T"]
+     },
+     {
+      "condition": ">",
+      "data": "n_counts",
+      "origData": "obs_n",
+      "type": "num",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [3, 4, 7, 9]
+  },
+  {
+   "name": "a key and no title: alone",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["T"]
+     }
+    ]
+   },
+   "rows": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  },
+  {
+   "name": "a key and no title: under OR",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "OR",
+    "criteria": [
+     {
+      "condition": "=",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["T"]
+     },
+     {
+      "condition": "=",
+      "data": "celltype",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["NK"]
+     }
+    ]
+   },
+   "rows": [3]
+  },
+  {
+   "name": "a key and no title, with a saved value of null",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": null
+     },
+     {
+      "condition": "=",
+      "data": "celltype",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["B"]
+     }
+    ]
+   },
+   "rows": [0, 4]
+  },
+  {
+   "name": "a key and a title of null",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "data": null,
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["T"]
+     }
+    ]
+   },
+   "rows": [1, 2, 9]
+  },
+  {
+   "name": "no key and no title",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "condition": "=",
+      "type": "string",
+      "value": ["T"]
+     },
+     {
+      "condition": "=",
+      "data": "celltype",
+      "origData": "obs_celltype",
+      "type": "string",
+      "value": ["B"]
+     }
+    ]
+   },
+   "rows": [0, 4]
+  },
+  {
+   "name": "a nested group with criteria and no logic",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "criteria": [
+       {
+        "condition": "=",
+        "data": "celltype",
+        "origData": "obs_celltype",
+        "type": "string",
+        "value": ["T"]
+       },
+       {
+        "condition": ">",
+        "data": "n_counts",
+        "origData": "obs_n",
+        "type": "num",
+        "value": ["5"]
+       }
+      ]
+     }
+    ]
+   },
+   "rows": [9]
+  },
+  {
+   "name": "a nested group with criteria and a logic of null",
+   "n_rows": 10,
+   "columns": [
+    {
+     "key": "obs_celltype",
+     "title": "celltype",
+     "values": ["B", "T", "T", "NK", "B", null, "", "Mono", "t cell", "T"],
+     "type": "string"
+    },
+    {
+     "key": "obs_n",
+     "title": "n_counts",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "num"
+    },
+    {
+     "key": "obs_n_text",
+     "title": "n_text",
+     "force_type": "string",
+     "values": [0, 1.5, -2, 10, 7, null, 3, 1e+21, 1e-07, 100],
+     "type": "string"
+    },
+    {
+     "key": "obs_flag",
+     "title": "is_flag",
+     "values": [true, false, null, true, true, false, null, true, false, false],
+     "type": "string"
+    },
+    {
+     "key": "obs_date",
+     "title": "day",
+     "force_type": "date",
+     "values": ["2020-01-05", "2020/02/10", "2021-03-01", null, "2019-12-31", "2020,06,15", "2020-01-05", "", "2022-01-01", "2020-02-10"],
+     "type": "date"
+    },
+    {
+     "key": "obs_price",
+     "title": "price",
+     "force_type": "num-fmt",
+     "values": ["$1,200", "€ 3.50", "-$4", "12%", "n/a", "", "1,000.5", "0", "(5)", "-"],
+     "type": "num-fmt"
+    },
+    {
+     "key": "obs_html",
+     "title": "markup",
+     "values": ["<b>Bold</b>", "plain", "<a href=\"x\">link</a>", null, "x<br>y", "Bold", "<i></i>", "a\nb", "x", "B"],
+     "type": "html"
+    },
+    {
+     "key": "obs_hnum",
+     "title": "markup_n",
+     "values": ["<i>5</i>", "7", "<b>12</b>", null, "0", "3.5", "", "-1", "<b></b>", "5"],
+     "type": "html-num"
+    },
+    {
+     "key": "obs_const",
+     "title": "const",
+     "values": ["same", "same", "same", "same", "same", "same", "same", "same", "same", "same"],
+     "type": "string"
+    },
+    {
+     "key": "obs_many",
+     "title": "many",
+     "list_max": 5,
+     "values": [1, 2, 3, 4, 5, 6, 7, 8, 9, null],
+     "type": "az-num"
+    },
+    {
+     "key": "obs_isodate",
+     "title": "iso_day",
+     "values": ["2020-01-05", "2020-02-10", "2021-03-01", "2019-12-31", "2020-06-15", "2020-01-05", "2021-12-01", "2022-01-01", "2020-02-10", "2018-07-04"],
+     "type": "date"
+    },
+    {
+     "key": "obs_dup1",
+     "title": "dup",
+     "values": ["p", "q", "p", "q", "p", "q", "p", "q", "p", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup2",
+     "title": "dup2",
+     "values": ["q", "q", "q", "q", "q", "p", "p", "p", "p", "p"],
+     "type": "string"
+    },
+    {
+     "key": "obs_dup3",
+     "title": "dup",
+     "values": ["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"],
+     "type": "string"
+    },
+    {
+     "key": "obs_weird",
+     "title": "weird",
+     "force_type": "weird",
+     "values": ["Ab", "ab", "AB", null, "b", "", "a", "ba", "x", "abc"],
+     "type": "weird"
+    },
+    {
+     "key": "obs_int",
+     "title": "int",
+     "values": [3, 1, 4, 1, 5, 9, 2, 6, 5, 3],
+     "type": "num"
+    },
+    {
+     "key": "obs_blank",
+     "title": "blank",
+     "values": ["a", "", "b", "c", "", "a", "b", "c", "a", "b"],
+     "type": "string"
+    }
+   ],
+   "config": {
+    "logic": "AND",
+    "criteria": [
+     {
+      "logic": null,
+      "criteria": [
+       {
+        "condition": "=",
+        "data": "celltype",
+        "origData": "obs_celltype",
+        "type": "string",
+        "value": ["T"]
+       }
+      ]
+     },
+     {
+      "condition": ">",
+      "data": "n_counts",
+      "origData": "obs_n",
+      "type": "num",
+      "value": ["5"]
+     }
+    ]
+   },
+   "rows": [3, 4, 7, 9]
+  },
+  {
    "name": "two columns have the criterion's title: the last of them is the column",
    "n_rows": 10,
    "columns": [

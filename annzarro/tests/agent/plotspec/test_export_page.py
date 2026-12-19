@@ -88,6 +88,44 @@ def test_check_a_column_whose_title_is_not_its_key_inside_a_nested_group_is_foun
     assert numbers["cell-table-a#filter"] == want.tolist()
 
 
+def _days():
+    days = pd.Timestamp("2024-01-01") + pd.to_timedelta(np.arange(st.N_OBS) % 90, unit="D")
+    return np.array([d.strftime("%Y-%m-%d") + (f"T{i % 24:02d}:30:00" if i % 3 == 0 else "") for i, d in enumerate(days)], dtype=object)
+
+
+@pytest.fixture(scope="module")
+def dated_store(tmp_path_factory):
+    base = st.make_data(st.SEED)
+    data = st.PlotData(base.obs.assign(sampled=pd.Categorical(_days())), base.x, base.counts, base.obsm)
+    return st._write_store(str(tmp_path_factory.mktemp("title_store") / "plot.zarr"), "csc", data)
+
+
+@needs_run
+@pytest.mark.parametrize("condition,value,keep", [("<", ["2024-02-10"], lambda d: d < "2024-02-10"), ("=", ["2024-02-12"], lambda d: d == "2024-02-12")], ids=["before", "equals"])
+def test_check_a_criterion_that_names_its_column_by_title_only_counts_days_in_the_script_as_the_page_does(tmp_path, dated_store, condition, value, keep):
+    """No ``origData``: the page finds the type column by the criterion's title and compares days. The script's rows equal an independent day count."""
+    config = {"logic": "AND", "criteria": [{"condition": condition, "data": "sampled", "type": "date", "value": value}]}
+    document = cm.panel_set("title-only", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obs", "key": "sampled"}, {"type": "obs", "key": "population"}],
+                                                            "searchBuilderEnabled": True, "searchBuilderConfig": config}})
+    spec, numbers, _ = numbers_of(document, tmp_path, dated_store)
+    want = [i for i, d in enumerate(_days()) if keep(d[:10])]
+    assert 0 < len(want) < st.N_OBS
+    assert numbers["cell-table-a#filter"] == want
+
+
+@needs_run
+def test_check_a_title_only_criterion_on_an_obsm_column_is_found_by_the_title_the_page_gives_it(tmp_path, store_path, data):
+    """The page titles an obsm column ``<key>:<column>``, which is not the label the specification gives it."""
+    cut = float(np.median(data.obsm["X_umap"][:, 0]))
+    config = {"logic": "AND", "criteria": [{"condition": ">", "data": "X_umap:0", "type": "num", "value": [str(cut)]}]}
+    document = cm.panel_set("title-obsm", {"cell-table-a": {"id": "cell-table-a", "columns": [{"type": "obsm", "key": "X_umap", "column": "0"}],
+                                                            "searchBuilderEnabled": True, "searchBuilderConfig": config}})
+    spec, numbers, _ = numbers_of(document, tmp_path, store_path)
+    want = np.flatnonzero(data.obsm["X_umap"][:, 0] > cut)
+    assert 0 < want.size < st.N_OBS
+    assert numbers["cell-table-a#filter"] == want.tolist()
+
+
 @needs_run
 def test_check_a_log_colour_with_hide_nan_and_hide_outliers_counts_as_numpy_does(tmp_path, store_path, data):
     """log10 of ``measure`` (least positive 20 is the floor), Max 1.5 in drawn units: NaN hidden, above 1.5 (and the infinities) hidden."""

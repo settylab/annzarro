@@ -10,8 +10,8 @@ when nothing is filled; any other logic passes. The parts, each read from the co
 
 * a criterion finds its columns as the file's ``rebuild`` and ``_populateValue`` do, which the page's own run shows to be two lookups: the
   TYPE column is the FIRST column whose title is the criterion's ``data`` or whose key is its ``origData``; the DATA column (the cells
-  tested) is the LAST column whose title is ``data``, and the type column itself when no title matches; a criterion with no column, or
-  whose condition the type column's type lacks, is not filled and is skipped;
+  tested) is the LAST column whose title is ``data``, and the type column itself when no title matches; a criterion that has no
+  ``data`` at all (its ``origData`` is then not looked at), that finds no column, or whose condition the type column's type lacks, is not filled and is skipped;
 * the type column's type, not the criterion's saved ``type``, picks the conditions (and the tag strip and the list of Equals): ``num``, ``html-num`` and ``az-num`` the number ones,
   ``num-fmt`` and ``html-num-fmt`` the formatted-number ones, ``date`` the date ones, every other type (``string``, ``html``, ``az-text``
   and any unknown one) the string ones; a cell has its tags stripped when ``html`` is in the type column's type (SearchBuilder) or in the data column's (DataTables' own filter text);
@@ -332,6 +332,8 @@ class _Criterion:
 
     def __init__(self, node, columns):
         self.column, self.filled, self.test, self.values, self.strip, self.fails = None, False, None, node.get("value"), False, False
+        if "data" not in node:
+            return                                    # ``rebuild`` looks for a column only where ``data`` is there, whatever ``origData`` says
         # the column as the vendored ``rebuild`` and ``_populateValue`` find it, two lookups (the page's own run shows them apart): the TYPE
         # (the condition family, the tag strip, the list of Equals) is the FIRST column whose title is the criterion's ``data`` or whose key is
         # its ``origData``; the DATA (the cells tested) is the LAST column whose title is ``data``, and with no title match that same first column
@@ -384,9 +386,9 @@ class _Group:
         self.logic, self.children = None, []
         if criteria is None or (isinstance(criteria, list) and not criteria):
             return                                    # nothing is built for no criteria: the group has no logic and passes
-        self.logic = node.get("logic")
+        self.logic = node.get("logic", "AND")         # ``_applyPreDefDefaults``: a group with criteria and no logic is AND
         if isinstance(criteria, list):
-            self.children = [_Group(n, columns) if "logic" in n else _Criterion(n, columns) for n in criteria]
+            self.children = [_Group(n, columns) if "logic" in n or "criteria" in n else _Criterion(n, columns) for n in criteria]
 
     @property
     def filled(self):

@@ -159,6 +159,15 @@ const TABLE_CASES = [
     { name: 'the column is found by title when origData differs, and by origData when the title differs', config: { logic: 'OR', criteria: [
         { condition: '=', data: 'celltype', origData: 'elsewhere', type: 'string', value: ['NK'] },
         { condition: '=', data: 'renamed', origData: 'obs_celltype', type: 'string', value: ['Mono'] }] } },
+    // a criterion with no `data`: what the page makes of the `origData` alone, and of a `data` that is there and is null
+    { name: 'a key and no title: under AND', config: { logic: 'AND', criteria: [{ condition: '=', origData: 'obs_celltype', type: 'string', value: ['T'] }, crit('obs_n', '>', ['5'])] } },
+    { name: 'a key and no title: alone', config: { logic: 'AND', criteria: [{ condition: '=', origData: 'obs_celltype', type: 'string', value: ['T'] }] } },
+    { name: 'a key and no title: under OR', config: { logic: 'OR', criteria: [{ condition: '=', origData: 'obs_celltype', type: 'string', value: ['T'] }, crit('obs_celltype', '=', ['NK'])] } },
+    { name: 'a key and no title, with a saved value of null', config: { logic: 'AND', criteria: [{ condition: '=', origData: 'obs_celltype', type: 'string', value: null }, crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a key and a title of null', config: { logic: 'AND', criteria: [{ condition: '=', data: null, origData: 'obs_celltype', type: 'string', value: ['T'] }] } },
+    { name: 'no key and no title', config: { logic: 'AND', criteria: [{ condition: '=', type: 'string', value: ['T'] }, crit('obs_celltype', '=', ['B'])] } },
+    { name: 'a nested group with criteria and no logic', config: { logic: 'AND', criteria: [{ criteria: [crit('obs_celltype', '=', ['T']), crit('obs_n', '>', ['5'])] }] } },
+    { name: 'a nested group with criteria and a logic of null', config: { logic: 'AND', criteria: [{ logic: null, criteria: [crit('obs_celltype', '=', ['T'])] }, crit('obs_n', '>', ['5'])] } },
     // The column of a criterion on the page (Criteria.rebuild, run for real): the LAST column whose title is the criterion's `data`;
     // with no title match, the last whose key is its `origData`. A title match beats a key match wherever the key's column stands.
     { name: 'two columns have the criterion\'s title: the last of them is the column', config: { logic: 'AND', criteria: [

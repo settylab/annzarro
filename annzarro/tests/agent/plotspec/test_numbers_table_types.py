@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from annzarro.agent.plotspec.adapters import rows as adapter_rows
+from annzarro.agent.plotspec.evaluators import cellplot
 from annzarro.agent.plotspec.reference import rows as ref_rows
 from annzarro.tests.agent.plotspec import cases as cs
 from annzarro.tests.agent.plotspec import numbers_helpers as nh
@@ -30,7 +31,8 @@ def _extra():
     blanks = np.where(i % 5 == 0, "", np.where(i % 2 == 0, "left", "right")).astype(object)
     endblank = np.where(i % 2 == 0, "left", "right").astype(object)
     endblank[-1] = ""
-    return {"sampled": _dates(), "tagged": tagged, "blanks": blanks, "endblank": endblank,
+    dmix = np.array([None if k % 7 == 0 else ("" if k % 11 == 0 else str(_dates()[k])[:10] + (" 08:15" if k % 3 == 0 else "")) for k in i], dtype=object)
+    return {"sampled": _dates(), "dmix": dmix, "tagged": tagged, "blanks": blanks, "endblank": endblank,
             "label": (i % 10).astype(str).astype(object),
             "hexy": np.where(i % 2 == 0, "0x1F", "12").astype(object),
             "formatted": np.where(i % 2 == 0, "1,000", "12").astype(object),
@@ -108,6 +110,33 @@ def test_a_date_condition_counts_days_in_the_table_the_plot_and_the_count_plot(s
     assert sorted(map(tuple, counts.tolist())) == sorted([tuple(rows_in), tuple(rows_out)]), counts
 
 
+def _title_only(key, condition, value, kind="date"):
+    return {"condition": condition, "data": key, "type": kind, "value": value}      # no origData: the column is found by its title
+
+
+@pytest.mark.parametrize("column", ["sampled", "dmix"])
+@pytest.mark.parametrize("condition,value,keep", [("<", [CUT], lambda d: d < CUT), ("=", ["2024-02-12"], lambda d: d == "2024-02-12")], ids=["before", "equals"])
+def test_a_criterion_that_names_its_column_by_title_only_gets_the_type_of_that_column(store_path, extra, column, condition, value, keep):
+    """The page takes the type column as the first column whose title is the criterion's ``data`` or whose key is its ``origData``: a date column
+    named by title alone is compared by day, as one named by key is. The counts are independent day counts."""
+    days = [c[:10] if isinstance(c, str) and len(c) >= 10 else None for c in extra[column]]
+    want = sum(1 for d in days if d is not None and keep(d))
+    assert 0 < want < N
+    answer = run(doc([_title_only(column, condition, value)], columns=(column, "population")), store_path)
+    assert passing(answer) == nh.held("int", want)
+    by_key = run(doc([crit(column, condition, value, "date")], columns=(column, "population")), store_path)
+    assert passing(by_key) == passing(answer)                                          # naming it both ways gives the same rows
+
+
+def test_a_title_only_criterion_on_an_obsm_column_is_found_by_its_page_title(store_path, data):
+    cut = float(np.median(data.obsm["X_umap"][:, 0]))
+    want = int(np.count_nonzero(data.obsm["X_umap"][:, 0] > cut))
+    assert 0 < want < N
+    document = doc([{"condition": ">", "data": "X_umap:0", "type": "num", "value": [str(cut)]}], plot=False)
+    document["view"]["layout"]["panelConfigs"]["cell-table-a"]["columns"] = [{"type": "obsm", "key": "X_umap", "column": "0"}]
+    assert passing(run(document, store_path)) == nh.held("int", want)
+
+
 @pytest.mark.parametrize("bad", [None, "x"], ids=["null", "text"])
 def test_an_unbuildable_date_criterion_clears_the_whole_filter(store_path, bad):
     only = crit("population", "=", ["group_c"])
@@ -128,16 +157,24 @@ def test_a_grouping_from_a_table_on_dates_reads_the_days(store_path, data, extra
 # ------------------------------------------------------------------------------------------------ the type each column gets
 
 def _types(monkeypatch, store_path, criteria, columns):
-    seen = []
-    real = ref_rows.table_rows
+    """The type of each column the filter read, by the column's label, and the answer; those types are the ones the reference was given."""
+    read, given = {}, []
+    real, column = ref_rows.table_rows, cellplot._table_column
 
     def spy(n, cols, config):
-        seen.append({c["key"]: c["type"] for c in cols})
+        given.append([c["type"] for c in cols])
         return real(n, cols, config)
 
+    def reading(ctx, node_id):
+        cells, kind = column(ctx, node_id)
+        read[node_id.partition("#column:")[2]] = kind
+        return cells, kind
+
     monkeypatch.setattr(ref_rows, "table_rows", spy)
+    monkeypatch.setattr(cellplot, "_table_column", reading)
     answer = run(doc(criteria, columns=columns, plot=False), store_path)
-    return seen, answer
+    assert given == [list(read.values())], (given, read)
+    return read, answer
 
 
 @pytest.mark.parametrize("column,condition,value,kind,expected", [
@@ -150,19 +187,20 @@ def _types(monkeypatch, store_path, criteria, columns):
 ], ids=["date", "html-tag", "html-last-empty", "numeric-labels", "string", "category"])
 def test_a_named_column_has_the_type_the_page_gives_it(monkeypatch, store_path, column, condition, value, kind, expected):
     seen, answer = _types(monkeypatch, store_path, [crit(column, condition, value, kind)], (column, "population") if column != "population" else ("population",))
-    assert seen and seen[0][f"obs_{column}_main"] == expected, seen
+    assert seen == {column: expected}, seen
     assert passing(answer).get("by") == "server", passing(answer)
 
 
 def test_a_column_over_the_distinct_value_line_is_az_text(monkeypatch, store_path, data):
     monkeypatch.setattr(adapter_rows, "VALUE_LIST_MAX", 2)             # the fixture has 9,000 cells: the line is lowered to reach it
     seen, _ = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("population",))
-    assert seen[0]["obs_population_main"] == "az-text", seen
+    assert seen == {"population": "az-text"}, seen
 
 
 def test_a_column_a_condition_does_not_name_is_not_typed(monkeypatch, store_path):
-    seen, _ = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("hexy", "population"))
-    assert seen[0]["obs_hexy_main"] == "string", seen                  # not named: no page type needed, no refusal
+    seen, answer = _types(monkeypatch, store_path, [crit("population", "=", ["group_a"])], ("hexy", "population"))
+    assert seen == {"population": "string"}, seen                      # not named: not read, so no page type needed and no refusal
+    assert passing(answer).get("by") == "server", passing(answer)
 
 
 # ------------------------------------------------------------------------------------------------ numbers at that type

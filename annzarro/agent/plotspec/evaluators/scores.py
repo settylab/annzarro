@@ -60,7 +60,25 @@ def _planned(ctx, body):
 
 def _run(ctx, node, method, step):
     """``(plan, result)`` of the product for the signature of ``node`` scored by ``method``; one run for each distinct request and cells shown."""
-    body = _page_recipe(_config_of(ctx, node), method, step)
+    return _computed(ctx, _page_recipe(_config_of(ctx, node), method, step))
+
+
+def column_score(ctx, panel, method, layer):
+    """The score a table's column shows for the signature ``panel``: by the column's own method (the default where it names none) and layer."""
+    config = ctx.config(panel)
+    if "genes" not in config:
+        raise Refused("table_column", "A score of a panel that is no gene signature is not read as a table column.")
+    method = method or page_recipe.DEFAULT_METHOD
+    if method not in METHODS:
+        raise Refused("table_column", f"A score column by the method {method!r} is not read by the evaluator.")
+    _, result = _computed(ctx, _page_recipe(config, method, layer=layer or None))
+    if result.values is None:
+        raise Refused(result.reason or "no_score", gene_score.NO_SCORE_MESSAGES.get(result.reason))
+    return result.values
+
+
+def _computed(ctx, body):
+    """``(plan, result)`` of the product for a request body over the cells shown; one run for each."""
     rows = _shown(ctx)
     key = (_RUNS, repr(sorted(body.items())), None if rows is None else hash(rows.tobytes()))
     if key not in ctx.columns:
