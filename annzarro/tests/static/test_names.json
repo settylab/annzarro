@@ -6509,6 +6509,23 @@
   "test_a_cell_gene_largest_dot_drag_follows_the_thumb_and_is_one_undo_step",
   "test_a_count_plot_bar_footprint_drag_is_one_undo_step"
  ],
+ "annzarro/tests/browser/test_plot_spec_page.py": [
+  "test_a_body_without_the_subset_is_reported",
+  "test_a_cell_in_the_trace_of_another_group_is_reported",
+  "test_a_count_plot_draws_the_computed_heights_at_the_computed_places",
+  "test_a_dot_plot_draws_the_computed_matrix",
+  "test_a_height_off_by_one_cell_and_a_dot_off_by_a_millionth_are_reported",
+  "test_a_plot_coloured_by_a_grouping_draws_each_cell_in_its_group",
+  "test_a_plot_with_a_numerical_colour_draws_the_computed_points_in_the_computed_order",
+  "test_a_table_filters_on_an_obs_column_whose_entry_has_no_column_key",
+  "test_an_unsorted_draw_order_and_a_moved_point_are_reported",
+  "test_another_threshold_of_a_gene_is_reported",
+  "test_edges_from_all_cells_for_the_cells_shown_is_reported",
+  "test_the_most_frequent_levels_compared_are_not_all_the_same",
+  "test_the_page_is_not_ready_while_the_final_counts_are_being_computed",
+  "test_the_page_resolves_the_documents_subset",
+  "test_the_page_sends_the_bodies_the_evaluator_builds"
+ ],
  "annzarro/tests/browser/test_plot_text_colour.py": [
   "test_a_3d_count_plot_colours_its_scene_axes_with_the_text_colour",
   "test_the_cell_gene_plot_text_colour_reaches_every_text",
