@@ -1,0 +1,1 @@
+**The desktop app's header keeps dragging the window after you have scrolled the panels.** Before, after some use the header stopped moving the window and dragging across it selected the focused gene's text instead; opening the app again made it work for a while. The header now drags at any scroll position, and its buttons and boxes still take clicks.
