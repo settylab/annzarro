@@ -1,0 +1,213 @@
+{
+  "constants": {
+    "cellRows": {
+      "cell_0000": 0
+    },
+    "focusedCell": "cell_0000",
+    "focusedGene": "GENE000"
+  },
+  "created_at": "2026-12-18T19:43:52.803804",
+  "dataset": "fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+  "datasetName": "",
+  "modified_at": "2026-12-18T19:43:52.803804",
+  "modified_by": null,
+  "name": "cell-gene-dot-options",
+  "owner": null,
+  "panelConfigs": {
+    "cell-gene-1797651824608": {
+      "config": {
+        "cellAxis": {
+          "key": "cell_type",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "mean"
+        },
+        "dotMax": 0.9,
+        "dotMin": 0.1,
+        "dotOpacity": 0.6,
+        "dotScale": 150,
+        "fontModel": 2,
+        "mode": "dots",
+        "outline": {
+          "color": "#aa3377",
+          "width": 1.5
+        },
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651824405"
+          }
+        ],
+        "size": {
+          "detect_above": 0.5,
+          "layer": "X",
+          "stat": "fraction_of_cells"
+        },
+        "title": "Cell-Gene Plot 1",
+        "version": 1
+      },
+      "id": "cell-gene-1797651824608",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 1",
+      "type": "cell-gene"
+    },
+    "gene-signature-1797651824405": {
+      "config": {
+        "bins": 25,
+        "clip": 10,
+        "controls": 50,
+        "detect_above": 0,
+        "down": [],
+        "genes": [
+          "GENE000",
+          "GENE001",
+          "GENE002"
+        ],
+        "input": "X",
+        "method": "zscore_mean",
+        "seed": null,
+        "title": "Gene Signature 1",
+        "version": 1
+      },
+      "id": "gene-signature-1797651824405",
+      "isSelectionTile": false,
+      "title": "Gene Signature 1",
+      "type": "gene-signature"
+    }
+  },
+  "timestamp": "2026-12-19T03:43:52.799Z",
+  "view": {
+    "annzarro": "0.9.1",
+    "constants": {
+      "cellRows": {
+        "cell_0000": 0
+      },
+      "focusedCell": "cell_0000",
+      "focusedGene": "GENE000"
+    },
+    "layout": {
+      "controlState": {
+        "cell-gene-1797651824608": true,
+        "gene-signature-1797651824405": true
+      },
+      "hierarchy": [
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "gene-signature-1797651824405",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651824608",
+          "type": "tile"
+        },
+        {
+          "type": "selector"
+        }
+      ],
+      "panelConfigs": {
+        "cell-gene-1797651824608": {
+          "cellAxis": {
+            "key": "cell_type",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "mean"
+          },
+          "dotMax": 0.9,
+          "dotMin": 0.1,
+          "dotOpacity": 0.6,
+          "dotScale": 150,
+          "fontModel": 2,
+          "id": "cell-gene-1797651824608",
+          "mode": "dots",
+          "outline": {
+            "color": "#aa3377",
+            "width": 1.5
+          },
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651824405"
+            }
+          ],
+          "size": {
+            "detect_above": 0.5,
+            "layer": "X",
+            "stat": "fraction_of_cells"
+          },
+          "title": "Cell-Gene Plot 1",
+          "version": 1
+        },
+        "gene-signature-1797651824405": {
+          "bins": 25,
+          "clip": 10,
+          "controls": 50,
+          "detect_above": 0,
+          "down": [],
+          "genes": [
+            "GENE000",
+            "GENE001",
+            "GENE002"
+          ],
+          "id": "gene-signature-1797651824405",
+          "input": "X",
+          "method": "zscore_mean",
+          "seed": null,
+          "title": "Gene Signature 1",
+          "version": 1
+        }
+      },
+      "v": 1
+    },
+    "store": {
+      "abs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+      "fp": {
+        "cells": "af717cf4052702e921b5895d70ec7a15",
+        "data": "0cfa34b3b4a952c627fe2b45a6d45912",
+        "fields": {
+          "obs": [
+            "_index",
+            "cell_type",
+            "leiden",
+            "total_counts"
+          ],
+          "obsm": [
+            "X_umap"
+          ],
+          "var": [
+            "_index",
+            "gene_name"
+          ]
+        },
+        "genes": "0282218ce5c7e2e273b119224799aabd",
+        "groups": {
+          "/": "c9a188dc",
+          "X": "1d4545e2",
+          "layers": "fe6f3c1f",
+          "obs": "922389d8",
+          "obsm": "973ffd45",
+          "obsp": "4b723512",
+          "raw": "b4a50034",
+          "uns": "7297f769",
+          "var": "40193159",
+          "varm": "e7d74c21",
+          "varp": "a2bbb782"
+        },
+        "meta": "a789db82f8fc2b36ff0f6b99ab213398",
+        "n_obs": 200,
+        "n_var": 20,
+        "v": 1
+      },
+      "name": "fixture_small.zarr",
+      "path": "fixture_small.zarr"
+    },
+    "v": 1
+  }
+}

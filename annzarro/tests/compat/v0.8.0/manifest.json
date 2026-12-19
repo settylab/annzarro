@@ -1,0 +1,423 @@
+{
+  "entries": {
+    "cell-count-density": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.nVXbbts4EP2VYJ5lR6Ik6_IadPOSLopt0e0iCIyRNLS5oUQtSSV2Av97MZScC9BugT5JOpwZHs45HD3DA9RJBK0ZnMfBO6ifQZp2ctRd00BQw_WHPz_EcQzRGb8iraGGlrTexvMKv_9lHkP2K17Hp1MEGo9m8rwyb7VXZNG2-yPUt8_gjyNv4pUmiEB1S-FVa6bBr5KiKjZ5UmVpXJUQaHprtPuqnGo0Qe3tRBHsSe32Huqyik_RS01HmlpvLJzuXjI_e_R0ZvnDTULJUwQjDqSvzCDVzv1_wvMvaXvlmSxw5y6uOOTikzb-IoEIHsg6ZYbQmt50HNbR4JQ_ig4iOHB9ZybbBtrL0Uzjeojgno5Qw7ft1OMYuqOnfoAaYuDGH38nNQmpbtTK_yz9JTsoHXDOaY02liNH1OS5y8CH1Ec4RYDdv5PzUCfrPALXYmiHU08susYj2dBj1ePuRVStBnLnD6nYc_P7aFQw6lko_vwDu9dEY-5nGzPeK81cv5LtcMDowuHgVo6sksHRg__MLGqRRbCzLKRE7Wj--Ft1fg-1YNJ4UO7mLSUGloB0XbDI7f1HtPfvAr6w8u6lKMfcYEP6FXoia5a6C-L25vGGdjS8ktHh85NxygevgCbp4Yx_me31LvYqCHqNI9RZ-R50UOdn5CMeoE7jOIIe7U4NQQbWqYwjsMuzWZ46PE8R0GE01ovDsufpFDzjjaVZf-4JSHXwk6Wt61Hr9RNaCxEM2NPP1rBxUMOl78dLfFr9l4tVkqWiFGmx3v0jD6M7L7XGjpNbjZv4qA5KX3bo8fKHJeX4OneGLXu3FnzYYfuAlt_n0cX7oiySopVZnIsiFlSJpMnLKu-KmNoCkxwi2FGQCWJRCpGULeVtQYJEkTZJUgmRFVWF2PC1ZUoc2UpMsyZtMqxy0W5EIUk0WY6bLsurREAEPYVILMqqa0ohS9mKJt1IGctNU1XYiCRNwxTZWTONQaBLvnwVJmXZtRDBN763XZZnOYk39wkkbWTaJmz0cHSohEjLqitnoGekSKXssnxGRqghawqR5oGaxUeoockwj-M0gwgm9gcUoipksal4eHEXIYuTKk3yBeCyVHRF1opkRrgsiqZpilLwMJCKdBcOEmjdwlYNHR2W_8g8UdigqqOBp6fxqLdhsjq4O1O_PQ-vu4XGmzIs1DZY7S5YE4eBDWFYkXW1TuD0HQ",
+      "panel_set": "cell-count-density.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-count-1797651943098",
+            "type": "cell-count"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "cell-count-1797651943098"
+            }
+          },
+          "selector"
+        ]
+      }
+    },
+    "cell-count-measures": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.1Vhbb-QmFP4rq_PsJIAvGL-mq32rqlaqUkXRCNswY4UxrsHZmUTz3yvAzkbaZXZHmubyZp0DH5zvXPETPECFE2h0byzvrYHqCaRuJiPaL6IXUMGXz79_RghBssivhVJQQSOUWqGgcd9_6q9-9zd5hQ6HBBTf68k6TThq04mRj81mD9XtE9j94A6xnRKQQNfOwBeNnnp7gSmjRY7LHLOUgr-mHbUyf3emq5WAyo6TSGAjuvXGQlUydEh-GZOitDgzZkHw-TFpWmZnxqSkKM99zxLRojwzJkNpnp4bk7E0Py8mQ2Ue8uCMmJim6Zn9zkiRYXYqphFKNFaPcLh73vmX5VYs2f7DZJ0ho4kX14ckOqL3CRHXh-CO60OgxvUh6I7ofQBF9XMwxPXBsXF9cJLXHxIYeC_Ute5ltzbHCX_6afm0nXXOBlfBP127JZ_-UNp-wpDAgxhNp3tfore6dctqPkICO4ds9DQ23uFzUOjaQAL3Yr90Ai939d4MqrM_3aNE14o-bLB7JX4Tkk_KPpsdj5sjZs4VPWYmeVMzH7ia_LL7rncGmA0fBZxg_5wXcfuX7hOzP32H9iegJVSwO4mIUACOEDG3zBgR2fslIqCdQMZc7eJkLL0-Rkb-rsjYCm6mkBfLp0Oz3AZlD8n32IrvxfiMfuMbnJq2_Yvp1Q2iurkX7TOXv0rw3C7iBC-DT4zg4uMQLEfe2E73Ky1X7lxzHrYT4LV-EFChy_wE5udGHGd-GQ9jzNOPw7wL7ZXYDaMwpuvXb8t7GHCO8D6P0DHey4_Du5m2r11RlgExyu_zcyLGL_tA_LavTu88X8fpXV5W0XEYfRx-X1Zsqy1Xr073_FyJ0708OqN0v-3z4yS6H02j_bD2v3EcXkQ6nDpwu3FO7nZ2GsXKbLlSl498dAf1fCtiOl4bqODKbocr_njxb04ucJaSkqT0cv2P3A1mUTV6HCZzMRRo3-06ddVyy69-CCmHb7_w-pXjsiIIue8HPrrvEBzuXC4ppo3MUE4oIoIRXOcly1uKREM5dp1jLXrhliJSEoLLRuQNFUQQmtYYM0IyyhjntSse7kpuZSN5mtVpnXGWk6YgVApSZzkv2ixn2L3ttsKv5LRkbV0SWcqG1GkhJZJFzRivCU5T5prTetTT4J_TVy6AGMdl2TaQwA1UgNssz3LhEL1T3T2lKGTaYOnGdM8tIyQtWVsGwdZJaCplm-VBMkAFWU1Jmvurjfyri-iM5wj52jP1DoUSRiUtfD13LEKGMEtxPgscrKAtzRqCg8TBclLXNS2JiyfZCdV6Q_y1bmHV9a3Yzb9kQ1YkS7Qn4CvEyqengbvl6rdws5q2fHASf40XMM5RKx9qdz40ed-7gNDOI5fsEsPhPw",
+      "panel_set": "cell-count-measures.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-count-1797651851937",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651857036",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651862136",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651867384",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651872686",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651880768",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651890353",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651899935",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651908500",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651917334",
+            "type": "cell-count"
+          },
+          {
+            "id": "cell-count-1797651926419",
+            "type": "cell-count"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "cell-count-1797651851937"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651857036"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651862136"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651867384"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651872686"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651880768"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651890353"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651899935"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651908500"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651917334"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-count-1797651926419"
+            }
+          },
+          "selector"
+        ]
+      }
+    },
+    "cell-gene-dot-options": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.lVVNb-M2EP0ri-mVdkRKMiXeisViT9sWDVCkMAKBooY2UZpURSqxE-i_F6TtJIvubtobOTN88_HeSM_wAIISUN6FKF0MIJ5BezUHHD6jQxDw-dMvn4qiAHK1f0RrQYBCa7vi7Enn3_1jfv1qF8WyELDy5OeYPOdUe4OTnNT-BGL7DPE0piTRWAQCZgABO3S4CmbnZJwnXFHe8k1NG1ZVRQ251Dh5G_4wwfQWQcRpRgJ7NLt9BNG0xUK-iZsKW2XwV8hN0fxfyIAWVfQTLPcvL2-jjJha_GHtF9jv1ZHdC4FROrQfvdNmF97HfP5PQ4sm2kwmOvxwew37QIHklwHE9g3R5xN9OTG4JzD4Rwdie0_AuDERCndA4IBx71MBT0H5CbsDSpcmas0IghYEAuIAws3WEuiNCyBY_TpxEHVBYMCIKnay9w8IoiDwgFMw3oGgyw_m9fwer9euk2JXufXfrI-5a-1d_OIHtCDY23wEDn5IbwYfQ5aG9VNKFaJMPV_6s_KEUx7BQiCYJ3wToiepovGu87pLtYWv4v_V7bpOEJifhLwTwc-TwvdJnfLGXQjMakRrfz6arJqLWn2f0v-Fp-vGZvuS6IxfjEv56fkij-nS5sutkmlwNJPj46-jVCaekn9DwM_RGpc7fjRD3IOg6_plUvCTlGXJOSxL2v4Q_ZRDR5kiQZtj6qULB2nt-klOExBw8oDf88k-9XgTD-ONfFr9XbMVrUrWsJKvd3_q4xiuLuWncQ6rcVOczNHYm0FGefNNSD2-fo1clyYkWFGk84Oc0vk8yZRXak650lVRM14wbBnt66atB16g4pLWr_sDBWsYo43CWnFkyHjZU9oyVvG2lbIfEvMyyhSptCyrvuwr2dZMbRjXyPqqlpuhqlvKzmuVIiVv2qFvmG60Yn250brQm75tZc9oWbZJ47vJz2Nm_CZR3EraNIMCAncggA5VXdXIrgpMdWrc6FJRDSSLQ0DLWNm0Q3M2HJKFl1oPVX22jCCg6jkr61zaJB9BQF_JuijKCgjMSbbAWcs137RAIE8RqoK2Ja0vhgSLfOCVYvRsSbCS9X3PG5YEqQ3aITeSy9pCZ9yAx8vf5axbAhbNgGkDo4_SdsrP6ad1fy19C3fdfJBjsuQy3sAkorostfssTelcEoRPjKzbNYXlHw",
+      "panel_set": "cell-gene-dot-options.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-gene-1797651824608",
+            "type": "cell-gene"
+          },
+          {
+            "id": "gene-signature-1797651824405",
+            "type": "gene-signature"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "gene-signature-1797651824405"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651824608"
+            }
+          },
+          "selector"
+        ]
+      }
+    },
+    "cell-gene-signature-scores": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.7VZRa-Q2EP4rxzxrE0m2V5beyvW4p5bSg5ISgpHtUVZUa7mWnGQT9r8XybuXwMWXFvJ09E3MyDPffPPNWE9wB4oR6PwQoh5iAPUExndzwP4zDggKPn_69ROlFMjZ_hGdAwUdOtfQxZPOv_v7_PWzXdHjkYDTBz_H5FlS7SxOeup2B1DXTxAPY0oSrUMgYHtQcIsDboK9HXScJ9wwIcW2YnUhtsUWMtQ4eRf-sMG2DkHFaUYCO7S3uwiqlvRIXo2bgG1y8OeQdSHfOaQsBX3fkCVjlL9zSC7Zfy48oMMu-gmON1-__BJ1xNTb7zbtFHatAevuTOaqeyFm3Z2LzO4jgVEP6D76wdjb8Dbgp38lxWijyyOCA374cr72gQHJXwZQ1y_GZzmxrycONwR6fz-Aur4hYIcxjQlcAYE9xp1PAB5D5yds9qiH1C5nR1CMEgiIPahhdo5Aa4cAilfP7QRVUQI9Ruxio1t_h6AogTucgvUDKHb8TjOe3pqWc9VpD2xy6b85H3PVIR4c_oxGzy6eG2P8EH_xPTpQ_CUGAnvfpzi9jyFr0fkppQ9Rx29Kd_qAU2bnSCDYR3xx00y6i9YPjTdNgh2-uY_ZH_LGCX6eOny7uVPeZxAwLoJH5356sFk7p4Hwbcr0Fx7O2zDbj6-Tu0h5ndzT3lghl78zuT8Iq6cNsMrqeXWusFq8M6th3v8IpC57c53U089jhdTyf6kmXkP0U8Y46rhLGO1DytKEvXbu4lFPExAY9B7XfLpN2S_jfrzUj5u_K75hZcFrXoiL2z_NwxjOrs5P4xw245Ye7IN1l72O-vLVkGZ8foYNTUKvOKXpfKendF6qTHm1EUx0pqQVF5Sj5Kytaln1gmInNKuef3FAec05qzusOoEcuShaxiTnpZBS67YHAglSutkZXZRt0ZZaVrzbcmGQt2Wlt31ZScaXP1-6qUUt-7bmpjYdb4utMdRsWyl1y1lRyDqln_w85m5cJvqlZnXdd0DgChSwvqzKCvlZCAmnwa0pOmaA5MYpkJwXtezrxbBPFlEY05fVYhlBQdkKXlQZ2qTvQUFb6orSIql8ToICwaUwYpsmIrMIJWWyYNXJkMKi6EXZcbZYUljN27YVNU_iNBZdnwvJsK6hsUOPD6dn9aIpAg5tj2kQoo_aNZ2f02v95gz9Gq6aea_HZMkwXoRJjWqy1G6yNPUwJEH41JELecHg-A8",
+      "panel_set": "cell-gene-signature-scores.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-gene-1797651837839",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651839470",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651841102",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651842919",
+            "type": "cell-gene"
+          },
+          {
+            "id": "gene-signature-1797651837636",
+            "type": "gene-signature"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "gene-signature-1797651837636"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651837839"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651839470"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651841102"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651842919"
+            }
+          },
+          "selector"
+        ]
+      }
+    },
+    "cell-gene-statistics": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.zVhNb-M2EP0riznLCUl9UNKt2C721KLoAkWKIBAoaWgLpUlVpBI7gf97QUqOs5so2QJebG7EDDXz-OZxhvYD3EJJI2iMtk5oZ6F8AGma0WL7GTVCCZ8__f6JEALR0f4RlYISGlSqIpPHr_80d-Hrk70kh0MESuzN6LxnSrXpcBBDs9lDef0Abt_7JK5TCBF0LZSwRo0r2621cOOAK8oLnqWUFwXhKQSobjDK_tXZrlYIpRtGjGCD3XrjoMwLcohejOuBrULwU0jGk7OGzAnNGD1zyDhPz40ySzg7c8iCnPvglGaMnDlkEif_O6RFhY0zAxxuHr_84oRDL-pX1TqHXVLekntW0bI7KGLZHaq77A6VWnRPrC-7A4PBfYigFxrVR6Nlt7Zvs_HwXRfcdU6FxoMaP3w5bvvgxeW_tFBeP2lK04o-rhjcRNCaOw3l9U0Ene5984EriGCLbmM8gHvbmAGrLQrttaC6HkpKIrCILZR6VCqCutMWSpaetAJlSiJo0WHjKlGbW4SSRHCLg-2MhpIeXqn0w1s96Hhq311X4eh_KOPCqa3bK_wVpRiVOxZGGu1-My0qKNlTDBFsTevjtMbZIHRlBp_eOuGeHV2JPQ6BnUMEtrvHJzvlIBrXGV0ZWXnY9tl-DH4b-rg149Dg28UdwpSYCxnuEyr1y64L6pnvm6l9rn9wf5wywX54id7jTVmi97EfL9DLzkzvd_Dqt1S46we0ttPrn8Kqwq5FvUTp1F2WKZ3n0QKl8ZkpfVuHX_Nrx-37VOrUlZdpnWfyAq3JD1DqazL8htT2Hep0mmPLhM4vkgVC0zMT-pLuviaxMaN270aP85xfpO_4-lqgLzs3fc8V9rxvvj8Rzs-hZRbnB-cCi_zMLJ4k9t6HuafTOjMElL1wG4-y2_k8ld0KpS7uxTBABFpsccknap__0m37S3G_-jdlK5rELGcxv1j_LXe9PboaM_SjXfUZ2Xe7Tl22wonLF0PK_vRTVVcefckI8etbMfj1dEqfV0hOeSMTkjJOGBaM1mlepC0n2HBB09ODFQjLGaN5g2nDkSHjcU1pwVjCi0KI2mvfQ_I7GynipI7rRBQpazLGJbI6SUXWJmlB2fSO9TsFz4u2zpnMZcPqOJOSyKwuClEzGsdF7tMPZuxDNS49_YWged42EMEVlEDbJE1SZEcpeJwSMxk3VEIUCldCwVicF20-GbbewmMp2ySdLD2UkNScxWmANog7KKFOREpI7EfW6CUFnBVc8qyACAKLkBBaxDSdDT4s8pYnTWjYt2LwYQWr65rnzMtTdqjacJAA6xqqTre4m_96mDQVHW9qBM44oapwGaz_PTBBv4aratyK3lsCjCdhfKGqILWbIE2htReE8RW5KC4oHP4D",
+      "panel_set": "cell-gene-statistics.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-gene-1797651799274",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651801621",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651803854",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651806472",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651809021",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651811620",
+            "type": "cell-gene"
+          },
+          {
+            "id": "cell-gene-1797651814340",
+            "type": "cell-gene"
+          },
+          {
+            "id": "gene-signature-1797651799075",
+            "type": "gene-signature"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "gene-signature-1797651799075"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651799274"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651801621"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651803854"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651806472"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651809021"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651811620"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-gene-1797651814340"
+            }
+          },
+          "selector"
+        ]
+      }
+    },
+    "cell-grouping-order": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.pVXbjts2EP2VYPoq74rUhSJfg0UKFGiBFChSLAyDIoc2UVpUKcqxY-jfC1J2N2nTpGlfBGIuhzNzzohXOIEgBSg_TFEOcQJxBePVPKF-gwOCgDdPPz6VZQnF3f4anQMBCp3blasnnd_69zn7xS7KZSnAyYufY_KsVx0sBhnU4QLi-QrxMqZLonUIBVh9A97sg59HO-w3hHHWNoSzumoZ5Epj8G76xU62dwgihhkLOKDdHyKIjpdL8Q2wHSG8-1bYCR2q6AMs2z8zf44y4r3_fyr_hvqlUnLIUsAoB3Sv_WDsfvoq7PXfTC7a6DKht4BXBAo4YZisHzIzowzRRusHO6Q7n68w-Tmo3NWtc99PUMBveAEBDq3GARLFeEKXMkCJBKpEFoWo8reGbQEBpwgC8KzcrBMnTvY555qjBbzFQR5Rv8pYCVR550MO8CcMwWq8RVcg4DuqZEkVLEuiILf800vU8xUSGAjI1SSglKNbymgHicib-9NLb0V9ZM_AsGyXr3D2xfnfJfa3-dP_N_-8aNn-FwqeBu3jAZ2VLhPwwzwagyGfv8dRRq8uEWGbBvEfGF65pflLPuV52S5p5afoQ8YcZTyAAGPPcQ64m47SuYcPMqRabhR81if7CQQ8xuP4KD9sfm_ohtQV7WjFHva_mvM43V3Kh3GeNmNbXuzZukcto3z8LKQZX35Bwy51KWhZpvNJhnReKU73SsMIU6YuG8pKipySvul4o1mJiknSQAF7HJLQoKQdpaRT2CiGFCmrekI4pTXjXMpeQwGppBSpjKzqvupryRuqWsoM0r5uZKvrhpM0ziPmSMk6rvuOms4o2letMaVpe85lT0lVZSlljeV1eExC4JJ0nVZQwLukeV03dYM06_mCaYfAYGsqRQwUmWABnNKq47pbDcdkYZUxum5WywgC6p7RqsmlBfkeBPS1bMqyqqGAeUgojHJmWMuTkNMUoS4Jr0hzMyRYZJrVipLVkmAl7fuedTTpylh0el3yPstrZweN59uTsqq7uOuwgOijdDvl5_RSbe-lP8O73XyUY7LkMj6CSUTtstRWacphSILwiZEH_kBg-QM",
+      "panel_set": "cell-grouping-order.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-grouping-1797651974367",
+            "type": "cell-grouping"
+          },
+          {
+            "id": "cell-grouping-1797651981198",
+            "type": "cell-grouping"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "cell-grouping-1797651974367"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-grouping-1797651981198"
+            }
+          },
+          "selector"
+        ]
+      }
+    },
+    "signature-score-methods": {
+      "link": "{root}/?dataset_path=fixture_small.zarr#view=z1.7Ztfb-M2EsC_ijHAvcleifqvt232Tw_YboNme7dtNjAoibJ5S5MuSSVxAn-uvt8nOwwl2U4Td3sHPyQHPcWeGY2GM8P50bZyD9dQBB5UShpLpTVQ3EOjqtaw-j2TDAp4__bjW9_3wRvkZ0wIKKBiQsz9ToOvf1I37uq9vPC3Ww8E3ajWoqa71ZIzTXW13EBxeQ92s8abWC4YeMBrKGDBJJsavpDUtppNgzRPkzhIMxLEEbhQrVbC_IMbXgoGhdUt82DJ-GJpochyf-s96RcDm66Fsgcuo4ic2GUUkOTELuM4D07sMvUT_8QusyQ6cXlyP4ji_9alYYJVVmnYXu2uvLDUMuzAP22t3u2xNjmudiU_rnblO652pTiudmk9qu5S5NRbD9ZUMnGmZMMX5tvLvf9L281yK9wYYJJNLgazCTYkXmmguDwYEd2rYPeKwJUHtbqRUFxeecDlGkcBfAYPVswuFQZwZyql2XzFqMRiC76GIvA9MIzVUMhWCA9KLg0UJN43AxSx70HNLKvsnJbqmkHhe3DNtOFKQhFs_6SU99-aCMOqcdZNzoWybsG3eGXfZ6o0K_DgK9vgeubtiq5dq4p2JaEATMaSG6v0Bi9y1sV9Z94tqTN1deovx6u2W5yZm79-o-B_ulHQ3-juwEhpNHnoa-cKBOM1k_DAXS8rAPpBz_TRe6NF12pY7b1feGi09YZ1HxgPq_8mGfqcPOyoPi7XdIKWTDzdzU71rhVPqb_Iuy6UCfqc_Pv3yWfA_aa4tBf8jkERz4L-_Y9rWnG7cayjrVXne6NuF--EO8t-d2MJLirqGu9caSuorHFZ1LKF0ptzKpjFOQatNNDb_8AlFFN_FsdJFqZhmuchifwwGdT0FopgluVJnMWEJH6c5YPuJ4abBfdYQ4XBgaqumf67bNQhmbEJhvzPuazZrZuspi0NRuNOA2Yo95LX7KOSF06582uW6ua9xh3XLbQRfP15p8V3v-zeCVV9PXPRUblg-9D4Yilw3L87PIN07tjtWmn7T17bJRQB8f1B9P0ACBQZuxHsDWtoK-xhxlv9g6qxJ0gX6Otbbj7h7jeD1SD9gA3yWMrlQ9NfmVa9sA-e9mZDiB4sNK8fSu76q_aSRg1tE5Du3Tu64gLr8AV-XDM5uaDSfAFvcs10TSX1JlRzKryJodJMDdO8wTFL9YL32xVT4YHu_lgoQt-DEorER3TUUETbnf3PUnD59aA5BFswWZ8rw62br6Bdcrs1f3DKwyx0kk_dGO3EJdX7groOLKk-cNjdAfa6D0wu-mSgS7c1vqN631e94Exp6XZ4qaxVq-kusl7fZ3Ev-Fly240eJ3nrumUI03LswFbaB6OxpPoTr77uOr0L9o3qS3QoPBvG2WPhexy-h2KXoNeCL-QT8seunfjACfutpeK1WbNqF77bgvTjLkm4nDdMGjdo3OwBD5ikpWC_KrXabSInOafysIjf7wdCnxs0eseFdemWSuJs1mylrnHbf0LtW2k1P2j-a85uML3kzS6fTFqmuVy8riy__kNLuG2P9TFQQE0thac53p25jnO8P4Y_5jgZOf5iOH5KgD9LcPuHmE5mcR4kSZLkWRTHWeDHI6hHUI-gHkH9kkHdfftxHNT9l1uPQR2OoH4xoDbt6lScNu3qeWM6yGdpGuV5ngRZHPokDUdMj5geMT1i-iVjuvsV4jim-x-MHmM6GjH9YjDd_3Yyp_W_WmNZfSpm936ng99nB_BpPEsyP0mSKEqSLE7zYPzgPRJ9JPpI9P9foncPDhwnev-8xmOixyPRXwzRG00rHA5z1cy7xzFOhPTB8UQ1E-f42TH94YfykdgjsUdij8R-wcTun-U7SuzhccjHxE5GYr9IYltlqTgVsf-GqHYenzmqfX-E9QjrEdYjrF8IrHHwI3gcGdYUOwIafouDd25WVIjZHdUaPJB0xY7pKAILXtnV-hW9m_4Wk2kQhSQjYTpb_NLcrs2gqpRet2a6TvwNv-XiFcbw6kmXzXr_XzVy7ojoho-cX2OTEr87ZeB9aZMGadVEfkxSn7CcBGWc5XGd-qxKaRDvn-YHn2SEBFnF4iplhJE0LIMgJyRK85zSEveHS0sBftXQMCrDMqJ5TKqEpA0jZRTTpI7iPCDdQ_5oSdMsr8uMNFlTkTJMmsZvkjLPaUmCMMwzvL1W7dpNiVd4-slpkGV1BR58xiNBHcVRzMjASoyzYUkTVgGOGLd0yAkJs7zOOsEKJWnYNLU7NKnS4NkiKlMSxi40TW9wx0Y09v0QEY3UKiAledqkSQ4euCxC5Ad5GMS9AN2ytE6jigSdBN1SUpZlmhGEbsOZqM3ujHI5QKsrxtxRzdsfWRyx5xXud4P_LNGFfjkch676MA7cYKHmrtWuXGtSKbEhFFZkls8C2P4H",
+      "panel_set": "signature-score-methods.panelset.json",
+      "restored": {
+        "focusedCell": "cell_0000",
+        "focusedGene": "GENE000",
+        "panels": [
+          {
+            "id": "cell-plot-1797651782442",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1797651784126",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1797651785591",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1797651787060",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1797651788644",
+            "type": "cell-plot"
+          },
+          {
+            "id": "cell-plot-1797651790145",
+            "type": "cell-plot"
+          },
+          {
+            "id": "gene-signature-1797651782154",
+            "type": "gene-signature"
+          }
+        ],
+        "tree": [
+          {
+            "content": {
+              "id": "gene-signature-1797651782154"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-plot-1797651782442"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-plot-1797651784126"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-plot-1797651785591"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-plot-1797651787060"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-plot-1797651788644"
+            }
+          },
+          {
+            "content": {
+              "id": "cell-plot-1797651790145"
+            }
+          },
+          "selector"
+        ]
+      }
+    }
+  },
+  "made_with": "git tag v0.8.0",
+  "saved_path": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+  "store": "fixture_small.zarr",
+  "version": "v0.8.0"
+}
