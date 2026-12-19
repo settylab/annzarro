@@ -73,7 +73,7 @@ def test_defect_a_bytes_index_on_a_short_axis_is_held_as_the_names(fmt, tmp_path
     from annzarro.agent.plotspec import redact
     from annzarro.tests.agent.plotspec.test_review_probe_tool10_hash import ASCII, _plain
     path = _plain(tmp_path, fmt, ASCII, dtype="|S16")
-    held = names_cache.read_set(path, "cells", len(ASCII))
+    held = names_cache.read_set(path, "cells")
     table = redact.stored_table({"panels": [{"title": "Around cell_0013"}]}, held)
     assert "cell_0013" in table, f"{type(held).__name__} of {len(held)}, e.g. {sorted(held, key=str)[:2]!r}; table {table!r}"
 
@@ -84,5 +84,5 @@ def test_control_a_str_index_on_a_short_axis_is_held_as_the_names(fmt, tmp_path)
     from annzarro.agent.plotspec import redact
     from annzarro.tests.agent.plotspec.test_review_probe_tool10_hash import ASCII, _plain
     path = _plain(tmp_path, fmt, ASCII)
-    held = names_cache.read_set(path, "cells", len(ASCII))
+    held = names_cache.read_set(path, "cells")
     assert "cell_0013" in redact.stored_table({"panels": [{"title": "Around cell_0013"}]}, held)

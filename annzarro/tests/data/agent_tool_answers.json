@@ -13,9 +13,9 @@
    "x": 1
   },
   {
-   "argument": "x",
    "error": "bad_arguments",
-   "message": "An argument is not one of this tool's; see its input schema."
+   "message": "An argument is not one of this tool's; see its input schema.",
+   "argument": "x"
   }
  ],
  [
@@ -84,9 +84,9 @@
    "nope": 1
   },
   {
-   "argument": "nope",
    "error": "bad_arguments",
-   "message": "An argument is not one of this tool's; see its input schema."
+   "message": "An argument is not one of this tool's; see its input schema.",
+   "argument": "nope"
   }
  ],
  [
@@ -250,9 +250,9 @@
    "nope": 1
   },
   {
-   "argument": "nope",
    "error": "bad_arguments",
-   "message": "An argument is not one of this tool's; see its input schema."
+   "message": "An argument is not one of this tool's; see its input schema.",
+   "argument": "nope"
   }
  ],
  [

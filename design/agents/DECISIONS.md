@@ -411,6 +411,21 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (c) One read at a time in the process; a request that waits 10 s (chosen) goes on without the names, and that answer is not kept. (d) Names that are not
   read are remembered under the store's signature, so a poll does not read again; a store with no signature is tried each time. (e) The page's own
   requests read names as before.
+- 2026-12-19 **The server keeps the order of the user's decisions** (M3 contract 8.6). What: a choice that raises what an agent may do
+  carries the version of the state the user saw and is refused (`state_moved`) when that has moved; a choice that lowers, or changes
+  nothing, always applies and moves the version; the page never repeats a choice; Lock also ends the unlock keys made before it. Why:
+  requests and replies may be late, lost or overtaken and there may be two tabs, so a page cannot know which answer was the last; three
+  rounds of rules in the page (send the last choice again, count what is on its way) each let an older answer win in another order.
+  Price: of two raises sent at once, the second is refused and asked again. Alternative: a number or a time on each choice, the highest
+  wins; rejected, because two tabs share no counter, a clock is not an order, and a lost lowering would still leave nothing to compare.
+- 2026-12-19 (implementer, round 15 of the plot specification, the names of cells and genes) (a) One read of names ends after 8 s (chosen; under the 10 s
+  another request waits, so that one still gets its turn). It is then not tried again for 5 minutes (chosen), because the slowness may pass; a refusal for
+  what the store is stays until the store changes. (b) Every refusal has one cause (`names_gateway.Cause`), and the check's two notes and the gene of a
+  describe give that one; only the two that pass say to ask again. (c) `told.py` holds the page's sentences that write a name without quotes; each is
+  tested against the code that makes it. (d) No module of the agents' packages opens a store or an array; `test_names_one_reader.py` lists the four that
+  may reach one, with what for. (e) The stored texts stay plain dicts behind `told.choose`. Alternative: an object that gives its texts only for a choice;
+  rejected for now, because the same rows are read by the page's own routes, the claims, the limits and the state's merge, about 80 places in a dozen files.
+  (f) An h5py without `chunk_iter` (the wheels of 3.8 and 3.9) reads no chunked `.h5ad` index for an agent, and says so. The pin was not changed.
 - 2026-12-19 (implementer, the names of sharded stores) `core/names_gateway.py` reads sharded arrays (`sharding_indexed`, what anndata writes by default in
   zarr format 3) of a local store: (a) the index of a shard is sized by the metadata, checked against its checksum and checked as a whole (every chunk inside
   its shard, outside the index, sharing no byte with another), then each chunk goes through the decoders of any other chunk, under the same limits. (b) The

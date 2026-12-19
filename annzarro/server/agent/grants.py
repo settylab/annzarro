@@ -3,6 +3,12 @@ several in one locked update; ``store.update`` is where they run.
 
 A grant ties one agent to one user. The user key is ``user:<name>`` where login is on and ``owner`` where it is off (one agent user).
 Only the SHA-256 of a token is stored. A token opens ``/mcp`` only; the user's decisions are made by page routes only.
+
+**The order of the user's decisions** (M3 contract section 8.6). Requests may be late, lost or overtaken, and the user may have two tabs, so
+the order is kept here: every decision moves a count, the grant's (``grant["decided"]``) or the user's (``data["decided"][user]``: pause all,
+resume all, revoke all, Lock). The page gets both as one opaque ``version`` and sends back the one the user saw (``seen``). What raises what
+an agent may do is refused (``state_moved``) unless ``seen`` is the version now; what lowers it, or changes nothing, always applies. Raise or
+lower is judged against what is in force, under the store's lock. A missing ``seen`` is an old one.
 """
 from __future__ import annotations
 
@@ -34,11 +40,46 @@ clock = time.time          # tests move the clock here
 
 
 class GrantError(Exception):
-    """A refusal with a code (an ``error`` string of the API) and an HTTP status."""
+    """A refusal with a code (an ``error`` string of the API) and an HTTP status. ``keeps``: what was changed before it stands
+    (``store.update`` writes it), for a choice whose lowering part applies and whose raising part does not."""
 
-    def __init__(self, code, status=400):
+    def __init__(self, code, status=400, keeps=False, lowered=False):
         super().__init__(code)
-        self.code, self.status = code, status
+        self.code, self.status, self.keeps, self.lowered = code, status, keeps, lowered
+
+
+MOVED = "state_moved"
+
+
+def user_version(data, user) -> str:
+    return str(data["decided"].get(user, 0))
+
+
+def version(data, grant) -> str:
+    """What the page sends back with a choice that raises; nobody but this module reads into it."""
+    return f"{user_version(data, grant['user'])}.{grant.get('decided', 0)}"
+
+
+def current(data, grant, seen, raises=True):
+    """Refuse a raise decided on an older state. Asked before anything else is judged, so that the page is told why."""
+    if raises and seen != version(data, grant):
+        refused(grant)
+
+
+def decided(grant):
+    """The user has decided something on ``grant``, whether or not it changed anything."""
+    grant["decided"] = grant.get("decided", 0) + 1
+
+
+def refused(grant, lowered=False):
+    """A raise on an older state. It is the user's last word all the same: the version moves, so that an older and wider one still on its way
+    is refused too. ``lowered``: a part of it took something back, which stands."""
+    decided(grant)
+    raise GrantError(MOVED, 409, keeps=True, lowered=lowered)
+
+
+def user_decided(data, user):
+    data["decided"][user] = data["decided"].get(user, 0) + 1
 
 
 def user_key(name) -> str:
@@ -141,7 +182,14 @@ def public(grant, user_paused=False, data=None, config=None) -> dict:
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
+    if data is not None:
+        out["version"] = version(data, grant)
     return out
+
+
+def listed(config, data, user, now=None) -> list:
+    """Every grant of the user as ``GET state`` gives it."""
+    return [public(g, data["paused"].get(user, False), data, config=config) for g in user_grants(data, user, now)]
 
 
 def user_grants(data, user, now=None):
@@ -216,21 +264,30 @@ def default_images(images_cap="on"):
     return "ask" if CAP_RANK[images_cap] >= CAP_RANK["ask"] else "off"
 
 
-def allow(data, user, gid, datasets, see_view, now, images_cap="on"):
+def allow(data, user, gid, datasets, see_view, now, images_cap="on", seen=None):
     grant = owned(data, user, gid)
+    if grant["status"] == "allowed" and grant["see_view"] and not see_view and seen != version(data, grant):
+        grant["see_view"] = False         # an earlier Allow was heard first: what the later one leaves out is taken back
+        refused(grant, lowered=True)
+    current(data, grant, seen)
     if grant["status"] != "pending" or not live(grant, now):
         raise GrantError("not_pending", 409)
     grant.update(status="allowed", datasets=list(datasets), see_view=bool(see_view),
                  scopes={d: {"images": default_images(images_cap), "values": False} for d in datasets})
+    decided(grant)
     return grant
 
 
 def deny(data, user, gid, now):
+    """No access for this agent. An Allow that was there first is taken back: the grant is revoked."""
     grant = owned(data, user, gid)
+    if grant["status"] == "allowed":
+        return revoke(data, user, gid)
     if grant["status"] != "pending":
         raise GrantError("not_pending", 409)
     grant["status"] = "denied"
     data["tokens"].pop(grant["token_hash"], None)
+    decided(grant)
     return grant
 
 
@@ -240,61 +297,90 @@ def revoke(data, user, gid):
         raise GrantError("already_ended", 409)
     grant["status"] = "revoked"
     data["tokens"].pop(grant["token_hash"], None)
+    decided(grant)
     return grant
 
 
-def set_paused(data, user, gid, paused):
+def set_paused(data, user, gid, paused, seen=None):
     grant = owned(data, user, gid)
+    current(data, grant, seen, raises=grant["paused"] and not paused)
     if grant["status"] not in ("pending", "allowed"):
         raise GrantError("already_ended", 409)
     grant["paused"] = bool(paused)
+    decided(grant)
     return grant
 
 
-def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False):
+def set_all_paused(data, user, paused, seen=None):
+    """Pause all or resume all. An agent's own pause stays."""
+    if not paused and data["paused"].get(user) and seen != user_version(data, user):
+        raise GrantError(MOVED, 409)
+    data["paused"][user] = paused
+    user_decided(data, user)
+
+
+def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False, seen=None):
     """The user's choice for one dataset of an allowed grant. ``images_cap`` is ``agent.images`` (``on`` lets the user choose any,
-    ``ask`` refuses ``on``, ``off`` refuses all but ``off``); ``values`` can be turned on only where ``agent.values`` is on."""
+    ``ask`` refuses ``on``, ``off`` refuses all but ``off``, save a choice below the stored one); ``values`` can be turned on only where
+    ``agent.values`` is on. Where one of the two lowers and the other is refused, the first applies and the refusal is for the second."""
     grant = owned(data, user, gid)
+    if images is not None and images not in IMAGE_SCOPES:
+        raise GrantError("bad_images", 400)
+    if values is not None and not isinstance(values, bool):
+        raise GrantError("bad_values", 400)
+    scope = grant["scopes"].get(dataset) if grant["status"] == "allowed" else {"images": "off", "values": False}
+    if scope is None:
+        raise GrantError("dataset_not_in_grant", 404)
+    in_force = min(CAP_RANK[scope["images"]], CAP_RANK[images_cap])
+    # below the stored choice it lowers, also where the administrator's cap holds even less for now: the cap may rise again
+    less = images is not None and CAP_RANK[images] < CAP_RANK[scope["images"]]
+    raises = {"images": images is not None and CAP_RANK[images] > in_force and not less,
+              "values": bool(values) and not (values_on and scope["values"])}
+    asked = {key: value for key, value in (("images", images), ("values", values)) if value is not None}
+    moved = [key for key in asked if raises[key] and seen != version(data, grant)]
+    if moved and len(moved) == len(asked):
+        refused(grant)
     if grant["status"] != "allowed":
         raise GrantError("not_allowed", 409)
-    if dataset not in grant["scopes"]:
-        raise GrantError("dataset_not_in_grant", 404)
-    scope = grant["scopes"][dataset]
-    if images is not None:
-        if images not in IMAGE_SCOPES:
-            raise GrantError("bad_images", 400)
-        if CAP_RANK[images] > CAP_RANK[images_cap]:
-            raise GrantError("images_not_offered", 403)
-        scope["images"] = images
-    if values is not None:
-        if not isinstance(values, bool):
-            raise GrantError("bad_values", 400)
-        if values and not values_on:
-            raise GrantError("values_not_offered", 403)
-        scope["values"] = values
+    barred = "images_not_offered" if images is not None and CAP_RANK[images] > CAP_RANK[images_cap] and not less else \
+        "values_not_offered" if values and not values_on else None
+    if barred:
+        kept = {key: value for key, value in asked.items() if not raises[key]}
+        scope.update(kept)
+        if kept:
+            decided(grant)
+        raise GrantError(barred, 403, keeps=bool(kept), lowered=bool(kept))
+    scope.update({key: value for key, value in asked.items() if key not in moved})
+    if moved:
+        refused(grant, lowered=True)
+    decided(grant)
     return grant
 
 
-def add_dataset(data, user, gid, dataset, *, images_cap="on", most):
+def add_dataset(data, user, gid, dataset, *, images_cap="on", most, seen=None):
     """One more dataset for an allowed grant, at what Allow would have given it: Images ask (off under that cap), Values off."""
     grant = owned(data, user, gid)
+    current(data, grant, seen)
     if grant["status"] != "allowed":
         raise GrantError("not_allowed", 409)
     if len(grant["datasets"]) >= most:
         raise GrantError("too_many_datasets", 403)
     grant["datasets"].append(dataset)
     grant["scopes"][dataset] = {"images": default_images(images_cap), "values": False}
+    decided(grant)
     return grant
 
 
-def set_see_view(data, user, gid, see_view):
+def set_see_view(data, user, gid, see_view, seen=None):
     """The row's tick after Allow (``scope`` with ``{"see_view"}`` alone)."""
     grant = owned(data, user, gid)
-    if grant["status"] != "allowed":
-        raise GrantError("not_allowed", 409)
     if not isinstance(see_view, bool):
         raise GrantError("bad_see_view", 400)
+    current(data, grant, seen, raises=see_view and not grant["see_view"])
+    if grant["status"] != "allowed":
+        raise GrantError("not_allowed", 409)
     grant["see_view"] = see_view
+    decided(grant)
     return grant
 
 

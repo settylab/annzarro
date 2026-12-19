@@ -9,6 +9,9 @@ the cap falls below it. :func:`sweep` removes such a row and records the fall; r
 
 The page sends the same body to choose a level and to keep one. ``renew`` tells them apart: a renewal extends a live lease of that page at
 that level and never creates one (ruled 2026-12-12), so a Stop, a Pause, a restart or another page's take-over is not undone by the holder.
+
+A choice is one step against any other decision of the user, in any worker: it is judged and written while the grant store's lock is held, and
+this file's lock is taken inside it (the order of :mod:`.store`). What raises needs the version the user saw (:mod:`.grants`).
 """
 from __future__ import annotations
 
@@ -132,14 +135,23 @@ def _remove(config, chosen) -> None:
     data, now = store.read(config), grants.clock()
     if not any(chosen(data, gid, row, now) for gid, row in _rows(config).items()):
         return
+    with store.held(config) as data:       # a level chosen since that look is judged by what let it be chosen
+        gone = _take(config, data, chosen, now)
+    _fell(config, data, gone)
 
+
+def _take(config, data, chosen, now) -> list:
+    """Under the store's lock: the rows ``chosen`` gives a reason for go. Returns ``[(grant id, reason)]``."""
     def mutate(rows):
-        gone = [(gid, chosen(data, gid, row, now)) for gid, row in rows.items()]
-        for gid, why in gone:
-            if why:
-                del rows[gid]
-        return [(gid, why) for gid, why in gone if why]
-    for gid, why in _update(config, mutate):
+        gone = [(gid, why) for gid, why in ((gid, chosen(data, gid, row, now)) for gid, row in rows.items()) if why]
+        for gid, _ in gone:
+            del rows[gid]
+        return gone
+    return _update(config, mutate)
+
+
+def _fell(config, data, gone):
+    for gid, why in gone:
         grant = data["grants"].get(gid)
         if grant is not None:
             _record(config, grant, "ask", FELL, why)
@@ -150,9 +162,13 @@ def sweep(config) -> None:
     _remove(config, lambda data, gid, row, now: _ended(config, data, gid, row, now))
 
 
-def drop_user(config, user, why) -> None:
-    """Every level of ``user`` goes (Lock)."""
-    _remove(config, lambda data, gid, row, now: why if data["grants"].get(gid, {}).get("user") == user else None)
+def lock(config, user) -> None:
+    """Lock: every level of ``user`` goes and the user's version moves, in one step, so that no raise sent before it holds after it."""
+    def run(data):
+        grants.user_decided(data, user)
+        return data, _take(config, data, lambda data, gid, row, now: "locked" if data["grants"].get(gid, {}).get("user") == user else None,
+                           grants.clock())
+    _fell(config, *store.update(config, run))
 
 
 def drop_all(config) -> None:
@@ -169,32 +185,61 @@ def stamp(config):
     return atomic_store.stamp(path(config))
 
 
-def choose(config, user, gid, level, page, renew=False, address=None) -> dict:
-    """``POST grants/<id>/level``: the page chooses a level (``renew`` false) or keeps the one it holds (true). Returns the grant;
-    ``GrantError`` for another's grant (404), one that is not allowed or paused (409) and a level above the cap (403)."""
+def renew(config, user, gid, level, page) -> None:
+    """The page keeps the level it holds: a live lease of that page at that level is extended. Nothing is created and no version moves."""
     sweep(config)
     data, now = store.read(config), grants.clock()
-    grant = grants.owned(data, user, gid)
-    if level != "ask" and not renew:
+    grants.owned(data, user, gid)
+
+    def mutate(rows):
+        row = rows.get(gid)
+        if row is not None and (row["page"], row["level"]) == (page, level) and _ended(config, data, gid, row, now) is None:
+            row["until"] = now + LEASE_S
+    _update(config, mutate)
+
+
+def choose(config, user, gid, level, page, seen=None, address=None) -> None:
+    """The user's choice of a level for ``page``. ``GrantError`` for another's grant (404), a raise on an older state, a grant that is not
+    allowed or paused (409) and a level above the cap (403). A level that another page holds is a raise also where it is lower: it gives
+    this page something. On an older state the other page's level is then lowered to it, and this page gets none."""
+    sweep(config)
+
+    def put(data, rows):
+        grant, now, old = grants.owned(data, user, gid), grants.clock(), rows.get(gid)
+        if old is not None and _ended(config, data, gid, old, now) is not None:
+            del rows[gid]
+            old = None
+        if level == "ask":
+            return grant, "ask" if rows.pop(gid, None) else None, False
+        have, elsewhere = _rank(old["level"]) if old else 0, old is not None and old["page"] != page
+        moved = (_rank(level) > have or elsewhere) and seen != grants.version(data, grant)
+        if moved and _rank(level) >= have:
+            return grant, None, True
         if grant["status"] != "allowed" or not grants.live(grant, now):
             raise grants.GrantError("not_allowed", 409)
         if grant["paused"] or data["paused"].get(user):
             raise grants.GrantError("paused", 409)
         if _rank(level) > _rank(max_level(config)):
             raise grants.GrantError("above_cap", 403)
+        rows[gid] = {**old, "level": level} if moved else {"level": level, "page": page, "until": now + LEASE_S}
+        return grant, None if old and (old["page"], old["level"]) == (page, level) else level, moved
 
-    def mutate(rows):
-        old = rows.get(gid)
-        if level == "ask":
-            rows.pop(gid, None)
-            return None if old is None else "ask"
-        if renew:
-            if old is not None and (old["page"], old["level"]) == (page, level) and _ended(config, data, gid, old, now) is None:
-                old["until"] = now + LEASE_S
-            return None
-        rows[gid] = {"level": level, "page": page, "until": now + LEASE_S}
-        return None if old is not None and (old["page"], old["level"]) == (page, level) else level
-    changed = _update(config, mutate)
+    done, refusal = [], None
+
+    def run(data):
+        grant, changed, moved = _update(config, lambda rows: put(data, rows))
+        grants.decided(grant)
+        done.append((dict(grant), changed))
+        if moved:
+            raise grants.GrantError(grants.MOVED, 409, keeps=True)      # the version moves with every choice, a refused one too
+    try:
+        store.update(config, run)
+    except grants.GrantError as error:
+        if not error.keeps:
+            raise
+        refusal = error
+    grant, changed = done[0]
     if changed:
         _record(config, grant, changed, ASKS_AGAIN if changed == "ask" else TEXT[changed], address=address)
-    return grant
+    if refusal is not None:
+        raise refusal

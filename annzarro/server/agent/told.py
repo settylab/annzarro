@@ -62,6 +62,25 @@ _CLOSE = ("'", '"', "`", "’", "”", "»", "&#39;", "&#x27;", "&quot;")
 _PHRASE_END = re.compile(r"\s*·|\s*$|[,.;:)\]]")     # how the page's templates go on after a bare title
 _DROP = object()
 
+_SENTENCE = r"^|: |\. |-- |· "            # where a sentence begins, in a text the page joins with these
+_WHOLE = r"(?![^\W_])"                    # the string ends there, and not inside a longer word
+_ENDS = r"\s*(?:$|·|[.,;:)])"
+#: The page's sentences that write a string of the set bare: what stands right before it, and right after. There it stands for that string whatever it is, a
+#: word, a number or a single letter. (plotspec/test_told_bare_names.py holds each sentence with the page's code that makes it.)
+_BARE = tuple((re.compile(before), re.compile(after)) for before, after in (
+    (r"focused cell ", _WHOLE), (_SENTENCE, r" is not among the cells shown"),                                         # plot-update.js, main.js, notice-rules.js
+    (r"\b(?:obs|var|obsm|varm|obsp|varp|layers?|uns)\.|\b(?:obsp|varp)/|\blayer ", _WHOLE),                                # `obs.leiden`
+    (r"\bgene ", r" is not in this dataset"), (r" in obsp\.[^:]* for ", _ENDS),   # core/obsp_row.py, large-plot.js
+    (r"\b(?:grouping|gene score|cell table) ", r": "),                                                                  # the titleOf of each source
+    (r" without a value for | log-spaced bin of | outside the range of |^outside the range of |^without a value for ", _ENDS),
+    (r"\blevels? of ", r" (?:left out|is ticked|are ticked)"),                                                          # vocabulary-binning.js, level-limit-words.js
+    (r"\bOrder: (?:clustered within )?", r"$|, reversed"), (r"\bNot clustered: ", r" has [\d,.]+ rows"), (r"\bWaiting for ", r" to finish"),
+    (_SENTENCE + r"|\bColor by ", r" has [\d,.]+ (?:levels?\b|bins;)| is stored by cell| × [^×]{1,200} is [\d,.]+ × |: [\d,.]+ cells · rest: "),
+    (r" × ", r" is [\d,.]+ × "), (r"\bPanel ", r" (?:is not a closed panel|has no plot)")))
+#: ``layer.counts.GENE``, ``obsp.distances.CELL``: in a slot indexed by names one stands after any later dot (``obsm.X_umap.0`` has a number of its own there)
+_DOTTED = re.compile(r"\b(?:obsp|varp|layers?)\.[^:]*")
+_AFTER_A_DOT = re.compile(_WHOLE)
+
 
 # ---- the choice ------------------------------------------------------------------------------------------------------------------
 
@@ -152,11 +171,26 @@ def _quoted(text, i, j) -> bool:
     return opened and (closed or text.startswith((",", " ·"), j)) or closed and before.endswith((", ", "· "))
 
 
-def _stands(text, i, j) -> bool:
-    """Whether ``text[i:j]``, a string of the set, stands for that string there and not for a word or a number of the page's own."""
+def _bare(text) -> dict:
+    """``{place: [what has to follow]}``: where ``text`` writes a string of the set bare, by :data:`_BARE` and :data:`_DOTTED`."""
+    out = {}
+    for before, after in _BARE:
+        for found in before.finditer(text):
+            out.setdefault(found.end(), []).append(after)
+    for found in _DOTTED.finditer(text):
+        for k in range(found.start(), found.end()):
+            if text[k] == ".":
+                out.setdefault(k + 1, []).append(_AFTER_A_DOT)
+    return out
+
+
+def _stands(text, i, j, bare) -> bool:
+    """Whether ``text[i:j]``, a string of the set, stands for that string there and not for a word or a number of the page's own. ``bare``: :func:`_bare`."""
     raw = text[i:j]
-    if _plain(raw):          # the one template that writes a name bare is the focused cell's (plot-update.js, notice-rules.js)
-        return _quoted(text, i, j) or text.endswith("focused cell ", 0, i) or text.startswith(" is not among the cells shown", j)
+    if any(after.match(text, j) for after in bare.get(i, ())):
+        return True
+    if _plain(raw):
+        return _quoted(text, i, j)
     if len(raw) < MIN_TITLE:
         opened = i == 0 or text[i - 1].isspace() or text[i - 1] in "([" or text.endswith(_OPEN, 0, i)
         return opened and (text.startswith(_CLOSE, j) or _PHRASE_END.match(text, j) is not None)
@@ -186,21 +220,21 @@ class teller:
         if len(text) > min(MAX_TEXT, self.room) or len(_DOTS.findall(text)) > MAX_DOTS:
             return LEFT_OUT
         self.room -= len(text)
-        cuts, out, i = self._cuts(text), [], 0
+        cuts, bare, out, i = self._cuts(text), _bare(text), [], 0
         while i < len(text):
             kept = _LABEL.match(text, i)
             if kept:                           # told already (the page drew the told titles)
                 end, said = kept.end(), kept.group()
             else:
-                end, said = cuts.get(i) or self._at(text, i)
+                end, said = cuts.get(i) or self._at(text, i, bare)
             out.append(said)
             i = end
         return "".join(out)
 
-    def _at(self, text, i) -> tuple:
+    def _at(self, text, i, bare) -> tuple:
         for size in (*self.sizes.get(text[i:i + MIN_TITLE], ()), 3, 2, 1):
             raw = text[i:i + size]
-            if raw in self.told and _stands(text, i, i + len(raw)):
+            if raw in self.told and _stands(text, i, i + len(raw), bare):
                 return i + len(raw), self.told[raw]
         return i + 1, text[i]
 

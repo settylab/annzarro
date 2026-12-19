@@ -17,10 +17,11 @@ nullable's values, never X's shape) is kept as a ``name_set.NameSet`` (64-bit ha
 
 **What a read holds is bounded** by :data:`NAMES_READ_LIMIT`, for the whole process: ``core.names_gateway`` makes every byte of the names and counts it beside
 what the set holds so far (:meth:`_Strings.nbytes`, ``name_set.Builder.nbytes``), and one read runs at a time (``names_gateway.turn``, taken here around making
-room, the read and keeping the set). Names that do not fit, or are stored in a way the gateway does not read, give ``None``: ``check`` notes
-``names_not_checked`` and a stored set's redaction uses its free-text mode. **That answer is kept too** (:data:`_refused`), under the same signature: asking
-again does not read again. A request that waited ``names_gateway.WAIT_S`` for another read gets ``None`` as well, and that is not kept. Askers that find
-a read of their own dataset under way share its result.
+room, the read and keeping the set). Names that are not read raise ``names_gateway.NotRead``, whose ``cause`` is told where they were asked for: ``check`` notes
+``names_not_checked``, and a stored set's redaction uses its free-text mode. **That answer is kept too** (:data:`_refused`), under the same signature: asking
+again does not read again. A read that took longer than ``names_gateway.READ_S`` is kept as refused for ``names_gateway.SLOW_KEPT_S`` only (the slowness may pass),
+and for a store without a signature too; a request that waited ``names_gateway.WAIT_S`` for another read is not kept. Askers that find a read of their own
+dataset under way share its result.
 
 **What a hit means.** The key is the resolved path and the axis; the entry is used while the store's *signature* is the same: the freshness
 token of the store (``core.freshness.token``: its stat() fingerprint and its generation, which every refresh bumps) and, of every file under the
@@ -38,6 +39,7 @@ import sys
 import threading
 import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from annzarro.core import names_gateway
@@ -54,7 +56,7 @@ MAX_REFUSED = 1024              # chosen: how many stores whose names are not re
 _lock = threading.Lock()
 _index_lock = threading.Lock()                       # one index is built at a time (a second asker waits and finds it built)
 _entries: "OrderedDict[Tuple[str, str], list]" = OrderedDict()      # (resolved path, entity) -> [signature, names, scan index or None, bytes]
-_refused: "OrderedDict[Tuple[str, str], Any]" = OrderedDict()       # (resolved path, entity) -> the signature of a store whose names are not read
+_refused: "OrderedDict[Tuple[str, str], tuple]" = OrderedDict()     # (resolved path, entity) -> (signature, cause, until when by the gateway's clock) of names not read
 
 
 class _Flight:
@@ -132,63 +134,69 @@ class _Strings:
         return self.out
 
 
-def axis_count(path: str, entity: str) -> Optional[int]:
-    """How many names the axis has, from the length of its index itself (a categorical's codes, a nullable's values; never X's shape); None when the store
-    cannot say."""
+def axis_count(path: str, entity: str) -> int:
+    """How many names the axis has, from the length of its index itself (a categorical's codes, a nullable's values; never X's shape)."""
     from annzarro.core import get_reader
-    try:
-        return int(get_reader(path).name_stream(path, entity).count)
-    except Exception:
-        return None
+    return int(get_reader(path).name_stream(path, entity).count)
 
 
-def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
+def read_set(path: str, entity: str) -> Any:
     """The names of ``entity`` at ``path`` (a :class:`~annzarro.agent.name_set.NameSet` for the cells of an axis of :data:`CHUNKED_FROM` names or more, else a
-    ``set`` of strings), or ``None`` when they are not read (``names_gateway.NotRead``: more than :data:`NAMES_READ_LIMIT` bytes, or stored in a way that is not
-    read). ``count`` is not used: the axis is as long as its index. A failure of the store is raised, and so is a wait that took too long."""
+    ``set`` of strings). Raises ``names_gateway.NotRead`` when they are not read (also when the wait took too long), and the store's own failure."""
     from annzarro.core import get_reader
     with names_gateway.turn():
-        try:
-            stream = get_reader(path).name_stream(path, entity)
-            hashed = entity == "cells" and stream.count >= CHUNKED_FROM
-            if hashed and hashed_peak(stream.count) > NAMES_READ_LIMIT:
-                return None                                              # the hashes alone would not fit
-            from annzarro.agent.name_set import Builder
-            sink: Any = Builder() if hashed else _Strings()
-            budget = names_gateway.Budget(NAMES_READ_LIMIT, sink.nbytes)
-            for piece in stream.pieces(budget):
-                sink.add(piece)
-                budget.hold(0, "the names")                              # what the sink gained, beside what the read holds
-            if hashed:
-                budget.hold(hashed_peak(sink.rows) - sink.nbytes(), "the hashes joined")
-        except names_gateway.NotRead:
-            return None
+        stream = get_reader(path).name_stream(path, entity)
+        hashed = entity == "cells" and stream.count >= CHUNKED_FROM
+        if hashed and hashed_peak(stream.count) > NAMES_READ_LIMIT:
+            raise names_gateway.NotRead("the hashes alone would not fit", names_gateway.Cause.LARGE)
+        from annzarro.agent.name_set import Builder
+        sink: Any = Builder() if hashed else _Strings()
+        budget = names_gateway.Budget(NAMES_READ_LIMIT, sink.nbytes)
+        for piece in stream.pieces(budget):
+            sink.add(piece)
+            budget.hold(0, "the names")                                  # what the sink gained, beside what the read holds
+        if hashed:
+            budget.hold(hashed_peak(sink.rows) - sink.nbytes(), "the hashes joined")
         return sink.finish()
 
 
-def names(path: str, entity: str, most: Optional[int] = None) -> Optional[Any]:
-    """The names of ``entity`` at ``path``, kept between calls while the store is unchanged: what supports ``in``, or None when they are not read (an axis of
-    more than ``most`` names, or :func:`read_set`'s reasons) or the store does not list them."""
-    count = axis_count(path, entity)
-    if count is None or (most is not None and count > most):
-        return None
-
-    def read() -> Optional[Any]:
-        return read_set(path, entity, count)
-    read.expected = count                                                # type: ignore[attr-defined]   # the room for them is made before they are read
+@contextmanager
+def _told():
+    """A failure of the store becomes the ``NotRead`` that says so."""
     try:
-        return names_of(path, entity, read)
-    except Exception:                                                    # a store that lists its structure but not its names
-        return None
-
-
-def listed(path: str, entity: str) -> Optional[List[Any]]:
-    """The names in the order of their rows (read each time), or None when they are not read."""
-    from annzarro.core import get_reader
-    try:
-        return get_reader(path).name_stream(path, entity).listed().tolist()
+        yield
     except names_gateway.NotRead:
-        return None
+        raise
+    except Exception as exc:
+        raise names_gateway.NotRead(f"reading the names failed: {exc}", names_gateway.Cause.FAILED) from exc
+
+
+def names(path: str, entity: str, most: Optional[int] = None) -> Any:
+    """The names of ``entity`` at ``path``, kept between calls while the store is unchanged: what supports ``in``. Raises ``names_gateway.NotRead`` when they are
+    not read: an axis of more than ``most`` names, :func:`read_set`'s causes, or a failure of the store."""
+    with _told():
+        count = axis_count(path, entity)
+        if most is not None and count > most:
+            raise names_gateway.NotRead(f"{count:,} names", names_gateway.Cause.MANY)
+
+        def read() -> Any:
+            return read_set(path, entity)
+        read.expected = count                                            # type: ignore[attr-defined]   # the room for them is made before they are read
+        return names_of(path, entity, read)
+
+
+def listed(path: str, entity: str) -> List[Any]:
+    """The names in the order of their rows, read each time. Raises ``names_gateway.NotRead`` as :func:`names` does; that is kept, apart from the set's."""
+    from annzarro.core import get_reader
+    with _told():
+        key, sig = (os.path.realpath(path), f"{entity} listed"), signature(path, entity)
+        with _lock:
+            _recall(key, sig)
+        try:
+            return get_reader(path).name_stream(path, entity).listed().tolist()
+        except names_gateway.NotRead as exc:
+            _keep_refusal(key, sig, exc.cause)
+            raise
 
 
 def nbytes() -> int:
@@ -234,17 +242,43 @@ def _make_room(need: int, key: Tuple[str, str], entry: Optional[list] = None) ->
         return total + need <= left
 
 
-def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> Optional[Set[str]]:
-    """The names ``read()`` gives, from the cache when the store is unchanged since they were read; its ``None`` is kept too. The
+def _recall(key: Tuple[str, str], sig: Optional[Tuple[Any, ...]]) -> None:
+    """Raise what the names of ``key`` were refused for, while that is kept. The caller holds :data:`_lock`."""
+    kept = _refused.get(key)
+    if kept is not None and kept[0] == sig and names_gateway.clock() < kept[2]:
+        raise names_gateway.NotRead("the names were not read before", kept[1])
+
+
+def _keep_refusal(key: Tuple[str, str], sig: Optional[Tuple[Any, ...]], cause: names_gateway.Cause) -> None:
+    if cause is names_gateway.Cause.BUSY:                                # nothing is known of this store
+        return
+    slow = cause is names_gateway.Cause.SLOW
+    if sig is None and not slow:                                         # nothing would tell that the store changed
+        return
+    with _lock:
+        _refused[key] = (sig, cause, names_gateway.clock() + names_gateway.SLOW_KEPT_S if slow else float("inf"))
+        _refused.move_to_end(key)
+        while len(_refused) > MAX_REFUSED:
+            _refused.popitem(last=False)
+
+
+def names_of(path: str, entity: str, read: Callable[[], Any]) -> Any:
+    """The names ``read()`` gives, from the cache when the store is unchanged since they were read; the ``NotRead`` it raises is kept too. The
     same set object is returned for the same store, so ``redact.name_index`` and :func:`index` can tell it again. ``read.expected``, when it has
-    one, is how many names it will read (the room is made for them before it runs). ``None`` as well when other reads took too long."""
+    one, is how many names it will read (the room is made for them before it runs). Raises ``NotRead`` as well when other reads took too long."""
     try:
         key = (os.path.realpath(path), entity)
         sig = signature(path, entity)
     except Exception:                                    # a path that cannot be stat'ed is read, not cached
         return read()
     if sig is None:
-        return read()
+        with _lock:
+            _recall(key, sig)
+        try:
+            return read()
+        except names_gateway.NotRead as exc:
+            _keep_refusal(key, sig, exc.cause)
+            raise
     until = time.monotonic() + names_gateway.WAIT_S
     while True:
         with _lock:
@@ -252,8 +286,7 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
             if held is not None and held[0] == sig:
                 _entries.move_to_end(key)
                 return held[1]
-            if _refused.get(key) == sig:
-                return None
+            _recall(key, sig)
             flight = _flights.get(key)
             mine = flight is None
             if mine:
@@ -261,7 +294,7 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
         if mine:
             break
         if not flight.done.wait(max(until - time.monotonic(), 0)):
-            return None
+            raise names_gateway.NotRead("the read of these names did not end", names_gateway.Cause.BUSY)
         if flight.sig == sig:
             if flight.error is not None:
                 raise flight.error                          # the failure of the one read, not a read each
@@ -273,20 +306,13 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
                 per = HASHED_PER_NAME if entity == "cells" and expected >= CHUNKED_FROM else PER_NAME      # the cell names of a long axis are kept as hashes
                 _make_room(expected * per, key)                         # the old sets go before the new one is read
             found = flight.names = read()
-            if found is not None:
-                size = _size(found)
-                _make_room(size, key, [sig, found, None, size])
-            else:
-                with _lock:
-                    _refused[key] = sig
-                    _refused.move_to_end(key)
-                    while len(_refused) > MAX_REFUSED:
-                        _refused.popitem(last=False)
+            size = _size(found)
+            _make_room(size, key, [sig, found, None, size])
             return found
-    except names_gateway.NotRead:                                        # the turn did not come in time: nothing is known of this store
-        return None
     except BaseException as exc:
         flight.error = exc
+        if isinstance(exc, names_gateway.NotRead):
+            _keep_refusal(key, sig, exc.cause)
         raise
     finally:
         with _lock:

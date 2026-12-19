@@ -280,7 +280,7 @@ def test_every_name_the_reader_lists_is_a_member_of_the_long_axis_set(case, long
     from annzarro.core import get_reader
     path = LAYOUTS[case](tmp_path)
     listed = get_reader(path).get_cell_gene_names(path, "cells", disable_caching=True)
-    held = names_cache.read_set(path, "cells", len(listed))
+    held = names_cache.read_set(path, "cells")
     assert held is not None
     missed = [x for x in listed if x not in held]
     assert not missed, f"{case}: {type(held).__name__} misses {missed!r}"
@@ -291,7 +291,7 @@ def test_defect_a_bytes_index_is_held_as_the_names_not_as_their_repr(fmt, long_a
     """A ``|S`` index: the pieces read through zarr are ``str(v)``, so the set holds ``"b'cell_0000'"`` and not ``cell_0000`` (pre-existing: the
     round-9 path iter_chunks does the same; the short-axis path holds bytes, which no document string equals either)."""
     path = _plain(tmp_path, fmt, ASCII, dtype="|S16")
-    held = names_cache.read_set(path, "cells", len(ASCII))
+    held = names_cache.read_set(path, "cells")
     missed = [x for x in ASCII if x not in held]
     assert not missed, f"{type(held).__name__} misses {len(missed)} decoded names, e.g. {missed[:2]!r}; holds repr form: {repr(str(ASCII[0].encode())) and str(ASCII[0].encode()) in held}"
 
@@ -304,7 +304,8 @@ def test_a_chunk_that_breaks_halfway_gives_no_set(long_axis, tmp_path, monkeypat
         yield ["VOID_cell_bogus", "VOID_cell_other"]
         raise ng.NotRead("probe")
     monkeypatch.setattr(ng, "vlen_names", broken)
-    assert names_cache.read_set(path, "cells", len(ASCII)) is None
+    with pytest.raises(ng.NotRead):
+        names_cache.read_set(path, "cells")
 
 
 def test_the_server_code_does_not_fix_the_hash_seed():

@@ -507,7 +507,7 @@ def test_the_turn_is_one_threads_may_be_asked_again_and_is_given_back_by_an_exce
         with ng.turn(), ng.turn():                                             # a second axis, asked for by the thread that reads
             thread, out = _in_thread(take)
             thread.join()
-            assert isinstance(out[0], ng.NotRead) and out[0].lasting is False
+            assert isinstance(out[0], ng.NotRead) and out[0].cause is ng.Cause.BUSY
             raise KeyError("a store that fails")
     thread, out = _in_thread(take)
     thread.join()

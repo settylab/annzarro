@@ -34,7 +34,8 @@ def _agent_with_the_view_tick(root, state):
     code = _http(root, "POST", "/api/v1/agent/pairing", {}, headers)["code"]
     paired = _http(root, "POST", "/api/v1/agent/pair", {"code": code, "name": "Real route agent"})
     dataset = os.path.join(DATA_DIR, "fixture_small.zarr")
-    _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/allow", {"datasets": [dataset], "see_view": True}, headers)
+    seen = next(g for g in _http(root, "GET", "/api/v1/agent/state", headers=headers)["grants"] if g["id"] == paired["grant"])
+    _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/allow", {"datasets": [dataset], "see_view": True, "version": seen["version"]}, headers)
     with open(os.path.join(state["state_dir"], "instance-id")) as handle:
         instance = handle.read().strip()
     return paired["token"], headers, instance

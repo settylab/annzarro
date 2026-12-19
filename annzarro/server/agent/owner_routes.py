@@ -40,9 +40,10 @@ def exchange():
 
 
 def lock():
-    """Lock: every owner token ends at once, this page's, a copy of it and every other page's (M2-CONTRACT 3h item 3 (e))."""
-    owner.clear_tokens(current_app.config)
-    levels.drop_user(current_app.config, grants.OWNER, "locked")
+    """Lock: every owner token ends at once, this page's, a copy of it and every other page's (M2-CONTRACT 3h item 3 (e)), with the unlock
+    keys made before it and every level; what was still on its way to raise anything is refused (M3 contract 8.6)."""
+    owner.lock(current_app.config)
+    levels.lock(current_app.config, grants.OWNER)
     views.drop(current_app.config, grants.OWNER)      # a page that is locked uploads no more
     activity.record(current_app.config, user=grants.OWNER, text="You locked a page.", action="agent.owner_lock", address=request.remote_addr)
     return jsonify({"locked": True})

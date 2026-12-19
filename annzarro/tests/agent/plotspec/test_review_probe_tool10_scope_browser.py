@@ -65,11 +65,15 @@ def _agent(root, state, store, values):
     headers = _owner(state)
     code = _http(root, "POST", "/api/v1/agent/pairing", {}, headers)["code"]
     paired = _http(root, "POST", "/api/v1/agent/pair", {"code": code, "name": f"Probe agent {values}"})
-    _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/allow", {"datasets": [store], "see_view": False}, headers)
+    def seen():
+        """The version of the grant as a page shows it: a choice that raises needs it."""
+        return next(g["version"] for g in _http(root, "GET", "/api/v1/agent/state", None, headers)["grants"] if g["id"] == paired["grant"])
+
+    _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/allow", {"datasets": [store], "see_view": False, "version": seen()}, headers)
     grant = next(g for g in _http(root, "GET", "/api/v1/agent/state", headers=headers)["grants"] if g["id"] == paired["grant"])
     dataset = grant["datasets"][0] if isinstance(grant["datasets"][0], str) else grant["datasets"][0]["path"]
     if values:
-        _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/scope", {"dataset": dataset, "values": True}, headers)
+        _http(root, "POST", f"/api/v1/agent/grants/{paired['grant']}/scope", {"dataset": dataset, "values": True, "version": seen()}, headers)
     token = paired["token"]
 
     def call(method, params):

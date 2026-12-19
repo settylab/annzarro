@@ -108,7 +108,7 @@ class World:
         code = self.user("POST", "/api/v1/agent/pairing", {})["code"]
         paired = _http(self.root, "POST", "/api/v1/agent/pair", {"code": code, "name": name})
         self.token, self.gid = paired["token"], paired["grant"]
-        self.user("POST", f"/api/v1/agent/grants/{self.gid}/allow", {"datasets": [self.a], "see_view": False})
+        self.user("POST", f"/api/v1/agent/grants/{self.gid}/allow", {"datasets": [self.a], "see_view": False, "version": self.grant()["version"]})
         with open(os.path.join(self.state_dir, "instance-id")) as handle:
             self.key = f"annzarro-agent-owner:{handle.read().strip()}"
 

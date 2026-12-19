@@ -46,6 +46,6 @@ test('J12: the Connect text names the lifetime, the commands, the MCP path and t
 test('J12: the unlock dialog names the command and the key lifetime as the contract does', () => {
     assert.equal(UNLOCK_WORDS.command, commands.unlock, 'unlock-dialog.js command differs from commands.unlock');
     assert.equal(unlockProblem({ status: 403 }),
-        `That key did not work. A key works once and for ${minutes(limits.unlockKeyS)}: run “${commands.unlock}” again.`,
+        `That key did not work. A key works once, for ${minutes(limits.unlockKeyS)}, and not after a Lock: run “${commands.unlock}” again.`,
         'unlock-dialog.js differs from commands.unlock or limits.unlockKeyS');
 });

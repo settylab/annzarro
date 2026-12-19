@@ -749,7 +749,7 @@ const GeneSetPanel = (function() {
                 const run = _runner.get(a.id);
                 if (!fresh && !needsFetch(run, key)) continue;
                 const blocked = a.kind === 'gene' && _focus.name && !_focus.id
-                    ? { kind: 'empty', message: `${_focus.name} has no value in the ID column ${idCol()}.` }
+                    ? { kind: 'empty', message: `'${_focus.name}' has no value in the ID column ${idCol()}.` }
                     : blockedReason(a, input, { force });
                 if (blocked) {
                     refuse(a, key, blocked);
