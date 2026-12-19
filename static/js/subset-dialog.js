@@ -24,6 +24,7 @@ import { MAX_BALANCE_GROUPS } from './utils/categories.js';
 import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
 import { DORMANT_CLEARED_NOTE } from './ui/subset-dormant.js';
+import { bindPartBox, showPart } from './ui/part-box.js';
 import { findDormant } from './subset-levels.js';
 import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
@@ -74,25 +75,15 @@ const SubsetControl = (function() {
         document.addEventListener(OPEN_EVENT, (e) => open((e && e.detail) || {}));
         const prev = document.getElementById('subset-part-prev');
         const next = document.getElementById('subset-part-next');
-        const input = document.getElementById('subset-part-input');
         if (prev) prev.addEventListener('click', () => step(-1));
         if (next) next.addEventListener('click', () => step(1));
-        if (input) {
-            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') goTo(Number(input.value) - 1); });
-            input.addEventListener('change', () => goTo(Number(input.value) - 1));
-            input.addEventListener('input', () => { _typing = true; });
-            input.addEventListener('blur', () => { if (_typing) { _typing = false; update(); } });   // left without a change
-        }
+        bindPartBox({ goTo, refresh: update });
     }
 
     // The part asked for and not shown yet: {part}. The reply of /data/subset
     // replaces DataManager's subset long before the plots show the cells, so
     // the part to step from, the number in the box and the arrows follow this.
     let _pending = null;
-
-    // A part number is being typed: the box keeps it until Enter or until the
-    // box is left, also when a step made before it ends meanwhile.
-    let _typing = false;
 
     // The dialog's choice, until its cells are shown: {info}, what the header
     // says meanwhile. The header names the cells asked for at once, also when
@@ -116,7 +107,6 @@ const SubsetControl = (function() {
 
     /** Show part `part` (0-based; a typed number past the end shows the last). */
     function goTo(part) {
-        _typing = false;
         const info = DataManager.getSubset();
         const here = _partNow(info);
         const parts = describeParts(info);
@@ -184,8 +174,7 @@ const SubsetControl = (function() {
                 box.title = parts.title;
                 box.setAttribute('aria-busy', _pending ? 'true' : 'false');
                 box.classList.toggle('subset-parts-busy', !!_pending);
-                const input = document.getElementById('subset-part-input');
-                if (input) { if (!_typing) input.value = String(shown + 1); input.max = String(parts.parts); }
+                showPart(shown, parts.parts);
                 const count = document.getElementById('subset-part-count');
                 if (count) count.textContent = fmt(parts.parts);
                 const prev = document.getElementById('subset-part-prev');
