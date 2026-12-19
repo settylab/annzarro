@@ -112,7 +112,34 @@ def anchors(grants):
                 break
         for real in group:
             kept[real] = min(depth, len(_parts(real)) - 1)
-    return kept
+    return _told_apart(kept)
+
+
+def _told_apart(kept):
+    """``kept`` with more parent names where one grant's display name also fits a folder below another grant.
+
+    A folder ``a`` that may hold ``pub``, and a second folder ``pub`` shown as ``a/pub`` to tell it from a third: ``a/pub/d.zarr``
+    would name a dataset of either. Both get a longer name, so a name kept from before opens neither rather than the other one.
+    A grant inside another one is no such case: both spellings name the same folder.
+    """
+    parts = {real: tuple(_parts(real)) for real in kept}
+    while True:
+        shown_as = {}
+        for real, depth in kept.items():
+            shown_as.setdefault(parts[real][-(depth + 1):], []).append(real)
+        longer = set()
+        for real, depth in kept.items():
+            name = parts[real][-(depth + 1):]
+            for length in range(1, len(name) + 1):
+                for other in shown_as.get(name[:length], ()):
+                    if other != real and parts[other] + name[length:] != parts[real]:
+                        longer |= {real, other}
+        # a name of every part is the path itself, which names one folder: there is nothing to add to it, and no need to
+        longer = {real for real in longer if kept[real] < len(parts[real]) - 1}
+        if not longer:
+            return kept
+        for real in longer:
+            kept[real] += 1
 
 
 def above(real, kept):
@@ -229,8 +256,8 @@ def shown(path):
 def candidates(user, value):
     """Every absolute path a restricted user's display spelling ``value`` may name, in the order :func:`resolve` looks.
 
-    One grant can hold below it what another is shown as: a folder ``a`` with ``pub`` in it, and a second folder ``pub`` that
-    is shown as ``a/pub`` to tell it from a third. Whether a path exists is not looked at.
+    :func:`anchors` gives every grant a name that fits no folder of another, so there is one path, or the same path by two
+    grants, one inside the other. Whether a path exists is not looked at.
     """
     from . import access
     cleaned = os.path.normpath(value)
@@ -240,7 +267,7 @@ def candidates(user, value):
     found = []
     for real, depth in anchors(access.grants_of(user).active()).items():
         if names[:depth + 1] == real.split(os.sep)[-(depth + 1):]:
-            candidate = os.path.join(above(real, depth), cleaned)
+            candidate = above(real, depth) + os.sep + cleaned      # nothing is above a folder of the file system's root
             if candidate == real or candidate.startswith(real + os.sep):
                 found.append(candidate)
     return found
