@@ -254,6 +254,26 @@ export function linkDidNotFinish(marker, { previousPage = null, linkHash = '' } 
     return (!!previousPage && marker.page === previousPage) || (!!linkHash && marker.link === linkHash);
 }
 
+/**
+ * The session a reloaded tab draws again: the one its earlier page saved (`own`, the tab's autosave), until this page saves its own.
+ * The restore marker names it (`again`). Undefined where the page was not reloaded. (A link pasted over the open view reloads the page as well:
+ * the caller asks only where the reloaded entry has the state an earlier page wrote, which a pasted link's has not.)
+ */
+export function sessionDrawnAgain(own, page, navigation = navigationType(globalThis.performance)) {
+    return navigation === 'reload' && own && sessionKey(own) !== page ? sessionKey(own) : undefined;
+}
+
+/**
+ * The keys of the sessions a dead marker says did not finish: its page's, the last session it was restoring, and, where its page ended
+ * before it had saved one of its own, the session it was drawing again (else a second reload would open that one by itself).
+ * @param {Object} marker - deadMarker()
+ * @param {Array} kept - the sessions kept in this browser
+ */
+export function unfinishedKeys(marker, kept) {
+    const saved = kept.some(s => s && sessionKey(s) === marker.page);
+    return [marker.page, marker.session, saved ? null : marker.again].filter(Boolean);
+}
+
 /** The session with its saved subset dropped: it opens on the dataset's default subset. */
 export function withDefaultSubset(session) {
     const copy = JSON.parse(JSON.stringify(session || {}));

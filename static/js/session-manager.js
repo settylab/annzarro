@@ -25,7 +25,7 @@ import { knownStore, settleStore, appVersion } from './utils/store-identity.js';
 import { convenienceStorage, dropPersistentConvenience } from './utils/convenience-storage.js';
 import {
     HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, autoRestoreMode, shouldAutoRestore, deadMarker, linkDidNotFinish,
-    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName
+    hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName, sessionDrawnAgain, unfinishedKeys
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
 import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone } from './utils/window-slots.js';
@@ -1006,11 +1006,7 @@ const SessionManager = (function() {
         _deadMarker = crashedHere && (!raw || raw.page !== crashedHere.page) ? crashedHere
             : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage });
         const crashed = crashedLastTime();
-        const keys = new Set();
-        if (_deadMarker) {
-            keys.add(_deadMarker.page);
-            if (_deadMarker.session) keys.add(_deadMarker.session);
-        }
+        const keys = new Set(_deadMarker ? unfinishedKeys(_deadMarker, [loadFromLocalStorage(), ..._readHistory()]) : []);
         if (crashed && crashed.page) keys.add(crashed.page);
         if (keys.size) {
             const reason = { reason: _deadMarker && _deadMarker.failed && _deadMarker.failed.length ? 'memory' : 'ended',
@@ -1152,7 +1148,9 @@ const SessionManager = (function() {
     function beginRestore(source, { session = null, known = false } = {}) {
         if (known || (_marker && _marker.known && _hold === 0)) _marker = null;
         _hold++;
-        if (!_marker) _marker = { page: PAGE_ID, at: Date.now(), source, link: hashString(window.location.hash), ...(known ? { known } : {}) };
+        if (!_marker) _marker = { page: PAGE_ID, at: Date.now(), source, link: hashString(window.location.hash), ...(known ? { known } : {}),
+            // the view this tab's earlier page showed, reloaded (one that did not finish is held back: what is drawn then is another)
+            again: _previousPage && !(_deadMarker && _deadMarker.page === _previousPage) ? sessionDrawnAgain(loadFromLocalStorage(), PAGE_ID) : undefined };
         if (session) _marker.session = session;
         _marker.beat = Date.now();
         delete _marker.failed;
@@ -1185,6 +1183,7 @@ const SessionManager = (function() {
         } else if (_marker) {
             // a last session restored whole lives on in this page (its autosave): no longer listed apart
             const restored = _marker.session;
+            _previousPage = null;       // the view it left is drawn whole: what comes next is this page's own
             _marker = null;
             _writeMarker();
             // (this page's autosave is written first: the session is never in neither place)

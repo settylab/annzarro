@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 const {
     autoRestoreMode, shouldAutoRestore, navigationType, cameFromOwnPage, sessionFingerprint, pushHistory, trimHistory, lastSessionList,
     unfinishedReason, deadMarker, linkDidNotFinish, withDefaultSubset, sessionLabel, lastSessionFileName, sessionSummary, unfinishedText,
-    panelCount, hashString, MAX_SESSIONS, MAX_ENTRY_CHARS, MARKER_LIVE_MS
+    panelCount, hashString, sessionDrawnAgain, unfinishedKeys, MAX_SESSIONS, MAX_ENTRY_CHARS, MARKER_LIVE_MS
 } = await import('../../../static/js/utils/last-sessions.js');
 
 /** An autosave as session-manager.js writes it: `page` wrote it at minute `min` of the day. */
@@ -160,6 +160,18 @@ test('a marker is dead when its tab reloaded, or its page stopped refreshing it;
     assert.equal(deadMarker(stale, { page: 'p1', now }), null, "this page's own");
     assert.equal(deadMarker(null, { page: 'p9' }), null);
     assert.equal(deadMarker({ at: 1 }, { page: 'p9' }), null);
+});
+
+test('a page that ended before it saved a session leaves the one it was drawing again unfinished', () => {
+    const own = { page: 'p1' };
+    assert.equal(sessionDrawnAgain(own, 'p2', 'reload'), 'p1');
+    assert.equal(sessionDrawnAgain(own, 'p1', 'reload'), undefined, "this page's own");
+    assert.equal(sessionDrawnAgain(own, 'p2', 'navigate'), undefined, 'another link was opened in the tab');
+    assert.equal(sessionDrawnAgain(null, 'p2', 'reload'), undefined);
+    const marker = { page: 'p2', again: 'p1' };
+    assert.deepEqual(unfinishedKeys(marker, [own, null]), ['p2', 'p1']);
+    assert.deepEqual(unfinishedKeys(marker, [{ page: 'p2' }, own]), ['p2'], 'it saved its own: the earlier one had been drawn');
+    assert.deepEqual(unfinishedKeys({ page: 'p2', session: 's' }, []), ['p2', 's']);
 });
 
 test('a link is held back when this tab\'s previous page or a page on the same link did not finish it', () => {
