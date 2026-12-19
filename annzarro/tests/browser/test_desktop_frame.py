@@ -286,8 +286,11 @@ def test_header_drags_the_window_and_what_you_use_does_not(open_page, frame):
     assert page.evaluate(region, "#account-links a") == "no-drag"
     page.evaluate("document.getElementById('account-links').textContent = ''")
     # everything outside the header: the dataset bar (and its button), the panels, and dialogs that open over the header
-    assert page.evaluate(region, "#dataset-stats") == "no-drag"
-    assert page.evaluate(region, "#dataset-button") == "no-drag"
+    # the bar and the panel area have no region (not no-drag: a no-drag scroller cuts the header's drag region away once scrolled,
+    # test_desktop_frame_scrolled.py); outside the header nothing drags, so their buttons take the click all the same
+    assert page.evaluate(region, "#dataset-stats") == "none"
+    assert page.evaluate(region, "#dataset-button") == "none"
+    assert page.evaluate(region, "#tile-container") == "none"
     page.click("#dataset-button")
     page.wait_for_selector("#dataset-browser.show")
     assert page.evaluate("getComputedStyle(document.querySelector('#dataset-browser').closest('body > *')).webkitAppRegion") == "no-drag"

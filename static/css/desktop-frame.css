@@ -33,6 +33,16 @@ html[data-desktop-frame] .app-header :is(
 html[data-desktop-frame] body > :not(.app-header) {
     -webkit-app-region: no-drag;
 }
+/* The panel area and the dataset bar are not no-drag: they are not in the header, so they need no region at all.
+   app-region is inherited, so `no-drag` on them is also `no-drag` on every box inside, and Chromium collects those boxes
+   with their absolute bounds, not clipped by the scroller. Scrolled panels then have boxes above the visible area, which
+   Electron subtracts from the header's drag region: after some scrolling the header no longer dragged the window (and a
+   drag there selected its text). Without a region the header keeps its own at any scroll position. The value is `initial`
+   on purpose: `none` is accepted by CSS.supports but does nothing in Electron 44.5.1 (Chromium 152), so do not "tidy" it.
+   Floating things of the panels (menus, tips, dialogs) are body children, no-drag through the rule above. */
+html[data-desktop-frame] body > :is(.tile-container, .dataset-stats) {
+    -webkit-app-region: initial;
+}
 /* The labels of the focus fields are static text: they drag with the rest of the header (the field itself does not). */
 html[data-desktop-frame] .app-header .global-controls .focus-col > label {
     -webkit-app-region: drag;
