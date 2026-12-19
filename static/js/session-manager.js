@@ -1139,11 +1139,13 @@ const SessionManager = (function() {
      * A restore starts (a panel set or last session, a link, a dataset
      * switch or subset change that redraws the open panels): the marker says
      * so until every panel is drawn. `session`: the key of the last session
-     * being restored, which a page that ends now leaves unfinished.
+     * being restored, which a page that ends now leaves unfinished. `known`: a step back to a view the tab has shown (Back, Undo): the marker
+     * is the step's from here, not that of the view being left.
      */
-    function beginRestore(source, { session = null } = {}) {
+    function beginRestore(source, { session = null, known = false } = {}) {
+        if (known || (_marker && _marker.known && _hold === 0)) _marker = null;
         _hold++;
-        if (!_marker) _marker = { page: PAGE_ID, at: Date.now(), source, link: hashString(window.location.hash) };
+        if (!_marker) _marker = { page: PAGE_ID, at: Date.now(), source, link: hashString(window.location.hash), ...(known ? { known } : {}) };
         if (session) _marker.session = session;
         _marker.beat = Date.now();
         delete _marker.failed;
@@ -1185,19 +1187,30 @@ const SessionManager = (function() {
         }
     }
     ledger.onChange(_scheduleSettle);
-    dropMarkerWhenQuiet(window, { quiet: () => !!_marker && _hold === 0 && drawsInFlight() === 0 && !outOfMemoryPanels().length, drop: leaveOnPurpose });
+    // a step back is no draw to hold back: its reload opens a view the tab has shown before
+    dropMarkerWhenQuiet(window, { quiet: () => !!_marker && !outOfMemoryPanels().length
+        && (!!_marker.known || (_hold === 0 && drawsInFlight() === 0)), drop: leaveOnPurpose, back: _takeMarkerBack });
+
+    /** The page is back from the back/forward cache: where it goes on restoring or drawing, the marker it left without (`left`) stands again. */
+    function _takeMarkerBack(left) {
+        if (_marker || (_hold === 0 && drawsInFlight() === 0)) return;
+        _marker = { ...left, beat: Date.now() };
+        _writeMarker();
+    }
 
     /**
      * The user leaves for one of the app's own pages (admin, account) on purpose:
      * this page's marker goes, so a restore or draw still running is not taken
      * for a page that ended, and the way back opens the view as it was left.
      * A draw that ran out of memory keeps its marker.
+     * @returns {Object|null} the marker that went
      */
     function leaveOnPurpose() {
-        if (_marker && !(_marker.failed && _marker.failed.length)) {
-            _marker = null;
-            _writeMarker();
-        }
+        if (!_marker || (_marker.failed && _marker.failed.length)) return null;
+        const gone = _marker;
+        _marker = null;
+        _writeMarker();
+        return gone;
     }
 
     /** Whether a restore is running or this page's marker stands (for tests). */

@@ -1,0 +1,1 @@
+**Reloading right after Back or Undo no longer leaves the page empty.** A reload while the view before was still being drawn was taken for a tab that had crashed: the welcome screen came up, and the link was gone from the address. The view you went back to now opens. A tab that really ended while it drew is held back as before.
