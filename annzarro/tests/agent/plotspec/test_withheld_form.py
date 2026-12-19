@@ -268,7 +268,7 @@ def _ctx(world, gid):
 
 def _proposed(world, doc, values=True):
     from annzarro.server.agent import tools
-    gid = world.agent(values=values)
+    gid = world.agent(images="on", values=values)          # with Images the agent is told the page's words, not only the states
     made = tools.call(_ctx(world, gid), "propose_view", {"dataset": "a.zarr", "set": _stored(world, doc), "mode": "replace", "description": "One.", "reason": "To see."})
     return gid, made["proposal"], made["sha256"]
 
@@ -284,13 +284,14 @@ def test_a_proposal_whose_result_arrives_in_two_steps_is_told_by_the_grant_of_ea
     gid, pid, sha = _proposed(world, _doc(constants={"focusedCell": REAL}))
     _report(world, pid, sha, "preview", FOCUS)
     first = proposal_tools.get_proposal(_ctx(world, gid), {"proposal": pid})["result"]
-    assert first["phase"] == "preview"
+    assert first["phase"] == "preview" and first["panels"][PLOT]["message"] == FOCUS, "control: raw with Values"
     proposals.accept(world.app.config, world.user, pid, sha, "a" * 16)
     _values(world, gid, False)
     world.now += 1
     _report(world, pid, sha, "accepted", f"Now {FOCUS}")
     said = proposal_tools.get_proposal(_ctx(world, gid), {"proposal": pid})
     assert said["result"]["phase"] == "accepted" and REAL not in _text(said), said
+    assert said["result"]["panels"][PLOT]["message"] == f"Now {FOCUS}".replace(REAL, "<cell name>")
     row = proposals.find(proposals.read(world.app.config), world.user, pid)
     assert "pairs" not in row["withheld"], "the index holds only the panels' names; the pairs are beside the document"
     assert row["results"]["accepted"]["withheld"][PLOT]["message"] == f"Now {FOCUS}".replace(REAL, "<cell name>")
