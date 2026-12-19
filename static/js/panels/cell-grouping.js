@@ -585,9 +585,9 @@ function createFactors({ D, id, model, on }) {
         const entry = editors.get(i);
         if (!entry || !entry.body) return;
         const body = entry.body;
-        for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
         let nodes = [];
         entry.view.redraw(() => {
+            for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();      // here, not before: the keeper must see the focus first
             D.clear(body);
             nodes = editorBody(i, entry);
             body.append(...nodes);

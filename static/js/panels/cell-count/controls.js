@@ -411,8 +411,8 @@ export function createControls({ D, id, model, on }) {
         const { row, body } = entry;
         const p = m.config[row.field] || null;
         if (!p) { entry.ctl.close(); return; }
-        for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();
         entry.view.redraw(() => {
+            for (const mounted of entry.mounts.splice(0)) if (mounted && mounted.destroy) mounted.destroy();      // here, not before: the keeper must see the focus first
             D.clear(body);
             if (entry.kind === 'binning') {
                 const host = el('div', { class: 'ccnt-binning' });
