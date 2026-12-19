@@ -100,3 +100,41 @@ def test_the_names_are_worked_out_once_for_a_listing(monkeypatch):
     monkeypatch.setattr(path_display, "anchors", lambda found: calls.append(1) or anchors(found))
     assert [access.display_path("bob", f"/s/a/pub/{i}.zarr") for i in range(3)] == [f"a/pub/{i}.zarr" for i in range(3)] and len(calls) == 1
     assert access.display_path("bob", "/s/c/x.zarr") == "x.zarr"
+
+
+def test_an_old_name_with_many_grants_costs_no_look_at_each(hosted, shelf, monkeypatch):  # noqa: F811
+    """Where nothing is at the name's own place, the answer is the same whatever the grants hold."""
+    root, give = shelf
+    for i in range(30):
+        os.makedirs(f"{root}/{i}/pub")
+        access.add_grant(hosted.config, "bob", "dir", f"{root}/{i}/pub", actor="alice")
+    give(f"{root}/0/pub", grant=False)
+    os.makedirs(f"{hosted.data}/pub")           # the names' own place is bob's too, so that it is looked at
+    access.add_grant(hosted.config, "bob", "dir", f"{hosted.data}/pub", actor="alice")
+    bob, looked, exists = login(hosted, "bob"), [], os.path.exists
+    monkeypatch.setattr(os.path, "exists", lambda path: looked.append(str(path)) or exists(path))
+    names = [f"pub/{name}.zarr" for name in "defgh"]
+    found = bob.post("/api/v1/datasets/lookup", json={"paths": names}).get_json()["results"]
+    assert [entry.get("status") for entry in found] == ["unavailable"] * 5
+    assert bob.get("/api/v1/data/info", query_string={"dataset_path": names[0]}).status_code == 404
+    checks = [path for path in looked if path.endswith(tuple(names))]
+    assert 5 <= len(checks) <= 12, (len(checks), checks[:8])
+
+
+def test_a_name_that_is_not_the_users_is_answered_with_the_same_work(hosted, shelf, monkeypatch):  # noqa: F811
+    root, give = shelf
+    give(f"{hosted.data}/pub", grant=False)
+    give(f"{root}/a/pub", f"{root}/b/pub")
+    bob, counts = login(hosted, "bob"), []
+    for name in ("pub/d.zarr", "pub/n.zarr"):
+        looked, real = [], {way: getattr(os, way) for way in ("stat", "lstat", "listdir")}
+
+        def ask():
+            return bob.post("/api/v1/datasets/lookup", json={"paths": [name]}).get_json()["results"][0]["status"]
+        assert ask() == "unavailable"
+        with monkeypatch.context() as patch:
+            for way, do in real.items():
+                patch.setattr(os, way, lambda path, *a, _do=do, **k: looked.append(str(path)) or _do(path, *a, **k))
+            assert ask() == "unavailable"
+        counts.append(len([path for path in looked if path.startswith(os.path.dirname(hosted.data))]))
+    assert counts[0] == counts[1] > 0, counts

@@ -306,6 +306,8 @@ def unclear(user, value, path):
     A grant's name gets longer or shorter when another is added or taken away. ``value`` then still ends the path of its grant.
     """
     from . import access
+    if not access.may_read(user, path) or not os.path.exists(path):
+        return False            # it is answered as a dataset that is not there, whatever the grants hold: no need to look at each
     names = os.path.normpath(value).split(os.sep)
     here = os.path.realpath(path)
     for real in anchors_of(access.grants_of(user)):
