@@ -253,7 +253,7 @@ def block_server(tmp_path_factory):
 
 
 def test_the_link_card_under_a_memory_block_is_a_try_and_opening_it_grants_the_load(page, block_server):
-    """A heavy link the memory guard blocks: Open is enabled but not primary and not focused (an Enter does not open it); choosing it opens
+    """A heavy link the memory guard blocks: Open is enabled but not primary and not focused: an Enter is Cancel, and nothing opens; choosing it opens
     the plot, which passes the guard without a second question."""
     page.goto(block_server + "/")       # the address-bar question is asked of a link opened over a page, as test_link_confirm.py does
     page.goto(link(block_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
@@ -263,9 +263,14 @@ def test_the_link_card_under_a_memory_block_is_a_try_and_opening_it_grants_the_l
         focused: document.activeElement === b, card: document.querySelector('#open-link-card').textContent }; }""")
     assert state["disabled"] is False and state["primary"] is False and state["focused"] is False, state
     assert "The tab may stop responding, or the browser may close it with every panel." in state["card"]
+    page.wait_for_function("() => { const m = document.querySelector('#open-link-card').closest('.modal'); return m.classList.contains('show') && !bootstrap.Modal.getInstance(m)._isTransitioning; }")
     page.keyboard.press("Enter")
-    assert page.evaluate("() => !document.querySelector('#open-link-open').disabled"), "Enter on the card does not open it"
-    assert page.locator(f"{TILE} .js-plotly-plot").count() == 0
+    page.wait_for_selector("#open-link-open", state="hidden")
+    assert page.locator(f"{TILE} .js-plotly-plot").count() == 0, "Enter is Cancel, not Open"
+    page.goto(block_server + "/")
+    page.goto(link(block_server, CELL_TYPE, z=None, subset={"n": 150, "seed": 0}, store_fp={"n_obs": 200, "n_var": 20}))
+    page.wait_for_selector("#open-link-open", state="visible", timeout=60000)
+    page.wait_for_selector("#open-link-card .open-link-heavy", timeout=30000)
     page.click("#open-link-open")
     until(page, DRAWN, GD, timeout=60)
     assert page.locator(f"{TILE} .coverage-placeholder").count() == 0, "the load is granted: no second question"
