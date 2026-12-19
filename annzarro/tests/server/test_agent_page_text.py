@@ -44,7 +44,12 @@ def strict(reply):
     def once(pairs):
         assert len({key for key, _ in pairs}) == len(pairs), [key for key, _ in pairs]
         return dict(pairs)
-    return json.loads(reply.get_data(as_text=True), object_pairs_hook=once)
+    text = reply.get_data(as_text=True)
+    try:
+        return json.loads(text, object_pairs_hook=once)
+    except json.JSONDecodeError as error:
+        problem = str(error)
+    raise AssertionError(f"the reply is not JSON: {problem}")
 
 
 def config_of(wanted, panel=TILE):
@@ -138,6 +143,8 @@ def test_a_user_who_is_shown_paths_gets_the_document_as_it_was_written(tmp_path)
 
 
 def test_a_text_with_a_path_before_a_quote_leaves_the_agents_state_readable(world):
+    world.ok(reason=f'see {sys.prefix}" x')
+    assert strict(world.page.get("state"))["proposals"][0]["reason"] == 'see " x'
     made = world.ok(reason=f'see {sys.prefix}" x', description=f'the folder "{world.app.config["data_dir"]}" is read')
     [card] = strict(world.page.get("state"))["proposals"]
     assert card["reason"] == 'see " x' and card["description"] == 'the folder "" is read'
@@ -163,7 +170,7 @@ def draw(world, monkeypatch, wanted):
 def test_a_drawing_of_a_set_that_names_a_path_is_of_the_set_the_user_is_shown(world, monkeypatch):
     wanted = titled(f"from {world.app.config['data_dir']}/b.zarr")
     made = render(world, wanted)
-    assert [(f["code"], f["path"]) for f in made["findings"]] == [("path_left_out", f"set.view.layout.panelConfigs.{TILE}.title")]
+    assert [(f["code"], f["path"]) for f in made.get("findings", [])] == [("path_left_out", f"set.view.layout.panelConfigs.{TILE}.title")]
     assert config_of(renders.document_of(world.app.config, made["id"]))["title"] == "from b.zarr"
     call(world.client, world.token, "cancel_render", {"id": made["id"]})
     rid, drawn = draw(world, monkeypatch, wanted)
@@ -207,7 +214,8 @@ def test_a_name_two_datasets_bear_is_refused_wherever_the_page_sends_it(tmp_path
             (page.post(f"grants/{gid}/scope", {"dataset": NAME, "add": True}), 404, "not_found"),
             (page.post(f"grants/{gid}/scope", {"dataset": NAME, "images": "off"}), 404, "dataset_not_in_grant"),
             (page.put("view", upload(NAME)), 409, "no_view_grant")):
-        assert (reply.status_code, reply.get_json()) == (code, {"error": error, "next": datasets.NAMESAKES_PAGE})
+        assert (reply.status_code, reply.get_json().get("error")) == (code, error), reply.get_json()
+        assert reply.get_json() == {"error": error, "next": datasets.NAMESAKES_PAGE}
     for text in (NAME, x, y):
         with app.app_context():
             assert datasets.resolve(app.config, "bob", text) is None
