@@ -88,7 +88,15 @@ def cut_paths(value: Any, depth: int = 0) -> Any:
     if isinstance(value, str):
         return cut(value)
     if isinstance(value, dict):
-        return {cut_paths(k, depth + 1): cut_paths(v, depth + 1) for k, v in value.items()}
+        out: Dict[Any, Any] = {}
+        for k, v in value.items():
+            key = base = cut_paths(k, depth + 1)
+            n = 1
+            while key in out:                        # two keys that are one without their path stay two: nothing either holds is lost
+                n += 1
+                key = f"{base}#{n}"
+            out[key] = cut_paths(v, depth + 1)
+        return out
     if isinstance(value, (list, tuple)):
         return [cut_paths(v, depth + 1) for v in value]
     return value

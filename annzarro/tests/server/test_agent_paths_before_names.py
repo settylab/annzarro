@@ -94,6 +94,18 @@ def test_a_short_name_behind_a_folder_is_withheld_by_every_tool_alike(tmp_path, 
     assert quoted(got) == ["<cell name>"], got
 
 
+@WHO
+@pytest.mark.parametrize("tool", CHECKING)
+def test_two_keys_that_are_one_without_their_path_hide_no_name(tmp_path, restricted, tool):
+    """The names of a set are looked for in what is left of it: where two keys become one, what each of them holds is still looked at."""
+    world = Both(tmp_path, restricted=restricted)
+    wanted = odd(f"near {REAL}")
+    wanted["view"]["layout"]["hierarchy"][-1]["type"] = {f"{world.data}/k": f"near {REAL}", "k": "v"}
+    wanted["view"]["layout"]["panelConfigs"][PLOT]["colour"] = {f"{world.data}/k": f"near {REAL}", "k": "v"}
+    got, _ = world.agent(tool, dataset="a.zarr", set=world.keep(wanted), **MORE.get(tool, {}))
+    assert REAL not in json.dumps(got) and world.data not in json.dumps(got), got
+
+
 # ---- a drawing around which the user's restriction changes -----------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("folder", ["", "/private_study/pub"], ids=["data", "a_granted_folder"])
@@ -333,6 +345,11 @@ def test_the_cut_ends_with_the_call_and_one_in_another_holds_alone():
             assert describe.label("/srv/data/a") == "data/a"
         assert describe.label("/srv/data/a") == "a" and describe.plain_label("/srv/data/a") == "/srv/data/a"
     assert describe.label("/srv/data/a") == "/srv/data/a"
+
+
+def test_two_keys_that_are_cut_to_one_stay_two():
+    with describe.without_paths(lambda text: text.replace("/srv/data/", "")):
+        assert describe.cut_paths({"/srv/data/k": 1, "k": 2, "/srv/data//srv/data/k": 3}) == {"k": 1, "k#2": 2, "k#3": 3}
 
 
 def test_the_cut_of_a_call_is_made_once_and_only_for_a_text_that_can_hold_a_path(monkeypatch):
