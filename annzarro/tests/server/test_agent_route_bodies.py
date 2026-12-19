@@ -536,11 +536,14 @@ def test_result_body_takes_each_phase(phase):
 
 
 def test_result_body_drops_unknown_keys_at_every_depth_and_normalises_subset():
+    """What the page wrote of a panel is cleaned when it is kept (``own_result``), after it is told with a stored set's pairs."""
     got = form.result_body({"sha256": SHA, "page": PAGE, "phase": "accepted", "zzz": 1,
                             "panels": {"cell-plot-a": {"ok": True, "zzz": 1}, "not-a-panel": {"ok": True}},
                             "subset": {"n": 3, "n_total": 4, "requested": {"where": []}, "applied": None, "zzz": 1}})
-    assert got == {"sha256": SHA, "page": PAGE, "phase": "accepted", "panels": {"cell-plot-a": {}},
+    assert got == {"sha256": SHA, "page": PAGE, "phase": "accepted", "panels": {"cell-plot-a": {"ok": True, "zzz": 1}},
                    "subset": {"requested": {"where": []}, "applied": None, "n": 3, "n_total": 4}}
+    kept = form.own_result({"panels": [{"id": "cell-plot-a"}], "has_subset": False, "subset": None}, got)
+    assert kept == {"panels": {"cell-plot-a": {}}, "subset": None}
 
 
 def test_result_body_counts_are_integers_from_0_below_2_to_the_53():

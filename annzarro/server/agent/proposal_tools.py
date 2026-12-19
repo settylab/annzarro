@@ -12,7 +12,7 @@ from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
 
-from . import activity, datasets, limits, page_text, proposal_form as form, proposals, renders, store, tools
+from . import activity, datasets, limits, page_text, proposal_form as form, proposals, renders, store, told, tools
 
 POLL_S = 0.5
 MAX_FINDINGS = 25
@@ -64,17 +64,18 @@ def _render_failed(ctx, rid, sha256, description):
 
 
 def _set_document(ctx, real, wanted):
-    """The document the agent's ``set`` names: the object itself, or the set the dataset stores under that name."""
+    """The document the agent's ``set`` names (the object itself, or the set the dataset stores under that name) and whether the dataset
+    stored it (the caller did not write it: without Values its cell names are redacted by the check)."""
     source = tools.resolve_set(ctx.config, ctx.user_name, real, wanted)
     missing = datasets.missing_set(real, source)
     if missing is not None:
         raise tools.ToolError("set_not_found", data={"sets": missing})
     if isinstance(source, dict):
-        return source
+        return source, False
     from annzarro.headless.errors import InputError
     from annzarro.headless.sources import resolve_panel_set
     try:
-        return resolve_panel_set(source, real).document
+        return resolve_panel_set(source, real).document, True
     except InputError:
         raise tools.ToolError("cannot_check") from None
 
@@ -86,31 +87,34 @@ def propose_view(ctx, args):
         wanted = form.propose_args(args)
     except form.FormError as error:
         raise tools.ToolError(error.code, error.message) from None
-    document = _set_document(ctx, real, wanted["set"])
+    document, stored = _set_document(ctx, real, wanted["set"])
     from annzarro.agent.check import check_panel_set, finding
+    from annzarro.agent.plotspec.answer import site_lines
     from annzarro.headless.errors import InputError
     if form.names_panels_outside(document):
         raise tools.ToolError("legacy_panels_refused")
+    values = datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset)
     try:
         prepared, texts, cut = _as_shown(ctx, document, description=wanted["description"], reason=wanted["reason"])
         text = form.canonical(prepared)
     except PanelSetError:
         _refused_by_check(ctx, [finding("error", "not_a_set", "This is not a panel set: it needs a `view`.")])
     except page_text.PathLeft as error:
-        _refused_by_check(ctx, [page_text.left_finding(error)])
+        _refused_by_check(ctx, [page_text.left_finding(error, named=values or not stored)])
     except ValueError:
         raise tools.ToolError("bad_arguments", "set holds a number that is not JSON.") from None
     for name, said in texts.items():
         if not said.strip():
             raise tools.ToolError("text_required", f"{name} holds nothing but a path, which this user is not shown. Say what you propose and why.")
     try:
-        checked = check_panel_set(real, prepared, values=datasets.values_allowed(ctx.config, ctx.grant, ctx.dataset)).as_dict()
+        result = check_panel_set(real, prepared, values=values, site=site_lines(ctx.config), stored=stored)
+        checked = result.as_dict()
     except InputError:
         raise tools.ToolError("cannot_check") from None
     errors = [f for f in checked["findings"] if f["level"] == "error"]
     if errors:
         _refused_by_check(ctx, errors)
-    findings = checked["findings"] + page_text.cut_findings(cut)
+    findings = checked["findings"] + page_text.cut_findings(cut, named=values or not stored)
     if wanted["mode"] == "add" and form.has_subset(prepared):
         findings = findings + [finding("note", "subset_ignored_in_add", "`add` does not change which cells are shown: `subset` is ignored.")]
     sha256 = form.digest(text)
@@ -120,7 +124,7 @@ def propose_view(ctx, args):
             raise tools.ToolError("render_mismatch", data={"failed": failed})
     row, text = form.row(pid=secrets.token_hex(16), user=ctx.user, grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=ctx.dataset,
                          mode=wanted["mode"], description=texts["description"], reason=texts["reason"], document=prepared,
-                         findings=findings, now=proposals.clock(), render=wanted["render"])
+                         findings=findings, now=proposals.clock(), render=wanted["render"], shown=told.redaction(result), stored=stored)
     row["account"] = ctx.grant.get("account")
     try:
         replaces = proposals.create(ctx.config, row, text, findings)
@@ -164,7 +168,7 @@ def _told(ctx, pid) -> dict:
     _need_dataset(ctx, row)
     # decided at the hand-out (contract 4.3): a panel's state is always told, the rest only where its images or its view would be
     detail = bool(ctx.grant["see_view"]) or renders.may_draw(ctx.config, ctx.grant, row["dataset"]).answer == "on"
-    return form.public(row, "agent", now=proposals.clock(), detail=detail)
+    return form.public(row, "agent", now=proposals.clock(), detail=detail, choice=told.choose(ctx.config, row))
 
 
 def get_proposal(ctx, args):

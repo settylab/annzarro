@@ -553,6 +553,31 @@
   "test_the_share_bases_differ_on_a_table_and_the_input_names_decide_which_axis_is_held",
   "test_the_sizes_of_the_axis_are_what_the_count_reads_and_no_moments_are_read"
  ],
+ "annzarro/tests/agent/plotspec/test_answer_bound_fuzz.py": [
+  "test_a_redactor_is_applied_after_the_cut_and_what_it_grows_is_cut_again",
+  "test_whatever_the_answer_holds_the_bound_holds_and_the_errors_are_counted"
+ ],
+ "annzarro/tests/agent/plotspec/test_answer_fit.py": [
+  "test_a_part_the_server_refuses_is_kept_or_marked_as_n_and_seed_are",
+  "test_a_subset_key_that_is_a_list_or_object_becomes_its_count_in_fit",
+  "test_a_subset_n_or_seed_the_server_refuses_is_kept_or_marked_and_the_answer_fits",
+  "test_a_whole_float_part_is_its_int_and_is_not_reported",
+  "test_a_whole_n_and_seed_are_kept_and_not_reported",
+  "test_an_error_is_kept_when_everything_lesser_goes",
+  "test_the_size_returned_is_the_size_measured_with_left_out_and_the_totals"
+ ],
+ "annzarro/tests/agent/plotspec/test_answer_measure.py": [
+  "test_the_command_cut_answer_says_so_and_keeps_its_errors",
+  "test_the_command_prints_what_it_measured_for_astral_names",
+  "test_the_cut_of_the_lesser_findings_keeps_the_count_of_errors",
+  "test_the_error_count_adds_what_the_note_left_out",
+  "test_the_measure_is_kept_for_one_call_only",
+  "test_the_measure_of_the_wire_never_under_counts",
+  "test_the_minimal_answer_fits_each_measure",
+  "test_the_minimal_answer_has_the_full_count_of_errors",
+  "test_the_note_of_the_check_says_how_many_it_left_out",
+  "test_the_tool_answer_on_the_wire_is_at_most_the_bound"
+ ],
  "annzarro/tests/agent/plotspec/test_build.py": [
   "test_a_document_without_panels_builds",
   "test_a_look_key_is_in_the_look_and_a_family_picks_its_rule",
@@ -636,6 +661,11 @@
   "test_the_zero_bin_variant_takes_the_zeros_apart_and_edges_come_from_the_rest",
   "test_two_builds_of_one_seed_give_the_same_arrays_and_another_seed_does_not",
   "test_two_stores_written_from_one_seed_hold_the_same_bytes"
+ ],
+ "annzarro/tests/agent/plotspec/test_depth_cap.py": [
+  "test_at_the_limit_the_set_is_read_untouched",
+  "test_the_limit_is_the_schemas",
+  "test_very_deep_where_gives_the_finding_and_no_exception"
  ],
  "annzarro/tests/agent/plotspec/test_export.py": [
   "test_a_figure_is_drawn_when_no_numbers_are_asked_for",
@@ -841,6 +871,10 @@
   "test_the_vectors_exercise_every_rule_the_port_models",
   "test_what_the_port_does_not_model_is_refused_not_guessed"
  ],
+ "annzarro/tests/agent/plotspec/test_names_read_piece_wise.py": [
+  "test_an_h5ad_index_is_read_in_slices_of_piece_rows",
+  "test_read_set_reads_piece_wise_under_a_budget_on_both_sides_of_chunked_from"
+ ],
  "annzarro/tests/agent/plotspec/test_normalize.py": [
   "test_a_mutation_fails_the_vectors",
   "test_context_config_does_not_change_the_stored_document",
@@ -857,7 +891,7 @@
   "test_a_list_marks_its_non_finite_entries_by_position",
   "test_a_list_of_256_or_less_has_no_total",
   "test_a_list_of_300_lists_256_with_its_total_and_truncated",
-  "test_a_name_goes_through_the_label_cleaner",
+  "test_a_name_has_its_control_characters_escaped_and_nothing_collapsed",
   "test_a_scalar_is_its_value_and_a_non_finite_one_is_null_with_a_flag",
   "test_a_small_grid_is_listed_with_its_shape",
   "test_a_value_per_cell_is_never_listed_only_its_length_and_hash",
@@ -1109,6 +1143,174 @@
   "test_the_time_budget_leaves_the_rest_with_why_time_and_the_status_partial",
   "test_without_numbers_the_answer_holds_the_rules_alone_and_nothing_is_read"
  ],
+ "annzarro/tests/agent/plotspec/test_plot_spec.py": [
+  "test_a_build_without_the_evaluator_says_unavailable_and_still_answers",
+  "test_a_name_with_quotes_newlines_and_code_is_only_a_cleaned_json_value",
+  "test_a_panel_is_asked_for_after_a_cut_and_fits",
+  "test_a_panel_narrows_the_answer_to_its_elements_and_their_ancestors",
+  "test_an_answer_over_the_limit_is_cut_to_the_graph_the_order_and_a_line_for_each_panel",
+  "test_an_unknown_panel_is_no_such_panel_and_an_input_error",
+  "test_an_unreadable_dataset_or_set_is_an_input_error",
+  "test_findings_of_the_check_come_first_and_errors_before_notes",
+  "test_numbers_status_of_each_gate",
+  "test_the_answer_is_the_builders_and_the_contracts_keys",
+  "test_the_evaluator_gets_no_panel_when_none_was_asked",
+  "test_the_evaluator_is_called_once_with_the_budget_and_its_header_is_the_answers",
+  "test_the_evaluator_is_not_asked_without_numbers_or_without_values",
+  "test_two_views_of_one_set_are_the_whole_and_the_part",
+  "test_without_values_no_number_of_the_data_is_in_the_answer"
+ ],
+ "annzarro/tests/agent/plotspec/test_plot_spec_bounds.py": [
+  "test_a_hostile_cleaned_panel_id_can_be_asked_for",
+  "test_a_locked_cell_name_is_a_value",
+  "test_a_locked_gene_name_stays_without_values",
+  "test_build_failure_with_panel_returns_the_errors",
+  "test_cut_answer_does_not_claim_numbers",
+  "test_hostile_panel_id",
+  "test_hostile_reference",
+  "test_hostile_table_column_key",
+  "test_ids_that_clean_alike_stay_two_nodes",
+  "test_size_after_cut"
+ ],
+ "annzarro/tests/agent/plotspec/test_plot_spec_join.py": [
+  "test_a_column_whose_name_needs_cleaning_is_still_read_and_its_numbers_are_the_columns",
+  "test_a_cut_answer_says_its_numbers_are_partial_for_size",
+  "test_a_panel_asked_for_has_the_numbers_it_has_in_the_whole",
+  "test_a_panel_over_a_subset_is_computed_on_the_subset",
+  "test_an_answer_that_fits_by_the_shared_measure_is_not_cut",
+  "test_no_reader_is_opened_without_values_and_the_evaluator_is_asked_with_both_gates_shut",
+  "test_the_evaluator_is_given_the_raw_specification_and_the_answer_is_cleaned_after",
+  "test_the_evaluator_is_given_what_the_rest_of_the_answer_leaves",
+  "test_the_evaluators_own_gate_stands_when_the_answers_is_passed",
+  "test_the_full_call_is_made_once_with_every_argument",
+  "test_the_holder_of_the_command_line_is_shell",
+  "test_the_seed_of_the_site_decides_the_default_subset",
+  "test_the_site_lines_are_handed_to_the_evaluator",
+  "test_the_two_sides_measure_one_size"
+ ],
+ "annzarro/tests/agent/plotspec/test_plot_spec_round4.py": [
+  "test_a_condition_on_a_listed_column_keeps_its_values_without_values",
+  "test_a_condition_that_may_name_a_cell_loses_its_values_without_values",
+  "test_a_panel_has_in_a_set_of_many_panels_the_numbers_it_has_in_the_whole",
+  "test_a_search_text_is_withheld_without_values",
+  "test_a_site_that_moves_the_large_plot_line_refuses_the_numbers_of_a_plot_over_it",
+  "test_an_answer_over_the_bound_that_nothing_can_cut_is_the_fixed_minimal_answer",
+  "test_levels_in_steps_keep_a_space_and_an_invisible_character_as_escapes",
+  "test_site_lines_read_the_flask_keys_and_keep_the_built_in_line_for_what_is_not_a_number",
+  "test_the_bound_holds_for_a_ring_of_groupings_and_names_the_cycles",
+  "test_the_bound_holds_for_a_subset_condition_list_and_names_what_it_left_out",
+  "test_the_command_reads_the_site_lines_of_its_configuration",
+  "test_the_one_site_dict_builds_the_specification_and_computes_the_numbers",
+  "test_two_panels_whose_ids_read_alike_are_two_panels_in_the_answer_and_can_be_asked_by_it"
+ ],
+ "annzarro/tests/agent/plotspec/test_read_time_cut.py": [
+  "test_a_proposal_string_longer_than_what_is_kept_is_dropped_without_values",
+  "test_a_string_longer_than_what_is_kept_is_dropped_when_withheld",
+  "test_a_title_straddling_a_cut_is_told_when_values_go_off_after_the_drawing",
+  "test_control_a_proposal_string_longer_than_what_is_kept_reads_cut_with_values",
+  "test_control_with_values_on_the_words_read_cut_as_before",
+  "test_the_page_reads_the_coverage_cut_as_before",
+  "test_the_texts_of_one_record_are_told_within_a_bound"
+ ],
+ "annzarro/tests/agent/plotspec/test_read_time_told.py": [
+  "test_a_drawing_whose_dataset_is_gone_is_refused_whatever_is_stored",
+  "test_a_long_message_is_cut_at_300_in_both_kept_forms",
+  "test_a_short_string_of_the_set_is_told_between_delimiters_whatever_it_is",
+  "test_a_short_title_is_told_between_delimiters",
+  "test_control_a_short_title_inside_a_longer_word_stays",
+  "test_get_proposal_after_values_go_off_tells_the_page_words_and_keeps_them_readable",
+  "test_get_proposal_with_values_on_tells_the_words_as_written",
+  "test_get_proposal_without_a_withheld_form_tells_only_the_states_and_says_so",
+  "test_spaces_and_control_characters_collapse_after_the_text_was_told",
+  "test_the_bytes_of_an_image_are_measured_when_it_is_read"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact.py": [
+  "test_a_key_is_redacted_and_the_string_that_refers_to_it_reads_the_same",
+  "test_a_key_that_meets_an_unchanged_key_is_told_apart",
+  "test_a_long_name_is_found_inside_any_string",
+  "test_a_name_of_the_wrong_type_or_empty_is_ignored",
+  "test_a_name_under_the_substring_length_is_found_as_a_whole_string_only",
+  "test_a_random_tree_never_keeps_a_planted_name_and_is_stable",
+  "test_a_regex_special_name_is_taken_literally",
+  "test_a_string_that_is_a_name_is_the_label_and_one_that_holds_it_keeps_its_rest",
+  "test_a_very_deep_tree_does_not_raise",
+  "test_no_names_returns_the_tree_and_nothing_is_changed_in_place",
+  "test_the_longer_name_wins_over_the_one_it_contains",
+  "test_two_keys_that_come_to_the_same_text_stay_two_deterministically",
+  "test_values_that_hold_no_name_come_back_equal"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_corpus.py": [
+  "test_no_free_text_stands_in_any_answer_when_the_cell_names_cannot_be_read",
+  "test_no_obs_name_stands_in_any_answer_without_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_cost.py": [
+  "test_a_name_rewritten_in_place_with_its_times_restored_is_read_again",
+  "test_a_reset_clears_the_cached_names",
+  "test_a_set_larger_than_the_whole_budget_is_not_kept_and_drops_nothing",
+  "test_a_store_that_is_rewritten_is_read_again",
+  "test_a_store_whose_names_file_is_touched_is_read_again",
+  "test_one_check_builds_the_scan_and_the_table_once_however_often_it_is_asked",
+  "test_one_plot_spec_builds_the_scan_and_the_table_once",
+  "test_room_is_made_before_the_names_are_read",
+  "test_the_cached_names_count_in_the_name_index_bytes",
+  "test_the_gene_names_of_a_long_axis_read_chunk_by_chunk_are_the_names_the_reader_lists",
+  "test_the_names_are_read_once_while_the_store_is_unchanged",
+  "test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_fuzz.py": [
+  "test_a_document_the_caller_passes_is_returned_as_written",
+  "test_a_name_cut_at_a_length_the_code_writes_leaves_no_prefix",
+  "test_names_forced_none_no_planted_free_text_stands_in_an_answer",
+  "test_names_under_the_cap_no_planted_cell_name_stands_in_an_answer",
+  "test_the_harness_sees_a_cut_name_when_the_input_side_is_not_redacted",
+  "test_the_harness_sees_a_leak_when_the_fallback_withholds_nothing",
+  "test_the_harness_sees_a_leak_when_the_redactor_is_the_identity",
+  "test_very_deep_any_all_chains"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_names.py": [
+  "test_a_long_free_text_is_withheld_whole_before_it_is_cut",
+  "test_a_mapping_gives_each_name_its_own_label",
+  "test_a_name_of_four_characters_is_redacted_inside_a_key_and_a_value_and_a_shorter_one_as_a_whole_string_only",
+  "test_a_name_with_a_space_run_is_found_in_the_cleaned_form_the_answer_writes",
+  "test_a_set_of_3000_names_redacts_a_50_kb_answer_quickly",
+  "test_free_text_allows_vocabulary_structure_names_and_generated_ids_only",
+  "test_free_texts_joined_and_cut_at_the_value_limit_leave_no_prefix_in_the_fallback",
+  "test_redaction_is_idempotent_and_never_alters_a_label",
+  "test_the_fallback_keeps_the_gene_names_the_store_lists_as_structure_and_withholds_the_rest",
+  "test_with_values_no_name_is_read_for_redaction_and_nothing_is_redacted",
+  "test_without_values_a_name_read_from_the_dataset_stands_in_no_answer_and_adds_no_finding",
+  "test_without_values_and_unreadable_names_free_text_is_withheld_with_one_note",
+  "test_without_values_the_cell_names_are_read_once_through_the_dataset_facts"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_scale.py": [
+  "test_a_64_kilobyte_document_is_scanned_for_a_million_names_of_three_hundred_lengths_in_under_two_seconds",
+  "test_one_cold_plot_spec_at_three_million_names_read_from_the_store_costs_under_two_seconds_and_600_megabytes",
+  "test_the_equivalence_test_sees_a_head_left_out_of_the_index",
+  "test_the_head_filter_has_a_fixed_size_and_a_collision_changes_no_match",
+  "test_the_scan_with_the_index_finds_what_the_scan_of_every_length_finds"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_scale_layouts.py": [
+  "test_one_cold_plot_spec_holds_the_memory_bound_on_every_store_layout"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_stored.py": [
+  "test_a_cell_name_cut_at_the_value_limit_of_a_wrong_typed_value_in_a_stored_set_leaves_no_prefix",
+  "test_a_cell_name_cut_at_thirty_in_a_stored_subset_value_leaves_no_prefix",
+  "test_a_document_the_caller_passes_is_not_redacted_and_no_name_is_read",
+  "test_a_fragment_of_a_cell_name_typed_to_find_cells_in_a_stored_set_is_withheld",
+  "test_a_value_is_redacted_whole_before_it_is_joined_or_cut",
+  "test_cell_names_joined_and_cut_at_the_value_limit_of_a_stored_set_leave_no_prefix",
+  "test_the_default_set_and_a_named_set_are_stored_sets",
+  "test_the_table_is_the_names_the_stored_document_holds_and_the_typed_text_not_all_the_names",
+  "test_the_text_typed_to_find_cells_is_the_search_the_criteria_and_the_conditions_on_the_index_at_any_depth"
+ ],
+ "annzarro/tests/agent/plotspec/test_redact_structure.py": [
+  "test_a_cell_named_like_a_word_of_the_answer_keeps_the_answers_structure",
+  "test_every_code_the_code_writes_is_protected",
+  "test_free_text_mode_keeps_the_answers_structure_for_a_title_that_is_one_of_its_words",
+  "test_is_protected_covers_the_vocabulary_the_levels_the_codes_and_a_rule_id",
+  "test_the_proposal_gate_reads_the_errors_of_a_redacted_answer",
+  "test_the_protected_words_cover_every_word_the_answers_write"
+ ],
  "annzarro/tests/agent/plotspec/test_reference_bins.py": [
   "test_a_balance_column_of_any_kind_is_grouped_as_the_product_groups_it",
   "test_a_balanced_subset_takes_a_small_group_whole_and_shares_what_is_left",
@@ -1317,6 +1519,17 @@
   "test_the_statistics_are_those_of_the_cells_with_the_population_sd",
   "test_the_vectors_and_the_module_name_the_same_bases_and_statistics",
   "test_the_vectors_have_the_channel_threshold_edge_between_the_features_for_the_fraction"
+ ],
+ "annzarro/tests/agent/plotspec/test_render_routes_shown.py": [
+  "test_a_drawn_plot_is_read_by_its_handle_and_not_by_its_raw_id",
+  "test_a_guess_of_the_shown_id_selects_the_plot_and_the_agent_can_name_it",
+  "test_control_the_image_of_a_set_with_values_draws_its_own_title",
+  "test_control_with_values_the_proposal_keeps_the_raw_ids_and_the_subset",
+  "test_control_with_values_the_raw_ids_stand_in_the_uris",
+  "test_current_title_is_the_shown_one",
+  "test_get_proposal_does_not_return_a_stored_sets_panel_ids",
+  "test_get_proposal_leaves_the_typed_subset_values_out",
+  "test_the_image_draws_the_shown_title_and_the_stored_document_keeps_its_own"
  ],
  "annzarro/tests/agent/plotspec/test_requests.py": [
   "test_a_builder_changes_neither_its_configuration_nor_its_context",
@@ -1880,6 +2093,360 @@
   "test_three_hundred_groups_are_cut_at_256_and_the_codes_hashed",
   "test_two_factors_hidden_small_groups_on_the_subset"
  ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_cost.py": [
+  "test_defect_layout_holds_the_bound",
+  "test_defect_values_on_check_of_a_guarded_store_says_why_the_names_were_not_read",
+  "test_fallback_is_at_least_as_strict_as_the_names_mode_on_every_render_route",
+  "test_fallback_is_at_least_as_strict_as_the_names_mode_on_propose_and_get_proposal",
+  "test_layout_control",
+  "test_two_concurrent_cold_calls_on_two_stores"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_hash.py": [
+  "test_a_chunk_that_breaks_halfway_gives_no_set",
+  "test_an_adversarial_chunk_is_refused_or_exactly_numcodecs",
+  "test_defect_a_bytes_index_is_held_as_the_names_not_as_their_repr",
+  "test_defect_a_chunk_holding_fewer_items_than_its_rows_is_not_accepted",
+  "test_defect_the_decoded_size_of_a_gzip_format_3_chunk_is_not_underestimated",
+  "test_defect_the_zero_run_window_never_holds_more_than_the_footprint_counts",
+  "test_every_name_the_reader_lists_is_a_member_of_the_long_axis_set",
+  "test_find_names_with_a_name_set_is_find_names_with_the_strings",
+  "test_the_server_code_does_not_fix_the_hash_seed",
+  "test_vlen_names_of_mutated_chunks_are_refused_or_exactly_numcodecs",
+  "test_vlen_names_of_random_chunks_are_numcodecs_decode"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope.py": [
+  "test_a_right_and_a_wrong_raw_id_get_the_same_refusal",
+  "test_control_current_and_cancel_name_the_plot_as_shown",
+  "test_control_the_proposal_reply_and_the_agent_form_without_detail_are_clean",
+  "test_control_with_values_the_recipe_keeps_the_raw_id",
+  "test_defect_get_render_passes_a_page_reason_that_names_the_raw_id",
+  "test_defect_read_resource_hands_the_agent_the_recipe_with_the_raw_ids_and_subset",
+  "test_defect_the_python_snippet_names_a_handle_that_export_panels_cannot_select",
+  "test_get_proposal_with_detail_tells_the_pages_panel_text_with_the_shown_ids",
+  "test_the_shown_ids_of_render_and_proposal_differ_for_alike_plots",
+  "test_two_plots_whose_shown_ids_read_alike_stay_two_handles"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool10_scope_browser.py": [
+  "test_control_with_values_the_image_keeps_its_whole_recipe",
+  "test_defect_the_image_an_agent_reads_holds_no_cell_name_of_a_stored_set"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool11_cost.py": [
+  "test_defect_gzip_chunk_decoding_past_4_gib_is_not_approved_from_its_wrapped_isize",
+  "test_defect_layout11_holds_the_bound",
+  "test_layout11_control",
+  "test_what_is_counted_for_a_chunk_is_over_the_peak_its_read_reaches"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool11_fuzz.py": [
+  "test_control_a_str_index_on_a_short_axis_is_held_as_the_names",
+  "test_defect_a_bytes_index_on_a_short_axis_is_held_as_the_names",
+  "test_mutated_chunks_1500_new_seeds",
+  "test_random_chunks_1500_new_seeds"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool11_images.py": [
+  "test_a_recipe_under_another_keyword_or_chunk_type_is_not_handed_on",
+  "test_characterise_a_truncated_png_is_cut_to_signature_and_ihdr",
+  "test_characterise_an_svg_recipe_without_the_key_string_is_handed_on",
+  "test_control_a_check_drawing_s_inline_images_and_layout_have_no_recipe",
+  "test_control_a_non_png_under_png_is_not_handed_on",
+  "test_control_a_png_without_a_recipe_is_unchanged",
+  "test_control_a_prefixed_or_uppercase_metadata_with_the_id_is_refused",
+  "test_control_an_inline_set_without_values_keeps_its_recipe_of_the_agents_own_text",
+  "test_control_an_svg_is_never_drawn_for_an_agent_view_request",
+  "test_control_the_honest_recipe_is_cut_and_the_rest_is_kept_byte_for_byte",
+  "test_control_the_svg_recipe_as_the_page_writes_it_is_cut",
+  "test_control_with_values_the_image_keeps_its_recipe",
+  "test_control_without_values_every_image_read_has_no_recipe_and_is_a_whole_png",
+  "test_defect_bytes_after_iend_are_handed_on",
+  "test_defect_get_render_tells_the_size_of_the_image_with_its_recipe",
+  "test_defect_values_revoked_get_render_still_tells_the_subset_cell_names",
+  "test_defect_values_revoked_the_image_still_hands_the_subset_cell_names",
+  "test_without_recipe_hands_on_no_recipe_text"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool11_texts.py": [
+  "test_control_a_name_at_the_ids_end_one_form_in_nodes_and_findings",
+  "test_control_a_name_that_takes_the_ids_end_reads_alike_in_both",
+  "test_control_an_uncut_page_text_is_told",
+  "test_control_get_proposal_tells_a_short_table_title_quoted_by_the_plot",
+  "test_control_the_agent_is_not_told_the_closed_tables_title",
+  "test_defect_a_notice_cut_at_100_characters_keeps_the_cell_name_of_the_raw_plot_id",
+  "test_defect_get_proposal_tells_a_table_title_longer_than_100_characters",
+  "test_defect_get_render_tells_the_id_of_an_untitled_table_a_plot_filters_by",
+  "test_defect_get_render_tells_the_title_of_the_table_a_plot_filters_by",
+  "test_defect_on_the_real_route_a_finding_writes_a_panel_id_as_a_node_does",
+  "test_defect_plot_spec_and_the_render_reply_write_one_form_of_a_panel_id",
+  "test_fallback_findings_and_plot_spec_are_at_least_as_strict",
+  "test_fallback_is_at_least_as_strict_as_the_names_mode_on_get_proposal_with_detail",
+  "test_fallback_is_at_least_as_strict_as_the_names_mode_on_the_told_render_texts",
+  "test_replacer_a_title_shorter_than_four_characters_is_replaced_only_where_the_page_quotes_it",
+  "test_replacer_chained_forms_never_leave_or_bring_back_a_raw",
+  "test_replacer_ids_differing_only_in_case_are_two",
+  "test_replacer_same_raw_title_two_told_forms_uses_one"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool11_texts_browser.py": [
+  "test_defect_get_render_tells_the_title_of_the_closed_table_the_plot_filters_by"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool12_mem.py": [
+  "test_defect_a_gzip_chunk_of_two_members_is_told_by_all_of_them",
+  "test_defect_a_zstd_chunk_of_two_frames_is_told_by_all_of_them",
+  "test_defect_layout12_holds_the_bound",
+  "test_layout12_control"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool12_png.py": [
+  "test_a_deflate_stream_split_over_several_idat_chunks_is_kept_and_what_follows_its_end_is_cut",
+  "test_a_fixed_size_chunk_is_kept_at_its_size_and_dropped_at_any_other",
+  "test_a_kept_type_of_a_wrong_length_hands_on_no_text",
+  "test_a_truncated_deflate_stream_is_kept_as_it_is",
+  "test_an_idat_that_is_no_deflate_stream_hands_on_no_text",
+  "test_control_a_bad_crc_does_not_matter_for_what_is_dropped",
+  "test_control_a_duplicated_ihdr_is_kept_and_carries_no_text",
+  "test_control_a_non_png_under_the_png_format_is_refused",
+  "test_control_a_png_cut_inside_the_recipe_chunk_hands_on_only_the_whole_chunks_before",
+  "test_control_a_png_with_no_recipe_is_byte_identical",
+  "test_control_a_text_chunk_between_signature_and_ihdr_is_dropped",
+  "test_control_a_type_that_differs_from_the_allowlist_by_case_or_byte_is_dropped",
+  "test_control_an_ihdr_with_an_oversized_length_leaves_only_the_signature",
+  "test_control_an_oversized_length_cuts_there",
+  "test_control_bytes_before_the_signature_refuse_the_image",
+  "test_control_empty_signature_only_and_short_inputs_hand_on_no_text",
+  "test_control_free_bytes_between_signature_and_ihdr_cut_the_image_to_its_signature",
+  "test_control_jpeg_and_webp_are_refused_when_they_carry_the_key_and_otherwise_passed_unchanged",
+  "test_control_the_honest_page_png_loses_only_its_recipe_chunk",
+  "test_palette_chunks_are_kept_at_their_size",
+  "test_sbit_bkgd_and_trns_are_kept_at_the_size_of_their_colour_type",
+  "test_text_after_the_deflate_end_inside_idat_is_cut_and_the_chunk_stays_valid",
+  "test_the_recipe_key_inside_a_kept_type_of_the_wrong_length_is_dropped_with_that_chunk"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool12_texts.py": [
+  "test_control_a_short_title_that_is_a_cell_name_quoted_alone_is_told",
+  "test_control_get_render_tells_a_title_with_odd_spaces",
+  "test_control_r3_values_off_at_create_on_at_read_is_told_raw",
+  "test_control_r3_values_on_throughout_tells_the_raw_title",
+  "test_control_the_frame_rewrites_every_kind_of_panel_title",
+  "test_control_titles_with_metacharacters_or_equal_to_another_raw_id_are_told",
+  "test_defect_a_short_title_that_is_a_cell_name_written_without_its_own_quotes",
+  "test_defect_get_proposal_tells_a_title_after_the_record_was_cut",
+  "test_defect_get_proposal_tells_a_title_the_record_cleaned",
+  "test_defect_r3_an_svg_drawn_with_values_is_read_as_text_after_values_go_off",
+  "test_defect_r3_get_proposal_after_values_go_off_tells_the_subset_and_the_raw_title",
+  "test_defect_r3_get_render_after_values_go_off_names_the_plot_by_its_raw_id_and_title",
+  "test_defect_r3_get_render_after_values_go_off_tells_the_page_text_quoting_a_table_title"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_mem.py": [
+  "test_probe13_control_one_honest_read_alone",
+  "test_probe13_fixed_width_names_are_right",
+  "test_probe13_format_3_is_right_or_refused",
+  "test_probe13_one_read_holds_the_bound",
+  "test_probe13_two_honest_reads_of_two_stores_at_once",
+  "test_probe13_vlen_bytes_is_right_or_refused"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_more.py": [
+  "test_probe13_get_proposal_with_a_page_text_naming_the_focused_cell",
+  "test_probe13_the_gene_names_of_the_numbers_are_bounded"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_poll.py": [
+  "test_probe13_a_poll_is_cheap_after_the_first"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool13_texts.py": [
+  "test_probe13_a_page_text_that_names_the_sets_focused_cell",
+  "test_probe13_a_title_equal_to_a_key_or_state_keeps_the_record_readable",
+  "test_probe13_char_short_titles_in_sentences",
+  "test_probe13_char_words_of_a_record_that_a_title_can_rewrite",
+  "test_probe13_the_agent_learns_that_a_long_string_was_left_out",
+  "test_probe13_the_store_is_rewritten_with_other_names_before_the_read",
+  "test_probe13_values_go_off_between_the_two_checks_of_one_get_render",
+  "test_probe13_values_go_off_during_wait_for_render"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool23_a.py": [
+  "test_F1a_two_levels_that_clean_alike_stay_two_in_the_numbers",
+  "test_F1b_two_ticked_levels_that_clean_alike_stay_two_in_the_steps",
+  "test_F1c_two_panels_whose_ids_clean_alike_keep_two_summary_lines",
+  "test_F2a_a_large_subset_condition_list_still_fits",
+  "test_F2b_a_long_cycle_still_fits",
+  "test_F3_an_answer_the_evaluator_fit_into_its_room_is_not_cut_to_the_graph",
+  "test_F3b_numbers_that_cleaning_pushes_over_are_dropped_before_the_elements",
+  "test_F4a_no_number_given_is_not_logged_as_given",
+  "test_F4b_a_cut_answer_holds_no_number_and_the_audit_does_not_say_so",
+  "test_F4c_an_answer_with_numbers_is_logged_with_them",
+  "test_F5a_an_unlocked_cell_reference_keeps_its_cell_name_without_values",
+  "test_F5b_a_condition_on_cell_ids_keeps_its_cell_names_without_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool23_b.py": [
+  "test_probe_j3_a_criterion_matched_by_its_title_keeps_its_column_when_a_panel_is_asked",
+  "test_probe_j4_a_not_allowed_answer_says_why_on_every_declared_output",
+  "test_probe_j6_a_site_that_moves_the_subset_threshold_gets_that_subset_in_the_answer",
+  "test_probe_the_spec_help_does_not_say_the_numbers_are_unavailable"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool4_bound.py": [
+  "test_P1_a_subset_n_or_seed_that_is_a_long_list_still_fits",
+  "test_P1_b_a_subset_n_that_is_a_large_object_still_fits",
+  "test_P1_c_a_set_file_on_disk_with_a_long_subset_n_still_fits",
+  "test_P2_left_out_is_measured_with_the_answer",
+  "test_P2_left_out_names_each_part_once",
+  "test_P3_the_checks_error_survives_when_cutting_the_subset_conditions_alone_fits"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool4_q65.py": [
+  "test_a_criteria_entry_that_is_not_an_object_is_not_copied",
+  "test_a_criterion_key_other_than_value_is_not_copied",
+  "test_a_criterion_on_a_listed_column_of_the_index_names_cells",
+  "test_a_criterion_on_a_listed_columns_key_whose_title_is_the_index_names_cells",
+  "test_a_gene_plot_colour_of_one_cell_does_not_name_it",
+  "test_a_name_holding_key_of_the_wrong_type_is_not_echoed",
+  "test_a_search_text_that_is_not_a_string_is_withheld",
+  "test_a_subset_condition_on_the_cell_names_does_not_name_them",
+  "test_a_table_column_of_an_obsp_row_does_not_name_its_cell",
+  "test_the_focused_cell_and_the_row_hints_do_not_name_cells",
+  "test_the_kept_selections_of_a_table_do_not_name_cells"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool4_site.py": [
+  "test_probe_a_default_subset_larger_than_the_dataset_is_the_dataset",
+  "test_probe_site_lines_take_a_float_size_and_seed_as_the_server_does",
+  "test_probe_spec_takes_config_after_the_subcommand",
+  "test_probe_the_findings_name_the_default_subset_the_answer_opens_on",
+  "test_probe_the_findings_warn_of_large_plot_mode_at_the_sites_line"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool5_bound.py": [
+  "test_C1_a_set_under_the_threshold_fits_and_keeps_its_errors",
+  "test_C2_the_cli_on_a_small_broken_set_exits_with_errors",
+  "test_P1_a_set_with_thousands_of_missing_references_still_fits",
+  "test_P1_b_the_cli_on_such_a_set_exits_with_errors_and_bounded_json",
+  "test_P1_c_the_builder_does_not_list_what_the_check_says_it_left_out",
+  "test_P2_a_library_document_with_a_huge_int_subset_n_is_not_a_crash"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool5_q65.py": [
+  "test_a_cell_named_column_of_the_wrong_type_is_not_echoed",
+  "test_a_criterion_on_a_cell_table_column_named_for_a_cell_does_not_name_it",
+  "test_a_criterion_on_a_gene_table_column_named_for_a_cell_does_not_name_it",
+  "test_a_subset_balance_or_part_of_the_wrong_type_is_not_copied",
+  "test_a_subset_condition_on_a_named_index_does_not_name_cells",
+  "test_a_subset_condition_on_the_cell_names_inside_a_group_does_not_name_them",
+  "test_a_subset_that_is_not_an_object_is_not_echoed",
+  "test_a_subset_where_that_is_not_a_list_of_objects_is_not_copied",
+  "test_control_a_cell_named_column_of_the_right_type_is_not_echoed",
+  "test_control_a_named_index_store_without_a_subset_names_no_cell",
+  "test_control_a_subset_balanced_on_a_column_names_no_cell",
+  "test_control_a_top_level_condition_on_the_cell_names_is_counted",
+  "test_control_tables_with_a_column_named_for_a_cell_and_a_criterion_elsewhere_name_no_cell"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool5_shared.py": [
+  "test_a_subset_the_server_refuses_is_refused_for_the_evaluator_too",
+  "test_a_whole_float_n_or_seed_reaches_the_evaluator_as_the_server_applies_it",
+  "test_without_values_no_criterion_carries_a_cell_name"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool67_bound.py": [
+  "test_a_cell_named_findings_does_not_break_the_answer",
+  "test_a_cut_keeps_the_count_of_errors_past_the_per_code_cap",
+  "test_a_lone_surrogate_in_a_column_name_does_not_raise",
+  "test_cli_spec_prints_at_most_the_bound",
+  "test_free_text_error_keeps_the_error_level",
+  "test_free_text_findings_does_not_break_the_answer"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool67_names.py": [
+  "test_without_values_the_answer_does_not_tell_a_cell_name_from_other_text"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_cost.py": [
+  "test_a_name_written_in_place_is_seen",
+  "test_a_symlink_swapped_to_another_store_reads_the_new_names",
+  "test_an_index_renamed_to_another_column_is_read_again",
+  "test_cold_cost_at_three_million_names_read_from_the_store",
+  "test_concurrent_cold_checks_read_the_names_once",
+  "test_signature_walk_cost_and_the_fallback_past_max_files",
+  "test_work_per_plot_spec_and_per_check"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_cuts.py": [
+  "test_a_cell_name_shaped_like_a_rule_id_is_withheld",
+  "test_a_name_cut_below_min_prefix_at_the_end_of_a_wrong_typed_value_is_withheld",
+  "test_a_name_inside_a_list_value_cut_at_thirty_in_the_middle_of_a_join_is_withheld",
+  "test_a_name_with_a_quote_in_a_wrong_typed_value_is_withheld",
+  "test_a_short_sample_prefix_cut_at_the_end_of_a_join_is_withheld",
+  "test_free_text_mode_a_text_inside_a_list_value_cut_at_thirty_mid_join_is_withheld",
+  "test_integer_cell_names_do_not_rewrite_the_embedding_columns",
+  "test_numeric_cell_names_do_not_rewrite_the_document_sha256",
+  "test_the_structure_guard_sees_a_new_answer_key"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_scope.py": [
+  "test_a_panel_argument_does_not_confirm_a_redacted_cell_name_of_a_stored_set",
+  "test_a_search_text_inside_the_documents_hash_does_not_corrupt_document_sha256",
+  "test_a_search_text_like_the_format_version_does_not_rewrite_the_answers_version",
+  "test_a_search_text_like_the_program_version_does_not_rewrite_the_answers_annzarro",
+  "test_a_set_name_is_shown_whole_by_the_listing_and_by_the_check",
+  "test_propose_view_of_a_stored_set_does_not_return_its_cell_names_without_values",
+  "test_the_render_reply_of_a_stored_set_does_not_return_its_cell_names_without_values",
+  "test_two_panels_whose_ids_hold_typed_text_stay_two_panels"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool8_wire.py": [
+  "test_defect_a_falsy_part_the_server_refuses_is_dropped_silently",
+  "test_defect_a_long_jsonrpc_id_puts_the_body_past_the_bound",
+  "test_defect_a_non_finite_subset_value_makes_the_reply_not_json",
+  "test_defect_for_agent_grows_the_body_past_the_bound",
+  "test_holds_errors_total_is_1000_at_every_cut_level",
+  "test_holds_most_name_fuzz_cases_are_stored",
+  "test_holds_the_measure_is_reset_after_a_raise_and_not_seen_by_another_thread",
+  "test_holds_the_prefix_control_bites_on_the_prefix_rule"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool9_cost.py": [
+  "test_a_chunk_renamed_over_the_old_one_with_times_restored_is_seen",
+  "test_a_failing_read_is_not_rerun_by_each_waiter",
+  "test_a_search_index_built_after_the_names_fill_the_budget_keeps_the_total_within_it",
+  "test_a_set_over_the_budget_is_read_for_each_call_not_kept_and_still_redacted",
+  "test_a_symlinked_chunk_retargeted_is_seen",
+  "test_a_symlinked_chunk_rewritten_in_place_is_seen",
+  "test_an_index_grown_in_place_with_stale_consolidated_metadata",
+  "test_cold_rss_case",
+  "test_cold_rss_many_heads_repeated_five_times",
+  "test_concurrent_misses_on_two_stores_hold_no_more_than_the_budget",
+  "test_k_concurrent_misses_on_one_store_read_once",
+  "test_reset_all_clears_the_names_and_the_health_bytes_count_them",
+  "test_signature_walk_on_fh_fast_at_max_files"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool9_input.py": [
+  "test_a_cell_named_like_a_held_field_does_not_rewrite_it",
+  "test_a_name_as_a_dict_key_inside_a_value_is_withheld",
+  "test_a_name_cut_inside_a_wrong_typed_title_is_withheld",
+  "test_a_name_cut_inside_the_joined_gone_values_is_withheld",
+  "test_a_name_with_a_quote_a_backslash_a_control_and_an_astral_character_inside_a_list_is_withheld",
+  "test_a_numeric_looking_name_is_withheld",
+  "test_defect_a_cell_name_inside_an_aspect_word_rewrites_the_element_ids",
+  "test_defect_a_cell_named_like_a_word_of_a_rule_rewrites_the_rules_text",
+  "test_defect_a_cell_named_like_an_obs_column_rewrites_the_column_where_it_is_structure",
+  "test_defect_a_follow_up_render_call_returns_the_stored_titles_cell_name",
+  "test_defect_a_short_cell_name_stands_in_a_findings_path_while_its_value_is_redacted",
+  "test_defect_integer_cell_names_rewrite_a_four_digit_embedding_column",
+  "test_defect_the_render_reply_cuts_a_title_before_it_is_redacted",
+  "test_free_text_mode_a_dict_key_inside_a_value_is_withheld",
+  "test_free_text_mode_a_text_cut_inside_a_wrong_typed_title_is_withheld",
+  "test_integer_cell_names_keep_the_embedding_columns",
+  "test_numeric_names_in_a_subset_do_not_rewrite_the_document_sha256",
+  "test_placeholder_text_in_the_document_puts_back_no_held_value",
+  "test_the_render_reply_keeps_a_stored_titles_cell_name_out"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool9_scope.py": [
+  "test_a_set_name_holding_a_cell_name_is_shown_whole_by_plot_spec_and_set_not_found",
+  "test_an_integer_cell_name_does_not_rewrite_the_render_replys_created_time",
+  "test_an_integer_cell_name_does_not_rewrite_the_render_replys_id",
+  "test_cancel_render_does_not_return_a_stored_sets_cell_name",
+  "test_control_propose_view_of_the_callers_own_dict_is_not_redacted",
+  "test_control_propose_view_with_values_shows_the_name",
+  "test_control_the_render_reply_of_a_stored_set_is_redacted",
+  "test_get_render_does_not_return_the_stored_sets_subset_values",
+  "test_get_render_when_done_does_not_return_a_stored_sets_cell_name",
+  "test_get_render_when_done_does_not_return_the_stored_document",
+  "test_get_render_while_queued_does_not_return_a_stored_sets_cell_name",
+  "test_propose_view_needs_a_set_so_the_default_set_is_no_route",
+  "test_propose_view_of_a_bare_stored_name_does_not_return_its_cell_names",
+  "test_render_panels_does_not_tell_a_right_guess_of_a_redacted_id_from_a_wrong_one",
+  "test_the_agents_own_reason_comes_back_as_written",
+  "test_wait_for_render_does_not_return_a_stored_sets_cell_name"
+ ],
+ "annzarro/tests/agent/plotspec/test_review_probe_tool9_wire.py": [
+  "test_an_id_that_is_written_longer_than_the_margin_allows_is_refused",
+  "test_defect_a_non_finite_number_elsewhere_in_the_set_makes_the_reply_not_json",
+  "test_defect_an_astral_id_and_a_real_cut_answer_put_the_body_past_the_bound",
+  "test_defect_an_id_within_max_id_characters_puts_the_body_past_the_bound",
+  "test_defect_the_cached_names_and_the_indices_together_exceed_the_one_budget",
+  "test_defect_the_check_tool_reply_with_a_nan_is_not_json",
+  "test_holds_other_id_forms_are_answered_or_refused_cleanly",
+  "test_holds_the_body_sent_is_within_the_bound_after_for_agent"
+ ],
  "annzarro/tests/agent/plotspec/test_rule_outputs.py": [
   "test_a_derived_output_is_declared_and_names_a_key_that_is_returned",
   "test_a_rule_with_no_reference_gives_its_numbers_by_page",
@@ -1913,6 +2480,7 @@
  ],
  "annzarro/tests/agent/plotspec/test_spec_reads_every_key.py": [
   "test_a_key_the_builder_cannot_place_is_named",
+  "test_a_subset_n_or_seed_is_written_as_the_server_reads_it_and_a_refused_one_stays_refused",
   "test_every_data_key_of_every_case_is_read",
   "test_every_data_key_of_every_document_of_the_docs_is_read",
   "test_the_corpus_is_not_smaller_than_it_was"
@@ -1945,6 +2513,80 @@
   "test_the_step_carries_one_decision_for_each_criterion",
   "test_unknown_types_stop_by_title",
   "test_which_column"
+ ],
+ "annzarro/tests/agent/plotspec/test_told_text.py": [
+  "test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it",
+  "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
+  "test_get_render_tells_the_pages_message_notices_and_coverage_with_the_shown_id_and_title",
+  "test_the_teller_goes_through_the_texts_of_a_record_and_tries_the_longest_first",
+  "test_without_recipe_drops_the_recipe_chunk_in_every_text_form_and_keeps_the_rest",
+  "test_without_recipe_hands_on_only_what_it_can_vouch_for",
+  "test_without_recipe_takes_the_svg_metadata_out"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool10_structure_wire.py": [
+  "test_a_cell_named_like_a_word_of_a_not_captured_reason_leaves_the_reason",
+  "test_a_cell_named_like_a_word_of_the_panel_type_leaves_the_panel_type_of_an_id",
+  "test_a_cell_named_view_leaves_the_views_own_element_ids",
+  "test_a_digit_column_of_an_unlisted_entry_is_data",
+  "test_a_source_entry_with_a_key_that_is_no_text_is_not_structure",
+  "test_a_whole_string_redaction_writes_the_panel_id_as_one_label",
+  "test_an_integer_cell_name_does_not_rewrite_a_tile_ids_last_segment",
+  "test_dumps_never_writes_nan",
+  "test_finite_changes_only_what_is_not_a_finite_number",
+  "test_the_command_line_prints_json_for_a_non_finite_number",
+  "test_the_path_of_a_finding_is_redacted_by_segment",
+  "test_two_keys_that_read_alike_once_redacted_keep_both_values"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool11_one_panel_form.py": [
+  "test_a_finding_writes_a_panel_id_as_a_node_does",
+  "test_through_as_dict_a_finding_writes_a_panel_id_as_a_node_does",
+  "test_without_a_redactor_a_finding_keeps_the_panel_id"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool12_png_chunks.py": [
+  "test_a_chunk_a_drawing_does_not_need_is_dropped_and_the_rest_is_unchanged",
+  "test_a_drawing_chunk_is_kept_byte_for_byte",
+  "test_a_truncated_png_is_still_handed_on_as_far_as_its_last_whole_chunk",
+  "test_everything_after_iend_is_cut_with_the_crc_of_iend_kept",
+  "test_iend_is_the_last_chunk_handed_on_even_when_more_chunks_follow",
+  "test_plte_is_kept_byte_for_byte"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool12_texts.py": [
+  "test_a_proposal_row_keys_titles_by_the_whole_title",
+  "test_a_short_title_is_replaced_where_the_page_quotes_it_only",
+  "test_a_table_title_that_is_a_cell_name_whole_is_told_where_the_page_quotes_it",
+  "test_as_dict_writes_a_finding_panel_id_once",
+  "test_get_render_tells_a_title_over_100_characters_straddling_both_cuts",
+  "test_get_render_tells_the_id_and_title_of_a_panel_that_is_not_in_the_request",
+  "test_make_pairs_every_panel_by_id_and_whole_title",
+  "test_the_frame_shows_the_shown_title_of_every_panel_it_draws",
+  "test_values_on_at_create_then_off_hands_nothing_of_the_subset",
+  "test_values_on_for_the_whole_life_of_a_request_keeps_the_recipe_and_the_subset"
+ ],
+ "annzarro/tests/agent/plotspec/test_tool9_wire.py": [
+  "test_a_falsy_part_the_server_refuses_is_written_into_the_step",
+  "test_a_non_finite_subset_value_is_a_marker_and_the_reply_is_strict_json",
+  "test_a_part_that_is_null_or_the_default_stays_absent",
+  "test_the_id_of_256_characters_is_answered_and_one_more_is_refused",
+  "test_wire_size_with_a_context_counts_the_rewrite_and_covers_the_body"
+ ],
+ "annzarro/tests/agent/plotspec/test_withheld_form.py": [
+  "test_a_drawing_without_a_withheld_form_is_withheld_in_full_and_says_so",
+  "test_a_failed_and_then_cancelled_request_tells_the_page_sentence_without_the_name",
+  "test_a_form_that_cannot_be_made_does_not_stop_the_drawing",
+  "test_a_long_text_is_left_out_by_a_fixed_sentence_and_the_others_are_told",
+  "test_a_page_that_posts_after_values_went_off_is_told_withheld",
+  "test_a_page_that_quotes_a_string_of_the_document_is_told_without_it",
+  "test_a_proposal_whose_result_arrives_in_two_steps_is_told_by_the_grant_of_each_answer",
+  "test_a_raw_id_is_no_address_while_withheld_and_a_handle_is_one_in_either",
+  "test_a_string_is_told_however_the_page_wrote_it",
+  "test_a_word_the_server_does_not_know_is_dropped_from_the_withheld_form_only",
+  "test_free_text_mode_changes_no_key_state_or_kind_and_the_coverage_stays_readable",
+  "test_make_pairs_every_string_of_the_document_wherever_it_stands",
+  "test_no_answer_about_a_stored_record_reads_the_dataset_or_makes_a_redaction",
+  "test_the_names_of_the_moment_it_was_stored_are_used",
+  "test_the_titles_the_page_draws_are_chosen_when_it_claims",
+  "test_values_off_then_on_then_off_is_told_as_the_grant_is_at_each_answer",
+  "test_values_taken_away_between_the_answer_and_its_images_attach_no_recipe"
  ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
@@ -2208,6 +2850,42 @@
   "test_the_schema_declares_entries_at_most_with_the_word_all_on_every_plot_that_has_it",
   "test_the_view_form_keeps_all_and_drops_another_word"
  ],
+ "annzarro/tests/agent/test_name_set.py": [
+  "test_a_chunk_of_long_names_is_refused_where_the_same_count_of_short_ones_is_read",
+  "test_a_collision_makes_a_string_a_name_never_a_name_a_stranger",
+  "test_a_group_index_is_counted_by_its_own_arrays_not_by_x",
+  "test_a_name_set_holds_its_names_and_nothing_else",
+  "test_a_piece_with_a_newline_inside_a_name_is_cut_by_the_lengths",
+  "test_a_read_that_cannot_fit_the_limit_is_not_started_and_the_names_are_unreadable",
+  "test_an_h5ad_index_is_read_in_slices_and_measured",
+  "test_the_bytes_a_chunk_holds_are_the_chunks_not_the_axis",
+  "test_the_cell_names_of_a_long_axis_are_read_as_a_name_set",
+  "test_the_gene_names_of_a_long_axis_stay_strings",
+  "test_the_length_index_of_a_name_set_is_the_sets_own_and_adds_no_memory",
+  "test_the_set_finds_what_a_set_of_strings_finds_in_any_text",
+  "test_with_names_kept_as_hashes_a_stored_name_is_redacted",
+  "test_with_the_names_unreadable_the_free_text_mode_is_used_and_no_name_leaks"
+ ],
+ "annzarro/tests/agent/test_names_one_reader.py": [
+  "test_a_request_that_waited_too_long_is_not_remembered_as_the_stores_answer",
+  "test_askers_of_a_store_that_is_being_read_do_not_wait_longer_than_the_limit",
+  "test_names_that_are_not_read_are_not_asked_for_again_until_the_store_changes",
+  "test_no_tool_reads_names_outside_the_gateway",
+  "test_the_agents_code_reads_names_in_one_module",
+  "test_the_gene_of_a_describe_says_when_the_names_are_not_read",
+  "test_the_numbers_of_every_plot_type_read_no_names_outside_the_gateway",
+  "test_the_numbers_say_why_when_the_gene_names_are_not_read",
+  "test_the_scan_finds_a_planted_read",
+  "test_the_watch_sees_a_read_outside_the_gateway_and_none_of_the_gateways",
+  "test_two_stores_are_read_one_after_the_other_also_when_the_first_fails"
+ ],
+ "annzarro/tests/agent/test_plot_spec_cli.py": [
+  "test_a_clean_set_prints_its_specification_as_json_and_exits_0",
+  "test_a_dataset_or_set_that_cannot_be_used_exits_2_with_the_message_on_stderr",
+  "test_an_error_finding_exits_1_and_the_specification_is_still_printed",
+  "test_an_unknown_panel_exits_2",
+  "test_no_numbers_says_off_and_panel_narrows"
+ ],
  "annzarro/tests/agent/test_schema.py": [
   "test_a_cell_in_the_markdown_cannot_break_its_table_row",
   "test_a_missing_file_is_a_schema_error",
@@ -2419,6 +3097,9 @@
  "annzarro/tests/browser/test_agents_cannot_start.py": [
   "test_the_button_says_agents_could_not_start_and_its_dialog_gives_the_command",
   "test_with_a_0755_state_directory_agents_start_and_the_directory_stays_0755"
+ ],
+ "annzarro/tests/browser/test_agents_dialog_answers.py": [
+  "test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing"
  ],
  "annzarro/tests/browser/test_agents_levels.py": [
   "test_a_change_opens_unasked_as_one_step_with_a_notice_and_undo_returns",
@@ -7801,6 +8482,72 @@
   "test_joined_items_is_exact_or_declines",
   "test_only_chunks_with_upper_case_keep_their_spelling",
   "test_synthetic_names_every_path"
+ ],
+ "annzarro/tests/core/test_name_pieces.py": [
+  "test_a_chunk_that_breaks_halfway_is_refused_and_not_read_through_zarr",
+  "test_a_chunk_whose_boundaries_do_not_chain_is_not_read",
+  "test_a_codec_the_gateway_does_not_undo_is_not_read",
+  "test_a_codec_with_no_size_in_its_header_is_refused_not_assumed",
+  "test_a_fixed_width_chunk_has_its_decoded_size_from_its_dtype",
+  "test_a_format_3_array_is_not_read_raw_by_the_name_subset_reader",
+  "test_a_gzip_chunk_in_format_3_is_counted_and_its_checksum_is_looked_at",
+  "test_a_gzip_or_zlib_chunk_is_read_at_the_budget_and_refused_a_byte_below_it",
+  "test_a_gzip_trailer_that_lies_is_not_believed",
+  "test_a_raw_array_holds_the_file_and_its_decompressed_bytes",
+  "test_an_array_with_no_local_directory_is_not_read",
+  "test_both_formats_are_read_without_zarr_decoding_a_chunk",
+  "test_lz4_states_its_size_in_its_first_four_bytes",
+  "test_pieces_are_exact_on_random_layouts",
+  "test_pieces_hold_the_items_in_order_whatever_the_window",
+  "test_pieces_of_a_padded_last_chunk_stop_at_the_valid_items",
+  "test_the_pieces_hold_a_window_of_transient_memory_not_a_chunk_of_it",
+  "test_what_a_chunk_holds_grows_with_the_length_of_the_names"
+ ],
+ "annzarro/tests/core/test_names_gateway.py": [
+  "test_a_blosc_chunk_of_one_block_of_400_mb",
+  "test_a_chunk_of_codes_or_flags_far_longer_than_its_axis",
+  "test_a_chunk_that_is_cut_short_or_changed_is_never_a_wrong_name",
+  "test_a_name_with_one_wide_character_counts_four_bytes_a_character",
+  "test_a_zstd_chunk_that_states_no_size",
+  "test_an_axis_of_chunks_that_were_never_written_ends",
+  "test_an_axis_without_an_index_is_named_by_position",
+  "test_an_h5ad_heap_collection_far_larger_than_the_names_in_it",
+  "test_an_h5ad_layout_with_no_bounded_decoder",
+  "test_h5ad_as_anndata_writes_it",
+  "test_h5ad_behind_a_user_block_and_with_chunks_left_out",
+  "test_h5ad_filters_left_out_for_one_chunk",
+  "test_h5ad_fixed_width",
+  "test_h5ad_groups",
+  "test_h5ad_references_that_lie",
+  "test_h5ad_strings",
+  "test_h5ad_strings_whose_references_are_in_any_order",
+  "test_the_readers_list_names_through_the_gateway_only_while_bounded",
+  "test_the_turn_is_one_threads_may_be_asked_again_and_is_given_back_by_an_exception",
+  "test_what_parsing_an_h5ad_heap_holds_is_inside_what_is_set_aside_for_it",
+  "test_what_parsing_holds_is_inside_what_is_set_aside_for_it",
+  "test_zarr_chunks_that_were_never_written",
+  "test_zarr_fixed_width",
+  "test_zarr_format_3_strings",
+  "test_zarr_groups",
+  "test_zarr_strings"
+ ],
+ "annzarro/tests/core/test_names_read_bounds.py": [
+  "test_a_chunk_bigger_than_told_is_refused",
+  "test_a_codec_whose_output_cannot_be_bounded_is_refused",
+  "test_a_fixed_width_slice_is_sized_by_its_itemsize_before_it_is_read",
+  "test_a_zstd_chunk_of_one_frame_is_read",
+  "test_a_zstd_chunk_of_several_frames_with_trailing_bytes_or_cut_short_is_refused",
+  "test_inflate_gives_exactly_the_told_bytes",
+  "test_inflate_refuses_a_second_gzip_member_past_the_told_size_and_trailing_bytes",
+  "test_inflate_refuses_a_stream_that_inflates_to_less",
+  "test_inflate_refuses_a_stream_that_inflates_to_more",
+  "test_read_set_keeps_a_chunk_whose_sink_and_hold_fit",
+  "test_read_set_stops_inside_a_chunk_when_the_sink_and_the_chunk_together_pass_the_limit",
+  "test_the_budget_counts_the_sink_beside_what_the_chunk_holds",
+  "test_the_layout_is_the_opened_arrays_not_the_file_on_disk",
+  "test_the_lengths_of_variable_length_names_are_summed_before_one_is_made",
+  "test_the_members_of_a_gzip_chunk_are_counted_together_and_their_number_is_bounded",
+  "test_the_subset_reader_decodes_as_before"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",
@@ -16532,6 +17279,21 @@
   "test_two_codes_with_their_second_halves_exchanged_are_both_refused",
   "test_two_worker_processes_racing_one_code_make_exactly_ten_tries"
  ],
+ "annzarro/tests/server/test_agent_paths_and_names.py": [
+  "test_a_drawing_and_the_proposal_of_the_same_stored_set_have_one_document",
+  "test_a_drawing_asked_for_before_its_user_was_restricted_holds_both_rules",
+  "test_a_drawing_of_a_stored_set_holds_both_rules",
+  "test_a_proposal_of_a_stored_set_holds_both_rules",
+  "test_a_restricted_users_stored_set_is_still_one_the_dataset_stored",
+  "test_a_set_the_agent_wrote_is_told_as_it_was_shown_to_the_user",
+  "test_an_error_of_the_check_holds_both_rules",
+  "test_the_agents_own_words_keep_their_place_beside_a_stored_set",
+  "test_the_pairs_are_made_of_the_document_that_is_stored",
+  "test_the_place_of_a_cut_path_holds_no_key_of_a_stored_set",
+  "test_the_place_of_a_path_that_cannot_be_left_out_holds_no_key_of_a_stored_set",
+  "test_the_recipe_goes_to_an_agent_with_values_only_and_holds_no_path",
+  "test_the_withheld_form_is_left_as_it_is_where_no_path_is_cut"
+ ],
  "annzarro/tests/server/test_agent_plain_http.py": [
   "test_a_changed_setting_holds_for_earlier_grants_from_the_next_start",
   "test_a_grant_made_over_https_takes_the_shorter_lifetimes_from_its_first_use_over_plain_http",
@@ -16564,6 +17326,26 @@
   "test_without_sign_in_a_scheme_only_an_undeclared_forwarder_says_opens_no_pairing",
   "test_without_sign_in_plain_http_from_beyond_loopback_is_refused_as_before",
   "test_without_sign_in_the_refusal_says_the_proxy_is_not_declared"
+ ],
+ "annzarro/tests/server/test_agent_plot_spec.py": [
+  "test_a_bad_panel_is_bad_arguments_and_the_library_is_not_asked",
+  "test_a_busy_answer_spends_its_work_unit",
+  "test_a_call_without_a_token_a_pending_a_paused_grant_and_a_dataset_out_of_scope_are_refused_as_for_check_panel_set",
+  "test_a_set_that_is_an_address_or_a_path_is_refused_as_source_refused",
+  "test_an_unknown_panel_is_no_such_panel",
+  "test_an_unknown_stored_set_is_set_not_found_with_the_data_sets_and_no_path",
+  "test_it_answers_an_allowed_agent_with_the_specification",
+  "test_it_spends_the_work_budget_with_check_panel_set",
+  "test_other_bad_arguments_never_reach_the_library",
+  "test_the_audit_line_says_what_was_specified_and_whether_numbers_were_given",
+  "test_the_holder_of_a_tool_call_is_its_grant_and_a_busy_grant_does_not_busy_another",
+  "test_the_servers_large_plot_line_reaches_the_findings_of_the_tool",
+  "test_the_setting_off_means_not_allowed_even_with_the_tick",
+  "test_the_tool_is_listed_after_check_panel_set_with_its_arguments_and_absent_with_agents_off",
+  "test_the_tool_passes_the_sites_lines_to_the_library",
+  "test_two_views_of_one_set_by_panel",
+  "test_with_the_tick_and_the_setting_numbers_are_unavailable_where_the_build_has_no_evaluator",
+  "test_without_the_values_tick_numbers_are_not_allowed_whatever_the_agent_asks"
  ],
  "annzarro/tests/server/test_agent_poisoned.py": [
   "test_a_record_names_the_dataset_as_the_grant_does_not_as_the_agent_wrote_it",
@@ -16878,6 +17660,12 @@
   "test_no_other_way_adds_a_dataset",
   "test_only_add_true_adds_a_dataset_and_no_other_value_is_read_as_anything",
   "test_without_add_an_unknown_dataset_is_still_refused"
+ ],
+ "annzarro/tests/server/test_agent_site_callers.py": [
+  "test_a_drawing_is_checked_with_the_sites_lines",
+  "test_a_proposal_is_checked_with_the_sites_lines",
+  "test_the_check_command_reads_the_site_lines_of_its_configuration",
+  "test_the_check_tool_gives_the_notes_of_the_sites_lines"
  ],
  "annzarro/tests/server/test_agent_state_dir.py": [
   "test_a_foreign_file_in_a_closed_run_directory_is_removed_too",
@@ -18750,6 +19538,10 @@
   "test_unsafe_methods_are_refused_without_the_token_before_anything_else_runs",
   "test_without_the_variable_nothing_changes"
  ],
+ "annzarro/tests/server/test_review_probe_m3b_tool_values.py": [
+  "test_probe_default_values",
+  "test_probe_root_admin_login_cannot_tick_without_setting"
+ ],
  "annzarro/tests/server/test_route_reach.py": [
   "test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_world",
   "test_every_route_of_the_app_is_in_exactly_one_set",
@@ -19327,6 +20119,13 @@
   "test_write_is_atomic_and_leaves_no_temp_files",
   "test_write_racing_the_reload_is_still_merged"
  ],
+ "annzarro/tests/server/test_values_default.py": [
+  "test_an_explicit_setting_wins_either_way",
+  "test_an_invalid_value_falls_back_to_the_default_per_sign_in",
+  "test_base_yaml_does_not_pin_the_default",
+  "test_default_is_off_with_sign_in_and_on_without",
+  "test_the_panel_label_and_can_read_line_cover_the_numbers_of_plots"
+ ],
  "annzarro/tests/server/test_view_form_id_fullmatch.py": [
   "test_a_plain_id_still_names_its_type",
   "test_an_id_with_a_trailing_newline_names_no_panel"
@@ -19466,6 +20265,7 @@
   "test_no_agent_page_types_a_number_the_code_owns",
   "test_the_agent_pages_name_only_what_exists",
   "test_the_allow_list_holds_no_word_the_pages_no_longer_use",
+  "test_the_answer_limits_are_roles_of_the_code_and_a_whole_float_prints_whole",
   "test_the_budget_table_is_the_servers_one",
   "test_the_check_help_names_the_render_findings_from_the_table",
   "test_the_checker_catches_a_name_that_does_not_exist",
@@ -19607,6 +20407,12 @@
  "annzarro/tests/static/test_palette_vocabulary.py": [
   "test_no_file_outside_the_vocabulary_holds_a_palette_word_as_a_string",
   "test_the_old_palette_words_are_gone_from_the_page"
+ ],
+ "annzarro/tests/static/test_stored_texts_are_chosen.py": [
+  "test_a_planted_tool_and_a_function_that_does_not_choose_are_found",
+  "test_an_answer_that_can_hold_a_stored_text_goes_through_the_choice",
+  "test_every_tool_method_and_agent_route_is_in_the_table_and_no_entry_is_stale",
+  "test_nothing_else_asks_whether_values_are_allowed"
  ],
  "annzarro/tests/static/test_strip_geometry.py": [
   "test_one_css_block_holds_the_row_geometry",

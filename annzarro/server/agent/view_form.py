@@ -37,6 +37,12 @@ RECORD_KEYS = ("state", "message", "coverage", "notices")
 COVERAGE_KEYS = ("shown", "total", "unit", "role", "complete", "headline", "lines", "gaps")
 GAP_KEYS = ("reason", "detail", "source", "count", "hides", "kind")      # never `names`: they are cell and gene names
 NOTICE_KEYS = ("kind", "level", "text", "origin", "reason")
+#: the keys each fact a drawing reports may carry (app/headless-inspect.js, utils/subset-record.js); anything else is dropped
+FACT_KEYS = {
+    "coverage": set(COVERAGE_KEYS),
+    "drawn": {"points", "traces", "mode", "legend_entries", "x_range", "y_range", "color_range"},
+    "subset": {"requested", "applied", "n", "n_total"},
+}
 _SENTENCES = frozenset({"message", "text", "headline", "lines", "detail"})
 
 _DROP = object()
@@ -307,12 +313,15 @@ def normal(view, panels):
     return _Form().view(view if isinstance(view, dict) else {}), panel_records(panels)
 
 
+def known_panels(panels):
+    """The entries of ``panels`` whose id names a panel type (None for no object)."""
+    return {k: v for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)} if isinstance(panels, dict) else None
+
+
 def panel_records(panels):
     """The page's per-panel records in their normal form (None for no records); ids that name no panel type are dropped."""
-    if not isinstance(panels, dict):
-        return None
     form = _Form()
-    return {k: form.record(v) for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)}
+    return None if not isinstance(panels, dict) else {k: form.record(v) for k, v in known_panels(panels).items()}
 
 
 def subset_of(value):

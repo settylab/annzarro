@@ -1,7 +1,7 @@
 /**
  * What the page reports of a tile: the keys of the record `annzarroHeadless.inspect()` answers (app/headless-inspect.js), of the facts
  * inside it, and the part of it the view upload keeps. One sentence for each key, so the server's lists of them (annzarro/server/agent/
- * renders.py FACT_KEYS, view_form.py RECORD_KEYS) have one source: the generator writes this into page-facts.json (`record`, `states`)
+ * view_form.py FACT_KEYS and RECORD_KEYS) have one source: the generator writes this into page-facts.json (`record`, `states`)
  * and annzarro/agent/facts.py reads it (design-0100-one-source.md 3 and appendix row S7). Pure: no DOM.
  */
 import { PANEL_STATES } from '../../utils/headless-ready.js';

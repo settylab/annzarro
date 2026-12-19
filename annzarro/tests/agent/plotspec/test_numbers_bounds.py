@@ -35,9 +35,11 @@ def test_a_list_marks_its_non_finite_entries_by_position():
     assert shown["value"] == [1.0, None, None] and shown["nonfinite"] == {"1": "nan", "2": "inf"}
 
 
-def test_a_name_goes_through_the_label_cleaner():
-    assert bounds.present("text", "a\nb\x00c")["value"] == "a b c"
-    assert bounds.present("text[]", ["x\ty", "ok"])["value"] == ["x y", "ok"]
+def test_a_name_has_its_control_characters_escaped_and_nothing_collapsed():
+    """Round 4 (was: a name goes through the label cleaner): two levels that differ by a space must stay two in the answer."""
+    assert bounds.present("text", "a\nb\x00c")["value"] == "a\\u000ab\\u0000c"
+    assert bounds.present("text[]", ["x\ty", "ok"])["value"] == ["x\\u0009y", "ok"]
+    assert bounds.present("text[]", ["T  cell", "T cell"])["value"] == ["T  cell", "T cell"]
 
 
 def test_a_small_grid_is_listed_with_its_shape():

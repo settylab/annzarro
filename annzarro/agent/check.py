@@ -32,6 +32,7 @@ per-panel records in ``result.panels`` and the derived findings (and ``panel_not
 """
 from __future__ import annotations
 
+import contextvars
 import copy
 import difflib
 import json
@@ -121,8 +122,10 @@ FINDING_ROWS: Tuple[Row, ...] = (
         "fix the id, or write the configuration"),
     Row(("bad_format",), ("error",), "a text key does not match the format it reads (the hint names the expression)", "write the text in that format"),
     Row(("key_required",), ("error",), "a key that another key's value makes necessary is missing (`message` names it)", "add the key"),
-    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), so names in "
-        "the set are not looked up", "say so when you report"),
+    Row(("free_text_withheld",), ("note",), "without Values, the check could not read the cell names (more cells than it reads names for, an unreadable "
+        "store, or no dataset), so no text the set holds is repeated: it is written as `<free text N>`", "say so when you report; with Values the text is shown"),
+    Row(("names_not_checked",), ("note",), f"the dataset has more cells or genes than the check reads names for ({million_text(NAMES_CAP)}), or its names are "
+        "too large or stored in a way the check does not read, so names in the set are not looked up", "say so when you report"),
 )
 
 #: The codes the agents page does not list: ``code -> (level, meaning)``.
@@ -157,7 +160,7 @@ OTHER_FINDINGS: Dict[str, Tuple[str, str]] = {
     "focus_not_checked": ("note", "a focused cell was not looked up: the connection does not read data values"),
     "default_subset": ("note", "the dataset has more cells than the default subset threshold, so it opens on a subset"),
     "source_note": ("note", "the set was found with a note"),
-    "findings_truncated": ("note", "more findings with one code were left out; `value` names the code"),
+    "findings_truncated": ("note", "more findings with one code were left out; `value` names the code and `count` says how many"),
 }
 
 
@@ -188,8 +191,17 @@ def level_of(code: str) -> Optional[str]:
 
 # ------------------------------------------------------------------------------------------------ findings
 
+#: The redaction of the INPUT side (``check_document``, a stored set without Values): ``clean`` writes every string, and every string inside a container,
+#: through it BEFORE the string is cleaned, cut, joined or JSON-encoded, so no name is ever cut in the middle or escaped into another text.
+_SHOWN: contextvars.ContextVar = contextvars.ContextVar("check_shown", default=None)
+
+
 def clean(value: Any, limit: int = MAX_CHARS) -> Any:
-    """A document or dataset value made safe to show: control characters out, strings cut, containers summarised."""
+    """A document or dataset value made safe to show: control characters out, strings cut, containers summarised. Where a stored set's text is
+    redacted (``_SHOWN``) it is redacted first, whole, and only then cleaned and cut."""
+    shown = _SHOWN.get()
+    if shown is not None and not isinstance(value, (bool, int, float)) and value is not None:
+        value = shown(value)
     if isinstance(value, str):
         return describe.label(value, limit)  # one rule for every string out of a dataset or a document (M2-CONTRACT 3h item 6 C1)
     if isinstance(value, (bool, int, float)) or value is None:
@@ -206,13 +218,70 @@ def pointer(*parts: Any) -> str:
     return "".join("/" + str(p).replace("~", "~0").replace("/", "~1") for p in parts)
 
 
+def shown_panel(pid: str, shown: Callable[[Any], Any]) -> str:
+    """A panel id as an answer shows it: the id redacted as a whole, and, if that rewrote the panel type the code wrote at its start (``cell-plot`` of
+    ``cell-plot-a``), the type put back before the rest, redacted on its own. (Redacted by parts always, a cell named ``1`` would rewrite the ``1`` of
+    ``cell-plot-1``.) One form for a node id, a finding's ``panel`` and a segment of its ``path``, so two forms of one id never show which characters are the name."""
+    from annzarro.agent.plotspec.redact import is_protected
+    out = shown(pid)
+    kind = panel_type_of(pid) if isinstance(pid, str) else ""
+    if kind and pid.startswith(kind + "-") and is_protected(kind) and not str(out).startswith(kind + "-"):
+        rest = shown(pid[len(kind) + 1:])
+        if str(out).endswith(str(rest)):    # only a redaction that found a name INSIDE the id (a table of whole strings, as free text has, writes the id as one label)
+            return kind + "-" + str(rest)
+    return out
+
+
+def _path_shown(path: Any, shown: Callable[[Any], Any]) -> Any:
+    """``path`` (a JSON pointer) with each segment written as :func:`shown_panel` writes it (a plain string is returned as it is)."""
+    if not isinstance(path, str) or not path.startswith("/"):
+        return path
+    return "".join("/" + str(shown_panel(part, shown)).replace("~", "~0").replace("/", "~1") for part in (seg.replace("~1", "/").replace("~0", "~") for seg in path.split("/")[1:]))
+
+
+def _shown_path(path: Any) -> Any:
+    """A JSON pointer with each of its segments redacted (``_SHOWN``) before they are joined, so a short name stands in no segment while its value is hidden
+    (redacting the joined text finds a name of under four characters only as a whole string, never as one segment of it)."""
+    shown = _SHOWN.get()
+    if shown is None or not isinstance(path, str) or not path.startswith("/"):
+        return path
+    return "".join("/" + str(shown_panel(part, shown)).replace("~", "~0").replace("/", "~1") for part in (seg.replace("~1", "/").replace("~0", "~") for seg in path.split("/")[1:]))
+
+
+def _clean_panel(panel: Optional[str]) -> Any:
+    """A finding's panel id, written as :func:`shown_panel` writes it (the one form of an id) where a stored set's text is redacted."""
+    shown = _SHOWN.get()
+    if panel is None or shown is None or not isinstance(panel, str):
+        return clean(panel) if panel is not None else None
+    token = _SHOWN.set(None)            # already redacted: redacting the result again would find a name inside the type word put back
+    try:
+        return clean(shown_panel(panel, shown))
+    finally:
+        _SHOWN.reset(token)
+
+
+def _clean_path(path: Any) -> Any:
+    """A finding's path with each segment redacted as :func:`_shown_path` does, then cleaned without redacting the whole again (a name inside a type word
+    put back would be found twice and the id would show in two forms)."""
+    shown = _SHOWN.get()
+    if shown is None or not isinstance(path, str) or not path.startswith("/"):
+        return clean(path, 300)
+    shown_path = _shown_path(path)
+    token = _SHOWN.set(None)
+    try:
+        return clean(shown_path, 300)
+    finally:
+        _SHOWN.reset(token)
+
+
 def finding(level: str, code: str, message: str, *, panel: Optional[str] = None, path: str = "", hint: str = "",
             allowed: Optional[Sequence[Any]] = None, value: Any = None, has_value: bool = False,
-            suggest: Optional[Sequence[Any]] = None) -> Dict[str, Any]:
-    """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None."""
+            suggest: Optional[Sequence[Any]] = None, count: Optional[int] = None) -> Dict[str, Any]:
+    """One finding. ``value`` (a document or dataset string, cleaned) is written only when ``has_value`` or not None. ``count`` (a number) is
+    written only by the ``findings_truncated`` note: how many findings of the code ``value`` were left out."""
     assert level in LEVELS, level
-    out: Dict[str, Any] = {"level": level, "code": code, "panel": clean(panel) if panel is not None else None,
-                           "path": clean(path, 300), "message": message, "hint": hint}
+    out: Dict[str, Any] = {"level": level, "code": code, "panel": _clean_panel(panel),
+                           "path": _clean_path(path), "message": message, "hint": hint}
     if allowed is not None:
         listed = [clean(a) for a in list(allowed)[:MAX_ALLOWED]]
         out["allowed"] = listed
@@ -222,6 +291,8 @@ def finding(level: str, code: str, message: str, *, panel: Optional[str] = None,
         out["value"] = clean(value)
     if suggest:  # names from the dataset stand alone as labels, never inside a sentence (item 6 C2)
         out["suggest"] = [clean(x) for x in list(suggest)[:3]]
+    if count is not None:
+        out["count"] = int(count)
     return out
 
 
@@ -238,6 +309,11 @@ class CheckResult:
     dataset: Dict[str, Any] = field(default_factory=dict)
     render: Dict[str, Any] = field(default_factory=dict)               # window, layout image and browser of the render check (tier 3)
     walkers: List[Any] = field(default_factory=list, repr=False)       # (panel id, type, config, walker) of tier 1, read by tier 2
+    redaction: Optional[Callable[[Any], Any]] = field(default=None, repr=False)   # set without Values: ``as_dict`` and the plot specification pass what they say through it
+    shown: Optional[Callable[[Any], Any]] = field(default=None, repr=False)       # the same redaction for one value of the document, before it is cleaned (the input side)
+    structure: Set[str] = field(default_factory=set, repr=False)                  # the dataset's own structure names (columns, slot items, layers): written as they are
+    stored: bool = False          # the set is one the dataset stores (not text the caller wrote): without Values it is redacted
+    facts: Optional["DatasetFacts"] = field(default=None, repr=False)              # the facts it was checked against: ``stored_redaction`` reads the names through them
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -252,7 +328,7 @@ class CheckResult:
         for code, n in self._seen.items():
             if n > MAX_FINDINGS_PER_CODE:
                 self.findings.append(finding("note", "findings_truncated", f"{n - MAX_FINDINGS_PER_CODE} more findings with this code are not listed.",
-                                             value=code))
+                                             value=code, count=n - MAX_FINDINGS_PER_CODE))
         self._seen = {}
 
     def count(self, level: str) -> int:
@@ -275,7 +351,36 @@ class CheckResult:
             out["panels"] = self.panels
         if self.render:
             out["render"] = self.render
-        return out
+        return self._redacted(out) if self.redaction is not None else out
+
+    def _redacted(self, out: Dict[str, Any]) -> Dict[str, Any]:
+        """``out`` through the redaction, but for the ``panel`` and ``path`` of each finding: ``finding`` wrote them already, in the one form of a panel id
+        (:func:`shown_panel`), and a second plain redaction would find a name inside the type word it put back. Written here in that form again (it is
+        its own fixed point), so a finding made outside the redaction is written in it too."""
+        found = out.get("findings")
+        if not isinstance(found, list) or not callable(self.shown):
+            return self.redaction(out)
+        held = [(f.get("panel"), f.get("path")) if isinstance(f, dict) else None for f in found]
+        bare = [{k: v for k, v in f.items() if k not in ("panel", "path")} if isinstance(f, dict) else f for f in found]
+        red = self.redaction({**out, "findings": bare})
+        if not isinstance(red, dict) or not isinstance(red.get("findings"), list) or len(red["findings"]) != len(found):
+            return self.redaction(out)
+        shown = self.shown
+        for i, (f, kept) in enumerate(zip(found, held)):
+            if kept is None or not isinstance(red["findings"][i], dict):
+                continue
+            panel, path = kept
+            now = {**red["findings"][i]}
+            ordered = {}
+            for k in f:
+                if k == "panel":
+                    ordered[k] = shown_panel(panel, shown) if isinstance(panel, str) else panel
+                elif k == "path":
+                    ordered[k] = _path_shown(path, shown)
+                elif k in now:
+                    ordered[k] = now[k]
+            red["findings"][i] = ordered
+        return red
 
 
 # ------------------------------------------------------------------------------------------------ the document
@@ -791,14 +896,8 @@ class DatasetFacts:
         """The cell or gene names, or None when the axis is too long to read (then ``skipped_names`` says so)."""
         if entity in self._names:
             return self._names[entity]
-        count = self.n_obs if entity == "cells" else self.n_vars
-        result: Optional[Set[str]] = None
-        if count <= NAMES_CAP:
-            try:
-                from annzarro.core import get_reader
-                result = set(get_reader(self.path).get_cell_gene_names(self.path, entity))
-            except Exception:                                # a store that lists its structure but not its names
-                result = None
+        from annzarro.agent import names_cache
+        result = names_cache.names(self.path, entity, NAMES_CAP)
         if result is None:
             self.skipped_names.add(entity)
         self._names[entity] = result
@@ -1024,7 +1123,7 @@ def _subset_findings(facts: DatasetFacts, subset: Any, add: Callable[[Dict[str, 
 
 
 def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any], panels: List[Tuple[str, str, Dict[str, Any], "_Walker"]],
-           add: Callable[[Dict[str, Any]], None], values: bool = True) -> None:
+           add: Callable[[Dict[str, Any]], None], values: bool = True, site: Optional[Dict[str, Any]] = None) -> None:
     limits = schema.get("limits", {})
     for panel_id, ptype, cfg, walker in panels:
         _check_refs(walker, facts, limits, cfg, add, values)
@@ -1046,7 +1145,7 @@ def _tier2(schema: Dict[str, Any], facts: DatasetFacts, doc_view: Dict[str, Any]
     subset = doc_view.get("subset")
     page_would_not_apply = _subset_findings(facts, subset, add)
     # the cells that open, against the lines the page asks at (the defaults of the base configuration)
-    defaults = site_defaults()
+    defaults = {**site_defaults(), **(site or {})}        # the site's lines when the caller has them, else the built-in ones
     effective = facts.n_obs
     if "subset" not in doc_view or page_would_not_apply:      # a subset the page refuses shows the default, as an absent one
         if facts.n_obs > defaults["subset_threshold"]:
@@ -1091,6 +1190,71 @@ def site_defaults() -> Dict[str, int]:
 
 # ------------------------------------------------------------------------------------------------ the entry points
 
+FREE_TEXT_CODE = "free_text_withheld"
+
+
+def _keeping_note(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """``redact_all`` applied to everything but the findings coded :data:`FREE_TEXT_CODE` (the sentence that says what was withheld stays whole)."""
+    def run(obj: Any) -> Any:
+        found = obj.get("findings") if isinstance(obj, dict) else None
+        if not isinstance(found, list):
+            return redact_all(obj)
+        kept = {i: f for i, f in enumerate(found) if isinstance(f, dict) and f.get("code") == FREE_TEXT_CODE}
+        out = redact_all({**obj, "findings": [f for i, f in enumerate(found) if i not in kept]})
+        rest = out.get("findings") if isinstance(out, dict) else None
+        if isinstance(rest, list):                          # the answer's own key stays (redact.is_protected), but nothing here may depend on it
+            for i in sorted(kept):
+                rest.insert(i, kept[i])
+        return out
+    return run
+
+
+def _keeping_set(redact_all: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """``redact_all`` applied to everything but the answer's top-level ``set`` (the set's name and source): a set's name is the user's handle,
+    which the agent needs to call the set and which the listing shows whole, so the check shows it whole too. A cell name inside the stored
+    document's own values is still redacted wherever else it stands."""
+    def run(obj: Any) -> Any:
+        if not isinstance(obj, dict) or "set" not in obj:
+            return redact_all(obj)
+        kept = obj["set"]
+        out = redact_all({k: v for k, v in obj.items() if k != "set"})
+        if not isinstance(out, dict):
+            return out
+        return {**out, "set": kept} if "set" in obj else out
+    return run
+
+
+def _set_redaction(result: "CheckResult", document: Any, facts: Optional[DatasetFacts]) -> None:
+    """Without Values a cell's name is a data value and is kept out of what the check says (plotspec/redact.py), for a set the dataset STORES (a
+    document the caller passes is text the caller wrote: nothing is read for it and nothing is redacted, ``check_document``). The names are read
+    through ``DatasetFacts.names("cells")`` and used only to look up the strings of the stored document (``redact.stored_table``): nothing derived
+    from them is said. When they cannot be read (the axis is over :data:`NAMES_CAP`, the store does not list them, no dataset), every free text of
+    the set is withheld instead, and one note says so; the gene names the store lists are dataset structure, not free text (Q15). The reads leave
+    ``skipped_names`` as they found it: the note below says what ``names_not_checked`` would."""
+    from annzarro.agent.plotspec.redact import free_text, is_protected, redactor, stored_table, structure_names, typed_to_find
+    result.structure = structure_names(facts) if facts is not None else set()
+    skipped = set(facts.skipped_names) if facts is not None else set()
+    names = facts.names("cells") if facts is not None else None
+    genes = facts.names("genes") if facts is not None and names is None else None
+    if facts is not None:
+        facts.skipped_names.clear()
+        facts.skipped_names.update(skipped)
+    if names is not None:
+        obs = (facts.structure.get("obs") or {}) if isinstance(facts.structure, dict) else {}
+        index = obs.get("index") if isinstance(obs, dict) else None
+        own = (index, describe.label(index), describe.label(index, 10 ** 6)) if isinstance(index, str) and index else ()       # the index's own name as stored and as shown
+        typed = {t for t in typed_to_find(document, ("_index",) + own) if t and not is_protected(t)}
+        made = redactor(stored_table(document, names, structure=result.structure), protect=is_protected, exact=typed)
+        result.redaction, result.shown = _keeping_set(made), made                   # built once: every as_dict and the plot specification reuse it
+        return
+    made = redactor(free_text(document, facts, extra_allowed=genes or ()), protect=is_protected)
+    result.redaction, result.shown = _keeping_set(_keeping_note(made)), made
+    result.add(finding("note", FREE_TEXT_CODE, "This answer does not repeat any text the set holds (titles, names, labels, keys it does not know): the "
+                       f"free text is written as <free text N>. The check cannot read the cell names of this dataset ({million_text(NAMES_CAP)} "
+                       "cells is the most it reads, and a store may not list them), so it cannot tell a cell name from other text."))
+
+
+
 def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...], bool]:
     """The configurations, where they are, and whether this is the pre-0.4 form."""
     view = doc.get("view")
@@ -1101,8 +1265,18 @@ def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...]
     return (legacy if isinstance(legacy, dict) else {}), ("panelConfigs",), True
 
 
+def stored_redaction(checked: "CheckResult") -> Callable[[Any], Any]:
+    """The redaction of one value (``CheckResult.shown``) of a stored set that was ``checked``, also where Values were on and the check made none:
+    for the withheld form that is stored beside a drawing or a proposal. ``checked`` says nothing more for it (no note is added)."""
+    if checked.shown is None:
+        held = CheckResult(document=checked.document, stored=True)
+        _set_redaction(held, checked.document, checked.facts)
+        return held.shown
+    return checked.shown
+
+
 def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "",
-                   values: bool = True) -> CheckResult:
+                   values: bool = True, site: Optional[Dict[str, Any]] = None, stored: bool = False) -> CheckResult:
     """Tiers 0 and 1 of a document in hand, and tier 2 when ``facts`` (a dataset's metadata) are given. Nothing is read from disk.
 
     Args:
@@ -1111,26 +1285,36 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         name: The set's name, for the result.
         source: Where the set came from, for the result.
         values: Whether the caller may learn data values (``agent.values`` and the grant's scope). Off, a focused cell is not looked up.
+        site: The lines the page reads (:func:`annzarro.agent.plotspec.answer.site_lines`); None: the built-in ones.
+        stored: True when the dataset stored this document (the caller did not write it). Without Values only such a document is redacted
+            (a cell's name, or free text when the names cannot be read); a document the caller wrote is returned as written, and no name is read.
     """
-    result = CheckResult(set_name=name, source=source, document=document)
+    result = CheckResult(set_name=name, source=source, document=document, stored=bool(stored), facts=facts)
+    if not values and stored:
+        _set_redaction(result, document, facts)
     schema = panel_schema()
-    _tier0_and_1(result, schema)
-    result.tiers = [0, 1]
-    if facts is not None:
-        view = document.get("view") if isinstance(document.get("view"), dict) else {}
-        _tier2(schema, facts, view, result.walkers, result.add, values)
-        result.tiers.append(2)
-        result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
-        for entity in sorted(facts.skipped_names):
-            result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
-                               f"({NAMES_CAP:,} names is the most this check reads), so names in the set are not looked up."))
-    result.close()
+    token = _SHOWN.set(result.shown)
+    try:
+        too_deep = _tier0_and_1(result, schema)
+        result.tiers = [0, 1]
+        if facts is not None and not too_deep:       # past ``setDepth`` the set is not walked again (tier 2's walks recurse over any/all groups)
+            view = document.get("view") if isinstance(document.get("view"), dict) else {}
+            _tier2(schema, facts, view, result.walkers, result.add, values, site)
+            result.tiers.append(2)
+            result.dataset = {"cells": facts.n_obs, "genes": facts.n_vars}
+            for entity in sorted(facts.skipped_names):
+                result.add(finding("note", "names_not_checked", f"The {'cell' if entity == 'cells' else 'gene'} names were not read "
+                                   f"(more than {NAMES_CAP:,}, too large, or stored in a way this check does not read), so names in the set are not "
+                                   "looked up."))
+        result.close()
+    finally:
+        _SHOWN.reset(token)
     return result
 
 
 def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts: Optional[DatasetFacts] = None,
                     render: Optional[str] = None, window: Any = None, yes: bool = False, values: bool = True,
-                    **render_options: Any) -> CheckResult:
+                    site: Optional[Dict[str, Any]] = None, stored: bool = False, **render_options: Any) -> CheckResult:
     """Check a panel set: document, configuration and dataset (tiers 0 to 2); nothing is drawn unless ``render`` is given.
 
     Args:
@@ -1144,6 +1328,9 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
         window: ``"WIDTHxHEIGHT"`` of the render (default 1440x900); only with ``render``.
         yes: Answer yes to "Load all N cells?" in the render; nothing else is ever answered for the user.
         values: False when the caller (an agent without Values (exact coordinates and the numbers of plots)) may not learn data values: a focused cell is then not looked up.
+        site: The lines the page reads, for the subset and large-plot notes (None: the built-in ones).
+        stored: True when ``panel_set`` is a dict the caller loaded from the dataset's own stored sets (not text the caller wrote), so it
+            is redacted without Values like a set named in the dataset.
         render_options: ``timeout``, ``browser``, ``gpu``, ``sandbox``, ``config``, ``verbose``, ``log`` as in ``render_check``.
 
     Returns:
@@ -1179,7 +1366,9 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
             if not ours:
                 logger.error("The dataset cannot be read: %s", e)
             raise InputError(f"The dataset cannot be read: {e}" if ours else "The dataset cannot be read.") from e
-    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values)
+    # ``dataset`` is a set the dataset stores (None, ``dataset:<name>`` or a bare name that finds one): its text is not the caller's
+    result = check_document(resolved.document, facts, name=resolved.name, source=resolved.label, values=values, site=site,
+                            stored=stored or resolved.kind == "dataset")
     for note in resolved.notes:
         result.findings.append(finding("note", "source_note", "The set was found with a note.", value=note, has_value=True))
     if render is not None and not result.count("error"):
@@ -1189,19 +1378,22 @@ def check_panel_set(dataset: str, panel_set: Any, *, strict: bool = False, facts
     return result
 
 
-def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> None:
+def _tier0_and_1(result: CheckResult, schema: Dict[str, Any]) -> bool:
+    """Tiers 0 and 1. True when the set nests deeper than ``setDepth`` (the one bound of every walk over the set: the walkers of tier 2 recurse
+    over any/all groups, and a set past the bound is not walked at all, so no walk is deeper than the bound). The error is ``document_too_deep``,
+    or ``not_json`` when it is too deep for the encoder to write."""
     add, doc = result.add, result.document
     limits = schema["document"]["limits"]
     try:
         size = len(json.dumps(doc, ensure_ascii=False))
     except (TypeError, ValueError, RecursionError):
         add(finding("error", "not_json", "The set cannot be written as JSON."))
-        return
+        return _depth(doc) > limits["setDepth"]       # a set too deep to be written (the encoder's own recursion) is one error, ``not_json``, and is not walked
     if size > limits["setBytes"]:
         add(finding("error", "document_too_large", f"The set is larger than {limits['setBytes'] // 1024} KiB, the most a dataset keeps.", value=size))
     if _depth(doc) > limits["setDepth"]:
         add(finding("error", "document_too_deep", f"The set nests deeper than {limits['setDepth']} levels, the most a dataset keeps."))
-        return                                       # nothing below is meaningful past the limit the app itself refuses, and the walkers recurse
+        return True                                  # nothing below is meaningful past the limit the app itself refuses, and the walkers recurse
     view = doc.get("view")
     configs, config_base, legacy = _panel_configs(doc)
     if not isinstance(view, dict):

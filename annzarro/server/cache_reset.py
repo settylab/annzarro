@@ -20,6 +20,8 @@ def reset_all(dataset_path=None):
     result = zarr_reader.clear_cache(dataset_path=dataset_path)
     h5ad_reader_obj.clear_cache(dataset_path=dataset_path)
     name_index.clear(dataset_path)
+    from ..agent import names_cache
+    names_cache.clear(dataset_path)             # the cell and gene names a check keeps (under the same memory budget)
     category_rules.clear_rankings(dataset_path)
     listing_probes.CACHE.remove(dataset_path)    # the listing's counts of the store, in memory and in the cache folder
     moments_cache.clear(dataset_path)           # the reference files (z-score mean of a group): summed again on the next ask

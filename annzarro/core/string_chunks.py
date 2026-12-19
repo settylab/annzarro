@@ -130,6 +130,12 @@ class _LocalVlenArray:
         compressor = meta.get("compressor")
         self.codec = numcodecs.get_codec(compressor) if compressor else None
 
+    def chunk_file(self, chunk_index: int) -> str:
+        return os.path.join(self.directory, str(chunk_index))
+
+    def decode(self, data):
+        return data if self.codec is None else self.codec.decode(data)
+
     @classmethod
     def open(cls, directory: Optional[str], root: Optional[str] = None):
         if not directory:
@@ -153,10 +159,9 @@ class _LocalVlenArray:
     def items(self, chunk_index: int, positions: np.ndarray,
               valid: Optional[int] = None) -> Optional[List[str]]:
         try:
-            with store_confine.open_checked(os.path.join(self.directory, str(chunk_index)), "rb") as fh:
+            with store_confine.open_checked(self.chunk_file(chunk_index), "rb") as fh:
                 data = fh.read()
-            if self.codec is not None:
-                data = self.codec.decode(data)
+            data = self.decode(data)
             return decode_vlen_items(data, positions, valid)
         except Exception as exc:
             logger.debug("Raw read of chunk %s of %s failed (%s); reading it through zarr",
@@ -222,6 +227,14 @@ def joined_items(chunk_bytes, valid: Optional[int] = None) -> Optional[Tuple[byt
     return out[keep].tobytes(), lengths
 
 
+def _text(value) -> str:
+    """An entry of a string array read through zarr as a ``str``: None is empty, bytes (a ``|S`` array) are decoded as UTF-8 (``str(b"x")`` would
+    give the repr ``"b'x'"``, which no name equals)."""
+    if value is None:
+        return ""
+    return value.decode("utf-8") if isinstance(value, bytes) else str(value)
+
+
 def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = None) -> Iterator[Union[Tuple[bytes, np.ndarray], List[str]]]:
     """Every entry of a 1-D string array, one zarr chunk at a time: a
     ``(joined, lengths)`` pair (joined_items) for a chunk read raw, else the
@@ -237,10 +250,9 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
         got = None
         if raw is not None:
             try:
-                with store_confine.open_checked(os.path.join(raw.directory, str(lo // chunk)), "rb") as fh:
+                with store_confine.open_checked(raw.chunk_file(lo // chunk), "rb") as fh:
                     data = fh.read()
-                if raw.codec is not None:
-                    data = raw.codec.decode(data)
+                data = raw.decode(data)
                 got = joined_items(data, valid)
                 if got is not None and got[1].size != valid:
                     got = None
@@ -249,5 +261,5 @@ def iter_chunks(array, local_dir: Optional[str] = None, root: Optional[str] = No
                              lo // chunk, raw.directory, exc)
                 got = None
         if got is None:
-            got = ["" if v is None else str(v) for v in np.asarray(array[lo:lo + valid]).tolist()]
+            got = [_text(v) for v in np.asarray(array[lo:lo + valid]).tolist()]
         yield got

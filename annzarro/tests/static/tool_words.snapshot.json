@@ -79,6 +79,26 @@
     "shape": "0f011a76379f",
     "words": "4f53cda18c2b"
   },
+  "plot_spec": {
+    "shape": "ef6e70c7c1fd",
+    "words": "4f53cda18c2b"
+  },
+  "plot_spec.dataset": {
+    "shape": "b7945db73c76",
+    "words": "d4da1405ea51"
+  },
+  "plot_spec.numbers": {
+    "shape": "5fc3f5c818b3",
+    "words": "0ab34cc41cc9"
+  },
+  "plot_spec.panel": {
+    "shape": "5717326d1621",
+    "words": "06c9506890c3"
+  },
+  "plot_spec.set": {
+    "shape": "304d68562428",
+    "words": "817a6e7ea0ec"
+  },
   "propose_view": {
     "shape": "cbd2cf077bb3",
     "words": "4f53cda18c2b"
@@ -148,7 +168,7 @@
     "words": "4f53cda18c2b"
   },
   "tools": {
-    "shape": "2d2dad1629dc",
+    "shape": "9134c7e0df46",
     "words": "4f53cda18c2b"
   },
   "wait_for_decision": {

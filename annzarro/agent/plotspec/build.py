@@ -6,6 +6,8 @@ panel's look and what is not captured, the order in which the elements can be co
 are ``null`` here; a later lane fills them. Nothing in this module names a panel type, a configuration key or a rule: a new setting reaches the
 specification through its descriptor, and ``reads`` (see ``build``) lets a test hold every data key to that.
 """
+import math
+
 from annzarro import __version__
 from annzarro.agent import facts
 from annzarro.agent.check import panel_type_of
@@ -21,7 +23,7 @@ SUBSET = "view#subset"
 ALLOWED_SPECIAL_STEPS = ()           # a step no descriptor attribute can say would be a function here, with its reason; a test pins the count at 0
 
 
-def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES):
+def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES, values=True):
     """The specification of ``document`` (a panel set), as a dict.
 
     Args:
@@ -31,6 +33,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
         reads: A set, or None. Receives ``(panel id, schema path)`` for each data key present in a configuration that the builder took into the
             specification (``partitionings[].binning.bins``); one-source check 7 holds it against the keys the configurations hold.
         max_nodes: Most nodes the answer keeps.
+        values: False leaves out the name of a locked cell a source holds (a cell's name is a data value).
     """
     schema, methods, registry = panel_schema(), facts.methods(), facts.rules()
     view = document.get("view") if isinstance(document.get("view"), dict) else {}
@@ -42,7 +45,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
             findings.append(_finding("warning", "unknown_panel_type", pid, "This panel's type is not one this version describes; it is left out."))
             continue
         cfg = configs[pid] if isinstance(configs[pid], dict) else {}
-        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads, registry), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
+        panels[pid] = {"type": ptype, "read": el.read_panel(schema, methods, ptype, pid, cfg, reads, registry, values), "home": el.Home(schema["panelTypes"][ptype], methods), "cfg": cfg}
         panels[pid]["named"] = {r for n in panels[pid]["read"]["nodes"].values() for b in n["binds"] if not b["selector"] for r in b["rules"]}
 
     nodes = {}
@@ -105,7 +108,7 @@ def build(document, *, dataset=None, site=None, reads=None, max_nodes=MAX_NODES)
     return {
         "spec": SPEC_FORMAT, "version": SPEC_VERSION, "annzarro": __version__, "document_sha256": _sha(document),
         "dataset": dict(dataset) if dataset else None,
-        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site), "focus": {"gene": None, "cell": None}},
+        "view": {"subset": _subset(view.get("subset"), "subset" in view, dataset, site, findings), "focus": {"gene": None, "cell": None}},
         "nodes": out_nodes,
         "graph": [[a, b, what] for a, b, what in edges if a in out_nodes or a == SUBSET or a in FOCUS.values()],
         "order": [n for n in done["order"] if n == SUBSET or n in FOCUS.values() or n in out_nodes],
@@ -149,23 +152,62 @@ def _sha(document):
         return None
 
 
-def _subset(given, named, dataset, site):
-    """The effective subset with the site's defaults written in (``default: true`` when the document names none)."""
+def _whole(value):
+    """The subset's ``n``/``seed`` as the server reads it: a whole float is its int (JS sends 3000.0 as 3000); any other scalar the server
+    refuses (3000.5, a bool, a string) is kept as given, so the evaluator refuses it too; what is too large or not a scalar becomes a bounded
+    marker string, which is refused as well."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return "<not a finite number>"                  # NaN and infinity are no JSON: a marker string, which the server refuses as well
+    if value is None or isinstance(value, (bool, float)):
+        return value
+    if isinstance(value, int):
+        return value if value.bit_length() <= 64 else "<integer too large>"
+    if isinstance(value, str):
+        return value if len(value) <= 64 else f"<string of {len(value)}>"
+    return f"<{type(value).__name__} of {len(value)}>" if hasattr(value, "__len__") else "<value>"
+
+
+def _typed(given, findings):
+    """The subset's ``where``, ``balance`` and ``part`` of the types the server reads; a value of another type, or a condition that is no
+    object, is left out of the specification with a finding (a wrong-typed value is not copied). ``part`` is read as ``n`` and ``seed`` are."""
+    def drop(what):
+        if findings is not None:
+            findings.append(_finding("warning", "subset_value_dropped", None, f"The subset's {what} is not of a type the server reads; it is left out of the specification."))
+    where, balance, part = given.get("where"), given.get("balance"), given.get("part")
+    if where is not None and not isinstance(where, list):
+        drop("`where`")
+        where = None
+    entries = [c for c in where or [] if isinstance(c, dict)]
+    if len(entries) < len(where or []):
+        drop("`where` condition")
+    if balance is not None and not (isinstance(balance, str) and balance):
+        drop("`balance`")
+        balance = None
+    if part is not None:
+        part = _whole(part)                            # as ``n`` and ``seed``: a whole float is its int, a value the server refuses is kept or marked
+    return entries, balance, part
+
+
+def _subset(given, named, dataset, site, findings=None):
+    """The effective subset with the site's defaults written in (``default: true`` when the document names none). ``n`` and ``seed`` are
+    written as the server reads them (``_whole``)."""
     rule = "subset.rank@%s" % facts.rule("subset.rank")["version"]
     if named and (given is None or given == "all"):                              # null and "all" are every cell on the page, written explicitly
         return {"rule": rule, "n": None, "seed": 0, "where": [], "balance": None, "default": False}
     if isinstance(given, dict):
-        out = {"rule": rule, "n": given.get("n"), "seed": given.get("seed", 0), "where": given.get("where") or [], "balance": given.get("balance"),
+        where, balance, part = _typed(given, findings)
+        out = {"rule": rule, "n": _whole(given.get("n")), "seed": _whole(given["seed"]) if "seed" in given else 0, "where": where, "balance": balance,
                "default": False}
-        part = given.get("part")
-        if part is not None and (isinstance(part, bool) or not isinstance(part, (int, float)) or part != 0):   # a part stepped to (not 0), or one the page drops: the adapter stops it
+        if part is not None and not (part == 0 and type(part) is int):      # a part stepped to: written only then, as the product writes it
             out["part"] = part
         return out
     if site is None:
         from annzarro.agent.check import site_defaults
         site = site_defaults()
     big = dataset is not None and isinstance(dataset.get("n_obs"), int) and dataset["n_obs"] > site["subset_threshold"]
-    return {"rule": rule, "n": site["subset_size"] if big else None, "seed": site.get("subset_seed", 0), "where": [], "balance": None, "default": True}
+    return {"rule": rule, "n": min(site["subset_size"], dataset["n_obs"]) if big else None, "seed": site.get("subset_seed", 0), "where": [], "balance": None, "default": True}
 
 
 def _finding(level, code, panel, message, **more):

@@ -10,6 +10,13 @@ drawing's own document and for the texts beside them:
 3. hiding the canonical text must then change nothing, or the set is refused (:class:`PathLeft`).
 
 The caller takes the hash last, of what this returns.
+
+A set the dataset stores can also hold cell names, which an agent without Values is told only as placeholders (``told.py``). The two rules
+never meet in one string, because of their order. **Paths first, then names:** what is checked, hashed and stored is what :func:`as_shown`
+returned, and ``told.make`` reads that document. So a text that quotes it finds its pair, and a name that only stands alone once the folder
+before it is gone (``/srv/data/A1``) is seen as one. A place in such a set is spelled with the set's own keys, so it is told only where
+those are (``named``). **As a page takes a drawing:** the titles are chosen first and the paths cut last, so no title brings one back.
+A record stored before its user was restricted was told of with its paths in it: :func:`withheld_as_shown`.
 """
 from __future__ import annotations
 
@@ -19,7 +26,7 @@ from typing import Any, Callable, Dict, List, NamedTuple
 from annzarro.agent.describe import label
 from annzarro.server import path_display
 
-from . import datasets, proposal_form as form
+from . import datasets, proposal_form as form, told
 
 MAX_PLACES = 10              # chosen: the places named one by one
 PLACE_CHARS = 300            # chosen: a place is told up to here
@@ -110,15 +117,45 @@ def as_shown(user_name, document, make: Callable[[Any, Dict[str, str]], Any], **
     return Shown(document, given, cut)
 
 
-def cut_findings(cut) -> list:
-    """What the agent is told of the places that were cut: each one, at most ``MAX_PLACES``."""
+def withheld_as_shown(user_name, document, withheld) -> dict:
+    """``withheld`` (``told.make``) of a ``document`` that was stored before ``user_name`` was restricted, for the document as their page
+    gets it now. A string that loses a path now is no longer one the pairs know, so it is told as a title left out, whole: neither what
+    remains of it nor how it was told before is looked at again. Without such a string ``withheld`` is returned as it is."""
+    from annzarro.agent.plotspec.redact import document_strings
+    if not withheld or not datasets.restricted(user_name):
+        return withheld
+    strings = document_strings(document)
+    cut = {text: shown for text, shown in zip(strings, _hidden(user_name, strings)) if text != shown}
+    if not cut:
+        return withheld
+    lost = {text: told.NO_TITLE for both in cut.items() for text in both if text.strip()}
+    titles = {panel: told.NO_TITLE for panel, title in told.panel_texts(document) if title in cut}
+    return {"pairs": {**withheld.get("pairs", {}), **lost}, "titles": {**withheld.get("titles", {}), **titles}}
+
+
+def _in_the_set(where) -> bool:
+    while where[0] is not None:
+        where = where[0]
+    return where[1] == "set"
+
+
+def cut_findings(cut, named) -> list:
+    """What the agent is told of the places that were cut: each one, at most ``MAX_PLACES``. Where the set's own keys are not told
+    (``named`` False: a stored set, Values off), its places are one, ``set``, with their number."""
     from annzarro.agent.check import finding
+    inside = [] if named else [where for where in cut if _in_the_set(where)]
+    if inside:
+        return cut_findings([where for where in cut if not _in_the_set(where)], True) + [
+            finding("warning", "path_left_out", f"A path was left out of {len(inside)} of the set's texts, because this user is not shown where "
+                                                "their data lies.", path="set")]
     out = [finding("warning", "path_left_out", CUT, path=_spelled(where)) for where in cut[:MAX_PLACES]]
     if len(cut) > MAX_PLACES:
         out.append(finding("warning", "path_left_out", f"A path was left out of {len(cut) - MAX_PLACES} more texts."))
     return out
 
 
-def left_finding(error: PathLeft) -> dict:
+def left_finding(error: PathLeft, named) -> dict:
+    """``named`` as in :func:`cut_findings`."""
     from annzarro.agent.check import finding
-    return finding("error", "path_left", error.message, path=error.where)
+    where = error.where if named or not error.where.startswith("set.") else "set"
+    return finding("error", "path_left", error.message, path=where)

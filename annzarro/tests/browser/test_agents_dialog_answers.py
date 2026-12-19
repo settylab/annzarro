@@ -1,0 +1,59 @@
+"""A dialog that grants something counts a click only while it is fully open: the first answer wins, Cancel is final, and a click while
+it fades in or out does nothing. Also where a close asked for during the fade is carried out later (``deferred``)."""
+import pytest
+
+from annzarro.tests.browser import test_opener_panel_entries as op
+from annzarro.tests.browser.test_opener_panel_entries import browser, server  # noqa: F401
+
+DEFER = """() => { const P = window.bootstrap.Modal.prototype, hide = P.hide;
+  P.hide = function () { if (this._isTransitioning) this._element.addEventListener('shown.bs.modal', () => hide.call(this), { once: true }); else hide.call(this); }; }"""
+
+# what: allow or unlock; clicks: [[button, when]], when = opening | open | closing; the dialog's own answer is returned when it is gone
+RUN = """async ([what, clicks]) => {
+  const at = (file) => new URL('static/js/agents/' + file, document.baseURI).href;
+  const keys = [], wait = (ms) => new Promise(r => setTimeout(r, ms));
+  let answer = 'pending', done;
+  const opened = new Promise(r => document.addEventListener('shown.bs.modal', () => setTimeout(r, 0), { once: true }));
+  if (what === 'allow') {
+    const { askAllow } = await import(at('allow-dialog.js'));
+    done = askAllow({ grant: { id: 'g', name: 'Agent' }, datasets: [{ path: '/d/a.zarr', label: 'a' }, { path: '/d/b.zarr', label: 'b' }], policy: {} }).then(a => { answer = a; });
+  } else {
+    const { openUnlockDialog } = await import(at('unlock-dialog.js'));
+    const dialog = openUnlockDialog(async (key) => { keys.push(key); });
+    document.getElementById('agents-unlock-key').value = 'x'.repeat(43);
+    done = new Promise(r => dialog.el.addEventListener('hidden.bs.modal', r, { once: true }));
+  }
+  const el = [...document.querySelectorAll('.agents-dialog')].pop();
+  const press = (name) => { if (el.isConnected) [...el.querySelectorAll('.modal-footer button')].find(b => b.textContent.trim() === name).click(); };
+  for (const [name, when] of clicks) {
+    if (when === 'opening') await wait(60); else if (when === 'closing') await wait(60); else await opened;
+    press(name);
+  }
+  const gone = await Promise.race([done.then(() => true), wait(3000).then(() => false)]);
+  if (!gone) { await opened; press('Cancel'); await done; }
+  return { gone, answer: what === 'allow' ? answer : keys.length };
+}"""
+
+ALL = {"datasets": ["/d/a.zarr", "/d/b.zarr"], "seeView": False}
+
+
+@pytest.fixture(params=["as it is", "deferred"])
+def page(browser, server, request):  # noqa: F811
+    page, context = op._open_page(browser, op._standard(server))
+    page.wait_for_load_state("networkidle")
+    if request.param == "deferred":
+        page.evaluate(DEFER)
+    yield page
+    assert not page.errors, page.errors
+    context.close()
+
+
+@pytest.mark.parametrize("what, yes, none, given", [("allow", "Allow", None, ALL), ("unlock", "Unlock", 0, 1)], ids=["allow", "unlock"])
+def test_the_first_answer_wins_and_a_click_during_the_fade_does_nothing(page, what, yes, none, given):
+    run = lambda *clicks: page.evaluate(RUN, [what, list(clicks)])  # noqa: E731
+    assert run([yes, "open"]) == {"gone": True, "answer": given}
+    assert run(["Cancel", "open"]) == {"gone": True, "answer": none}
+    assert run(["Cancel", "open"], [yes, "closing"]) == {"gone": True, "answer": none}, "Cancel is final"
+    assert run([yes, "open"], ["Cancel", "closing"]) == {"gone": True, "answer": given}, "the whole answer, once"
+    assert run([yes, "opening"]) == {"gone": False, "answer": none}, "a click while it fades in"
+    assert run(["Cancel", "opening"], [yes, "open"]) == {"gone": True, "answer": given}, "a Cancel that did nothing does not linger"
