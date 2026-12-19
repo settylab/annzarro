@@ -278,6 +278,7 @@ const App = (function() {
             // The site footer stays the page's last row, under the panels
             keepLast(document.getElementById('tile-container'), document.getElementById('site-footer'));
             PanelManager.init('tile-container', { hasAutosave });
+            _panelsUp();
 
             // The open dataset turning unreadable (a revoked grant, a removed store)
             DataManager.setDatasetGoneHandler(_datasetGone);
@@ -395,6 +396,7 @@ const App = (function() {
         } finally {
             // a start-up that failed before the applier was set: the loads waiting for it go on (closed panels)
             SessionManager.startupEnded();
+            _panelsUp();
             _bootDone();
         }
     }
@@ -422,14 +424,16 @@ const App = (function() {
     const _booted = new Promise(resolve => { _bootDone = resolve; });
     // a click on the dataset button, Ctrl/Cmd+O or the desktop menu before the app started opens the browser, once, now
     /**
-     * The dataset browser, asked for by the user (the button, Cmd/Ctrl+O, the desktop menu): once the app has started. Between the button being wired and
-     * the panels being up, `_showChangeDataset` cannot capture the view (the panel manager has no tile container yet) and a request then opened nothing.
+     * The dataset browser, asked for by the user (the button, Cmd/Ctrl+O, the desktop menu): once the panel manager is up, as `_showChangeDataset` cannot
+     * capture the view before. Not once the start-up is over: that includes the load of a link, which the user may leave for another dataset meanwhile.
      */
+    let _panelsUp = () => {};
+    const _panelsReady = new Promise(resolve => { _panelsUp = resolve; });
     let _openWaiting = false;      // more requests while one waits are the same request
-    const _openBrowserWhenStarted = (options = {}) => {
+    const _openBrowserWhenReady = (options = {}) => {
         if (_openWaiting) return Promise.resolve();
         _openWaiting = true;
-        return _booted.then(() => { _openWaiting = false; return _showChangeDataset({ browse: true, ...options }); });
+        return _panelsReady.then(() => { _openWaiting = false; return _showChangeDataset({ browse: true, ...options }); });
     };
     _booted.then(() => {
         if (window.annzarroEarlyOpen) {
@@ -460,7 +464,7 @@ const App = (function() {
             ...pageEntries({ shortcuts: _showKeyboardShortcutsHelp, panels: PanelManager, policy: Policy, sessions: SessionManager, autosave: Config.AUTOSAVE, history: () => _history, shareUrl: () => _buildShareView() }),   // run, leave, viewUrl (app/page-bridge.js)
             getDataset: () => DatasetState.get(),
             // the dataset browser, for the desktop app's menu and the welcome screen
-            openBrowser: (options = {}) => _openBrowserWhenStarted(options),
+            openBrowser: (options = {}) => _openBrowserWhenReady(options),
             // the Open link dialog, for the desktop app's File > Open Link... (Cmd/Ctrl+L)
             openLink: (text = '') => _showOpenLink(String(text || '')),
             // a message of the page for the desktop app (a refused drop, say); true when shown
@@ -2326,7 +2330,7 @@ const App = (function() {
         if (window.annzarroEarlyOpen) window.annzarroEarlyOpen.detach();   // the real handlers take over (js/early-open.js)
         _datasetButton = mountDatasetButton({
             button: document.getElementById('dataset-button'),
-            onOpen: () => _openBrowserWhenStarted(),
+            onOpen: () => _openBrowserWhenReady(),
             shortcut: _isMac() ? '\u2318O' : 'Ctrl+O',
             back: document.getElementById('dataset-back'),
             onBack: _goBack
@@ -2341,7 +2345,7 @@ const App = (function() {
         document.addEventListener('annzarro:open-dataset-browser', (e) => {
             const folder = e.detail && e.detail.path;
             if (folder) e.preventDefault();
-            _openBrowserWhenStarted({ startFolder: folder || null });
+            _openBrowserWhenReady({ startFolder: folder || null });
         });
 
         // Setup dataset refresh button
@@ -4853,7 +4857,7 @@ const App = (function() {
             const otherModal = document.querySelector('.modal.show:not(#dataset-browser)');
             if (matchesShortcut(e, shortcuts.OPEN_DATASET)) {
                 e.preventDefault();
-                if (!otherModal && !_browser.isOpen()) _openBrowserWhenStarted();
+                if (!otherModal && !_browser.isOpen()) _openBrowserWhenReady();
                 else if (_browser.isOpen()) document.getElementById('dsb-search').focus();
             } else if (matchesShortcut(e, shortcuts.LOAD_SESSION)) {
                 e.preventDefault();
