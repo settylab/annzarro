@@ -313,6 +313,7 @@ class CheckResult:
     shown: Optional[Callable[[Any], Any]] = field(default=None, repr=False)       # the same redaction for one value of the document, before it is cleaned (the input side)
     structure: Set[str] = field(default_factory=set, repr=False)                  # the dataset's own structure names (columns, slot items, layers): written as they are
     stored: bool = False          # the set is one the dataset stores (not text the caller wrote): without Values it is redacted
+    facts: Optional["DatasetFacts"] = field(default=None, repr=False)              # the facts it was checked against: ``stored_redaction`` reads the names through them
     _seen: Dict[str, int] = field(default_factory=dict, repr=False)
 
     def add(self, item: Dict[str, Any]) -> None:
@@ -1274,12 +1275,14 @@ def _panel_configs(doc: Dict[str, Any]) -> Tuple[Dict[str, Any], Tuple[Any, ...]
     return (legacy if isinstance(legacy, dict) else {}), ("panelConfigs",), True
 
 
-def stored_redaction(dataset: str, document: Dict[str, Any]) -> Callable[[Any], Any]:
-    """The redaction of one value (``CheckResult.shown``) of a set ``dataset`` stores, as it is made without Values: for a reader that asks it
-    again at read time, when Values were on at the start. Raises what ``DatasetFacts.read`` raises when the dataset cannot be read."""
-    result = CheckResult(document=document, stored=True)
-    _set_redaction(result, document, DatasetFacts.read(dataset))
-    return result.shown
+def stored_redaction(checked: "CheckResult") -> Callable[[Any], Any]:
+    """The redaction of one value (``CheckResult.shown``) of a stored set that was ``checked``, also where Values were on and the check made none:
+    for the withheld form that is stored beside a drawing or a proposal. ``checked`` says nothing more for it (no note is added)."""
+    if checked.shown is None:
+        held = CheckResult(document=checked.document, stored=True)
+        _set_redaction(held, checked.document, checked.facts)
+        return held.shown
+    return checked.shown
 
 
 def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = None, *, name: str = "", source: str = "",
@@ -1296,7 +1299,7 @@ def check_document(document: Dict[str, Any], facts: Optional[DatasetFacts] = Non
         stored: True when the dataset stored this document (the caller did not write it). Without Values only such a document is redacted
             (a cell's name, or free text when the names cannot be read); a document the caller wrote is returned as written, and no name is read.
     """
-    result = CheckResult(set_name=name, source=source, document=document, stored=bool(stored))
+    result = CheckResult(set_name=name, source=source, document=document, stored=bool(stored), facts=facts)
     if not values and stored:
         _set_redaction(result, document, facts)
     schema = panel_schema()

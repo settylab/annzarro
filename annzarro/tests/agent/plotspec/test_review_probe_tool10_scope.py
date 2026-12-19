@@ -163,10 +163,10 @@ def test_the_shown_ids_of_render_and_proposal_differ_for_alike_plots(store, monk
     rows = []
     monkeypatch.setattr(proposals, "create", lambda config, row, text, findings: rows.append(row))
     proposal_tools.propose_view(ctx, {"dataset": "plot.zarr", "set": "stored", "mode": "replace", "description": "Two.", "reason": "To see."})
-    proposed = sorted(rows[0]["agent_view"]["panels"].values())
+    proposed = sorted(rows[0]["withheld"]["panels"].values())
     assert proposed[1] == proposed[0] + "~2" and CELL_A not in json.dumps(proposed), proposed
-    told = form.public({**rows[0], "results": {"applied": {"at": 1.0, "panels": {PID_A: {"state": "ready"}, PID_B: {"state": "ready"}},
-                                                           "subset": None}}}, "agent", now=2.0)
+    upload = {"panels": {PID_A: {"state": "ready"}, PID_B: {"state": "ready"}}, "subset": None}
+    told = form.public({**rows[0], "results": {"applied": {"at": 1.0, **form.own_result(rows[0], upload)}}}, "agent", now=2.0)
     assert sorted(told["result"]["panels"]) == proposed and CELL_A not in json.dumps(told) and CELL_B not in json.dumps(told)
 
 
@@ -203,8 +203,8 @@ def test_control_the_proposal_reply_and_the_agent_form_without_detail_are_clean(
     assert CELL_A not in json.dumps(reply) and CELL_B not in json.dumps(reply), reply
     row = rows[0]
     row.update(status="accepted", applied="by_user", why=None, decided_ts=1.5)
-    row["results"] = {"applied": {"at": 1.0, "panels": {PID_A: {"state": "ready", "message": "x"}}, "subset":
-                                  {"requested": subset, "applied": subset, "n": 1, "n_total": 9000}}}
+    row["results"] = {"applied": {"at": 1.0, **form.own_result(row, {"panels": {PID_A: {"state": "ready", "message": "x"}}, "subset":
+                                  {"requested": subset, "applied": subset, "n": 1, "n_total": 9000}})}}
     told = form.public(row, "agent", now=2.0, detail=False)
     assert CELL_A not in json.dumps(told) and told["applied"] == "by_user" and told["result"]["subset"] == {"n": 1, "n_total": 9000}, told
 

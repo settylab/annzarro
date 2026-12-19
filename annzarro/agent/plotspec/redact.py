@@ -240,6 +240,7 @@ def redactor(names: Union[Iterable[Any], Mapping[str, str]], *, label: str = CEL
 
         return walk(obj, 0)
 
+    run.entries = {**whole, **table}                                                   # every string it finds, with what it writes for it
     return run
 
 

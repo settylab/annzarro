@@ -29,22 +29,22 @@ def _text_of(got):
     return json.dumps(got, ensure_ascii=False)
 
 
-# ---- told.of_document: every panel, whole title, one form of an id -------------------------------------------------------------------------
+# ---- told.make: every string of the document, whole title, one form of an id ----------------------------------------------------------------
 
-def test_of_document_pairs_every_panel_by_id_and_whole_title():
+def test_make_pairs_every_panel_by_id_and_whole_title():
     from annzarro.server.agent import told
     doc = _doc_with_closed_table(table_id=f"cell-table-at_{REAL}", table_title=LONG)
     doc["view"]["layout"]["panelConfigs"]["cell-grouping-g"] = {"id": "cell-grouping-g", "version": 1, "title": f"By {REAL}"}
-    texts, titles = told.of_document(doc, _shown_of(REAL))
-    raws = {raw for raw, _, _ in texts}
+    made = told.make(doc, _shown_of(REAL))
+    raws = set(made["pairs"])
     assert {f"cell-table-at_{REAL}", LONG, f"By {REAL}"} <= raws, "a closed table's id and WHOLE title, and a grouping's title, are all paired"
-    assert titles == {f"cell-table-at_{REAL}": LONG.replace(REAL, "<cell name>"), "cell-grouping-g": "By <cell name>"}
+    assert made["titles"] == {f"cell-table-at_{REAL}": LONG.replace(REAL, "<cell name>"), "cell-grouping-g": "By <cell name>"}
     assert not any(raw == "UMAP" for raw in raws), "only what the redaction rewrites is paired"
 
 
 def test_a_short_title_is_replaced_where_the_page_quotes_it_only():
     from annzarro.server.agent import told
-    say = told.replacer([("A1", "<cell name>", True)])
+    say = told.teller({"A1": "<cell name>"})
     assert say("No cells pass 'A1'. And \"A1\" too.") == "No cells pass '<cell name>'. And \"<cell name>\" too."
     assert say("A1 stays, as does A1b") == "A1 stays, as does A1b"
 
@@ -104,9 +104,9 @@ def test_a_table_title_that_is_a_cell_name_whole_is_told_where_the_page_quotes_i
 # ---- proposals: the whole title is the key ---------------------------------------------------------------------------------------------
 
 def test_a_proposal_row_keys_titles_by_the_whole_title():
-    from annzarro.server.agent import proposal_form as form
+    from annzarro.server.agent import proposal_form as form, told
     doc = _doc_with_closed_table(table_title=LONG)
-    assert form.shown_titles(doc, _shown_of(REAL)) == {LONG: LONG.replace(REAL, "<cell name>")[:99] + "…" if len(LONG) > 100 else LONG}
+    assert told.make(doc, _shown_of(REAL))["pairs"][LONG] == LONG.replace(REAL, "<cell name>")[:99] + "…"
     assert form.panels_of(doc)[1]["title"].endswith("…"), "the row still lists the title cut at 100"
 
 

@@ -12,12 +12,14 @@ from annzarro.tests.agent.plotspec.test_review_probe_tool9_scope import _ctx, _r
 from annzarro.tests.agent.plotspec.test_review_probe_tool10_scope import (CELL_A, CELL_B, PID_A, PID_B, _doc, _draw, _png_with_recipe, _stored)
 
 
-def test_the_replacer_goes_through_strings_lists_dicts_and_keys_and_tries_the_longest_first():
+def test_the_teller_goes_through_the_texts_of_a_record_and_tries_the_longest_first():
+    """Texts only: a key, a state and a kind are the page's own words (round 14: keys were rewritten too)."""
     from annzarro.server.agent import told
-    say = told.replacer([("plot-ab", "P", False), ("plot-abc", "Q", False), ("Around cell_1", "Around <cell name>", True), ("ab", "X", True)])
-    assert say({"plot-abc": ["see plot-ab", 3, {"t": "Around cell_1!"}], "n": None}) == {"Q": ["see P", 3, {"t": "Around <cell name>!"}], "n": None}
-    assert say("ab") == "X" and say("cab, abc and 'ab'") == "cab, abc and 'X'", "a title under four characters is told between delimiters only"
-    assert told.replacer([("same", "same", False), ("", "x", False), (None, "x", False)]) is None
+    say = told.teller({"plot-ab": "P", "plot-abc": "Q", "Around cell_1": "Around <cell name>", "ab": "X", "lines": "Y", "ready": "Z"})
+    assert told.record({"lines": ["see plot-ab", "see plot-abc", "Around cell_1!"], "state": "ready", "shown": 3, "total": None}, say) == \
+        {"lines": ["see P", "see Q", "Around <cell name>!"], "state": "ready", "shown": 3, "total": None}
+    assert say("ab") == "X" and say("cab, abc and 'ab'") == "cab, abc and 'X'", "a string under four characters is told between delimiters only"
+    assert told.teller({})("plot-ab") == "plot-ab"
 
 
 def _png(*chunks):

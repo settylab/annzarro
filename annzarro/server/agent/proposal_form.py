@@ -18,7 +18,7 @@ from annzarro.agent.describe import label
 from annzarro.agent.schema import drop_user_keys, panel_schema
 from annzarro.core.dataset_panel_sets import clean_set
 
-from . import told as told_text, view_form
+from . import told, view_form
 
 MODES = ("replace", "add")
 PHASES = ("preview", "accepted", "discarded")
@@ -115,7 +115,7 @@ def tiles_of(document) -> list:
 def panels_of(document) -> list:
     """Every panel the document holds, ``[{"id", "type", "title"}]``: the open tiles in layout order, then the closed ones."""
     return [{"id": panel_id, "type": label(panel_type_of(panel_id) or _type_of_config(document, panel_id), 40), "title": label(title or "", 100)}
-            for panel_id, title in told_text.panel_texts(document)]
+            for panel_id, title in told.panel_texts(document)]
 
 
 def _type_of_config(document, panel_id) -> str:
@@ -152,39 +152,35 @@ def has_subset(document) -> bool:
 
 
 def shown_ids(panels, shown) -> dict:
-    """``{id: id as the agent is told it}`` for the panels of a stored set proposed without Values (``shown``: ``CheckResult.shown``, the
-    input-side redaction of one value): redacted before the id is cut. Two ids that read alike stay two (``~2``, ``~3``)."""
+    """``{id: id as an agent without Values is told it}`` for the panels of a stored set (``shown``: ``told.redaction``): redacted before the id
+    is cut. Two ids that read alike stay two (``~2``, ``~3``)."""
     from annzarro.agent.check import shown_panel
     out, seen = {}, {}
     for p in panels:
-        told = label(shown_panel(p["id"], shown), 100)
-        seen[told] = seen.get(told, 0) + 1
-        out[p["id"]] = told if seen[told] == 1 else f"{told}~{seen[told]}"
+        name = label(shown_panel(p["id"], shown), 100)
+        seen[name] = seen.get(name, 0) + 1
+        out[p["id"]] = name if seen[name] == 1 else f"{name}~{seen[name]}"
     return out
 
 
-def shown_titles(document, shown) -> dict:
-    """``{whole title: title as the agent is told it}`` for every panel of a stored set proposed without Values (only the titles that change).
-    The page applies the raw set and quotes a title whole, so the key is the whole title, not the one a row lists (cut at 100)."""
-    return {raw: told for raw, told, is_title in told_text.of_document(document, shown)[0] if is_title}
-
-
 def row(*, pid, user, grant, agent, dataset, mode, description, reason, document, findings, now, render=None, shown=None, stored=False) -> tuple:
-    """``(row, text)`` of a new pending proposal: ``document`` is already prepared and checked. ``shown``: set for a stored set without
-    Values; the row then keeps ``agent_view`` (the panel ids as the agent is told them) and the agent form tells only that. ``stored``: the set
-    is one the dataset stores: a row asked WITH Values and read without them (``agent_view`` None) is told as one asked without, from the
-    document and the dataset's names, at read time (:func:`told_view`)."""
+    """``(row, text)`` of a new pending proposal: ``document`` is already prepared and checked. ``stored``: the set is one the
+    dataset stores, and ``shown`` its redaction (``told.redaction``): the row then holds its withheld form, whether or not Values are on (``panels``,
+    the ids as told, and ``pairs``, which ``proposals.create`` keeps beside the document), and each later answer chooses (``told.choose``)."""
     text = canonical(document)
     panels = panels_of(document)
+    withheld = None
+    if shown is not None:
+        ids = shown_ids(panels, shown)
+        withheld = {"panels": ids, "pairs": told.make(document, shown, ids)["pairs"]}
     return {"id": pid, "user": user, "grant": grant, "agent": agent, "dataset": dataset, "mode": mode, "status": PENDING,
             "created_ts": now, "expires_ts": now + EXPIRES_S, "description": description, "reason": reason,
             "sha256": digest(text), "panels": panels, "tiles": len(tiles_of(document)),
             "counted": counted_by_layout(document),
             "has_subset": has_subset(document), "subset": view_form.subset_of(document["view"]["subset"]) if has_subset(document) else None,
             "warnings": sum(1 for f in findings if f.get("level") == "warning"),
-            "render": render, "agent_view": {"panels": shown_ids(panels, shown), "titles": shown_titles(document, shown)} if shown is not None else None,
-            "stored": bool(stored), "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
-            "bytes": len(text.encode("utf-8"))}, text
+            "render": render, "withheld": withheld, "stored": bool(stored), "reviewing_until": None, "decided_ts": None, "applied": None, "why": None, "results": {},
+            "bytes": len(text.encode("utf-8")) + (len(json.dumps(withheld["pairs"])) if withheld else 0)}, text
 
 
 # ---- what a result may hold of a proposal -----------------------------------------------------------------------------------------
@@ -231,19 +227,23 @@ def _own_spec(spec, document_spec):
     return out
 
 
-def own_result(record, upload) -> dict:
+def own_result(record, upload, pairs=None) -> dict:
     """``{"panels", "subset"}`` of a result as it is kept: the panels of the proposal's document and no other, and of the subset
-    only what the document itself asked for (none at all for a document without a ``subset`` key)."""
-    panels, subset = upload["panels"], upload["subset"]
-    if panels is not None:
-        ids = {p["id"] for p in record["panels"]}
-        panels = {k: v for k, v in panels.items() if k in ids}
+    only what the document itself asked for (none at all for a document without a ``subset`` key). For a stored set also ``withheld``: the same
+    panels told with ``pairs`` (the row's own where it still holds them) BEFORE they are cleaned and cut; None where there are none."""
+    subset, ids = upload["subset"], {p["id"] for p in record["panels"]}
+    wrote = None if upload["panels"] is None else {k: v for k, v in upload["panels"].items() if k in ids}
+    out = {"panels": view_form.panel_records(wrote)}
+    if record.get("withheld"):
+        pairs = record["withheld"].get("pairs") if pairs is None else pairs
+        say = None if pairs is None or wrote is None else told.teller(pairs)
+        out["withheld"] = None if say is None else view_form.panel_records({k: told.record(v, say) for k, v in wrote.items()})
     if subset is not None and record["has_subset"]:
         subset = {**subset, "requested": _own_spec(subset["requested"], record["subset"]),
                   "applied": _own_spec(subset["applied"], record["subset"])}
     else:
         subset = None
-    return {"panels": panels, "subset": subset}
+    return {**out, "subset": subset}
 
 
 # ---- the page's bodies -------------------------------------------------------------------------------------------------------------
@@ -270,8 +270,8 @@ def _count(value):
 
 
 def result_body(body):
-    """The page's result in its normal form (contract 3a), or None: ``{"sha256", "page", "phase", "panels", "subset"}``. Unknown keys
-    are dropped at every depth and every string is a label."""
+    """The page's result (contract 3a), or None: ``{"sha256", "page", "phase", "panels", "subset"}``. The subset is in its normal form; the panels'
+    records are as the page wrote them, and :func:`own_result` makes what is kept of them."""
     if not _page_and_hash(body) or body.get("phase") not in PHASES:
         return None
     panels, subset = body.get("panels"), body.get("subset")
@@ -280,7 +280,7 @@ def result_body(body):
     if subset is not None:
         subset = {"requested": view_form.subset_of(subset.get("requested")), "applied": view_form.subset_of(subset.get("applied")),
                   "n": _count(subset.get("n")), "n_total": _count(subset.get("n_total"))}
-    return {"sha256": body["sha256"], "page": body["page"], "phase": body["phase"], "panels": view_form.panel_records(panels, raw=True),
+    return {"sha256": body["sha256"], "page": body["page"], "phase": body["phase"], "panels": view_form.known_panels(panels),
             "subset": subset}
 
 
@@ -305,56 +305,37 @@ NEXT = {
 }
 
 
-def told_view(record, shown=None, document=None):
-    """The view an agent is told of ``record``: its own ``agent_view`` (asked without Values), or, for a stored set asked with Values and read
-    without them, the one :func:`row` would have made at the start, rebuilt from ``shown`` (``told.shown_of``) and ``document`` (the set, as a
-    dict). ``shown`` None (it could not be made): a view that tells only the states of the panels (``withheld``)."""
-    if record.get("agent_view"):
-        return record["agent_view"]
-    if shown is None or not isinstance(document, dict):
-        return {"panels": {}, "titles": {}, "withheld": True}
-    return {"panels": shown_ids(record["panels"], shown), "titles": shown_titles(document, shown),
-            "texts": told_text.of_document(document, shown)[0]}
-
-
-def _latest_result(record, detail, view=None):
+def _latest_result(record, detail, choice):
     """The newest result of any phase. ``detail``: whether the agent may also have the message, coverage and notices of a panel; its
-    state it always has (contract 4.3, decided at the hand-out). ``view``: the view told (:func:`told_view`); with one the page's own words are
-    told BEFORE they are cleaned and cut (the record keeps them as written), and the subset is left out."""
+    state it always has (contract 4.3, decided at the hand-out). ``choice``: what ``told.choose`` said for this answer. Without Values the panels
+    are named as they are told, and of the filter only the counts are given (its conditions are typed text)."""
     if not record["results"]:
         return None
-    if view is None:
-        view = record.get("agent_view") or None
     phase, got = max(record["results"].items(), key=lambda item: item[1]["at"])
-    panels, subset = got["panels"], got["subset"]
+    panels, subset, more = got["panels"], got["subset"], {}
+    if choice != told.RAW:
+        subset = None if subset is None else {k: v for k, v in subset.items() if k in ("n", "n_total")}
+        if panels is not None and choice == told.WITHHELD and got.get("withheld") is not None:
+            panels = {record["withheld"]["panels"][k]: v for k, v in got["withheld"].items()}
+        elif panels is not None:       # nothing the page wrote may be told: a handle and a state of our own words
+            more = {"note": told.NO_FORM}
+            handles = {p["id"]: f"p{i}" for i, p in enumerate(record["panels"])}
+            panels = {handles[k]: {"state": v["state"]} if isinstance(v, dict) and v.get("state") in told.WORDS else {} for k, v in panels.items() if k in handles}
     if panels is not None and not detail:
         panels = {k: ({"state": v["state"]} if isinstance(v, dict) and "state" in v else {}) for k, v in panels.items()}
-    if view and view.get("withheld"):
-        panels = None if panels is None else {k: {"state": v["state"]} if isinstance(v, dict) and "state" in v else {} for k, v in panels.items()}
-    elif view:
-        panels = told_text.drop_cut(panels)          # a string stored short is not told in part
-        say = told_text.replacer([(raw, told, False) for raw, told in view["panels"].items()]
-                                 + [(raw, told, True) for raw, told in (view.get("titles") or {}).items()]
-                                 + [tuple(t) for t in view.get("texts") or []])
-        if panels is not None and say is not None:
-            panels = {k: say(v) for k, v in panels.items()}      # the page's own words (message, notices) name the set's raw ids and titles
-    panels = view_form.cleaned(panels)         # after the telling: a record kept as written is cleaned and cut now (300 / 100)
-    if view:       # a stored set without Values: the panels are named as told at the start, and the filter's conditions (typed text) are left out
-        names = view["panels"]
-        panels = None if panels is None else {names.get(k, "<panel>"): v for k, v in panels.items()}
-        subset = None if subset is None else {k: v for k, v in subset.items() if k in ("n", "n_total")}
-    return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": subset}
+    return {"phase": phase, "at": iso(got["at"]), "panels": panels, "subset": subset, **more}
 
 
-def public(record, form, *, now, document=None, findings=None, detail=False, view=None) -> dict:
+def public(record, form, *, now, document=None, findings=None, detail=False, choice=None) -> dict:
     """One row as it is told. ``form``: ``card`` (``state.proposals``), ``page`` (``GET proposals/<id>``, with ``document`` text and
-    ``findings``) or ``agent`` (``get_proposal``; ``detail`` as in :func:`_latest_result`). The agent form never holds the document."""
+    ``findings``) or ``agent`` (``get_proposal``; ``detail`` and ``choice`` as in :func:`_latest_result`; without
+    a choice, as while Values are off). The agent form never holds the document."""
     if form == "agent":
         looked = reviewing(record, now)
         return {"proposal": record["id"], "dataset": record["dataset"], "mode": record["mode"], "status": record["status"],
                 "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]), "sha256": record["sha256"],
                 "reviewing": looked, "decided": iso(record["decided_ts"]), "applied": record["applied"], "why": record["why"],
-                "result": _latest_result(record, detail, view), "next": NEXT["reviewing" if looked else record["status"]]}
+                "result": _latest_result(record, detail, choice or told.strictest(record)), "next": NEXT["reviewing" if looked else record["status"]]}
     out = {"id": record["id"], "grant": record["grant"], "agent": record["agent"], "dataset": record["dataset"], "mode": record["mode"],
            "status": record["status"], "created": iso(record["created_ts"]), "expires": iso(record["expires_ts"]),
            "description": record["description"], "reason": record["reason"], "sha256": record["sha256"],

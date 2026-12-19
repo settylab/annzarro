@@ -22,8 +22,6 @@ from annzarro.agent.check import panel_type_of
 from annzarro.agent.schema import keys_holding, panel_schema, user_owned_keys
 from annzarro.core.dataset_panel_sets import VIEW_KEYS
 
-from . import told as told_text
-
 #: Of those, never kept by the server: where the store is.
 NEVER_KEPT = frozenset({"store", "intent"})
 # The user's own keys (``owner: "user"``) and the keys that hold row names (``holds: "names"``: cell and gene names are data values,
@@ -32,10 +30,6 @@ NEVER_KEPT = frozenset({"store", "intent"})
 MAX_PANELS = 300
 MAX_VALUES = 20              # entries of a list of values
 MAX_SENTENCE = 300           # chosen: a sentence of AnnZarro's with a title in it
-#: What a panel record keeps of a string until it is read (``panel_records(raw=True)``): neither cleaned nor cut at 300 or 100, so that a title the
-#: page quotes is whole when the agent is told it; the clean and the cut come after (``panel_records`` without ``raw``). Chosen. The upload as a
-#: whole is bounded by the route, so this bounds one string, not the total.
-MAX_KEPT = 4000
 MAX_NODES = 64               # entries of a list of objects that is not the list of panels
 MAX_DEPTH = 32               # chosen: deeper than any layout or filter
 
@@ -43,6 +37,12 @@ RECORD_KEYS = ("state", "message", "coverage", "notices")
 COVERAGE_KEYS = ("shown", "total", "unit", "role", "complete", "headline", "lines", "gaps")
 GAP_KEYS = ("reason", "detail", "source", "count", "hides", "kind")      # never `names`: they are cell and gene names
 NOTICE_KEYS = ("kind", "level", "text", "origin", "reason")
+#: the keys each fact a drawing reports may carry (app/headless-inspect.js, utils/subset-record.js); anything else is dropped
+FACT_KEYS = {
+    "coverage": set(COVERAGE_KEYS),
+    "drawn": {"points", "traces", "mode", "legend_entries", "x_range", "y_range", "color_range"},
+    "subset": {"requested", "applied", "n", "n_total"},
+}
 _SENTENCES = frozenset({"message", "text", "headline", "lines", "detail"})
 
 _DROP = object()
@@ -73,8 +73,7 @@ def panel_type(panel_id):
 
 
 class _Form:
-    def __init__(self, raw=False):
-        self.raw = raw          # the panel records only: strings kept as written (up to ``MAX_KEPT``), not yet cleaned or cut
+    def __init__(self):
         self.schema = panel_schema()
         self.owned = user_owned_keys() | keys_holding("holds", "names")      # never kept, by name, wherever a key has it
         where = self.schema["document"]["view"]["keys"]["subset"]["keys"]["where"]["items"]["keys"]
@@ -272,11 +271,11 @@ class _Form:
     # -- the panel records
     def sentence(self, key, value):
         if isinstance(value, str):
-            return told_text.kept(value, MAX_KEPT) if self.raw else label(value, MAX_SENTENCE if key in _SENTENCES else 100)
+            return label(value, MAX_SENTENCE if key in _SENTENCES else 100)
         if value is None or isinstance(value, bool) or _number(value):
             return value
         if key == "lines" and isinstance(value, list):
-            return [told_text.kept(v, MAX_KEPT) if self.raw else label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
+            return [label(v, MAX_SENTENCE) for v in value[:MAX_VALUES] if isinstance(v, str)]
         return _DROP
 
     def flat(self, keys, value):
@@ -312,21 +311,18 @@ def normal(view, panels):
     return _Form().view(view if isinstance(view, dict) else {}), panel_records(panels)
 
 
-def panel_records(panels, raw=False):
-    """The page's per-panel records in their normal form (None for no records); ids that name no panel type are dropped. ``raw``: the strings
-    are kept as written, to be told before they are cleaned and cut; the records are then read again without it (:func:`cleaned`)."""
-    if not isinstance(panels, dict):
-        return None
-    form = _Form(raw=raw)
-    return {k: form.record(v) for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)}
+def known_panels(panels):
+    """The entries of ``panels`` whose id names a panel type (None for no object)."""
+    return {k: v for k, v in list(panels.items())[:MAX_PANELS] if panel_type(k)} if isinstance(panels, dict) else None
+
+
+def panel_records(panels):
+    """The page's per-panel records in their normal form (None for no records); ids that name no panel type are dropped."""
+    form = _Form()
+    return None if not isinstance(panels, dict) else {k: form.record(v) for k, v in known_panels(panels).items()}
 
 
 def subset_of(value):
     """A subset spec (a set's ``view.subset``, or what the page applied) in its normal form, or None."""
     made = _Form().subset(value)
     return None if made is _DROP else made
-
-
-def cleaned(panels):
-    """Records kept with ``raw`` in their normal form: every string a label (cut at 300 or 100). Told text goes through this AFTER it is told."""
-    return panel_records(panels)

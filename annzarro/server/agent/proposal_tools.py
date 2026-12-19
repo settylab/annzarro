@@ -5,7 +5,6 @@ Each call checks the grant and spends the tool limit before anything is resolved
 """
 from __future__ import annotations
 
-import json
 import secrets
 import time
 
@@ -13,7 +12,7 @@ from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.core.dataset_panel_sets import PanelSetError
 
-from . import activity, datasets, limits, proposal_form as form, proposals, renders, store, told as told_text, tools
+from . import activity, datasets, limits, proposal_form as form, proposals, renders, store, told, tools
 
 POLL_S = 0.5
 MAX_FINDINGS = 25
@@ -115,7 +114,7 @@ def propose_view(ctx, args):
             raise tools.ToolError("render_mismatch", data={"failed": failed})
     row, text = form.row(pid=secrets.token_hex(16), user=ctx.user, grant=ctx.grant["id"], agent=ctx.grant["name"], dataset=ctx.dataset,
                          mode=wanted["mode"], description=wanted["description"], reason=wanted["reason"], document=prepared,
-                         findings=findings, now=proposals.clock(), render=wanted["render"], shown=result.shown, stored=stored)
+                         findings=findings, now=proposals.clock(), render=wanted["render"], shown=told.redaction(result), stored=stored)
     row["account"] = ctx.grant.get("account")
     try:
         replaces = proposals.create(ctx.config, row, text, findings)
@@ -158,21 +157,7 @@ def _told(ctx, pid) -> dict:
     _need_dataset(ctx, row)
     # decided at the hand-out (contract 4.3): a panel's state is always told, the rest only where its images or its view would be
     detail = bool(ctx.grant["see_view"]) or renders.may_draw(ctx.config, ctx.grant, row["dataset"]).answer == "on"
-    return form.public(row, "agent", now=proposals.clock(), detail=detail, view=_view(ctx, row))
-
-
-def _view(ctx, row):
-    """The view the agent is told of ``row``: its own (asked without Values), or, for a stored set asked WITH Values whose Values are off now, the
-    one it would have had at the start, rebuilt from the document and the dataset's names (read time decides, as for a drawing). None: Values
-    are on, or the row has no result to tell."""
-    if row.get("agent_view") or not row.get("stored") or not row["results"] or datasets.values_allowed(ctx.config, ctx.grant, row["dataset"]):
-        return None
-    text, _ = proposals.document_of(ctx.config, row["id"])
-    try:
-        document = json.loads(text) if text else None
-    except ValueError:
-        document = None
-    return form.told_view(row, told_text.shown_of(ctx.config, ctx.user_name, row["dataset"], document), document)
+    return form.public(row, "agent", now=proposals.clock(), detail=detail, choice=told.choose(ctx.config, row))
 
 
 def get_proposal(ctx, args):

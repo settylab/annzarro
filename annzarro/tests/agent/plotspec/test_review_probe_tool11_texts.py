@@ -161,14 +161,16 @@ def test_defect_get_proposal_tells_a_table_title_longer_than_100_characters(stor
 
 def test_replacer_chained_forms_never_leave_or_bring_back_a_raw():
     from annzarro.server.agent import told
-    say = told.replacer([("cell-plot-at_cell_0042", "cell-plot-at_<cell name>", False),     # raw B is a substring of raw A
-                         ("cell_0042", "<cell name>", True),
-                         ("name", "<free text 3>", True),                                     # raw C inside told A' (chained)
-                         ("cell-plot-b", "cell-plot-b", False)])                              # shown == raw: a no-op
-    got = say({"cell-plot-at_cell_0042": ["cell-plot-at_cell_0042 and cell_0042", "cell-plot-b"], "n": 3, "x": None, "t": True})
+    say = told.teller({"cell-plot-at_cell_0042": "cell-plot-at_<cell name>",     # raw B is a substring of raw A
+                       "cell_0042": "<cell name>",
+                       "name": "<free text 3>",                                     # raw C inside told A' (chained)
+                       "cell-plot-b": "cell-plot-b"})                              # shown == raw: a no-op
+    got = told.record({"lines": ["cell-plot-at_cell_0042 and cell_0042", "cell-plot-b"], "shown": 3, "total": None, "complete": True,
+                       "cell-plot-at_cell_0042": "x"}, say)
     flat = json.dumps(got)
     assert "cell_0042" not in flat, got
-    assert got["n"] == 3 and got["x"] is None and got["t"] is True
+    assert got["lines"][0] == "cell-plot-at_<cell name> and <cell name>", "what is told is not told again"
+    assert got["shown"] == 3 and got["total"] is None and got["complete"] is True
 
 
 def test_replacer_a_title_shorter_than_four_characters_is_replaced_only_where_the_page_quotes_it():
@@ -176,20 +178,21 @@ def test_replacer_a_title_shorter_than_four_characters_is_replaced_only_where_th
     not replaced as a word of its own (it would rewrite ordinary words), but IS replaced where the page quotes it ('A1': the page's own templates
     quote a table's title). Changed from "stays raw everywhere", which left the table's cell name in "No cells pass 'A1'."."""
     from annzarro.server.agent import told
-    say = told.replacer([("A1", "<cell name>", True)])
+    say = told.teller({"A1": "<cell name>"})
     assert say("No cells pass 'A1'.") == "No cells pass '<cell name>'."
     assert say("A1 is a word of its own, and so is the A1b of it") == "A1 is a word of its own, and so is the A1b of it"
 
 
 def test_replacer_same_raw_title_two_told_forms_uses_one():
+    """The form ``ids`` gives for a string wins over the one the redaction makes of it."""
     from annzarro.server.agent import told
-    say = told.replacer([("Around cell_0042", "Around <cell name>", True), ("Around cell_0042", "<free text 1>", True)])
+    say = told.teller(told.make({"title": "Around cell_0042"}, lambda s: s.replace("cell_0042", "<cell name>"), {"Around cell_0042": "<free text 1>"})["pairs"])
     assert "cell_0042" not in say("x Around cell_0042 y")
 
 
 def test_replacer_ids_differing_only_in_case_are_two():
     from annzarro.server.agent import told
-    say = told.replacer([("cell-plot-Cell_0042", "cell-plot-<cell name>", False), ("cell-plot-cell_0042", "cell-plot-<cell name>~2", False)])
+    say = told.teller({"cell-plot-Cell_0042": "cell-plot-<cell name>", "cell-plot-cell_0042": "cell-plot-<cell name>~2"})
     assert say("cell-plot-Cell_0042 / cell-plot-cell_0042") == "cell-plot-<cell name> / cell-plot-<cell name>~2"
 
 

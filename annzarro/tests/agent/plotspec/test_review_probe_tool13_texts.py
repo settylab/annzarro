@@ -61,10 +61,12 @@ def test_probe13_values_go_off_between_the_two_checks_of_one_get_render(world, m
     gid = world.agent(values=True)
     made = _render(world, gid, _stored(world, _doc_with_closed_table()))
     _draw(world, gid, made["id"], lambda drawn: {PLOT: _unresolved(TABLE_TITLE)})
-    answers = iter([True])
-    monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: next(answers, False))
+    asked = []
+    monkeypatch.setattr(datasets, "values_allowed", lambda *a, **k: asked.append(1) or len(asked) == 1)
     got = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])
-    assert REAL not in _t(got), f"one answer mixes both states: recipe {got['results'][0]['recipe']!r}, raw in {_where(got, REAL)}"
+    raw = (got["results"][0]["recipe"] == "embedded", "subset" in got["results"][0], REAL in _t(got["results"][0]["notices"]))
+    assert len(asked) == 1 and raw in ((True,) * 3, (False,) * 3), f"one answer mixes both states ({len(asked)} questions): recipe, subset, words raw: {raw}"
+    assert REAL not in _t(render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])), "the next answer asks again"
 
 
 # ---- a cell name the page writes that is no id and no title -------------------------------------------------------------------------------------
@@ -116,17 +118,22 @@ def _free_text_mode(monkeypatch):
 
 
 def test_probe13_char_words_of_a_record_that_a_title_can_rewrite():
-    from annzarro.agent.plotspec.redact import is_protected
-    from annzarro.server.agent import renders, view_form
-    words = set(view_form.RECORD_KEYS) | set(view_form.COVERAGE_KEYS) | set(view_form.GAP_KEYS) | set(view_form.NOTICE_KEYS) | set().union(*renders.FACT_KEYS.values())
+    """No key, state, kind or level of a record changes, whatever strings the set holds."""
+    from annzarro.server.agent import told, view_form
+    words = set(view_form.RECORD_KEYS) | set(view_form.COVERAGE_KEYS) | set(view_form.GAP_KEYS) | set(view_form.NOTICE_KEYS) | set().union(*view_form.FACT_KEYS.values())
     states = {"ready", "nodata", "no-data", "error", "pending", "failed", "warning", "notice", "info", "restricts", "tag", "gap", "cells", "genes", "table-empty", "unavailable"}
-    print("\nT13 unprotected keys:", sorted(w for w in words if not is_protected(w)), "| unprotected values:", sorted(s for s in states if not is_protected(s)))
+    say = told.teller({w: "<free text 1>" for w in words | states})
+    assert told.record({k: 1 for k in words}, say) == {k: 1 for k in words}
+    for word in states:
+        kept = {"state": word, "notices": [{"kind": word, "level": word, "origin": word, "reason": word}], "coverage": {"unit": word, "role": word}}
+        assert told.record(kept, say) == kept, word
 
 
 @pytest.mark.parametrize("title", ["state", "headline", "lines", "gaps", "kind", "ready", "text", "reason", "shown", "total"])
 def test_probe13_a_title_equal_to_a_key_or_state_keeps_the_record_readable(world, monkeypatch, title):
     """Free-text mode (a dataset whose cell names are not read): every title is a raw/told pair. A plot titled like a key of the page's record."""
     from annzarro.server.agent import proposal_form as form, render_tools, told as told_text
+    from annzarro.server.agent import renders
     _free_text_mode(monkeypatch)
     doc = cm.panel_set("p", {PLOT: {"id": PLOT, **cm.umap(), "title": title}})
     gid = world.agent()
@@ -136,23 +143,29 @@ def test_probe13_a_title_equal_to_a_key_or_state_keeps_the_record_readable(world
     _draw(world, gid, made["id"], lambda drawn: {PLOT: world.ok(_recipe_png(PLOT, drawn), coverage=cov, notices=note)})
     item = render_tools.get_render(world.app.config, world.user, world.grant(gid), made["id"])["results"][0]
     told = made["panels"][0]["title"]
-    rows = {"results": {"accepted": {"at": 1.0, "subset": None, "panels": {PLOT: {"state": "ready", "message": "", "coverage": cov, "notices": note}}}}}
-    from annzarro.server.agent import datasets
-    from annzarro.server.agent import renders
-    shown_of = told_text.shown_of(world.app.config, None, "a.zarr", renders.document_of(world.app.config, made["id"]))
-    view = {"panels": {PLOT: PLOT}, "titles": form.shown_titles(renders.document_of(world.app.config, made["id"]), shown_of)}
-    prop = form._latest_result({**rows, "agent_view": view}, True)["panels"][PLOT]
+    upload = {"subset": None, "panels": {PLOT: {"state": "ready", "message": "", "coverage": cov, "notices": note}}}
+    row = {"panels": [{"id": PLOT}], "has_subset": False, "stored": True,
+           "withheld": {"panels": {PLOT: PLOT}, "pairs": renders.withheld_of(world.app.config, made["id"])["pairs"]}}
+    assert title in row["withheld"]["pairs"] or title in told_text.PAGE_WORDS | told_text.WORDS or told == title, "control: the title is one that is rewritten"
+    prop = form._latest_result({**row, "results": {"accepted": {"at": 1.0, **form.own_result(row, upload)}}}, True, told_text.WITHHELD)["panels"][PLOT]
     print(f"\nT13 title {title!r} told {told!r} | coverage {_t(item['coverage'])} | notices {_t(item['notices'])} | proposal {_t(prop)}")
     assert item["coverage"] == cov and item["notices"] == note, "get_render: the record's keys or words are rewritten"
     assert prop.get("state") == "ready" and set(prop) == {"state", "message", "coverage", "notices"}, "get_proposal: the panel's state is lost"
 
 
-def test_probe13_char_short_titles_in_sentences():
+@pytest.mark.parametrize("title,text,told_text", [
+    ("3", "Drew 3 of 3.", None), ("3", "3 cells, 3, are hidden", None), ("10", "Showing 5 of 10.", None), ("not", "The filter is not applied, and not.", None),
+    ("all", "cells: all", None), ("No", "No: 4 cells", None), ("a", "Choose a.", None), ("off", "Colour is off.", None),
+    ("UMAP", "The UMAP coordinates are missing", "The <cell name> coordinates are missing"),
+    ("3", "No cells pass '3'.", "No cells pass '<cell name>'."), ("1.5", 'the cell "1.5" is', 'the cell "<cell name>" is'), ("1.5", "at 1.5 of 2", None),
+    ("-3", "'-3 · rank' from -3 to 3", "'<cell name> · rank' from -3 to 3"), ("1e5", "1e5 of '1e5'", "1e5 of '<cell name>'"),
+    ("3", "1 group of 'Types, 3' turned off", "1 group of 'Types, <cell name>' turned off"),
+    ("1217", "The focused cell 1217 is not among the cells shown.", "The focused cell <cell name> is not among the cells shown."),
+    ("off", "No cells pass 'off'.", "No cells pass '<cell name>'."), ("B7", "12 are not in B7", "12 are not in <cell name>")])
+def test_probe13_char_short_titles_in_sentences(title, text, told_text):
+    """A number, or a word of the page's own sentences, is told only where the page quotes it or names the focused cell."""
     from annzarro.server.agent import told
-    rows = [("3", "Drew 3 of 3."), ("3", "3 cells, 3, are hidden"), ("10", "Showing 5 of 10."), ("not", "The filter is not applied, and not."), ("all", "cells: all"),
-            ("No", "No: 4 cells"), ("a", "Choose a."), ("off", "Colour is off."), ("UMAP", "The UMAP coordinates are missing")]
-    for title, text in rows:
-        print(f"\nT13 short title {title!r}: {text!r} -> {told.replacer([(title, '<cell name>', True)])(text)!r}", end="")
+    assert told.teller({title: "<cell name>"})(text) == (text if told_text is None else told_text)
 
 
 # ---- (2) a string over 4000 characters ------------------------------------------------------------------------------------------------------------

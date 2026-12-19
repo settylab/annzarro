@@ -736,19 +736,19 @@
   "test_a_title_straddling_a_cut_is_told_when_values_go_off_after_the_drawing",
   "test_control_a_proposal_string_longer_than_what_is_kept_reads_cut_with_values",
   "test_control_with_values_on_the_words_read_cut_as_before",
-  "test_the_kept_facts_are_bounded",
-  "test_the_page_reads_the_coverage_cut_as_before"
+  "test_the_page_reads_the_coverage_cut_as_before",
+  "test_the_texts_of_one_record_are_told_within_a_bound"
  ],
  "annzarro/tests/agent/plotspec/test_read_time_told.py": [
-  "test_a_drawing_whose_set_cannot_be_read_after_values_go_off_is_refused",
+  "test_a_drawing_whose_dataset_is_gone_is_refused_whatever_is_stored",
+  "test_a_long_message_is_cut_at_300_in_both_kept_forms",
+  "test_a_short_string_of_the_set_is_told_between_delimiters_whatever_it_is",
   "test_a_short_title_is_told_between_delimiters",
-  "test_cleaned_collapses_spaces_and_control_characters_after_the_text_was_kept_as_written",
-  "test_control_a_short_id_is_not_a_title_and_is_told_as_a_word",
   "test_control_a_short_title_inside_a_longer_word_stays",
   "test_get_proposal_after_values_go_off_tells_the_page_words_and_keeps_them_readable",
-  "test_get_proposal_whose_view_cannot_be_rebuilt_tells_only_the_states",
   "test_get_proposal_with_values_on_tells_the_words_as_written",
-  "test_result_body_keeps_a_long_message_whole_and_cleaned_cuts_it_at_300",
+  "test_get_proposal_without_a_withheld_form_tells_only_the_states_and_says_so",
+  "test_spaces_and_control_characters_collapse_after_the_text_was_told",
   "test_the_bytes_of_an_image_are_measured_when_it_is_read"
  ],
  "annzarro/tests/agent/plotspec/test_redact.py": [
@@ -1342,7 +1342,7 @@
  "annzarro/tests/agent/plotspec/test_review_probe_tool12_texts.py": [
   "test_control_a_short_title_that_is_a_cell_name_quoted_alone_is_told",
   "test_control_get_render_tells_a_title_with_odd_spaces",
-  "test_control_r3_values_off_at_create_on_at_read_does_not_crash_and_stays_withheld",
+  "test_control_r3_values_off_at_create_on_at_read_is_told_raw",
   "test_control_r3_values_on_throughout_tells_the_raw_title",
   "test_control_the_frame_rewrites_every_kind_of_panel_title",
   "test_control_titles_with_metacharacters_or_equal_to_another_raw_id_are_told",
@@ -1612,7 +1612,7 @@
   "test_a_png_with_its_recipe_in_the_store_is_read_without_it_and_the_users_copy_keeps_it",
   "test_get_proposal_with_detail_redacts_each_text_of_a_panel_record",
   "test_get_render_tells_the_pages_message_notices_and_coverage_with_the_shown_id_and_title",
-  "test_the_replacer_goes_through_strings_lists_dicts_and_keys_and_tries_the_longest_first",
+  "test_the_teller_goes_through_the_texts_of_a_record_and_tries_the_longest_first",
   "test_without_recipe_drops_the_recipe_chunk_in_every_text_form_and_keeps_the_rest",
   "test_without_recipe_hands_on_only_what_it_can_vouch_for",
   "test_without_recipe_takes_the_svg_metadata_out"
@@ -1651,7 +1651,7 @@
   "test_as_dict_writes_a_finding_panel_id_once",
   "test_get_render_tells_a_title_over_100_characters_straddling_both_cuts",
   "test_get_render_tells_the_id_and_title_of_a_panel_that_is_not_in_the_request",
-  "test_of_document_pairs_every_panel_by_id_and_whole_title",
+  "test_make_pairs_every_panel_by_id_and_whole_title",
   "test_the_frame_shows_the_shown_title_of_every_panel_it_draws",
   "test_values_on_at_create_then_off_hands_nothing_of_the_subset",
   "test_values_on_for_the_whole_life_of_a_request_keeps_the_recipe_and_the_subset"
@@ -1662,6 +1662,25 @@
   "test_a_part_that_is_null_or_the_default_stays_absent",
   "test_the_id_of_256_characters_is_answered_and_one_more_is_refused",
   "test_wire_size_with_a_context_counts_the_rewrite_and_covers_the_body"
+ ],
+ "annzarro/tests/agent/plotspec/test_withheld_form.py": [
+  "test_a_drawing_without_a_withheld_form_is_withheld_in_full_and_says_so",
+  "test_a_failed_and_then_cancelled_request_tells_the_page_sentence_without_the_name",
+  "test_a_form_that_cannot_be_made_does_not_stop_the_drawing",
+  "test_a_long_text_is_left_out_by_a_fixed_sentence_and_the_others_are_told",
+  "test_a_page_that_posts_after_values_went_off_is_told_withheld",
+  "test_a_page_that_quotes_a_string_of_the_document_is_told_without_it",
+  "test_a_proposal_whose_result_arrives_in_two_steps_is_told_by_the_grant_of_each_answer",
+  "test_a_raw_id_is_no_address_while_withheld_and_a_handle_is_one_in_either",
+  "test_a_string_is_told_however_the_page_wrote_it",
+  "test_a_word_the_server_does_not_know_is_dropped_from_the_withheld_form_only",
+  "test_free_text_mode_changes_no_key_state_or_kind_and_the_coverage_stays_readable",
+  "test_make_pairs_every_string_of_the_document_wherever_it_stands",
+  "test_no_answer_about_a_stored_record_reads_the_dataset_or_makes_a_redaction",
+  "test_the_names_of_the_moment_it_was_stored_are_used",
+  "test_the_titles_the_page_draws_are_chosen_when_it_claims",
+  "test_values_off_then_on_then_off_is_told_as_the_grant_is_at_each_answer",
+  "test_values_taken_away_between_the_answer_and_its_images_attach_no_recipe"
  ],
  "annzarro/tests/agent/test_check.py": [
   "test_a_cell_gene_plot_with_real_names_and_the_default_layer_is_clean",
@@ -18574,6 +18593,12 @@
  "annzarro/tests/static/test_palette_vocabulary.py": [
   "test_no_file_outside_the_vocabulary_holds_a_palette_word_as_a_string",
   "test_the_old_palette_words_are_gone_from_the_page"
+ ],
+ "annzarro/tests/static/test_stored_texts_are_chosen.py": [
+  "test_a_planted_tool_and_a_function_that_does_not_choose_are_found",
+  "test_an_answer_that_can_hold_a_stored_text_goes_through_the_choice",
+  "test_every_tool_method_and_agent_route_is_in_the_table_and_no_entry_is_stale",
+  "test_nothing_else_asks_whether_values_are_allowed"
  ],
  "annzarro/tests/static/test_strip_geometry.py": [
   "test_one_css_block_holds_the_row_geometry",
