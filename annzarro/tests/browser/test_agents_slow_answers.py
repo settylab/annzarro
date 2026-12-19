@@ -219,6 +219,7 @@ def test_a_late_reply_raises_nothing_after_a_stop_a_pause_or_a_lock(panel, by, l
     mock = AgentMock()
     page = panel(mock, [grant("g1")])
     _choose(page, "add", lost=lost)
+    page.wait_for_selector(".agents-level[data-level='add']")      # the state says so before the reply does
     _choose(page, "change")
     page.wait_for_selector(".agents-level[data-level='change']")
     if by == "pause":
