@@ -411,3 +411,11 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   (c) One read at a time in the process; a request that waits 10 s (chosen) goes on without the names, and that answer is not kept. (d) Names that are not
   read are remembered under the store's signature, so a poll does not read again; a store with no signature is tried each time. (e) The page's own
   requests read names as before.
+- 2026-12-19 (implementer, round 15 of the plot specification, the names of cells and genes) (a) One read of names ends after 8 s (chosen; under the 10 s
+  another request waits, so that one still gets its turn). It is then not tried again for 5 minutes (chosen), because the slowness may pass; a refusal for
+  what the store is stays until the store changes. (b) Every refusal has one cause (`names_gateway.Cause`), and the check's two notes and the gene of a
+  describe give that one; only the two that pass say to ask again. (c) `told.py` holds the page's sentences that write a name without quotes; each is
+  tested against the code that makes it. (d) No module of the agents' packages opens a store or an array; `test_names_one_reader.py` lists the four that
+  may reach one, with what for. (e) The stored texts stay plain dicts behind `told.choose`. Alternative: an object that gives its texts only for a choice;
+  rejected for now, because the same rows are read by the page's own routes, the claims, the limits and the state's merge, about 80 places in a dozen files.
+  (f) An h5py without `chunk_iter` (the wheels of 3.8 and 3.9) reads no chunked `.h5ad` index for an agent, and says so. The pin was not changed.

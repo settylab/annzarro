@@ -20,7 +20,9 @@ file is opened. A chunk of variable-length strings states its size in its header
 Everything else (a sharded array, another codec or filter, a remote store, a virtual or external dataset) and everything that does not decode to what its
 metadata says is :class:`NotRead`: the caller goes on without the names (``check`` withholds the free text), and nothing is handed to zarr or HDF5 instead.
 
-**One read at a time** (:func:`turn`): the room is the process's, not a read's. Who waits longer than :data:`WAIT_S` gets ``NotRead`` with ``lasting`` False.
+**One read at a time** (:func:`turn`): the room is the process's, not a read's. Who waits longer than :data:`WAIT_S` gets ``NotRead``, and a read itself ends after
+:data:`READ_S` seconds: the look at the clock is between two pieces, two chunks and two steps of a decoder in Python, so one call into a library may run past it.
+**Why not:** every ``NotRead`` has a :class:`Cause`, whose value is the sentence an agent is told.
 
 **Who comes here.** ``agent.names_cache`` for a set of names, and, while an agent's tool runs (:func:`bounded`), the readers' own methods that list names:
 they ask :func:`active` and answer from :meth:`Index.listed`. The page's requests read as they always did.
@@ -28,10 +30,12 @@ they ask :func:`active` and answer from :meth:`Index.listed`. The page's request
 from __future__ import annotations
 
 import contextvars
+import enum
 import os
 import struct
 import sys
 import threading
+import time
 import zlib
 from contextlib import contextmanager
 from typing import Iterator, List, Optional
@@ -45,18 +49,36 @@ WORKSPACE = 32 << 20           # chosen over a measured 17 MB (test_names_gatewa
 MADE_LIMIT = 8 << 30           # chosen: the bytes one read may decode in all; a small file can decode to any number of chunks, and others wait for the turn
 CHUNK_WORK = 1 << 18           # chosen: the bytes a chunk counts for under MADE_LIMIT beside its own (a file opened, or a chunk that was never written): 32,768 chunks
 WAIT_S = 10.0                  # chosen, as evaluate.TIME_BUDGET_S: how long a request waits for the read of another one
+READ_S = 8.0                   # chosen: how long one read may take; under WAIT_S, so that who waits for it still gets the turn after it
+SLOW_KEPT_S = 300.0            # chosen: how long names that took longer are not tried again (agent.names_cache)
 PIECE_ROWS = 32768             # chosen: the most names handed over together
 PIECE_BYTES = 1 << 20          # chosen: the encoded bytes parsed together (a longer name is taken alone)
 GZIP_MEMBERS = 10_000          # chosen: the most members of one gzip chunk (each costs a new decoder)
 FEED = 1 << 16                 # chosen: the compressed bytes handed to zlib together
 
 
-class NotRead(Exception):
-    """The names are not read: too large, or stored in a way this module has no bounded decoder for. ``lasting`` False: only this request had to give up."""
+clock = time.monotonic         # the tests give their own
 
-    def __init__(self, why: str, lasting: bool = True):
+
+class Cause(enum.Enum):
+    """Why names are not read: the end of a sentence "... were not read: "."""
+    MANY = "there are more than {most:,} of them"
+    LARGE = "they are larger than what is read of names at once"
+    FORM = "what the dataset stores of them cannot be read here"          # no bounded decoder, or bytes that do not decode
+    REMOTE = "the dataset is remote"
+    OLD = "the installed h5py is too old to read them a part at a time"
+    FAILED = "reading them failed"
+    NO_DATASET = "there is no dataset to read them from"
+    SLOW = f"reading them took more than {READ_S:g} seconds. Ask again in {SLOW_KEPT_S / 60:g} minutes"
+    BUSY = "another read of names did not end in time. Ask again"
+
+
+class NotRead(Exception):
+    """The names are not read: ``cause`` says why, for an agent; ``why`` says more, for a developer (it can quote the store)."""
+
+    def __init__(self, why: str, cause: Cause = Cause.FORM):
         super().__init__(why)
-        self.lasting = lasting
+        self.cause = cause
 
 
 _turn = threading.RLock()
@@ -67,7 +89,7 @@ _bounded: contextvars.ContextVar = contextvars.ContextVar("names_bounded", defau
 def turn():
     """The right to read names: one thread of the process has it (and may ask again)."""
     if not _turn.acquire(timeout=WAIT_S):
-        raise NotRead("another read of names is under way", lasting=False)
+        raise NotRead("another read of names is under way", Cause.BUSY)
     try:
         yield
     finally:
@@ -89,23 +111,35 @@ def active() -> bool:
 
 
 class Budget:
-    """The bytes a read may hold: ``limit`` less what is held (:meth:`hold`, undone at the end of a :meth:`frame`) and what ``sink()`` says the reader keeps."""
+    """The bytes a read may hold: ``limit`` less what is held (:meth:`hold`, undone at the end of a :meth:`frame`) and what ``sink()`` says the reader keeps. And
+    its time, :data:`READ_S` from here on."""
 
     def __init__(self, limit: int, sink=None):
-        self.limit, self.sink, self.used, self.made = limit, sink or (lambda: 0), 0, 0
+        self.limit, self.sink, self.used, self.made, self.until = limit, sink or (lambda: 0), 0, 0, clock() + READ_S
 
     def room(self) -> int:
         return self.limit - self.used - self.sink()
 
     def hold(self, size: int, what: str) -> None:
         if size > self.room():
-            raise NotRead(f"{what} would hold {size:,} bytes, {self.room():,} are left")
+            raise NotRead(f"{what} would hold {size:,} bytes, {self.room():,} are left", Cause.LARGE)
         self.used += size
 
     def make(self, size: int) -> None:
+        self.on_time()
         self.made += size
         if self.made > MADE_LIMIT:
-            raise NotRead(f"the names decode to more than {MADE_LIMIT:,} bytes")
+            raise NotRead(f"the names decode to more than {MADE_LIMIT:,} bytes", Cause.LARGE)
+
+    def on_time(self) -> None:
+        if clock() > self.until:
+            raise NotRead(f"the names take more than {READ_S:g} s to read", Cause.SLOW)
+
+    def timed(self, pieces: Iterator) -> Iterator:
+        """``pieces``, with a look at the clock after each."""
+        for piece in pieces:
+            self.on_time()
+            yield piece
 
     @contextmanager
     def frame(self):
@@ -126,6 +160,7 @@ def _inflate(data, wbits: int, expected: Optional[int], budget: Budget) -> np.nd
     view, total, at, pending, members = memoryview(out), 0, 0, b"", 1
     inflater = zlib.decompressobj(wbits)
     while True:
+        budget.on_time()
         if not pending:
             pending = bytes(data[at:at + FEED])
             at += len(pending)
@@ -134,7 +169,7 @@ def _inflate(data, wbits: int, expected: Optional[int], budget: Budget) -> np.nd
         except zlib.error as exc:
             raise NotRead(f"a compressed chunk does not decode: {exc}") from exc
         if total + len(got) > limit:
-            raise NotRead(f"a chunk decodes to more than {limit:,} bytes")
+            raise NotRead(f"a chunk decodes to more than {limit:,} bytes", Cause.LARGE if expected is None else Cause.FORM)
         view[total:total + len(got)] = got
         total += len(got)
         if not inflater.eof:
@@ -154,11 +189,14 @@ def _inflate(data, wbits: int, expected: Optional[int], budget: Budget) -> np.nd
     return out[:total]
 
 
-def _lzf(data, expected: int) -> np.ndarray:
+def _lzf(data, expected: int, budget: Budget) -> np.ndarray:
     """An LZF block (h5py's ``lzf`` filter) of exactly ``expected`` bytes."""
-    data, out, i, o, end = bytes(data), bytearray(expected), 0, 0, len(data)
+    data, out, i, o, end, look = bytes(data), bytearray(expected), 0, 0, len(data), 0
     try:
         while i < end:
+            if i >= look:
+                budget.on_time()
+                look = i + FEED
             c = data[i]
             i += 1
             if c < 32:                                                  # c + 1 bytes as they are
@@ -217,7 +255,7 @@ def _decompress(name: str, data, expected: Optional[int], budget: Budget) -> np.
     if name in ("gzip", "zlib"):
         return _inflate(data, 31 if name == "gzip" else 15, expected, budget)
     if name == "lzf":
-        return _lzf(data, expected)
+        return _lzf(data, expected, budget)
     size, scratch = _stated(name, data)
     if not size or (expected is not None and size != expected):
         raise NotRead(f"a {name} chunk states {size} decoded bytes" + (f", not {expected:,}" if expected is not None else ""))
@@ -455,7 +493,7 @@ class ZarrArray(_Array):
     def _layout(self, budget: Budget):
         meta, steps = self.meta, []
         if self.directory is None:
-            raise NotRead("the names of a remote store are not read")
+            raise NotRead("the names of a remote store are not read", Cause.REMOTE)
         if self.dtype is not None and self.dtype.kind not in "SUiufb":
             raise NotRead(f"names of the type {self.dtype} are not read")
         if meta["zarr_format"] == 2:
@@ -528,6 +566,9 @@ class H5Dataset(_Array):
         names = [name for name, _ in steps]
         if names not in [a + b + c for a in ([], ["shuffle"]) for b in ([], ["zlib"], ["lzf"]) for c in ([], ["fletcher32"])]:
             raise NotRead(f"the filters {names} of the names have no bounded decoder")
+        missing = [name for name in ("chunk_iter", "read_direct_chunk") if not hasattr(self.ds.id, name)]
+        if missing:                                                                          # the wheels of h5py before 3.10 have no chunk_iter (their HDF5 is 1.12.2)
+            raise NotRead(f"h5py {h5py.__version__} has no {missing}", Cause.OLD)
         chunks = -(-self.n // self.ds.chunks[0])
         budget.hold(8 * chunks, "the list of the chunks")
         self._steps, self._stored = steps, np.full(chunks, -1, dtype=np.int64)               # the stored bytes of each chunk; -1: never written
@@ -692,22 +733,23 @@ class Index:
         budget.hold(WORKSPACE, "the pieces")
         if self.values is None:
             for a in range(0, self.rows, PIECE_ROWS):
+                budget.on_time()
                 yield [str(i) for i in range(a, min(a + PIECE_ROWS, self.rows))]
             return
         keep = None
         if self.codes is not None:
             budget.hold(self.values.n, "the categories in use")
             keep = np.zeros(self.values.n, dtype=bool)
-            for codes in self.codes.arrays(budget):
+            for codes in budget.timed(self.codes.arrays(budget)):
                 keep[codes[(codes >= 0) & (codes < keep.size)]] = True
         elif self.mask is not None:
             budget.hold(self.values.n, "the mask")
             keep, at = np.zeros(self.values.n, dtype=bool), 0
-            for hidden in self.mask.arrays(budget):
+            for hidden in budget.timed(self.mask.arrays(budget)):
                 keep[at:at + hidden.size] = hidden == 0
                 at += hidden.size
         at = 0
-        for piece in self.values.pieces(budget):
+        for piece in budget.timed(self.values.pieces(budget)):
             flags = None if keep is None else keep[at:at + len(piece)]
             at += len(piece)
             if flags is not None and not flags.all():
@@ -726,6 +768,7 @@ class Index:
             if wanted is not None and wanted.size and not 0 <= wanted[0] <= wanted[-1] < self.count:
                 raise IndexError("a row outside the axis")
             if self.values is None:
+                budget.hold(80 * (self.rows if wanted is None else wanted.size), "the names")          # a number as text, and its place in the list and in the array
                 out = np.array([str(i) for i in (range(self.rows) if wanted is None else wanted.tolist())], dtype=object)
             elif self.codes is not None:
                 codes = _picked(self.codes, wanted, budget, np.int64)
@@ -746,7 +789,7 @@ def _picked(source: _Array, wanted: Optional[np.ndarray], budget: Budget, kind) 
     total = source.n if wanted is None else wanted.size
     budget.hold(8 * total, "the names")
     out, at, done = np.full(total, None if kind is object else 0, dtype=kind), 0, 0
-    for piece in (source.pieces(budget) if kind is object else source.arrays(budget)) if total else ():
+    for piece in budget.timed(source.pieces(budget) if kind is object else source.arrays(budget)) if total else ():
         size = len(piece)
         if wanted is None:
             out[at:at + size] = piece

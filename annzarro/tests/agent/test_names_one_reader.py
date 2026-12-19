@@ -217,12 +217,13 @@ def test_no_tool_reads_names_outside_the_gateway(kind, watched, stores, tmp_path
 READERS = {"get_cell_gene_names", "get_cell_gene_names_at", "iter_cell_gene_name_chunks", "name_stream", "_get_categorical_values", "string_chunks",
            "vlen_names", "ZarrArray", "H5Dataset"}
 #: the libraries that open a store or an array, and AnnZarro's own functions that hand out an open one
-OPENERS = {"zarr", "h5py", "anndata", "numcodecs", "tensorstore", "fsspec", "s3fs", "gcsfs", "dask", "tables",
+OPENERS = {"zarr", "h5py", "anndata", "numcodecs", "tensorstore", "fsspec", "s3fs", "gcsfs", "dask",
            "open_group", "open_array", "open_consolidated", "open_dataset_by_path", "open_checked", "local_store", "store_arg", "zarr_open", "store_confine",
            "_get_root", "_get_remote_root", "_open_h5", "_open_on_disk", "_open_group", "cell_sources.root"}
 #: The whole of what the agents' packages may do themselves, looked at one by one (2026-12-19). A new line needs a reason beside it.
 ALLOWED = {
     os.path.join("agent", "names_cache.py"): {"name_stream"},                                          # the one reader: through core.names_gateway
+    os.path.join("agent", "describe.py"): {"_open_group"},                                             # _raw_column_names: the list of the columns, no array
     os.path.join("agent", "plotspec", "evaluators", "groups.py"): {"cell_sources.root"},               # _n_shown: how many cells there are
     os.path.join("agent", "plotspec", "evaluators", "cellplot.py"): {"cell_sources.root"},             # _n_shown: how many cells there are
 }

@@ -60,7 +60,6 @@ FINAL = ("done", "partial", "declined", "cancelled", "expired", "failed")
 PURPOSES = ("check", "figure")
 MAX_FORMATS = 4
 MAX_SCALE = 8
-PAGE_FACTS = ("status", "why", "panels", "done", "total", "current")
 #: how a page that draws says what it is doing (``heartbeat``'s ``phase``); any other word is ignored
 PHASES = ("waiting_idle", "drawing")
 #: the statuses of a request that has not ended, as ``shown`` tells them; the page's drawing lane claims the ``CLAIMABLE`` ones
