@@ -1,0 +1,640 @@
+{
+  "constants": {
+    "cellRows": {
+      "cell_0000": 0
+    },
+    "focusedCell": "cell_0000",
+    "focusedGene": "GENE000"
+  },
+  "created_at": "2026-12-18T19:45:59.761211",
+  "dataset": "fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14328238.te0MHs/tmp/az-corpus-akgrv9rj/data/fixture_small.zarr",
+  "datasetName": "",
+  "modified_at": "2026-12-18T19:45:59.761211",
+  "modified_by": null,
+  "name": "cell-gene-statistics",
+  "owner": null,
+  "panelConfigs": {
+    "cell-gene-1797651936175": {
+      "config": {
+        "cellAxis": {
+          "key": "cell_type",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "zscore_mean"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "fraction_of_cells"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 1",
+        "version": 1
+      },
+      "id": "cell-gene-1797651936175",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 1",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651938652": {
+      "config": {
+        "cellAxis": {
+          "key": "leiden",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "mean"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "mean_expressing"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 2",
+        "version": 1
+      },
+      "id": "cell-gene-1797651938652",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 2",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651941203": {
+      "config": {
+        "cellAxis": {
+          "key": "cell_type",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "mean_vs_rest"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "sum"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 3",
+        "version": 1
+      },
+      "id": "cell-gene-1797651941203",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 3",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651943837": {
+      "config": {
+        "cellAxis": {
+          "key": "leiden",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "fraction_of_cells"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "sd"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 4",
+        "version": 1
+      },
+      "id": "cell-gene-1797651943837",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 4",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651946438": {
+      "config": {
+        "cellAxis": {
+          "key": "cell_type",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "mean_expressing"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "stat": "count"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 5",
+        "version": 1
+      },
+      "id": "cell-gene-1797651946438",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 5",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651949038": {
+      "config": {
+        "cellAxis": {
+          "key": "leiden",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "sum"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "mean"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 6",
+        "version": 1
+      },
+      "id": "cell-gene-1797651949038",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 6",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651951722": {
+      "config": {
+        "cellAxis": {
+          "key": "cell_type",
+          "type": "obs"
+        },
+        "color": {
+          "layer": "X",
+          "stat": "sd"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "fraction_of_cells"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 7",
+        "version": 1
+      },
+      "id": "cell-gene-1797651951722",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 7",
+      "type": "cell-gene"
+    },
+    "cell-gene-1797651954357": {
+      "config": {
+        "cellAxis": {
+          "key": "leiden",
+          "type": "obs"
+        },
+        "color": {
+          "stat": "count"
+        },
+        "fontModel": 2,
+        "mode": "dots",
+        "sections": [
+          {
+            "rows": "genes",
+            "source": "gene-signature-1797651935939"
+          }
+        ],
+        "size": {
+          "layer": "X",
+          "stat": "mean_expressing"
+        },
+        "styleDefault": true,
+        "title": "Cell-Gene Plot 8",
+        "version": 1
+      },
+      "id": "cell-gene-1797651954357",
+      "isSelectionTile": false,
+      "title": "Cell-Gene Plot 8",
+      "type": "cell-gene"
+    },
+    "gene-signature-1797651935939": {
+      "config": {
+        "bins": 25,
+        "clip": 10,
+        "controls": 50,
+        "detect_above": 0,
+        "down": [],
+        "genes": [
+          "GENE000",
+          "GENE001",
+          "GENE002"
+        ],
+        "input": "X",
+        "method": "zscore_mean",
+        "seed": null,
+        "title": "Gene Signature 1",
+        "version": 1
+      },
+      "id": "gene-signature-1797651935939",
+      "isSelectionTile": false,
+      "title": "Gene Signature 1",
+      "type": "gene-signature"
+    }
+  },
+  "timestamp": "2026-12-19T03:45:59.756Z",
+  "view": {
+    "annzarro": "0.9.1",
+    "constants": {
+      "cellRows": {
+        "cell_0000": 0
+      },
+      "focusedCell": "cell_0000",
+      "focusedGene": "GENE000"
+    },
+    "layout": {
+      "controlState": {
+        "cell-gene-1797651936175": true,
+        "cell-gene-1797651938652": true,
+        "cell-gene-1797651941203": true,
+        "cell-gene-1797651943837": true,
+        "cell-gene-1797651946438": true,
+        "cell-gene-1797651949038": true,
+        "cell-gene-1797651951722": true,
+        "cell-gene-1797651954357": true
+      },
+      "hierarchy": [
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "gene-signature-1797651935939",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651936175",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651938652",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651941203",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651943837",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651946438",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651949038",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651951722",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-gene-1797651954357",
+          "type": "tile"
+        },
+        {
+          "type": "selector"
+        }
+      ],
+      "panelConfigs": {
+        "cell-gene-1797651936175": {
+          "cellAxis": {
+            "key": "cell_type",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "zscore_mean"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651936175",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "fraction_of_cells"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 1",
+          "version": 1
+        },
+        "cell-gene-1797651938652": {
+          "cellAxis": {
+            "key": "leiden",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "mean"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651938652",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "mean_expressing"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 2",
+          "version": 1
+        },
+        "cell-gene-1797651941203": {
+          "cellAxis": {
+            "key": "cell_type",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "mean_vs_rest"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651941203",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "sum"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 3",
+          "version": 1
+        },
+        "cell-gene-1797651943837": {
+          "cellAxis": {
+            "key": "leiden",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "fraction_of_cells"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651943837",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "sd"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 4",
+          "version": 1
+        },
+        "cell-gene-1797651946438": {
+          "cellAxis": {
+            "key": "cell_type",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "mean_expressing"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651946438",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "stat": "count"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 5",
+          "version": 1
+        },
+        "cell-gene-1797651949038": {
+          "cellAxis": {
+            "key": "leiden",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "sum"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651949038",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "mean"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 6",
+          "version": 1
+        },
+        "cell-gene-1797651951722": {
+          "cellAxis": {
+            "key": "cell_type",
+            "type": "obs"
+          },
+          "color": {
+            "layer": "X",
+            "stat": "sd"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651951722",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "fraction_of_cells"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 7",
+          "version": 1
+        },
+        "cell-gene-1797651954357": {
+          "cellAxis": {
+            "key": "leiden",
+            "type": "obs"
+          },
+          "color": {
+            "stat": "count"
+          },
+          "fontModel": 2,
+          "id": "cell-gene-1797651954357",
+          "mode": "dots",
+          "sections": [
+            {
+              "rows": "genes",
+              "source": "gene-signature-1797651935939"
+            }
+          ],
+          "size": {
+            "layer": "X",
+            "stat": "mean_expressing"
+          },
+          "styleDefault": true,
+          "title": "Cell-Gene Plot 8",
+          "version": 1
+        },
+        "gene-signature-1797651935939": {
+          "bins": 25,
+          "clip": 10,
+          "controls": 50,
+          "detect_above": 0,
+          "down": [],
+          "genes": [
+            "GENE000",
+            "GENE001",
+            "GENE002"
+          ],
+          "id": "gene-signature-1797651935939",
+          "input": "X",
+          "method": "zscore_mean",
+          "seed": null,
+          "title": "Gene Signature 1",
+          "version": 1
+        }
+      },
+      "v": 1
+    },
+    "store": {
+      "abs": "/tmp/az-q52-14328238.te0MHs/tmp/az-corpus-akgrv9rj/data/fixture_small.zarr",
+      "fp": {
+        "cells": "af717cf4052702e921b5895d70ec7a15",
+        "data": "0cfa34b3b4a952c627fe2b45a6d45912",
+        "fields": {
+          "obs": [
+            "_index",
+            "cell_type",
+            "leiden",
+            "total_counts"
+          ],
+          "obsm": [
+            "X_umap"
+          ],
+          "var": [
+            "_index",
+            "gene_name"
+          ]
+        },
+        "genes": "0282218ce5c7e2e273b119224799aabd",
+        "groups": {
+          "/": "c9a188dc",
+          "X": "1d4545e2",
+          "layers": "fe6f3c1f",
+          "obs": "922389d8",
+          "obsm": "973ffd45",
+          "obsp": "4b723512",
+          "raw": "b4a50034",
+          "uns": "7297f769",
+          "var": "40193159",
+          "varm": "e7d74c21",
+          "varp": "a2bbb782"
+        },
+        "meta": "a789db82f8fc2b36ff0f6b99ab213398",
+        "n_obs": 200,
+        "n_var": 20,
+        "v": 1
+      },
+      "name": "fixture_small.zarr",
+      "path": "fixture_small.zarr"
+    },
+    "v": 1
+  }
+}

@@ -1,0 +1,829 @@
+{
+  "constants": {
+    "cellRows": {
+      "cell_0000": 0
+    },
+    "focusedCell": "cell_0000",
+    "focusedGene": "GENE000"
+  },
+  "created_at": "2026-12-18T19:45:38.349717",
+  "dataset": "fixture_small.zarr",
+  "datasetAbs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+  "datasetName": "",
+  "modified_at": "2026-12-18T19:45:38.349717",
+  "modified_by": null,
+  "name": "cell-count-measures",
+  "owner": null,
+  "panelConfigs": {
+    "cell-count-1797651851937": {
+      "config": {
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 1",
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651851937",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 1",
+      "type": "cell-count"
+    },
+    "cell-count-1797651857036": {
+      "config": {
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 2",
+        "value": {
+          "kind": "share"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651857036",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 2",
+      "type": "cell-count"
+    },
+    "cell-count-1797651862136": {
+      "config": {
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 3",
+        "value": {
+          "kind": "share",
+          "of": "x"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651862136",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 3",
+      "type": "cell-count"
+    },
+    "cell-count-1797651867384": {
+      "config": {
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 4",
+        "value": {
+          "kind": "share",
+          "of": "split"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651867384",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 4",
+      "type": "cell-count"
+    },
+    "cell-count-1797651872686": {
+      "config": {
+        "measure": {
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "mean"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 5",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651872686",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 5",
+      "type": "cell-count"
+    },
+    "cell-count-1797651880768": {
+      "config": {
+        "measure": {
+          "above": 0.5,
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "fraction_of_cells"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 6",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651880768",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 6",
+      "type": "cell-count"
+    },
+    "cell-count-1797651890353": {
+      "config": {
+        "measure": {
+          "above": 0.5,
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "mean_expressing"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 7",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651890353",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 7",
+      "type": "cell-count"
+    },
+    "cell-count-1797651899935": {
+      "config": {
+        "measure": {
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "sum"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 8",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651899935",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 8",
+      "type": "cell-count"
+    },
+    "cell-count-1797651908500": {
+      "config": {
+        "measure": {
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "sd"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 9",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651908500",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 9",
+      "type": "cell-count"
+    },
+    "cell-count-1797651917334": {
+      "config": {
+        "measure": {
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "fraction_of_total"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 10",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651917334",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 10",
+      "type": "cell-count"
+    },
+    "cell-count-1797651926419": {
+      "config": {
+        "measure": {
+          "locked": true,
+          "source": {
+            "column": "GENE000",
+            "key": "X",
+            "type": "layer"
+          },
+          "stat": "zscore"
+        },
+        "mode": "bar",
+        "split": {
+          "source": {
+            "key": "leiden",
+            "type": "obs"
+          }
+        },
+        "styleDefault": true,
+        "title": "Cell Count Plot 11",
+        "value": {
+          "kind": "measure"
+        },
+        "version": 1,
+        "x": {
+          "source": {
+            "key": "cell_type",
+            "type": "obs"
+          }
+        }
+      },
+      "id": "cell-count-1797651926419",
+      "isSelectionTile": false,
+      "title": "Cell Count Plot 11",
+      "type": "cell-count"
+    }
+  },
+  "timestamp": "2026-12-19T03:45:38.345Z",
+  "view": {
+    "annzarro": "0.9.1",
+    "constants": {
+      "cellRows": {
+        "cell_0000": 0
+      },
+      "focusedCell": "cell_0000",
+      "focusedGene": "GENE000"
+    },
+    "layout": {
+      "controlState": {
+        "cell-count-1797651851937": true,
+        "cell-count-1797651857036": true,
+        "cell-count-1797651862136": true,
+        "cell-count-1797651867384": true,
+        "cell-count-1797651872686": true,
+        "cell-count-1797651880768": true,
+        "cell-count-1797651890353": true,
+        "cell-count-1797651899935": true,
+        "cell-count-1797651908500": true,
+        "cell-count-1797651917334": true,
+        "cell-count-1797651926419": true
+      },
+      "hierarchy": [
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651851937",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651857036",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651862136",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651867384",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651872686",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651880768",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651890353",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651899935",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651908500",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651917334",
+          "type": "tile"
+        },
+        {
+          "controlsVisible": true,
+          "height": 890,
+          "id": "cell-count-1797651926419",
+          "type": "tile"
+        },
+        {
+          "type": "selector"
+        }
+      ],
+      "panelConfigs": {
+        "cell-count-1797651851937": {
+          "id": "cell-count-1797651851937",
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 1",
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651857036": {
+          "id": "cell-count-1797651857036",
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 2",
+          "value": {
+            "kind": "share"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651862136": {
+          "id": "cell-count-1797651862136",
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 3",
+          "value": {
+            "kind": "share",
+            "of": "x"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651867384": {
+          "id": "cell-count-1797651867384",
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 4",
+          "value": {
+            "kind": "share",
+            "of": "split"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651872686": {
+          "id": "cell-count-1797651872686",
+          "measure": {
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "mean"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 5",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651880768": {
+          "id": "cell-count-1797651880768",
+          "measure": {
+            "above": 0.5,
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "fraction_of_cells"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 6",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651890353": {
+          "id": "cell-count-1797651890353",
+          "measure": {
+            "above": 0.5,
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "mean_expressing"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 7",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651899935": {
+          "id": "cell-count-1797651899935",
+          "measure": {
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "sum"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 8",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651908500": {
+          "id": "cell-count-1797651908500",
+          "measure": {
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "sd"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 9",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651917334": {
+          "id": "cell-count-1797651917334",
+          "measure": {
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "fraction_of_total"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 10",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        },
+        "cell-count-1797651926419": {
+          "id": "cell-count-1797651926419",
+          "measure": {
+            "locked": true,
+            "source": {
+              "column": "GENE000",
+              "key": "X",
+              "type": "layer"
+            },
+            "stat": "zscore"
+          },
+          "mode": "bar",
+          "split": {
+            "source": {
+              "key": "leiden",
+              "type": "obs"
+            }
+          },
+          "styleDefault": true,
+          "title": "Cell Count Plot 11",
+          "value": {
+            "kind": "measure"
+          },
+          "version": 1,
+          "x": {
+            "source": {
+              "key": "cell_type",
+              "type": "obs"
+            }
+          }
+        }
+      },
+      "v": 1
+    },
+    "store": {
+      "abs": "/tmp/az-q52-14328237.gYfxps/tmp/az-corpus-p60yixil/data/fixture_small.zarr",
+      "fp": {
+        "cells": "af717cf4052702e921b5895d70ec7a15",
+        "data": "0cfa34b3b4a952c627fe2b45a6d45912",
+        "fields": {
+          "obs": [
+            "_index",
+            "cell_type",
+            "leiden",
+            "total_counts"
+          ],
+          "obsm": [
+            "X_umap"
+          ],
+          "var": [
+            "_index",
+            "gene_name"
+          ]
+        },
+        "genes": "0282218ce5c7e2e273b119224799aabd",
+        "groups": {
+          "/": "c9a188dc",
+          "X": "1d4545e2",
+          "layers": "fe6f3c1f",
+          "obs": "922389d8",
+          "obsm": "973ffd45",
+          "obsp": "4b723512",
+          "raw": "b4a50034",
+          "uns": "7297f769",
+          "var": "40193159",
+          "varm": "e7d74c21",
+          "varp": "a2bbb782"
+        },
+        "meta": "a789db82f8fc2b36ff0f6b99ab213398",
+        "n_obs": 200,
+        "n_var": 20,
+        "v": 1
+      },
+      "name": "fixture_small.zarr",
+      "path": "fixture_small.zarr"
+    },
+    "v": 1
+  }
+}
