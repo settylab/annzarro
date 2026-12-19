@@ -8,6 +8,15 @@ with the release after it. Older releases are listed on
 
 ## Unreleased
 
+## 0.9.8 (2026-12-18)
+
+### Fixed
+- **The dataset button no longer does nothing when clicked just after the page loads.** A click (or Ctrl/Cmd+O) in the short moment after the page appears and before its panels were up used to be lost, and the browser stayed closed until you clicked again. It now opens as soon as the app has started, once, however many times you asked.
+- **The desktop app's header keeps dragging the window after you have scrolled the panels.** Before, after some use the header stopped moving the window and dragging across it selected the focused gene's text instead; opening the app again made it work for a while. The header now drags at any scroll position, and its buttons and boxes still take clicks.
+- **Double clicking the AnnZarro icon while the app is already running now brings its window to the front.** Before, on macOS nothing happened when the window was minimised or behind other apps. The window you used last comes back (restored if it was minimised, in front of other apps); a window you minimised on purpose stays minimised while another one is showing, and a window you are working in, including Settings and About, keeps the focus. If no window is open, a new one opens. Starting AnnZarro a second time on Windows and Linux does the same.
+- **The AnnZarro icon on macOS 26 no longer has a light outline at small sizes or a bevel with little kinks along the crack.** macOS drew its own light tile round the small versions of the icon (a white outline in Finder's list view) and a raised edge along the crack. The app now ships its icon as an icon catalogue with the glass effect off, so macOS draws the artwork as it is, and the old icon file has no 16 or 32 pixel versions left. The Windows icon now uses the transparent crack at every size.
+- **Unticking levels one after another no longer jumps the list back to the top.** In the Choose levels pop-over of the Cell-Gene Plot and the Count Plot, and in the levels editor of a Cell Grouping, a tick used to scroll the list to its first level, so neighbouring levels could not be unticked in a row. The list now stays where you scrolled it, the keyboard focus stays on the box you clicked, and a section you closed stays closed. Typing in the search field still starts the list at the top.
+
 ## 0.9.7 (2026-12-18)
 
 ### Added
