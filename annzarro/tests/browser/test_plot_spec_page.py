@@ -16,6 +16,7 @@ import dataclasses
 import json
 import os
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -172,9 +173,8 @@ def evaluated(store, document):
             "bodies": bodies, "features": features}
 
 
-def exported(store, document, folder):
-    """The numbers of the exported script, run on the store in a process of its own."""
-    text = adapters.full_script(build(document, dataset=DATASET), limit=10 ** 8)
+def _numbers_of(text, folder, store):
+    """The numbers of an exported script, run on the store in a process of its own."""
     done, numbers, _ = run_script(text, folder, "--numbers", "x", store=store)
     assert done.returncode == 0, done.stderr[-2000:]
     return numbers
@@ -219,13 +219,12 @@ def plan(store):
 
 @pytest.fixture(scope="module")
 def script(store, tmp_path_factory):
-    made = {}
-
-    def get(name):
-        if name not in made:
-            made[name] = exported(store, DOCUMENTS[name](), tmp_path_factory.mktemp("script"))
-        return made[name]
-    return get
+    """``script(name)``: the numbers of a document's exported script. The scripts run two at a time while the pages are open."""
+    names = sorted({"embedding_gene", "scored", "embedding_masked", "linked_panels", *(name for name, _, _ in COUNTS)})
+    texts = {n: adapters.full_script(build(DOCUMENTS[n](), dataset=DATASET), limit=10 ** 8) for n in names}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        made = {n: pool.submit(_numbers_of, texts[n], tmp_path_factory.mktemp("script"), store) for n in names}
+        yield lambda name: made[name].result()
 
 
 # ------------------------------------------------------------------------------------------------ the requests
@@ -465,7 +464,7 @@ def dots_differences(figure, panel, planned, scaling):
 # ------------------------------------------------------------------------------------------------ the tests
 
 @pytest.mark.parametrize("name", list(DOCUMENTS))
-def test_the_page_sends_the_bodies_the_evaluator_builds(captured, plan, name):
+def test_the_page_sends_the_bodies_the_evaluator_builds(script, captured, plan, name):
     sent, planned = captured(name), plan(name)
     document = DOCUMENTS[name]()
     if name != "scored":
@@ -478,6 +477,12 @@ def test_the_page_sends_the_bodies_the_evaluator_builds(captured, plan, name):
         assert len(found) == 1 and found[0].startswith("only the page asks") and '"levels300"' in found[0], found
         assert sent["states"]["cell-count-e"] == "refused"
         assert "cell-count-e#counts" not in planned["raw"]
+        found = []
+    if name == "scored":
+        # the evaluator counts the names of a signature that the dataset holds with the plan of a z-score mean; no score is made of it
+        counted = {"recipe": {**next(e["body"]["recipe"] for e in sent["bodies"] if e["route"] == "gene_score"
+                                     and e["body"]["recipe"]["method"] == "control_adjusted"), "method": "zscore_mean"}}
+        assert found == [f"only the plan asks: {_key('gene_score', counted)}"]
         found = []
     assert found == []
     assert feature_differences(sent, planned) == []
@@ -586,7 +591,7 @@ def test_a_body_without_the_subset_is_reported(captured, plan):
 
 def test_another_threshold_of_a_gene_is_reported(captured, plan):
     planned = copy.deepcopy(plan("dots_signature"))
-    planned["features"][0][0]["detect_above"] = 1
+    next(f for f in planned["features"] if f)[0]["detect_above"] = 1
     assert feature_differences(captured("dots_signature"), planned) != []
 
 
