@@ -726,7 +726,8 @@ function mount(host, ctx) {
 
         // the rows are drawn again, so the open definition goes with its letter and comes back on the new one, its focus kept
         const open = popAt !== -1 && pops.get(popAt) && pops.get(popAt).isOpen() ? pops.get(popAt) : null;
-        typed.leave(open && open.surface, () => { for (const pop of pops.values()) pop.destroy(); });
+        const same = popAt === 'draft' || (holders.get(popAt) || {}).sig === JSON.stringify(sets[popAt]);
+        typed.leave(open && open.surface, same, () => { for (const pop of pops.values()) pop.destroy(); });
         pops.clear();
         for (const m of rowMoves) m.destroy();
         rowMoves = [];
@@ -738,7 +739,7 @@ function mount(host, ctx) {
         if (draft) list.append(draftRow());
         if (popAt !== -1) {
             const pop = pops.get(popAt);
-            if (!pop) popAt = -1;
+            if (!pop) { popAt = -1; typed.comeBack(null); }
             else {
                 pop.open();
                 typed.comeBack(pop);

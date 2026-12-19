@@ -8,10 +8,10 @@ function focusOf(surface, typing) {
     const a = document.activeElement;
     if (!surface || !a || !surface.contains(a)) return null;
     return { field: a.dataset ? a.dataset.field || a.dataset.axis || '' : '', value: a.value, tag: a.tagName, type: a.type,
-        caret: a === typing ? [a.selectionStart, a.selectionEnd] : null };
+        caret: a === typing ? [a.selectionStart, a.selectionEnd, a.selectionDirection] : null };
 }
 
-function refocus(surface, at) {
+function refocus(surface, at, untaken) {
     const all = [...surface.querySelectorAll(at.tag.toLowerCase())].filter((e) => e.type === at.type);
     const hit = all.find((e) => (e.dataset.field || e.dataset.axis || '') === at.field && (at.tag === 'INPUT' && at.type === 'checkbox' ? e.value === at.value : true));
     if (!hit) return;
@@ -21,6 +21,8 @@ function refocus(surface, at) {
     hit.value = at.value;
     hit.setSelectionRange(...at.caret);
     hit.dispatchEvent(new Event('input', { bubbles: true }));
+    // the browser reports no change of a text that a script put there: leaving the field takes it all the same
+    hit.addEventListener('blur', () => { if (untaken(hit)) hit.dispatchEvent(new Event('change', { bubbles: true })); });
 }
 
 export function createTypingKeeper() {
@@ -28,27 +30,38 @@ export function createTypingKeeper() {
     let typing = null;
     /** the focus still to be given back (a second redraw may come before it was) */
     let due = null;
+    /** the pop-over it is given to: the last one opened, when the rows are drawn more than once before that */
+    let heir = null;
     let leaving = false;
     return {
         /** Follow what is typed in a pop-over's content. */
         watch(content) {
-            content.addEventListener('input', (e) => { typing = e.target.type === 'text' ? e.target : null; });
+            content.addEventListener('input', (e) => { typing = ['text', 'search'].includes(e.target.type) ? e.target : null; });
             content.addEventListener('change', () => { typing = null; });
         },
         /** What was typed is stored. */
         taken() { typing = null; },
         /** Whether a redraw takes the fields away now: the browser reports a change of the one typed in, which is no answer of the user's. */
         leaving: () => leaving,
-        /** Take the pop-overs away (`remove`), remembering the focus of the open one's `surface` (null when none is open). */
-        leave(surface, remove) {
+        /**
+         * Take the pop-overs away (`remove`), remembering the focus of the open one's `surface` (null when none is open). `same`: it
+         * comes back with the same set; another set keeps its own text.
+         */
+        leave(surface, same, remove) {
             due = surface ? due || focusOf(surface, typing) : null;
+            if (due && !same) due.caret = null;
             leaving = true;
             try { remove(); } finally { leaving = false; }
         },
-        /** Give the focus and the text to `pop`, the same pop-over opened again. A condition's fields are made in a microtask, so after them. */
+        /** Give the focus and the text to `pop`, the same pop-over opened again. A condition's fields are made in a microtask, so after them. Null: its set is gone. */
         comeBack(pop) {
-            const at = due;
-            if (at) queueMicrotask(() => { if (due !== at) return; due = null; if (pop.surface) refocus(pop.surface, at); });
+            heir = pop;
+            queueMicrotask(() => {
+                if (heir !== pop) return;
+                const at = due;
+                due = heir = null;
+                if (at && pop && pop.surface) refocus(pop.surface, at, (field) => typing === field && !leaving);
+            });
         }
     };
 }
