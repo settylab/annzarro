@@ -15891,6 +15891,8 @@
   "test_the_check_tool_refuses_a_malformed_set_with_findings"
  ],
  "annzarro/tests/server/test_agent_decision_order.py": [
+  "test_a_raise_the_server_has_let_in_is_refused_where_a_lowering_passes_it",
+  "test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes_it",
   "test_in_a_calm_order_every_choice_is_given",
   "test_the_users_last_word_holds_in_every_order",
   "test_the_users_last_word_holds_with_two_workers"
