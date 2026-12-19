@@ -144,6 +144,15 @@ class Order:
         self.story.append(f"tab {tab + 1} {WORDS[what].format(arg)}  [{tab + 1}.{call}]")
         return call
 
+    def must(self, tab, what, arg=None):
+        """``press``, once the page offers the control (a state may still be on its way to it)."""
+        for _ in range(100):
+            call = self.press(tab, what, arg)
+            if call is not None:
+                return call
+            self.tabs[tab].evaluate("() => new Promise(r => setTimeout(r, 150))")
+        raise AssertionError(f"tab {tab + 1} never offered: {what} {arg}\n{self.told()}")
+
     def calls(self, tab):
         return self.tabs[tab].evaluate("() => window.__gate.calls.map(({ what, body, phase, status, error }) => ({ what, body, phase, status, error }))")
 
@@ -164,8 +173,7 @@ class Order:
 
     def through(self, tab, what, arg=None):
         """A press whose request and reply go straight through."""
-        call = self.press(tab, what, arg)
-        assert call is not None, f"not offered: {what} {arg}\n" + self.told()
+        call = self.must(tab, what, arg)
         self.hear(tab, call)
         return self.see(tab, call)
 
