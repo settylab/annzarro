@@ -54,6 +54,7 @@ export function createController(env) {
     let latest = null;
     let mode = 'init';
     let stopStage = null;
+    let opening = false;       // the user unlocked to reach Agents: the panel opens with the first state
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
     const pageId = newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
     const uploader = createViewUploader({
@@ -155,6 +156,7 @@ export function createController(env) {
             startStage();
         }
         button.show(buttonState(state, now(), auto.acting()));
+        if (opening) { opening = false; later(() => { if (mode === 'ready' && !panel.isOpen()) panel.open(); }, 0); }
         if (env.reportLane) env.reportLane(state);
         uploader.onState(state);
         panel.refresh(state);
@@ -189,6 +191,7 @@ export function createController(env) {
         holder.clear();
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
+        opening = false;
         latest = null;
         if (stopStage) { stopStage(); stopStage = null; }
         panel.close();
@@ -226,17 +229,19 @@ export function createController(env) {
         ownerStore.dropOthers();
         lockNote = null;
         mode = 'init';
+        button.show({ state: 'idle', label: 'Agents: unlocked, waiting for AnnZarro', badge: null, dot: 'none', ring: null, announce: 'Agents: unlocked' });
         await poller.kick();
         return true;
     }
 
     /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
     async function unlockAndOpen(key, accepted) {
-        if (await unlock(key, accepted) && mode === 'ready') panel.open();
+        await unlock(key, () => accepted() && (opening = true));
     }
 
     button.onOpen(() => {
         if (mode === 'locked' || button.isLocked()) { if (ownerStore && !document.querySelector('.agents-dialog')) openUnlockDialog(unlockAndOpen, lockNote); return; }
+        if (mode === 'init') { opening = true; poller.kick(); return; }      // unlocked, and the first state is still on its way
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 

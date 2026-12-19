@@ -7,6 +7,7 @@ import { enums, ms } from './contract.js';
 import { named } from './enum-names.js';
 
 const LEVEL = named(enums.levels);
+const rank = (level) => enums.levels.indexOf(level);
 
 export const RENEW_MS = ms('levelRenewS'); // export-unused-ok: the Node test counts renewals against it, and agents-contract-levels.test.mjs holds it to the contract
 
@@ -47,7 +48,8 @@ export function createLevelHolder({ api, page, target = globalThis, setTimer = (
     return {
         /**
          * The user's choice from the row's menu. Throws the server's refusal. Two choices may reach the server in either order, so one that
-         * was overtaken by another says the last one again when it settles: the last choice holds.
+         * was overtaken by another looks again when it settles, and the last one is said again where it lowers. A repeat never raises:
+         * a Stop, a Pause or a Lock given meanwhile stays, and the row shows the level the server has.
          */
         async choose(grant, level) {
             const turn = sending.get(grant) || { out: 0, last: level };
@@ -56,8 +58,16 @@ export function createLevelHolder({ api, page, target = globalThis, setTimer = (
             turn.last = level;
             try {
                 try { await api.level(grant, level, page); } catch (error) { if (turn.last === level) throw error; }
-                if (turn.last !== level) await api.level(grant, turn.last, page);
-                if (turn.last === LEVEL.ask) held.delete(grant); else held.set(grant, turn.last);
+                let said = level, kept = level !== LEVEL.ask;
+                while (said !== turn.last) {          // also where the user chose again during the repeat
+                    said = turn.last;
+                    if (said === LEVEL.ask) { await api.level(grant, said, page); kept = false; continue; }
+                    const at = await api.level(grant, said, page, { renew: true });      // creates nothing; says what is in force
+                    const wider = at.level_page === page && rank(at.level) > rank(said);
+                    if (wider) await api.level(grant, said, page);
+                    kept = wider || (at.level === said && at.level_page === page);
+                }
+                if (kept) held.set(grant, said); else held.delete(grant);
                 arm();
             } finally {
                 turn.out -= 1;
