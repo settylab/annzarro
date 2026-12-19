@@ -354,7 +354,7 @@ const SHELL_SETTINGS_VERSION = 2;
  */
 function normaliseShellSettings(raw, platform) {
     const r = raw && typeof raw === 'object' ? raw : {};
-    const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && !p.includes('\0')
+    const abs = (p) => typeof p === 'string' && p.length > 0 && p.length < 4096 && !p.includes('\0') // contract-value-ok: a character no path holds, not the handshake's field separator
         && (p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'));
     return {
         version: SHELL_SETTINGS_VERSION,
@@ -432,7 +432,7 @@ const KEEP_RUNNING_NOTICE = {
 // ── The token and Open in Browser ────────────────────────────────────────
 
 const TOKEN_HEADER = 'X-AnnZarro-Token'; // contract-value-ok: the desktop request token of v0.9.6, not a header of the agent contract
-const SETTINGS_HEADER = 'X-AnnZarro-Settings';
+const SETTINGS_HEADER = 'X-AnnZarro-Settings'; // contract-value-ok: the Settings window's second secret, not a header of the agent contract
 const TICKET_PATH = '/api/v1/desktop/browser-ticket'; // contract-value-ok: the browser-ticket route of the desktop shell, not the agent interface
 const ENTER_PATH = '/desktop/enter';
 
