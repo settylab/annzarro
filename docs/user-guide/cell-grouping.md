@@ -358,9 +358,9 @@ groups** in a Cell-Gene Plot) with two buttons.
 **Edit names and order…** is for an input that is a column of categories rather than a grouping. It makes a grouping of that
 one column beside the plot, uses it for the input and opens its list, so the plot looks the same, and the names, colours and
 order you set there reach every panel. From a factor of a grouping of two or more factors, the same button turns that factor
-into a grouping of its own. Groupings nest up to 4 deep; at the limit the button says so. The input must keep every level:
-an input that leaves unticked levels out is offered no grouping, because a grouping would count them as "no value" and the
-plot would change.
+into a grouping of its own. Groupings nest up to 4 deep; at the limit the button says so. The choice of
+levels moves along: levels the input leaves out (**Leave out**) are left out of all groups in the new factor too, so the plot
+stays the same and the grouping counts their cells as "in no group". Levels counted as "other" stay one group.
 
 **Use this order in the grouping** is for an input that is a grouping, when the plot shows a different order from the
 grouping's (a Count Plot's **Sort by height**, a Cell-Gene Plot's clustering). It writes the order the plot draws into the
