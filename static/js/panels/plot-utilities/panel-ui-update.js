@@ -586,8 +586,7 @@ function fillTypeSelect(select, choices) {
  * @param {string} plotType - Either 'cells' or 'genes'
  * @param {Object} datasetStructure - Dataset structure as returned from DataManager
  * @param {{consumer: string, roles: string[], aggregate?: boolean, numeric?: boolean, aggLabel?: Function, search?: boolean}} use - the panel type the
- *   selects belong to and the roles the source fills (['x'], ['color']): the type menu lists what that consumer accepts for them;
- *   `search: false` leaves the name search off the layer's item list (the Cell Plot and the Gene Plot pick by the focus, 0.9.7)
+ *   selects belong to and the roles the source fills (['x'], ['color']): its menu lists what that consumer accepts; `search: false`: no name search on the item list
  */
 export function setupAxisSelector(container, axis, settings, plotType, datasetStructure, { consumer, roles, aggregate = false, numeric = false, aggLabel = null, grouping = false, tables = false, follow = true, search = true }) {
     // A hidden z row (3D off) has no setting: nothing to fill. Turning 3D on makes the setting and fills the row then
