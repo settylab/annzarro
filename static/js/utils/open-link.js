@@ -217,7 +217,11 @@ export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = n
 
     function ensure() {
         if (!el) build();
-        if (!modal) modal = new bootstrap.Modal(el);
+        if (modal) return;
+        modal = new bootstrap.Modal(el);
+        const { hide } = modal;
+        // every way to close comes here, and the first answer counts: Open still shows while the dialog fades, and has nothing to open
+        modal.hide = () => { current = null; seq++; hide.call(modal); };
     }
 
     return {

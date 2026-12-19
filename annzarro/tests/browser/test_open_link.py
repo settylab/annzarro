@@ -188,6 +188,31 @@ def test_a_link_from_another_server_opens_the_same_panels_here_and_nothing_leave
         s.close()
 
 
+@pytest.mark.parametrize("close", ["#open-link-cancel", "#open-link-modal .btn-close"], ids=["cancel", "cross"])
+def test_open_clicked_while_the_dialog_fades_out_after_cancel_opens_nothing(two_servers, close):
+    """The first answer counts: the dialog still shows its Open button while it fades."""
+    link, _ = _link_from(two_servers)
+    s = Session(two_servers["B"][0], width=1300, height=800)
+    page = s.page
+    try:
+        page.evaluate("""() => { window.__said = []; for (const type of ['shown', 'hidden']) document.addEventListener(type + '.bs.modal', () => window.__said.push(type)); }""")
+        _paste_into_open_link(page, link)
+        page.wait_for_function("() => window.__said.includes('shown')")
+        before, requests = page.url, []
+        page.on("request", lambda r: requests.append(r.url))
+        page.evaluate("(close) => { document.querySelector(close).click(); document.getElementById('open-link-open').click(); }", close)
+        page.wait_for_function("() => window.__said.includes('hidden')")
+        assert [u for u in requests if "a.zarr" in u] == []
+        assert page.url == before and page.evaluate(TILES) == 0
+        # the dialog is as good as new: the same link opens when asked to
+        _paste_into_open_link(page, link)
+        page.click("#open-link-open")
+        page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
 def test_opening_replaces_the_view_and_back_restores_it(two_servers):
     link, _ = _link_from(two_servers, "a.zarr")
     b_base, b_data = two_servers["B"]
