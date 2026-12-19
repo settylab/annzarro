@@ -461,6 +461,7 @@ export function createViewHistory(host) {
     async function _onHistoryStep() {
         if (_historyBusy) { _historyAgain = true; return; }
         _historyBusy = true;
+        let failed = false;
         try {
             // a load in flight is the user's to leave: it is aborted, and the entry is opened as a link opens it
             const marker = SessionManager.restoreMarker();
@@ -470,6 +471,7 @@ export function createViewHistory(host) {
                 await applier.apply();
             } while (_historyAgain);
         } catch (error) {
+            failed = true;
             console.error('Applying the history entry failed:', error);
             host.notify('View not restored', error.message || 'Could not show that view.', 'error');
         } finally {
@@ -483,7 +485,7 @@ export function createViewHistory(host) {
             _historyBusy = false;
             const said = _said;
             _said = null;
-            _emit({ said });
+            _emit({ said, failed });
         }
     }
 
@@ -577,8 +579,7 @@ export function createViewHistory(host) {
     }
 
     const api = {
-        watchActions: _watchActions,
-        noteBootTarget: _noteBootTarget,
+        watchActions: _watchActions, noteBootTarget: _noteBootTarget,
         holdAddress(url) { _cancelledLink = { url }; },
         start: _startUrlSync,
         soon: _syncUrlSoon,
@@ -590,10 +591,9 @@ export function createViewHistory(host) {
         },
         putState: (state) => _replace(state, window.location.href),      // a state the browser lost (app/preview-entry.js)
         begin, status, step,
-        /** Call `fn({said})` when the steps, their names or the entry on screen change; returns what stops it. */
+        /** Call `fn({said, failed})` when the steps, their names or the entry on screen change (both only of a step that ended; failed: its view is not on screen); returns what stops it. */
         subscribe(fn) { _listeners.add(fn); return () => _listeners.delete(fn); },
-        isSwitch,
-        beginSwitch,
+        isSwitch, beginSwitch,
         /** How many steps of the user's (Back, Forward) this page took: a caller that began compares it to know it was left. */
         steps: () => _historyEpoch
     };

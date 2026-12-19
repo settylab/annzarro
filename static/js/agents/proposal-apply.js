@@ -20,6 +20,8 @@ const PHASE = named(enums.proposalPhases);
 const ENDED = named(enums.proposalEnded);
 const MODE = named(enums.proposalModes);
 
+const STUCK_WORDS = 'Your own view could not be shown again, so the proposal is still on screen. Discard tries once more.';
+
 /** How long the page is given to draw before its result is sent as it stands (chosen). */
 const SETTLE_MS = 60000;
 
@@ -163,6 +165,17 @@ export function createProposals(env) {
         return ended;
     }
 
+    /**
+     * The view before did not load: the proposal is still on screen and still not the user's view (`previewSettled` is not called). The bar
+     * says so and offers Discard, which tries again; a later step that lands, or a switch of dataset, ends it too.
+     */
+    function stuck(ended) {
+        preview = { ...ended, position: null };
+        bar.show(from(ended.proposal), [STUCK_WORDS], false);
+        stopStep = host().onStep((detail) => { if (detail && 'said' in detail && !detail.failed) { clear(); previewSettled(); } });
+        env.changed();
+    }
+
     /** A proposal opens only on the dataset it was made for (invariant 11), whoever asks: the card, or a level above Ask. */
     const onItsDataset = (proposal) => { const open = host().dataset(); return !!open && sameDatasetPath(open, proposal.dataset); };
 
@@ -200,22 +213,27 @@ export function createProposals(env) {
         if (!preview || busy) return;
         const over = (preview.position && host().position() < preview.position) || host().dataset() !== preview.dataset;
         if (!over) return;
-        const { proposal, removeBar } = clear({ stay: true });
+        const ended = clear({ stay: true });
         closePreview();
-        const gone = () => { removeBar(); previewSettled(); };
+        const gone = (detail) => {
+            ended.removeBar();
+            if (detail && detail.failed && !preview) stuck(ended); else previewSettled();
+        };
         if (stepUnderWay()) {
-            const stop = host().onStep(() => { if (!stepUnderWay()) { stop(); gone(); } });
+            const stop = host().onStep((detail) => { if (!stepUnderWay()) { stop(); gone(detail); } });
         } else gone();
-        send(proposal, PHASE.discarded, null, null);
+        send(ended.proposal, PHASE.discarded, null, null);
     }
 
     async function discard({ say: sentence = null, tell = true, then = null } = {}) {
         if (!preview || busy) return;
         busy = true;
         try {
-            const { proposal, position, before } = clear();
+            const ended = clear();
+            const { proposal, position, before } = ended;
             closePreview();      // before the step back: a Forward pressed while it applies is stepped out of
-            try { await host().back(position, before); } finally { previewSettled(); }
+            const shown = await host().back(position, before).catch((error) => { console.error('The view before a preview did not load:', error); return false; });
+            if (shown === false) stuck(ended); else previewSettled();
             if (tell) await ask(send(proposal, PHASE.discarded, null, null));
             if (then) send(proposal, then, null, null);      // not waited for: a switch is not held up by the server
             if (sentence) say(sentence);
