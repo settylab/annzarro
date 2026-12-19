@@ -980,6 +980,9 @@
   "test_the_cells_shown_are_not_every_cell_until_the_subset_has_run",
   "test_when_not_even_the_default_resolves_no_later_number_is_given_over_the_cells"
  ],
+ "annzarro/tests/agent/plotspec/test_numbers_default_write.py": [
+  "test_the_numbers_of_a_store_as_anndata_writes_it"
+ ],
  "annzarro/tests/agent/plotspec/test_numbers_gate.py": [
   "test_a_gate_checked_after_the_computation_fails_this_test",
   "test_every_combination_is_tried",
@@ -8478,6 +8481,27 @@
   "test_the_lengths_of_variable_length_names_are_summed_before_one_is_made",
   "test_the_members_of_a_gzip_chunk_are_counted_together_and_their_number_is_bounded",
   "test_the_subset_reader_decodes_as_before"
+ ],
+ "annzarro/tests/core/test_names_shards.py": [
+  "test_a_changed_byte_in_a_shard_is_never_a_wrong_name",
+  "test_a_changed_index_does_not_match_its_checksum",
+  "test_a_shard_shorter_than_its_index",
+  "test_a_shard_that_is_replaced_while_it_is_read",
+  "test_an_index_at_the_start_is_not_a_chunk_either",
+  "test_an_index_that_lies",
+  "test_chunks_and_shards_that_were_never_written",
+  "test_metadata_of_shards_that_is_not_understood",
+  "test_shards_in_shards_are_not_read",
+  "test_shards_of_any_shape",
+  "test_strings_wherever_the_index_is_and_however_it_is_written",
+  "test_the_chunks_of_a_shard_go_through_the_decoders_of_any_chunk",
+  "test_the_index_counts_in_the_room",
+  "test_the_index_is_read_once_for_a_shard",
+  "test_the_names_of_a_store_as_anndata_writes_it",
+  "test_the_shard_the_tests_below_change_is_read",
+  "test_two_chunks_that_changed_places_are_read_where_the_index_says",
+  "test_what_a_shard_that_lies_makes_the_process_hold",
+  "test_what_checking_an_index_holds_is_what_was_set_aside_for_it"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",
