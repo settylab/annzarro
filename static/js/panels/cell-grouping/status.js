@@ -96,11 +96,11 @@ export function describeStatus(input) {
         const wide = recipe.partitionings.findIndex((p) => p.source.type === 'obsm' && input.obsmWidth && input.obsmWidth(p.source.key) > 1);
         if (wide >= 0) {
             const key = recipe.partitionings[wide].source.key;
-            return out('held', `${nameOf(wide)} reads all ${fmt(input.obsmWidth(key))} columns of ${key}: about ${shortDuration(held.seconds)}.`,
+            return out('held', `${nameOf(wide)} reads all ${fmt(input.obsmWidth(key))} columns of ${key}${Number.isFinite(held.seconds) ? `: about ${shortDuration(held.seconds)}` : ''}.`,
                 [action('update', 'Update groups')]);
         }
         const n = held.edits || 1;
-        return out('held', `${n} ${plural(n, 'change', 'changes')} not applied. About ${shortDuration(held.seconds)}.`, [action('update', 'Update groups')]);
+        return out('held', `${n} ${plural(n, 'change', 'changes')} not applied.${Number.isFinite(held.seconds) ? ` About ${shortDuration(held.seconds)}.` : ''}`, [action('update', 'Update groups')]);
     }
     switch (snap.state) {
         case 'ready': {

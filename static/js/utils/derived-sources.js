@@ -29,12 +29,13 @@
  * is a private copy that is never edited (`copyOf`), so what follows from it never changes; an edit replaces it.
  */
 import { drawFailureText } from './draw-failure.js';
-import { countsAs, isConsumer, emptyUsage } from './consumer-kinds.js';
+import { countsAs, isConsumer, usageOf } from './consumer-kinds.js';
 import { limit } from './limits.js';
 import { isUnattended, notifySettle, reportSources, reportWork } from './settle-bus.js';
 
 /** Store states in which a consumer keeps the values it showed for the same cells. */
 const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
+const CHECK_MS = 10000;      // chosen: how long the check of what an edit would cost may take
 /** What a consumer reads while its value is on its way: those, the old values kept meanwhile, and a table being built for it. */
 const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']);
 
@@ -358,24 +359,26 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const ctx = context();
         const hash = hashOf(edited);
         // the slowest of the values the consumers read decides whether the edit is applied at once
-        const replies = await Promise.all(optionsUsed(id).map((o) => {
-            const v = variantOf(edited, o);
-            if (v.none) return null;               // nothing to ask for this option
-            return store.estimateFor(v.recipe, ctx.dataset, hashOfVariant(v, () => hash))
-                .catch(() => null);                // the failure shows when the edit is applied and computed
-        }));
+        const wanted = optionsUsed(id).map((o) => variantOf(edited, o)).filter((v) => !v.none).map((v) => ({ recipe: v.recipe, hash: hashOfVariant(v, () => hash) }));
+        // a failure shows when the edit is applied and computed
+        const asked = Promise.all(wanted.map((v) => store.estimateFor(v.recipe, ctx.dataset, v.hash).catch(() => null)));
+        // an answer that does not come leaves the edit held, which the consumers say, and Update applies it
+        let patience = null;
+        const replies = await Promise.race([asked, new Promise((resolve) => { patience = setTimer(() => resolve(null), CHECK_MS); })]);
+        clearTimer(patience);
+        if (!replies) for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash);
         const now = pending.get(id);
         if (!now || now.token !== mine) return;
         let reply = null;
-        for (const r of replies) if (r && r.estimate && (!reply || r.estimate.seconds > reply.estimate.seconds)) reply = r;
+        for (const r of replies || []) if (r && r.estimate && (!reply || r.estimate.seconds > reply.estimate.seconds)) reply = r;
         const estimate = reply && reply.estimate;
         // seconds the estimate may be to apply an edit at once: the reply's, else the server's limits.live_update_s
         const live = estimate && typeof estimate.live_max_s === 'number' ? estimate.live_max_s : limit('live_update_s');
-        if (!estimate || estimate.seconds < live || isUnattended()) {
+        if (isUnattended() || (replies && (!estimate || estimate.seconds < live))) {
             apply(id);
         } else {
             now.held = true;
-            now.seconds = estimate.seconds;
+            now.seconds = estimate ? estimate.seconds : null;
             notifySource(id);
         }
     }
@@ -517,7 +520,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             for (const id of [...bySource.keys()]) if (sources.get(id)) sourceChanged(id);
         },
 
-        /** Whether the values of one option are held (ready in the store), without asking for anything. */
+        /** Whether the values of one option are ready in the store, without asking for anything. */
         isReady(id, option) {
             const v = optionOf(id, option);
             if (!v) return false;
@@ -575,23 +578,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         /** The plots, tables and groupings that read a source; viewers (Inspect, its export) are not consumers. */
         consumersOf(id) { return handlesOf(id).filter(h => isConsumer(h.kind)); },
 
-        /**
-         * Who uses a source, counted by a value of the option its consumers read.
-         * @param {string} id
-         * @param {(option: Object) => *} by - the value a consumer counts under
-         * @returns {Array<{value: *, plots: number, tables: number, groupings: number}>}
-         */
-        usage(id, by) {
-            const rows = new Map();
-            for (const handle of bySource.get(id) || []) {
-                if (!isConsumer(handle.kind)) continue;
-                const value = by(handle.option);
-                const row = rows.get(value) || emptyUsage(value);
-                row[countsAs(handle.kind)]++;
-                rows.set(value, row);
-            }
-            return [...rows.values()];
-        },
+        /** Who uses a source, counted by a value of the option its consumers read (utils/consumer-kinds.js `usageOf`). */
+        usage: (id, by) => usageOf(bySource.get(id) || [], by),
 
         heldOf,
 

@@ -19,12 +19,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 5));
  * A fake source kind. Its recipe is `{items, scale, shift}`; variant 'a' reads `items` and `scale`, variant 'b'
  * reads `items` and `shift`. An empty item list asks nothing of the server ('noitems').
  */
-function world({ estimateSeconds = () => 1, tierOf = () => 'auto', cells = 4 } = {}) {
+function world({ estimateSeconds = () => 1, beforeEstimate = () => null, tierOf = () => 'auto', cells = 4 } = {}) {
     const calls = { estimate: [], compute: [], hashOf: 0, hash: 0 };
     const waiting = [];
     const api = {
         async estimate({ recipe }) {
             calls.estimate.push(recipe);
+            await beforeEstimate();
             const seconds = estimateSeconds(recipe);
             return { estimate: { seconds, tier: tierOf(seconds), auto_max_s: 60, max_s: 600, live_max_s: 5 } };
         },
@@ -495,4 +496,26 @@ test('with nobody at the page an edit over live_max_s is applied, not held', asy
     } finally {
         BUS.setUnattended(false);
     }
+});
+
+test('a check of the cost that gets no answer leaves the edit held, and Update applies it', async () => {
+    let answers = true;
+    const w = world({ estimateSeconds: () => 1, beforeEstimate: () => (answers ? null : new Promise(() => {})) });
+    const src = w.add('G1', 'Unanswered', ['x']);
+    const { handle } = w.watch('G1', 'a');
+    await ready(w, handle, 0);
+    answers = false;
+    src.items = ['x', 'y'];
+    w.sources.sourceChanged('G1');
+    w.fire();                                        // the pause after the edit ends: the cost is asked for, and nobody answers
+    await settle();
+    assert.equal(w.sources.status('G1').checking, true);
+    assert.equal(underWay('Unanswered'), true, 'it is waited for');
+    w.fire();                                        // the time the check may take is over
+    await settle();
+    assert.deepEqual(handle.read().held, { edits: 1, seconds: null }, 'the consumers say that a change is not applied');
+    answers = true;
+    w.sources.update('G1');
+    await settle();
+    assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y']);
 });

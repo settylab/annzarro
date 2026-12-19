@@ -601,8 +601,7 @@ export function createDerivedStore({
         retry(key) {
             const job = jobs.get(key);
             if (!job || !['failed', 'cancelled', 'noscore'].includes(job.state)) return false;
-            job.message = null;
-            job.reason = null;
+            Object.assign(job, { message: null, reason: null });
             estimates.delete(estimateKey({ hash: job.hash, dataset: job.dataset }));
             setState(job, 'idle');
             pump();
@@ -624,6 +623,7 @@ export function createDerivedStore({
         poke: pump,
 
         estimateFor,
+        forgetEstimate: (dataset, hash) => { estimates.delete(estimateKey({ hash, dataset })); },
 
         /** Stop every request (a new link opens, the dataset closes). A dependant still waiting sees it cancelled. */
         abortAll() {
