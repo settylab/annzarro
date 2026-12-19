@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
 from annzarro.agent.plotspec import adapters, export
@@ -58,7 +59,7 @@ ENTRIES = {
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "-inf"])
-@pytest.mark.parametrize("entry", sorted(ENTRIES))
+@pytest.mark.parametrize("entry", sorted(e for e in ENTRIES if not e.startswith("subset.")))
 def test_a_non_finite_number_at_every_entry_is_refused_with_its_key(entry, value):
     name, edit, key = ENTRIES[entry]
     document = doc(name)
@@ -67,6 +68,19 @@ def test_a_non_finite_number_at_every_entry_is_refused_with_its_key(entry, value
     with pytest.raises(export.ExportRefused) as refused:
         adapters.full_script(spec, limit=10 ** 8)
     assert refused.value.key == key
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "-inf"])
+@pytest.mark.parametrize("entry", sorted(e for e in ENTRIES if e.startswith("subset.")))
+def test_a_non_finite_number_of_the_subset_never_enters_the_specification_and_stops_the_script(entry, value, tmp_path, store_path):
+    """The builder writes a marker in its place, so there is nothing to refuse; the script runs and computes no row of the subset."""
+    from annzarro.tests.agent.plotspec.test_review7_export_subset import outcome
+    key = entry.split(".")[1]
+    document = doc("embedding_gene")
+    ENTRIES[entry][1](document, value)
+    assert build(document, dataset=DS)["view"]["subset"][key] == "<not a finite number>"
+    given = {"n": 100, "seed": 0, key: value}
+    assert outcome(given, tmp_path, store_path, np.arange(100)) == ("stop PartRefused" if key == "part" else "stop SubsetValueDropped")
 
 
 def test_a_refusal_message_with_a_hostile_key_is_one_printable_ascii_line():
