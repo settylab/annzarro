@@ -11,7 +11,8 @@ authentication.md). The listings already give them ``rel_path`` from the granted
   the page as ``pub/p1.zarr``, whatever route made it (a listing, an echo of ``dataset_path``, an error text).
   What remains of the server's roots (the data directories, the account's home) is cut from the reply too: the
   safety net that makes a new route that names a root harmless. Binary and streamed replies are not touched (a
-  stream is written by its route, which names the path as the client sent it).
+  stream is written by its route, which names the path as the client sent it). In an error, a text that holds a full
+  path of any kind is replaced as a whole (:func:`_error_shown`).
 * **In:** :func:`resolve` maps a display spelling back to the granted path, so the page can send what it was
   shown (``confinement.resolve_relative_dataset_paths``). A name inside the data directory still resolves
   there; a granted folder in another root resolves by its own name.
@@ -32,14 +33,30 @@ from flask import current_app, g, has_request_context
 TEXT_TYPES = ("application/json", "text/")
 #: Hint keys of a stored panel set (the server that saved it): never given to, or taken from, a restricted user.
 HINT_KEYS = ("datasetAbs",)
+#: What stands in an error reply to a restricted user in place of a text that holds a full path.
+FULL_PATH_TEXT = "This text is left out because it may hold a full path. Use the names AnnZarro shows."
 
 
 #: A path starts where the character before it is not part of a name: ``/d`` is not the end of ``/xx/d``. The letter of an
 #: escape (``\n``) and the digits of a percent-encoded character are not part of a name.
-_BEHIND = r"(?:(?<![\w.~\-])|(?<=(?<!\\)\\[bfnrt])|(?<=(?<!\\)\\\\\\[bfnrt])|(?<=%[0-9A-Fa-f]{2}))"
+#: ``https://host`` is an address: its host is not the start of a path.
+def _starts(slash=""):
+    """The regex for the place where a path starts; with ``slash``, for the place just after the slash it starts with."""
+    address = "".join(f"(?<!{scheme}:/{slash})" for scheme in ("http", "https", "s3", "gs", "gcs"))
+    return address + (rf"(?:(?<![\w.~\-]{slash})"
+                      rf"|(?<=(?<!\\)\\[bfnrt]{slash})|(?<=(?<!\\)\\\\\\[bfnrt]{slash})|(?<=%[0-9A-Fa-f]{{2}}{slash}))")
+
+
+_BEHIND = _starts()
 #: A path ends where no name goes on: ``/d`` is not the start of ``/data``, ``/d.bak`` or ``/d-2``. Percent-encoded letters
 #: beyond ASCII go on (``%C3%BC``), the punctuation among them (``%E2%80%94``, a dash) does not.
 _AFTER = r"(?![\w~\-]|\.\w|%(?!E2%80)[89A-Fa-f][0-9A-Fa-f])"
+#: Any full path: a slash where a path starts, then a name (``+/-`` is none). Whatever :func:`hide` cuts begins with one.
+_FULL_PATH = re.compile("/" + _starts("/") + r"(?:[\w.~%]|-\w)")
+_FULL_PATH_ENCODED = re.compile(r"(?i:%2F|\\u002f)[\w.~%\-]")
+_NOT_FOUND = re.compile(r'"reason":\s*"not_found"')
+_ESCAPED = re.compile(r"\\u([0-9A-Fa-f]{4})")
+_TAG = re.compile(r"<[^<>]*>")
 _LITERAL = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
 
 
@@ -142,17 +159,22 @@ def _roots():
     return sorted((r.rstrip("/\\") for r in found if r.strip("/\\")), key=len, reverse=True)
 
 
+def _with_probes(rules):
+    """``(probes, rules)``: the shortest flat texts (:func:`_flat`) of which a text must hold one before any rule can match."""
+    probes = []
+    for flat in sorted({_flat(form) for form, _ in rules}, key=len):
+        if not any(known in flat for known in probes):
+            probes.append(flat)
+    return probes, rules
+
+
 def _rules(user):
     """``(probes, rules)``: the spellings to cut for ``user``, each with its regex, and the shortest flat texts (:func:`_flat`)
     of which a text must hold one before any rule can match."""
     rules = list(_grant_rules(user))
     for root in _roots():
         rules += [(form, re.compile(_BEHIND + re.escape(form) + _AFTER + _separators(form))) for form in _forms(root)]
-    probes = []
-    for flat in sorted({_flat(form) for form, _ in rules}, key=len):
-        if not any(known in flat for known in probes):
-            probes.append(flat)
-    return probes, rules
+    return _with_probes(rules)
 
 
 def _is_json(text):
@@ -243,18 +265,47 @@ def scrub_panel_set(doc):
     return doc
 
 
-def _spelled_by_client():
-    """The absolute paths the current request itself carries (query, form, JSON body), longest first."""
-    from flask import request
-    values = list(request.args.values()) + list(request.form.values())
-    body = request.get_json(silent=True)
-    if isinstance(body, dict):
-        values += [v for v in body.values() if isinstance(v, str)]
-    roots = set(_roots())
-    # a spelling that is itself one of the server's roots is never kept: a reply that kept a right guess and cut a wrong one
-    # would tell which guess is a root
-    return sorted({v for v in values if isinstance(v, str) and re.search(r"[\\/]", v) and os.path.isabs(v)
-                   and v.rstrip("/\\") not in roots}, key=len, reverse=True)
+def _holds_a_path(text):
+    """Whether ``text`` holds a full path, as it is or as the reader of JSON inside it gets it."""
+    flat = _flat(text)
+    # a character written as an escape counts as the character, as it does for the reader of JSON inside the text
+    read_out = _ESCAPED.sub(lambda code: chr(int(code.group(1), 16)), flat) if "\\u" in flat else flat
+    return any(_FULL_PATH.search(read) or (("%2" in read or "\\u002" in read) and _FULL_PATH_ENCODED.search(read))
+               for read in {text, flat, read_out})
+
+
+def _error_shown(text, user, markup=False):
+    """The error reply ``text`` as ``user`` may be shown it: each text of it that holds a full path is FULL_PATH_TEXT.
+
+    Such a text often repeats what the request named. If only the server's own folders were cut from it, it would tell them from
+    other paths. The part above a dataset of the user's own is cut first, so a text that names only that keeps its words; not
+    where nothing was found, since that must read alike for every path (a link out of an own folder, too).
+    """
+    if not _NOT_FOUND.search(text):
+        text = _hide(text, *_with_probes(_grant_rules(user)))
+
+    def one(value):
+        return FULL_PATH_TEXT if _holds_a_path(value) else value
+
+    def walk(value):
+        if isinstance(value, str):
+            return one(value)
+        if isinstance(value, list):
+            return [walk(item) for item in value]
+        if isinstance(value, dict):
+            return {one(key): walk(item) for key, item in value.items()}
+        return value
+
+    if markup:                  # the addresses of a page's own files stand in its tags; they stay as they are, whatever path it is
+        return FULL_PATH_TEXT if _holds_a_path(_TAG.sub(" ", text)) else text
+    if not _is_json(text):
+        return one(text)
+    try:
+        said = json.loads(text)
+        kept = walk(said)
+    except (ValueError, RecursionError):
+        return json.dumps({"error": FULL_PATH_TEXT})
+    return text if kept == said else json.dumps(kept)
 
 
 def _hide_reply(response):
@@ -266,23 +317,10 @@ def _hide_reply(response):
     if user is None:
         return response
     body = response.get_data(as_text=True)
-    # An error reply gives the client's own spelling back as it was written (a path outside every root, one inside
-    # an ungranted root and a missing one then read alike); cutting it would show how far up a root lies.
-    kept = _spelled_by_client() if response.status_code >= 400 else []
-    marks = {}
-    for number, value in enumerate(kept):
-        for form in sorted(_forms(value), key=len, reverse=True):
-            # only the whole path: a spelling that is a prefix of, or inside, a longer path (``/``, ``/srv``) masks nothing
-            # of it, or hide() would miss the root and the restore would hand it back
-            whole = re.compile(r"(?<![\w.~\-/%])" + re.escape(form) + r"(?![\w.~\-/%\\])")
-            if whole.search(body):
-                mark = f"\ue000{number}\ue001"
-                marks[mark] = form
-                body = whole.sub(lambda _m, mark=mark: mark, body)
-    shown_body = hide(body, user)
-    for mark, form in marks.items():
-        shown_body = shown_body.replace(mark, form)
-    body = response.get_data(as_text=True)
+    if response.status_code < 400:
+        shown_body = hide(body, user)
+    else:
+        shown_body = _error_shown(body, user, markup=response.mimetype == "text/html")
     if shown_body != body:
         response.set_data(shown_body)
     return response
