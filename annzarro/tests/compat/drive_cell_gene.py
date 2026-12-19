@@ -176,7 +176,7 @@ def dot_options(page, version):
                 raise SystemExit(f"Plot Options has no {number} box")
             missing.append(number)      # the legend's dot controls came after 0.8.0
             continue
-        value = {"dotScaleNumber": 150, "dotSmallestNumber": 3, "dotOpacityNumber": 0.6, "outlineWidth": 1.5,
+        value = {"dotScaleNumber": 150, "dotSmallestNumber": 5, "dotOpacityNumber": 0.6, "outlineWidth": 1.5,
                  "legendDotMin": 6, "sizeCount": 4}[number]
         _fill(page, f"{surface} input[data-option='{number}']", value)
     page.evaluate("""() => { const s = document.querySelector("[data-popover='plot-options'] input[data-option='outlineColor']");
