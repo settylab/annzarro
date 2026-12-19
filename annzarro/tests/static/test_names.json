@@ -9113,6 +9113,7 @@
   "test_a_cell_plot_made_after_the_dataset_opened_also_reads_the_next_part_ahead",
   "test_a_cell_table_does_not_download_the_names_when_the_settings_arrive_late",
   "test_a_cell_table_names_the_rows_it_shows_and_loads_all_names_only_to_search_them",
+  "test_a_part_number_typed_while_a_step_ends_is_kept",
   "test_a_part_step_during_a_dataset_load_does_not_close_the_panels",
   "test_a_part_step_overtaken_by_the_refresh_load_is_asked_again",
   "test_a_step_stops_the_read_ahead_of_another_part",
@@ -15628,6 +15629,7 @@
   "the stage frame neither reads nor writes the user's kept filter"
  ],
  "annzarro/tests/js/subset-parts.test.mjs": [
+  "a number being typed stays in the box while the header is written again",
   "deep links record the part; an old link without it is part 0",
   "stepping keeps the spec and changes only the part; part 0 is written without it",
   "the badge says which part, counted from 1",

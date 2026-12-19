@@ -60,6 +60,7 @@ with the release after it. Older releases are listed on
 - The Cell Plot, the Gene Plot, the Cell Table and the Gene Table start from the same declared defaults the schema is generated from. Nothing looks different.
 
 ### Fixed
+- **A part number you type stays in the box.** When a step to another part of a subset ended while you typed the next number, the box went back to the part shown, and Enter then did nothing.
 - **Switching agents on works with an ordinary state directory, and says so when it cannot.** A state directory that others can read (0755, as on most installs) no longer turns agent connections off silently; only one that others can write, or that belongs to someone else, does. `run/`, which holds the secrets, is made and kept 0700. Where agents could not start, the Agents button (in the desktop app, **File > Agents…**) says why and gives the command that fixes it.
 - **`annzarro stop` gives the server 15 seconds (was 5) to finish before it kills it**, so that a request in progress does not stop the server from cleaning up its files.
 - **The agents page's story "How does composition differ?" is in the layout form the app saves** (a row for the wide plot, a row for the two below), so `panel-sets check` has nothing to say about it.
