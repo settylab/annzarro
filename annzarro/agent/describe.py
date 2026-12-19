@@ -329,11 +329,14 @@ def _stats(path: str, structure: Dict[str, Any], raw_names: Dict[str, List[str]]
 def _gene(path: str, query: str, layer: Optional[str], structure: Dict[str, Any]) -> Dict[str, Any]:
     from annzarro.core import get_reader
     reader = get_reader(path)
-    names = list(reader.get_cell_gene_names(path, "genes"))
     out: Dict[str, Any] = {"query": label(query), "layer": layer or "X", "found": False}
     layer_names = [item["name"] for item in structure["layers"]["items"]]
     if layer and layer != "X" and layer not in layer_names:
         return {**out, "layer_found": False, "layers": layer_names, "note": "There is no layer of that name."}
+    from annzarro.agent import names_cache
+    names = names_cache.listed(path, "genes")
+    if names is None:
+        return {**out, "note": "The gene names of this dataset are not read: they are too large, or stored in a way that is not read."}
     hits = [i for i, n in enumerate(names) if n == query]
     exact = bool(hits)
     if not hits:

@@ -894,19 +894,7 @@ class DatasetFacts:
         if entity in self._names:
             return self._names[entity]
         from annzarro.agent import names_cache
-        count = names_cache.axis_count(self.path, entity)              # the length of the index itself: X's shape is not the names' count (a group index, a store with no X)
-        if count is None:
-            count = self.n_obs if entity == "cells" else self.n_vars
-        result: Optional[Set[str]] = None
-        if count <= NAMES_CAP:
-            try:
-
-                def read() -> Set[str]:
-                    return names_cache.read_set(self.path, entity, count)      # past the reader's own cache of names (kept until a refresh)
-                read.expected = count                       # type: ignore[attr-defined]   # the room for them is made before they are read
-                result = names_cache.names_of(self.path, entity, read)      # kept between calls while the store is unchanged (names_cache.py)
-            except Exception:                                # a store that lists its structure but not its names
-                result = None
+        result = names_cache.names(self.path, entity, NAMES_CAP)
         if result is None:
             self.skipped_names.add(entity)
         self._names[entity] = result

@@ -546,8 +546,10 @@ def call(ctx, name, args):
     budget = entry.stats_budget if args.get("stats") is True and entry.stats_budget else entry.budget          # what the entry says
     if budget is not None:
         _spend(ctx, budget)
+    from annzarro.core import names_gateway
     try:
-        return entry.function(ctx, args)
+        with names_gateway.bounded():            # whatever the tool runs lists cell and gene names within a fixed amount of memory
+            return entry.function(ctx, args)
     except ToolError:
         raise
     except Exception as error:

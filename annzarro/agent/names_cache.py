@@ -11,21 +11,16 @@ before a read:** the least recently used sets are dropped until the expected byt
 a set that would not fit the whole budget (or does not once read, or that the search indices leave no room for) is **not kept**: it is read for the
 call, its index is built for the call and both are freed with it. Axes of more than ``check.NAMES_CAP`` names are never read at all.
 
-**Cell names of a long axis are hashes, and what a read holds is bounded as it goes.** An axis of :data:`CHUNKED_FROM` cell names or more (the length of its
-index itself: a categorical's codes, a nullable's values, never X's shape) is kept as a ``name_set.NameSet`` (64-bit hashes, about :data:`HASHED_PER_NAME` bytes a
-name whatever its length: 56 MB at 3,000,000, against 400 to 770 MB as strings); a shorter axis, and the genes, as a ``set`` of strings. **Every axis is read the
-same way, one slice at a time** (``string_chunks.iter_pieces``, an ``.h5ad`` index in slices of a fixed number of rows): a slice is hashed or added to the set, and
-freed. **The measure is a running one, not an estimate of the whole read:** before a chunk is decoded its decoded size is told from the opened array's metadata and the
-file (a Blosc, LZ4 or zstd header, a gzip or zlib stream counted a megabyte at a time, a fixed-width array's dtype) and the bytes it holds are checked against what
-is left of :data:`NAMES_READ_LIMIT` (the 600 MB bound less a margin, chosen) after the bytes the sink holds so far (``name_set.Builder.nbytes``,
-:meth:`_Strings.nbytes`); the raw decode then writes into a buffer of that size, so a chunk that decodes to more is refused, and **after every piece added to the
-sink the sink and the chunk's hold are checked together** (``Budget.growth``), so the limit runs inside a chunk too. A chunk that does not fit, or whose size
-cannot be told, ends the read: :func:`read_set` returns ``None``, ``check`` notes ``names_not_checked`` and a stored set's redaction uses its free-text mode.
-No length of a name is assumed anywhere. What the bound does not cover is named in ``string_chunks`` and ``h5ad_reader._h5_pieces`` (an ``.h5ad``
-variable-length slice is read before it is measured).
+**Cell names of a long axis are hashes.** An axis of :data:`CHUNKED_FROM` cell names or more (the length of its index itself: a categorical's codes, a
+nullable's values, never X's shape) is kept as a ``name_set.NameSet`` (64-bit hashes, about :data:`HASHED_PER_NAME` bytes a name whatever its length: 56 MB at
+3,000,000, against 400 to 770 MB as strings); a shorter axis, and the genes, as a ``set`` of strings.
 
-**One read at a time.** Concurrent misses on one dataset share one read (the first reads, the others wait for its set), so K cold checks of one
-store hold one set, not K.
+**What a read holds is bounded** by :data:`NAMES_READ_LIMIT`, for the whole process: ``core.names_gateway`` makes every byte of the names and counts it beside
+what the set holds so far (:meth:`_Strings.nbytes`, ``name_set.Builder.nbytes``), and one read runs at a time (``names_gateway.turn``, taken here around making
+room, the read and keeping the set). Names that do not fit, or are stored in a way the gateway does not read, give ``None``: ``check`` notes
+``names_not_checked`` and a stored set's redaction uses its free-text mode. **That answer is kept too** (:data:`_refused`), under the same signature: asking
+again does not read again. A request that waited ``names_gateway.WAIT_S`` for another read gets ``None`` as well, and that is not kept. Askers that find
+a read of their own dataset under way share its result.
 
 **What a hit means.** The key is the resolved path and the axis; the entry is used while the store's *signature* is the same: the freshness
 token of the store (``core.freshness.token``: its stat() fingerprint and its generation, which every refresh bumps) and, of every file under the
@@ -41,8 +36,11 @@ disk and 120 to 309 ms at 20,000 files on /fh/fast. Past :data:`MAX_FILES` files
 import os
 import sys
 import threading
+import time
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+
+from annzarro.core import names_gateway
 
 MAX_FILES = 20000         # chosen: an axis of more files than this is not fingerprinted, so its names are not cached
 CHUNKED_FROM = 500_000    # chosen: an axis of at least this many names is kept as hashes (a ``NameSet``), a shorter one as strings; the read is guarded either way
@@ -50,22 +48,21 @@ PER_NAME = 140            # chosen (measured: 3,000,000 names of 5 to 104 charac
 HASHED_PER_NAME = 20      # chosen (measured: a NameSet of 3,000,000 names holds 56 MB, 19 bytes a name): bytes a name takes once the cell names are kept as hashes
 HASHED_PEAK_PER_NAME = 32       # chosen: bytes a name takes while the hashes are joined, sorted and made distinct (the pieces, the joined array, the mask, the distinct array)
 HASHED_FIXED = 40 << 20         # chosen: the head filter (16 MB), the bucket table (16 MB) and the pieces being decoded
-NAMES_READ_LIMIT = 500 << 20    # chosen: the bound of 600 MB added memory for a whole cold call, less a margin of 100 MB for the rest of the call (the check, the redactor, the answer); a read that would hold more is not made
+NAMES_READ_LIMIT = names_gateway.READ_LIMIT
+MAX_REFUSED = 1024              # chosen: how many stores whose names are not read are remembered
 
 _lock = threading.Lock()
 _index_lock = threading.Lock()                       # one index is built at a time (a second asker waits and finds it built)
-_cond = threading.Condition(_lock)                   # notified when a read ends (its reservation is released)
-_reserved: Dict[Tuple[str, str], int] = {}           # reads under way: the bytes each is expected to hold (they count toward the budget, across stores)
-RESERVE_WAIT_S = 60.0     # chosen: how long a read waits for the reads of other stores to end before it runs without being kept
 _entries: "OrderedDict[Tuple[str, str], list]" = OrderedDict()      # (resolved path, entity) -> [signature, names, scan index or None, bytes]
+_refused: "OrderedDict[Tuple[str, str], Any]" = OrderedDict()       # (resolved path, entity) -> the signature of a store whose names are not read
 
 
 class _Flight:
     """A read under way: the askers that find it wait for ``done`` and take ``names`` when ``sig`` is theirs."""
-    __slots__ = ("sig", "done", "names", "error", "finished")
+    __slots__ = ("sig", "done", "names", "error")
 
     def __init__(self, sig: Tuple[Any, ...]) -> None:
-        self.sig, self.done, self.names, self.error, self.finished = sig, threading.Event(), None, None, False
+        self.sig, self.done, self.names, self.error = sig, threading.Event(), None, None
 
 
 _flights: Dict[Tuple[str, str], _Flight] = {}
@@ -117,40 +114,21 @@ def _table(names: int) -> int:
 
 
 class _Strings:
-    """The sink of a read that keeps strings: a ``set``, and the pieces of the chunk being read until it is complete (a restarted chunk's pieces are dropped).
-    :meth:`nbytes` is what it holds: twice the set's table as it will be once the pending names are in (a resize holds the old and the new; :func:`_table`),
-    the string objects (``sys.getsizeof`` each, counted once per occurrence: an upper bound) of the committed and the pending pieces, and the slots of the pending
-    lists. It is asked after every piece added (``string_chunks.Budget.growth``), so the limit runs inside a chunk."""
+    """The sink of a read that keeps strings: a ``set``. :meth:`nbytes` is what it holds: twice its table as it will be after the next piece (a resize holds the
+    old and the new; :func:`_table`) and the string objects (``sys.getsizeof`` each, counted once per occurrence: an upper bound)."""
 
     def __init__(self) -> None:
         self.out: Set[str] = set()
-        self._strings = 0                 # bytes of the string objects of the committed pieces
-        self._pending: List[List[str]] = []
-        self._pending_strings = 0
-        self._pending_refs = 0
+        self._strings = 0                 # bytes of the string objects
 
     def nbytes(self) -> int:
-        table = max(sys.getsizeof(self.out), _table(len(self.out) + self._pending_refs))
-        return 2 * table + self._strings + self._pending_strings + 8 * self._pending_refs
+        return 2 * max(sys.getsizeof(self.out), _table(len(self.out) + names_gateway.PIECE_ROWS)) + self._strings
 
-    def add(self, piece: Any) -> None:
-        from annzarro.core.string_chunks import piece_names
-        names = piece_names(piece)
-        self._pending.append(names)
-        self._pending_strings += sum(map(sys.getsizeof, names))
-        self._pending_refs += len(names)
-
-    def commit(self) -> None:
-        for names in self._pending:
-            self.out.update(names)
-        self._strings += self._pending_strings
-        self.restart()
-
-    def restart(self) -> None:
-        self._pending, self._pending_strings, self._pending_refs = [], 0, 0
+    def add(self, names: List[str]) -> None:
+        self.out.update(names)
+        self._strings += sum(map(sys.getsizeof, names))
 
     def finish(self) -> Set[str]:
-        self.commit()
         return self.out
 
 
@@ -166,45 +144,51 @@ def axis_count(path: str, entity: str) -> Optional[int]:
 
 def read_set(path: str, entity: str, count: int = 0) -> Optional[Any]:
     """The names of ``entity`` at ``path`` (a :class:`~annzarro.agent.name_set.NameSet` for the cells of an axis of :data:`CHUNKED_FROM` names or more, else a
-    ``set`` of strings), or ``None`` when reading them would hold more than :data:`NAMES_READ_LIMIT` bytes (the caller then treats the names as unreadable: the
-    free-text mode of the redaction). ``count`` is not used: the axis is as long as its index (``stream.count``).
-
-    One path for every layout and length: the reader's ``name_stream`` gives the names as pieces; each is hashed or added to the set and freed, and before a
-    chunk is decoded the bytes it holds are checked against what is left of the limit after what the sink holds (``string_chunks.Budget``). A chunk
-    whose decoded size cannot be told, or that does not fit, ends the read with ``None``. A failure of the store is raised (the caller notes the names as
-    unread)."""
+    ``set`` of strings), or ``None`` when they are not read (``names_gateway.NotRead``: more than :data:`NAMES_READ_LIMIT` bytes, or stored in a way that is not
+    read). ``count`` is not used: the axis is as long as its index. A failure of the store is raised, and so is a wait that took too long."""
     from annzarro.core import get_reader
-    from annzarro.core.string_chunks import COMMIT, RESTART, Budget, TooLarge
-    stream = get_reader(path).name_stream(path, entity)
-    n = stream.count
-    hashed = entity == "cells" and n >= CHUNKED_FROM
-    if hashed and hashed_peak(n) > NAMES_READ_LIMIT:
-        return None                                                      # a check that can only say "not read": the hashes alone would not fit
-    if hashed:
-        from annzarro.agent.name_set import Builder
-        sink: Any = Builder()
-    else:
-        sink = _Strings()
-    budget = Budget(NAMES_READ_LIMIT, sink.nbytes)
-    pieces = stream.pieces(budget)
-    try:
-        for piece in pieces:
-            if piece is COMMIT:
-                sink.commit()
-            elif piece is RESTART:
-                sink.restart()
-            else:
+    with names_gateway.turn():
+        try:
+            stream = get_reader(path).name_stream(path, entity)
+            hashed = entity == "cells" and stream.count >= CHUNKED_FROM
+            if hashed and hashed_peak(stream.count) > NAMES_READ_LIMIT:
+                return None                                              # the hashes alone would not fit
+            from annzarro.agent.name_set import Builder
+            sink: Any = Builder() if hashed else _Strings()
+            budget = names_gateway.Budget(NAMES_READ_LIMIT, sink.nbytes)
+            for piece in stream.pieces(budget):
                 sink.add(piece)
-                budget.growth()                                              # what the sink gained, beside what the chunk still holds: the limit runs inside a chunk
-        if hashed:
-            budget.check(hashed_peak(sink.rows) - sink.nbytes(), "the hashes joined")
-    except TooLarge:
+                budget.hold(0, "the names")                              # what the sink gained, beside what the read holds
+            if hashed:
+                budget.hold(hashed_peak(sink.rows) - sink.nbytes(), "the hashes joined")
+        except names_gateway.NotRead:
+            return None
+        return sink.finish()
+
+
+def names(path: str, entity: str, most: Optional[int] = None) -> Optional[Any]:
+    """The names of ``entity`` at ``path``, kept between calls while the store is unchanged: what supports ``in``, or None when they are not read (an axis of
+    more than ``most`` names, or :func:`read_set`'s reasons) or the store does not list them."""
+    count = axis_count(path, entity)
+    if count is None or (most is not None and count > most):
         return None
-    finally:
-        close = getattr(pieces, "close", None)
-        if close is not None:
-            close()
-    return sink.finish()
+
+    def read() -> Optional[Any]:
+        return read_set(path, entity, count)
+    read.expected = count                                                # type: ignore[attr-defined]   # the room for them is made before they are read
+    try:
+        return names_of(path, entity, read)
+    except Exception:                                                    # a store that lists its structure but not its names
+        return None
+
+
+def listed(path: str, entity: str) -> Optional[List[Any]]:
+    """The names in the order of their rows (read each time), or None when they are not read."""
+    from annzarro.core import get_reader
+    try:
+        return get_reader(path).name_stream(path, entity).listed().tolist()
+    except names_gateway.NotRead:
+        return None
 
 
 def nbytes() -> int:
@@ -234,58 +218,26 @@ def _drop_to(limit: int) -> None:
             total -= _entries.popitem(last=False)[1][3]
 
 
-def _make_room(need: int, key: Tuple[str, str]) -> bool:
-    """Drop the least recently used sets (and a stale one of ``key``) until ``need`` more bytes fit beside the reads of other stores under way;
-    False when they do not fit the budget at all (or beside those reads)."""
-    left = _budget_left()
+def _make_room(need: int, key: Tuple[str, str], entry: Optional[list] = None) -> bool:
+    """Drop the least recently used sets (and a stale one of ``key``) until ``need`` more bytes fit, and keep ``entry`` as the one of ``key``; False when
+    they do not fit the budget at all."""
+    left = _budget_left()                                # before the lock: the indices' lock is taken first, never inside this one
     with _lock:
         _entries.pop(key, None)
         if need > left:
             return False                                 # larger than the whole budget: nothing is dropped for a set that is not kept
-        others = sum(v for k, v in _reserved.items() if k != key)
         total = nbytes()
-        while _entries and total + others + need > left:
+        while _entries and total + need > left:
             total -= _entries.popitem(last=False)[1][3]
-        return total + others + need <= left
-
-
-def _reserve(need: int, key: Tuple[str, str]) -> bool:
-    """Room for a read of ``need`` bytes, counted from now until :func:`_release`: waits (up to :data:`RESERVE_WAIT_S`) while the reads of other
-    stores hold the budget. False when it never fits (the read is then made and not kept)."""
-    import time
-    deadline = time.monotonic() + RESERVE_WAIT_S
-    while True:
-        left = _budget_left()                            # read before the lock: the indices' lock is taken first, never inside this one
-        if need > left:
-            return False
-        with _cond:
-            others = sum(v for k, v in _reserved.items() if k != key)
-            if others + need <= left:
-                _reserved[key] = need
-                _entries.pop(key, None)
-                total = nbytes()
-                while _entries and total + others + need > left:
-                    total -= _entries.popitem(last=False)[1][3]
-                if total + others + need <= left:
-                    return True
-                _reserved.pop(key, None)
-                return False
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                return False
-            _cond.wait(min(remaining, 1.0))
-
-
-def _release(key: Tuple[str, str]) -> None:
-    with _cond:
-        _reserved.pop(key, None)
-        _cond.notify_all()
+        if entry is not None and total + need <= left:
+            _entries[key] = entry
+        return total + need <= left
 
 
 def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> Optional[Set[str]]:
-    """The names ``read()`` gives, from the cache when the store is unchanged since they were read. ``None`` from ``read`` is not kept. The
+    """The names ``read()`` gives, from the cache when the store is unchanged since they were read; its ``None`` is kept too. The
     same set object is returned for the same store, so ``redact.name_index`` and :func:`index` can tell it again. ``read.expected``, when it has
-    one, is how many names it will read (the room is made for them before it runs)."""
+    one, is how many names it will read (the room is made for them before it runs). ``None`` as well when other reads took too long."""
     try:
         key = (os.path.realpath(path), entity)
         sig = signature(path, entity)
@@ -293,48 +245,50 @@ def names_of(path: str, entity: str, read: Callable[[], Optional[Set[str]]]) -> 
         return read()
     if sig is None:
         return read()
+    until = time.monotonic() + names_gateway.WAIT_S
     while True:
         with _lock:
             held = _entries.get(key)
             if held is not None and held[0] == sig:
                 _entries.move_to_end(key)
                 return held[1]
+            if _refused.get(key) == sig:
+                return None
             flight = _flights.get(key)
             mine = flight is None
             if mine:
                 flight = _flights[key] = _Flight(sig)
         if mine:
             break
-        flight.done.wait()
+        if not flight.done.wait(max(until - time.monotonic(), 0)):
+            return None
         if flight.sig == sig:
             if flight.error is not None:
                 raise flight.error                          # the failure of the one read, not a read each
-            if flight.finished:
-                return flight.names
+            return flight.names
     try:
-        expected = getattr(read, "expected", None)
-        keep = True
-        if isinstance(expected, int) and expected > 0:
-            per = HASHED_PER_NAME if entity == "cells" and expected >= CHUNKED_FROM else PER_NAME      # the cell names of a long axis are kept as hashes
-            keep = _reserve(expected * per, key)                    # room first, beside the reads of other stores: the old sets go before the new one is read
-        found = read()
-        if found is None:
-            flight.finished = True
-            return None
-        if keep:
-            size = _size(found)
-            keep = _make_room(size, key)
-            if keep:
+        with names_gateway.turn():
+            expected = getattr(read, "expected", None)
+            if isinstance(expected, int) and expected > 0:
+                per = HASHED_PER_NAME if entity == "cells" and expected >= CHUNKED_FROM else PER_NAME      # the cell names of a long axis are kept as hashes
+                _make_room(expected * per, key)                         # the old sets go before the new one is read
+            found = flight.names = read()
+            if found is not None:
+                size = _size(found)
+                _make_room(size, key, [sig, found, None, size])
+            else:
                 with _lock:
-                    _entries[key] = [sig, found, None, size]
-                    _entries.move_to_end(key)
-        flight.names, flight.finished = found, True
-        return found
+                    _refused[key] = sig
+                    _refused.move_to_end(key)
+                    while len(_refused) > MAX_REFUSED:
+                        _refused.popitem(last=False)
+            return found
+    except names_gateway.NotRead:                                        # the turn did not come in time: nothing is known of this store
+        return None
     except BaseException as exc:
         flight.error = exc
         raise
     finally:
-        _release(key)
         with _lock:
             _flights.pop(key, None)
         flight.done.set()
@@ -362,13 +316,15 @@ def clear(dataset_path: Optional[str] = None) -> None:
     with _lock:
         if dataset_path is None:
             _entries.clear()
+            _refused.clear()
             return
         try:
             real = os.path.realpath(dataset_path)
         except Exception:
             real = dataset_path
-        for key in [k for k in _entries if k[0] in (real, dataset_path)]:
-            del _entries[key]
+        for kept in (_entries, _refused):
+            for key in [k for k in kept if k[0] in (real, dataset_path)]:
+                del kept[key]
 
 
 def _register() -> None:
