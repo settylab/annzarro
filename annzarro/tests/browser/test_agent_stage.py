@@ -199,6 +199,18 @@ def test_a_drawing_in_the_stage_frame_leaves_the_view_untouched(page):
     assert page.evaluate("() => typeof window.annzarroAgentStage") == "undefined", "the claim ends with the frame"
 
 
+def test_the_frame_does_not_see_the_mark_of_a_preview_in_the_tab(page):
+    """The app's start reads and clears `annzarro.previewOpen` (app/preview-entry.js): in the frame, of its own storage, not of the tab's."""
+    _start(page)
+    page.evaluate("() => sessionStorage.setItem('annzarro.previewOpen', JSON.stringify({ id: 'p', back: 0, idx: 1, links: ['x'] }))")
+    before = _snapshot(page)
+    got = page.evaluate(DRAW, [_doc(), STORE])
+    assert got["result"]["status"] == "success", got
+    assert "annzarro.previewOpen" not in got["frameStorage"]
+    assert _snapshot(page) == before and "annzarro.previewOpen" in before["session"]
+    page.evaluate("() => window.__host.close()")
+
+
 def test_a_request_that_saves_never_leaves_the_frame(page):
     _start(page)
     page.evaluate("""async () => { const f = await window.__host.open({ id: 'r2', dataset: '%s' }); window.__frame = f; }""" % STORE)

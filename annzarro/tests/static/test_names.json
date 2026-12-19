@@ -2344,6 +2344,7 @@
   "test_drawing_a_set_with_a_filter_leaves_the_kept_filter_byte_identical",
   "test_the_document_opened_on_its_own_refuses_to_run",
   "test_the_frame_can_neither_swap_its_storage_back_nor_write_the_address",
+  "test_the_frame_does_not_see_the_mark_of_a_preview_in_the_tab",
   "test_the_stage_route_is_behind_the_page_guard_and_may_be_framed_by_this_origin_only",
   "test_without_a_kept_filter_a_filtered_set_leaves_none_behind_and_the_frame_is_the_pages_own_origin"
  ],
@@ -2444,8 +2445,11 @@
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
  "annzarro/tests/browser/test_agents_proposals.py": [
+  "test_a_copy_of_the_app_in_a_frame_of_the_tab_leaves_the_mark_of_the_preview",
   "test_a_dataset_switch_during_a_preview_is_a_discard",
+  "test_a_dataset_switch_ends_a_preview_whose_view_before_did_not_load",
   "test_a_document_that_does_not_match_its_hash_and_a_page_without_sha256_apply_nothing",
+  "test_a_later_step_that_lands_ends_a_preview_whose_view_before_did_not_load",
   "test_a_link_put_in_the_address_during_a_preview_opens",
   "test_a_locked_page_shows_nothing_of_a_proposal_and_asks_for_none",
   "test_a_preview_is_not_uploaded_as_the_users_view_and_keep_is",
@@ -2457,9 +2461,11 @@
   "test_a_reload_that_loses_the_history_state_still_leaves_the_preview",
   "test_a_reload_while_the_proposal_is_still_drawn_opens_the_view_before",
   "test_a_reload_while_undo_is_applied_opens_the_view_undo_returns_to",
+  "test_a_state_lost_again_before_the_step_out_has_landed_still_leaves_the_preview",
   "test_a_switch_does_not_wait_for_a_keep_the_server_has_not_answered",
   "test_a_switch_while_a_preview_is_still_loading_waits_for_it_or_gives_it_up",
   "test_a_tab_that_ends_without_leaving_during_a_step_back_is_still_held_back",
+  "test_a_view_before_that_does_not_load_leaves_the_bar_with_a_discard_that_works",
   "test_a_withdrawal_back_and_reload_end_a_preview_and_only_one_runs_at_a_time",
   "test_accept_from_the_card_asks_the_server_first_and_a_409_touches_nothing",
   "test_accept_proposal_refuses_a_proposal_for_another_dataset",
@@ -2468,6 +2474,8 @@
   "test_an_accept_the_server_refuses_says_so",
   "test_an_accepted_proposal_that_could_not_open_is_said_to_the_user_and_the_agent",
   "test_an_add_proposal_has_no_preview_and_its_panels_arrive_closed",
+  "test_an_earlier_address_of_the_preview_put_in_the_address_opens",
+  "test_another_address_without_a_state_is_not_taken_for_the_preview",
   "test_back_while_keep_is_on_its_way_uploads_nothing_undecided",
   "test_declining_the_previewed_proposal_discards_the_preview_first",
   "test_discard_after_the_users_own_changes_returns_to_the_view_before_and_leaves_the_card",
@@ -2482,6 +2490,7 @@
   "test_the_card_predicts_what_accepting_the_proposal_does",
   "test_the_filter_of_a_proposal_writes_nothing_at_preview_merges_at_keep_and_undo_puts_it_back",
   "test_the_notice_covers_nothing_the_user_acts_on",
+  "test_the_previews_address_visited_anew_is_a_link_and_opens",
   "test_what_will_change_on_the_card_is_what_the_link_card_says_of_the_same_document"
  ],
  "annzarro/tests/browser/test_agents_real_routes.py": [
@@ -5249,6 +5258,8 @@
   "test_the_list_changes_no_size"
  ],
  "annzarro/tests/browser/test_marker_reload.py": [
+  "test_a_new_draw_after_a_step_back_is_held_back_like_any_other",
+  "test_a_page_back_from_the_cache_mid_step_has_its_marker_again",
   "test_a_reload_right_after_the_draw_goes_quiet_reopens_the_view",
   "test_a_reload_while_a_draw_is_in_flight_holds_the_view_back"
  ],

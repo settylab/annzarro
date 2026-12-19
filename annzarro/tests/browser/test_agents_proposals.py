@@ -757,6 +757,10 @@ def test_redo_is_disabled_when_only_a_discarded_preview_is_ahead(server, browser
 
 #: a draw that has not finished: the page's restore marker stands, as it does while the proposal's panels are still being drawn
 DRAWING = "() => window.sessionManager.beginRestore('test')"
+#: the browser's loss of the entry's state in a reload that is already under way
+LOST = """async () => { const { ownNavigation } = await import('/static/js/utils/own-navigation.js');
+    ownNavigation(() => history.replaceState(null, '')); location.reload(); }"""
+MARK = "() => sessionStorage.getItem('annzarro.previewOpen')"
 OPENED = "async () => { await window.annzarro.ready; return window.annzarro.getDataset().status; }"
 
 
@@ -818,9 +822,7 @@ def test_a_reload_that_loses_the_history_state_still_leaves_the_preview(server, 
     """The browser starts the new page without the entry's state when the page writes its address while the reload is already under way."""
     ctx, page, _, _ = _previewing(server, browser)
     at = page.evaluate(IDX) - 1
-    lost = """async () => { const { ownNavigation } = await import('/static/js/utils/own-navigation.js');
-        ownNavigation(() => history.replaceState(null, '')); location.reload(); }"""
-    assert _reloaded(page, lost) == "open"
+    assert _reloaded(page, LOST) == "open"
     assert _tiles(page) == [P1] and page.query_selector("#agents-preview-bar") is None, "the undecided proposal is not the user's view"
     assert page.evaluate(IDX) == at
     ctx.close()
@@ -833,6 +835,134 @@ def test_a_link_put_in_the_address_during_a_preview_opens(server, browser):
     fragment = link(root, a, {P2: plot(P2)}).split("#", 1)[1]
     assert _reloaded(page, f"() => {{ location.hash = {json.dumps(fragment)}; }}") == "open"
     assert _tiles(page) == [P2]
+    ctx.close()
+
+
+def test_a_state_lost_again_before_the_step_out_has_landed_still_leaves_the_preview(server, browser):
+    """The reloaded page is reloaded in its turn just as it steps out, and the state is lost once more."""
+    ctx, page, _, _ = _previewing(server, browser)
+    page.add_init_script("""if (sessionStorage.getItem('test-lose') === '1') history.go = () => {
+        sessionStorage.setItem('test-lose', 'done'); history.replaceState(null, ''); location.reload(); };""")
+    page.evaluate("() => sessionStorage.setItem('test-lose', '1')")
+    page.evaluate("() => { window.beforeTheReload = true; }")
+    page.evaluate(LOST)
+    page.wait_for_function("() => sessionStorage.getItem('test-lose') === 'done' && !window.beforeTheReload && window.annzarro && window.annzarro.ready"
+                           " && !Object.hasOwn(history, 'go')", timeout=60000)
+    assert page.evaluate(OPENED) == "open"
+    assert _tiles(page) == [P1] and page.query_selector("#agents-preview-bar") is None, "the undecided proposal is not the user's view"
+    assert page.evaluate(MARK) is None, "the step out has landed: the mark is over"
+    ctx.close()
+
+
+def test_a_copy_of_the_app_in_a_frame_of_the_tab_leaves_the_mark_of_the_preview(server, browser):
+    """Such a frame has the tab's session storage. (The drawing frame has one of its own: test_agent_stage.py.)"""
+    ctx, page, _, _ = _previewing(server, browser)
+    page.evaluate("""async () => { const html = await (await fetch('/')).text(); const f = document.createElement('iframe'); f.id = 'copy';
+        f.srcdoc = html.replace('<head>', `<head><base href="${location.origin}/">`); document.body.append(f); }""")
+    page.wait_for_function("() => { const w = document.getElementById('copy').contentWindow; return !!(w && w.annzarro && w.annzarro.ready); }", timeout=60000)
+    page.evaluate("async () => { await document.getElementById('copy').contentWindow.annzarro.ready; }")
+    assert page.evaluate(MARK) is not None, "the frame's start took the mark away"
+    page.evaluate("() => document.getElementById('copy').remove()")
+    assert _reloaded(page, LOST) == "open"
+    assert _tiles(page) == [P1] and page.query_selector("#agents-preview-bar") is None
+    ctx.close()
+
+
+def test_another_address_without_a_state_is_not_taken_for_the_preview(server, browser):
+    """The address check alone: no popstate came that would have cleared the mark."""
+    root, a, _ = server
+    ctx, page, _, _ = _previewing(server, browser)
+    other = link(root, a, {P2: plot(P2)})
+    assert page.evaluate(MARK) is not None
+    to_other = """async () => { const { ownNavigation } = await import('/static/js/utils/own-navigation.js');
+        ownNavigation(() => history.replaceState(null, '', %s)); location.reload(); }""" % json.dumps(other)
+    assert _reloaded(page, to_other) == "open"
+    assert _tiles(page) == [P2]
+    ctx.close()
+
+
+def test_an_earlier_address_of_the_preview_put_in_the_address_opens(server, browser):
+    """The user put it there: the new entry clears the mark (popstate), though the address is one the preview had."""
+    ctx, page, _, _ = _previewing(server, browser)
+    first = page.evaluate("() => location.hash")
+    page.click(f".tile[data-tile-id='{P1}'] .tile-close")
+    page.wait_for_function("(h) => location.hash !== h && JSON.parse(sessionStorage.getItem('annzarro.previewOpen')).links.length > 1", arg=first, timeout=20000)
+    assert _reloaded(page, f"() => {{ location.hash = {json.dumps(first)}; }}") == "open"
+    assert _tiles(page) == [P1, P3]
+    ctx.close()
+
+
+def test_the_previews_address_visited_anew_is_a_link_and_opens(server, browser):
+    """No reload: the user came to it, so it is not stepped out of, though the tab still holds the mark."""
+    ctx, page, _, _ = _previewing(server, browser)
+    address = page.evaluate("() => location.href")
+    page.goto("about:blank")
+    page.add_init_script("history.go = (by) => { window.steppedBy = by; };")      # said, not taken: the step would leave the app
+    page.goto(address)
+    page.wait_for_function("() => window.annzarro && window.annzarro.ready", timeout=60000)
+    assert page.evaluate(OPENED) == "open"
+    assert page.evaluate("() => window.steppedBy === undefined"), "the page stepped out of a link of the user's"
+    assert _tiles(page) == [P1, P3]
+    ctx.close()
+
+
+BREAK = """() => { window.whole = {};
+    for (const k of ['applyLayoutStep', 'restoreLayout', 'replacePanel']) {
+        window.whole[k] = window.PanelManager[k]; window.PanelManager[k] = async () => { throw new Error('test'); }; } }"""
+MEND = "() => Object.assign(window.PanelManager, window.whole)"
+SETTLED = "async () => (await import('/static/js/app/preview-entry.js')).viewSettled()"
+STUCK = "#agents-preview-bar:has-text('could not be shown again')"
+
+
+def _stuck(server, browser, way="Back"):
+    """The proposal still on screen because the view before it did not load, with its bar."""
+    ctx, page, mock, _ = _previewing(server, browser)
+    page.evaluate(BREAK)
+    page.go_back() if way == "Back" else _discard(page)
+    page.wait_for_function(f"() => ({IDX})() === 0 && document.body.textContent.includes('View not restored')", timeout=20000)
+    assert P3 in _tiles(page), "the case: the proposal's panels are still there"
+    assert page.query_selector(STUCK), "the proposal is on screen without its bar"
+    return ctx, page, mock
+
+
+@pytest.mark.parametrize("way", ["Back", "Discard"])
+def test_a_view_before_that_does_not_load_leaves_the_bar_with_a_discard_that_works(server, browser, way):
+    ctx, page, mock = _stuck(server, browser, way)
+    since = len(mock.views)
+    assert page.evaluate(SETTLED) is False, "what is on screen is not the user's view"
+    assert [b.inner_text() for b in page.query_selector_all("#agents-preview-bar button")] == ["Discard"]
+    expect_stays(lambda: not _open_in_uploads(mock, P3, since), "the proposal is not uploaded as the user's view", page=page, seconds=7.0)
+    _discard(page)      # still broken: the same again, not the bar gone
+    page.wait_for_selector(STUCK)
+    assert page.evaluate(SETTLED) is False
+    page.evaluate(MEND)
+    _discard(page)
+    page.wait_for_selector(f".tile[data-tile-id='{P3}']", state="detached")
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_function(SETTLED)
+    assert _tiles(page) == [P1]
+    ctx.close()
+
+
+def test_a_later_step_that_lands_ends_a_preview_whose_view_before_did_not_load(server, browser):
+    """Forward: the proposal's entry is stepped back out of, and the view before it is applied once more."""
+    ctx, page, _ = _stuck(server, browser)
+    page.evaluate(MEND)
+    page.go_forward()
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_function(SETTLED)
+    assert _tiles(page) == [P1]
+    ctx.close()
+
+
+def test_a_dataset_switch_ends_a_preview_whose_view_before_did_not_load(server, browser):
+    _, _, b = server
+    ctx, page, _ = _stuck(server, browser)
+    page.evaluate(MEND)
+    start_open_dataset(page, b)
+    wait_for_open(page, b)
+    page.wait_for_selector("#agents-preview-bar", state="detached")
+    page.wait_for_function(SETTLED)
     ctx.close()
 
 
