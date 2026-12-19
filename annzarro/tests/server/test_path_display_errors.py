@@ -4,6 +4,7 @@ path it is and wherever it came from. A path the server has and any other path t
 """
 import html
 import json
+import os
 import random
 import re
 from urllib.parse import quote
@@ -101,7 +102,8 @@ def test_whatever_is_cut_from_a_reply_counts_as_a_full_path(replied, monkeypatch
     assert cut > 1000 and not missed, missed[:5]
 
 
-WINDOWS = {"drive": ("C:\\srv\\new data", "D:\\other\\x"), "share": ("\\\\host\\tab\\data", "\\\\other\\x\\y")}
+WINDOWS = {"drive": ("C:\\srv\\new data", "D:\\other\\x"), "share": ("\\\\host\\tab\\data", "\\\\other\\x\\y"),
+           "long share": ("\\\\?\\UNC\\host\\tab", "\\\\?\\UNC\\other\\x")}
 
 
 @pytest.mark.parametrize("text", HELD.values(), ids=HELD)
@@ -164,3 +166,14 @@ def test_the_sign_in_page_gives_back_what_was_sent(hosted, field, lead, ask):  #
     assert len({re.sub(r'name="[a-z_]*csrf[a-z_]*" value="[^"]*"', "", page) for page in shown}) == 1
     if not (ask is SIGN_IN["opened"] and field == "fragment"):         # a browser never sends a fragment with the address
         assert all("<P>" in page for page in shown)
+
+
+@pytest.mark.parametrize("ask", ["get", "post"])
+def test_a_check_that_answers_before_the_sign_in_page_names_no_folder(hosted, tmp_path, ask):  # noqa: F811
+    pub = os.path.join(hosted.data, "sub", "pub")
+    os.makedirs(pub)
+    (tmp_path / "elsewhere").mkdir()
+    os.symlink(tmp_path / "elsewhere", os.path.join(pub, "link"))
+    access.add_grant(hosted.config, "bob", "dir", pub, actor="alice")
+    reply = getattr(login(hosted, "bob"), ask)("/login", query_string={"dir": "pub/link"})
+    assert reply.status_code == 404 and hosted.data not in reply.get_data(as_text=True)

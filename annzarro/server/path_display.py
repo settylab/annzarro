@@ -56,7 +56,7 @@ _FULL_PATH = re.compile("/" + _starts("/") + r"(?:[\w.~%]|-\w)")
 _FULL_PATH_ENCODED = re.compile(r"(?i:%2F|\\u002f)[\w.~%\-]")
 #: The same for a Windows path: a drive letter (``C:\\``) or a share (``\\\\host\\``), as it is or percent-encoded.
 _FULL_PATH_WINDOWS = re.compile(r"(?:(?<!\w)|(?<=\\[bfnrt])|(?<=%[0-9A-Fa-f]{2}))[A-Za-z](?::|%3[Aa])(?:\\|%5[Cc])"
-                                r"|(?:\\|%5[Cc]){2}[\w.~%$\-]")
+                                r"|(?:\\|%5[Cc]){2}[\w.~%$?\-]")
 _NOT_FOUND = re.compile(r'"reason":\s*"not_found"')
 _ESCAPED = re.compile(r"\\u([0-9A-Fa-f]{4})")
 _TAG = re.compile(r"<[^<>]*>")
@@ -339,13 +339,15 @@ def _error_shown(text, user, markup=False):
 
 
 #: The sign-in page is the same for everyone and repeats only what its visitor sent, so there is nothing of the server's in it.
+#: Only the page: a check that refuses the request before it answers with JSON, which may name a path.
 PUBLIC_FORMS = ("login_page", "login")
 
 
 def _hide_reply(response):
     from flask import request
     from . import access
-    if (request.endpoint in PUBLIC_FORMS or response.direct_passthrough or response.is_streamed or "Content-Encoding" in response.headers
+    public_form = request.endpoint in PUBLIC_FORMS and response.mimetype == "text/html"
+    if (public_form or response.direct_passthrough or response.is_streamed or "Content-Encoding" in response.headers
             or not response.mimetype or not response.mimetype.startswith(TEXT_TYPES)):
         return response
     user = access.restricted_user()
