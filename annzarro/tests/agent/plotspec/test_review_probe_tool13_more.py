@@ -29,13 +29,16 @@ def genes(path, small_path):
     import resource
     resource.setrlimit(resource.RLIMIT_AS, (14 << 30, 14 << 30))
     from annzarro.agent import names_cache
+    from annzarro.core import names_gateway
     assert names_cache.names(small_path, "genes")
     with open("/proc/self/clear_refs", "w") as fh:
         fh.write("5")
     base = mem._status("VmRSS")
     try:
         names = names_cache.names(path, "genes")                                  # the call of evaluators/cellgene.py
-        said = "not read" if names is None else f"read {len(names)}"
+        said = f"read {len(names)}"
+    except names_gateway.NotRead:
+        said = "not read"
     except Exception as exc:                                                      # noqa: BLE001
         said = f"raised {type(exc).__name__}"
     return {"peak_added_mb": round(mem._status("VmHWM") - base), "outcome": said}

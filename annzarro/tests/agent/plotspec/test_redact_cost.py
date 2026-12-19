@@ -242,10 +242,10 @@ def test_the_names_read_chunk_by_chunk_are_the_names_the_reader_lists(tmp_path, 
     expected = set(core_module.get_reader(store).get_cell_gene_names(store, "cells", disable_caching=True))
     from annzarro.tests.agent.plotspec.test_names_read_piece_wise import _spy
     calls, budget_class = _spy(monkeypatch)                   # the pair that stood here as seen / not seen: the names come in pieces under a Budget, never whole
-    below = names_cache.read_set(store, "cells", count=len(names))
+    below = names_cache.read_set(store, "cells")
     assert below == expected and isinstance(below, set), "below CHUNKED_FROM: a set of the names the reader lists"
     monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
-    got = names_cache.read_set(store, "cells", count=len(names))
+    got = names_cache.read_set(store, "cells")
     assert calls["whole"] == [], f"the names were read whole: {calls['whole']}"
     assert len(calls["budgets"]) == 2 and all(isinstance(b, budget_class) for b in calls["budgets"]), "each read is one piece-wise read under a Budget"
     assert isinstance(got, name_set.NameSet) and len(got) == len(expected) == len(set(names))
@@ -264,6 +264,6 @@ def test_the_gene_names_of_a_long_axis_read_chunk_by_chunk_are_the_names_the_rea
     real = names_gateway.ZarrArray.pieces
     monkeypatch.setattr(names_gateway.ZarrArray, "pieces", lambda *a, **k: (seen.append(1), real(*a, **k))[1])
     monkeypatch.setattr(names_cache, "CHUNKED_FROM", 1)
-    got = names_cache.read_set(store, "genes", count=len(expected))
+    got = names_cache.read_set(store, "genes")
     assert seen, "the piece-wise path ran"
     assert got == expected

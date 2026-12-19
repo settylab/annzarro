@@ -418,3 +418,11 @@ operator question (HANDOVER section 4); the operator confirms them at release va
   rounds of rules in the page (send the last choice again, count what is on its way) each let an older answer win in another order.
   Price: of two raises sent at once, the second is refused and asked again. Alternative: a number or a time on each choice, the highest
   wins; rejected, because two tabs share no counter, a clock is not an order, and a lost lowering would still leave nothing to compare.
+- 2026-12-19 (implementer, round 15 of the plot specification, the names of cells and genes) (a) One read of names ends after 8 s (chosen; under the 10 s
+  another request waits, so that one still gets its turn). It is then not tried again for 5 minutes (chosen), because the slowness may pass; a refusal for
+  what the store is stays until the store changes. (b) Every refusal has one cause (`names_gateway.Cause`), and the check's two notes and the gene of a
+  describe give that one; only the two that pass say to ask again. (c) `told.py` holds the page's sentences that write a name without quotes; each is
+  tested against the code that makes it. (d) No module of the agents' packages opens a store or an array; `test_names_one_reader.py` lists the four that
+  may reach one, with what for. (e) The stored texts stay plain dicts behind `told.choose`. Alternative: an object that gives its texts only for a choice;
+  rejected for now, because the same rows are read by the page's own routes, the claims, the limits and the state's merge, about 80 places in a dozen files.
+  (f) An h5py without `chunk_iter` (the wheels of 3.8 and 3.9) reads no chunked `.h5ad` index for an agent, and says so. The pin was not changed.

@@ -334,9 +334,11 @@ def _gene(path: str, query: str, layer: Optional[str], structure: Dict[str, Any]
     if layer and layer != "X" and layer not in layer_names:
         return {**out, "layer_found": False, "layers": layer_names, "note": "There is no layer of that name."}
     from annzarro.agent import names_cache
-    names = names_cache.listed(path, "genes")
-    if names is None:
-        return {**out, "note": "The gene names of this dataset are not read: they are too large, or stored in a way that is not read."}
+    from annzarro.core import names_gateway
+    try:
+        names = names_cache.listed(path, "genes")
+    except names_gateway.NotRead as exc:
+        return {**out, "note": f"The gene names of this dataset were not read: {exc.cause.value}."}
     hits = [i for i, n in enumerate(names) if n == query]
     exact = bool(hits)
     if not hits:

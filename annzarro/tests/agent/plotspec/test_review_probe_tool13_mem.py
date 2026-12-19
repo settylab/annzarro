@@ -168,6 +168,7 @@ def measure(paths, small):
     resource.setrlimit(resource.RLIMIT_AS, (14 << 30, 14 << 30))          # chosen: a runaway read fails instead of filling the node
     import gc
     from annzarro.agent import names_cache
+    from annzarro.core import names_gateway
     warm = [names_cache.read_set(s, "cells") for s in small]
     assert all(w is not None and len(w) == 1000 for w in warm), [type(w) for w in warm]
     gc.collect()
@@ -183,7 +184,9 @@ def measure(paths, small):
         t = time.perf_counter()
         try:
             got = names_cache.read_set(p, "cells")
-            out[p] = "fallback" if got is None else f"kept {len(got)}"
+            out[p] = f"kept {len(got)}"
+        except names_gateway.NotRead:
+            out[p] = "fallback"
         except BaseException as exc:                                      # noqa: BLE001  reported, not hidden
             out[p] = f"raised {type(exc).__name__}: {str(exc)[:120]}"
         out[p] += f" in {time.perf_counter() - t:.1f} s"
@@ -192,6 +195,16 @@ def measure(paths, small):
     [t.join() for t in threads]
     return {"peak_added_mb": round(_status("VmHWM") - base), "base_mb": round(base), "reset_hwm": reset, "s": round(time.perf_counter() - t0, 1),
             "outcome": list(out.values()), "file_mb": [round(_size(p) / 1e6, 1) for p in paths]}
+
+
+def _read_or_refused(path):
+    """The names of the cells, or None when the read is refused."""
+    from annzarro.agent import names_cache
+    from annzarro.core import names_gateway
+    try:
+        return names_cache.read_set(path, "cells")
+    except names_gateway.NotRead:
+        return None
 
 
 def _size(p):
@@ -259,7 +272,7 @@ def test_probe13_vlen_bytes_is_right_or_refused(tmp_path):
     path = str(tmp_path / "b.zarr")
     _root(path)
     _arr(path + "/obs/_index", 50, 50, "|O", [_vlen(_names(50))], None, [{"id": "vlen-bytes"}])
-    got = names_cache.read_set(path, "cells")
+    got = _read_or_refused(path)
     assert got is None or got == {n.decode() for n in _names(50)}
 
 
@@ -283,6 +296,6 @@ def test_probe13_format_3_is_right_or_refused(kind, tmp_path):
         a = group.create_array("_index", shape=(len(values),), dtype="U20" if fixed else str, **more)
         a[...] = np.array(values, dtype="U20") if fixed else np.array(values, dtype=object)
         a.attrs.update({"encoding-type": "string-array", "encoding-version": "0.2.0"})
-    got = names_cache.read_set(path, "cells")
+    got = _read_or_refused(path)
     print(f"\nMEM13 {kind}: {'refused' if got is None else len(got)}")
     assert got is None or got == set(names)

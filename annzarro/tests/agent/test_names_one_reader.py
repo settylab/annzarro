@@ -216,24 +216,42 @@ def test_no_tool_reads_names_outside_the_gateway(kind, watched, stores, tmp_path
 
 READERS = {"get_cell_gene_names", "get_cell_gene_names_at", "iter_cell_gene_name_chunks", "name_stream", "_get_categorical_values", "string_chunks",
            "vlen_names", "ZarrArray", "H5Dataset"}
-ENTRY = os.path.join("agent", "names_cache.py")
+#: the libraries that open a store or an array, and AnnZarro's own functions that hand out an open one
+OPENERS = {"zarr", "h5py", "anndata", "numcodecs", "tensorstore", "fsspec", "s3fs", "gcsfs", "dask",
+           "open_group", "open_array", "open_consolidated", "open_dataset_by_path", "open_checked", "local_store", "store_arg", "zarr_open", "store_confine",
+           "_get_root", "_get_remote_root", "_open_h5", "_open_on_disk", "_open_group", "cell_sources.root"}
+#: The whole of what the agents' packages may do themselves, looked at one by one (2026-12-19). A new line needs a reason beside it.
+ALLOWED = {
+    os.path.join("agent", "names_cache.py"): {"name_stream"},                                          # the one reader: through core.names_gateway
+    os.path.join("agent", "describe.py"): {"_open_group"},                                             # _raw_column_names: the list of the columns, no array
+    os.path.join("agent", "plotspec", "evaluators", "groups.py"): {"cell_sources.root"},               # _n_shown: how many cells there are
+    os.path.join("agent", "plotspec", "evaluators", "cellplot.py"): {"cell_sources.root"},             # _n_shown: how many cells there are
+}
 
 
-def _names_reads(source):
-    """The lines of ``source`` that name a way to read names: an attribute, an import, or a string (``getattr``)."""
-    found = []
+def _reaches(source):
+    """``{what: [lines]}``: the ways to read names or to open a store that ``source`` names, as an import, an attribute, a name, or a string given to a call that
+    looks one up (``getattr``, ``import_module``). The code an export writes is text, not code, and is not looked at."""
+    found = {}
     for node in ast.walk(ast.parse(source)):
         said = {getattr(node, "attr", None), getattr(node, "id", None)}
+        if isinstance(node, ast.Attribute) and node.attr == "root":
+            said.add(f"{getattr(node.value, 'id', getattr(node.value, 'attr', None))}.root")
         if isinstance(node, (ast.Import, ast.ImportFrom)):
-            said |= {part for alias in node.names for part in alias.name.split(".")} | set((getattr(node, "module", None) or "").split("."))
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            module = getattr(node, "module", None) or ""
+            said |= {part for alias in node.names for part in alias.name.split(".")} | set(module.split("."))
+            said |= {f"{module.rpartition('.')[2]}.{alias.name}" for alias in node.names}
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in READERS:
             said.add(node.value)
-        if said & READERS:
-            found.append(node.lineno)
+        if isinstance(node, ast.Call) and {getattr(node.func, "attr", None), getattr(node.func, "id", None)} & {"getattr", "import_module", "__import__"}:
+            said |= {part for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str) for part in a.value.split(".")}
+        for name in said & (READERS | OPENERS):
+            found.setdefault(name, []).append(node.lineno)
     return found
 
 
 def test_the_agents_code_reads_names_in_one_module():
+    """... and no module opens a store or an array itself, where the names could be read past it: what ``ALLOWED`` lists is all there is."""
     root = os.path.dirname(annzarro.__file__)
     files, found = 0, {}
     for folder in (os.path.join(root, "agent"), os.path.join(root, "server", "agent")):
@@ -244,17 +262,26 @@ def test_the_agents_code_reads_names_in_one_module():
                     path = os.path.join(at, name)
                     files += 1
                     with open(path, encoding="utf-8") as fh:
-                        lines = _names_reads(fh.read())
-                    if lines:
-                        found[os.path.relpath(path, root)] = lines
+                        reached = _reaches(fh.read())
+                    if reached:
+                        found[os.path.relpath(path, root)] = reached
     assert files > 30, "the code was looked at"
-    assert set(found) == {ENTRY}, f"names are read outside {ENTRY}: {found}"
+    assert {path: set(reached) for path, reached in found.items()} == ALLOWED, f"the line of each: {found}"
 
 
 @pytest.mark.parametrize("planted", ["reader.get_cell_gene_names(path, 'genes')", "getattr(reader, 'name_stream')(path, 'cells')", "from annzarro.core import string_chunks",
-                                     "from annzarro.core.string_chunks import take", "read = ctx.reader.get_cell_gene_names_at"])
+                                     "from annzarro.core.string_chunks import take", "read = ctx.reader.get_cell_gene_names_at",
+                                     "import zarr; names = zarr.open(path)['obs']['_index'][:]", "import zarr as z", "from zarr import open as o",
+                                     "import h5py; names = h5py.File(path)['obs/_index'][:]", "from h5py import File", "import anndata", "import importlib; z = importlib.import_module('zarr.storage')",
+                                     "z = __import__('h5py')", "from annzarro.core import zarr_reader; zarr_reader.zarr.open(path)", "reader._get_root(dataset_path=path)['obs']",
+                                     "from annzarro.core import cell_sources; s = cell_sources.root(reader, path)", "from annzarro.core.cell_sources import root", "from annzarro.core.zarr_open import open_group"])
 def test_the_scan_finds_a_planted_read(planted):
-    assert _names_reads("def f(reader, path, ctx):\n    " + planted + "\n") and not _names_reads("names_cache.names(path, 'genes')")
+    assert _reaches("def f(reader, path, ctx):\n    " + planted + "\n")
+
+
+@pytest.mark.parametrize("fine", ["names_cache.names(path, 'genes')", "server.root", "kind = 'zarr'", "path.endswith('.zarr')", "with open(path) as fh: pass", "logging.root.manager"])
+def test_control_the_scan_leaves_other_code_alone(fine):
+    assert not _reaches("def f(path, server):\n    " + fine + "\n")
 
 
 # ------------------------------------------------------------------------------------------------ what is kept, and two stores at once
@@ -283,7 +310,8 @@ def test_names_that_are_not_read_are_not_asked_for_again_until_the_store_changes
     import numcodecs
     path = _index_store(tmp_path / "s.zarr", ["cell_1", "cell_2"], compressor=numcodecs.BZ2()) if zarr_compat.NEW_FORMAT == 2 else pytest.skip("format 2")
     for _ in range(4):
-        assert names_cache.names(path, "cells") is None
+        with pytest.raises(names_gateway.NotRead):
+            names_cache.names(path, "cells")
     assert len(reads) == 1, "a poll reads nothing"
     assert not names_cache._entries
     _index_store(path, ["cell_1", "cell_2"])
@@ -304,7 +332,8 @@ def test_a_request_that_waited_too_long_is_not_remembered_as_the_stores_answer(t
     thread.start()
     started.wait(30)
     try:
-        assert names_cache.names(path, "cells") is None
+        with pytest.raises(names_gateway.NotRead):
+            names_cache.names(path, "cells")
         with names_gateway.bounded(), pytest.raises(names_gateway.NotRead):
             get_reader(path).get_cell_gene_names(path, "cells", disable_caching=True)
         assert not names_cache._refused and not reads
@@ -324,7 +353,9 @@ def test_askers_of_a_store_that_is_being_read_do_not_wait_longer_than_the_limit(
     thread.start()
     started.wait(30)
     begun = time.monotonic()
-    assert names_cache.names(path, "cells") is None and time.monotonic() - begun < 5
+    with pytest.raises(names_gateway.NotRead):
+        names_cache.names(path, "cells")
+    assert time.monotonic() - begun < 5
     go.set()
     thread.join()
     assert out == [{"cell_1", "cell_2"}] and len(reads) == 1 and names_cache.names(path, "cells") == out[0]
@@ -351,7 +382,10 @@ def test_two_stores_are_read_one_after_the_other_also_when_the_first_fails(tmp_p
 
     def ask(path):
         entered.wait(30)
-        out[path] = names_cache.names(path, "cells")
+        try:
+            out[path] = names_cache.names(path, "cells")
+        except names_gateway.NotRead:
+            out[path] = None
     threads = [threading.Thread(target=ask, args=(p,)) for p in paths]
     [t.start() for t in threads]
     [t.join() for t in threads]
