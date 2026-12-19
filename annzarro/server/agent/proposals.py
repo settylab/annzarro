@@ -1,7 +1,8 @@
 """The store of agents' proposals and their states (M3 contract sections 4.2 to 4.4).
 
 ``<state_dir>/agent-proposals/index.json``  one row per proposal (``proposal_form.row``), 0600
-``<state_dir>/agent-proposals/<id>.json``   its document (the canonical text) and the check's findings, 0600
+``<state_dir>/agent-proposals/<id>.json``   its document (the canonical text), the check's findings and, for a stored set, the ``pairs`` of its
+                                            withheld form (``told.make``), 0600
 
 Every change of state is one locked step that reads the row again, so that of two pages the first decision wins and the other is told
 the state it lost to. What the clock does (expiry, the end of a review, the age of documents and rows) is applied by whoever reads;
@@ -170,7 +171,9 @@ def create(config, row, text, findings) -> "str | None":
         private_files.makedirs(directory)
         os.chmod(directory, 0o700)
     path = directory / f"{row['id']}.json"
-    atomic_store.write_json(str(path), {"document": text, "findings": findings})      # on disk before any page can see the row
+    # on disk before any page can see the row; the index, read at every step, keeps only the panels' names as told
+    withheld = row["withheld"] and dict(row["withheld"])
+    atomic_store.write_json(str(path), {"document": text, "findings": findings, "pairs": withheld.pop("pairs") if withheld else None})
     dropped = []
 
     def add(data):
@@ -182,7 +185,7 @@ def create(config, row, text, findings) -> "str | None":
         for r in old:
             _finish(r, "superseded", form.WHY_SUPERSEDED, now)
         _make_room(data, row, dropped)
-        data["proposals"][row["id"]] = dict(row)
+        data["proposals"][row["id"]] = {**row, "withheld": withheld}
         return old[-1]["id"] if old else None
     try:
         replaced = update(config, add)
@@ -305,6 +308,7 @@ def result(config, user, pid, upload) -> bool:
     nothing to repair. False too when what the page reports does not fit the user's budget: the review mark is set all the
     same."""
     dropped = []
+    held = atomic_store.read_json(str(root_dir(config) / f"{pid}.json"), None) if find(read(config), user, pid).get("withheld") else None
 
     def run(data):
         row = find(data, user, pid)
@@ -318,7 +322,7 @@ def result(config, user, pid, upload) -> bool:
             row["expires_ts"] = max(row["expires_ts"], row["reviewing_until"])
         elif phase == "discarded":
             row["reviewing_until"] = None
-        row["results"][phase] = {"at": now, **form.own_result(row, upload)}
+        row["results"][phase] = {"at": now, **form.own_result(row, upload, (held or {}).get("pairs"))}
         mine = sorted((r for r in data["proposals"].values() if r["user"] == user), key=lambda r: r["created_ts"])
         ended = [r for r in mine if r["status"] != form.PENDING and r["id"] != pid]
         if _trim(ended, sum(map(_size, mine)), dropped) > USER_BYTES:

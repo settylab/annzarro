@@ -15,7 +15,7 @@ import time
 from annzarro.agent.describe import label
 from annzarro.agent.wait import WAIT_MAX_S
 
-from . import activity, datasets, errors, grants, render_images, render_linkage, renders
+from . import activity, datasets, errors, grants, render_images, render_linkage, renders, told
 
 POLL_S = 0.5
 URI_PREFIX = "annzarro-render://"
@@ -64,8 +64,9 @@ def render(config, user, user_name, grant, args) -> dict:
     if missing is not None:
         raise ToolRefusal("set_not_found", sentence("set_not_found"), 404, {"sets": missing})
     given = next(d for d in grant["datasets"] if datasets.resolve(config, user_name, d) == real)
+    values = datasets.values_allowed(config, grant, given)
     try:
-        checked = check_panel_set(real, document, values=datasets.values_allowed(config, grant, given), site=site_lines(config))
+        checked = check_panel_set(real, document, values=values, site=site_lines(config))
     except Exception:     # InputError: its message quotes names of the dataset's maker, so it is not passed on
         raise ToolRefusal("bad_set", sentence("bad_set")) from None
     answer = checked.as_dict()                                   # once: it is redacted each time it is made
@@ -74,16 +75,14 @@ def render(config, user, user_name, grant, args) -> dict:
     try:
         made = renders.create(config, user, grant, dataset=given, document=checked.document, purpose=args.get("purpose", "figure"),
                               panels=args.get("panels"), formats=args.get("formats"), width=args.get("width"), height=args.get("height"),
-                              scale=args.get("scale"), reason=args.get("reason"), shown=checked.shown, stored=checked.stored)
+                              scale=args.get("scale"), reason=args.get("reason"), shown=told.redaction(checked), stored=checked.stored, values=values)
     except renders.RenderError as error:
         raise _refuse(error) from None
     activity.record(config, user=user, text=activity.phrase('"{agent}" asked to draw {n} plots of {dataset}.', agent=grant["name"],
                                                            dataset=given, n=str(len(made["panels"]))),
                     action="agent.render_request", grant=grant["id"], agent=grant["name"], via="agent", address=None, dataset=given,
                     detail={"request": made["id"], "sha256": made["sha256"], "panels": [label(p["id"]) for p in made["panels"]]})
-    # without Values the panels come from a set the dataset stores: the request kept the ids and titles as the check shows them (redacted
-    # before they are cut), and nothing else of the reply (its id, its time, the agent's own reason) is rewritten
-    return {**renders.shown(config, made, agent=True), "next": NEXT_AFTER_RENDER}
+    return {**renders.shown(config, made, choice=told.choose(config, made)), "next": NEXT_AFTER_RENDER}
 
 
 def subset_not_applied(record) -> bool:
@@ -130,23 +129,34 @@ def _uri(rid, ref, fmt):
     return f"{URI_PREFIX}{rid}/{ref}.{render_images.EXT[fmt]}"
 
 
-def _read_size(config, req, panel, fmt, image, held_back) -> int:
-    """The size of the image an agent reads: the stored file, or (without Values) the file as ``read_resource`` hands it, without the page's recipe,
-    measured now by the same function (a size kept at upload goes stale when the stripper changes)."""
-    if not held_back:
+def _handed(choice, fmt) -> bool:
+    """Whether an image of ``fmt`` is given in an answer that chose ``choice``: an SVG keeps the page's own text (titles, labels), so it needs Values;
+    of a record with no withheld form only a PNG is, which is taken apart and written again without its recipe."""
+    return choice == told.RAW or (fmt != "svg" if choice == told.WITHHELD else fmt == "png")
+
+
+def _image(config, req, panel, fmt, choice) -> tuple:
+    """``(mime, bytes)`` of a stored image as it is handed out: without Values, without the recipe the page put in it."""
+    if not _handed(choice, fmt):
+        raise renders.RenderError("not_found", 404)
+    path, mime = renders.image_path(config, req, panel, fmt)
+    data = path.read_bytes()
+    if choice != told.RAW:
+        data = render_images.without_recipe(fmt, data)
+        if data is None:
+            raise renders.RenderError("not_found", 404)
+    return mime, data
+
+
+def _read_size(config, req, panel, fmt, image, choice) -> int:
+    """The size of the image an agent reads: the stored file, or the file as it is handed out, measured now (a size kept at upload goes stale when
+    the stripper changes)."""
+    if choice == told.RAW:
         return image["bytes"]
     try:
-        data = render_images.without_recipe(fmt, renders.image_path(config, req, panel, fmt)[0].read_bytes())
+        return len(_image(config, req, panel, fmt, choice)[1])
     except (renders.RenderError, OSError):
         return 0
-    return len(data) if data is not None else 0
-
-
-def _at_read(config, grant, req):
-    try:
-        return renders.at_read(config, grant, req)
-    except renders.RenderError as error:
-        raise _refuse(error) from None
 
 
 def get_render(config, user, grant, rid) -> dict:
@@ -157,34 +167,28 @@ def get_render(config, user, grant, rid) -> dict:
     except renders.RenderError as error:
         raise _refuse(error) from None
     _need_may_draw(config, grant, req)
-    req = _at_read(config, grant, req)
-    out = renders.shown(config, req, agent=True)
-    view = req.get("agent_view")
-    held_back = renders.withheld(config, grant, req)      # without Values NOW (or since the request): no document, no subset, no recipe, no lines
+    choice = told.choose(config, req)          # once for the whole answer
+    out = renders.shown(config, req, choice=choice)
+    names = renders.told_panels(req, choice)
     if req["status"] in ("done", "partial", "cancelled", "failed") or req["results"]:
-        document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and not held_back else None
+        document = renders.document_of(config, rid) if req["status"] in ("done", "partial") and choice == told.RAW else None
         figures, inline = [], []
-        say = renders.teller(req)      # the page's words, as told
         for i, p in enumerate(req["panels"]):
-            got = req["results"].get(p["id"])
-            if not got:
+            stored = req["results"].get(p["id"])
+            if not stored:
                 continue
-            told = view["panels"][i] if view else None
-            ref = told["handle"] if told else p["id"]
-            item = {**render_linkage.of_panel(req, p["id"], document, told, held_back), "title": told["title"] if told else p["title"], "ok": got["ok"],
-                    "message": renders.sentence(say(got["message"])), "reason": renders.sentence(say(got["reason"])),
-                    "notices": renders.fact(say(got["notices"])), "seconds": got["seconds"],
-                    **({} if held_back else {"subset": got.get("subset")}),
+            got, name = renders.told_facts(stored, choice), names[i] if names else None
+            ref = name["handle"] if name else p["id"]
+            images = {f: image for f, image in (got.get("images") or {}).items() if _handed(choice, f)}
+            item = {**render_linkage.of_panel(req, p["id"], got, document, name), "title": (name or p)["title"], "ok": got["ok"],
+                    "message": got["message"], "reason": got["reason"], "notices": got["notices"], "seconds": got["seconds"],
+                    **({"subset": got.get("subset")} if choice == told.RAW else {}),
                     **({"findings": [dict(NOT_APPLIED)]} if _not_applied(got) else {}),
-                    "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, i, held_back), "uri": _uri(rid, ref, f)}
-                               for f, i in (got.get("images") or {}).items() if not (held_back and f == "svg")]}
-            item["coverage"] = renders.fact(say(item["coverage"]))
+                    "images": [{"format": f, "bytes": _read_size(config, req, p["id"], f, image, choice), "uri": _uri(rid, ref, f)}
+                               for f, image in images.items()]}
             figures.append(item)
-            if req["purpose"] == "check":
-                for f in (got.get("images") or {}):
-                    if held_back and f == "svg":
-                        continue
-                    inline.append({"panel": item["panel"], "format": f, "mime": render_images.MIME[f], "uri": _uri(rid, ref, f)})
+            if req["purpose"] == "check":      # attached by the handle: it is read again, and Values may be off by then
+                inline += [{"panel": item["panel"], "format": f, "mime": render_images.MIME[f], "uri": _uri(rid, f"p{i}", f)} for f in images]
         out["results"] = figures
         if inline and req["purpose"] == "check":
             out["_inline"] = inline
@@ -224,22 +228,20 @@ def wait_for_render(config, user, grant, rid, clock=time.monotonic, sleep=time.s
 def cancel_render(config, user, grant, rid) -> dict:
     try:
         req = renders.cancel_by_agent(config, user, grant["id"], rid)
-        req = renders.at_read(config, grant, req)
     except renders.RenderError as error:
         raise _refuse(error) from None
-    return renders.shown(config, req, agent=True)
+    return renders.shown(config, req, choice=told.choose(config, req))
 
 
-def _of_handle(req, panel):
-    """The plot a URI names. A stored set drawn without Values is read by the opaque handle (``p0``, ``p1``..) and only by it: its raw ids are
-    not told, so naming one finds nothing, whether it is right or wrong."""
-    view = req.get("agent_view")
-    if view is None or panel == "layout":
-        return panel
-    for told, held in zip(view["panels"], req["panels"]):
-        if told["handle"] == panel:
-            return held["id"]
-    raise renders.RenderError("not_found", 404)
+def _named(req, panel, choice):
+    """The plot a URI names: by its handle (``p0``, ``p1``..) always; by its id only where the set's own ids are told, else naming one finds
+    nothing, whether it is right or wrong."""
+    handles = {f"p{i}": p["id"] for i, p in enumerate(req["panels"])}
+    if panel in handles:
+        return handles[panel]
+    if panel != "layout" and choice != told.RAW:
+        raise renders.RenderError("not_found", 404)
+    return panel
 
 
 def read_resource(config, user, grant, uri):
@@ -254,16 +256,8 @@ def read_resource(config, user, grant, uri):
         _need_may_draw(config, grant, req)
         if fmt is None:
             raise renders.RenderError("not_found", 404)
-        req = renders.at_read(config, grant, req)
-        if fmt == "svg" and renders.withheld(config, grant, req):      # an SVG keeps the page's own text (titles, labels): no Values, no SVG
-            raise renders.RenderError("not_found", 404)
-        panel = _of_handle(req, panel)
-        path, mime = renders.image_path(config, req, panel, fmt)
-        data = path.read_bytes()
-        if renders.withheld(config, grant, req):      # a stored set without Values (then or now): the page's recipe holds the set's own ids and values
-            data = render_images.without_recipe(fmt, data)
-            if data is None:
-                raise renders.RenderError("not_found", 404)
+        choice = told.choose(config, req)
+        mime, data = _image(config, req, _named(req, panel, choice), fmt, choice)
         renders.hand_out(config, grant["id"], len(data))
     except renders.RenderError as error:
         raise _refuse(error) from None

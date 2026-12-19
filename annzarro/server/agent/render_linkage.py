@@ -38,16 +38,13 @@ def _quote(text):
     return text if re.fullmatch(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*", text) else shlex.quote(text)
 
 
-def of_panel(req, panel, with_document=None, told=None, withheld=False) -> dict:
-    """The linkage block of one drawn plot of ``req`` (a stored request). ``told``: the plot's entry of ``req["agent_view"]`` (a stored set
-    drawn without Values): the plot is then named by the id as shown and by its opaque ``handle``. Its image the agent reads carries no recipe
-    (the page's holds the set's own ids and values), so there are no python and command lines: they would name what the agent is not given. ``withheld``: the same for a plot named as it was
-    asked (its Values are off now, :func:`renders.withheld`): no recipe and no lines, whatever ``told``."""
-    got = req["results"].get(panel) or {}
-    fmts = list((got.get("images") or {}))
-    first = fmts[0] if fmts else "png"
-    out = {"panel": told["id"] if told else panel, **({"handle": told["handle"]} if told else {}), "state": got.get("state", ""), "coverage": got.get("coverage"), "panel_set": {"sha256": req["sha256"]},
-           **({"recipe": "none"} if told or withheld else {"recipe": "embedded", **snippet(req, panel, first)}),
+def of_panel(req, panel, got, with_document=None, name=None) -> dict:
+    """The linkage block of one drawn plot of ``req`` (a stored request), from ``got``, its facts as they are told (``renders.told_facts``). ``name``: the
+    plot's handle and id in an answer without Values (``renders.told_panels``): the image such an agent reads carries no recipe (the page's holds the
+    set's own ids and values), so there are no python and command lines: they would name what the agent is not given."""
+    first = next(iter(got.get("images") or {}), "png")
+    out = {"panel": name["id"] if name else panel, **({"handle": name["handle"]} if name else {}), "state": got.get("state", ""), "coverage": got.get("coverage"),
+           "panel_set": {"sha256": req["sha256"]}, **({"recipe": "none"} if name else {"recipe": "embedded", **snippet(req, panel, first)}),
            "drawn_by": {"browser": got.get("browser", ""), "annzarro": got.get("annzarro", ""), "for": req["agent"]}}
     if with_document is not None:
         out["panel_set"]["document"] = with_document

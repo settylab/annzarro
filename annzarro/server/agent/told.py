@@ -1,78 +1,95 @@
-"""The words of a page, as an agent is told them. A page that draws or applies a stored set without Values writes its own text about a panel
-(``Panel <id> has no plot``, ``No cells pass '<title>'``, a notice, a message) and the id or title it writes is the set's own: the plot's, and
-the one of every other panel the page can quote (a closed table a plot filters by, a grouping or a signature a notice names). Every such text
-goes through ONE function made here, which puts the form the agent was given in place of each raw id and raw title of EVERY panel of the set."""
+"""What an agent is told of a STORED drawing or proposal: as it is, or withheld (Values off).
+
+A set the dataset stores can hold cell names and text its maker wrote. Without Values an agent is told neither. This module is the one place
+that decides it, in three steps that never mix:
+
+* **made once** (:func:`make`), when the drawing or proposal is stored, whether or not Values are on: ``pairs``, each string of the document
+  that the redaction rewrites with what it makes of it, from the dataset's names of that moment. The dataset is not read again;
+* **applied once** (:func:`teller`, :func:`record`), when the page's words arrive: the page's record is stored as it is and withheld, each cleaned
+  and cut after the telling, so a cut never divides a name;
+* **chosen at each answer** (:func:`choose`), from the grant and the setting as they are now: :data:`RAW`, :data:`WITHHELD`, or :data:`NOTHING`
+  for a stored set that has no withheld form (one made by an earlier version, or whose form could not be made)."""
 from __future__ import annotations
 
+import bisect
+import html
+import json
+import logging
 import re
+import unicodedata
 
-#: a title shorter than this is not replaced as a word of its own (it would rewrite ordinary words) but only BETWEEN DELIMITERS: where the page
-#: writes it quoted (``'A1'``), or bare the way its templates write a title (``12 are not in A1``, ``'A1, Types'``, ``'A1 · rank'``): the text
-#: before it is the start, a space or a quote or an opening bracket, and the text after it is the end, a quote, a comma, a stop, a closing bracket
-#: or a middle dot (spaces allowed before that dot). Chosen: any other neighbour is a letter or digit of a longer word, which is left alone.
-#: A title that is also an English word ("a") is then rewritten where it ends a phrase: the safe side, since what replaces it is what the agent is told.
-#: An id is always long enough.
-MIN_TITLE = 4
-#: ends a string that was stored shorter than the page wrote it (:func:`kept`). A character no label holds, so cleaning removes it.
-CUT = "\x00"
-_SHORT = r"(?<![^\s'\"(\[])%s(?=$|[\s]*·|[\s]*$|['\",.;:)\]])"
+from annzarro.agent.describe import label
+
+from . import datasets, store, view_form
+
+logger = logging.getLogger(__name__)
+
+RAW, WITHHELD, NOTHING = "raw", "withheld", "nothing"
+LEFT_OUT = "A long text was left out."
+NO_FORM = "Values are off, and this record has no form that can be told without them: its names, texts and recipe are left out."
+NO_TITLE = "<title left out>"
+
+MIN_TITLE = 4                # a shorter string is told only between delimiters: anywhere else it would rewrite ordinary words
+MAX_TEXT = 4000              # chosen: characters of one text of a page; a longer one is left out, whole
+MAX_TOLD = 256 * 1024        # chosen: characters of all the texts of one record; what comes after is left out
+MAX_CUT = 300                # chosen: how far before an ellipsis the start of a shortened name is looked for
+MAX_DOTS = 20                # chosen: ellipses in one text; a text with more is left out
+
+#: The words AnnZarro's own sentences are made of (chosen). One of them, or a number, is told only where the page quotes it: the page writes
+#: ``3 of 9 cells`` whatever the set's titles are, so the word tells nothing there.
+PAGE_WORDS = frozenset(
+    "a all an and any applied apply are as at be but by can cannot cell cells close closed color colour column columns coverage data dataset "
+    "drawn drew filter filtered focused for from gene genes group groups has have hidden hide in is it its layer legend level levels missing "
+    "more no none not of off on one only open or out over panel panels plot plots point points row rows score selected set show showing shown "
+    "so some subset table tables that the their them there this to total turned under unit units value values view was were which with yet you".split())
+#: What the page writes in a field that is no text: states, reasons, roles, levels, kinds, units (app/headless*.js, utils/coverage.js). Kept always.
+WORDS = frozenset(
+    "ready error missing pending question refused nodata failed empty filtered unavailable unfocused capped outside sampled unreported restricts "
+    "describes warning notice info source tag gap memory focus large normal cells genes values unit kind state stale waiting updating computing "
+    "loading idle building estimating unresolved deleted gone cycle unusable table-unresolved table-empty".split()) | {"no-data", "layer units"}
+_WORD = re.compile(r"[a-z]+(?:-[a-z]+)*")           # another word of the page's code; kept unless the set holds it
+_NUMBER = re.compile(r"[+-]?(?:\d[\d,]*\.?\d*|\.\d+)(?:[eE][+-]?\d+)?%?")
+_VERSION = re.compile(r"\d+(?:\.\w+){1,4}")
+#: The fields that are sentences. Every other string is a word of the page's, or it is dropped.
+TEXTS = frozenset({"message", "reason", "why", "text", "headline", "lines", "detail", "browser"})
+KEYS = frozenset(view_form.RECORD_KEYS + view_form.COVERAGE_KEYS + view_form.GAP_KEYS + view_form.NOTICE_KEYS).union(
+    {"why", "browser", "annzarro", "drawn"}, *view_form.FACT_KEYS.values())
+
+_LABEL = re.compile(r"<cell name>|<free text \d+>")
+_DOTS = re.compile(r"…|\.\.\.")
+_OPEN = ("'", '"', "`", "‘", "“", "«", "&#39;", "&#x27;", "&quot;")
+_CLOSE = ("'", '"', "`", "’", "”", "»", "&#39;", "&#x27;", "&quot;")
+_PHRASE_END = re.compile(r"\s*·|\s*$|[,.;:)\]]")     # how the page's templates go on after a bare title
+_DROP = object()
 
 
-def kept(text, limit) -> str:
-    """``text`` as it is stored to be told later: whole, or its first ``limit`` characters marked :data:`CUT`."""
-    return text if len(text) <= limit else text[:limit] + CUT
+# ---- the choice ------------------------------------------------------------------------------------------------------------------
+
+def choose(config, held) -> str:
+    """How an answer tells ``held`` (a stored drawing or proposal) NOW: the grant is read again, so ask once for an answer and pass it on."""
+    if held.get("stored") is False:            # the agent's own text
+        return RAW
+    grant = store.read(config)["grants"].get(held["grant"])
+    return RAW if grant is not None and datasets.values_allowed(config, grant, held["dataset"]) else strictest(held)
 
 
-def drop_cut(value):
-    """``value`` (a string, or lists and dicts of them) for an agent without Values: a string marked :data:`CUT` is dropped whole, never in part,
-    because a title that the cut divided is no longer found by :func:`replacer` (a marked key drops its entry)."""
-    if isinstance(value, str):
-        return "" if value.endswith(CUT) else value
-    if isinstance(value, list):
-        return [drop_cut(v) for v in value]
-    if isinstance(value, dict):
-        return {k: drop_cut(v) for k, v in value.items() if not (isinstance(k, str) and k.endswith(CUT))}
-    return value
+def strictest(held) -> str:
+    """The choice for ``held`` while Values are off."""
+    return RAW if held.get("stored") is False else WITHHELD if held.get("withheld") else NOTHING
 
 
-def replacer(pairs):
-    """A function over any text value (a string, or a list or dict holding strings, keys included) that replaces each ``raw`` of ``pairs``
-    (``[(raw, told, is_title)]``) by its ``told``, the longest first; the first ``told`` given for a ``raw`` is the one used. None for no pairs."""
-    kept = {}
-    for raw, told, title in pairs:
-        if isinstance(raw, str) and raw and isinstance(told, str) and raw != told:
-            kept.setdefault(raw, (told, bool(title)))
-    own = sorted(((raw, told, title) for raw, (told, title) in kept.items()), key=lambda item: -len(item[0]))
-    if not own:
+# ---- made when the record is stored ------------------------------------------------------------------------------------------------
+
+def redaction(checked):
+    """The redaction of one value of the set ``checked`` (a ``CheckResult``), or None: the set is the agent's own, or it cannot be made."""
+    if not checked.stored:
         return None
-    short = {raw: re.compile(_SHORT % re.escape(raw)) for raw, _, title in own if title and len(raw) < MIN_TITLE}
-
-    def one(text):
-        for raw, told, title in own:
-            if raw in short:
-                text = short[raw].sub(lambda _m, told=told: told, text)
-            else:
-                text = text.replace(raw, told)
-        return text
-
-    def walk(value):
-        if isinstance(value, str):
-            return one(value)
-        if isinstance(value, list):
-            return [walk(v) for v in value]
-        if isinstance(value, dict):
-            return {walk(k): walk(v) for k, v in value.items()}
-        return value
-    return walk
-
-
-def of_panels(held, told) -> list:
-    """The pairs of two parallel lists of plots, ``held`` (raw ``id`` and ``title``) and ``told`` (as the agent is given them)."""
-    out = []
-    for raw, seen in zip(held, told):
-        out.append((raw.get("id"), seen.get("id"), False))
-        out.append((raw.get("title"), seen.get("title"), True))
-    return out
+    from annzarro.agent.check import stored_redaction
+    try:
+        return stored_redaction(checked)
+    except Exception:
+        logger.exception("the withheld form of a stored set could not be made")
+        return None
 
 
 def panel_texts(document) -> list:
@@ -94,37 +111,137 @@ def panel_texts(document) -> list:
     return out
 
 
-def of_document(document, shown) -> tuple:
-    """``(texts, titles)`` for a stored set read without Values (``shown``: ``CheckResult.shown``, the redaction of one value):
-    ``texts``, ``[[raw, told, is_title]]`` for each id and WHOLE title of every panel of the set that the redaction rewrites (the id in the
-    one form of an id, ``check.shown_panel``; both cut at 100 characters as an agent is given them, after the redaction); ``titles``,
-    ``{panel id: whole title as shown}`` for the titles the page is to draw."""
+def make(document, shown, ids=None) -> dict:
+    """``{"pairs", "titles"}`` of a stored ``document`` under ``shown`` (:func:`redaction`). ``pairs``, ``{string: as told}``: every string of the
+    document, key or value, that the redaction rewrites, and each name it found inside one (a page can quote that alone). A panel id has its one form
+    (``check.shown_panel``), or the one ``ids`` gives. ``titles``, ``{panel id: whole title as told}``: what the page is to draw."""
     from annzarro.agent.check import shown_panel
-    from annzarro.agent.describe import label
-    texts, titles = [], {}
+    from annzarro.agent.plotspec.redact import document_strings
+    pairs, titles = dict(ids or {}), {}
     for panel_id, title in panel_texts(document):
         if isinstance(panel_id, str):
-            told = label(shown_panel(panel_id, shown), 100)
-            if told != panel_id:
-                texts.append([panel_id, told, False])
-        if isinstance(title, str) and title:
-            whole = shown(title)
-            if whole != title:
-                texts.append([title, label(whole, 100), True])
-                titles[panel_id] = whole
-    return texts, titles
+            pairs.setdefault(panel_id, shown_panel(panel_id, shown))
+            if title and shown(title) != title:
+                titles[panel_id] = shown(title)
+    for text in document_strings(document):
+        pairs.setdefault(text, shown(text))
+    for name, said in getattr(shown, "entries", {}).items():
+        pairs.setdefault(name, said)
+    return {"pairs": {raw: label(said, 100) for raw, said in pairs.items() if raw and said != raw}, "titles": titles}
 
 
-def shown_of(config, user_name, dataset, document):
-    """The redaction of one value (``CheckResult.shown``) of a stored ``document`` of ``dataset`` (the name the grant holds) as it is made without
-    Values, asked again at read time for a set whose Values were on when it was asked and are off now. None when it cannot be made (the dataset or
-    the document cannot be read, or the user may no longer read it): the caller then withholds the whole answer rather than tell nothing."""
-    from annzarro.agent import check
-    from . import datasets
-    real = datasets.resolve(config, user_name, dataset)
-    if real is None or not isinstance(document, dict):
-        return None
-    try:
-        return check.stored_redaction(real, document)
-    except Exception:          # the dataset's own words are not passed on
-        return None
+# ---- applied when the page's words arrive ------------------------------------------------------------------------------------------
+
+def _written(raw) -> list:
+    """The ways a page can write ``raw``: as it is, on one line, escaped for HTML or JSON, in either Unicode form."""
+    if raw.isascii() and raw.isprintable() and raw == " ".join(raw.split(" ")).strip() and "  " not in raw and not set(raw) & set("&<>\"'\\"):
+        return [raw]
+    escaped = html.escape(raw)
+    forms = [raw, label(raw, len(raw) + 1), " ".join(raw.split()), escaped, escaped.replace("&#x27;", "&#39;"), html.escape(raw, quote=False),
+             json.dumps(raw)[1:-1], json.dumps(raw, ensure_ascii=False)[1:-1], unicodedata.normalize("NFC", raw), unicodedata.normalize("NFD", raw)]
+    return [form for form in dict.fromkeys(forms) if form]
+
+
+def _plain(raw) -> bool:
+    return raw.lower() in PAGE_WORDS or _NUMBER.fullmatch(raw) is not None
+
+
+def _quoted(text, i, j) -> bool:
+    """Whether ``text[i:j]`` is quoted, alone or as the first or last of what is quoted (``'A1, Types'``, ``'A1 · rank'``)."""
+    before, opened, closed = text[max(0, i - 6):i], text.endswith(_OPEN, 0, i), text.startswith(_CLOSE, j)
+    return opened and (closed or text.startswith((",", " ·"), j)) or closed and before.endswith((", ", "· "))
+
+
+def _stands(text, i, j) -> bool:
+    """Whether ``text[i:j]``, a string of the set, stands for that string there and not for a word or a number of the page's own."""
+    raw = text[i:j]
+    if _plain(raw):          # the one template that writes a name bare is the focused cell's (plot-update.js, notice-rules.js)
+        return _quoted(text, i, j) or text.endswith("focused cell ", 0, i) or text.startswith(" is not among the cells shown", j)
+    if len(raw) < MIN_TITLE:
+        opened = i == 0 or text[i - 1].isspace() or text[i - 1] in "([" or text.endswith(_OPEN, 0, i)
+        return opened and (text.startswith(_CLOSE, j) or _PHRASE_END.match(text, j) is not None)
+    return not raw.isalpha() or not (text[i - 1:i].isalpha() or text[j:j + 1].isalpha())
+
+
+class teller:
+    """``say(text)``: ``text`` with each string of ``pairs`` as it is told, the longest first at every place, or :data:`LEFT_OUT` for one too long to
+    go through. One for the texts of one record (:data:`MAX_TOLD`)."""
+
+    def __init__(self, pairs):
+        self.told = dict(pairs)
+        for raw, said in pairs.items():
+            for form in _written(raw):
+                self.told.setdefault(form, said)
+        sizes = {}
+        for raw in self.told:
+            sizes.setdefault(raw[:MIN_TITLE], set()).add(len(raw))
+        self.sizes = {head: sorted(found, reverse=True) for head, found in sizes.items()}
+        self.order = sorted(raw for raw in self.told if len(raw) > MIN_TITLE and not _plain(raw))
+        self.room = MAX_TOLD
+
+    def __call__(self, text) -> str:
+        text = str(text or "")
+        if not self.told or not text:
+            return text
+        if len(text) > min(MAX_TEXT, self.room) or len(_DOTS.findall(text)) > MAX_DOTS:
+            return LEFT_OUT
+        self.room -= len(text)
+        cuts, out, i = self._cuts(text), [], 0
+        while i < len(text):
+            kept = _LABEL.match(text, i)
+            if kept:                           # told already (the page drew the told titles)
+                end, said = kept.end(), kept.group()
+            else:
+                end, said = cuts.get(i) or self._at(text, i)
+            out.append(said)
+            i = end
+        return "".join(out)
+
+    def _at(self, text, i) -> tuple:
+        for size in (*self.sizes.get(text[i:i + MIN_TITLE], ()), 3, 2, 1):
+            raw = text[i:i + size]
+            if raw in self.told and _stands(text, i, i + len(raw)):
+                return i + len(raw), self.told[raw]
+        return i + 1, text[i]
+
+    def _cuts(self, text) -> dict:
+        """``{start: (end, as told)}`` of each string the page shortened with an ellipsis, at its end or in its middle."""
+        out = {}
+        for dots in _DOTS.finditer(text):
+            for i in range(max(0, dots.start() - MAX_CUT), dots.start() - MIN_TITLE + 1):
+                if text[i - 1:i].isalnum():
+                    continue
+                part = text[i:dots.start()]
+                k = bisect.bisect_left(self.order, part)
+                if k < len(self.order) and self.order[k].startswith(part):
+                    raw, end = self.order[k], dots.end()
+                    tail = next((n for n in range(min(len(raw), 100), 1, -1) if len(text) >= end + n and raw.endswith(text[end:end + n])), 0)
+                    out[i] = (end + tail, self.told[raw])
+                    break
+        return out
+
+
+def record(value, say):
+    """What a page reports of a plot, withheld: its sentences through ``say``, its numbers, and the words of its own vocabulary. A key or a word that
+    is neither is dropped (a page could put a name there)."""
+    made = _record(value, say, "", 0)
+    return None if made is _DROP else made
+
+
+def _record(value, say, key, depth):
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        if key in TEXTS and not (key == "reason" and value in WORDS):
+            return say(value)
+        if value in WORDS or _WORD.fullmatch(value) and value not in say.told or key == "annzarro" and _VERSION.fullmatch(value):
+            return value
+        return "" if value == "" else _DROP
+    if depth > 8:
+        return _DROP
+    if isinstance(value, list):
+        return [made for made in (_record(v, say, key, depth + 1) for v in value[:view_form.MAX_NODES]) if made is not _DROP]
+    if isinstance(value, dict):
+        told = ((k, _record(v, say, k, depth + 1)) for k, v in value.items() if k in KEYS)
+        return {k: made for k, made in told if made is not _DROP}
+    return _DROP
