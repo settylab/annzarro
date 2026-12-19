@@ -34,9 +34,13 @@ TEXT_TYPES = ("application/json", "text/")
 HINT_KEYS = ("datasetAbs",)
 
 
-#: A path starts where the character before it is not part of a name: ``/d`` is not the end of ``/xx/d``.
-_BEHIND = r"(?<![\w.~\-])"
-_AFTER = r"(?=[\\/\"'\s,\])}]|$)"
+#: A path starts where the character before it is not part of a name: ``/d`` is not the end of ``/xx/d``. The letter of an
+#: escape (``\n``) and the digits of a percent-encoded character are not part of a name.
+_BEHIND = r"(?:(?<![\w.~\-])|(?<=(?<!\\)\\[bfnrt])|(?<=(?<!\\)\\\\\\[bfnrt])|(?<=%[0-9A-Fa-f]{2}))"
+#: A path ends where no name goes on: ``/d`` is not the start of ``/data``, ``/d.bak`` or ``/d-2``. Percent-encoded letters
+#: beyond ASCII go on (``%C3%BC``), the punctuation among them (``%E2%80%94``, a dash) does not.
+_AFTER = r"(?![\w~\-]|\.\w|%(?!E2%80)[89A-Fa-f][0-9A-Fa-f])"
+_LITERAL = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"')
 
 
 def _forms(path):
@@ -44,8 +48,21 @@ def _forms(path):
     with forward slashes (a Windows path some route normalised), each also JSON-escaped."""
     path = path.rstrip("/\\") or path
     spellings = {path, path.replace("\\", "/")}
-    spellings |= {quote(text, safe="/") for text in spellings}      # the percent-encoded spelling of a URL or a redirect
+    # the percent-encoded spellings: of a URL's path, and of a value in its query
+    spellings |= {quote(text, safe=safe) for text in spellings for safe in ("/", "")}
     return {form for text in spellings for form in (text, json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1])}
+
+
+def _separators(form):
+    """The separators that go with the cut spelling ``form``. A backslash is one where ``form`` is a Windows path as it is
+    (never before a quote) or where it is doubled; any other may begin an escape (``\\"``, ``\\n``), and the text needs it."""
+    plain_windows = "\\" in re.sub(r"\\u[0-9a-f]{4}|\\\\", "", form)
+    return r"(?:/|%2F|%5C|" + (r'\\(?!")' if plain_windows else r'\\\\|\\(?![\"\\/bfnrtu])') + ")*"
+
+
+def _flat(text):
+    """``text`` with every run of backslashes as one, and none before a slash: however deep a path is escaped, it reads the same."""
+    return re.sub(r"\\+", r"\\", re.sub(r"\\+/", "/", text)) if "\\" in text else text
 
 
 def _parts(path):
@@ -84,7 +101,8 @@ def above(real, kept):
 
 
 def _grant_rules(user):
-    """Regexes that cut the part above a grant from an absolute path under it (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
+    """``(a spelling of the part above a grant, the regex that cuts it from an absolute path under the grant)``
+    (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
     from . import access
     active = access.grants_of(user).active()
     kept = anchors(active)
@@ -97,7 +115,7 @@ def _grant_rules(user):
         names = "|".join(re.escape(n) for n in sorted(_forms(name), key=len, reverse=True))
         for lead in _forms(lead_text) | _forms(os.path.realpath(lead_text)):
             # the separator, then the grant's own name: the part above the grant is what goes
-            rules.append(re.compile(_BEHIND + re.escape(lead) + r"[\\/]+(?=(?:" + names + r")(?![^\\/\"'\s,\]}]))"))
+            rules.append((lead, re.compile(_BEHIND + re.escape(lead) + r"(?:[\\/]|%2F|%5C)+(?=(?:" + names + ")" + _AFTER + ")")))
     return rules
 
 
@@ -123,15 +141,56 @@ def _roots():
     return sorted((r.rstrip("/\\") for r in found if r.strip("/\\")), key=len, reverse=True)
 
 
-def hide(text, user):
-    """``text`` as ``user`` (a restricted user) may be shown it."""
-    for rule in _grant_rules(user):
-        text = rule.sub("", text)
+def _rules(user):
+    """``(probes, rules)``: the spellings to cut for ``user``, each with its regex, and the shortest flat texts (:func:`_flat`)
+    of which a text must hold one before any rule can match."""
+    rules = list(_grant_rules(user))
     for root in _roots():
-        for spelling in _forms(root):
-            if spelling in text:
-                text = re.sub(_BEHIND + re.escape(spelling) + _AFTER + r"[\\/]*", "", text)
+        rules += [(form, re.compile(_BEHIND + re.escape(form) + _AFTER + _separators(form))) for form in _forms(root)]
+    probes = []
+    for flat in sorted({_flat(form) for form, _ in rules}, key=len):
+        if not any(known in flat for known in probes):
+            probes.append(flat)
+    return probes, rules
+
+
+def _is_json(text):
+    if text.lstrip()[:1] not in ("{", "[", '"'):
+        return False
+    try:
+        json.loads(text, parse_int=str, parse_float=str)        # only whether it is JSON: no limit on a number's digits
+    except (ValueError, RecursionError):
+        return False
+    return True
+
+
+def _hide(text, probes, rules):
+    flat = _flat(text)
+    if not any(probe in flat for probe in probes):
+        return text
+    if _is_json(text):
+        # one string at a time, as its reader gets it: what is cut can then not take a part of an escape, and JSON inside a
+        # string (a panel set sent as text) is cut the same way. A string without a path keeps its bytes.
+        def literal(match):
+            found = match.group()
+            if "/" not in found and "\\" not in found and "%" not in found:
+                return found
+            value = json.loads(found) if "\\" in found else found[1:-1]
+            cut = _hide(value, probes, rules)
+            if cut == value:
+                return found
+            made = json.dumps(cut, ensure_ascii=found.isascii())
+            return re.sub("[\ud800-\udfff]", lambda half: f"\\u{ord(half.group()):04x}", made)
+        return _LITERAL.sub(literal, text)
+    for form, rule in rules:
+        if form in text:
+            text = rule.sub("", text)
     return text
+
+
+def hide(text, user):
+    """``text`` as ``user`` (a restricted user) may be shown it. JSON stays JSON."""
+    return _hide(text, *_rules(user))
 
 
 def shown(path):
