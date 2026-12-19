@@ -116,6 +116,7 @@ import { createOfferTicks, createDatasetSetsClient } from './utils/dataset-sets.
 import { armSetPanels, disarmSetPanels } from './ui/set-panels.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import './utils/webgl-blocked.js';
+import './utils/dialog-close.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, isStyleOnly
 } from './utils/session-style.js';
@@ -126,17 +127,10 @@ const App = (function() {
     let _isInitialized = false;
     let _closeAllAsking = false; // the Close all question is open
     let _sessionModal = null;
-    let _sessionModalMoving = false;
 
-    /** Close the panel-set dialog; a close asked while it is still fading in waits for it to finish. @private */
+    /** Close the panel-set dialog (utils/dialog-close.js: also while it is still fading in). @private */
     function _hideSessionModal() {
-        if (!_sessionModal) return;
-        const el = document.getElementById('session-modal');
-        if (_sessionModalMoving && el && el.classList.contains('show')) {
-            el.addEventListener('shown.bs.modal', () => _sessionModal.hide(), { once: true });
-            return;
-        }
-        _sessionModal.hide();
+        if (_sessionModal) _sessionModal.hide();
     }
     
     /**
@@ -2302,10 +2296,6 @@ const App = (function() {
         // Setup bootstrap modals
         const sessionModalEl = document.getElementById('session-modal');
         _sessionModal = new bootstrap.Modal(sessionModalEl);
-        // Bootstrap ignores hide() while the modal is still fading in or out
-        sessionModalEl.addEventListener('show.bs.modal', () => { _sessionModalMoving = true; });
-        sessionModalEl.addEventListener('shown.bs.modal', () => { _sessionModalMoving = false; });
-        sessionModalEl.addEventListener('hidden.bs.modal', () => { _sessionModalMoving = false; });
 
         // Cell count and subset badge in the stats bar; its dialog reloads
         // the open view on the chosen cells

@@ -9,6 +9,7 @@
  */
 
 import { h } from './dom.js';
+import '../utils/dialog-close.js';
 
 /**
  * Show and hide a modal element. Bootstrap's Modal when it is loaded, plain
