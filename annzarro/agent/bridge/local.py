@@ -14,7 +14,6 @@ import os
 import re
 import socket
 import secrets
-import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
@@ -94,8 +93,8 @@ def proof(key: bytes, *fields: str) -> str:
 
 def _private(path: Path, directory: bool) -> None:
     st = path.stat()
-    limit = 0o700 if directory else 0o600
-    if st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) & ~limit:
+    # a folder on a shared disk may have the setgid bit of the one above it (2700), which gives nobody access
+    if st.st_uid != os.getuid() or st.st_mode & (0o077 if directory else 0o177):
         raise PermissionError(str(path))
 
 
