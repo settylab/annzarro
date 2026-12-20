@@ -235,9 +235,11 @@ def _clone_file(src: str, dst: str) -> None:
         import fcntl
         source = os.open(src, os.O_RDONLY)
         try:
-            target = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.fstat(source).st_mode & 0o7777)
+            was = os.fstat(source)
+            target = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, was.st_mode & 0o700)
             try:
                 fcntl.ioctl(target, _FICLONE, source)
+                _keep_mode(target, was)
             except BaseException:
                 os.close(target)
                 target = None
@@ -251,6 +253,18 @@ def _clone_file(src: str, dst: str) -> None:
             os.close(source)
         return
     raise OSError(errno.ENOTSUP, "no clone call on this platform")
+
+
+def _keep_mode(fd: int, was) -> None:
+    """Give the open file ``fd`` the group and the mode of the file it replaces (``was``, a stat result), whatever the umask. Where
+    the group cannot be kept, the new file's group gets no more than everybody has."""
+    mode = was.st_mode & 0o7777
+    if os.fstat(fd).st_gid != was.st_gid:
+        try:
+            os.fchown(fd, -1, was.st_gid)
+        except OSError:
+            mode = mode & 0o1707 | (mode & 0o007) << 3
+    os.fchmod(fd, mode)                              # cannot be set: no clone, the save goes into the file itself
 
 
 def try_clone(path: str) -> Optional[str]:
