@@ -9,7 +9,7 @@ a header, a cookie or a name that somebody on the way put there, and none of tod
 
 **The one exception is ``Host``, read only to refuse:** a name this server does not know gets ``403 unknown_host`` before anything else, so that a web
 page whose name was pointed at this computer cannot use the signed way. That answer is not signed. The name is judged as for any other agent
-route: by the rule of every route (``host_rule.answered``), and by that of the agent routes (``guard.host_known``), which holds with sign-in too.
+route: by the rule of every route (``host_rule.answered``), and by that of the agent routes (``guard.host_refusal``), which holds with sign-in too.
 
 A request is taken in this order: the grant and the signature by its key; the nonce, its age and its one use (:mod:`.nonces`); then whatever
 ``guard.agent_guard`` asks of that key at the entrance. **Everything that says "refused" comes after the nonce was spent.** Somebody on the
@@ -68,8 +68,8 @@ def doors(config) -> list:
     return identity.with_standing(config, lambda folder, now: now.doors(identity.clock(), nonces.LIFE_S))
 
 
-def _json(code, status):
-    return Response(json.dumps({"error": code}) + "\n", status=status, mimetype="application/json", headers={"Cache-Control": "no-store"})
+def _json(error, status, **more):
+    return Response(json.dumps({"error": error, **more}) + "\n", status=status, mimetype="application/json", headers={"Cache-Control": "no-store"})
 
 
 class SignedWay:
@@ -83,8 +83,9 @@ class SignedWay:
         key_change.follow(self.app.config, self.app.extensions["annzarro_agent"].instance)
         try:
             # a page whose name was rebound to this computer has that name here; an agent has an address or a name of this server
-            known = host_rule.answered(self.app.config, environ) and guard.host_known(self.app.config, environ.get("HTTP_HOST", ""))
-            reply = step(environ) if known else _json("unknown_host", 403)
+            config = self.app.config
+            refusal = guard.host_refusal(config, environ, environ.get("HTTP_HOST", "")) if host_rule.answered(config, environ) else {"error": "unknown_host"}
+            reply = _json(status=403, **refusal) if refusal else step(environ)
         except HTTPException as error:                  # the body: too long, or the client went away in the middle
             reply = _json("too_large" if error.code == 413 else "bad_request", error.code)
         except identity.IdentityError as error:

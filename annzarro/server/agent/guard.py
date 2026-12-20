@@ -144,9 +144,34 @@ def host_known(config, host) -> bool:
     return name in _own_names(config)      # the one list of the Host rule: the machine's names, the configured host, `agent.public_url`, `server.allowed_hosts`
 
 
-def _host_ok() -> bool:
-    """The Host rule of the agent routes. Not on the entrance: an agent knows AnnZarro by its key there, whatever name it dialled."""
-    return listeners.by_key(request.environ) or host_known(current_app.config, request.host)
+#: ``reason`` and ``message`` of an ``unknown_host`` whose forwarded name is known and whose own is not
+PROXY_HOST = "proxy_host"
+PROXY_HOST_NOTE = ("The proxy in front of AnnZarro sends a name of its own as `Host`, which AnnZarro does not know. The administrator of AnnZarro has to "
+                   "add that name to `server.allowed_hosts`.")
+
+
+def host_refusal(config, environ, host):
+    """What an agent route answers to a request under a name this server does not know, as JSON; None where the name is known. ``host``: the
+    request's, behind a declared proxy the forwarded one. **Where the server is not shared, the name the request arrived with has to be
+    known too**: a web page can send ``X-Forwarded-Host`` itself."""
+    from annzarro.server import host_rule, permissions
+    if not host_known(config, host):
+        return {"error": "unknown_host"}
+    if "werkzeug.proxy_fix.orig" in environ and not permissions.is_shared(config) and not host_known(config, host_rule.arrived(environ)):
+        return {"error": "unknown_host", "reason": PROXY_HOST, "message": PROXY_HOST_NOTE}
+    return None
+
+
+def asked_host_refusal():
+    """:func:`host_refusal` of this request."""
+    return host_refusal(current_app.config, request.environ, request.host)
+
+
+def _refused_host():
+    """The Host rule of the agent routes: the refusal, or None. Not on the entrance: an agent knows AnnZarro by its key there, whatever name
+    it dialled."""
+    refusal = None if listeners.by_key(request.environ) else asked_host_refusal()
+    return refusal and refuse(refusal.pop("error"), 403, **refusal)
 
 
 def _proxy_headers() -> bool:
@@ -351,7 +376,7 @@ def pairing_state() -> str:
     ``unknown_host`` when its name would be refused on agent routes, else ``open``."""
     if not _transport_ok():
         return "insecure"
-    return "open" if host_known(current_app.config, request.host) else "unknown_host"
+    return "unknown_host" if asked_host_refusal() else "open"
 
 
 def _no_cookies():
@@ -408,8 +433,9 @@ def agent_guard(view=None, *, token=True):
             if listeners.by_key(request.environ):
                 refused = _by_key()
                 return refused if refused is not None else fn(*args, **kwargs)
-            if not _host_ok():
-                return refuse("unknown_host", 403)
+            refused = _refused_host()
+            if refused is not None:
+                return refused
             if not _transport_ok():
                 return _insecure_transport()
             _no_cookies()
@@ -479,7 +505,7 @@ def page_guard(view):
 def open_route(view, *, proof=False, host=False, browser=True):
     """A route that grants nothing and needs no sign-in (``hello``), or whose body carries its own proof (``proof=True``: the owner key
     and the local handshake; ``host`` is implied). Cookies are ignored and a bearer token is not accepted. ``host=True`` refuses a name
-    this server does not answer to (:func:`host_known`). ``browser=False`` is for the routes only programs call (``local/*``, ``prove``):
+    this server does not answer to (:func:`host_refusal`). ``browser=False`` is for the routes only programs call (``local/*``, ``prove``):
     a request a page made is refused, whatever its origin; a proof route a page does call (``POST owner``) takes its own origin only."""
     @wraps(view)
     def guarded(*args, **kwargs):
@@ -489,8 +515,9 @@ def open_route(view, *, proof=False, host=False, browser=True):
             return refuse("bearer_not_accepted", 403)
         if not browser and ("Origin" in request.headers or "Sec-Fetch-Site" in request.headers):
             return refuse("browser_request", 403)
-        if (proof or host) and not _host_ok():
-            return refuse("unknown_host", 403)
+        refused = _refused_host() if proof or host else None
+        if refused is not None:
+            return refused
         if proof and browser and not csrf.origin_ok():
             return refuse("browser_request", 403)
         if proof and not _transport_ok():
