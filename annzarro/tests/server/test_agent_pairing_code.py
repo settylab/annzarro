@@ -368,6 +368,9 @@ NOT_A_COUNT.update({
     "page_routes.SEEN": "a property every shape of a raising route has, a table",
     "contract.COMMANDS": "the words the page prints, a table",
     "contract.RELPATH": "where the contract file is, made once",
+    "hello.VERSIONS": "the protection versions this AnnZarro speaks, a constant",
+    "identity.BEGIN": "the date from which the certificate holds, a constant",
+    "identity.END": "the date until which it holds, a constant",
 })
 
 

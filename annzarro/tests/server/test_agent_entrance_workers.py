@@ -61,7 +61,7 @@ class Site(Served):
         try:
             with socket.create_connection(("127.0.0.1", self.page), timeout=20) as sock:
                 sock.sendall(b"GET /api/v1/config HTTP/1.0\r\nHost: localhost\r\n\r\n")
-                return b" 200 " in sock.recv(100) or b" 401 " in sock.recv(100)
+                return sock.recv(100).split(b" ")[1:2] in ([b"200"], [b"401"])          # 401: it is up, with sign-in
         except OSError:
             return False
 
