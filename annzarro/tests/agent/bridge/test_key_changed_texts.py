@@ -12,12 +12,12 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.agent import messages, wire
-from annzarro.agent.bridge import transport
+from annzarro.agent import fingerprint, messages, wire
+from annzarro.agent.bridge import key_mcp, records, transport
 from annzarro.server import listeners
-from annzarro.server.agent import instance, key_grants
-from annzarro.tests.agent.bridge.key_world import make      # noqa: F401  (a fixture)
-from annzarro.tests.agent.bridge.prompt_world import WHOAMI
+from annzarro.server.agent import instance, key_change, key_grants
+from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
+from annzarro.tests.agent.bridge.prompt_world import CODE, WHOAMI
 from annzarro.tests.server.agent_helpers import state_dir_of
 from annzarro.tests.server.agent_keys import Agent, Tab, world
 
@@ -164,6 +164,82 @@ def test_the_prompt_of_a_site_with_the_same_instance_id_leaves_the_connection_as
     here.paste(code)                                # even the code it can name here is of no use to it
     assert _of_no_use_at(here, got) >= 1
     assert [g["name"] for g in here.tab.poll()["grants"]] == ["Agent A"]
+
+
+# ---- whose connection a saved one is: the instance id, the agent's name and AnnZarro's key ------------------------------------------------
+
+UNTIL_RECORDS_HAVE_THE_KEY = pytest.mark.xfail(strict=True, raises=AssertionError, reason="until the helper keeps a connection by AnnZarro's key too")
+
+
+def _at(site, name="Agent A"):
+    """What ``annzarro mcp`` finds for the address of ``site``: ``(AnnZarro's key, the grant)``; None where it finds nothing."""
+    found = key_mcp.find(site.address, name, home=site.home)
+    return found and found.record and (found.record["server_key"], found.record["grant"])
+
+
+def _connections(site):
+    return [f.record for f in records.known(site.home) if f.record]
+
+
+@UNTIL_RECORDS_HAVE_THE_KEY
+@pytest.mark.parametrize("port", [None, 0], ids=["at the door", "on the page's port"])
+def test_a_site_with_the_same_instance_id_that_allows_the_agent_gets_a_connection_of_its_own(twins, port):      # noqa: F811
+    """The user pasted the code there too. Two connections of one name, each found by its address, and nothing of the first was written."""
+    here, there = twins
+    text, before, mine = here.connected(port=port), here.files(), _at(here)
+    there.connected(port=port)
+    now = here.files()
+    assert {name: now.get(name) for name in before} == before, "the first connection's files"
+    assert _at(here) == mine and _at(there) and _at(there)[0] != mine[0] and len(_connections(here)) == 2
+    for site in (here, there, here):
+        told = site.whoami()
+        assert isinstance(told, dict) and told["datasets"] == ["a.zarr"], told
+    assert here.connect(text)[0].startswith("Already connected") and _at(here) == mine
+
+
+@UNTIL_RECORDS_HAVE_THE_KEY
+@pytest.mark.parametrize("port", [None, 0], ids=["at the door", "on the page's port"])
+def test_after_new_key_the_connection_at_the_same_address_is_replaced_and_the_helper_says_so(site, port):      # noqa: F811
+    site.connected(port=port)
+    before, files = _at(site), site.files()
+    key_change.now(site.app.config, instance.instance_id(site.app.config))          # the user pressed New key
+    site.tab = Tab(site.app, "a")                                                   # which locked the page
+    said = {}
+    for name in ("Agent A", "Agent B"):
+        text = site.prompt(port=port)
+        first = site.connect(text, name)[0]
+        if name == "Agent A":
+            kept = site.files()
+            assert {end: kept.get(end) for end in files} == files, "nothing is replaced before the user allowed it"
+        site.paste(CODE.search(first).group())
+        last, failed = site.connect(text, name)
+        assert not failed and f"Connected as '{name}'" in last, last
+        said[name] = {CODE.sub("CODE", line).replace(name, "NAME") for line in (first + "\n" + last).splitlines()}
+    assert [r["name"] for r in _connections(site)].count("Agent A") == 1 and _at(site)[0] != before[0]
+    told = site.whoami()
+    assert isinstance(told, dict) and told["datasets"] == ["a.zarr"], told
+    assert said["Agent A"] - said["Agent B"], "the words are those of an agent that had no connection here"
+
+
+@pytest.mark.parametrize("port", [None, 0], ids=["at the door", "on the page's port"])
+def test_a_prompt_with_the_key_that_was_announced_is_for_the_connection_there_is(site, port):      # noqa: F811
+    """The change was announced and its day came: the new prompt names another key than the one the agent connected with."""
+    site.connected(port=port)
+    old, grant = _at(site)
+    announced = key_change.announce(site.app.config, instance.instance_id(site.app.config))[0]
+    found = site.found()
+    found.files.save_record({**found.record, "next_server_key": announced})          # as the helper keeps what it was told
+    site.later(4 * 86400)
+    assert site.whoami()["datasets"] == ["a.zarr"], "in use: a week without a call would end its permission"
+    site.later(4 * 86400 + 1)
+    text = site.prompt(port=port)
+    assert fingerprint.read_connect_string(text).fingerprint == announced != old
+    said, failed = site.connect(text)
+    assert not failed and said.startswith("Already connected"), said
+    assert [(r["server_key"], r["grant"]) for r in _connections(site)] == [(announced, grant)]
+    assert site.tab.poll()["requests"] == [] and [g["id"] for g in site.tab.poll()["grants"]] == [grant]
+    told = site.whoami()
+    assert isinstance(told, dict) and told["datasets"] == ["a.zarr"], told
 
 
 # ---- codes -------------------------------------------------------------------------------------------------------------------------------
