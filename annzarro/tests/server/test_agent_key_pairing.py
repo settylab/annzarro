@@ -5,7 +5,7 @@ import ssl
 import pytest
 
 from annzarro.agent import fingerprint, keys, messages, wire
-from annzarro.server.agent import activity, certificates, collect, grants, key_grants, levels, machine, nonces, owner, store
+from annzarro.server.agent import activity, certificates, collect, grants, identity, key_grants, levels, machine, nonces, owner, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 
@@ -162,6 +162,31 @@ def test_the_prompt_reuses_an_invitation_for_half_its_hour_and_five_live_at_most
     data["invitations"][grants.OWNER]["live"] = [{"invite": c * 16, "ends_ts": clock() + 1} for c in "ABCDE"]
     key_grants.invitation(data, grants.OWNER, None, clock())
     assert [i["invite"][0] for i in key_grants.invitations(data, grants.OWNER, clock())][:4] == list("BCDE")
+
+
+def test_a_prompt_without_an_entrance_has_port_0_and_without_a_key_there_is_none(made, monkeypatch):
+    app, clock, tab = made
+    app.config["agent.entrance"] = False
+    found = tab.post("prompt").get_json()
+    key, invite, port = fingerprint.read_connect_string(found["connect"])
+    assert (port, found["port"]) == (0, 0) and key == found["server_key"] == identity.read(app.config).fingerprint
+
+    def lost(config):
+        raise identity.IdentityError("gone")
+    monkeypatch.setattr(identity, "read", lost)
+    reply = tab.post("prompt")
+    assert (reply.status_code, reply.get_json()["error"]) == (503, "no_key")
+
+
+def test_local_connect_under_pause_all_says_paused(made):
+    """Section 15: while ``all`` is on, an agent that is attached or detached is told what a paused one is."""
+    app, clock, tab = made
+    agent, gid, invite = connected(app, tab)
+    assert local(app, agent)[1]["status"] == "already"
+    assert tab.post("pause-all", {"paused": True}).status_code == 200
+    assert local(app, agent)[1]["status"] == "paused"
+    assert tab.post("pause-all", {"paused": False, "version": tab.poll()["version"]}).status_code == 200
+    assert local(app, agent)[1]["status"] == "already"
 
 
 # ---- what is pasted ------------------------------------------------------------------------------------------------------------------

@@ -160,6 +160,20 @@ def test_a_goodbye_outlives_a_restart_and_no_page_is_open_after_one(made):
     assert agent.collect(invite) == {"status": "ended", "why": "page_closed"}
 
 
+def test_a_reloaded_page_is_open_at_its_first_poll_after_a_restart(made):
+    """Also where its new load was written down less than ``ASK_S`` before: the goodbye of the old load keeps the page over the start."""
+    app, clock, tab = made
+    before, tab.load = tab.load, "c" * 16
+    tab.poll(), pages.heard(app.config, grants.OWNER, tab.page, before)
+    tab.bye(load=before)
+    clock.on(5)
+    pages.restarted(app.config)
+    assert not pages.is_open(app.config, grants.OWNER, tab.page)
+    clock.on(5)
+    tab.poll()
+    assert pages.is_open(app.config, grants.OWNER, tab.page)
+
+
 # ---- nothing in another page ------------------------------------------------------------------------------------------------------------
 
 def test_a_second_page_notices_nothing_of_a_request_while_its_page_is_open(made):

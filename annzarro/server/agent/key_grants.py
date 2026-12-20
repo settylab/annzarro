@@ -223,7 +223,8 @@ def ask_here(data, user, key, name, way, address, now):
     answer, in the page or by the paste that waits for this key, else what its grant is (``already``, ``paused``)."""
     grant = allowed(data, key, now)
     if grant is not None:
-        return grant, grants.move(data, grant, "local_connect", now).agent
+        told = grants.move(data, grant, "local_connect", now).agent
+        return grant, "paused" if data["paused"].get(grant["user"]) else told          # Pause all is the user's, not in the row
     rows = rows_of(data, key)
     waiting = next((g for g in rows if g["status"] == "awaited" and not g["dead"]), None)
     if waiting is not None:

@@ -117,7 +117,7 @@ def heard(config, user, page, load) -> None:
     """The page asked for its state. A file that cannot be written does not keep the page from its answer."""
     entry, now = _entry(config, user, page), grants.clock()
     known = entry.get("loads", {}).get(load)
-    if known and not known["bye"] and 0 <= now - known["seen"] < ASK_S:
+    if known and not known["bye"] and not entry.get("before") and 0 <= now - known["seen"] < ASK_S:
         return
 
     def note(entry, now):
