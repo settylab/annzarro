@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
@@ -142,13 +143,12 @@ def test_a_damaged_list_is_refused(made, way, said):
 @pytest.mark.parametrize("way", WAYS)
 def test_a_refused_request_counts_for_nothing_and_runs_nothing(made, stand_in, way, monkeypatch):
     app, _, agent = made
+    counted, take = [], limits.take
+    monkeypatch.setattr(limits, "take", lambda config, grant, budget: counted.append(budget) or take(config, grant, budget))
     stand_in(app)
-    monkeypatch.setattr(limits, "take", lambda *a, **k: pytest.fail("a call was counted"), raising=False)
-    from annzarro.server.agent import mcp
-    monkeypatch.setattr(mcp, "MAX_BODY", mcp.MAX_BODY)
-    from annzarro.server.agent import tools
-    monkeypatch.setitem(tools.TOOLS, "whoami", None)            # it would fail where it is looked for
-    assert ask(agent, way, "1,9")[0] == 426
+    look = {**CALL, "params": {"name": "describe_dataset", "arguments": {"dataset": "a.zarr"}}}
+    assert ask(agent, way, "1,9", message=look)[0] == 426 and counted == []
+    assert ask(agent, way, "1", message=look)[0] == 200 and len(counted) == 1
 
 
 @pytest.mark.parametrize("way", WAYS)
@@ -183,9 +183,10 @@ def test_hello_says_what_is_offered_to_everybody(made, stand_in):
         assert agent.call().versions == ",".join(map(str, here))
 
 
-def test_the_run_file_says_what_is_offered(serve, stand_in, monkeypatch):  # noqa: F811
+def test_the_run_file_says_what_is_offered(serve, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(versions, "KNOWN", (1, 9))
     served = serve()
-    assert json.loads(owner.run_path(served.app.config).read_text())["versions"] == [1]
+    assert json.loads(owner.run_file(served.app.config, served.app.extensions["annzarro_agent"].instance).read_text())["versions"] == [1, 9]
 
 
 # ---- somebody on the way ------------------------------------------------------------------------------------------------------------
@@ -324,7 +325,6 @@ def test_a_newer_openssl_connects_to_an_older_one_by_p_384_alone(serve, older_py
         port = int(server.stdout.readline())
         server.stdin.write("2\n")
         server.stdin.flush()
-        import socket
         # a client that has only X25519 finds nothing in common: the older side offers P-384 alone, not merely first
         other = client_context()
         other.set_ecdh_curve("X25519")

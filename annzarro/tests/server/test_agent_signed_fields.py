@@ -442,7 +442,9 @@ def test_a_field_left_out_of_the_signature_would_be_seen(made, monkeypatch, labe
     real = messages.signed
     monkeypatch.setattr(messages, "signed", lambda which, values: real(which, {**values, field: ""} if which == label else values))
     agent.side.hello()
-    if label == messages.REQUEST:
+    if label == messages.REQUEST and field == "versions":            # to another list: what is none is refused for that
+        agent.way.out = lambda method, path, headers, body: (method, path, [(k, "1,2" if k == REQUEST_HEADERS[field] else v) for k, v in headers], body)
+    elif label == messages.REQUEST:
         agent.way.out = lambda method, path, headers, body: (method, path, altered(headers, REQUEST_HEADERS[field], "changed"), body)
     else:
         agent.way.back = lambda raw: raw._replace(headers=altered(raw.headers, ANSWER_HEADERS[field], "changed"))
