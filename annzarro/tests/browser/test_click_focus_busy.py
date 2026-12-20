@@ -223,3 +223,23 @@ def test_a_click_before_the_point_index_is_ready_is_applied_once_it_is(page, ser
     page.wait_for_function("""(tile) => !/Preparing click selection/.test(document.querySelector(tile).innerText)""",
                            arg=TILE, timeout=5000)
     assert page.evaluate("gd => document.querySelector(gd + ' .nsewdrag').style.cursor", GD) != "progress"
+
+
+def test_a_large_plot_is_final_only_with_the_mark_of_the_focused_cell(page, server):
+    """Large-plot mode places the mark by the point index, which is made after the drawing: an export in between would lack it."""
+    mode, root = server
+    if mode != "large":
+        pytest.skip("the point index is large-plot mode's")
+    page.add_init_script("""window.__annzarroHoldIndex = new Promise(r => { window.__releaseIndex = r; });""")
+    page.goto(_link(root))
+    page.wait_for_function("""(gd) => { const g = document.querySelector(gd);
+        return !!(g && g._fullLayout && g.__largeState && g.data && g.data.length); }""", arg=GD, timeout=60000)
+    page.evaluate("async () => { window.__bus = await import('/static/js/utils/settle-bus.js'); }")
+    assert page.input_value("#focused-cell"), "the test needs a focused cell"
+    marks = "gd => (document.querySelector(gd).layout.shapes || []).length"
+    assert page.evaluate(marks, GD) == 0
+    page.wait_for_function("() => window.__bus.workUnderWay().length === 1", timeout=20000)
+    assert page.evaluate("() => window.__bus.workUnderWay()") == ["the focused cell"]
+    page.evaluate("window.__releaseIndex()")
+    page.wait_for_function("() => window.__bus.workUnderWay().length === 0", timeout=20000)
+    assert page.evaluate(marks, GD) == 1, "nothing is under way, so the mark is there"

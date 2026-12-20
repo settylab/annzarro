@@ -86,6 +86,7 @@ import { GROUP_COLOURS, grouped, groupOf, categoryCount, colourGroupKey } from '
 import { loadTable, loadStored, legendNames, noteOf } from './large-colour-entries.js';
 import { COLOUR_ENTRIES_TAG, entriesStatusTag } from '../../utils/colour-entries-table.js';
 import { abortError, abortOf, check, commitOrStop, isAbort, newController, nextTask } from '../../utils/load-scope.js';
+import { beginWork } from '../../utils/settle-bus.js';
 
 /** Points above which a Cell Plot uses this mode (Config, server ui.defaults.large_plot_points). */
 export function largePlotPoints() {
@@ -1242,6 +1243,8 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
   const large = { n, traces: traces.length, filtered,
     load_ms: t1 - t0, build_ms: t2 - t1, draw_ms: t3 - t2, index_ms: null };
   commitOrStop(signal, () => { data.large = large; });
+  // the mark of the focused cell is placed by the index, so a figure with one is not final before
+  const marked = DataManager.getFocusedCell() && settings.highlightFocusedCell ? beginWork('the focused cell') : () => {};
   buildPointIndexSliced(pts.X.subarray(0, kept), pts.Y.subarray(0, kept), pts.R, job).then(async (index) => {
     // a test holds the index back (a promise), as a build over millions of points does for seconds
     if (index && typeof window !== 'undefined' && window.__annzarroHoldIndex) await window.__annzarroHoldIndex;
@@ -1250,13 +1253,14 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     large.index_ms = performance.now() - t3;
     large.index_bytes = index.bytes;
     console.info(`Point index ready ${large.index_ms.toFixed(0)} ms after the draw (hover and click)`);
-    highlightLargeFocus(plotContainer, settings);
+    const mark = highlightLargeFocus(plotContainer, settings);
     applyPendingClick(plotContainer);
+    await mark;
   }).catch((err) => {
     console.warn('Point index not built:', err && err.message);
     // a click that waited for it is not left waiting
     if (plotContainer.__largeState === st) applyPendingClick(plotContainer);
-  });
+  }).finally(marked);
   // the closures of this draw (the abort listener, the point index's callbacks) share one scope with `pts`: a long-lived one would keep the
   // drawn positions after the plot is released, so the scope lets go of them (the 3D path hands them to its interaction and keeps them)
   pts = null;

@@ -1131,7 +1131,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   // any ring still being read is for an older state
   if (plotContainer) plotContainer.__ringSeq = (plotContainer.__ringSeq || 0) + 1;
   // A large plot (large-plot.js) marks the focus with a layout shape, not a trace
-  if (data && data.large) return highlightLargeFocus(plotContainer, settings);
+  if (data && data.large) return duringWork('the focused cell', () => highlightLargeFocus(plotContainer, settings));
   // Capture current view state before making changes
   let currentLayout = null;
   let newXTitle = axisTitle(settings, 'x');
@@ -1174,7 +1174,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     focusedKey = cells instanceof RemoteNames ? cells.tokenOf(focusedEntity) : null;
     if (focusedKey === null) {
       // not known to be among the shown cells: find out, and draw again if it is
-      duringWork('the focused cell', () => DataManager.locateCell(focusedEntity), plotContainer).then(cell => {
+      duringWork('the focused cell', () => DataManager.locateCell(focusedEntity)).then(cell => {
         if (cell && cell.shown && cells.tokenOf(focusedEntity) !== null
             && DataManager.getFocusedCell() === focusedEntity && plotContainer.isConnected) {
           highlightFocusedEntity(plotContainer, data, settings, entityType);
@@ -1214,7 +1214,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   if (focusedIndex === -1) {
     // a cell the subset does not show: the header badge says so, and a ring
     // marks where it lies in this plot
-    if (entityType === 'cells') return duringWork('the focused cell', () => drawOutsideRing(plotContainer, data, settings, focusedEntity), plotContainer);
+    if (entityType === 'cells') return duringWork('the focused cell', () => drawOutsideRing(plotContainer, data, settings, focusedEntity));
     removeHighlight(plotContainer);
     return;
   }
