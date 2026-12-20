@@ -46,7 +46,7 @@
  "annzarro/tests/browser/test_panel_height.py": 3.4,
  "annzarro/tests/browser/test_panel_set_loads_closed.py": 77.7,
  "annzarro/tests/browser/test_partial_refresh_notice.py": 15.1,
- "annzarro/tests/browser/test_plot_spec_page.py": 113.0,
+ "annzarro/tests/browser/test_plot_spec_page.py": 116.0,
  "annzarro/tests/browser/test_point_colours.py": 9.3,
  "annzarro/tests/browser/test_portable_views.py": 52.4,
  "annzarro/tests/browser/test_refresh_reads_disk.py": 4.0,
