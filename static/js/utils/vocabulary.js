@@ -788,6 +788,8 @@ const wait = Object.freeze({
     draw: (amount, unit) => `Drawing ${amount} ${unit}…`,
     recolor: (amount, unit) => `Recoloring ${amount} ${unit}…`,
     rows: (amount) => `Reading ${amount} rows…`,
+    /** A plot whose rows come from a table that is opening or being built. */
+    source: (title) => `Reading the rows of '${title}'…`,
     /** In the server's line: the place, not a count that is not moving. */
     server: hw.waitingAhead.replace(/:$/, '…'),
     ahead: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'computation' : 'computations'} ahead`

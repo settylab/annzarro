@@ -4,6 +4,7 @@
  */
 import { serverRecipe } from '../../utils/gene-signature.js';
 import { titleOfPanel } from '../../utils/group-host.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { sectionGenes, tooManyGenesText } from './sections.js';
 
 /**
@@ -53,4 +54,14 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
     };
     cache.set(id, out);
     return out;
+}
+
+/**
+ * What the plot waits for while a section's table is opening or being built: the loading display's sentence, or null.
+ * @param {Array<{source: string}>} sections - the plot's sections
+ * @param {(id: string) => {key: string, title: string}} resolveSource - resolveSourceOf, for this plot
+ */
+export function waitingOnTable(sections, resolveSource) {
+    const held = sections.filter((s) => s.source).map((s) => resolveSource(s.source)).find((r) => r.key === 'gate|building');
+    return held ? { text: VOCABULARY.wait.source(held.title) } : null;
 }
