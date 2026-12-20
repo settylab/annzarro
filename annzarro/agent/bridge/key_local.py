@@ -23,13 +23,15 @@ def place_of(run: local.RunFile, next_key: Optional[str] = None) -> ways.Place:
 
 def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[str] = None) -> Said:
     """``run``: a run file that names a door. Raises as :func:`key_connect.connect` does."""
-    name, place = messages.clean_name(name) or "Agent", place_of(run)
-    asked = key_connect.Asked(place, "", name, again, home, state_dir=str(run.path.parent.parent))
+    name = messages.clean_name(name) or "Agent"
     try:
         session = local.LocalSession(run)
         session.verify_server()
     except local.LocalError as error:
         raise CannotConnect(elsewhere(run) or Said(str(error), sentences.TELL)) from None
+    run = session.run                                   # read once more where AnnZarro's key has changed since
+    place = place_of(run)
+    asked = key_connect.Asked(place, "", name, again, home, state_dir=str(run.path.parent.parent))
 
     def ask(key):
         return _ask(session, name, key)
