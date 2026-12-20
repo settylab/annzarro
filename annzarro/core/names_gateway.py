@@ -12,12 +12,12 @@ file is opened. A chunk of variable-length strings states its size in its header
 **What is read** (:class:`ZarrArray`, :class:`H5Dataset`): one-dimensional arrays of a local store.
 
 * zarr, formats 2 and 3: ``vlen-utf8`` strings and fixed-width text, bytes, numbers and flags, with no compressor or one of gzip, zlib, blosc, lz4 and zstd,
-  and a crc32c checksum around it.
+  and a crc32c checksum around it; in format 3 also in shards (:class:`_Shards`), whose index is checked as a whole before a chunk is fetched by it.
 * .h5ad: contiguous and compact datasets of fixed-width items (HDF5 copies a slice: there is no chunk to decode), chunked ones with shuffle, gzip, lzf and
   fletcher32, and variable-length strings, whose references (a length, the address of a heap collection, an index in it) are summed before a string is made
   and whose strings are taken out of the file's global heap here.
 
-Everything else (a sharded array, another codec or filter, a remote store, a virtual or external dataset) and everything that does not decode to what its
+Everything else (shards within shards, another codec or filter, a remote store, a virtual or external dataset) and everything that does not decode to what its
 metadata says is :class:`NotRead`: the caller goes on without the names (``check`` withholds the free text), and nothing is handed to zarr or HDF5 instead.
 
 **One read at a time** (:func:`turn`): the room is the process's, not a read's. Who waits longer than :data:`WAIT_S` gets ``NotRead``, and a read itself ends after
@@ -54,6 +54,7 @@ SLOW_KEPT_S = 300.0            # chosen: how long names that took longer are not
 PIECE_ROWS = 32768             # chosen: the most names handed over together
 PIECE_BYTES = 1 << 20          # chosen: the encoded bytes parsed together (a longer name is taken alone)
 GZIP_MEMBERS = 10_000          # chosen: the most members of one gzip chunk (each costs a new decoder)
+ABSENT = 2 ** 64 - 1           # zarr's: the offset and the length of a chunk that a shard does not hold
 FEED = 1 << 16                 # chosen: the compressed bytes handed to zlib together
 
 
@@ -71,6 +72,7 @@ class Cause(enum.Enum):
     NO_DATASET = "there is no dataset to read them from"
     SLOW = f"reading them took more than {READ_S:g} seconds. Ask again in {SLOW_KEPT_S / 60:g} minutes"
     BUSY = "another read of names did not end in time. Ask again"
+    CHANGED = "the dataset was changed while they were read. Ask again"
 
 
 class NotRead(Exception):
@@ -480,12 +482,97 @@ def _array_meta(array) -> dict:
             "filters": [f.get_config() for f in (array.filters or [])]}
 
 
+class _Shards:
+    """The chunks of an array that lie together in the files of shards (zarr format 3, ``sharding_indexed``; anndata's default). A shard holds its chunks in any
+    order and, at its start or its end, an index: the offset and the length of each, or twice :data:`ABSENT` for one that was never written. One index is held
+    at a time. Every chunk it lists must lie inside the shard, outside the index, and share no byte with another: so a shard never gives more stored bytes than
+    it has, and what its chunks decode to counts as it does for any chunk."""
+
+    def __init__(self, meta: dict):
+        self.meta, self.config = meta, meta["codecs"][0].get("configuration") or {}
+        self.at = (-1, None, None)                                                           # the shard at hand, the file it was in, its index
+
+    def layout(self, budget: Budget) -> int:
+        """The rows of a chunk. The index is sized by the metadata, and held for as long as the names are read."""
+        if len(self.meta["codecs"]) != 1 or (self.config.get("codecs") or [{}])[0].get("name") == "sharding_indexed":
+            raise NotRead("sharding_indexed with another codec around it, or within another, has no bounded decoder")
+        outer, inner = ((c.get("chunk_shape") or ()) for c in (self.meta["chunk_grid"].get("configuration") or {}, self.config))
+        if [type(n) for n in outer] != [int] or [type(n) for n in inner] != [int] or not 0 < inner[0] <= outer[0] or outer[0] % inner[0]:
+            raise NotRead(f"shards of {outer} rows with chunks of {inner} are not understood")
+        first, *rest = self.config.get("index_codecs") or [{}]
+        order = {"little": "<u8", "big": ">u8"}.get((first.get("configuration") or {}).get("endian"))
+        self.location, self.checked = self.config.get("index_location", "end"), bool(rest)
+        if first.get("name") != "bytes" or order is None or [c.get("name") for c in rest] not in ([], ["crc32c"]) or self.location not in ("start", "end"):
+            raise NotRead("the index of the shards has no bounded decoder")
+        self.order, self.per, self.at = np.dtype(order), outer[0] // inner[0], (-1, None, None)
+        self.size = 16 * self.per + 4 * self.checked
+        budget.hold(self.size, "the index of a shard")
+        return inner[0]
+
+    def fetch(self, path, k: int, budget: Budget) -> Optional[bytes]:
+        """The stored bytes of the chunk ``k`` of the array, None when it was never written; ``path(shard)`` is the file of a shard."""
+        shard, k = divmod(k, self.per)
+        at, file, index = self.at
+        if at == shard and index is None:
+            return None
+        try:
+            with store_confine.open_checked(path(shard), "rb") as fh:
+                stat = os.fstat(fh.fileno())
+                now = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+                if at != shard:
+                    self.at = at, file, index = (-1, None, None)                             # one index at a time
+                    index = self._index(fh, stat.st_size, budget)
+                    self.at = (shard, now, index)
+                elif now != file:
+                    raise NotRead("a shard was changed while it was read", Cause.CHANGED)
+                begin, length = index[k].tolist()
+                if begin == length == ABSENT:
+                    return None
+                budget.hold(length, "a stored chunk")
+                return self._bytes(fh, begin, length)
+        except FileNotFoundError:
+            if at == shard:                                                                  # its index was read, so it was there
+                raise NotRead("a shard was changed while it was read", Cause.CHANGED) from None
+            self.at = (shard, None, None)
+            return None
+
+    def _bytes(self, fh, at: int, size: int) -> bytes:
+        data = os.pread(fh.fileno(), size, at)
+        if len(data) != size:
+            raise NotRead("a shard was cut while it was read", Cause.CHANGED)                 # its size was looked at before
+        return data
+
+    def _index(self, fh, stored: int, budget: Budget) -> np.ndarray:
+        """The index of a shard of ``stored`` bytes, a row ``(offset, length)`` for each chunk, when all of them can be true."""
+        if stored < self.size:
+            raise NotRead("a shard is shorter than its index")
+        budget.make(8 * self.size)                                                           # it is sorted: slow for its bytes
+        low, high = (self.size, stored) if self.location == "start" else (0, stored - self.size)
+        with budget.frame():
+            budget.hold(4 * self.size, "the index of a shard")                               # what the comparisons below make, beside the index itself
+            data = self._bytes(fh, 0 if low else high, self.size)
+            index = np.frombuffer(_crc32c(data) if self.checked else data, dtype=self.order).reshape(-1, 2)
+            there = (index != ABSENT).any(axis=1)
+            begin, length = index[there, 0], index[there, 1]
+            if (length > high - low).any() or (begin < low).any() or (begin > high - length).any():
+                raise NotRead("the index of a shard places a chunk outside its shard")
+            order = np.argsort(begin, kind="stable")
+            begin, length = begin[order], length[order]
+            if (begin[:-1] + length[:-1] > begin[1:]).any():
+                raise NotRead("the index of a shard places chunks that share bytes")
+        return index
+
+
 class ZarrArray(_Array):
     """An array of a zarr store in a local ``directory`` (None for any other store, which is not read)."""
 
     def __init__(self, array, directory: Optional[str]):
         self.array, self.directory, self.n, self.key = array, directory, int(array.shape[0]), str
-        self.meta = _array_meta(array)
+        self.meta, self.shards = _array_meta(array), None
+        if (self.meta.get("codecs") or [{}])[0].get("name") == "sharding_indexed":
+            self.shards = _Shards(self.meta)
+            self.meta = {**self.meta, "codecs": self.shards.config.get("codecs") or [{}]}    # those of a chunk
+        self.folders = self._folders()
         strings = self.meta.get("dtype") == "|O" or (self.meta.get("codecs") or [{}])[0].get("name") == "vlen-utf8"
         self.dtype = None if strings else np.dtype(array.dtype)
         self.fill = array.fill_value if array.fill_value is not None or self.dtype is None else np.zeros((), self.dtype)[()]
@@ -494,6 +581,7 @@ class ZarrArray(_Array):
         meta, steps = self.meta, []
         if self.directory is None:
             raise NotRead("the names of a remote store are not read", Cause.REMOTE)
+        rows = int(self.array.chunks[0]) or 1 if self.shards is None else self.shards.layout(budget)
         if self.dtype is not None and self.dtype.kind not in "SUiufb":
             raise NotRead(f"names of the type {self.dtype} are not read")
         if meta["zarr_format"] == 2:
@@ -516,16 +604,35 @@ class ZarrArray(_Array):
         compressors = [name for name, _ in steps if name != "crc32c"]
         if len(compressors) > 1 or len(steps) - len(compressors) > 1 or not set(compressors) <= {"gzip", "zlib", "blosc", "lz4", "zstd"}:
             raise NotRead(f"the codecs {[name for name, _ in steps]} of the names have no bounded decoder")
-        return int(self.array.chunks[0]) or 1, steps
+        return rows, steps
+
+    def _folders(self):
+        """What tells whether a file was made or removed beside the chunks: the folder of the array and that of its chunks, None for one that is not there."""
+        out = []
+        for name in (".", "c") if self.directory is not None else ():
+            try:
+                stat = os.stat(os.path.join(self.directory, name))
+                out.append((stat.st_dev, stat.st_ino, stat.st_mtime_ns))
+            except OSError:
+                out.append(None)
+        return out
 
     def _fetch(self, k: int, lo: int, budget: Budget):
+        data = self._stored_chunk(k, budget)
+        if data is None and (self.folders[0] is None or self._folders() != self.folders):     # not there: never written, or gone since the read began
+            raise NotRead("chunks went away while they were read", Cause.CHANGED)
+        return data, ()
+
+    def _stored_chunk(self, k: int, budget: Budget) -> Optional[bytes]:
+        if self.shards is not None:
+            return self.shards.fetch(lambda shard: os.path.join(self.directory, self.key(shard)), k, budget)
         try:
             with store_confine.open_checked(os.path.join(self.directory, self.key(k)), "rb") as fh:
                 stored = os.fstat(fh.fileno()).st_size
                 budget.hold(stored, "a stored chunk")
-                return fh.read(stored), ()
+                return fh.read(stored)
         except FileNotFoundError:
-            return None, ()
+            return None
 
 
 # ------------------------------------------------------------------------------------------------ an HDF5 dataset

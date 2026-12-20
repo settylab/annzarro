@@ -213,6 +213,26 @@
   "test_nothing_of_a_far_end_without_the_key_reaches_anybody",
   "test_the_instructions_are_the_helpers_and_the_guide_is_annzarros"
  ],
+ "annzarro/tests/agent/bridge/test_key_next.py": [
+  "test_a_key_that_changed_after_the_run_file_was_read_is_met_by_connect",
+  "test_a_new_connect_forgets_a_next_key_that_is_not_announced",
+  "test_a_next_key_that_another_one_replaced_signs_nothing_any_more",
+  "test_a_next_key_too_far_ahead_is_not_taken",
+  "test_a_paused_agent_learns_it_too",
+  "test_a_request_that_took_longer_does_not_bring_the_old_key_back",
+  "test_a_request_that_waited_through_the_change_is_collected_at_the_start_of_the_tools",
+  "test_an_agent_of_before_goes_over_and_the_old_key_is_refused_from_then_on",
+  "test_an_agent_of_this_computer_goes_over_too",
+  "test_an_answer_is_not_held_up_by_a_record_that_is_in_use",
+  "test_check_shows_the_next_key",
+  "test_collect_is_signed_for_the_key_that_answers_it",
+  "test_connect_keeps_the_key_that_is_announced_while_it_runs",
+  "test_going_up_to_the_door_on_the_day_keeps_the_key_that_answered_there",
+  "test_the_door_takes_both_keys_before_and_the_old_one_no_more_after",
+  "test_the_request_that_waits_learns_what_is_announced_later",
+  "test_what_another_process_wrote_before_the_change_does_not_bring_the_old_key_back",
+  "test_what_connect_wrote_meanwhile_is_not_lost"
+ ],
  "annzarro/tests/agent/bridge/test_key_on_the_way.py": [
   "test_a_name_that_is_not_known_leaves_a_request_waiting_and_the_next_call_is_answered",
   "test_an_agent_whose_row_is_gone_is_told_so_by_the_helper_on_the_signed_way",
@@ -1131,6 +1151,9 @@
   "test_part_zero_is_not_written_into_the_specification",
   "test_the_cells_shown_are_not_every_cell_until_the_subset_has_run",
   "test_when_not_even_the_default_resolves_no_later_number_is_given_over_the_cells"
+ ],
+ "annzarro/tests/agent/plotspec/test_numbers_default_write.py": [
+  "test_the_numbers_of_a_store_as_anndata_writes_it"
  ],
  "annzarro/tests/agent/plotspec/test_numbers_gate.py": [
   "test_a_gate_checked_after_the_computation_fails_this_test",
@@ -8783,6 +8806,31 @@
   "test_rows_that_have_no_index_end_too",
   "test_the_wait_for_a_turn_is_longer_than_a_read",
   "test_what_an_old_h5py_does_not_have_is_a_cause_and_no_attribute_error"
+ ],
+ "annzarro/tests/core/test_names_shards.py": [
+  "test_a_changed_byte_in_a_shard_is_never_a_wrong_name",
+  "test_a_changed_index_does_not_match_its_checksum",
+  "test_a_shard_shorter_than_its_index",
+  "test_a_shard_that_is_cut_while_it_is_read_says_that_the_dataset_changed",
+  "test_a_shard_that_is_deleted_while_it_is_read",
+  "test_a_shard_that_is_replaced_while_it_is_read",
+  "test_a_store_changed_during_the_read_says_so_and_is_read_at_once_afterwards",
+  "test_a_store_that_goes_away_between_two_of_its_arrays_gives_no_names",
+  "test_an_index_at_the_start_is_not_a_chunk_either",
+  "test_an_index_that_lies",
+  "test_chunks_and_shards_that_were_never_written",
+  "test_metadata_of_shards_that_is_not_understood",
+  "test_shards_in_shards_are_not_read",
+  "test_shards_of_any_shape",
+  "test_strings_wherever_the_index_is_and_however_it_is_written",
+  "test_the_chunks_of_a_shard_go_through_the_decoders_of_any_chunk",
+  "test_the_index_counts_in_the_room",
+  "test_the_index_is_read_once_for_a_shard",
+  "test_the_names_of_a_store_as_anndata_writes_it",
+  "test_the_shard_the_tests_below_change_is_read",
+  "test_two_chunks_that_changed_places_are_read_where_the_index_says",
+  "test_what_a_shard_that_lies_makes_the_process_hold",
+  "test_what_checking_an_index_holds_is_what_was_set_aside_for_it"
  ],
  "annzarro/tests/core/test_nullable_encodings.py": [
   "test_categorical_dataframe_column_is_decoded_not_sliced",
@@ -17139,6 +17187,7 @@
   "test_the_pages_own_port_is_not_taken",
   "test_the_port_after_the_pages_is_tried_first_and_then_the_next",
   "test_the_port_and_the_version_are_numbers_in_the_environment",
+  "test_the_port_is_free_when_the_stop_returns_however_late_the_loops_thread_is",
   "test_the_port_is_given_back_at_the_stop_and_when_agents_stay_off",
   "test_the_port_must_be_free_on_loopback_too",
   "test_the_port_used_last_comes_first_and_is_not_taken_from_the_page",
