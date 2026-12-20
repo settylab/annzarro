@@ -21,7 +21,6 @@ outside the overlay.
 import datetime
 import logging
 import os
-import re
 import time
 
 from flask import current_app, jsonify, request
@@ -137,23 +136,6 @@ def _server_state(config):
             _real(panel_sets.directory(config))]
 
 
-def _holds_exports(folder):
-    """Whether AnnZarro keeps exports in ``folder``: a subfolder named as ``export._serving_dir`` names them. (``export`` is also a
-    likely name in a general cache folder: what the operator keeps below it may be added while AnnZarro has no exports there.)"""
-    try:
-        return any(re.fullmatch("[0-9a-f]{12}", name) for name in os.listdir(folder))
-    except FileNotFoundError:
-        return False
-    except OSError:
-        return True             # not to be looked into: refused
-
-
-def _export_folder(config):
-    """``<cache>/export``, never a data directory itself: a later export puts its links there."""
-    from annzarro.utils import paths
-    return _real(os.path.join(str(config.get("cache_dir") or paths.cache_dir()), "export"))
-
-
 def _own_folders(config):
     """Real paths of the folders only AnnZarro writes: what lies in one is its own state, never a data directory. (The users
     file's directory and the state directory themselves may hold data folders of the operator's beside these.)"""
@@ -164,8 +146,7 @@ def _own_folders(config):
     cache = str(config.get("cache_dir") or paths.cache_dir())
     return [_real(p) for p in [state_dir(config), panel_sets.directory(config),
                                *(os.path.join(state, name) for name in _STATE_FOLDERS),
-                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS
-                                 if name != "export" or _holds_exports(_export_folder(config)))]]
+                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS)]]
 
 
 def _active_real_roots(config):
@@ -297,7 +278,7 @@ def add_root():
         if real in parents:
             return "is_a_parent"
         if any(confinement.is_inside(_real(state), [real]) for state in _server_state(config)) \
-                or real == _export_folder(config) or confinement.is_inside(real, _own_folders(config)):
+                or confinement.is_inside(real, _own_folders(config)):
             return "contains_server_state"
         if len(roots) >= MAX_ADMIN_ROOTS:
             return "too_many"
