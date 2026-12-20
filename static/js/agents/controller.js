@@ -53,6 +53,7 @@ function notDone(error) {
  * @param {object} env.api
  * @param {object} env.button - mountAgentsButton's result
  * @param {object|null} env.ownerStore - null when login is on and no owner token is used
+ * @param {object|null} [env.visitorStore] - of a visitor's secret; null where visitors may have no agents
  * @param {() => {path: string, label: string}[]} env.openDatasets
  * @param {{hostname: string}} [env.location]
  * @param {() => number} [env.now]
@@ -63,7 +64,7 @@ function notDone(error) {
  * @param {(state: object) => void} [env.reportLane] - the desktop app is told when a drawing window is wanted
  */
 export function createController(env) {
-    const { api, button, ownerStore, instance } = env;
+    const { api, button, ownerStore, visitorStore = null, instance } = env;
     const loc = env.location || globalThis.location;
     const now = env.now || Date.now;
     let latest = null;
@@ -125,13 +126,13 @@ export function createController(env) {
         // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
         read: async (etag) => {
             const at = shown;
-            const answer = await api.state(etag, pageId);
+            const answer = await api.state(latest ? etag : null, pageId);      // a page that shows nothing needs the whole answer
             if (at !== shown) return { status: 'old' };
             if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); }
             return answer;
         },
         onState: (s) => apply(s),
-        onLocked: () => gotLocked(),
+        onLocked: () => refusedHere(),
         now,
     });
 
@@ -152,7 +153,7 @@ export function createController(env) {
             show(answer);
             return answer;
         } catch (error) {
-            if (error.code === 'locked' && at === shown) gotLocked();
+            if (error.code === 'locked' && at === shown) refusedHere();
             show(error.data);
             throw error;
         }
@@ -202,19 +203,20 @@ export function createController(env) {
             if (await askInCard(host, 'Revoke every agent? They are disconnected at once.', 'Revoke all')) await act('all', (a) => a.revokeAll());
         },
         lock: () => lockNow(),
+        unlock: () => openUnlock(),
+        canUnlock: () => mayUnlock,
         onChanged: () => poller.kick(),
         onOpen: (open) => { panelOpen = open; button.setExpanded(open); if (open) poller.kick(); },
     });
 
     function apply(state) {
         if (mode === 'locked') return;
+        if (latest && !latest.visitor !== !state.visitor) forget();      // a visitor unlocked the page, here or in another tab: another user's agents
         latest = state;
         shown += 1;
         holder.shown(state.grants || []);
-        if (mode !== 'ready') {
-            mode = 'ready';
-            startStage();
-        }
+        mode = 'ready';
+        if (!stopStage) startStage();
         showButton();
         if (opening) { opening = false; later(() => { if (mode === 'ready' && !panel.isOpen()) panel.open(); }, 0); }
         if (env.reportLane) env.reportLane(state);
@@ -235,28 +237,39 @@ export function createController(env) {
 
     function startStage() {
         const stage = agentHook('stage');
-        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, owner: ownerStore ? ownerStore.get() : null }) || null;
+        if (stage && !stopStage) stopStage = stage({ state: () => latest, api, owner: ownerStore ? ownerStore.get() : null, visitor: visitorStore ? visitorStore.get() : null }) || null;
     }
+    function endStage() { if (stopStage) { stopStage(); stopStage = null; } }
 
     const later = env.later || ((fn, ms) => globalThis.setTimeout(fn, ms));
     const RELOOK_MS = 2000;      // chosen: the app's handshake takes less
 
-    function gotLocked() {
-        const ends = latest && latest.owner && Date.parse(latest.owner.expires);
-        if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
-        // a preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3)
+    /** The server does not know this page's proof any more: the one it sent is forgotten, the owner's before the visitor's. */
+    function refusedHere() {
+        if (visitorStore && !(ownerStore && ownerStore.get())) visitorStore.clear();
+        gotLocked();
+    }
+
+    /** Nothing of the user whose agents were shown stays. A preview cannot be accepted any more: the view from before it comes back (M3 contract 6.3). */
+    function forget() {
         proposals.discard({ tell: false });
         notices.clear();
         cards.clear();
         holder.clear();
+        endStage();
+        closeQuestions();
+    }
+
+    function gotLocked() {
+        const ends = latest && latest.owner && Date.parse(latest.owner.expires);
+        if (ends && now() >= ends - 60000) lockNote = EXPIRED_NOTE;       // a minute's slack for the two clocks
+        forget();
         if (ownerStore) ownerStore.clear();
         mode = 'locked';
         opening = false;
         latest = null;
         shown += 1;                // an answer to what was asked before is not shown any more
         visit += 1;
-        if (stopStage) { stopStage(); stopStage = null; }
-        closeQuestions();
         panel.close();
         if (env.desktop) {
             // the app adds the header and replaces a token that ended: nothing for the user to do, so nothing is shown meanwhile
@@ -264,8 +277,8 @@ export function createController(env) {
             later(() => { mode = 'init'; poller.kick(); }, RELOOK_MS);
             return;
         }
-        // the lock icon shows only on a loopback page; elsewhere nothing is shown at all (amendment 4)
-        if (isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
+        // the lock icon shows only on a loopback page; elsewhere nothing is shown at all (amendment 4), unless visitors may have agents
+        if (visitorStore || isLoopbackHost(loc.hostname)) button.lock(); else button.hide();
     }
 
     const NOT_ANSWERED = 'AnnZarro did not answer. The key this page held is no longer kept in this browser; it ends when AnnZarro stops.';
@@ -290,11 +303,16 @@ export function createController(env) {
         if (!accepted()) return false;
         ownerStore.set(result.token);
         ownerStore.dropOthers();
+        await proven();
+        return true;
+    }
+
+    /** The page has a proof again: it asks for the state. */
+    function proven() {
         lockNote = null;
         mode = 'init';
         button.show({ state: 'idle', label: 'Agents: unlocked, waiting for AnnZarro', badge: null, dot: 'none', ring: null, announce: 'Agents: unlocked' });
-        await poller.kick();
-        return true;
+        return poller.kick();
     }
 
     /** The unlock dialog's: the user clicked to reach Agents, so the panel follows. A key from the address opens nothing. */
@@ -302,8 +320,31 @@ export function createController(env) {
         await unlock(key, () => accepted() && (opening = true));
     }
 
+    /** Go on as a visitor: with the secret this browser has, and with a new one where it has none or that one ended. */
+    async function goOn(wanted) {
+        if (visitorStore.get()) {
+            opening = true;
+            await proven();
+            if (mode !== 'locked') return;
+        }
+        const secret = await api.makeVisitor();
+        if (!wanted()) return;
+        visitorStore.set(secret);
+        visitorStore.dropOthers();
+        opening = true;
+        await proven();
+    }
+
+    /** An unlock key is not sent where the connection is open to everyone on the way (L2). */
+    const mayUnlock = loc.protocol !== 'http:' || isLoopbackHost(loc.hostname);
+
+    function openUnlock() {
+        if (!ownerStore || document.querySelector('.agents-dialog')) return;
+        openUnlockDialog(unlockAndOpen, lockNote, { visitors: !!visitorStore, mayUnlock, goOn: visitorStore && mode === 'locked' ? goOn : null });
+    }
+
     button.onOpen(() => {
-        if (mode === 'locked' || button.isLocked()) { if (ownerStore && !document.querySelector('.agents-dialog')) openUnlockDialog(unlockAndOpen, lockNote); return; }
+        if (mode === 'locked' || button.isLocked()) { openUnlock(); return; }
         if (mode === 'init') { opening = true; poller.kick(); return; }      // unlocked, and the first state is still on its way
         if (panel.isOpen()) panel.close(); else panel.open();
     });

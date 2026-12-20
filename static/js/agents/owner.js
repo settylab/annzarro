@@ -11,7 +11,7 @@
 
 import { headers, pattern } from './contract.js';
 
-export const OWNER_HEADER = headers.owner;
+export const OWNER_HEADER = headers.owner; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const KEY_SHAPE = /^[A-Za-z0-9_-]{16,128}$/;
 export const INSTANCE_SHAPE = pattern('instance'); // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const PREFIX = 'annzarro-agent-owner:';
@@ -45,12 +45,13 @@ export function withoutOwnerKey(href) {
  * The owner token of one instance (under `root`, the mount path, when there is one), in the page's storage (a map when the storage refuses, so the page still works until it closes).
  * @param {Storage|null} storage
  * @param {string} instance - 32 hex characters
+ * @param {string} [prefix] - what the store's names begin with (visitor.js keeps its secret in one of these too)
  */
-export function createOwnerStore(storage, instance, root = '') {
+export function createOwnerStore(storage, instance, root = '', prefix = PREFIX) {
     if (!INSTANCE_SHAPE.test(String(instance))) throw new Error('owner store: the instance id has an unexpected form');
     // Under a root path other AnnZarro instances may share this origin, so page storage: the key names the root, and what is dropped at
     // an unlock is only what this root's earlier runs kept (M2-CONTRACT 3h L18). At the root the key is as it always was.
-    const scope = root ? `${PREFIX}${root}:` : PREFIX;
+    const scope = root ? `${prefix}${root}:` : prefix;
     const name = scope + instance;
     const ownRun = (key) => key.startsWith(scope) && INSTANCE_SHAPE.test(key.slice(scope.length));
     let memory = null;

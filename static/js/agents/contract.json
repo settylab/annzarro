@@ -91,7 +91,6 @@
     "labelClient": "client",
     "purposeUnlock": "unlock"
   },
-  "visitor": "/api/v1/agent/visitor",
   "documents": {
     "stage": "/agent/stage",
     "lane": "/agent/lane"

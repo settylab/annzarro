@@ -4,7 +4,8 @@
  *
  * Start: ask `hello` for the instance id (no proof needed; a 404 means no agent interface, and nothing is shown), take an unlock key
  * from the address when one is there (`#owner=`), exchange it for an owner token kept in this page's storage under the instance id,
- * take the key out of the address, and start the state polling. A page with no sign-in and no token is locked.
+ * take the key out of the address, and start the state polling. A page with no sign-in and no token is locked; where `hello` says that
+ * visitors may have agents, its user can go on as a visitor (visitor.js).
  */
 import { appUrl } from '../utils/app-url.js';
 import { ownNavigation } from '../utils/own-navigation.js';
@@ -17,6 +18,7 @@ import { proposalCard } from './proposal-card.js';
 import { createProposalNotices } from './proposal-notice.js';
 import { proposalHost } from '../app/proposal-host.js';
 import { createOwnerStore, ownerKeyFromFragment, withoutOwnerKey } from './owner.js';
+import { createVisitorStore } from './visitor.js';
 import { isLoopbackHost } from './connect-prompt.js';
 import { appRoot } from '../utils/app-url.js';
 import { registerDrawLane } from './draw-boot.js';
@@ -50,13 +52,15 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     // a key in an address that is plain HTTP beyond loopback is never sent: the connection is open to everyone on the way (L2)
     if (desktop || (key && loc.protocol === 'http:' && !isLoopbackHost(loc.hostname))) key = null;
     let store = null;
+    let visitor = null;            // the store of a visitor's secret, where visitors may have agents
     const areas = { tab: area('sessionStorage'), browser: area('localStorage') };
     let identity = null;
-    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getPage: () => (identity ? identity.id() : null), url: appUrl });
+    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getVisitor: () => (visitor ? visitor.get() : null), getPage: () => (identity ? identity.id() : null), url: appUrl });
     let hello;
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
     store = desktop ? null : createOwnerStore(storage, hello.instance, appRoot(doc));
+    if (!desktop && hello.visitors === true) visitor = createVisitorStore(storage, hello.instance, appRoot(doc));
     let controller = null;
     identity = createPageIdentity({ storage: areas.tab, instance: hello.instance, onChange: (old) => controller && controller.moved(old) });
     const left = () => identity.rest();      // page-life.js hears of it only from the controller on
@@ -70,7 +74,7 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
 
     const button = mountAgentsButton(anchor);
     controller = createController({
-        api, button, ownerStore: store, instance: hello.instance, location: loc, identity,
+        api, button, ownerStore: store, visitorStore: visitor, instance: hello.instance, location: loc, identity,
         told: { request: createTold(areas.tab, hello.instance), agent: createTold(areas.browser, hello.instance) },
         desktop, reportLane: createLaneReporter(globalThis.api),
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },

@@ -3479,6 +3479,9 @@
   "test_the_page_id_of_an_unlock_is_a_tooltip",
   "test_with_agents_on_the_header_fits_and_keeps_the_other_labels"
  ],
+ "annzarro/tests/browser/test_agents_visitors.py": [
+  "test_two_visitors_and_the_owner_each_have_agents_of_their_own"
+ ],
  "annzarro/tests/browser/test_app_loads.py": [
   "test_the_page_loads_with_no_module_or_script_error"
  ],
@@ -10233,6 +10236,16 @@
   "view_held true and an unchanged view under 10 minutes sends nothing; absent view_held never triggers",
   "with no tick nothing is read and nothing is sent",
   "with the tick it sends once per change, and again after sharing was off"
+ ],
+ "annzarro/tests/js/agents-visitors.test.mjs": [
+  "a locked page is a visitor\\u2019s only once its user says so, and the panel follows",
+  "a request carries one proof: the owner token where there is one, else the visitor\\u2019s secret",
+  "a secret that ended is forgotten, and going on makes a new one though the answer looks the same",
+  "an owner whose token ended keeps the visitor\\u2019s secret; one press goes on, also where that secret ended meanwhile",
+  "an unlock key is never asked for where the connection is open to everyone on the way",
+  "on the computer itself a visitor can still unlock the page, and is the owner from then on",
+  "where the places are taken the dialog says so and the page stays locked",
+  "where visitors may have none, nothing is offered: away from the computer no button, on it whose agents they are"
  ],
  "annzarro/tests/js/aggregation-symbols.test.mjs": [
   "Fraction of cells is c\\u207a, Fraction of genes g\\u207a and % of total %: the words of the three shares are told apart",

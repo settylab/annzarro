@@ -11,7 +11,7 @@ import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js
 import { createConnectSection } from './panel-connect.js';
 import { createGiveSection } from './panel-give.js';
 import { requestsSection } from './panel-requests.js';
-import { NEW_KEY } from './connect-words.js';
+import { NEW_KEY, VISITORS_AGENTS, VISITORS_MAY } from './connect-words.js';
 import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL } from './facts.js';
@@ -32,7 +32,11 @@ export function createPanel(ctx) {
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
     const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { title: 'Lock this page again: it needs a new key to use agents' } });
     lockButton.hidden = true;
-    const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton,
+    // whoever started this AnnZarro and went on as a visitor can still unlock the page
+    const unlockButton = button('Unlock\u2026', () => ctx.unlock(), { focusKey: 'unlock-here' });
+    unlockButton.hidden = true;
+    const visiting = h('p', { class: 'small', text: VISITORS_AGENTS, attrs: { hidden: true } });
+    const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton, unlockButton,
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
@@ -42,7 +46,7 @@ export function createPanel(ctx) {
         h('p', { class: 'small text-muted mb-1', text: 'For an annzarro program from before 0.10, or a program without it.' }), connect.el);
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
-    root.append(header, warning, hosts.drawing, hosts.waiting, hosts.requests, hosts.drawn, hosts.agents, give.el, older, activity.el, foot);
+    root.append(header, warning, visiting, hosts.drawing, hosts.waiting, hosts.requests, hosts.drawn, hosts.agents, give.el, older, activity.el, foot);
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
@@ -88,7 +92,7 @@ export function createPanel(ctx) {
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
         const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
-        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked], () => {
+        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked, state.visitor], () => {
             const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act('all', (api) => api.pauseAll(!paused, paused ? version : undefined)), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
             pause.disabled = !some;
@@ -96,7 +100,7 @@ export function createPanel(ctx) {
             // the date is always said: a time alone would read as today's
             const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}.` });
             // without sign-in the page is the owner's; whose press it is with sign-in is the route's to say
-            const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false ? button('New key\u2026', async () => {
+            const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false && !state.visitor ? button('New key\u2026', async () => {
                 if (await askInCard(foot, NEW_KEY, 'Make a new key')) await ctx.act('all', (api) => api.newKey());
             }, { kind: 'danger', focusKey: 'new-key' }) : null;
             return [until, pause, revoke, newKey];
@@ -115,10 +119,14 @@ export function createPanel(ctx) {
         const held = focused();
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
-            warning.append(h('strong', { text: OWNER_WARNING }), ' ', OWNER_WARNING_TAIL, ' ',
+            warning.append(h('strong', { text: OWNER_WARNING }), ' ', state.policy && state.policy.visitors ? VISITORS_MAY : OWNER_WARNING_TAIL, ' ',
                 h('a', { text: 'Learn more', attrs: { href: GUIDE_URL, target: '_blank', rel: 'noopener noreferrer' } }));
         }
-        lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
+        // a visitor has no Lock, and connects an agent by a request code alone
+        visiting.hidden = !state.visitor;
+        unlockButton.hidden = !state.visitor || !ctx.canUnlock();
+        older.hidden = !!state.visitor;
+        lockButton.hidden = !!state.visitor || state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
         section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),

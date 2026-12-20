@@ -84,7 +84,6 @@ def build() -> dict:
         "handshake": {"localHello": wire.LOCAL_HELLO_PATH, "localUnlock": wire.LOCAL_UNLOCK_PATH, "owner": f"{API_ROOT}/owner",
                       "fieldSep": wire.FIELD_SEP, "labelServer": wire.LABEL_SERVER, "labelClient": wire.LABEL_CLIENT,
                       "purposeUnlock": wire.PURPOSE_UNLOCK},
-        "visitor": f"{API_ROOT}/visitor",
         "documents": {"stage": stage.ROUTE, "lane": desktop.ROUTE},
         "commands": {**COMMANDS, "pairTool": PAIR_TOOL, "mcp": MCP_COMMAND},
         "routes": _routes(),
