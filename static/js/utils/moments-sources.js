@@ -23,8 +23,9 @@ import { clipOf } from './group-statistics.js';
  * @param {number} options.liveDelayMs
  * @param {Function} options.setTimer
  * @param {Function} options.clearTimer
+ * @param {(id: string) => *} options.press - what Update does (utils/derived-sources.js)
  */
-export function createMomentsSources({ store, groupStore, groups, readers, ctxOf, keyOf, context, liveDelayMs, setTimer, clearTimer }) {
+export function createMomentsSources({ store, groupStore, groups, readers, ctxOf, keyOf, context, liveDelayMs, setTimer, clearTimer, press }) {
     const behindGroups = {
         get(id) {
             const src = readers.get(id);
@@ -39,7 +40,7 @@ export function createMomentsSources({ store, groupStore, groups, readers, ctxOf
     const moments = createDerivedSources({
         store,
         sources: behindGroups,
-        context, liveDelayMs, setTimer, clearTimer,
+        context, liveDelayMs, setTimer, clearTimer, press,
         variantOf(resolved, option) {
             const threshold = thresholdOf(resolved.recipe);
             const clip = clipOf(resolved.recipe);

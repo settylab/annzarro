@@ -31,6 +31,7 @@ import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, usageOf } from './consumer-kinds.js';
 import { limit } from './limits.js';
 import { isUnattended, notifySettle, reportSources, reportWork } from './settle-bus.js';
+import { isPressed, pressChain } from './update-press.js';
 
 /** Store states in which a consumer keeps the values it showed for the same cells. */
 const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
@@ -64,10 +65,9 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
  * @param {(recipe: Object) => (variant: Object) => string} [options.hashOf] - walks a recipe's long parts once, then hashes each variant
  * @param {(recipe: Object, hash: Function) => string} options.editHashOf - covers every variant: equal means no setting changed
  * @param {(parts: {hash: string, dataset: string, subset: (string|null)}) => string} options.keyOf - the store key
- * @param {(recipe: Object) => Object} [options.copyOf] - a copy no later edit of the source can change (the recipe
- *   itself when `recipe()` makes a fresh one each time)
- * @param {(option: Object) => boolean} [options.isOption] - false for an option of another source type, left over
- *   while a consumer switches: nothing is asked for it
+ * @param {(recipe: Object) => Object} [options.copyOf] - a copy no later edit of the source can change (default: the recipe itself)
+ * @param {(option: Object) => boolean} [options.isOption] - false for an option left over of another source type: nothing is asked for it
+ * @param {(id: string) => *} [options.press] - what Update does in a notice that only names the source (default: `update` below)
  * @param {Record<string, string>} [options.failureStates] - a store failure reason stated as a state of its own
  * @param {(values: *) => number} [options.countOf] - the cells a value covers, checked against `context().cells`
  * @param {string} [options.kind] - a source's kind when it does not say
@@ -79,7 +79,7 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
 export function createDerivedSources({ store, sources, context, variantOf, hashOf = () => null, editHashOf, keyOf,
     copyOf = (recipe) => recipe,
     isOption = () => true, failureStates = {}, countOf = (values) => values.length,
-    kind: defaultKind = null, thing = 'value', liveDelayMs = 350,
+    kind: defaultKind = null, thing = 'value', liveDelayMs = 350, press = null,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
     /** @type {Set<Object>} every handle, in the order consumers came */
     const handles = new Set();
@@ -232,7 +232,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     const checking = (id) => pending.has(id) && !pending.get(id).held;
     reportWork(() => [...handles].filter((h) => (h.onItsWay || checking(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
-    reportSources({ handles: () => handles, heldOf: (id) => heldOf(id), checking, update: (id) => { if (sources.get(id)) apply(id); } });
+    reportSources({ handles: () => handles, heldOf: (id) => heldOf(id), checking, update: (id) => (press || update)(id) });
 
     function readOne(handle) {
         const id = handle.id;
@@ -414,7 +414,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             return;
         }
         // nothing is shown for the recipe applied (no input yet, one a mode cannot use): with no drawing to keep the edit is applied at once
-        if (pressed.has(id) || showsNothing(id, was)) {
+        if (pressed.has(id) || isPressed(id) || showsNothing(id, was)) {
             if (p && p.timer) clearTimer(p.timer);
             apply(id);
             return;
@@ -435,15 +435,28 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         notifySource(id);
     }
 
+    /** "Update": apply the held edits now, of `id` and of the sources it reads and that read it (`chain`, the first read first). */
+    function update(id, chain = [id]) {
+        if (!sources.get(id)) return false;
+        pressChain(id);
+        let moved = false;         // whether a source above was edited: the edit it makes of those below is part of this press
+        for (const one of chain) {
+            const edited = pending.has(one);
+            if (edited || one === id) apply(one);
+            if (moved && bySource.has(one)) pressed.add(one);
+            moved = moved || edited;
+        }
+        return true;
+    }
+
     return {
         /**
          * A consumer needs the values of source `id`, read in `option`.
          * @param {string} id
          * @param {{consumer: {kind: string, role?: string, panelId?: ?string, host?: *}, option?: Object,
          *   visible?: () => boolean, onChange: (snapshot: Object) => void, onError?: (error: Error) => void}} spec - `onError`: what `onChange` threw
-         *   `consumer.kind`: one of utils/consumer-kinds.js; an unknown or missing kind throws. `role`: the slot in the
-         *   consumer ('color', 'x', 'column'), not counted. `panelId`: the consumer's panel, which a gate is asked
-         *   about. `host`: who shares a request, for "Cancel for 3 plots"; the panel when not given.
+         *   `consumer.kind`: one of utils/consumer-kinds.js; an unknown or missing kind throws. `role`: the slot in the consumer
+         *   ('color', 'x'), not counted. `panelId`: whom a gate is asked about. `host`: who shares a request; the panel when not given.
          */
         watch(id, { consumer, option = {}, visible = () => true, onChange, onError }) {
             const { kind, role = '', panelId = null, host = panelId } = consumer || {};
@@ -533,28 +546,15 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         },
 
         /**
-         * What the values of one option would cost, asked of the server without computing anything (the estimate
-         * tiers). Null when the source is gone, gated or asks nothing for it.
-         * @returns {Promise<Object|null>} the estimate reply
+         * What the values of one option would cost (the estimate tiers), asked without computing anything.
+         * @returns {Promise<Object|null>} the estimate reply; null when the source is gone, gated or asks nothing for it
          */
         async estimate(id, option) {
             const v = optionOf(id, option);
             return v ? store.estimateFor(v.recipe, context().dataset, v.hash) : null;
         },
 
-        /** "Update": apply the held edits now, of `id` and of the sources it reads and that read it (`chain`, the first read first). */
-        update(id, chain = [id]) {
-            if (!sources.get(id)) return false;
-            let moved = false;         // whether a source above was edited: the edit it makes of those below is part of this press
-            for (const one of chain) {
-                const edited = pending.has(one);
-                if (edited || one === id) apply(one);
-                if (moved && bySource.has(one)) pressed.add(one);
-                moved = moved || edited;
-            }
-            return true;
-        },
-
+        update,
         /**
          * The dataset or the cells shown changed: every handle moves to its new key. A gate the change lifts (a table
          * factor's cells under its limit again) lets the edits made under it count: each source is compared again.

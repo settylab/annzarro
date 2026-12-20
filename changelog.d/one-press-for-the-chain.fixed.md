@@ -1,0 +1,3 @@
+**One press of Update is enough.** A change could pass from a grouping through a table to a second grouping, or from the counts of a group to the mean of its genes, and each of them then waited for a press of its own. Now one press brings everything that is made of it up to date. A later change waits for its own press, as before.
+
+**A panel that shows the previous numbers has the Update button itself.** While the page still asked how long a change would take, a Venn or an UpSet of a group said "Previous numbers" without a button. If the answer never came, there was nothing to press on that panel.

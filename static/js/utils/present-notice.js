@@ -1,7 +1,7 @@
 /**
  * A panel that shows numbers from before a change says so itself, also when the change is in a panel it only reads through others
- * (utils/present-state.js). One more source of notices for the page's painter (utils/host-binding.js): a change that waits for a
- * press is said over the plot with the button Update, one under way in the panel's status strip.
+ * (utils/present-state.js). One more source of notices for the page's painter (utils/host-binding.js): a change that Update applies
+ * is said over the plot with that button, also while its cost is still asked for; one under way in the panel's status strip.
  *
  * An ordinary edit is checked and drawn within a moment, so what passes by itself is said only once it has lasted SAID_AFTER_MS; a
  * change that waits for a press is said at once. A headless export says nothing here: a strip would change the size of its plots.
@@ -32,7 +32,7 @@ function noticeOf(now) {
         : now.kind === 'checking' ? `Showing the previous numbers. A change in ${where} is being checked.`
             : `Showing the previous numbers. A change in ${where} is not applied.${Number.isFinite(now.seconds) ? ` ${durationText(now.seconds).replace(/^about/, 'About')}.` : ''}`;
     return { state: 'previous', severity: 'notice', tag: { text: 'Previous numbers', title: text }, headline: text, text: '',
-        actions: now.update ? [['score-update', 'Update']] : [], blocksAxis: false, tagOnly: now.kind !== 'held' };
+        actions: now.update ? [['score-update', 'Update']] : [], blocksAxis: false, tagOnly: !now.update };
 }
 
 /** A panel without a plot has no cover and no strip: the sentence and its button stand in a line of their own under its status. */

@@ -353,7 +353,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     const inner = createDerivedSources({
         store,
         sources: readers,
-        context, liveDelayMs, setTimer, clearTimer,
+        context, liveDelayMs, setTimer, clearTimer, press: update,
         // a resolved recipe is made afresh by every read of the source and never edited, and each variant has its hash
         variantOf,
         editHashOf: (resolved) => keyOf(resolved),
@@ -364,8 +364,9 @@ export function createGroupSources({ store, host, context, genesStore = null, li
 
     // the moments of every gene over one group (utils/moments-sources.js): the same sources, behind their groups
     const genesInner = !genesStore ? null : createMomentsSources({ store: genesStore, groupStore: store, groups: inner, readers, ctxOf, keyOf,
-        context, liveDelayMs, setTimer, clearTimer });
+        context, liveDelayMs, setTimer, clearTimer, press: update });
 
+    function update(id) { const chain = chainOf(id, holds); if (genesInner) genesInner.update(id, chain); return inner.update(id, chain); }
     /** A source or an upstream grouping was edited: both derived sources hear it. */
     function changed(id) {
         inner.sourceChanged(id);
@@ -591,7 +592,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         isReady: inner.isReady,
         estimate: inner.estimate,
         /** "Update groups": apply the held edits now, along the whole chain: one press, and no plot of it keeps earlier numbers. */
-        update: (id) => { const chain = chainOf(id, holds); if (genesInner) genesInner.update(id, chain); return inner.update(id, chain); },
+        update,
         contextChanged: () => { inner.contextChanged(); if (genesInner) genesInner.contextChanged(); },
         visibilityChanged: () => { inner.visibilityChanged(); if (genesInner) genesInner.visibilityChanged(); },
         status: inner.status,
