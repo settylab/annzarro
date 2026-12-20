@@ -198,5 +198,5 @@ def page_hint(name, page, new_prompt) -> list:
     if page != "open":
         return [f"Its page is closed: tell the user to press Use here next to '{name}' in Agents."]
     if new_prompt:
-        return [f"If this prompt is from another page: to move it there, tell the user to press Move here next to '{name}'."]
+        return [f"It is in another page. To move it, tell the user to press Move here next to '{name}'."]
     return []
