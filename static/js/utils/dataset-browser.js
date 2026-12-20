@@ -166,7 +166,6 @@ export function createDatasetBrowser(services) {
     const modal = bootstrap.Modal.getOrCreateInstance(root);
 
     let S = null;                 // the state of the dialog while it is open
-    let shown = false;
     let closing = false;
     let hiddenPromise = null;      // while the dialog is closing: settles when it has closed
     let returnFocus = null;
@@ -1679,12 +1678,10 @@ export function createDatasetBrowser(services) {
         }
     }, true);
     root.addEventListener('shown.bs.modal', () => {
-        shown = true;
         dom.search.focus();
         dom.search.select();
     });
     root.addEventListener('hidden.bs.modal', () => {
-        shown = false;
         root.classList.remove('dsb-sheet');
         clearTimeout(searchTimer);
         clearTimeout(textTimer);
@@ -1706,7 +1703,7 @@ export function createDatasetBrowser(services) {
     });
 
     function hide() {
-        if (shown || root.classList.contains('show')) modal.hide();
+        modal.hide();       // also before the dialog is seen (dialog-close.js keeps the request); nothing happens where it is not open
     }
 
     // ---- opening -------------------------------------------------------------------------

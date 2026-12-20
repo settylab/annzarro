@@ -60,7 +60,8 @@ GONE = "() => window.__early && !document.querySelector('.modal.show, .modal-bac
     ("#subset-button", "subset-modal", ".btn-close"),
     ("#subset-button", "subset-modal", "Escape"),
     (None, "open-link-modal", "#open-link-cancel"),
-], ids=["subset, Apply", "subset, the cross", "subset, Escape", "open link, Cancel"])
+    ("#dataset-button", "dataset-browser", ".btn-close"),
+], ids=["subset, Apply", "subset, the cross", "subset, Escape", "open link, Cancel", "dataset browser, the cross"])
 def test_a_close_during_the_fade_is_kept(page, opener, dialog, how):
     page.evaluate(EARLY, how)
     if opener:
