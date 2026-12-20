@@ -17255,6 +17255,7 @@
   "test_a_request_signed_for_the_key_before_is_taken_while_its_nonce_lives",
   "test_a_threads_late_answer_of_the_old_key_does_not_bring_it_back",
   "test_a_worker_that_joins_makes_no_key_and_takes_no_other",
+  "test_an_administrator_changes_it_for_every_user",
   "test_an_old_key_offered_again_after_the_change_is_refused",
   "test_an_unlock_that_was_proven_just_before_gives_no_key",
   "test_announcing_twice_is_one_next_key_and_the_current_one_stays",

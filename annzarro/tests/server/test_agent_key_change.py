@@ -18,7 +18,6 @@ from annzarro.tests.server.signed_helpers import CALL, Signer, joined
 from annzarro.tests.server.test_agent_entrance import HELLO, allowed_agent, serve      # noqa: F401  (a fixture)
 
 DAY = 86400
-NEW_KEY = "/api/v1/agent/new-key"
 
 
 def _name(config):
@@ -443,6 +442,21 @@ def test_with_sign_in_only_an_administrator_may(tmp_path, monkeypatch):
     refused = bob._send("post", "new-key", json={})
     assert (refused.status_code, refused.get_json()["error"]) == (403, "admin_only")
     assert identity.read(app.config).fingerprint == old and agent.tool("whoami")[0] == 200
+
+
+def test_an_administrator_changes_it_for_every_user(tmp_path, monkeypatch):
+    from annzarro.tests.server.admin_helpers import unsafe_headers
+    app, _ = world(tmp_path, monkeypatch, auth=True)
+    tab, old = Tab(app, "a", user="bob"), identity.read(app.config).fingerprint
+    agent, _, _ = connected(app, tab)
+    for name, status in (("bob", 403), ("root", 200)):
+        client = Page(app, name).client
+        reply = client.post("/api/v1/admin/agents/new-key", headers=unsafe_headers(client), data="{}")
+        assert reply.status_code == status, reply.get_data()
+    assert reply.get_json() == {"server_key": identity.read(app.config).fingerprint, "ended": 1, "locked": False}
+    assert reply.get_json()["server_key"] != old and agent.tool("whoami") == (401, "ended") and _state_after(app) == NOTHING_LEFT
+    texts = [row["text"] for row in tab.get("activity").get_json()["records"]]
+    assert sum("AnnZarro has a new key." in text for text in texts) == 1, "the user whose agent ended reads why"
 
 
 # ---- whose key it is -----------------------------------------------------------------------------------------------------------------
