@@ -262,7 +262,8 @@ A subset is described by a spec, sent as the `subset=` query parameter (compact 
 ```
 
 `n: null` means every cell that passes `where`, an AND of conditions on obs columns: `in`,
-`not_in` (`values`), `>`, `>=`, `<`, `<=`, `==`, `!=`, `between` (numbers), the case-insensitive
+`not_in` (`values`), `>`, `>=`, `<`, `<=`, `==`, `!=`, `between` (numbers; with `"as": "number"` in the
+condition a text that is a number, `"01"`, counts as it, without it text passes none), the case-insensitive
 text conditions `contains`, `not_contains`, `starts_with`, `not_starts_with`, `ends_with`,
 `not_ends_with` (one non-empty text `value`) and `empty`, `not_empty` (no value; a missing value
 is empty text). An item of `where` may also be a group, `{"any": [...]}` (OR) or `{"all": [...]}`

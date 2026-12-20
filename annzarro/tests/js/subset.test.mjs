@@ -108,12 +108,12 @@ test("a cell table's AND filter on obs columns becomes subset conditions", () =>
     { col: "cluster", op: "in", values: ["5"] },
     { col: "n counts", op: "between", value: [10, 20] },
     { col: "n counts", op: ">=", value: 3 },
-    { col: "doublet", op: "in", values: ["false"] }
+    { col: "doublet", op: "in", values: ["false"] },
+    { any: [{ col: "n counts", op: "<", value: 1 }, { col: "n counts", op: ">", value: 2 }] }
   ]);
-  // the umap column and a number's "not between" are reported; an empty group is just nothing
-  assert.equal(unsupported.length, 2);
+  // the umap column is reported; an empty group is just nothing
+  assert.equal(unsupported.length, 1);
   assert.ok(unsupported.some(u => /X_umap/.test(u)));
-  assert.ok(unsupported.some(u => /!between/.test(u)));
 });
 
 test("every SearchBuilder text condition has a subset op, with the text as typed", () => {
@@ -137,6 +137,44 @@ test("text conditions with nothing to apply are reported, not copied", () => {
   assert.deepEqual(r.where, []);
   assert.equal(r.unsupported.length, 3);
   assert.ok(r.unsupported.every(u => /^(drug|doublet) contains \(/.test(u)), r.unsupported.join("|"));
+});
+
+test("numbers stored as text are sent to be read as numbers, and columns of numbers as before", () => {
+  const texts = new Set(["cluster", "drug", "doublet"]);
+  const copy = (criteria, logic = "AND") => searchBuilderToWhere({ logic, criteria }, COLS, KEY, new Set(["doublet"]), texts);
+  const num = (condition, data, ...value) => sb(condition, data, value, "num");
+  for (const [condition, op] of [["=", "=="], ["!=", "!="], ["<", "<"], ["<=", "<="], [">", ">"], [">=", ">="]]) {
+    const r = copy([num(condition, "cluster", "01"), num(condition, "n counts", "1")]);
+    assert.deepEqual(r, { where: [{ col: "cluster", op, value: 1, as: "number" }, { col: "n counts", op, value: 1 }], unsupported: [] });
+    assert.equal(JSON.stringify(canonicalSubset({ n: null, where: r.where }).where), JSON.stringify(r.where), "on the wire as the server writes it");
+  }
+  assert.deepEqual(copy([num("between", "cluster", "3", "1")]).where, [{ col: "cluster", op: "between", value: [3, 1], as: "number" }]);
+  assert.deepEqual(copy([num("!between", "cluster", "3", "1")]).where,
+    [{ any: [{ col: "cluster", op: "<", value: 1, as: "number" }, { col: "cluster", op: ">", value: 3, as: "number" }] }]);
+  // "5%" is a number to the table and not to the server: said, not copied as a filter that passes no cell
+  const signs = copy([sb("<", "drug", ["5"], "num-fmt")]);
+  assert.deepEqual(signs.where, []);
+  assert.match(signs.unsupported[0], /drug < \(numbers stored as text with other signs/);
+  // `as` is of a number condition alone
+  assert.deepEqual(canonicalSubset({ n: null, where: [{ col: "a", op: "in", values: ["1"], as: "number" }] }).where, [{ col: "a", op: "in", values: ["1"] }]);
+});
+
+test("Not keeps a cell without a value where the table does: in text and Yes/No columns, not in dates", () => {
+  const copy = (criteria, logic = "AND") => searchBuilderToWhere({ logic, criteria }, COLS, KEY, new Set(["doublet"]));
+  const not = (col, v) => ({ col, op: "not_in", values: [v] }), empty = (col) => ({ col, op: "empty" });
+  assert.deepEqual(copy([sb("!=", "drug", ["T"])]).where, [{ any: [not("drug", "T"), empty("drug")] }]);
+  assert.deepEqual(copy([sb("!=", "doublet", ["Yes"])]).where, [{ any: [not("doublet", "true"), empty("doublet")] }]);
+  assert.deepEqual(copy([sb("!=", "drug", ["2024-02-05"], "date")]).where, [not("drug", "2024-02-05"), { col: "drug", op: "not_empty" }]);   // both joined by the AND they are in
+  // in an OR it joins the OR and needs no group of its own
+  const or = copy([sb("!=", "drug", ["T"]), sb("=", "cluster", ["3"])], "OR");
+  assert.deepEqual(or.where, [{ any: [not("drug", "T"), empty("drug"), { col: "cluster", op: "in", values: ["3"] }] }]);
+  // where the server would refuse the depth it is reported, not sent
+  const inner = { logic: "OR", criteria: [sb("=", "cluster", ["1"]), { logic: "AND", criteria: [sb("!=", "drug", ["T"]), sb("=", "cluster", ["2"])] }] };
+  const deep = copy([inner, sb("=", "cluster", ["3"])]);
+  assert.match(deep.unsupported.join("|"), /drug != \(in a group of conditions nested this deep\)/);
+  // a member lost from an AND only widens the filter, so the rest of it is copied
+  const one = (v) => ({ col: "cluster", op: "in", values: [v] });
+  assert.deepEqual(deep.where, [{ any: [one("1"), one("2")] }, one("3")]);
 });
 
 test("OR and nested groups translate, up to two deep", () => {

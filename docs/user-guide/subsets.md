@@ -117,9 +117,11 @@ show the dialog. On a large dataset the steps are the same.
    it passes "is empty" and every "does not ..." condition. Here, `n_genes_by_counts ≥ 1000`.
    **Use** next to a cell table copies that table's filter of an open cell table instead: conditions on obs
    columns joined by AND or OR, in groups nested up to two deep, with =, ≠, the text conditions above, "empty"
-   and "not empty" on text, and the number conditions on numbers. A group copied this way is shown
+   and "not empty" on text, and the number conditions on numbers. A column whose values are all numbers is read as numbers here
+   too, also when they are stored as text, such as clusters "0" to "4": 01, 1 and 1.0 are one number, as in the table. "Not" keeps the cells without a
+   value where the table keeps them, in text and Yes/No columns, so it is copied as "is not one of ... or is empty". A group copied this way is shown
    in words with a remove button. Anything the subset cannot apply to all cells is reported as not
-   copied (a column that is not an obs column, a number's "not between", a text condition on a
+   copied (a column that is not an obs column, numbers written with a sign such as 5%, a text condition on a
    Yes/No column, deeper groups); an OR that has such a condition inside it is not copied at all, since
    leaving that side out would keep fewer cells than the table does. Unlike the table, which only holds
    the cells already loaded, the subset applies the conditions to every cell of the dataset. On a

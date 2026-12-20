@@ -40,7 +40,8 @@ A spec, sent as compact JSON:
 
 Ops: `in`, `not_in` (matched on the value's text: `3` and `3.0` are `"3"`,
 booleans are `"true"`/`"false"`), and `>`, `>=`, `<`, `<=`, `==`, `!=`,
-`between` (inclusive) on numbers. A missing value passes no condition, including
+`between` (inclusive) on numbers. A number op with `"as": "number"` reads texts as numbers too (the copy of a table filter writes it for a
+column not stored as numbers); without it a text passes none, so specs saved before keep their cells. A missing value passes no condition, including
 `!=` and `not_in`.
 
 Text conditions are the cell table's SearchBuilder string conditions: `contains`,

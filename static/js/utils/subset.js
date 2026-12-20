@@ -25,6 +25,7 @@
  *                                                       nested at most MAX_GROUP_DEPTH deep)
  *              | { col, op: '>'|'>='|'<'|'<='|'=='|'!=', value: <number> }
  *              | { col, op: 'between', value: [low, high] }
+ *                A number condition may have `as: 'number'`: a text that is a number ("01") counts as it, as in a table. Without it text passes none.
  *
  * In a deep link or panel set the view's `subset` is that spec, `null` for
  * "every cell" (chosen on a dataset that would otherwise open on a subset),
@@ -55,6 +56,9 @@ export const SUBSET_OPS = [
     { op: 'between', label: 'between', kind: 'range' }
 ];
 
+/** Whether a column of this obs `type` (columns_info) is stored as numbers. */
+export const isNumberType = (type) => /^(u?int|float)\d*$|^nullable-(int|float)/i.test(String(type || ''));
+
 /**
  * The operators the dialog offers for a column of obs `type` (columns_info): the list and text operators for a categorical, string or
  * boolean column, the number operators and "between" for a numeric one, "is empty" and "is not empty" for both. A column of unknown type
@@ -66,7 +70,7 @@ export const SUBSET_OPS = [
 export function opsFor(type, numericLevels = false) {
     const t = String(type || '');
     if (!t) return SUBSET_OPS;
-    const numeric = /^(u?int|float)\d*$|^nullable-(int|float)/i.test(t);
+    const numeric = isNumberType(t);
     // a category column whose levels all read as numbers (clusters 0 to 12) takes the number operators too, as the server does
     const fits = SUBSET_OPS.filter(o => numeric ? o.kind === 'number' || o.kind === 'range'
         : o.kind === 'text' || o.kind === 'string' || (numericLevels && (o.kind === 'number' || o.kind === 'range')));
@@ -122,18 +126,19 @@ function canonicalCondition(c, depth) {
         return { col: c.col, op: c.op, value };
     }
     if (EMPTY_OPS.has(c.op)) return { col: c.col, op: c.op };
+    const read = c.as === 'number' ? { as: 'number' } : {};
     if (c.op === 'between') {
         const bounds = Array.isArray(c.value) ? c.value : [];
         if (bounds.length !== 2 || bounds.some(isMissing)) throw incomplete(`${c.col}: between needs two numbers`);
         const [lo, hi] = bounds.map(Number);
         if (!Number.isFinite(lo) || !Number.isFinite(hi)) throw new Error(`${c.col}: between needs two numbers`);
-        return { col: c.col, op: c.op, value: lo <= hi ? [lo, hi] : [hi, lo] };
+        return { col: c.col, op: c.op, value: lo <= hi ? [lo, hi] : [hi, lo], ...read };
     }
     if (NUMBER_OPS.has(c.op)) {
         const value = Number(c.value);
         if (isMissing(c.value)) throw incomplete(`${c.col}: ${c.op} needs a number`);
         if (!Number.isFinite(value)) throw new Error(`${c.col}: ${c.op} needs a number`);
-        return { col: c.col, op: c.op, value };
+        return { col: c.col, op: c.op, value, ...read };
     }
     throw new Error(`Unknown filter operator ${c.op}`);
 }
@@ -378,7 +383,7 @@ const STRING_CONDITIONS = {
  * Only what the server can evaluate with the same meaning is translated:
  * conditions over obs columns (text: =, !=, contains, starts with, ends with
  * and their negations, empty, not empty; numbers: =, !=, <, <=, >, >=,
- * between, empty, not empty), joined by AND or OR in groups nested up to
+ * between, not between, empty, not empty), joined by AND or OR in groups nested up to
  * MAX_GROUP_DEPTH deep. Anything else is reported in `unsupported` and NOT
  * silently dropped by the caller. A dropped member of an AND only makes the
  * subset broader than the table; a dropped member of an OR would make it
@@ -389,9 +394,10 @@ const STRING_CONDITIONS = {
  * @param {Array<{type: string, key: string, column?: string}>} columns - the table's columns
  * @param {(column: Object) => string} columnKey - getColumnKey from table-data.js
  * @param {Set<string>} [booleanCols] - obs columns holding booleans (shown as Yes/No)
+ * @param {Set<string>} [textCols] - obs columns not stored as numbers: the table reads one whose values are all numbers as numbers
  * @returns {{where: Array, unsupported: string[]}}
  */
-export function searchBuilderToWhere(details, columns, columnKey, booleanCols = new Set()) {
+export function searchBuilderToWhere(details, columns, columnKey, booleanCols = new Set(), textCols = new Set()) {
     const unsupported = [];
     const byKey = new Map((columns || []).map(c => [columnKey(c), c]));
 
@@ -418,7 +424,10 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
             if ((cond === '=' || cond === '!=') && values.length) {
                 let v = values[0];
                 if (isBool) v = { yes: 'true', no: 'false' }[String(v).toLowerCase()] ?? v;
-                return { col, op: cond === '=' ? 'in' : 'not_in', values: [String(v)] };
+                if (cond === '=') return { col, op: 'in', values: [String(v)] };
+                // "Not" in the table keeps a cell without a value in a text column, where it is empty text, and not in a date column
+                const not = { col, op: 'not_in', values: [String(v)] };
+                return crit.type === 'date' ? { all: [not, { col, op: 'not_empty' }] } : { any: [not, { col, op: 'empty' }] };
             }
             if (STRING_CONDITIONS[cond]) {
                 const text = values.length ? String(values[0]) : '';
@@ -436,11 +445,19 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
             return null;
         }
         const nums = values.map(Number);
+        const read = textCols.has(col) ? { as: 'number' } : {};
+        if (read.as && crit.type !== 'num') {
+            unsupported.push(`${label} ${cond || ''} (numbers stored as text with other signs, such as % or a comma)`);
+            return null;
+        }
         if (['<', '<=', '>', '>=', '=', '!='].includes(cond) && Number.isFinite(nums[0])) {
-            return { col, op: cond === '=' ? '==' : cond, value: nums[0] };
+            return { col, op: cond === '=' ? '==' : cond, value: nums[0], ...read };
         }
         if (cond === 'between' && nums.length >= 2 && nums.every(Number.isFinite)) {
-            return { col, op: 'between', value: [nums[0], nums[1]] };
+            return { col, op: 'between', value: [nums[0], nums[1]], ...read };
+        }
+        if (cond === '!between' && nums.length >= 2 && nums.every(Number.isFinite)) {
+            return { any: [{ col, op: '<', value: Math.min(nums[0], nums[1]), ...read }, { col, op: '>', value: Math.max(nums[0], nums[1]), ...read }] };
         }
         unsupported.push(`${label} ${cond || ''}`);
         return null;
@@ -450,6 +467,8 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
     function group(det, depth) {
         const items = [];
         let lost = false;
+        const logic = det && det.logic === 'OR' ? 'any' : 'all';
+        const level = depth + 1 + (details?.logic === 'OR' ? 1 : 0);      // of a group that one condition here needs
         for (const crit of (det && Array.isArray(det.criteria)) ? det.criteria : []) {
             if (crit && Array.isArray(crit.criteria)) {
                 if (!crit.criteria.length) continue;             // an empty group filters nothing
@@ -464,7 +483,12 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
                 continue;
             }
             const one = crit ? leaf(crit) : null;
-            if (one) items.push(one); else lost = true;
+            if (one && one[logic]) {
+                items.push(...one[logic]);
+            } else if (one && (one.any || one.all) && level > MAX_GROUP_DEPTH) {
+                unsupported.push(`${crit.data || crit.origData} ${crit.condition} (in a group of conditions nested this deep)`);
+                lost = true;
+            } else if (one) items.push(one); else lost = true;
         }
         // a member lost from an OR would narrow it: give the whole OR up
         if (det && det.logic === 'OR' && lost) return null;

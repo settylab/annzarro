@@ -68,7 +68,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
 
     /** The operator select's choices: the ones that fit the column, and the condition's own when it is another (carried, copied, from a link). */
     function opsOf(cond) {
-        const fits = opsFor(typeOf(cond.col), numeric.has(cond.col));
+        const fits = opsFor(typeOf(cond.col), numeric.has(cond.col) || cond.as === 'number');
         return fits.some(o => o.op === cond.op) ? fits : [...fits, SUBSET_OPS.find(o => o.op === cond.op)].filter(Boolean);
     }
 
@@ -250,6 +250,7 @@ export function createConditionEditor({ box, columns, onChange, onEnter, addButt
             if (col === cond.col) return;
             cond.col = col;
             delete cond.dormant;
+            delete cond.as;             // how a table read the other column
             // the values of the other column mean nothing here; the operator stays when it fits
             const ops = opsFor(typeOf(col));
             setOp(cond, ops.some(o => o.op === cond.op) ? cond.op : (ops[0] || SUBSET_OPS[0]).op, false);

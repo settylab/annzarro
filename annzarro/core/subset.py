@@ -14,6 +14,7 @@ query parameter (compact JSON)::
     {"n": null, "seed": 0, "where": [...]}           every cell passing the filter
     {"n": 5000, "seed": 3, "where": [{"col": "cluster", "op": "in", "values": ["3", "5"]}]}
     {"n": null, "seed": 0, "where": [{"col": "drug", "op": "contains", "value": "mab"}]}
+    {"n": null, "seed": 0, "where": [{"col": "cluster", "op": "<", "value": 3, "as": "number"}]}    clusters stored as text, read as numbers
     {"n": null, "seed": 0, "where": [{"any": [{"col": "a", "op": "empty"}, {"col": "b", "op": ">", "value": 3}]}]}
 
 Which cells: every cell gets a rank key, ``splitmix64(splitmix64(seed) ^ row)``,
@@ -48,6 +49,7 @@ import itertools
 import json
 import math
 import logging
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -135,15 +137,17 @@ class Condition:
     col: str
     op: str
     values: Tuple[Any, ...] = ()
+    as_number: bool = False         # a number op that reads a column's text as numbers, as the cell table does (written "as": "number")
 
     def canonical(self) -> Dict[str, Any]:
         if self.op in TEXT_OPS:
             return {"col": self.col, "op": self.op, "values": list(self.values)}
         if self.op in EMPTY_OPS:
             return {"col": self.col, "op": self.op}
-        if self.op == "between":
-            return {"col": self.col, "op": self.op, "value": list(self.values)}
-        return {"col": self.col, "op": self.op, "value": self.values[0]}
+        out = {"col": self.col, "op": self.op, "value": list(self.values) if self.op == "between" else self.values[0]}
+        if self.as_number:
+            out["as"] = "number"
+        return out
 
 
 @dataclass(frozen=True)
@@ -243,6 +247,10 @@ def _condition(raw) -> Condition:
         return Condition(col, op, (needle,))
     if op in EMPTY_OPS:
         return Condition(col, op, ())
+    read_as = raw.get("as")
+    if op in NUMERIC_OPS and read_as not in (None, "number"):
+        raise SubsetError(f"subset condition '{op}' on {col!r}: 'as' can only be \"number\", got {read_as!r}")
+    as_number = read_as == "number"
     if op == "between":
         bounds = raw.get("value")
         if not isinstance(bounds, list) or len(bounds) != 2:
@@ -250,9 +258,9 @@ def _condition(raw) -> Condition:
         lo, hi = (_number(b, "bound") for b in bounds)
         if lo > hi:
             lo, hi = hi, lo
-        return Condition(col, op, (lo, hi))
+        return Condition(col, op, (lo, hi), as_number)
     if op in NUMERIC_OPS:
-        return Condition(col, op, (_number(raw.get("value"), "value"),))
+        return Condition(col, op, (_number(raw.get("value"), "value"),), as_number)
     raise SubsetError(f"unknown subset condition op {op!r}; "
                       f"use one of {', '.join(TEXT_OPS + STRING_OPS + EMPTY_OPS + NUMERIC_OPS)}")
 
@@ -531,15 +539,39 @@ def _is_missing(v) -> bool:
     return v is None or (isinstance(v, (float, np.floating)) and math.isnan(v))
 
 
-def _numeric(values: Sequence) -> np.ndarray:
-    """float64 view of a column; missing and non-numeric entries are NaN."""
+_NUMBER_TEXT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_BASED_TEXT = re.compile(r"0(?:[xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)")
+
+
+def _text_number(text) -> float:
+    """The number a text stands for where the whole text is one, as the browser reads it ("01", "1.0" and " 1" are 1), else NaN."""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "replace")
+    text = text.strip()
+    if _NUMBER_TEXT.fullmatch(text):
+        x = float(text)
+        return x if math.isfinite(x) else math.nan
+    return float(int(text, 0)) if _BASED_TEXT.fullmatch(text) else math.nan
+
+
+def _numeric(values: Sequence, texts: bool = False) -> np.ndarray:
+    """float64 view of a column; missing and non-numeric entries are NaN. With ``texts`` a text that is a number counts as it."""
     arr = np.asarray(values)
     if arr.dtype.kind in "iuf":
         return arr.astype(np.float64, copy=False)
     if arr.dtype.kind == "b":
         return arr.astype(np.float64)
     out = np.full(len(arr), np.nan)
+    memo: Dict[Any, float] = {}
     for i, v in enumerate(values):
+        if texts and isinstance(v, (str, bytes)):
+            x = memo.get(v)
+            if x is None:
+                x = _text_number(v)
+                if len(memo) < _TEXT_MEMO_MAX:
+                    memo[v] = x
+            out[i] = x
+            continue
         if isinstance(v, (bool, np.bool_)):
             out[i] = float(v)
         elif isinstance(v, (int, float, np.integer, np.floating)):
@@ -613,7 +645,7 @@ def _condition_mask(cond: Condition, values: Sequence) -> np.ndarray:
             return hit
         present = np.fromiter((not _is_missing(v) for v in values), dtype=bool, count=n)
         return present & ~hit
-    x = _numeric(values)
+    x = _numeric(values, cond.as_number)
     with np.errstate(invalid="ignore"):
         if cond.op == "between":
             lo, hi = cond.values
@@ -706,7 +738,7 @@ class _Codes:
                             for c, m in zip(self.categories, self.missing)] + [False], dtype=bool)
             lut = hit if cond.op == "in" else (~self.missing & ~hit)
         else:
-            lut = _compare(cond, np.append(_numeric(self.categories), np.nan))
+            lut = _compare(cond, np.append(_numeric(self.categories, cond.as_number), np.nan))
         out = np.empty(len(self.codes), dtype=bool)
         for start in range(0, len(self.codes), _KEY_BLOCK):
             sl = slice(start, start + _KEY_BLOCK)
@@ -1455,7 +1487,7 @@ def _number_column(col) -> bool:
 def _kind_fits(cond: Condition, col) -> bool:
     """A number op needs a number column, a text op a column that is not one; ``in``, ``not_in``, ``empty`` and ``not_empty`` fit any."""
     if cond.op in NUMERIC_OPS:
-        return _number_column(col)
+        return cond.as_number or _number_column(col)
     if cond.op in STRING_OPS:
         return not _number_column(col)
     return True
