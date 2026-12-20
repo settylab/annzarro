@@ -16,7 +16,6 @@ which kind a user is; ``grants.fits_mode`` and ``tokens.account_current`` do.
 from __future__ import annotations
 
 import base64
-import copy
 import hashlib
 import secrets
 from typing import NamedTuple
@@ -134,7 +133,7 @@ def paste(data, user, account, code, page, given, seen, replaces, now) -> dict:
     # the agent's first question finds its own grant, so nobody collects a request of an allowed key, not even once that grant has ended
     dead = any(g["status"] == "allowed" and grants.live(g, now) for g in mine)
     met = "awaited" if waiting else "pending" if asking else "ended" if mine else "none"
-    for over in [g for g in data["grants"].values() if g["user"] == user and grants.is_request(g) and g["status"] == "denied"]:
+    for over in [g for g in data["grants"].values() if g["user"] == user and grants.is_request(g) and g["status"] in ("denied", "revoked")]:
         if over in mine:
             del data["grants"][over["id"]]          # this one is its successor, with its count
         elif over["ended_by"] == "page_closed":
@@ -197,6 +196,7 @@ def collect(data, row, key, name, way, address, nonce, now, page_open):
     old = data["grants"].get(row["replaces"]) if row["replaces"] else None
     if old is not None and grants.live(old, now):
         grants.move(data, old, "replaced", now)
+        grants.decided(old)                              # the user's word on it: a paste of its code pressed before does not bring it back
     else:
         old = None
     for gone in ("pasted", "pasted_ts", "request_ends_ts", "invited_until_ts", "dead", "replaces"):
@@ -311,10 +311,11 @@ def _forgotten(data, grant, now) -> bool:
     return now >= (max(grant["ended_ts"] + REQUEST_S, grant["invited_until_ts"]) if grants.is_request(grant) else grant["ended_ts"] + KEEP_ENDED_S)
 
 
-def settle(config, data, now) -> dict:
-    """The store as the clock and the pages have it: what is due has happened. ``data`` is changed where it is ``config``'s own copy under
-    the lock (:func:`.store.update`); a reader gets a copy where anything is due (:func:`.store.read`)."""
-    for gid, grant in list(data["grants"].items()):
+def settle(config, data, now, rows=None) -> dict:
+    """The store as the clock and the pages have it: what is due has happened. ``data`` is changed: it is ``config``'s own copy under the
+    lock (:func:`.store.update`), or what :func:`settled` made for a reader. ``rows``: the ids to look at, all where it is None."""
+    for gid in list(data["grants"]) if rows is None else rows:
+        grant = data["grants"][gid]
         if not (grant.get("key") or grants.is_request(grant)):
             continue
         due = _due(config, grant, now)
@@ -327,8 +328,11 @@ def settle(config, data, now) -> dict:
 
 
 def settled(config, data, now) -> dict:
-    """:func:`settle` for a reader: ``data`` itself where nothing is due."""
-    rows = [g for g in data["grants"].values() if g.get("key") or grants.is_request(g)]
-    if not any(_due(config, g, now) or _forgotten(data, g, now) for g in rows):
+    """:func:`settle` for a reader (:func:`.store.read`): ``data`` itself where nothing is due. ``data`` is shared by all readers and what
+    is due stays so until somebody writes, so the rows that are due are copied, and nothing else. They are picked once: a page that goes
+    a moment later is the next read's."""
+    due = [gid for gid, g in data["grants"].items() if (g.get("key") or grants.is_request(g)) and (_due(config, g, now) or _forgotten(data, g, now))]
+    if not due:
         return data
-    return settle(config, copy.deepcopy(data), now)
+    rows = {**data["grants"], **{gid: dict(data["grants"][gid]) for gid in due}}
+    return settle(config, {**data, "grants": rows, "tokens": dict(data["tokens"])}, now, due)

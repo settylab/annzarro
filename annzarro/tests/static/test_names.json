@@ -17012,6 +17012,7 @@
  ],
  "annzarro/tests/server/test_agent_entrance_workers.py": [
   "test_a_connection_another_worker_took_does_not_hold_the_accept_loop",
+  "test_a_question_held_for_the_user_is_answered_when_its_worker_stops",
   "test_a_removed_agent_is_refused_by_every_worker_at_the_next_request",
   "test_a_request_that_runs_is_finished_by_the_worker_that_stops",
   "test_a_silent_stranger_holds_a_stop_no_longer_than_its_time",
@@ -17220,8 +17221,10 @@
  "annzarro/tests/server/test_agent_key_pairing.py": [
   "test_a_certificate_of_this_annzarro_for_an_unknown_key_opens_nothing",
   "test_a_code_pasted_after_its_invitation_ended_is_never_called_not_collected",
+  "test_a_code_pasted_again_after_revoke_is_one_row",
   "test_a_held_collect_answers_the_paste",
   "test_a_key_ends_with_its_account",
+  "test_a_late_paste_after_the_agent_was_replaced",
   "test_a_local_request_is_allowed_in_the_page_and_collected",
   "test_a_local_request_that_is_denied_unanswered_or_met_by_a_restart",
   "test_a_new_key_ends_every_row_of_every_user",
@@ -17256,6 +17259,7 @@
   "test_the_prompt_reuses_an_invitation_for_half_its_hour_and_five_live_at_most",
   "test_the_same_code_again_replaces_the_first_whole",
   "test_the_slow_user",
+  "test_what_is_due_is_read_without_a_copy_of_the_store_and_without_a_change_to_what_is_shared",
   "test_what_is_no_request_code_is_refused_by_name",
   "test_without_a_signature_over_every_field_the_answer_is_waiting_and_nothing_is_written"
  ],
@@ -17555,6 +17559,7 @@
   "test_a_closed_duplicate_beside_its_open_original",
   "test_a_closed_tab_is_gone_thirty_seconds_after_its_goodbye",
   "test_a_collect_ten_seconds_after_the_goodbye",
+  "test_a_decision_stands_where_the_list_of_pages_cannot_be_written",
   "test_a_goodbye_for_another_users_page",
   "test_a_goodbye_outlives_a_restart_and_no_page_is_open_after_one",
   "test_a_goodbye_that_ends_nothing",

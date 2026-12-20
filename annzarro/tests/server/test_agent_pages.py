@@ -341,6 +341,20 @@ def test_proposals_show_in_the_agents_page(made):
     assert tab.poll()["proposals"] == [] and len(other.poll()["proposals"]) == 1
 
 
+def test_a_decision_stands_where_the_list_of_pages_cannot_be_written(made, monkeypatch):
+    app, clock, tab = made
+    agent, invite, version = Agent(app), tab.prompt(), tab.poll()["version"]
+
+    def full(*args, **kw):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setitem(app.config, "PROPAGATE_EXCEPTIONS", False)
+    monkeypatch.setattr(pages, "_change", full)
+    reply = tab.paste(agent.code(invite), version=version)
+    assert reply.status_code == 200, "stored, so it is no error"
+    told = agent.collect(invite)
+    assert told["status"] == "allowed" and tab.use_here(told["grant"]).status_code == 200
+
+
 def test_lock_closes_the_owners_pages(made):
     app, clock, tab = made
     tab.poll()

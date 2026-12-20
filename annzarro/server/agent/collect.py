@@ -155,7 +155,8 @@ def _reply(found: Collected):
 
 
 def _view():
-    """On the entrance. A signed question that gets ``waiting`` is held a while: the user may be pasting."""
+    """On the entrance. A signed question that gets ``waiting`` is held a while: the user may be pasting. Not by a worker that stops: the
+    agent asks again, and the next one answers."""
     if not listeners.on_entrance(request.environ):
         return guard.refuse("not_found", 404)
     config, instance = current_app.config, current_app.extensions["annzarro_agent"].instance
@@ -164,10 +165,11 @@ def _view():
     if found.message is None or found.payload != WAITING or HOLD_S <= 0 or not _held.acquire(blocking=False):
         return _reply(found)
     try:
+        opened = current_app.extensions.get("annzarro_agent_entrance")
         gone = client_gone.probe_of(request.environ) if client_gone.enabled(config) else None
         key, invite, _ = _signed(config, instance, body, wire.WAY_ENTRANCE)
         end = time.monotonic() + HOLD_S
-        while time.monotonic() < end and not (gone and gone()):
+        while time.monotonic() < end and not (gone and gone()) and not getattr(opened, "closed", False):
             time.sleep(HOLD_POLL_S)
             data, now = store.read(config), grants.clock()
             if (key_check.live(config, key) or _collectable(config, data, key, invite, now)
