@@ -159,7 +159,10 @@
  ],
  "annzarro/tests/agent/bridge/test_key_changed_texts.py": [
   "test_a_code_without_an_invitation_of_the_user_is_taken_and_nothing_collects_it",
+  "test_a_prompt_with_the_key_that_was_announced_is_for_the_connection_there_is",
   "test_a_site_with_the_same_instance_id_in_annzarros_place_is_told_nothing",
+  "test_a_site_with_the_same_instance_id_that_allows_the_agent_gets_a_connection_of_its_own",
+  "test_after_new_key_the_connection_at_the_same_address_is_replaced_and_the_helper_says_so",
   "test_the_code_of_another_agent_that_had_the_prompt_is_allowed_when_the_user_pastes_it",
   "test_the_name_shown_is_the_agents_own_whatever_somebody_else_said_with_its_key",
   "test_the_prompt_of_a_site_with_the_same_instance_id_leaves_the_connection_as_it_is",
