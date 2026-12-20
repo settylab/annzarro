@@ -36,6 +36,7 @@ from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import served, _url, N, DATA  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.core import grouping_store as gstore  # noqa: E402
+from annzarro.tests.browser.table_columns import add_column, apply_columns  # noqa: E402
 
 GA, GB = "cell-grouping-A", "cell-grouping-B"
 TA = "cell-table-T"
@@ -198,13 +199,13 @@ def test_the_chooser_has_a_cell_group_tab_and_a_ticked_grouping_is_a_column_name
         .map(b => [b.dataset.type, b.dataset.key, b.checked, b.disabled, b.nextElementSibling.textContent])""", TA)
     assert sorted(boxes) == [["cell-group", GA, False, False, "Grouping 1"], ["cell-group", GB, False, False, "Grouping 2"]], \
         "every grouping, open or closed, by its title"
-    page.evaluate("(id) => { const b = document.querySelector('#cell-group-content-' + id + ' .column-checkbox[data-key=\"%s\"]'); b.click(); }" % GA, TA)
+    add_column(page, TA, "tick", GA, apply=False)
     # the grouping's own panel is open: its groups (and the focused gene's statistics, G9c) are asked without codes, in
     # requests whose order against the table's depends on timing alone, so the table's request is told by what it asks
     before = len(_computes(page))
     before_page = page.evaluate("() => window.__cellGroupCalls.length")
     assert not any(c["want"]["codes"] for c in _computes(page)), "no one reads the codes before the table has the column"
-    page.click(f"#apply-columns-{TA}")
+    apply_columns(page, TA)
     until(page, "([box]) => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim().startsWith('Grouping 1'))", [BOX])
     cols = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => [c.type, c.key, c.label || null])", TA)
     assert ["cell-group", GA, "Grouping 1"] in cols
@@ -345,8 +346,8 @@ def test_a_grouping_built_from_this_table_can_be_shown_but_not_filtered_on_here(
     _shot(page, "g10-menu-loop-light")
     # it can be shown: each cell's group beside its row, with no loop
     for key in (GA, GB):
-        page.evaluate("([id, k]) => document.querySelector('#cell-group-content-' + id + ' .column-checkbox[data-key=\"' + k + '\"]').click()", [TA, key])
-    page.click(f"#apply-columns-{TA}")
+        add_column(page, TA, "tick", key, apply=False)
+    apply_columns(page, TA)
     until(page, "(box) => ['Grouping 1', 'Grouping 2'].every(t => [...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.trim().startsWith(t)))", BOX)
     _filled(page, _index(page, "Grouping 1"))
     _filled(page, _index(page, "Grouping 2"))

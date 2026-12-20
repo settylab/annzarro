@@ -21,6 +21,7 @@ else:
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_gene_panel import DATA, GENES, _url, page, served  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
+from annzarro.tests.browser.table_columns import add_column, apply_columns, pick_method  # noqa: E402
 
 TID, GA, GB = "gene-table-T", "cell-grouping-A", "cell-grouping-B"
 T = f'.tile[data-tile-id="{TID}"]'
@@ -79,9 +80,7 @@ def _open_tab(page, entity=GA):
 
 
 def _pick_agg(page, entity, stat):
-    page.click(f"{_group_group(entity)} .az-score-add-agg")
-    page.locator(AGG).wait_for(state="visible")
-    page.click(f"{AGG} [data-agg='{stat}']")
+    pick_method(page, _group_group(entity), stat)
 
 
 def _agg_entries(page, entity=GA):
@@ -96,16 +95,11 @@ def _agg_entries(page, entity=GA):
 
 def _add(page, stat="mean", layer="logged", entity=GA, group=None):
     """Choose the group, layer and statistic in the add row and press Add column."""
-    g = _group_group(entity)
-    if group is not None:
-        page.select_option(f"{g} .az-score-add-group", group)
-    page.select_option(f"{g} .az-score-add-layer", layer)
-    _pick_agg(page, entity, stat)
-    page.click(f"{g} .az-score-add-btn")
+    add_column(page, TID, "group-stat", entity, apply=False, group=group, layer=layer, stat=stat)
 
 
 def _apply(page):
-    page.click(f"#apply-columns-{TID}")
+    apply_columns(page, TID)
 
 
 def _gene_names(page):

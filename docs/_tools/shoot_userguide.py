@@ -38,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from shots import (DATA_DIR, DSF, Session, Shooter, encode_view, split,  # noqa: E402
                    start_server, stop_server, tile)
+from tut_ui import choose_column, open_tab, press_apply  # noqa: E402
 
 DOCS = HERE.parent
 OUT = DOCS / "_static" / "screens" / "user-guide"
@@ -595,16 +596,9 @@ def shoot_tables(sh, data_dir):
     t = T("gene-table-T")
     toggle_controls(sh, page, "gene-table-T")
 
-    def check(tab, label):
-        page.locator(f"{t} .nav-link", has_text=tab).first.click()
-        time.sleep(0.4)
-        page.locator(f"{t} label:text-is('{label}')").first.click()
-        time.sleep(0.3)
-
-    check("var", "kompot_de_Young_to_Old_mean_lfc")
-    check("var", "kompot_de_Young_to_Old_mahalanobis")
-    page.locator(f"{t} .nav-link", has_text="varp").first.click()
-    time.sleep(0.4)
+    choose_column(page, t, "var", "kompot_de_Young_to_Old_mean_lfc")
+    choose_column(page, t, "var", "kompot_de_Young_to_Old_mahalanobis")
+    open_tab(page, t, "varp")
     # the varp tab is an add row (item, matrix, Add column), not a tick list (table-ui-make.js)
     pane = f"{t} .tab-pane.active"
     sh.log.append("tables: varp item = " + page.eval_on_selector(f"{pane} .az-entity-item", "e => e.selectedOptions[0].text"))
@@ -617,7 +611,7 @@ def shoot_tables(sh, data_dir):
         (3, f"{t} .table-controls h6:text-is('Selected Columns')"),
         (4, f"{t} button:has-text('Apply Changes')"), (5, f"{t} button:has-text('Export CSV')"),
         (6, f"{t} button:has-text('Undo')")])
-    page.locator(f"{t} button", has_text="Apply Changes").click()
+    press_apply(page, t)
     sh.ready(page)
     sh.log.append("tables: headers = " + json.dumps(page.evaluate(
         f"[...document.querySelectorAll('{t} thead th')].map(th => th.textContent.trim())")))

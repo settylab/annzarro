@@ -13,6 +13,7 @@ from annzarro.tests.browser.test_gene_score_plots import (  # noqa: F401
     _box, _action, _drawn, _frame, INIT, page, served, large_page, large_served, _wait_large_coloured, _url)
 from annzarro.tests.browser.test_memory_guard import until
 from annzarro.tests.browser import axis_sets  # noqa: E402
+from annzarro.tests.browser.table_columns import apply_columns  # noqa: E402
 
 
 TWO = {"id": SIG, "title": "T cell score", "genes": ["GENE0001", "GENE0002"], "layers": ["X", "counts"]}
@@ -140,7 +141,7 @@ def test_a_table_column_has_its_own_layer_and_the_tab_lists_the_ticked_columns_t
     assert labels == ["z-score mean · X", "z-score mean · counts"], "the ticked columns only, each naming its layer"
     assert page.evaluate("(id) => [...document.querySelectorAll('#gene-score-content-' + id + ' .az-score-add-layer option')].map(o => o.value)", T.TID) == ["X", "counts"]
     T._add_score(page, SIG, "mean", "counts")
-    page.click(f"#apply-columns-{T.TID}")
+    apply_columns(page, T.TID)
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", T.TID)
     got = [(c["column"], c.get("layer")) for c in cfg if c["type"] == "gene-score"]
     assert ("mean", "counts") in got and ("zscore_mean", "counts") in got
@@ -232,7 +233,7 @@ def test_table_columns_store_their_layer_and_an_old_column_without_one_reads_the
     assert page.is_checked(f"#checkbox-gene-score-{SIG}-zscore_mean-of-X-{T.TID}"), "the old column is shown ticked on X"
     T._add_score(page, SIG, "mean", "X")
     T._add_score(page, SIG, "mean", "counts")
-    page.click(f"#apply-columns-{T.TID}")
+    apply_columns(page, T.TID)
     cfg = page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.filter(c => c.type === 'gene-score').map(c => [c.column, c.layer])", T.TID)
     assert sorted(cfg) == [["mean", "X"], ["mean", "counts"], ["zscore_mean", "X"]], "every column stores its layer; the old one was resolved on load"
     # an old recipe's first layer moves to counts: the columns do not move with it
