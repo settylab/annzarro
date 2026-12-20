@@ -46,7 +46,7 @@ import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity 
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
 import { wait } from '../../utils/wait.js';
-import { VOCABULARY } from '../../utils/vocabulary.js';
+import { WAIT } from '../../utils/wait-words.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
 import { landedAreDrawn } from './request-update.js';
@@ -231,7 +231,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
     const entities = plotType === 'genes' ? DataManager.getGenes() : DataManager.getCells();
     // (names kept on the server are not an array, but they count the cells)
     expected = entities && typeof entities.length === 'number' ? entities.length : null;
-    wait(plotContainer, { text: VOCABULARY.wait.axis(compactCount(expected || 0), unit), cancel: () => cancelLoads(plotContainer, true) }, waiting);
+    wait(plotContainer, { text: WAIT.axis(compactCount(expected || 0), unit), cancel: () => cancelLoads(plotContainer, true) }, waiting);
 
     const { type, key, column } = settings;
     const datasetPath = DataManager.getCurrentDataset();
@@ -692,7 +692,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // came here before the names did and said the dataset had none, for good.
     // Wait for them; only an opened dataset without names gets that sentence.
     if (DataManager.namesPending()) {
-      wait(plotContainer, { text: VOCABULARY.wait.names }, 'names');
+      wait(plotContainer, { text: WAIT.names }, 'names');
       try {
         await DataManager.whenNamesLoaded();
       } finally {
@@ -793,7 +793,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (token === null) return;
     reserved = token;
 
-    wait(plotContainer, { text: VOCABULARY.wait.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, 'full-plot');
+    wait(plotContainer, { text: WAIT.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, 'full-plot');
     overlay = true;
 
     // Validate each axis (x, y, z, color) in settings.

@@ -1,7 +1,7 @@
 import { duringWork } from '../../utils/settle-bus.js';
 import { wait } from '../../utils/wait.js';
 import { cancelLoads } from '../../utils/load-scope.js';
-import { VOCABULARY } from '../../utils/vocabulary.js';
+import { WAIT } from '../../utils/wait-words.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { plotlyColorscale } from '../../utils/color-scales.js';
@@ -999,7 +999,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
         busy: (role) => {
             if (role !== 'color') return;
             started = performance.now();
-            wait(plotContainer, { text: VOCABULARY.wait.recolor(compactCount(plotContainer._pointCount || 0), plotType === 'genes' ? 'genes' : 'cells'),
+            wait(plotContainer, { text: WAIT.recolor(compactCount(plotContainer._pointCount || 0), plotType === 'genes' ? 'genes' : 'cells'),
                 cancel: () => cancelLoads(plotContainer, true) }, 'recolour');
         },
         idle: (role) => {

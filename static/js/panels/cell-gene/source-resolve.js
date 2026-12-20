@@ -4,7 +4,7 @@
  */
 import { serverRecipe } from '../../utils/gene-signature.js';
 import { titleOfPanel } from '../../utils/group-host.js';
-import { VOCABULARY } from '../../utils/vocabulary.js';
+import { WAIT } from '../../utils/wait-words.js';
 import { sectionGenes, tooManyGenesText } from './sections.js';
 
 /**
@@ -63,5 +63,5 @@ export function resolveSourceOf(id, { panelId, cache, adapter, hasGene, perGroup
  */
 export function waitingOnTable(sections, resolveSource) {
     const held = sections.filter((s) => s.source).map((s) => resolveSource(s.source)).find((r) => r.key === 'gate|building');
-    return held ? { text: VOCABULARY.wait.source(held.title) } : null;
+    return held ? { text: WAIT.source(held.title) } : null;
 }

@@ -13,6 +13,8 @@
 
 /** host -> Map(key -> say) */
 const SAID = new WeakMap();
+/** The buttons of a line as last said: a click reads them, so a repaint needs no new listeners. */
+const WAYS = new WeakMap();
 
 const elementOf = (host) => Array.from(host.children).find((c) => c.classList.contains('az-wait')) || null;
 
@@ -44,7 +46,7 @@ function paintButtons(box, ways, el) {
         b.setAttribute('type', 'button');
         b.setAttribute('class', `btn btn-sm ${primary ? 'btn-primary' : 'btn-outline-secondary'}`);
         b.textContent = label;
-        b.addEventListener('click', () => el.__ways[i][1]());
+        b.addEventListener('click', () => WAYS.get(el)[i][1]());
         box.appendChild(b);
     });
 }
@@ -88,6 +90,7 @@ export function wait(host, say, key = '') {
         bar.removeAttribute('aria-valuenow');
         fill.style.width = '';
     }
-    el.__ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel]] : []);
-    paintButtons(buttons, el.__ways, el);
+    const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel]] : []);
+    WAYS.set(el, ways);
+    paintButtons(buttons, ways, el);
 }

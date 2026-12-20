@@ -11,7 +11,7 @@ import { Coverage, GAP, compactCount } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
 import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
 import { wait } from '../utils/wait.js';
-import { VOCABULARY } from '../utils/vocabulary.js';
+import { WAIT } from '../utils/wait-words.js';
 import { setupTableEventListeners } from './table-utilities/listeners.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
@@ -201,7 +201,7 @@ const GeneTablePanel = (function() {
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
                 // the rows (or the old table) stay, faded, until the new ones are there
-                wait(_tableContainer, { text: VOCABULARY.wait.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
+                wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getGenes().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {
                     const tableData = preloaded = await loadTableData(_settings, _plotType, signal);

@@ -780,22 +780,6 @@ const countSets = Object.freeze({
 });
 
 /**
- * What the loading display says (utils/wait.js). An `amount` is a count said by `compactCount` ("11.9M"): the caller formats it.
- */
-const wait = Object.freeze({
-    axis: (amount, unit) => `Reading ${amount} ${unit}…`,
-    names: 'Reading cell names…',
-    draw: (amount, unit) => `Drawing ${amount} ${unit}…`,
-    recolor: (amount, unit) => `Recoloring ${amount} ${unit}…`,
-    rows: (amount) => `Reading ${amount} rows…`,
-    /** A plot whose rows come from a table that is opening or being built. */
-    source: (title) => `Reading the rows of '${title}'…`,
-    /** In the server's line: the place, not a count that is not moving. */
-    server: hw.waitingAhead.replace(/:$/, '…'),
-    ahead: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'computation' : 'computations'} ahead`
-});
-
-/**
  * What a notice says while a computation waits or runs (SHR-47, SHR-48, UX 3.5): the server's place for it and the
  * time left. The page never names whose a job ahead is unless it is its own; these are the fallback sentences.
  */
@@ -1596,4 +1580,4 @@ const order = Object.freeze({ ...orderInList, ...orderInPlots });
 const legendHide = Object.freeze({
     notDrawn: (title) => `cells of hidden legend entries of Color${title ? ` ('${title}')` : ''} are not drawn`
 });
-export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, palette, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, wait, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });
+export const VOCABULARY = Object.freeze({ legendHide, plotOptionsWhy, values, rangeSlider, palette, mapPicker, aggregation, definitions, plotPanel, range, view3d, word, plural, never, phrase, count, cellGene, countPlot, countSets, cellExport, progress, reasons, reference, gateRefusal, table, sourceType, valuesMenu, order, factorOrder, obspRow });

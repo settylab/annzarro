@@ -2,6 +2,7 @@ import { hw } from './host-words.js';
 import { setStatusTag, setScoreNotice, drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
 import { VOCABULARY } from './vocabulary.js';
+import { WAIT } from './wait-words.js';
 import { limit } from './limits.js';
 import { askPolicy, panelOfHost } from './ask-policy.js';
 import { LEVEL_LIMIT_WORDS } from './level-limit-words.js';
@@ -366,7 +367,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
             // waiting in the server's lane (SHR-47): the place in line, not a count that is not moving
             if (queue && queue.ahead > 0) {
                 return { ...out('queued', 'notice', tagOf('queued', `${Result} queued`), `${VOCABULARY.progress.ahead(queue.ahead)}${none}`, note,
-                    [['score-cancel', cancelLabel]]), wait: { text: VOCABULARY.wait.server, detail: VOCABULARY.wait.ahead(queue.ahead) } };
+                    [['score-cancel', cancelLabel]]), wait: { text: WAIT.server, detail: WAIT.ahead(queue.ahead) } };
             }
             const prog = progressText(snap.progress, vocabulary.progressUnit || 'genes');
             const left = timeLeftText(snap.progress);
