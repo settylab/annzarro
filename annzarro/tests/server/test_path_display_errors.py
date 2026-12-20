@@ -78,9 +78,11 @@ def test_any_first_letter_of_a_name_counts(replied, path):
     assert json.loads(replied({"error": f"no {path}"})) == {"error": TEXT}
 
 
-def test_a_reply_too_deep_to_walk_is_the_sentence(replied):
-    deep = '{"error": ' + "[" * 100_000 + f'"{ROOT}"' + "]" * 100_000 + "}"
-    assert ROOT not in replied(deep) and TEXT in replied(deep)
+@pytest.mark.parametrize("levels", [2_000, 100_000])
+def test_a_reply_too_deep_to_walk_is_the_sentence(replied, levels):
+    """2,000 levels are read as JSON (by Python 3.12 and later) and are too deep to walk; 100,000 are too deep to read."""
+    deep = '{"error": ' + "[" * levels + f'"{ROOT}"' + "]" * levels + "}"
+    assert replied(deep) in (TEXT, json.dumps({"error": TEXT}))
 
 
 def test_no_error_and_no_restriction_leave_other_paths(replied):
