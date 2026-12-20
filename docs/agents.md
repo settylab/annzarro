@@ -525,6 +525,18 @@ The owner still presses **Allow**. The bridge dials exactly the address the run 
 `https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
 anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
 
+(agents-new-key)=
+**AnnZarro's key.** Agents know AnnZarro by its key, which lies in the state directory's `agent-identity/` folder. Two commands change it,
+both on the machine where AnnZarro runs and without a restart:
+
+- `annzarro agent new-key` announces a new key that takes over in 8 days. An agent that connects in that time learns it by itself, and
+  no agent has to be connected again.
+- `annzarro agent new-key --now` is for when somebody may have copied AnnZarro's files. The new key holds at once, every agent has to
+  be connected again, and open pages lock. Where it stops in the middle, run it again: it is completed then.
+
+Make a new backup of the folder after either: an older one brings the old key back. Where the folder is lost, AnnZarro makes no new key by
+itself while agents were allowed with the old one: restore the folder, or run `annzarro agent new-key --now`.
+
 **Certificates.** For an `https://` address the certificate is the proof, with the system's authorities, `--ca FILE`, or the
 fingerprint from the Connect text (`--cert-sha256`); the instance id is checked after it. There is no option that turns the
 check off.
