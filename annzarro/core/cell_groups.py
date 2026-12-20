@@ -987,10 +987,10 @@ class _Levels:
                 gone = lv == bn.NO_LEVEL if drop else None
                 if gone is not None and gone.any():
                     x = np.asarray(v[gone], dtype=np.float64)
-                    below = x < lo                          # NaN compares false: it has no value
+                    valued = np.isfinite(x)                 # NaN and the infinities have no value (bn.Counts.n_no_value)
                     if log:
-                        below &= x > 0                      # under log-spaced bins, <= 0 has no value
-                    lv[gone] = np.where(below, OUT_BELOW, np.where(x > hi, OUT_ABOVE, na))
+                        valued &= x > 0                     # nor has <= 0 under log-spaced bins
+                    lv[gone] = np.where(valued & (x < lo), OUT_BELOW, np.where(valued & (x > hi), OUT_ABOVE, na))
                 elif na != NONE16:
                     np.minimum(lv, na, out=lv)          # every level is below na; only NO_LEVEL is above
                 yield start, lv
