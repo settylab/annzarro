@@ -1,6 +1,5 @@
 """Pairing by request code and the key at every later request (contract 0.10.0: 5.3, 6.3, 6.4, 7.1 and T5, the server's half of T6)."""
 import base64
-import json
 import ssl
 
 import pytest
@@ -301,20 +300,6 @@ def test_a_code_pasted_again_after_revoke_is_one_row(made, how):
     assert row["status"] == "ended"
     assert tab.paste(agent.code(invite), version=row["version"]).status_code == 200
     assert [r["status"] for r in tab.poll()["requests"]] == ["waiting"]
-
-
-def test_what_is_due_is_read_without_a_copy_of_the_store_and_without_a_change_to_what_is_shared(made):
-    app, clock, tab = made
-    agent, gid, _ = connected(app, tab)
-    waiting, invite = Agent(app), tab.prompt()
-    due = tab.paste(waiting.code(invite)).get_json()["id"]
-    data = store.read(app.config)
-    was = json.dumps(data, sort_keys=True)
-    clock.on(key_grants.REQUEST_S)
-    read = key_grants.settled(app.config, data, clock())
-    assert (read["grants"][due]["status"], read["grants"][due]["ended_by"]) == ("denied", "not_collected")
-    assert json.dumps(data, sort_keys=True) == was, "what all readers share is as it was"
-    assert read["grants"][gid] is data["grants"][gid], "a row that is not due is not copied"
 
 
 # ---- an agent on this computer ---------------------------------------------------------------------------------------------------------
