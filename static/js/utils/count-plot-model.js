@@ -432,7 +432,7 @@ function prepared(p, mode, input, numeric) {
 function sizeOf(p, numeric, ctx) {
     if (!numeric) return ctx.levelCount ? ctx.levelCount(p) : null;
     const b = p.binning;
-    return b.method === 'manual' ? b.thresholds.length + 1 : b.bins + (b.zero_bin ? 1 : 0);
+    return (b.method === 'manual' ? b.thresholds.length + 1 : b.bins) + (b.zero_bin ? 1 : 0);
 }
 
 /** A number the engine bins, as against a column read by its values (a categorical one, or an integer split by them). */

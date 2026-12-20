@@ -165,6 +165,15 @@ test('each mode refuses over its limit before any request, with the counts and l
     assert.equal(planOf({ mode: 'bar', x: obs('cell_type') }, ctxOf(many)).state, 'ready');
 });
 
+test('the zero bin counts beside typed thresholds too, as the server counts it', () => {
+    const manual = (n, zero) => planOf({ mode: 'bar', x: obs('depth', { binning: { method: 'manual', thresholds: Array.from({ length: n }, (_, i) => i + 1),
+        ...(zero ? { zero_bin: true } : {}) } }) });
+    assert.equal(manual(199, false).state, 'ready');
+    assert.equal(manual(198, true).state, 'ready');
+    const over = manual(199, true);
+    assert.deepEqual([over.state, over.reason, over.counts, over.limits], ['refused', 'too_many_bins', [201], [200]]);
+});
+
 test('bins over the mode limit are refused with the count, and the typed range is known', () => {
     const plan = planOf({ mode: 'hist2d', x: obs('depth', { binning: { method: 'equal_width', bins: 600 } }), y: obs('pseudotime') });
     assert.deepEqual([plan.state, plan.reason, plan.counts, plan.limits, plan.over], ['refused', 'too_many_bins', [600, 100], [512, 512], ['x']]);
