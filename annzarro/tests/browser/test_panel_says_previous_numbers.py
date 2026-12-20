@@ -270,3 +270,34 @@ def test_a_grouping_made_of_a_grouping_behind_a_held_edit_says_so_under_its_stat
     page.wait_for_selector(line, state="detached", timeout=30000)
     page.wait_for_function(SILENT, arg=[OF_NESTED], timeout=30000)
     assert 79 in _numbers(page, OF_NESTED).values() and any("Endothelial" in k and n == 79 for k, n in _numbers(page, OF_NESTED).items())
+
+
+#: where the notice lies over the plot: the share of the plot's height that it covers, and where it ends
+COVERS = f"""(id) => {{ const gd = {GD}; const plot = gd.getBoundingClientRect(); const card = gd.querySelector(':scope > .score-notice .filter-notice__card').getBoundingClientRect();
+    return {{ share: card.height / plot.height, ends: (card.bottom - plot.top) / plot.height, inside: card.left >= plot.left - 1 && card.right <= plot.right + 1,
+        size: [plot.width, plot.height] }}; }}"""
+
+
+@pytest.mark.parametrize("small", ["low", "narrow"])
+def test_in_a_small_panel_the_notice_leaves_the_bars_to_be_seen(opened, small):
+    page, _ = opened(COUNT, estimates="long")
+    if small == "narrow":
+        page.set_viewport_size({"width": 760, "height": 900})
+    else:
+        page.add_style_tag(content=f'.tile[data-tile-id="{COUNT}"] .ccnt-plot-area {{ flex: none; height: 240px; }}')
+    page.wait_for_function(f"(id) => {{ const at = {GD}.getBoundingClientRect(); return Math.min(at.width, at.height) <= 320; }}", arg=COUNT, timeout=10000)
+    page.evaluate(FILTER, [TABLE, "Endothelial"])
+    page.wait_for_function(f"(id) => ({SAYS})(id).update", arg=COUNT, timeout=20000)
+    at = page.evaluate(COVERS, COUNT)
+    assert at["inside"] and at["ends"] < 0.4, f"the notice covers the middle of the plot: {at}"
+    page.click(f'.tile[data-tile-id="{COUNT}"] .score-notice [data-ps-action="score-update"]')
+    page.wait_for_function(SILENT, arg=[COUNT], timeout=30000)
+
+
+def test_the_line_under_a_status_keeps_its_distance_from_the_edge(opened):
+    page, _ = opened(OF_NESTED, estimates="long")
+    page.evaluate(FILTER, [TABLE, "Endothelial"])
+    page.wait_for_selector(f'.tile[data-tile-id="{NESTED}"] .present-line', timeout=20000)
+    gap = page.evaluate("""(id) => { const line = document.querySelector(`.tile[data-tile-id="${id}"] .present-line`); const range = document.createRange();
+        range.selectNodeContents(line.firstChild); return range.getBoundingClientRect().left - line.parentElement.getBoundingClientRect().left; }""", NESTED)
+    assert gap >= 8, f"{gap} px from the panel's edge"
