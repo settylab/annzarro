@@ -21,6 +21,7 @@ outside the overlay.
 import datetime
 import logging
 import os
+import re
 import time
 
 from flask import current_app, jsonify, request
@@ -136,6 +137,17 @@ def _server_state(config):
             _real(panel_sets.directory(config))]
 
 
+def _holds_exports(folder):
+    """Whether AnnZarro keeps exports in ``folder``: a subfolder named as ``export._serving_dir`` names them. (``export`` is also a
+    likely name for a folder of the operator's in a general cache folder.)"""
+    try:
+        return any(re.fullmatch("[0-9a-f]{12}", name) for name in os.listdir(folder))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True             # not to be looked into: refused
+
+
 def _own_folders(config):
     """Real paths of the folders only AnnZarro writes: what lies in one is its own state, never a data directory. (The users
     file's directory and the state directory themselves may hold data folders of the operator's beside these.)"""
@@ -146,7 +158,8 @@ def _own_folders(config):
     cache = str(config.get("cache_dir") or paths.cache_dir())
     return [_real(p) for p in [state_dir(config), panel_sets.directory(config),
                                *(os.path.join(state, name) for name in _STATE_FOLDERS),
-                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS)]]
+                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS
+                                 if name != "export" or _holds_exports(os.path.join(os.path.expanduser(cache), name)))]]
 
 
 def _active_real_roots(config):
