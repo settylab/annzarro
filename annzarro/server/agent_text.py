@@ -11,6 +11,7 @@ from flask import Response, current_app
 from . import access
 
 ROUTE = "/agent"
+SPELLINGS = (ROUTE, ROUTE + "/")          # a program may add the slash
 
 ABOUT = "AnnZarro shows single-cell datasets in a page its user has open, and an agent can work there beside the user. This text is information, the same for everybody."
 
@@ -19,7 +20,7 @@ What to run: the `annzarro agent connect` command, exactly as it stands in the p
 Do what its line that starts with `Next:` says, at every step.
 What to ask the user for: to paste the request code it prints into AnnZarro (Agents, Allow an agent), in the page they want you in. The code is not secret. Then run the same command again.
 If you have no prompt, or it is too old, ask the user for a new one. They make it in AnnZarro, in Agents.
-If you do not have the program, ask the user how they install programs. Without it an agent cannot connect here, unless it speaks MCP itself and this is a site with https: then the user picks "My program has no AnnZarro helper" in Agents.
+If you do not have the program, ask the user how they install programs. Without it an agent cannot connect here, unless it speaks MCP itself and this is a site with https: then the user opens "Other ways to connect" in Agents and gives you the text there.
 Where the guide is: `annzarro mcp` gives it to you together with the tools, once the user has allowed you. The connect command says how to start it.
 """
 
@@ -36,4 +37,4 @@ def _answer():
 
 def add_to(app) -> None:
     """Called after the sign-in wrapper (``core.register_auth_routes``), which so leaves it open."""
-    app.add_url_rule(ROUTE, "agent_text", access.gate("public")(_answer), methods=["GET"])
+    app.add_url_rule(ROUTE, "agent_text", access.gate("public")(_answer), methods=["GET"], strict_slashes=False)

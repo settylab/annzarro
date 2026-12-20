@@ -14,8 +14,8 @@ PORT = 39562
 BASE = f"http://127.0.0.1:{PORT}"
 
 
-def said(client, **sent):
-    reply = client.get("/agent", **sent)
+def said(client, path="/agent", **sent):
+    reply = client.get(path, **sent)
     assert (reply.status_code, reply.mimetype) == (200, "text/plain"), reply.get_data(as_text=True)[:200]
     assert reply.headers["Cache-Control"] == "no-store" and reply.headers["X-Content-Type-Options"] == "nosniff"
     return reply
@@ -34,13 +34,15 @@ def test_everybody_reads_the_same_text(tmp_path, auth):
     assert {r.get_data(as_text=True) for r in replies} == {ON}
     for r in replies:
         assert "X-AnnZarro-Instance" not in r.headers and "Set-Cookie" not in r.headers
+    assert said(app.test_client(), "/agent/").get_data(as_text=True) == ON, "a program that adds a slash reads it too"
     another = make_agent_app(tmp_path / "two", auth=not auth)
     assert said(another.test_client()).get_data(as_text=True) == ON, "another AnnZarro says the same"
 
 
 @pytest.mark.parametrize("auth", [True, False])
 def test_where_agents_are_off_it_says_so_and_names_nothing_to_run(tmp_path, auth):
-    assert said(make_app(tmp_path, auth=auth).test_client()).get_data(as_text=True) == OFF
+    client = make_app(tmp_path, auth=auth).test_client()
+    assert [said(client, path).get_data(as_text=True) for path in ("/agent", "/agent/")] == [OFF, OFF]
     assert "Agents are off on this AnnZarro" in OFF and "`" not in OFF
 
 
@@ -72,15 +74,20 @@ def test_the_commands_it_names_are_the_helpers():
         assert parser.parse_args([*words.split(), *more]).func
 
 
+def test_the_choice_it_names_is_the_pages():
+    assert re.findall(r'"([^"]+)"', ON) == ["Other ways to connect"], "the fold of the Agents panel, in the page's words"
+
+
 def test_the_app_answers_it_without_its_token_and_nothing_else_with_it(tmp_path, monkeypatch):
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     monkeypatch.setenv("HOME", str(tmp_path))                  # the endpoint file is written under the home folder
     monkeypatch.setenv(ENV, "t" * 43)
     client = make_agent_app(tmp_path / "app").test_client()
-    assert said(client, base_url=BASE).get_data(as_text=True) == ON
-    assert client.get("/agent", base_url=f"http://other.example:{PORT}").status_code == 403, "the host rule holds"
-    assert client.post("/agent", base_url=BASE).status_code == 403
-    for path in ("/", "/agent/", "/agent/stage", "/agent/lane", "/agentx", "/api/v1/agent/hello"):
+    for path in ("/agent", "/agent/"):
+        assert said(client, path, base_url=BASE).get_data(as_text=True) == ON
+        assert client.get(path, base_url=f"http://other.example:{PORT}").status_code == 403, "the host rule holds"
+        assert client.post(path, base_url=BASE).status_code == 403
+    for path in ("/", "/agent//", "/agent/stage", "/agent/lane", "/agentx", "/api/v1/agent/hello"):
         assert client.get(path, base_url=BASE).status_code == 403, path
 
 

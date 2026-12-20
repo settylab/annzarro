@@ -168,7 +168,7 @@ def test_the_run_reports_what_each_plot_uses_and_list_agrees(store, tmp_path):
     result = json.loads(proc.stdout)
     uses = {w["panel"]: w["uses"] for w in result["written"]}
     assert uses == {"cell-plot-1": ["cell-table-1"], "cell-plot-2": ["cell-table-1"]}
-    assert all(isinstance(w["seconds"], float) for w in result["written"])
+    assert all(isinstance(w["seconds"], (int, float)) and w["seconds"] > 0 for w in result["written"])     # the page sends exactly 2 s as 2
     listed = cli([str(store), "--panel-set", str(path), "--list", "--json"], tmp_path)
     page_uses = {p["id"]: p["uses"] for p in json.loads(listed.stdout)["panels"]}
     assert {k: page_uses[k] for k in uses} == uses and page_uses["cell-plot-3"] == [], "--list (read in Python) agrees with the page's own reference graph"
