@@ -104,6 +104,11 @@ whenever the request arrived over HTTPS, directly or as reported by `X-Forwarded
 `server.proxy_count` trusted proxies. `true` forces the flag (login over plain `http://` then
 stops working), `false` never sets it.
 
+**Two servers with login on one host name.** A browser keeps cookies by host name and path, not by port, so two AnnZarro
+servers at `host:8000` and `host:8001` (or at two ports of `localhost`, through tunnels) use the same login cookie: signing in to
+one can sign you out of the other. Give each server a host name of its own, or a path of its own with `server.url_prefix`
+({doc}`lab-server`).
+
 ## Restricting a user to chosen datasets
 
 By default every signed-in user can open every dataset in the data directories. To give an
