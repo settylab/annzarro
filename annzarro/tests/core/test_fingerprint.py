@@ -410,19 +410,21 @@ def _set_uns_attr(store, value, consolidate):
 
 
 class _Calls:
-    """Count the file-system calls a function makes (what an NFS mount pays for)."""
+    """Count the file-system calls a function makes (what an NFS mount pays for): those of this thread, not of one an
+    earlier test left running."""
     NAMES = (("os", "stat"), ("os", "listdir"), ("os", "scandir"), ("os.path", "isfile"),
              ("os.path", "isdir"), ("os.path", "exists"), ("builtins", "open"))
 
     def __init__(self, monkeypatch):
         import builtins
-        self.n = 0
+        import threading
+        self.n, mine = 0, threading.get_ident()
         mods = {"os": os, "os.path": os.path, "builtins": builtins}
         for mod, name in self.NAMES:
             real = getattr(mods[mod], name)
 
             def counted(*a, _real=real, **k):
-                self.n += 1
+                self.n += threading.get_ident() == mine
                 return _real(*a, **k)
             monkeypatch.setattr(mods[mod], name, counted)
 
@@ -521,6 +523,17 @@ def test_a_consolidated_store_costs_a_fixed_number_of_calls(tmp_path, monkeypatc
     calls = _Calls(monkeypatch)
     fingerprint.metadata_part(str(big))
     assert calls.n > 500
+
+
+def test_the_calls_of_another_thread_are_not_counted(tmp_path, monkeypatch):
+    import threading
+    calls = _Calls(monkeypatch)
+    other = threading.Thread(target=os.stat, args=(tmp_path,))
+    other.start()
+    other.join()
+    assert calls.n == 0
+    os.stat(tmp_path)
+    assert calls.n == 1
 
 
 def test_zarr_3_consolidated_zarr_json(tmp_path):
