@@ -353,19 +353,29 @@ def test_a_copy_made_while_the_first_tab_reloads_is_a_new_page_when_that_tab_ans
     """T15 (f), the gap: the old page has said goodbye and the new one's script has not run, so the copy finds id and mark."""
     first = world.page()
     agent, mine = world.connected(first), world.page_id(first)
-    held = []
-    world.context.route("**/js/agents/boot.js*", lambda route: held.append(route))
-    with first.expect_request("**/js/agents/boot.js*"):
+    held, gone = [], []
+
+    def hold(route):                             # each tab's own first question, before it looks at its id; WebKit loads a script once for two tabs
+        if route.request.frame.page in gone:
+            route.continue_()
+        else:
+            held.append(route)
+
+    def asks(request):
+        return request.url.split("?")[0].endswith("/agent/hello")
+    world.context.route("**/agent/hello*", hold)
+    with first.expect_request(asks):
         first.reload(wait_until="commit")
-    with first.expect_popup() as opened:
-        first.evaluate("() => { window.open(location.href, '_blank'); }")
+    with world.context.expect_event("request", asks):
+        with first.expect_popup() as opened:
+            first.evaluate("() => { window.open(location.href, '_blank'); }")
     second = opened.value
     both = f"() => [sessionStorage.getItem('annzarro-agent-page:{world.instance}'), sessionStorage.getItem('annzarro-agent-page:{world.instance}:left')]"
-    second.wait_for_selector("#btn-open-link", state="attached")
     assert second.evaluate(both) == [mine, "left"], "the copy looks like a reload"
-    for tab in (first, second):                  # the first one is there again before the copy asks
-        for route in [r for r in held if r.request.frame.page == tab]:
-            route.continue_()
+    assert [r.request.frame.page for r in held] == [first, second], "neither has looked at its id"
+    for tab, route in zip((first, second), list(held)):      # the first one is there again before the copy asks
+        gone.append(tab)
+        route.continue_()
         world.ready(tab)
     assert world.page_id(first) == mine and world.page_id(second) != mine
     assert world.seen(agent.grant, mine)["page"] == "here"
