@@ -49,6 +49,8 @@ class Forwarder:
         self._stamp, self._address = None, ""
         self.record = self.key = self.side = None
         self._written = {}                              # AnnZarro's keys as the record's file has them
+        self._gone = set()                              # keys of AnnZarro's before the one that answers now: none is taken again
+        self._warned = False                            # that the record cannot be written
         self._calls = 0
         self._agreed = None                             # the side whose ``hello`` offered what this agent goes on with
         self._over = None                               # how the request ended that this process waited for
@@ -80,9 +82,15 @@ class Forwarder:
         self._stamp = stamp or self.files.stamp()
         record, self.key = saved
         before, met = self.record, self.side and ways.held(self.side)
-        self._written = _keys_of(record)
-        if met and record.get("grant") == before.get("grant") and record.get("next_server_key") == met["server_key"]:
+        kept, self._written = self._written, _keys_of(record)
+        if not met or record.get("grant") != before.get("grant"):
+            self._gone = set()                          # connected anew
+        elif record["server_key"] in self._gone or record.get("next_server_key") == met["server_key"]:
             record = {**record, **met}                  # it was written before the next key answered here: the old one stays dropped
+        elif record["server_key"] != met["server_key"]:
+            self._gone.add(met["server_key"])           # another process met the next key first
+        elif met != kept and not record.get("next_server_key"):
+            record = {**record, **met}                  # announced, and not in the file yet
         self.record = record
         self._address = self.record["url"]
         self.side = self._side()
@@ -91,6 +99,8 @@ class Forwarder:
         """A next key that was announced, or that has answered, goes into the record: a helper that starts later goes by it. Where the file is
         in use or cannot be written it is tried again at the next message, and the answer is not held up."""
         held = ways.held(self.side)
+        if held["server_key"] != self.record["server_key"]:
+            self._gone.add(self.record["server_key"])
         if held == self._written:
             return
         self.record = {**self.record, **held}
@@ -103,7 +113,13 @@ class Forwarder:
                     if same:                            # else ``_changed`` still has to read what else was written
                         self._stamp = self.files.stamp()
         except (records.RecordError, OSError) as error:
-            logger.info("AnnZarro's next key could not be kept yet: %s", error)
+            self._not_written(error)
+
+    def _not_written(self, error) -> None:
+        """What is only in memory is lost when this process ends: one warning for that, and none where another process has the files."""
+        quiet = self._warned or isinstance(error, records.InUse)
+        self._warned = self._warned or not quiet
+        logger.log(logging.INFO if quiet else logging.WARNING, "The record of this connection could not be written and is tried again: %s", error)
 
     def _changed(self) -> None:
         """``connect`` wrote the record while this process ran: it goes on with the new one, but never down from the door."""
@@ -176,8 +192,8 @@ class Forwarder:
                         self.files.save_certificate(certificate)
                     self.files.save_record({**saved[0], **found})       # whatever else ``connect`` wrote into it meanwhile stays
                 self._use(self.files.connection())
-        except records.RecordError:
-            return                                      # the same: what it has works
+        except records.RecordError as error:
+            return self._not_written(error)             # the same: what it has works
         if self.record["way"] == wire.WAY_ENTRANCE:
             logger.warning(sentences.MOVED_UP)
 
