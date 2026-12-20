@@ -248,3 +248,21 @@ test('the table asks the provider for the notice of a column, and the notice goe
     assert.deepEqual(TableScores.noticeOf(entry), { state: 'failed', headline: 'Fake says failed', text: '', actions: [] });
     TableScores.release('T7');
 });
+
+test('an open table is told of new values even when a panel asked for its gate just before', () => {
+    const id = 'cell-table-late';
+    const config = { columns: [FAKE], searchBuilderConfig: { logic: 'AND', criteria: [{ condition: '=', data: 'Grouping A', origData: getColumnKey(FAKE), type: 'string', value: ['B cells'] }] } };
+    TableScores.readerOf(id, FAKE);
+    const handle = handles.at(-1);
+    const told = [];
+    TableScores.setSink(id, (entry, changed) => told.push(changed));
+    handle.push({ state: 'computing', title: 'Grouping A' });
+    assert.ok(TableScores.gateOf(id, config), 'the table holds its rows');
+    told.length = 0;
+    handle.snap = ready();                     // the values are there; another reader of them is told first, and asks the table
+    assert.ok(TableScores.gateOf(id, config), 'the table has not filtered by them yet: its rows are still held');
+    handle.push(handle.snap);
+    assert.deepEqual(told, [true], 'the table hears of a change, and filters');
+    assert.equal(TableScores.gateOf(id, config), null);
+    TableScores.release(id);
+});
