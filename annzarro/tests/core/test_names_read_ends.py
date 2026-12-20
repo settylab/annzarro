@@ -129,7 +129,7 @@ def test_names_that_do_not_fit_and_names_stored_another_way_have_their_own_cause
 def test_every_cause_has_a_sentence_of_its_own_and_those_that_pass_say_to_ask_again():
     causes = {c.name: c.value for c in getattr(ng, "Cause", ())}
     assert len(set(causes.values())) == len(causes) >= 8
-    assert {name for name, text in causes.items() if "Ask again" in text} == {"SLOW", "BUSY"}
+    assert {name for name, text in causes.items() if "Ask again" in text} == {"SLOW", "BUSY", "CHANGED"}
 
 
 # ------------------------------------------------------------------------------------------------ an old h5py

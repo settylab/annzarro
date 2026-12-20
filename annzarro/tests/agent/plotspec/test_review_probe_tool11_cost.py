@@ -147,7 +147,7 @@ CASES = {
     "plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 2, "kept"),
     "v3_plain_default_2p5m_150": ("rand150", 2_500_000, "plain", None, "default", 3, "kept"),
     "v3_zstd_one_chunk_250_edge": ("rand250", 900_000, "plain", 900_000, "zstd", 3, "kept"),
-    "v3_sharded_2p5m_150": ("rand150", 2_500_000, "plain", None, "sharded", 3, "fallback"),
+    "v3_sharded_2p5m_150": ("rand150", 2_500_000, "plain", None, "sharded", 3, "kept"),
     "cat_batch16_1p2m": ("batch16_20_250", 1_200_000, "categorical", None, "default", 2, "kept"),
 }
 DEFECTS = {                 # failed on 4578ddc24 in jobs 14305601/14305603/14305604 (z3), 14305609/14305610 (z2); see REPORT11-COST.md
