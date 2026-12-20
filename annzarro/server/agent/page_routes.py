@@ -60,19 +60,30 @@ def _asked(name="page"):
     return said if re.fullmatch(PAGE_ID, said) else None
 
 
-def _now(gid, gone=None, page=None):
-    """The grant as the page shows it (its datasets by the names of :func:`_named`), read in one go: its version is never newer than what is
-    said of it. ``gone``: the grant as it was decided, where it has left the store since."""
+def read_row(gid, decided=None):
+    """``(the store, its row gid)`` for an answer, from one read. Between a decision and its answer the row may leave the store (its agent
+    collects a new request, which forgets the ones before): then the row is ``decided``, as the decision left it, or None without one. Every
+    answer about one row asks here, once, and never looks it up again."""
     data = store.read(_config())
-    [row], _ = _named([grants.public(data["grants"].get(gid, gone), data["paused"].get(_user(), False), data, _config(), page or _asked())])
+    return data, data["grants"].get(gid, decided)
+
+
+def _now(gid, decided=None, page=None):
+    """The grant as the page shows it (its datasets by the names of :func:`_named`), or None where :func:`read_row` has none. Its version is
+    never newer than what is said of it."""
+    data, grant = read_row(gid, decided)
+    if grant is None:
+        return None
+    [row], _ = _named([grants.public(grant, data["paused"].get(_user(), False), data, _config(), page or _asked())])
     return row
 
 
 def _error(error: grants.GrantError, gid=None):
     """The refusal; ``state_moved`` also gives the grant as it is now, so that the page shows it at once."""
     reply = guard.refuse(error.code, error.status)
-    if error.code == grants.MOVED and gid in store.read(_config())["grants"]:
-        reply.set_data(json.dumps({"error": error.code, "grant": _now(gid)}))
+    row = _now(gid, error.lowered) if error.code == grants.MOVED else None
+    if row is not None:
+        reply.set_data(json.dumps({"error": error.code, "grant": row}))
     return reply
 
 
@@ -150,8 +161,8 @@ def _decide(gid, action, mutate, text, extra=None):
     try:
         grant = store.update(_config(), run)
     except grants.GrantError as error:
-        if error.lowered:          # its lowering part stands
-            grant = store.read(_config())["grants"][gid]
+        grant = error.lowered
+        if grant:          # its lowering part stands
             if action == "allow":
                 action, text = "scope", 'You changed what "{name}" may receive.'
             _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}), refused=error.code)
@@ -248,12 +259,12 @@ def level(gid):
     chosen, page, renew = (LEVEL_BODY.clean(body)[key] for key in ("level", "page", "renew"))
     try:
         if renew and chosen != "ask":
-            levels.renew(_config(), _user(), gid, chosen, page)
+            grant = levels.renew(_config(), _user(), gid, chosen, page)
         else:
-            levels.choose(_config(), _user(), gid, chosen, page, body.get("version"), request.remote_addr)
+            grant = levels.choose(_config(), _user(), gid, chosen, page, body.get("version"), request.remote_addr)
     except grants.GrantError as error:
         return _error(error, gid)
-    return jsonify(_now(gid))
+    return jsonify(_now(gid, grant))
 
 
 def _add_dataset(gid, body):

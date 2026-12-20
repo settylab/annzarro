@@ -34,7 +34,7 @@ from annzarro.agent import keys, messages, wire
 from annzarro.server import host_rule, jsonlog, listeners
 from annzarro.server.policy import agents as settings
 
-from . import guard, hello, identity, key_check, key_grants, mcp, nonces, store
+from . import guard, hello, identity, key_change, key_check, key_grants, mcp, nonces, store
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,11 @@ def off(config, way) -> bool:
     return way != key_check.SITE_HTTPS and not settings.setting(config, "agent.plain_http")
 
 
+def doors(config) -> list:
+    """The keys of AnnZarro's a message may be signed for: while a key changes the agent may hold either (``Standing.doors``)."""
+    return identity.with_standing(config, lambda folder, now: now.doors(identity.clock(), nonces.LIFE_S))
+
+
 def _json(code, status):
     return Response(json.dumps({"error": code}) + "\n", status=status, mimetype="application/json", headers={"Cache-Control": "no-store"})
 
@@ -74,6 +79,7 @@ class SignedWay:
         step = self._step(environ)
         if step is None:
             return self.inner(environ, start_response)
+        key_change.follow(self.app.config, self.app.extensions["annzarro_agent"].instance)
         try:
             # a page whose name was rebound to this computer has that name here; an agent has an address or a name of this server
             known = host_rule.answered(self.app.config, environ) and guard.host_known(self.app.config, environ.get("HTTP_HOST", ""))
@@ -104,7 +110,7 @@ class SignedWay:
         given = dict(_query(environ))
         if not _fits(environ, {CHALLENGE, "invite"}) or not hello.CHALLENGE.fullmatch(given[CHALLENGE]) or not path.isascii() or wire.FIELD_SEP in path:
             return _json("bad_request", 400)
-        found, key = identity.signer(config)
+        key = identity.signer(config)[1]
         if off(config, guard.way_of(environ, config)):
             status, told = 403, {"error": OFF}
         else:
@@ -118,19 +124,21 @@ class SignedWay:
         config, way = self.app.config, guard.way_of(environ, self.app.config)
         body = _body(environ, mcp.MAX_BODY)
         said = {name: environ.get(_header(header), "") for name, header in messages.HEADERS[messages.REQUEST].items()}
-        found, key = identity.signer(config)
+        key = identity.signer(config)[1]
         try:
-            message = messages.signed(messages.REQUEST, {
-                "door": found.fingerprint, "way": wire.WAY_PAGE, "method": environ["REQUEST_METHOD"], "path": _path(environ),
-                "body-hash": messages.digest(body), **said})
+            could_be = [messages.signed(messages.REQUEST, {
+                "door": door, "way": wire.WAY_PAGE, "method": environ["REQUEST_METHOD"], "path": _path(environ),
+                "body-hash": messages.digest(body), **said}) for door in doors(config)]
         except ValueError:
             return _json("bad_request", 400)
         grant = store.read(config)["grants"].get(said["grant"])
         if grant is None or not grant.get("spki"):
             # no key to verify it with; the answer is bound to this one message, so it is of use to nobody else
-            return self._answer(config, key, _json("unknown_agent", 401), said["nonce"], message)
+            return self._answer(config, key, _json("unknown_agent", 401), said["nonce"], could_be[0])
         spki = base64.b64decode(grant["spki"])
-        if not keys.verified(keys.from_spki(spki), message, environ[_header(wire.SIGNATURE_HEADER)]):
+        public, signature = keys.from_spki(spki), environ[_header(wire.SIGNATURE_HEADER)]
+        message = next((one for one in could_be if keys.verified(public, one, signature)), None)
+        if message is None:
             return _json("unknown_agent", 401)
         if not nonces.fresh(config, said["nonce"]) or not nonces.spend(config, grant["id"], said["nonce"]):
             reply = _json("nonce_refused", 401)
@@ -169,9 +177,9 @@ class SignedWay:
 
     def _answer(self, config, key, reply, nonce, message):
         """``reply`` with AnnZarro's signature, and of its headers only those in it. ``message``: what it answers."""
-        body = reply.get_data()
+        body, coming = reply.get_data(), key_change.announced(config)
         values = {"nonce": nonce, "status": f"{reply.status_code:03d}", "content-type": reply.headers.get("Content-Type", ""),
-                  "next-nonces": ",".join(filter(None, (nonces.make(config), nonces.make(config)))), "next-key": "",
+                  "next-nonces": ",".join(filter(None, (nonces.make(config), nonces.make(config)))), "next-key": coming.text() if coming else "",
                   "versions": ",".join(map(str, hello.VERSIONS)), "body-hash": messages.digest(body), "request-hash": messages.digest(message)}
         signature = keys.sign(key, messages.signed(messages.ANSWER, values))
         headers = {header: values[name] for name, header in messages.HEADERS[messages.ANSWER].items()}

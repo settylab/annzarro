@@ -435,16 +435,17 @@ def start_views(config):
 
 def stop_views(config) -> None:
     """A clean stop: no view stays on disk."""
-    from . import levels, limits, nonces, views
+    from . import identity, levels, limits, nonces, views
     views.drop_all(config)
     limits.clear(config)
     levels.drop_all(config)
     remove_open_files(config)
     nonces.stop(config)
-    try:
-        os.unlink(run_dir(config) / VIEWS_MARK)
-    except OSError:
-        pass
+    for name in (VIEWS_MARK, identity.KNOWN_FILE):
+        try:
+            os.unlink(run_dir(config) / name)
+        except OSError:
+            pass
 
 
 def stop_run(config, instance, pid=None) -> None:
@@ -550,6 +551,12 @@ def client_proof_ok(config, instance, nonce, proof, purpose) -> bool:
     if expires is None or not hmac.compare_digest(mac(run, wire.LABEL_CLIENT, instance, nonce, purpose).encode(), proof.encode("utf-8", "replace")):
         return False
     return _use_nonce(config, nonce, expires)
+
+
+def same_secret(config, instance, run) -> bool:
+    """Whether the run secret is still that of ``run``, which was read before a proof: New key may have ended it since."""
+    now = read_run(config, instance)
+    return bool(run and now and run["secret"] == now["secret"])
 
 
 # ---- unlock keys ------------------------------------------------------------------------------------------------------------
