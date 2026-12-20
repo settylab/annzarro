@@ -17280,11 +17280,28 @@
   "test_what_is_no_announcement_is_none",
   "test_with_sign_in_only_an_administrator_may"
  ],
+ "annzarro/tests/server/test_agent_key_change_again.py": [
+  "test_a_certificate_of_the_first_key_passes_under_the_fourth",
+  "test_a_copy_made_during_the_announcement_serves_the_new_key",
+  "test_a_folder_put_back_after_new_key_stays_refused_whatever_is_asked_of_it",
+  "test_a_local_request_proven_just_before_new_key_is_not_stored",
+  "test_a_pairing_code_of_before_new_key_makes_no_request",
+  "test_a_reader_that_looked_just_before_the_change_looks_again",
+  "test_an_agent_away_for_the_whole_announcement_meets_a_stranger",
+  "test_an_agent_that_comes_every_6_9_days_is_answered_through_three_changes",
+  "test_new_key_in_the_middle_of_an_announcement_drops_the_announced_one",
+  "test_stopped_between_the_list_and_the_record_it_is_done_again",
+  "test_the_key_before_an_announced_change_is_not_served_when_it_is_put_back"
+ ],
  "annzarro/tests/server/test_agent_key_change_workers.py": [
   "test_a_new_key_at_once_ends_every_agent_in_every_worker",
   "test_a_replaced_worker_makes_no_key_where_the_folder_went_away",
   "test_a_replaced_worker_serves_no_key_that_was_put_there_by_hand",
-  "test_every_worker_shows_the_next_key_from_its_day_and_takes_the_agents_of_before"
+  "test_a_worker_that_stood_still_through_new_key_takes_no_certificate_of_before",
+  "test_a_worker_that_stood_still_through_two_changes_shows_the_last_key",
+  "test_changes_under_load_show_no_key_that_was_never_made",
+  "test_every_worker_shows_the_next_key_from_its_day_and_takes_the_agents_of_before",
+  "test_no_worker_serves_the_folder_of_before_when_it_is_put_back"
  ],
  "annzarro/tests/server/test_agent_key_pairing.py": [
   "test_a_certificate_of_this_annzarro_for_an_unknown_key_opens_nothing",
@@ -18061,6 +18078,15 @@
   "test_view_upload_none_panels_and_an_explicit_null_dormant",
   "test_view_upload_refuses_with_none",
   "test_view_upload_returns_the_normal_form_with_defaults"
+ ],
+ "annzarro/tests/server/test_agent_rows_that_leave.py": [
+  "test_a_choice_that_stands_in_part_is_told_and_recorded_where_its_row_has_gone",
+  "test_a_level_given_to_a_row_that_leaves_is_not_said_to_be_in_force",
+  "test_a_level_whose_row_is_forgotten_before_the_answer_is_answered",
+  "test_a_refusal_whose_row_is_forgotten_before_the_answer_stays_a_refusal",
+  "test_a_refusal_whose_row_is_gone_already_names_no_grant",
+  "test_a_request_that_left_the_store_is_shown_as_it_was_decided",
+  "test_an_agent_that_collects_before_the_page_has_its_answer_is_no_error"
  ],
  "annzarro/tests/server/test_agent_scope_add.py": [
   "test_a_restricted_users_ungranted_dataset_is_not_found",

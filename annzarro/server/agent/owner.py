@@ -553,6 +553,12 @@ def client_proof_ok(config, instance, nonce, proof, purpose) -> bool:
     return _use_nonce(config, nonce, expires)
 
 
+def same_secret(config, instance, run) -> bool:
+    """Whether the run secret is still that of ``run``, which was read before a proof: New key may have ended it since."""
+    now = read_run(config, instance)
+    return bool(run and now and run["secret"] == now["secret"])
+
+
 # ---- unlock keys ------------------------------------------------------------------------------------------------------------
 
 def make_unlock_key(config):

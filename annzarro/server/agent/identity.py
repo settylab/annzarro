@@ -157,11 +157,11 @@ def with_standing(config, step):
             if record is None:
                 raise _no_key(folder)
             now = standing(record, clock())
-            _see_that_it_is_known(config, now.current)
             try:
+                _see_that_it_is_known(config, now.current)
                 return step(folder, now)
             except (IdentityError, OSError, ValueError):            # an SSLError is an OSError
-                if _record(folder) == record:
+                if _record(folder) == record and standing(record, clock()) == now:
                     raise
     return _in_folder(config, run, make=False)
 
@@ -222,6 +222,13 @@ def know(config, name, only=False) -> None:
     found = _known(config)
     if found:
         _knows(config, {**found, "keys": [name] if only else [*(k for k in found["keys"] if k != name), name]})
+
+
+def forget(config, name) -> None:
+    """The key ``name`` was replaced: it is not served again, whoever puts it back."""
+    found = _known(config)
+    if name in found.get("keys", ()):
+        _knows(config, {**found, "keys": [k for k in found["keys"] if k != name]})
 
 
 def _see_that_it_is_known(config, name) -> None:

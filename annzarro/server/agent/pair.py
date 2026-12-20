@@ -85,17 +85,21 @@ def local_connect():
     """The same-user agent of ``annzarro agent connect --local``: proof of the run file instead of a code; still pending."""
     config = current_app.config
     body = guard.body(guard.PROOF_BODY)
-    if not owner.client_proof_ok(config, current_app.extensions["annzarro_agent"].instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_CONNECT):
+    instance = current_app.extensions["annzarro_agent"].instance
+    proven = owner.read_run(config, instance)
+    if not owner.client_proof_ok(config, instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_CONNECT):
         return guard.refuse("bad_proof", 403)
     if "key" in body:
         from . import collect
-        return collect.local_connect(body)
+        return collect.local_connect(body, proven)
     if listeners.on_entrance(request.environ):
         return guard.refuse("bad_key", 400)          # no token is given there
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
     name = name or "Local agent"
 
     def run(data):
+        if not owner.same_secret(config, instance, proven):          # under the store's lock: New key ends what was stored before it looks
+            raise grants.GrantError("bad_proof", 403)
         grant, token = grants.create(data, grants.OWNER, name, request.remote_addr or "", grants.clock(), via="local")
         return dict(grant), token
     try:

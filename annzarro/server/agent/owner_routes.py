@@ -27,8 +27,7 @@ def local_unlock():
     if not owner.client_proof_ok(config, instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_UNLOCK):
         return guard.refuse("bad_proof", 403)
     key, expires = owner.make_unlock_key(config)
-    now = owner.read_run(config, instance)
-    if not (run and now and run["secret"] == now["secret"]):        # New key came in between, and the proof was made with the secret it ended
+    if not owner.same_secret(config, instance, run):        # New key came in between, and the proof was made with the secret it ended
         owner.forget_key(config, key)
         return guard.refuse("bad_proof", 403)
     return jsonify({"key": key, "expires": expires})

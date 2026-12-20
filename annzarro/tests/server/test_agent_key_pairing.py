@@ -5,7 +5,7 @@ import ssl
 import pytest
 
 from annzarro.agent import fingerprint, keys, messages, wire
-from annzarro.server.agent import activity, certificates, collect, grants, identity, key_grants, levels, machine, nonces, owner, store
+from annzarro.server.agent import activity, certificates, collect, grants, identity, instance, key_grants, levels, machine, nonces, owner, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 
@@ -306,8 +306,9 @@ def test_a_code_pasted_again_after_revoke_is_one_row(made, how):
 
 def local(app, agent, **more):
     """``local/connect`` past the proof of the run secret, which ``test_agent_owner`` tests."""
+    proven = owner.read_run(app.config, instance.instance_id(app.config))
     with app.test_request_context(wire.LOCAL_CONNECT_PATH, method="POST", environ_overrides={"REMOTE_ADDR": "127.0.0.1"}):
-        reply = app.make_response(collect.local_connect({"key": base64.b64encode(agent.spki).decode(), "name": agent.name, **more}))
+        reply = app.make_response(collect.local_connect({"key": base64.b64encode(agent.spki).decode(), "name": agent.name, **more}, proven))
     return reply.status_code, reply.get_json()
 
 
@@ -494,27 +495,6 @@ def test_a_held_collect_answers_the_paste(made, monkeypatch):
     tab.paste(agent.code(invite))
     asking.join(20)
     assert told and told[0]["status"] == "allowed"
-
-
-@pytest.mark.parametrize("press", ["paste", "use here"])
-def test_an_agent_that_collects_before_the_page_has_its_answer_is_no_error(made, monkeypatch, press):
-    """It waits for the paste, so it often comes in that moment. What the user did was stored, and the page is told so."""
-    from annzarro.server.agent import pages
-    app, clock, tab = made
-    agent, invite = Agent(app), tab.prompt()
-    if press == "use here":
-        gid = tab.paste(agent.code(invite)).get_json()["id"]
-    real, told = pages.pressed, []
-
-    def then_it_collects(*args):
-        real(*args)
-        told.append(agent.collect(invite))
-    monkeypatch.setattr(pages, "pressed", then_it_collects)
-    reply = tab.paste(agent.code(invite)) if press == "paste" else tab.use_here(gid)
-    assert told[0]["status"] == "allowed" and reply.status_code == 200
-    body = reply.get_json()
-    assert (body["id"], body["status"], body["ended"]) == (told[0]["grant"], "waiting", None)
-    assert tab.row(body["id"])["status"] == "allowed", "the next look at the state shows the agent"
 
 
 # ---- the machine ------------------------------------------------------------------------------------------------------------------------

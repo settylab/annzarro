@@ -70,11 +70,10 @@ def _code(text):
     return (code, None) if code.startswith(wire.AGENT_KEY_PREFIX) else (None, "not_a_request_code")
 
 
-def _still(config, row, page):
+def _still(row, page):
     """The pasted request as it is now. Where its agent has collected it meanwhile it is a grant, which the next state shows; the answer is the
     request the user decided on."""
-    data = store.read(config)
-    now = data["grants"].get(row["id"], row)
+    data, now = page_routes.read_row(row["id"], row)
     return jsonify(key_grants.shown(data, now if grants.is_request(now) else row, page))
 
 
@@ -100,7 +99,7 @@ def paste():
         more = {"version": key_grants.paste_version(store.read(config), user, code)} if error.code == grants.MOVED else {}
         return guard.refuse(error.code, error.status, **more)
     pages.pressed(config, user, page)
-    return _still(config, row, page)
+    return _still(row, page)
 
 
 def use_here(gid):
@@ -114,7 +113,7 @@ def use_here(gid):
         return page_routes._error(error, gid)
     pages.pressed(config, user, page)
     if grants.is_request(grant):
-        return _still(config, grant, page)
+        return _still(grant, page)
     activity.record(config, user=user, text=activity.phrase('You moved "{name}" to this page.', name=grant["name"]), action="agent.page",
                     grant=gid, agent=grant["name"], via="web", address=request.remote_addr)
     return jsonify(page_routes._now(gid, grant, page))

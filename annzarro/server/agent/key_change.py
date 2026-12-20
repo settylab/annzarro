@@ -86,13 +86,17 @@ def settle_or_say(config, instance) -> None:
 
 def settle(config, instance) -> None:
     """Write down what the clock has brought: an announced key whose day has come is the current one, and an issuer whose time is over goes.
-    The key before it is deleted, since nothing signs with it any more. Then the run file names the current key."""
+    The key before it is deleted, since nothing signs with it any more, and not served again if it is put back. Then the run file names the
+    current key. A folder that holds a key this start does not serve is left alone (``identity.IdentityError``)."""
     def step(folder):
         with _held(folder):
             record = _record(folder)
             now = identity.standing(record, identity.clock())
+            identity._see_that_it_is_known(config, now.current)
             if now != _as_written(record):
                 identity._frame(folder, now.current, instance)
+                if now.current != record["current"]:
+                    identity.forget(config, record["current"])      # before the record: stopped in between, it is done again
                 made = record["made"] if now.current == record["current"] else record["next"]["from"]
                 identity.write_record(folder, now.current, made, now.next, now.issuers)
             _sweep(folder, now)
