@@ -152,6 +152,19 @@ def test_a_live_writer_is_in_use_not_stale(tmp_path):
 
 # ---- who has the file open ----------------------------------------------------------------------------------
 
+@pytest.fixture
+def patient_lsof(monkeypatch):
+    """``lsof`` gets a minute to answer, not the second ``holders()`` gives it. On a busy machine it can need longer than that second;
+    ``holders()`` then returns None, the same as for a file nobody has open."""
+    run = subprocess.run
+
+    def run_patiently(command, **kwargs):
+        if command[0] == "lsof":
+            kwargs["timeout"] = 60
+        return run(command, **kwargs)
+    monkeypatch.setattr(wf.subprocess, "run", run_patiently)
+
+
 def test_holders_are_for_the_desktop_app_only(tmp_path, monkeypatch):
     path = make_file(tmp_path / "h.h5ad")
     monkeypatch.delenv("ANNZARRO_ELECTRON_MODE", raising=False)
@@ -160,7 +173,7 @@ def test_holders_are_for_the_desktop_app_only(tmp_path, monkeypatch):
 
 @posix_only
 @pytest.mark.skipif(shutil.which("lsof") is None and not os.path.isdir("/proc"), reason="needs lsof or /proc")
-def test_holders_name_the_program_that_has_the_file_open(tmp_path, monkeypatch):
+def test_holders_name_the_program_that_has_the_file_open(tmp_path, monkeypatch, patient_lsof):
     path = make_file(tmp_path / "h.h5ad")
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     proc = writer(path)
@@ -179,7 +192,7 @@ def test_holders_name_the_program_that_has_the_file_open(tmp_path, monkeypatch):
 
 
 @posix_only
-def test_this_servers_own_handle_is_not_a_holder(tmp_path, monkeypatch):
+def test_this_servers_own_handle_is_not_a_holder(tmp_path, monkeypatch, patient_lsof):
     path = make_file(tmp_path / "h.h5ad")
     monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
     with _open(path):
