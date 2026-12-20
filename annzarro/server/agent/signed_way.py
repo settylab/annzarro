@@ -7,8 +7,9 @@ their fields stand in ``annzarro/agent/messages.py`` (``SIGNED``), for both side
 request the application gets from the signed fields alone, and the answer from the signed fields of an answer. So no code behind it can see
 a header, a cookie or a name that somebody on the way put there, and none of today's checks for browsers and tokens applies.
 
-**The one exception is ``Host``, read only to refuse:** a name this server does not know (``guard.host_known``) gets ``403 unknown_host`` before
-anything else, so that a web page whose name was pointed at this computer cannot use the signed way. That answer is not signed.
+**The one exception is ``Host``, read only to refuse:** a name this server does not know gets ``403 unknown_host`` before anything else, so that a web
+page whose name was pointed at this computer cannot use the signed way. That answer is not signed. The name is judged as for any other agent
+route: by the rule of every route (``host_rule.answered``), and by that of the agent routes (``guard.host_known``), which holds with sign-in too.
 
 A request is taken in this order: the grant and the signature by its key; the nonce, its age and its one use (:mod:`.nonces`); then whatever
 ``guard.agent_guard`` asks of that key at the entrance. **Everything that says "refused" comes after the nonce was spent.** Somebody on the
@@ -30,7 +31,7 @@ from werkzeug.wrappers import Response
 from werkzeug.wsgi import get_input_stream
 
 from annzarro.agent import keys, messages, wire
-from annzarro.server import jsonlog, listeners
+from annzarro.server import host_rule, jsonlog, listeners
 from annzarro.server.policy import agents as settings
 
 from . import guard, hello, identity, key_change, key_check, key_grants, mcp, nonces, store
@@ -81,7 +82,7 @@ class SignedWay:
         key_change.follow(self.app.config, self.app.extensions["annzarro_agent"].instance)
         try:
             # a page whose name was rebound to this computer has that name here; an agent has an address or a name of this server
-            known = guard.host_known(self.app.config, environ.get("HTTP_HOST", ""))
+            known = host_rule.answered(self.app.config, environ) and guard.host_known(self.app.config, environ.get("HTTP_HOST", ""))
             reply = step(environ) if known else _json("unknown_host", 403)
         except HTTPException as error:                  # the body: too long, or the client went away in the middle
             reply = _json("too_large" if error.code == 413 else "bad_request", error.code)
