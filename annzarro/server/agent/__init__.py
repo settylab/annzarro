@@ -89,8 +89,18 @@ def ready(config, login_off):
     return (None, problem) if problem else (instance, None)
 
 
+def _key_alone(config, instance):
+    """AnnZarro's key without an entrance: agents that sign what they send need it too. Returns the problem that keeps agents off, or None."""
+    from . import identity
+    try:
+        identity.prepare(config, instance)
+    except identity.IdentityError as error:
+        return error.problem
+    return None
+
+
 def _start(app, config, login_off):
-    """Make the run directory, the entrance and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
+    """Make the run directory, the key, the entrance and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
     instance, problem = ready(config, login_off)
     if problem:
         return problem
@@ -98,6 +108,8 @@ def _start(app, config, login_off):
     if opens:
         from . import entrance
         problem = entrance.prepare(app, config, instance)
+    else:
+        problem = _key_alone(config, instance)
     opened = app.extensions.get("annzarro_agent_entrance")             # none where it is off or could not be had
     problem = problem or owner.start_views(config) or (owner.start_run(config, instance, opened) if login_off else None)
     if problem:

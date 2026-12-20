@@ -83,7 +83,7 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
 
 _declare("agent.entrance", Bool(), True, "Encrypted entrance for agents",
          "Whether AnnZarro opens an address of its own for agents beside the page: TLS 1.3 with AnnZarro's own key, which agents check. "
-         "Default on. Off, there is no such address and no key is made.")
+         "Default on. Off, there is no such address; the key is made all the same.")
 _declare("agent.port", Int(min=0, max=65535), 0, "Port of the agents' entrance",
          "The port agents connect to, on every address the page has. 0, the default: the port used last, else the next free one after "
          "the page's. With a port set here and in use, agents are off until it is free.")

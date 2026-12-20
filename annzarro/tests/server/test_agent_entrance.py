@@ -723,13 +723,15 @@ def _start(tmp_path, agent):
 
 
 def test_off_there_is_no_socket_no_key_and_no_cryptography(tmp_path):
+    """Agents off: nothing. The entrance alone off: no address, but the key, which agents that sign need."""
     on, said, files = _start(tmp_path / "on", {"connections": True})
     off, said_off, files_off = _start(tmp_path / "off", {"connections": True, "entrance": False})
     none, said_none, files_none = _start(tmp_path / "none", {"connections": False})
     assert on["cryptography"] and on["entrance"] and "agent-identity" in files and said.count("Agents connect to https://127.0.0.1:") == 1
     for found, text, names in ((off, said_off, files_off), (none, said_none, files_none)):
-        assert not found["cryptography"] and not found["entrance"] and "Agents connect" not in text
-        assert "agent-identity" not in names and entrance.LAST_PORT_FILE not in names
+        assert not found["entrance"] and "Agents connect" not in text and entrance.LAST_PORT_FILE not in names
+    assert off["cryptography"] and "agent-identity" in files_off
+    assert not none["cryptography"] and "agent-identity" not in files_none
     if sys.platform.startswith("linux"):
         assert on["sockets"] == 2 * off["sockets"] > 0 and none["sockets"] == 0
 
@@ -786,9 +788,21 @@ def test_one_process_of_a_start_opens_it(tmp_path, monkeypatch, config, child, s
         assert made.value.args == (serves and not detach,)
 
 
-def test_an_app_nobody_serves_opens_none(tmp_path):
-    app = make_agent_app(tmp_path)
-    assert entrance.EXTENSION not in app.extensions and not (state_dir_of(tmp_path) / "agent-identity").exists()
+@pytest.mark.parametrize("config", [{}, {"agent": {"connections": True, "entrance": False}}, {"auth": True, "agent": {"connections": True, "entrance": False}}])
+def test_an_app_nobody_serves_opens_none(tmp_path, config):
+    """No entrance where the app is only made, or where it is off; AnnZarro's key in both cases."""
+    app = make_agent_app(tmp_path, **config)
+    assert entrance.EXTENSION not in app.extensions and "annzarro_agent" in app.extensions
+    assert identity.read({"state_dir": str(state_dir_of(tmp_path))}).fingerprint.startswith("AZS1-")
+
+
+def test_without_an_entrance_a_key_that_cannot_be_had_keeps_agents_off_and_the_page_up(tmp_path, monkeypatch):
+    def none(config, instance):
+        raise identity.IdentityError(owner.Problem("no key"))
+    monkeypatch.setattr(identity, "prepare", none)
+    app = make_agent_app(tmp_path, agent={"connections": True, "entrance": False})
+    assert "annzarro_agent" not in app.extensions and str(app.extensions["annzarro_agent_problem"]).startswith("no key")
+    assert app.test_client().get("/api/v1/config").status_code == 200
 
 
 def test_a_second_start_leaves_agents_off_and_the_page_up(serve, monkeypatch):

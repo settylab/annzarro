@@ -207,7 +207,7 @@ def test_where_the_port_is_taken_agents_are_off_and_the_page_is_up(site):
 
 def test_with_the_entrance_off_there_is_none(site):
     served = site(ANNZARRO_AGENT_ENTRANCE="false")
-    assert served.port is None and served.page_answers() and not (served.state / "agent-identity").exists()
+    assert served.port is None and served.page_answers() and (served.state / "agent-identity" / "identity.json").exists()
     assert "entrance" not in json.loads(next((served.state / "run").glob("agent-*.json")).read_text())
 
 
