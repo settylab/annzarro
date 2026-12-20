@@ -422,6 +422,11 @@
         "about": "which load of the page closes, and for the how many-th time (it can come back by Back)"
       }
     },
+    "new_key": {
+      "method": "POST",
+      "path": "new-key",
+      "body": null
+    },
     "proposal_get": {
       "method": "GET",
       "path": "<pid>",

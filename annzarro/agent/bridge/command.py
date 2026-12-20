@@ -1,4 +1,4 @@
-"""``annzarro agent check | connect | unlock | fingerprint`` and ``annzarro mcp --connect``: the command line of the bridge.
+"""``annzarro agent check | connect | unlock | fingerprint | new-key`` and ``annzarro mcp --connect``: the command line of the bridge.
 
     annzarro agent connect ADDRESS AZC1-... [--name N] [--again] [--proxy P] [--ca FILE]
     annzarro agent check URL AZC1-...
@@ -8,6 +8,7 @@
     annzarro agent connect --app [--instance ID] [--name N]
     annzarro agent unlock
     annzarro agent fingerprint
+    annzarro agent new-key [--now]
     annzarro mcp --connect URL
     annzarro mcp --connect --app
 
@@ -56,10 +57,18 @@ def _short_id_note(instance) -> str:
 def _state_dir(args) -> str:
     if getattr(args, "state_dir", None):
         return os.path.expanduser(args.state_dir)
+    return str(_server_config(args)["state_dir"])
+
+
+def _server_config(args) -> dict:
+    """The server's configuration, as a start would read it, with ``--state-dir`` in place of its own."""
     from annzarro.utils.config_manager import ConfigManager
     manager = ConfigManager()
     manager.load_config(env="production", config_path=getattr(args, "config", None), cli_args=args)
-    return str(manager.config["server"]["state_dir"])
+    config = dict(manager.config["server"])
+    if getattr(args, "state_dir", None):
+        config["state_dir"] = os.path.expanduser(args.state_dir)
+    return config
 
 
 def _state_dir_or_none(args):
@@ -124,6 +133,12 @@ def add_parsers(subparsers) -> None:
     fin = sub.add_parser("fingerprint", help="Print the fingerprint of the key by which agents know the AnnZarro you run (not a secret)")
     _where_args(fin)
     fin.set_defaults(func=cmd_fingerprint)
+
+    new = sub.add_parser("new-key", help="Give the AnnZarro you run a new key: in 8 days, without connecting any agent again, or --now")
+    new.add_argument("--now", action="store_true", help="At once. Every agent is disconnected and must be connected again, and open pages lock. "
+                     "For when somebody may have copied AnnZarro's files")
+    _where_args(new)
+    new.set_defaults(func=cmd_new_key)
 
     mcp = subparsers.add_parser("mcp", help="Run a stdio MCP server that forwards to an AnnZarro")
     mcp.add_argument("--connect", required=True, nargs="?", const=None, metavar="URL",
@@ -300,6 +315,15 @@ def cmd_fingerprint(args) -> int:
     try:
         print(identity.read({"state_dir": _state_dir(args)}).fingerprint)
     except (identity.IdentityError, ValueError) as e:
+        return _fail(str(e))
+    return 0
+
+
+def cmd_new_key(args) -> int:
+    from annzarro.server.agent import new_key_command  # the server's own files, changed where the server runs
+    try:
+        print(new_key_command.run(_server_config(args), args.now))
+    except (new_key_command.Refused, ValueError) as e:
         return _fail(str(e))
     return 0
 

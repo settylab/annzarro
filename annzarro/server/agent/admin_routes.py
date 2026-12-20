@@ -1,5 +1,5 @@
 """The administrator's view of agents (amendment 1, "the grants of all users on the Users page (revoke only)"; M2-CONTRACT 3, C9):
-``GET /api/v1/admin/agents`` and ``POST /api/v1/admin/agents/<id>/revoke``, behind the existing admin guard (its re-authentication window
+``GET /api/v1/admin/agents``, ``POST /api/v1/admin/agents/<id>/revoke`` and ``POST /api/v1/admin/agents/new-key``, behind the existing admin guard (its re-authentication window
 and CSRF included). Registered only where agents are on. An administrator can end any grant and see who has one; they cannot allow
 anything, read a view or see a token: no token material is ever in an answer."""
 from __future__ import annotations
@@ -59,8 +59,19 @@ def revoke_agent(gid):
     return jsonify(_row(ended, False))
 
 
+@require_admin
+def new_key():
+    """A new key for AnnZarro: every agent of every user has to be connected again."""
+    refused = _no_bearer()
+    if refused is not None:
+        return refused
+    from .request_routes import make_new_key
+    return make_new_key(current_app.config, current_app.extensions["annzarro_agent"].instance, grants.user_key(session.get("user_id")))
+
+
 def add_to(app):
     bp = Blueprint("admin_agents", __name__)
     bp.add_url_rule("/api/v1/admin/agents", "list", list_agents, methods=["GET"])
     bp.add_url_rule("/api/v1/admin/agents/<gid>/revoke", "revoke", revoke_agent, methods=["POST"])
+    bp.add_url_rule("/api/v1/admin/agents/new-key", "new_key", new_key, methods=["POST"])
     app.register_blueprint(bp)

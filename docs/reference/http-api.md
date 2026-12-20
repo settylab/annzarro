@@ -1069,7 +1069,11 @@ plain HTTP). It covers `GET hello`, `GET guide`, `POST /mcp`, `DELETE /mcp` and 
 AnnZarro sign its answer for anybody who asks.
 
 A request signs the method, the path, the body, its `Content-Type`, `X-AnnZarro-Grant`, `X-AnnZarro-Nonce` and
-`X-AnnZarro-Versions`. Every other header is ignored. A nonce is good for one request and for 60 seconds, so a request sent
+`X-AnnZarro-Versions`. Every other header is ignored, except that a `Host` with a name AnnZarro does not know is refused first
+(`403` `unknown_host`, not signed), with sign-in too. The names are those of the other agent routes: an IP address always works, and
+[`agent.public_url`](../deployment/admin.md#policy-agent-public-url) or `server.allowed_hosts` adds a name. A server without sign-in
+that is not shared also looks at the `Host` as it arrived, where only an IP address or a loopback name counts
+([`allowed_hosts`](configuration.md)). A nonce is good for one request and for 60 seconds, so a request sent
 again is refused (`401` `nonce_refused`). A signed header that occurs twice is refused. One exception: gunicorn
 (`annzarro serve`) passes on only the last of two `Content-Type` headers, so AnnZarro cannot see that there were two; it still
 accepts only the value the agent signed.
@@ -1089,6 +1093,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/requests` | the user pastes an agent's request code, with the datasets: allows the agent that comes with its key |
 | `POST /api/v1/agent/grants/{gid}/page` | **Use here** and **Move here**: the agent belongs to this page |
 | `POST /api/v1/agent/pages/{page}/bye` | the page says that it is closed |
+| `POST /api/v1/agent/new-key` | **New key**, without sign-in: AnnZarro has a new key at once, every agent ends and every page locks; the answer is `{server_key, ended, locked}`. With sign-in `403` `admin_only`. `503` `new_key_unfinished` where a file could not be written: asked again, it is completed |
 | `POST /api/v1/agent/grants/{gid}/allow` | **Allow**, with the datasets |
 | `POST /api/v1/agent/grants/{gid}/deny` | **Deny** |
 | `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
@@ -1122,6 +1127,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | Route | What it does |
 |---|---|
 | `GET /api/v1/admin/agents` | every user's agents |
+| `POST /api/v1/admin/agents/new-key` | a new key for AnnZarro at once: every agent of every user ends and has to be connected again. The answer is `{server_key, ended, locked}` |
 | `POST /api/v1/admin/agents/{gid}/revoke` | ends one. An administrator cannot allow an agent or read what it saw |
 
 (http-site)=

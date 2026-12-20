@@ -82,9 +82,11 @@ def wrong_key(error, address) -> Said:
     return unknown_host(address) if error.unknown_host else older(address) if error.older else another_key(address)
 
 
-def unknown_host(address) -> Said:
+def unknown_host(address, asked_only=True) -> Said:
+    """``address`` is the helper's own argument, shown without spaces. ``asked_only``: nothing but ``hello`` was sent, no code and no token."""
+    address = "".join(c for c in address if c.isprintable() and not c.isspace() and c != "`")
     return Said(f"The program at `{address}` takes no agents under that name. Use the address from the prompt. If this is that address, the "
-                f"administrator of AnnZarro has to add the name to `agent.public_url` or `server.allowed_hosts`. Nothing was sent.", TELL)
+                f"administrator of AnnZarro has to add the name to `agent.public_url` or `server.allowed_hosts`.{' Nothing was sent.' if asked_only else ''}", TELL)
 
 
 def another_program(host, port) -> str:

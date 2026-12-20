@@ -311,10 +311,10 @@ def test_a_remote_record_checks_the_id_on_the_same_connection_before_the_token(t
 def test_a_403_unknown_host_says_the_sentence_and_keeps_the_token_file(stub, record, state, tmp_path, run_lines):
     stub.mcp_error = "unknown_host"
     out = run_lines(record, [RPC])
-    host = "localhost"  # the bridge's own argument, from the record's address
-    assert out[0]["error"]["message"] == (f"AnnZarro does not accept agents under the name {host}. Use the address "
-                                          f"from the Connect text; if this is that address, the site's administrator "
-                                          f"has to set agent.public_url.")
+    address = record["url"]  # the bridge's own argument; the token was sent, so it does not say that nothing was
+    assert out[0]["error"]["message"] == (f"The program at `{address}` takes no agents under that name. Use the address from the prompt. "
+                                          f"If this is that address, the administrator of AnnZarro has to add the name to "
+                                          f"`agent.public_url` or `server.allowed_hosts`.")
     assert (tmp_path / "agents" / f"{INSTANCE}.json").exists()
 
 

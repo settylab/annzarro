@@ -276,14 +276,17 @@ def lock(data, user, now) -> None:
 
 
 def new_key(data, now) -> list:
-    """AnnZarro has a new key: every grant and request of every user ends, and every invitation. Returns the rows that ended.
+    """AnnZarro has a new key: every grant and request of every user ends, every invitation and every pairing code.
+    Returns the rows that ended.
     The whole of it, with the pages, is :func:`.levels.new_key`."""
     over = [g for g in data["grants"].values() if g["status"] in ("awaited", "pending", "allowed")]
     for grant in over:
         grants.move(data, grant, "new_key", now)
     for user in {g["user"] for g in over} | set(data.get("invitations", {})):
         grants.user_decided(data, user)
-    data.pop("invitations", None)
+    for given in ("invitations", "code_accounts"):
+        data.pop(given, None)
+    data["codes"].clear()
     return over
 
 

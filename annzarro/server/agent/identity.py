@@ -15,6 +15,13 @@ another. The folder gets its rights when it is made, and is checked from then on
 it is made again around the same key, and the fingerprint stays. It names no time of the clock, which may be wrong at a start and put
 right later.
 
+**A next key** can be announced ahead of its day (:mod:`.key_change`). From that day on it is the current one for every reader, by
+:func:`standing` and the clock, whether or not somebody has written that down yet. The key before it stays the issuer of the
+certificates it signed until the last of them has ended.
+
+**A start knows its keys** (``run/known-keys.json``): the one it found or made, and those a deliberate change brought since. Another
+one in the folder was put there by hand, or made after the folder was lost; it is not served, and agents are off until a restart.
+
 A first start that ended half way leaves a key that no record names; the next start takes it as the current one. A file that was still
 being written goes: it may hold a key, and no one knows it.
 """
@@ -26,13 +33,16 @@ import shlex
 import stat
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple, Optional
 
-from annzarro.agent import fingerprint, keys, wire
+from annzarro.agent import fingerprint, keys, next_key, wire
 from annzarro.server import atomic_store
 from annzarro.utils import private_files
 
 from . import owner
+from .files import cached
 from .instance import state_dir
 
 logger = logging.getLogger(__name__)
@@ -45,6 +55,10 @@ OLDEST_LIBRARY = 46         # as in pyproject.toml
 #: clock (chosen): a certificate from "now" would not be valid yet after a clock that ran ahead is put right.
 BEGIN = datetime(1970, 1, 1, tzinfo=timezone.utc)
 END = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+
+ANNOUNCED_S = next_key.MOST_AHEAD_S
+ISSUER_S = 30 * 86400       # the longest life of a certificate
+KNOWN_FILE = "known-keys.json"
 
 NEW_KEY = "run `annzarro agent new-key --now`: every agent must then connect again"
 
@@ -69,18 +83,60 @@ def directory(config) -> Path:
     return state_dir(config) / DIR
 
 
-def prepare(config, instance) -> Identity:
-    """The key and certificate of this AnnZarro, made where there are none yet. Processes that start together get the same."""
+class Standing(NamedTuple):
+    """Which key is what at one moment. ``next``: ``(fingerprint, from)`` or None; ``issuers``: ``(fingerprint, until)`` of the keys before
+    whose certificates still pass. Times are seconds of the clock."""
+    current: str
+    next: Optional[tuple]
+    issuers: tuple
+
+    def doors(self, now, grace) -> list:
+        """The keys an agent may have signed a message for: the current one, an announced one, and the one before for the ``grace`` seconds
+        in which a message made before the change can still arrive."""
+        return [self.current, *(self.next[:1] if self.next else ()), *(k for k, until in self.issuers if now < until - ISSUER_S + grace)]
+
+
+def standing(record, now) -> Standing:
+    """The one rule that says which key is current: ``identity.json`` and the clock, nothing else."""
+    current, coming = record["current"], record["next"] and (record["next"]["key"], _seconds(record["next"]["from"]))
+    issuers = [(row["key"], _seconds(row["until"])) for row in record["issuers"]]
+    if coming and now >= coming[1]:
+        issuers, current, coming = [*issuers, (current, coming[1] + ISSUER_S)], coming[0], None
+    return Standing(current, coming, tuple(row for row in issuers if now < row[1]))
+
+
+def clock() -> float:
+    from . import grants
+    return grants.clock()
+
+
+def prepare(config, instance, start=None) -> Identity:
+    """The key and certificate of this AnnZarro, made where there are none yet. Processes that start together get the same. ``start``: the
+    process this start is named by (``owner.owner_pid``); a worker that joins a start which has its key already makes none."""
+    start = owner.owner_pid() if start is None else start
+    joins = owner.under_gunicorn() and start == owner.owner_pid() and _known(config).get("pid") == start
+
     def first_or_current(folder):
         with atomic_store.locked(str(folder / RECORD_FILE)):
             _remove_unfinished(folder)
             record = _record(folder)
-            name = record["current"] if record else _left_by_a_first_start(folder) or _new_key(folder)
-            _frame(folder, name, instance)
+            if record is None and joins:
+                raise _no_key(folder)
             if record is None:
+                name = _left_by_a_first_start(folder) or _first_key(config, folder)
+                _frame(folder, name, instance)
                 _make_current(folder, name)
-            return _identity(folder, name)
-    return _in_folder(config, first_or_current, make=True)
+                record = _record(folder)
+            now = standing(record, clock())
+            if joins:
+                _see_that_it_is_known(config, now.current)
+            _frame(folder, now.current, instance)
+            if now.next:
+                _frame(folder, now.next[0], instance)
+            if not joins:
+                _knows(config, {"pid": start, "keys": [now.current, *(now.next[:1] if now.next else ())]})
+            return _identity(folder, now.current)
+    return _in_folder(config, first_or_current, make=not joins)
 
 
 def read(config) -> Identity:
@@ -90,12 +146,101 @@ def read(config) -> Identity:
 
 def signer(config):
     """``(the current key's Identity, the private key)``, checked as in :func:`read`: for who signs with it. It is kept nowhere."""
-    def current(folder):
-        record = _record(folder)
-        if record is None:
-            raise _no_key(folder)
-        return _identity(folder, record["current"]), _key(folder, record["current"])
-    return _in_folder(config, current, make=False)
+    return with_standing(config, lambda folder, now: (_identity(folder, now.current), _key(folder, now.current)))
+
+
+def with_standing(config, step):
+    """``step(folder, standing)`` for a reader of the files it names. A change of key may take one away in between: then it is asked again."""
+    def run(folder):
+        while True:
+            record = _record(folder)
+            if record is None:
+                raise _no_key(folder)
+            now = standing(record, clock())
+            try:
+                _see_that_it_is_known(config, now.current)
+                return step(folder, now)
+            except (IdentityError, OSError, ValueError):            # an SSLError is an OSError
+                if _record(folder) == record and standing(record, clock()) == now:
+                    raise
+    return _in_folder(config, run, make=False)
+
+
+def look(config) -> Standing:
+    """The standing for who asks at every request: from the cached record, with no look at the keys themselves."""
+    return standing(_looked(config), clock())
+
+
+def due(config) -> bool:
+    """Whether the clock has brought a change that the record does not say yet."""
+    record = _looked(config)
+    return standing(record, clock()) != standing(record, 0)
+
+
+def _looked(config):
+    folder = directory(config)
+    record = cached(str(folder / RECORD_FILE), None).get()
+    if record is None:
+        raise _no_key(folder)
+    if not _has_our_form(record):
+        raise _unreadable(folder / RECORD_FILE, "this AnnZarro does not know its form")
+    return record
+
+
+def next_public(config, now: Standing):
+    """``(SubjectPublicKeyInfo, from)`` of the announced key, or None."""
+    return now.next and (_public(str(_certificate_file(directory(config), now.next[0])), now.next[0]), now.next[1])
+
+
+@lru_cache(maxsize=8)
+def _public(certificate_file, name) -> bytes:
+    """The public key called ``name``. The name is its hash, so a found one stays right."""
+    import ssl
+    spki = keys.spki_of(ssl.PEM_cert_to_DER_cert(Path(certificate_file).read_text(encoding="ascii")))
+    if not fingerprint.matches(name, spki, wire.SERVER_KEY_PREFIX):
+        raise ValueError("The certificate holds another key.")
+    return spki
+
+
+# ---- the keys of this start -------------------------------------------------------------------------------------------------------
+
+def _known(config) -> dict:
+    try:
+        found = atomic_store.read_json(str(owner.run_dir(config) / KNOWN_FILE), {})
+        return found if isinstance(found, dict) and isinstance(found.get("keys"), list) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _knows(config, record) -> None:
+    if owner.run_dir(config).is_dir():          # without it nothing serves
+        atomic_store.write_json(str(owner.run_dir(config) / KNOWN_FILE), record)
+
+
+def know(config, name, only=False) -> None:
+    """A deliberate change brings the key ``name``; ``only``: and no other is served any more. Nothing where no start has left its list."""
+    found = _known(config)
+    if found:
+        _knows(config, {**found, "keys": [name] if only else [*(k for k in found["keys"] if k != name), name]})
+
+
+def forget(config, name) -> None:
+    """The key ``name`` was replaced: it is not served again, whoever puts it back."""
+    found = _known(config)
+    if name in found.get("keys", ()):
+        _knows(config, {**found, "keys": [k for k in found["keys"] if k != name]})
+
+
+def is_known(config, name) -> bool:
+    """Whether this start serves the key ``name``. Yes where no start has left its list."""
+    known = _known(config)
+    return not known or name in known["keys"]
+
+
+def _see_that_it_is_known(config, name) -> None:
+    if not is_known(config, name):
+        raise IdentityError(owner.Problem(f"{directory(config)} holds another key than the one this AnnZarro serves, and nobody changed it with "
+                                          "AnnZarro", advice=f"Restore the folder, or restart AnnZarro to use the key that is there now, or {NEW_KEY}"))
 
 
 def _in_folder(config, step, make):
@@ -159,9 +304,37 @@ def _frame(folder, name, instance) -> None:
         atomic_store.write_bytes(str(path), _certificate(key, instance))
 
 
+def _first_key(config, folder) -> str:
+    """A new key where there is none, unless agents were allowed with one that is gone: they would meet a stranger."""
+    from . import grants, store
+    known = sum(1 for g in store.read(config)["grants"].values() if g.get("key") and g["status"] == "allowed" and grants.live(g, clock()))
+    if known:
+        raise IdentityError(owner.Problem(
+            f"AnnZarro's key is gone ({folder} is missing or empty), and {known} agent{' was' if known == 1 else 's were'} allowed with it",
+            advice=f"AnnZarro makes no new key by itself. Restore the folder, or {NEW_KEY}"))
+    return _new_key(folder)
+
+
 def _make_current(folder, name) -> None:
-    made = datetime.now(timezone.utc).isoformat()
-    atomic_store.write_json(str(folder / RECORD_FILE), {"version": VERSION, "current": name, "made": made, "next": None, "issuers": []})
+    write_record(folder, name, datetime.now(timezone.utc).isoformat())
+
+
+def write_record(folder, current, made, coming=None, issuers=()) -> None:
+    """Replace the record: from here on every reader goes by it. ``coming`` and ``issuers`` as in :class:`Standing`."""
+    atomic_store.write_json(str(folder / RECORD_FILE), {
+        "version": VERSION, "current": current, "made": made, "next": coming and {"key": coming[0], "from": _iso(coming[1])},
+        "issuers": [{"key": name, "until": _iso(until)} for name, until in issuers]})
+
+
+def _iso(when) -> str:
+    return datetime.fromtimestamp(when, timezone.utc).isoformat()
+
+
+def _seconds(text) -> float:
+    when = datetime.fromisoformat(text)
+    if when.tzinfo is None:
+        raise ValueError("A time without a zone.")
+    return when.timestamp()
 
 
 def _remove_unfinished(folder) -> None:
@@ -210,13 +383,24 @@ def _record(folder):
         return None
     try:
         record = atomic_store.read_json(str(path))
-        name = record["current"]
-        known = record["version"] == VERSION and fingerprint.read(name) == name and name.startswith(wire.SERVER_KEY_PREFIX)
-    except (ValueError, KeyError, TypeError):
-        known = False
-    if not known:           # the name becomes a file's: nothing but a fingerprint passes
+    except ValueError:
+        record = None
+    if not _has_our_form(record):
         raise _unreadable(path, "this AnnZarro does not know its form")
     return record
+
+
+def _has_our_form(record) -> bool:
+    """Its names become names of files: nothing but a fingerprint passes."""
+    def is_key(name):
+        return fingerprint.read(name) == name and name.startswith(wire.SERVER_KEY_PREFIX)
+    try:
+        coming = record["next"]
+        return (record["version"] == VERSION and is_key(record["current"]) and isinstance(record["issuers"], list)
+                and (coming is None or is_key(coming["key"]) and _seconds(coming["from"]) > 0)
+                and all(is_key(row["key"]) and _seconds(row["until"]) > 0 for row in record["issuers"]))
+    except (ValueError, KeyError, TypeError, AttributeError, OverflowError):
+        return False
 
 
 # ---- the certificate ------------------------------------------------------------------------------------------------------------
