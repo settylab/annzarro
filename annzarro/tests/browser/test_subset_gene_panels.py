@@ -104,10 +104,10 @@ WATCH = """() => {
   jQuery(document).on('draw.dt', (e) => bump(tileOf(e.target)));
 }"""
 
-BUSY = """() => [...document.querySelectorAll('.loading-overlay, .spinner-border, .subset-loading')]
+BUSY = """() => [...document.querySelectorAll('.az-wait[data-state=working]')]
     .filter(e => e.offsetParent !== null).length"""
 DIMMED = """() => [...document.querySelectorAll('.tile')].filter(
-    t => t.querySelector('.tile-content.subset-loading')).map(t => t.dataset.tileId)"""
+    t => t.querySelector('.tile-content[data-wait=over]')).map(t => t.dataset.tileId)"""
 
 
 def _quiet(page, timeout=40):

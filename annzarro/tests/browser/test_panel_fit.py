@@ -88,7 +88,7 @@ GEOM = """() => {
   const t = document.querySelector('.tile[data-tile-id="cell-plot-F"]');
   const g = t && t.querySelector('.js-plotly-plot');
   if (!g || !g._fullLayout || !g.querySelector('.xtitle')) return null;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   const r = e => e.getBoundingClientRect();
   const strip = t.querySelector('.plot-status');
   return {busy, tileTop: r(t).top, tileBottom: r(t).bottom, window: window.innerHeight,

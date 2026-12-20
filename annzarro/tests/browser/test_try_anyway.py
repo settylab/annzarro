@@ -95,7 +95,7 @@ def test_cancelling_a_tried_run_offers_try_anyway_again(page, served):
     _action(page, "score-compute")
     until(page, "() => window.__ctls.length === 1")
     _frame(page, 0, type="progress", done=0, total=2, forced=True, deadline_s=1800, queue={"ahead": 0, "sharing": 0})
-    until(page, "(t) => !!document.querySelector(t + ' .score-notice[data-state=computing] [data-ps-action=score-cancel]')", C)
+    until(page, "(t) => !!document.querySelector(t + ' .az-wait[data-state=working] [data-ps-action=score-cancel]')", C)
     _action(page, "score-cancel")
     note = _wait_state(page, "cancelled")
     assert note["actions"][0] == "score-compute|Try anyway"

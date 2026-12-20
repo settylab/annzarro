@@ -96,7 +96,7 @@ SETTLED = """([wantTag, text]) => {
   const tile = document.querySelector('.tile[data-tile-id="cell-plot-M"]');
   const g = tile && tile.querySelector('.js-plotly-plot');
   if (!g || !g.data || !g.data.length) return false;
-  if ([...document.querySelectorAll('.loading-overlay, .spinner-border')].some(e => e.offsetParent !== null)) return false;
+  if ([...document.querySelectorAll('.az-wait[data-state=working]')].some(e => e.offsetParent !== null)) return false;
   const tag = tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
   if (!wantTag) return !tag;
   return !!tag && (!text || tag.textContent.trim() === text);
@@ -167,7 +167,7 @@ WATCH = """() => {
   const tag = tile && tile.querySelector('.plot-status .ps-tag[data-tag="colour-entries"]');
   return { tile: !!tile, traces: g && g.data ? g.data.length : null, large: !!(g && g.__isLarge), tag: tag ? tag.textContent.trim() : null,
     tags: tile ? [...tile.querySelectorAll('.plot-status .ps-tag')].map(t => t.textContent.trim()) : null,
-    loading: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).map(e => e.className),
+    loading: [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).map(e => e.className),
     dialogs: [...document.querySelectorAll('dialog[open], .modal.show')].map(e => (e.id || e.className) + ': ' + e.textContent.trim().slice(0, 160)),
     canvases: [...document.querySelectorAll('canvas')].map(c => { try { const gl = c.getContext('webgl2') || c.getContext('webgl'); return gl ? (gl.isContextLost() ? 'lost' : 'live') : 'none'; } catch (e) { return 'error'; } }),
     glLost: window.__glLost || 0, errors: window.__errors || [], timeline: window.__timeline || [], writes: window.__writes || [] };
@@ -473,7 +473,7 @@ def test_a_gene_plot_has_the_pop_over_and_the_choice_too(server):
 
     def tag(page, text):
         page.wait_for_function("""([sel, text]) => { const t = document.querySelector(sel + ' .plot-status .ps-tag[data-tag="colour-entries"]');
-            return !!t && t.textContent.trim() === text && ![...document.querySelectorAll('.loading-overlay, .spinner-border')].some(e => e.offsetParent !== null); }""",
+            return !!t && t.textContent.trim() === text && ![...document.querySelectorAll('.az-wait[data-state=working]')].some(e => e.offsetParent !== null); }""",
                                arg=[sel, text], timeout=90000)
 
     def check(page):

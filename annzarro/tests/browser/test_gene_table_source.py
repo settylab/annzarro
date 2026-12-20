@@ -163,7 +163,7 @@ def test_a_slow_filter_edit_is_computed_by_itself(page, served):
     page.evaluate("() => window.__slow('auto', 12)")
     _filter(page, 8)
     until(page, "() => window.__ctls.length === 1")
-    page.wait_for_selector(f"{C} .score-notice[data-state='updating']", timeout=20000)
+    page.wait_for_selector(f"{C} .az-wait[data-state=working]", timeout=20000)
     _filter(page, 9)                        # a second edit replaces the first
     until(page, "() => window.__ctls.length === 2")
     assert sorted(_calls(page, "compute")[2]["genes"]) == sorted(FIRST_FIVE + ["GAPDH", "KLF1", "GENE0000", "GENE0001"])

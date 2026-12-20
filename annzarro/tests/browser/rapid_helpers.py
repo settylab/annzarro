@@ -108,7 +108,7 @@ DIAG = """() => ({
   outstanding: window.__az ? { out: window.__az.out, held: window.__az.held, arrived: window.__az.arrived } : null,
   history: { length: history.length, state: history.state },
   address: location.hash.slice(0, 24),
-  overlays: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null)
+  overlays: [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null)
     .map(e => (e.className + ' ' + e.innerText.slice(0, 40)).trim()),
   tiles: [...document.querySelectorAll('.tile[data-tile-id]')].map(t => t.dataset.tileId + ':' + !!t.querySelector('.js-plotly-plot')),
   dialog: !!document.querySelector('#dataset-browser.show')
@@ -428,7 +428,7 @@ ORDERS = ("in", "reversed", "oldest_last")
 DRAWN = """(id) => { const t = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`); return !!(t && t.data && t.data.length && t._fullLayout); }"""
 
 IDLE = """() => {
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   const st = window.annzarro && window.annzarro.getDataset && window.annzarro.getDataset();
   return !busy && window.__az.out === 0 && st && st.status === 'open';
 }"""

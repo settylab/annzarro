@@ -121,10 +121,10 @@ class _Page:
         return self.page.evaluate("() => window.__net")
 
     def overlay(self, pid):
-        return self.page.locator(f'.tile[data-tile-id="{pid}"] .loading-overlay')
+        return self.page.locator(f'.tile[data-tile-id="{pid}"] .az-wait[data-state=working]')
 
     def cancel_button(self, pid):
-        return self.page.locator(f'.tile[data-tile-id="{pid}"] .loading-overlay .load-cancel').last
+        return self.page.locator(f'.tile[data-tile-id="{pid}"] .az-wait[data-state=working] button').last
 
     def refresh(self, pid):
         self.page.evaluate("""async (id) => {
@@ -146,16 +146,17 @@ class _Page:
         self.browser.close()
 
 
-def test_cancel_button_shows_only_after_a_moment(server):
+def test_the_line_and_its_cancel_come_after_a_moment_by_the_css(server):
     base, dataset = server
     with sync_api.sync_playwright() as pw:
         s = _Page(pw, base, dataset, {"cell-plot-A": "leiden"})
         try:
             s.hold(6000)
             s.refresh("cell-plot-A")
-            s.overlay("cell-plot-A").first.wait_for(timeout=5000)
-            s.page.wait_for_timeout(400)
-            assert not s.cancel_button("cell-plot-A").is_visible(), "Cancel is shown at once; a quick load would flash it"
+            s.overlay("cell-plot-A").first.wait_for(state="attached", timeout=5000)
+            # a quick load shows nothing: the line is hidden until the rule's quarter second has passed, with no timer behind it
+            delay = s.page.evaluate("(id) => { const s = getComputedStyle(document.querySelector(`.tile[data-tile-id=\"${id}\"] .az-wait`)); return [s.animationName, s.animationDelay]; }", "cell-plot-A")
+            assert delay == ["az-wait-in", "0.25s"], delay
             s.cancel_button("cell-plot-A").wait_for(state="visible", timeout=4000)
             s.shot("cancel-button.png", "cell-plot-A")
         finally:

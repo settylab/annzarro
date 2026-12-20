@@ -165,7 +165,7 @@ def _legend(page):
 
 def _wait_legend(page, names):
     until(page, """([t, names]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        return !!(gd && gd.data && names.every(n => gd.data.some(d => d.name === n)) && !document.querySelector(t + ' .loading-overlay')
+        return !!(gd && gd.data && names.every(n => gd.data.some(d => d.name === n)) && !document.querySelector(t + ' .az-wait[data-state=working]')
             && !document.querySelector(t + ' .score-notice')); }""", [C, names])
 
 
@@ -345,7 +345,7 @@ def test_past_64_groups_the_colour_groups_of_the_grouping_and_two_byte_codes(pag
     # the default past 64 groups is other (default colours by position are not chosen); rank mod 64 is `repeat`
     _open(page, served, {P: _plot(color=by(GA), colorsPast="repeat"), GA: _grouping(partitionings=[many])})
     until(page, """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        return !!(gd && gd.data && gd.data.filter(d => d.showlegend !== false).length >= 64 && !document.querySelector(t + ' .loading-overlay')); }""", C)
+        return !!(gd && gd.data && gd.data.filter(d => d.showlegend !== false).length >= 64 && !document.querySelector(t + ' .az-wait[data-state=working]')); }""", C)
     traces = _traces(page)
     assert len(traces) == 64, "one legend entry per colour group"
     palette = page.evaluate("async () => (await import('/static/js/panels/plot-utilities/colors.js')).groupColours(64)")

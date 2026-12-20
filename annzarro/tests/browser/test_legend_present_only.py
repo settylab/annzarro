@@ -78,7 +78,7 @@ def _url(served, open_ids, configs, subset=None):
 
 def _wait(page, expr, arg):
     page.wait_for_function(expr, arg=arg, timeout=90000)
-    page.wait_for_function("() => !document.querySelector('.loading-overlay') && !document.querySelector('.score-notice')", timeout=60000)
+    page.wait_for_function("() => !document.querySelector('.az-wait[data-state=working]') && !document.querySelector('.score-notice')", timeout=60000)
 
 
 def _gene_ready(page, served, grouping, cell_axis=None, subset=None, **fields):
@@ -241,7 +241,7 @@ def test_the_large_plot_legend_lists_the_groups_drawn(large_server, page):
         page.goto(large_link(large_server, colour, subset))
         page.wait_for_function("() => { const g = document.querySelector('.tile[data-tile-id=\"cell-plot-L\"] .js-plotly-plot');"
                                " return !!(g && g.data && g.data.some((d) => d.meta === 'az-points')); }", timeout=60000)
-        page.wait_for_function("() => !document.querySelector('.loading-overlay')", timeout=30000)
+        page.wait_for_function("() => !document.querySelector('.az-wait[data-state=working]')", timeout=30000)
         names.append(page.evaluate("""() => { const g = document.querySelector('.tile[data-tile-id="cell-plot-L"] .js-plotly-plot');
             return { legend: g.data.filter((d) => d.meta === 'az-legend').map((d) => d.name), drawn: [...new Set(g.data.filter((d) => d.meta === 'az-points' && d.x.length).map((d) => d.name))] }; }"""))
     assert sorted(names[0]["legend"]) == ["Endothelial", "Hepatocyte", "Kupffer"]

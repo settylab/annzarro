@@ -108,7 +108,7 @@ def _link(root, store, x, y, **extra):
 
 STRIP = """() => {
   const s = document.querySelector('%s .plot-status');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   const gd = document.querySelector('%s .js-plotly-plot');
   const drawn = gd && gd.data ? gd.data.filter(t => (Array.isArray(t.x) || ArrayBuffer.isView(t.x)) && t.hoverinfo !== 'skip' && t.marker && t.marker.size !== 0.1).reduce((n, t) => n + t.x.length, 0) : null;
   if (!s) return {strip: false, busy, drawn};

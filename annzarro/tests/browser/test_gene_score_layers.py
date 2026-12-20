@@ -299,7 +299,7 @@ def _sample(page):
     return page.evaluate("""(t) => {
         const tile = document.querySelector(t);
         const grey = [...tile.querySelectorAll('.js-plotly-plot .scatterlayer path.point')].some(p => /rgb\\(200, ?200, ?200\\)|#c8c8c8/i.test(p.style.fill || ''));
-        return { pill: [...tile.querySelectorAll('.loading-overlay, .loading-indicator, [class*="loading"]')].some(e => e.offsetParent !== null),
+        return { pill: [...tile.querySelectorAll('.az-wait[data-state=working], .loading-indicator, [class*="loading"]')].some(e => e.offsetParent !== null),
                  notice: !!tile.querySelector('.score-notice'), tag: !!tile.querySelector('.ps-tag[data-tag="score"]'),
                  placeholder: !!tile.querySelector('.coverage-placeholder'),
                  genes: /\\d+ of \\d+ genes/.test(tile.textContent), grey };
@@ -379,7 +379,7 @@ def test_a_score_that_lasts_is_still_said_over_the_old_plot(page, served):
     _wait_coloured(page)
     _slow(page, "confirm", 130)
     _choose_score(page, "color")
-    page.wait_for_selector(f"{C} .score-notice[data-state='awaiting']", timeout=30000)
+    page.wait_for_selector(f"{C} .az-wait[data-state=ask]", timeout=30000)
     assert _tag(page) == "Score not computed"
 
 

@@ -286,7 +286,7 @@ def test_log_limits_in_old_and_new_links(request, mode):
 
 LEGEND = f"""() => {{
     const gd = document.querySelector('.tile[data-tile-id="{PID}"] .js-plotly-plot');
-    const busy = [...gd.querySelectorAll('.loading-overlay')].filter(e => e.offsetParent !== null).length;
+    const busy = [...gd.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
     // the title as named: Plotly's text is indented and followed by a blank line (utils/legend-options.js)
     return {{ title: (gd.layout.legend && gd.layout.legend.title && gd.layout.legend.title.text.replace(/^\\u00a0+|<br>\\u00a0$/g, '')) || null,
               // the colour traces; the focused-cell highlight comes and goes on its own
@@ -324,7 +324,7 @@ def test_slow_recolour_shows_busy(server, slow):
                 page.route("**/api/v1/data/uns/leiden_colors*", colours)
             page.goto(_link(server, color={"type": "obs", "key": "cell_type", "column": ""}))
             page.wait_for_selector(TILE + ".js-plotly-plot", timeout=30000)
-            page.wait_for_function(f"() => !document.querySelector('.tile[data-tile-id=\"{PID}\"] .loading-overlay')")
+            page.wait_for_function(f"() => !document.querySelector('.tile[data-tile-id=\"{PID}\"] .az-wait[data-state=working]')")
             page.wait_for_timeout(500)
             before = page.evaluate(LEGEND)
             assert before["title"] == "cell_type" and not before["busy"], before
@@ -339,7 +339,7 @@ def test_slow_recolour_shows_busy(server, slow):
             until(page, f"""() => {{
                 const gd = document.querySelector('.tile[data-tile-id="{PID}"] .js-plotly-plot');
                 return gd.layout.legend && gd.layout.legend.title && gd.layout.legend.title.text.replace(/^\\u00a0+|<br>\\u00a0$/g, '') === 'leiden'
-                    && !gd.querySelector('.loading-overlay');
+                    && !gd.querySelector('.az-wait[data-state=working]');
             }}""", timeout=15)
             after = page.evaluate(LEGEND)
             assert after["names"] != before["names"] and not after["busy"], after

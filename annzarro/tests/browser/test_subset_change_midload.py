@@ -169,7 +169,7 @@ def test_a_later_subset_shows_at_once_and_replaces_the_earlier(page, server):
     assert page.get_attribute("#subset-button", "aria-busy") == "true"
     assert page.get_attribute("#cell-count", "data-pending") == "true"
     page.wait_for_timeout(800)
-    assert page.evaluate("() => document.querySelector('.subset-loading-pill')") is not None   # still loading
+    assert page.evaluate("() => document.querySelector('.tile-content > .az-wait')") is not None   # still loading
 
     _apply(page, 50)
     # at once, while the first is still in flight and the second has read nothing
@@ -178,7 +178,7 @@ def test_a_later_subset_shows_at_once_and_replaces_the_earlier(page, server):
 
     page.wait_for_function("() => { const g = document.querySelector('%s'); return !!(g && g._fullLayout && g._pointCount === 50); }" % GD,
                            timeout=40000)
-    page.wait_for_function("() => !document.querySelector('.subset-loading-pill, .subset-loading')", timeout=20000)
+    page.wait_for_function("() => !document.querySelector('.tile-content > .az-wait')", timeout=20000)
     assert page.get_attribute("#subset-button", "aria-busy") == "false"
     assert page.get_attribute("#cell-count", "data-pending") == "false"
     page.wait_for_timeout(SLOW_MS + 1500)       # the earlier request's own time passes: its cells must not come

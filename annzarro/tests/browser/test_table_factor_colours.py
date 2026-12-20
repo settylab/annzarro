@@ -43,7 +43,7 @@ def _colours_everywhere(page):
     until(page, f"() => document.querySelector('{GT} .cgene-panel').dataset.state === 'ready'", timeout=60)
     _count_ready(page, SC, "bar")
     # the Cell Plot draws on its own clock: wait until it shows both groups (in and out), not the one a slow redraw left on screen
-    until(page, f"() => {{ const gd = document.querySelector('{C} .js-plotly-plot'); return !!gd && !!gd.data && gd.data.filter((d) => d.showlegend !== false).length === 2 && !document.querySelector('{C} .loading-overlay'); }}")
+    until(page, f"() => {{ const gd = document.querySelector('{C} .js-plotly-plot'); return !!gd && !!gd.data && gd.data.filter((d) => d.showlegend !== false).length === 2 && !document.querySelector('{C} .az-wait[data-state=working]'); }}")
     cell = _rgb(page, [c for _, c, _ in _traces(page)])
     count = page.evaluate("""(s) => { const gd = document.querySelector(s + ' .ccnt-plot'); return (gd.data || []).filter(t => t.type === 'bar' && t.name)
         .map(t => [t.name, t.marker.color]); }""", SC)

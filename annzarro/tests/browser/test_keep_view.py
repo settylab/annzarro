@@ -98,7 +98,7 @@ def _link(root, z=False, viewport2D=None, part=0):
 STATE = """() => {
   const g = document.querySelector('.tile[data-tile-id="cell-plot-K"] .js-plotly-plot');
   const l = g && g._fullLayout;
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')]
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')]
       .filter(e => e.offsetParent !== null).length;
   if (!l || !g.data || !g.data.length) return {busy: 1};
   return {

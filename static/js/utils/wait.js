@@ -5,7 +5,7 @@
  * any other. The 250 ms before it shows is css (`az-wait-in`), so quick work shows nothing.
  *
  * `wait(host, say, key)`: `say` is null (this caller waits no more) or
- *   {text, detail?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?], ...], line?}.
+ *   {text, detail?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?, name?], ...], line?}.
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
  * work) is a question or a rest: the track stands still and the host is not busy. One element per host; each caller (an
  * operation, the painter) is a `key`, the last one said is shown, and the display goes when none is left.
@@ -37,15 +37,16 @@ function make(document) {
 
 /** The buttons, made again only when their words change, so a repaint keeps the focus on one. */
 function paintButtons(box, ways, el) {
-    const sig = ways.map((w) => w[0]).join('\u0001');
+    const sig = ways.map((w) => w[0] + (w[3] || '')).join('\u0001');
     if (box.getAttribute('data-ways') === sig && box.children.length === ways.length) return;
     box.setAttribute('data-ways', sig);
     for (const old of Array.from(box.children)) box.removeChild(old);
-    ways.forEach(([label, , primary], i) => {
+    ways.forEach(([label, , primary, name], i) => {
         const b = el.ownerDocument.createElement('button');
         b.setAttribute('type', 'button');
         b.setAttribute('class', `btn btn-sm ${primary ? 'btn-primary' : 'btn-outline-secondary'}`);
         b.textContent = label;
+        if (name) b.setAttribute('data-wait-action', name);
         b.addEventListener('click', () => WAYS.get(el)[i][1]());
         box.appendChild(b);
     });
@@ -90,7 +91,7 @@ export function wait(host, say, key = '') {
         bar.removeAttribute('aria-valuenow');
         fill.style.width = '';
     }
-    const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel]] : []);
+    const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : []);
     WAYS.set(el, ways);
     paintButtons(buttons, ways, el);
 }

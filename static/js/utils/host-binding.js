@@ -76,7 +76,7 @@ function sayOf(host, notice, snap) {
     const say = notice.wait || { text: notice.headline };
     const ways = (notice.actions || []).filter(([name]) => actions.available(name, host));
     const go = ([name]) => () => actions.run(name, host);
-    if (!work || say.rest) return { ...say, ask: ways.map((way, i) => [way[1], go(way), !work && i === 0]) };
+    if (!work || say.rest) return { ...say, ask: ways.map((way, i) => [way[1], go(way), !work && i === 0, way[0]]) };
     const cancel = ways.find(([name]) => name === 'score-cancel');
     return { ...say, ...progressBar(snap), ...(cancel ? { cancel: go(cancel), cancelLabel: cancel[1] } : {}) };
 }

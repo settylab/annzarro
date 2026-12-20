@@ -179,8 +179,8 @@ class _Page:
         self.page.wait_for_function(f"() => document.querySelector('#subset-part-input').value === '{part}'", timeout=timeout)
         want = points if points is not None else (N_PART if part < 4 else N_CELLS - 3 * N_PART)
         self.page.wait_for_function(
-            f"(id) => ({STATE})(id).n === {want} && !document.querySelector('.subset-loading-pill')"
-            " && !document.querySelector('.loading-overlay')", arg="cell-plot-A", timeout=timeout)
+            f"(id) => ({STATE})(id).n === {want} && !document.querySelector('.tile-content > .az-wait')"
+            " && !document.querySelector('.az-wait[data-state=working]')", arg="cell-plot-A", timeout=timeout)
         self.page.wait_for_timeout(300)
 
     def x_signature(self):
@@ -333,16 +333,16 @@ def test_the_box_the_arrows_and_the_panels_answer_at_once(two_datasets):
             assert not s.page.is_disabled("#subset-part-next") and not s.page.is_disabled("#subset-part-prev"), \
                 "the arrows are off while the part loads"
             assert s.page.get_attribute("#subset-parts", "aria-busy") == "true"
-            pill = s.page.locator('.tile[data-tile-id="cell-plot-A"] .subset-loading-pill')
+            pill = s.page.locator('.tile[data-tile-id="cell-plot-A"] .tile-content > .az-wait')
             assert pill.count() == 1 and "Loading part 2" in pill.inner_text(), "the panel does not say that part 2 loads"
-            assert s.page.locator('.tile[data-tile-id="cell-plot-A"] .tile-content.subset-loading').count() == 1
+            assert s.page.locator('.tile[data-tile-id="cell-plot-A"] .tile-content[data-wait=over]').count() == 1
             assert s.state() == before and s.x_signature() == sig, "the old plot did not stay while the part loads"
             s.shot("loading-part.png", "cell-plot-A")
             s.delay(0)
             s.wait_part(2)
             assert s.x_signature() != sig
             assert s.page.get_attribute("#subset-parts", "aria-busy") == "false"
-            assert s.page.locator('.subset-loading-pill').count() == 0
+            assert s.page.locator('.tile-content > .az-wait').count() == 0
         finally:
             s.close()
 
@@ -468,7 +468,7 @@ def test_a_part_step_overtaken_by_the_refresh_load_is_asked_again(two_datasets):
                 await g.held[0].send(); await new Promise(r => setTimeout(r, 0)); g.held[1].send(); }""")
             s.page.wait_for_function(
                 "() => document.querySelector('#subset-parts').getAttribute('aria-busy') === 'false'"
-                " && !document.querySelector('.subset-loading-pill') && !document.querySelector('.loading-overlay')"
+                " && !document.querySelector('.tile-content > .az-wait') && !document.querySelector('.az-wait[data-state=working]')"
                 " && document.querySelector('#subset-button').getAttribute('aria-busy') === 'false'", timeout=60_000)
             assert s.page.input_value("#subset-part-input") == "2", "the box went back to part 1"
             assert json.loads(s.subset_key()).get("part") == 1, s.subset_key()

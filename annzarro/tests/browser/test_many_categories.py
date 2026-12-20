@@ -136,7 +136,7 @@ PLOT = """() => {
     headline: s ? s.querySelector('.ps-headline').innerText.trim() : null,
     chips: s ? [...s.querySelectorAll('.ps-chip')].map(e => e.textContent.trim()) : [],
     notes: s ? [...s.querySelectorAll('.ps-notes li')].map(e => e.textContent.trim()) : [],
-    busy: [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length
+    busy: [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length
   };
 }"""
 

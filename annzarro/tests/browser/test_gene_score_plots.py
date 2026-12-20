@@ -277,12 +277,13 @@ def _drawn(page, tile=C):
 
 
 def _notice(page, tile=C):
-    """The overlay notice over the plot: {state, text, actions}, or None."""
+    """What the plot says over itself: {state, text, actions}, or None. A card (refused, failed, cancelled, ...) has its source's
+    state; work on its way and a question are the loading display's, whose state is `working` or `ask`."""
     return page.evaluate("""(tile) => {
-        const el = document.querySelector(tile + ' .score-notice');
+        const el = document.querySelector(tile + ' .score-notice') || document.querySelector(tile + ' .az-wait');
         if (!el) return null;
         return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                 actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
+                 actions: [...el.querySelectorAll('[data-ps-action], [data-wait-action]')].map(b => (b.dataset.psAction || b.dataset.waitAction) + '|' + b.textContent.trim()) };
     }""", tile)
 
 
@@ -357,7 +358,7 @@ def _frame(page, i, **obj):
 
 
 def _action(page, name, tile=C):
-    page.click(f"{tile} [data-ps-action='{name}']")
+    page.click(f"{tile} [data-ps-action='{name}'], {tile} [data-wait-action='{name}']")
 
 
 def test_f6_a_slow_score_asks_once_then_shows_progress_then_the_colours(page, served):
@@ -676,7 +677,7 @@ def test_large_plot_mode_axes_and_states(large_page, large_served):
     large_page.goto("about:blank")
     _slow(large_page, "confirm", 130)
     _open(large_page, large_served, wait=False)
-    large_page.wait_for_selector(f"{C} .score-notice[data-state='awaiting']", timeout=30000)
+    large_page.wait_for_selector(f"{C} .az-wait[data-state=ask]", timeout=30000)
     assert _drawn(large_page)
     assert "'T cell score' will take about 2 minutes." in _notice(large_page)["text"]
     box = _box(large_page)
@@ -716,7 +717,7 @@ def test_edits_of_a_slow_score_are_computed_by_themselves_and_the_older_one_is_c
     _slow(page, "auto", 40)
     _edit(page, ["GENE0100"])
     until(page, "() => window.__ctls.length === 1")
-    page.wait_for_selector(f"{C} .score-notice[data-state='updating']")
+    page.wait_for_selector(f"{C} .az-wait[data-state=working]")
     assert page.locator("[data-ps-action='score-update'], [data-score-command='update']").count() == 0, "there is nothing to press"
     _edit(page, ["GENE0200"])
     until(page, "() => window.__ctls.length === 2")
@@ -735,7 +736,7 @@ def test_while_an_update_computes_the_plot_shows_the_previous_score_and_says_so(
     _slow(page, "auto", 1)
     _edit(page, ["GENE0100"])
     until(page, "() => window.__ctls.length === 1")
-    page.wait_for_selector(f"{C} .score-notice[data-state='updating']")
+    page.wait_for_selector(f"{C} .az-wait[data-state=working]")
     assert "Showing the previous 'T cell score'. Updating." in _notice(page)["text"]
     assert _tag(page) == "Score updating"
     assert _numbers(page) == before

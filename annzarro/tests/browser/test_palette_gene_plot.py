@@ -91,7 +91,7 @@ STATE = """(pid) => {
   const g = tile && tile.querySelector('.js-plotly-plot');
   if (!g || !g.data) return null;
   const legend = g.data.filter(t => t.meta === 'az-legend' && t.name !== 'NA');
-  const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;
+  const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;
   return { names: legend.map(t => t.name), colours: legend.map(t => String(t.marker.color).toLowerCase()),
            large: !!tile.querySelector('.plot-status .ps-tag[data-tag="large"]'), busy };
 }"""
@@ -100,7 +100,7 @@ STATE = """(pid) => {
 def _state(page, pid, large, timeout=60):
     until(page, "([pid, large]) => { const tile = document.querySelector(`.tile[data-tile-id=\"${pid}\"]`); const g = tile && tile.querySelector('.js-plotly-plot');"
                 " if (!g || !g.data) return false;"
-                " const busy = [...document.querySelectorAll('.loading-overlay, .spinner-border')].filter(e => e.offsetParent !== null).length;"
+                " const busy = [...document.querySelectorAll('.az-wait[data-state=working]')].filter(e => e.offsetParent !== null).length;"
                 " return !busy && g.data.some(t => t.meta === 'az-legend' && t.name !== 'NA') && !!tile.querySelector('.plot-status .ps-tag[data-tag=\"large\"]') === large; }",
           [pid, large], timeout=timeout)
     return page.evaluate(STATE, pid)

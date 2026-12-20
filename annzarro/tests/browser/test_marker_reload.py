@@ -26,7 +26,7 @@ FAST = "ui:\n  autosave:\n    interval_ms: 300\n"
 MARKER = "() => !!localStorage.getItem('annzarro_restoring')"
 #: the page is quiet (no draw, no restore, no overlay) and its marker still stands: the settle window
 QUIET_WITH_MARKER = """() => { const m = window.sessionManager && window.sessionManager.restoreMarker();
-  return !!m && m.hold === 0 && !document.querySelector('.loading-overlay, .spinner-border') && !!localStorage.getItem('annzarro_restoring')
+  return !!m && m.hold === 0 && !document.querySelector('.az-wait[data-state=working]') && !!localStorage.getItem('annzarro_restoring')
     && !!document.querySelector('.tile[data-tile-id] .js-plotly-plot'); }"""
 OPEN = "() => window.annzarro && window.annzarro.getDataset && window.annzarro.getDataset().status === 'open'"
 
