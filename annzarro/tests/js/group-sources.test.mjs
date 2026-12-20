@@ -27,7 +27,7 @@ function world({ cells = 6, seconds = () => 1, ledger = undefined } = {}) {
     const api = {
         async estimate({ recipe }) {
             calls.estimate.push(recipe);
-            const s = seconds(recipe);
+            const s = await seconds(recipe);          // a promise that does not end is an answer that does not come
             return { estimate: { seconds: s, tier: s < 5 ? 'live' : 'auto', live_max_s: 5, auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
@@ -1152,4 +1152,27 @@ test('an Update pressed for one edit does not apply the next one', async () => {
     w.sources.sourceChanged('g1');
     await w.fire();
     assert.ok(w.sources.heldOf('g1'), 'it waits for its own press');
+});
+
+test('an edit of a grouping whose cost nobody tells is held after a while, and one press applies it', async () => {
+    let silent = false;
+    const w = world({ seconds: () => (silent ? new Promise(() => {}) : 1) });
+    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    const h = w.watch('g1');
+    await w.drain();
+    silent = true;
+    g.raw = { version: 1, partitionings: [obs('condition')] };
+    w.sources.sourceChanged('g1');
+    w.fire();                                        // the pause after an edit is over: the cost is asked for
+    await settle();
+    assert.equal(w.sources.status('g1').checking, true);
+    w.fire();                                        // and so is the time the answer may take
+    await settle();
+    assert.equal(w.sources.status('g1').checking, false);
+    assert.deepEqual(h.read().held, { edits: 1, seconds: null });
+    silent = false;
+    w.sources.update('g1');
+    await w.drain();
+    assert.deepEqual([h.read().state, h.read().held], ['ready', null]);
+    assert.deepEqual(w.calls.compute.at(-1).recipe.partitionings, [{ source: { type: 'obs', key: 'condition' } }]);
 });
