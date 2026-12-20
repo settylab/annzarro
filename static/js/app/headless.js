@@ -174,9 +174,9 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             if (missing) terminal = { state: 'error', message: missing };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            else if (!drawn && cost.length) {
-                const q = cost[0];
-                terminal = { state: 'question', noYes: true, message: q.detail || `It waits for a computation that asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
+            else if (!drawn && cost.some((q) => q.panelId === id)) {          // a question in this panel's own chain
+                const q = cost.find((c) => c.panelId === id);
+                terminal = { state: 'question', noYes: true, message: q.detail || `It waits for '${q.scoreTitle || q.title}', which asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
             }
             panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }

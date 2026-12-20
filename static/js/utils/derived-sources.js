@@ -221,7 +221,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     reportWork(() => [...handles].filter((h) => (h.onItsWay || pending.has(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
     // what asks first for consumers on screen, as last read
-    reportQuestions(() => [...handles].filter((h) => h.asked && h.visible()).map((h) => h.asked));
+    reportQuestions(() => [...handles].filter((h) => h.asked && h.visible()).map((h) => ({ ...h.asked, panelId: h.panelId })));
 
     function readOne(handle) {
         const id = handle.id;

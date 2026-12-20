@@ -41,3 +41,4 @@ def test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing(
     assert done.returncode != 0 and not os.listdir(out), (done.returncode, os.listdir(out), said[-800:])
     assert took < TIMEOUT, f"it waited for its timeout ({took:.0f} s) instead of ending on the question: {said[-800:]}"
     assert "will take" in said and "--yes" not in said, said[-800:]
+    assert case == "count-bar" or "'Set 1'" in said, f"the question names the score that asks first: {said[-800:]}"
