@@ -58,3 +58,16 @@ def test_an_existing_file_is_left_alone(path, tmp_path):
     with pytest.raises(ps.PanelSetError) as err:
         hp.repair(path, copy_to=str(out))
     assert "exists already" in err.value.message and out.read_text() == "mine"
+
+
+def test_a_copy_that_failed_does_not_block_the_next_try(path, tmp_path, monkeypatch):
+    out = str(tmp_path / "fixed.h5ad")
+
+    def full(*args):
+        raise OSError(28, "No space left on device")
+    with monkeypatch.context() as m:
+        m.setattr(hp, "_copy_members", full)
+        with pytest.raises(OSError, match="No space left"):
+            hp.repair(path, copy_to=out)
+    assert not os.path.exists(out)
+    assert hp.repair(path, copy_to=out)["copy"] == out and reads(out, SETS)

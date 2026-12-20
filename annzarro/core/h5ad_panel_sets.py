@@ -623,7 +623,12 @@ def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
             os.close(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.stat(src).st_mode & shared | 0o600))
         except FileExistsError:
             raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.") from None
-        _copy_members(s, dst, bad)
+        try:
+            _copy_members(s, dst, bad)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.remove(dst)                      # made above, so it is ours
+            raise
 
 
 def _copy_members(s, dst: str, bad: Tuple[str, ...]) -> None:
