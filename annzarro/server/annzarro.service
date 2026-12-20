@@ -23,6 +23,8 @@ ExecStart=/opt/annzarro/venv/bin/annzarro serve
 # /var/cache/annzarro, the log in /var/log/annzarro. server.state_dir / server.cache_dir in the
 # site file (or ANNZARRO_SERVER_STATE_DIR, --state-dir) override them. The data directory is
 # only read.
+# New panel sets in a folder that a group shares (server.panel_sets_dir) take their mode from this
+# service's umask (systemd's default 0022: 0644); the umask in gunicorn's configuration does not reach them.
 StateDirectory=annzarro
 StateDirectoryMode=0700
 CacheDirectory=annzarro

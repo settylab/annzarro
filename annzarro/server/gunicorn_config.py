@@ -65,6 +65,8 @@ proc_name = 'annzarro'
 
 # The account is the service manager's business (systemd ``User=``); naming a
 # user here made gunicorn fail on any machine without ``www-data``.
+# Gunicorn uses this umask for its own socket and worker files only. What the app writes takes the
+# umask of the service (systemd ``UMask=``, 0022 by default), or a mode of its own (utils/private_files.py).
 umask = 0o027
 daemon = False
 

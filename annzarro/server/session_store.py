@@ -20,7 +20,8 @@ def _read_umask() -> int:
     return old
 
 
-#: The process umask, read once: sets are created as ``open('w')`` created them (gunicorn's 027 gives 0640).
+#: The process umask, read once: sets are created as ``open('w')`` creates them (0644 at systemd's default 022;
+#: the ``umask`` of gunicorn_config.py does not reach it).
 _UMASK = _read_umask()
 
 
