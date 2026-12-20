@@ -166,10 +166,12 @@ def tier_limits() -> Dict[str, float]:
 #: ``csr`` counts every stored entry of the matrix once per scan. ``csc``: plain reads of the 95.6M-cell store ran at 66 to
 #: 71M entries a second (A4, 2026-12-01: a score and every group's moments, 2.66G and 10.5G entries; 30M before, which
 #: made those estimates 2.3 to 2.4x the time); 55M keeps them 1.2 to 1.3x (tests/core/test_estimate_calibration.py).
+#: ``csr``: two scans of a 1e6-cell store of 753M stored entries (a 30-gene score and a grouping by it, zarr and .h5ad, 2026-12-20)
+#: took 36.2 to 41.6 s, 36 to 42M entries a second (60M before made those estimates 0.61 to 0.70x the time).
 #: A z-scored read costs more: ``gene_moments.zscore_seconds``, ``group_features.ZSCORE_READ_FACTOR``.
 RATES = {
     "csc": 55e6,
-    "csr": 60e6,
+    "csr": 35e6,
     "dense": 200e6,
 }
 #: Remote stores are read at this fraction of a local store's rate.

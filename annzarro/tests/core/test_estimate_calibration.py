@@ -128,3 +128,14 @@ def test_a_plain_moments_estimate_is_the_layers_read(csc):
     p = gm.plan(get_reader(csc), csc, request)
     cover = gm.coverage(p, mask)
     assert gm.estimate(p, cover)["seconds"] == pytest.approx(round(gsc.estimate_seconds("csc", cover["entries"], False), 2))
+
+
+#: A store stored by cell (CSR): 1e6 cells, 753,179,177 stored entries; a score of 30 genes (and a grouping by it) is two scans
+#: of the matrix. Wall times of one run each, zarr and .h5ad, `annzarro serve` and `annzarro start` (2026-12-20).
+CSR_ENTRIES = 753_179_177
+CSR_MEASURED = [38.81, 40.81, 41.59, 36.18, 38.26, 39.54, 41.05, 37.94]
+
+
+def test_a_scan_of_a_matrix_stored_by_cell_is_within_its_factor():
+    estimate = gsc.estimate_seconds("csr", 2 * CSR_ENTRIES, False)
+    assert max(CSR_MEASURED) <= estimate <= ESTIMATE_HIGH * min(CSR_MEASURED), estimate
