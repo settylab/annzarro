@@ -179,13 +179,15 @@ open        paste            yes
 open        allow            yes
 open        page_closed      no
 open        page_gone        no
+open        new_key          no
 open        lock             no
 open        restart          no
 all         pause_all        on
 all         resume_all       off
 locked      lock             on
-# the next line holds for the owner only: an account and a visitor have no `locked`
+# the next two lines hold for the owner only: an account and a visitor have no `locked`
 locked      restart          on
+locked      new_key          on
 locked      unlock           off
 invite      invitation_ends  gone
 invite      prompts_end      gone

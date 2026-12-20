@@ -174,6 +174,16 @@ def lock(config, user) -> None:
     pages.close(config, user)
 
 
+def new_key(config) -> list:
+    """What a new key of AnnZarro ends, besides the key: every grant, request and invitation of every user, and the owner's pages lock as
+    by Lock. No page is open until it is heard of again. Returns the rows that ended. Done twice it is the same end."""
+    owner.lock(config)
+    ended = store.update(config, lambda data: [dict(row) for row in key_grants.new_key(data, grants.clock())])
+    drop_all(config)
+    pages.clear(config)
+    return ended
+
+
 def drop_all(config) -> None:
     """At a start and at a clean stop of the server."""
     try:

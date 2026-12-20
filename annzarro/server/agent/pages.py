@@ -166,3 +166,11 @@ def restarted(config) -> None:
         atomic_store.update_json(_path(config), keep, default={})
     except ValueError:
         os.unlink(_path(config))
+
+
+def clear(config) -> None:
+    """No page of any user is open until it is heard of again."""
+    try:
+        os.unlink(_path(config))
+    except OSError:
+        pass

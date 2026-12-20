@@ -440,13 +440,15 @@ def test_a_held_collect_answers_the_paste(made, monkeypatch):
 # ---- the machine ------------------------------------------------------------------------------------------------------------------------
 
 def test_the_machine_has_a_cell_for_every_state_and_event():
+    """``attached`` only where the page is open, what the event itself does to the page included."""
     for state in machine.STATES:
         for event in machine.EVENTS:
-            for page_open in (True, False):
+            for before in (True, False):
+                if state == "attached" and not before:
+                    continue                                    # an attached agent's page is open
+                page_open = {"yes": True, "no": False}.get(machine.MOVES.get(event, {}).get("open"), before)
                 after = machine.step(state, event, page_open)
-                assert after.state in machine.STATES
-                # an attached agent's page is open, so (attached, closed) is no input: it only stays what it is
-                assert after.state != "attached" or page_open or state == "attached", (state, event)
+                assert after.state in machine.STATES and (after.state != "attached" or page_open), (state, event, before)
 
 
 def test_every_end_has_a_reason_the_contract_publishes():
@@ -464,3 +466,64 @@ def test_requests_are_not_agents_for_the_administrator(tmp_path, monkeypatch):
     assert root.client.get("/api/v1/admin/agents").get_json() == {"agents": []} and tab.poll()["grants"] == []
     gid = agent.collect(invite)["grant"]
     assert gid == row["id"] and [g["id"] for g in root.client.get("/api/v1/admin/agents").get_json()["agents"]] == [gid]
+
+
+# ---- what a row remembers when another takes its place ------------------------------------------------------------------------------------
+
+def test_a_paste_pressed_before_a_deny_is_refused_also_after_the_key_asked_locally(made):
+    app, clock, tab = made
+    agent, invite = Agent(app), tab.prompt()
+    code, seen = agent.code(invite), tab.poll()["version"]
+    row = tab.paste(code, version=seen).get_json()
+    tab.post(f"grants/{row['id']}/deny")
+    assert local(app, agent)[1]["status"] == "pending"
+    late = refused(tab.paste(code, version=seen), 409, "state_moved")
+    assert agent.collect(invite) == {"status": "waiting"}
+    assert tab.paste(code, version=late["version"]).status_code == 200 and agent.collect(invite)["status"] == "allowed"
+
+
+def test_a_paste_pressed_before_a_remove_is_refused_whatever_took_the_rows_place(made):
+    app, clock, tab = made
+    agent, invite = Agent(app), tab.prompt()
+    code, seen = agent.code(invite), tab.poll()["version"]
+    for _ in range(2):
+        version = refused(tab.paste(code, version="old"), 409, "state_moved")["version"]
+        tab.paste(code, version=version)
+        tab.post(f"grants/{agent.collect(invite)['grant']}/revoke")
+        refused(tab.paste(code, version=seen), 409, "state_moved")
+        local(app, agent)
+        refused(tab.paste(code, version=seen), 409, "state_moved")
+
+
+def test_a_code_pasted_after_its_invitation_ended_is_never_called_not_collected(made):
+    """The user holds a newer invitation, so the paste is taken; the agent's own invitation is over, and it needs a new prompt."""
+    app, clock, tab = made
+    agent, invite = Agent(app), tab.prompt()
+    clock.on(key_grants.INVITATION_S - 60)
+    tab.prompt()
+    clock.on(60)
+    assert tab.paste(agent.code(invite)).status_code == 200
+    assert agent.collect(invite) == {"status": "invitation_ended"}
+    clock.on(key_grants.REQUEST_S)
+    assert tab.poll()["requests"][0]["ended"] == "not_collected" and agent.collect(invite) == {"status": "invitation_ended"}
+
+
+def test_an_ended_request_is_remembered_ten_minutes_at_least(made):
+    app, clock, tab = made
+    agent, invite = Agent(app), tab.prompt()
+    clock.on(key_grants.INVITATION_S - 1)
+    tab.paste(agent.code(invite))
+    clock.on(key_grants.REQUEST_S)                                  # it ends now; its invitation ended long before
+    clock.on(key_grants.REQUEST_S - 1)
+    assert agent.collect(invite) == {"status": "ended", "why": "not_collected"}
+    clock.on(1)
+    assert agent.collect(invite) == {"status": "invitation_ended"} and tab.poll()["requests"] == []
+
+
+def test_a_new_key_locks_the_owners_pages_and_closes_every_page(made):
+    app, clock, tab = made
+    agent, gid, invite = connected(app, tab)
+    assert [g["id"] for g in levels.new_key(app.config)] == [gid] and levels.new_key(app.config) == []
+    refused(tab.state(), 403, "locked")
+    assert agent.collect(invite) == {"status": "ended", "why": "new_key"}
+    assert {"open": "no", "locked": "on"}.items() <= machine.MOVES["new_key"].items()
