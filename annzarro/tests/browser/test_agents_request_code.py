@@ -7,6 +7,10 @@ case in both (Chromium alone by default).
 import json
 import os
 import re
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
 
 import pytest
 
@@ -17,12 +21,14 @@ else:
 
 from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402,F401  (fixture: a server with agents on)
+from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
 expect = playwright.expect
 ENGINES = os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",")
-DATASET = "?file=fixture_small.zarr"
+DATASET = os.path.join(DATA_DIR, "fixture_small.zarr")
+OPEN = f"?dataset_path={urllib.parse.quote(DATASET, safe='/')}"
 GIVE, ROWS = "#agents-panel .agents-give", "#agents-panel .agents-row"
 WAITING = "Waiting for the agent with this code. It connects when it asks again, within 10 minutes."
 
@@ -51,7 +57,7 @@ class World:
         key = json.dumps(f"annzarro-agent-owner:{self.instance}")
         self.context.add_init_script(f"if (!localStorage.getItem({key})) localStorage.setItem({key}, {json.dumps(next(iter(self.headers.values())))}); {CLIPBOARD} {script}")
 
-    def page(self, path=DATASET):
+    def page(self, path=OPEN):
         page = self.context.new_page()
         page.goto(f"{self.root}/{path}")
         return self.ready(page)
@@ -59,6 +65,8 @@ class World:
     def ready(self, page):
         page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
         page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'")
+        if "dataset_path=" in page.url:
+            page.wait_for_selector("#dataset-button[data-state='open']", timeout=60000)
         return page
 
     def panel(self, page):
@@ -136,7 +144,7 @@ def test_an_agent_connects_with_the_prompt_and_the_code_it_prints(world):
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 message is waiting"
     came.locator("button:text-is('Yes')").click()
     expect(came).to_have_count(0)
-    assert agent.tool("describe_dataset", dataset="fixture_small.zarr").get("isError") is not True
+    assert agent.tool("describe_dataset", dataset=DATASET).get("isError") is not True
     page.reload()
     world.panel(world.ready(page))
     expect(page.locator(ROWS)).to_contain_text("Claude Code")
@@ -284,6 +292,53 @@ def test_without_a_channel_a_duplicated_tab_is_the_same_page(engine, agents, tmp
         expect_stays(lambda: world.seen(agent.grant, "f" * 16)["page"] == "open", "a closed duplicate must not close its original", page=first, seconds=2.0)
     finally:
         world.context.close()
+
+
+def _start(home, port):
+    """A server on ``home`` that answers at ``port``."""
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1", ANNZARRO_CONFIG=str(home / "config.yaml"), PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--auth-disabled", "--host", "127.0.0.1", "--port", str(port), "--data-dir", DATA_DIR, "--no-browser"],
+                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    for i in range(120):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/api/v1/config", timeout=1).close()
+            return proc
+        except OSError:
+            try:
+                proc.wait(timeout=min(0.5, 0.1 * (i + 1)))      # not answering yet; ending here means it died
+                pytest.fail("server exited at start")
+            except subprocess.TimeoutExpired:
+                pass
+    proc.kill()
+    pytest.fail("server did not start")
+
+
+def test_a_restart_of_the_server_keeps_the_page_and_its_agent(engine, tmp_path):
+    home, port = tmp_path / "home", _free_port()
+    home.mkdir(mode=0o700)
+    (home / "config.yaml").write_text("agent:\n  connections: true\n")
+    proc, world = _start(home, port), None
+    try:
+        world = World(engine, (f"http://127.0.0.1:{port}", {"state_dir": str(home)}), tmp_path)
+        page = world.page()
+        agent, mine = world.connected(page), world.page_id(page)
+        proc.terminate()
+        proc.wait(20)
+        proc = _start(home, port)
+        world.headers = _owner(world.state)                  # the unlock ended with the server: the user unlocks the page again
+        assert world.seen(agent.grant, "f" * 16)["page"] == "closed", "no page is open until it is heard of"
+        page.evaluate("([key, token]) => { localStorage.setItem(key, token); }", [f"annzarro-agent-owner:{world.instance}", next(iter(world.headers.values()))])
+        page.reload()
+        world.panel(world.ready(page))
+        assert world.page_id(page) == mine
+        expect(page.locator(ROWS)).to_have_count(1)
+        expect(page.locator(f"{ROWS} .agents-page-line")).to_have_count(0)
+        assert world.seen(agent.grant, mine)["page"] == "here"
+    finally:
+        if world:
+            world.context.close()
+        proc.terminate()
+        proc.wait(20)
 
 
 def test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here(world):
