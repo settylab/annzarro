@@ -90,7 +90,7 @@ class SignedWay:
     def __init__(self, send, door, next_door=None, key=None, grant=None, versions=None, clock=time.monotonic):
         self._send, self.key, self.grant, self._clock = send, key, grant, clock
         self.versions = protection.written(protection.KNOWN) if versions is None else versions
-        self._doors = [fingerprint.read(text) for text in (door, next_door) if text]
+        self._doors = list(dict.fromkeys(fingerprint.read(text) for text in (door, next_door) if text))
         self._public = {}               # fingerprint -> the public key, learned from a ``hello``
         self._nonces = []               # (until, nonce), the oldest first
         self._lock = threading.Lock()
@@ -176,7 +176,7 @@ class SignedWay:
         door, public = fingerprint.of(public_key, wire.SERVER_KEY_PREFIX), keys.from_spki(public_key)
         with self._lock:
             self._doors = [self._doors[0], door] if door != self._doors[0] else self._doors
-            self._public[door] = public
+            self._public = {one: key for one, key in {**self._public, door: public}.items() if one in self._doors}      # not one announced before
         return door
 
     # ---- nonces: each for one request -----------------------------------------------------------------------------------------------

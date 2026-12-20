@@ -1,6 +1,8 @@
 """AnnZarro with its door and its page on real ports in this process, a clock that moves, and the helper's functions with a folder of their
 own: for the tests of an agent that connects by a key."""
+import socket
 import threading
+import time
 
 import pytest
 from waitress.server import create_server
@@ -40,6 +42,15 @@ class Site:
     def stop(self):
         self.shut_door()
         self._stop()
+        end = time.monotonic() + 10             # a thread that still waits on the closed port lets one more connection in, and resets it
+        while time.monotonic() < end:
+            try:
+                socket.create_connection(("127.0.0.1", self.port), 1).close()
+            except ConnectionRefusedError:
+                return
+            except OSError:
+                pass
+        raise AssertionError(f"port {self.port} still takes connections")
 
     def shut_door(self):
         if self.door:

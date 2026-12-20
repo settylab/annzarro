@@ -61,10 +61,12 @@ def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optiona
     saved. Raises as :func:`connect` does."""
     place, _ = read_prompt(address, text, proxy, ca_file)
     reached = ways.choose(place)
+    coming = ways.held(reached.side)["next_server_key"]
     version = agreement.agree(reached.hello.get("versions"), agreement.PROMPT).version
     return Said("\n".join([*reached.notes, f"This is the AnnZarro of this prompt, instance {reached.hello['instance'][:8]}. "
                            f"{sentences.way_words(reached.way, place.target.scheme)}. "
-                           f"{sentences.protection(reached.way, reached.hello.get('hybrid') is True, version)}"]))
+                           f"{sentences.protection(reached.way, reached.hello.get('hybrid') is True, version)}",
+                           *([sentences.next_key(coming)] if coming else [])]))
 
 
 def failed(error: signed.SignedWayError, address: str) -> Said:
@@ -168,7 +170,8 @@ def collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
     if status == "allowed":
         return _allowed(asked, reached, files, request, key, told)
     if same and status == "waiting" and time.time() - (request.get("made") or 0) < KEY_LIFE_S:
-        if reached.way != request["way"]:
+        keys_now = ways.held(reached.side)
+        if reached.way != request["way"] or keys_now != {field: request.get(field) for field in keys_now}:
             files.save_waiting(_place_of(asked, reached, request))
         return Said("", sentences.not_yet(code) if code else sentences.not_yet_here(request["name"]))
     if status == "ended":
@@ -189,7 +192,7 @@ def collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
 def _allowed(asked, reached, files, request, key, told) -> Said:
     certificate = checked_certificate(told, key) if reached.way == wire.WAY_ENTRANCE else None
     user = messages.clean_name(told["user"]) if isinstance(told.get("user"), str) else None
-    record = {**_place_of(asked, reached, request), "version": reached.agreed.version, "next_server_key": None,
+    record = {**_place_of(asked, reached, request), "version": reached.agreed.version,
               "grant": _grant(told), "user": user, "expires": str(told.get("expires") or "")[:40]}
     record.pop("made", None)
     files.allowed(record, key, certificate)
@@ -227,9 +230,9 @@ def use_tools(place, name) -> str:
 
 
 def _place_of(asked, reached, record) -> dict:
-    """The record with the address, the way and the invitation of this run."""
+    """The record with the address, AnnZarro's keys, the way and the invitation of this run."""
     tried = int(time.time()) if reached.tried else record.get("tried_entrance") if reached.way == wire.WAY_PAGE else None
-    return {**record, "url": asked.place.url, "port": asked.place.port, "server_key": asked.place.server_key, "ca": asked.place.ca, "way": reached.way,
+    return {**record, "url": asked.place.url, "port": asked.place.port, **ways.held(reached.side), "ca": asked.place.ca, "way": reached.way,
             "tried_entrance": tried, "best_version": reached.agreed.best, "state_dir": asked.state_dir or record.get("state_dir"),
             "invites": seen(record) if asked.invite in (*seen(record), "") else [*seen(record), asked.invite][-records.MAX_INVITES:]}
 

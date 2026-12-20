@@ -10,7 +10,7 @@ import json
 import time
 from typing import Optional
 
-from annzarro.agent import keys, messages, signed, versions, wire
+from annzarro.agent import fingerprint, keys, messages, signed, versions, wire
 
 from . import transport
 
@@ -27,25 +27,43 @@ class Door:
         """``door``, ``next_door``: the fingerprints of AnnZarro's key. ``certificate``: the files of the agent's certificate and key.
         ``proxy``: only one the caller named; the environment's is never used."""
         self.url = transport.Target("https", host, port, "").origin
-        self.door, self.next_door = door, next_door
+        self.door, self.next_door = fingerprint.read(door), None
+        if next_door:
+            self._coming(fingerprint.read(next_door))
         self.key, self.certificate, self.proxy, self.timeout = key, certificate, proxy, timeout
         self.instance, self._nonce, self._until = None, None, 0.0
 
+    @property
+    def doors(self) -> tuple:
+        """The fingerprints that are taken now, as :attr:`signed.SignedWay.doors`."""
+        return (self.door, self.next_door) if self.next_door else (self.door,)
+
+    def accept(self, public_key) -> str:
+        """Take this key too, as :meth:`signed.SignedWay.accept`."""
+        door = fingerprint.of(public_key, wire.SERVER_KEY_PREFIX)
+        self._coming(door)
+        return door
+
+    def _coming(self, door) -> None:
+        self.next_door = door if door != self.door else self.next_door
+
     def _ask(self, method, path, body, content_type, certificate, listen=0.0):
         """Raises NotSent where no connection was made, and ConnectionFailed where it broke afterwards. ``listen``: the seconds a refusal of
-        the certificate is listened for before anything is written."""
+        the certificate is listened for before anything is written. ``body``: the bytes, or what makes them of the key that answered."""
         connection = transport.Connection(self.url, proxy=self.proxy, env={}, key=self.door, next_key=self.next_door, certificate=certificate, timeout=self.timeout)
         try:
             connection.open()
         except transport.StepError as error:
             raise signed.NotSent() from error
-        self.door, self.next_door = connection.key, connection.next_key       # once the next key has answered, the old one is not taken again
+        if connection.key == self.next_door:            # the next key has answered: the old one is not taken again
+            self.door, self.next_door = connection.key, None
         with connection:
             why = connection.refusal(listen) if listen else None
             if why:
                 refused = transport.ConnectionClosed("The certificate was refused.")
                 refused.refused = why
                 raise refused
+            body = body(connection.key) if callable(body) else body
             headers = {versions.HEADER: versions.written(versions.KNOWN), **({"Content-Type": content_type} if content_type else {})}
             return connection.request(method, path, body or None, headers)
 
@@ -87,9 +105,9 @@ class Door:
         nonce, self._nonce = self._nonce, None
         if not isinstance(nonce, str) or not nonce or not isinstance(self.instance, str):
             raise signed.NoAnswer(200)
-        body = collect_body(self.key, self.door, self.way, self.instance, invite, nonce, name)
         try:
-            told = self._ask("POST", wire.COLLECT_PATH, body, "application/json", None).json()
+            told = self._ask("POST", wire.COLLECT_PATH, lambda door: collect_body(self.key, door, self.way, self.instance, invite, nonce, name),
+                             "application/json", None).json()
         except transport.StepError:
             raise signed.MayHaveHappened() from None
         if isinstance(told, dict) and told.get("error") == "nonce_refused":

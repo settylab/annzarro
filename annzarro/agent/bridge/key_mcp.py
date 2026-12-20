@@ -48,6 +48,7 @@ class Forwarder:
         self.files, self.proxy, self.home, self.state_dir = files, proxy, home, state_dir
         self._stamp, self._address = None, ""
         self.record = self.key = self.side = None
+        self._written = {}                              # AnnZarro's keys as the record's file has them
         self._calls = 0
         self._agreed = None                             # the side whose ``hello`` offered what this agent goes on with
         self._over = None                               # how the request ended that this process waited for
@@ -77,9 +78,32 @@ class Forwarder:
     def _use(self, saved, stamp=None) -> None:
         """``stamp``: of before ``saved`` was read, where the lock is not held."""
         self._stamp = stamp or self.files.stamp()
-        self.record, self.key = saved
+        record, self.key = saved
+        before, met = self.record, self.side and ways.held(self.side)
+        self._written = _keys_of(record)
+        if met and record.get("grant") == before.get("grant") and record.get("next_server_key") == met["server_key"]:
+            record = {**record, **met}                  # it was written before the next key answered here: the old one stays dropped
+        self.record = record
         self._address = self.record["url"]
         self.side = self._side()
+
+    def _keep_keys(self) -> None:
+        """A next key that was announced, or that has answered, goes into the record: a helper that starts later goes by it. Where the file is
+        in use or cannot be written it is tried again at the next message, and the answer is not held up."""
+        held = ways.held(self.side)
+        if held == self._written:
+            return
+        self.record = {**self.record, **held}
+        try:
+            with self.files.hold(0):
+                same, saved = self.files.stamp() == self._stamp, self.files.connection()
+                if saved and saved[0].get("grant") == self.record["grant"] and saved[0]["server_key"] in (self._written["server_key"], held["server_key"]):
+                    self.files.save_record({**saved[0], **held})
+                    self._written = held
+                    if same:                            # else ``_changed`` still has to read what else was written
+                        self._stamp = self.files.stamp()
+        except (records.RecordError, OSError) as error:
+            logger.info("AnnZarro's next key could not be kept yet: %s", error)
 
     def _changed(self) -> None:
         """``connect`` wrote the record while this process ran: it goes on with the new one, but never down from the door."""
@@ -133,11 +157,12 @@ class Forwarder:
         certificate = None
         try:
             reached = ways.try_door(place)
+            found.update(ways.held(reached.side))
             self._judge(reached.hello.get("versions"))
             told = key_connect.collect(reached, self.key, self.record["name"], "")
             if told.get("status") == "allowed":
                 certificate = key_connect.checked_certificate(told, self.key)
-                found = {"way": wire.WAY_ENTRANCE, "tried_entrance": None}
+                found.update({"way": wire.WAY_ENTRANCE, "tried_entrance": None})
         except (ways.DoorShut, CannotConnect, signed.SignedWayError):
             pass                                        # the way it has works
         self.record = {**self.record, "tried_entrance": int(time.time())}
@@ -199,13 +224,13 @@ class Forwarder:
 
     # ---- the protection version ----------------------------------------------------------------------------------------------------------
 
-    def _agree(self, side):
-        """``side``, once its ``hello`` offers what this agent goes on with. Asked once for each side, and again after an answer that offered less."""
+    def _agree(self, side) -> None:
+        """Raises CannotConnect unless the ``hello`` of ``side`` offers what this agent goes on with. Asked once for each side, and again after an
+        answer that offered less."""
         if self._agreed is not side:
             agreement.usable(agreement.number(self.record, "version"))
             self._judge(side.hello().get("versions"))
             self._agreed = side
-        return side
 
     def _offered(self, answer) -> bool:
         """Whether a ``426`` led to another version than before."""
@@ -239,12 +264,22 @@ class Forwarder:
 
     def _answer(self, body):
         try:
-            return self._agree(self._ready()).request("POST", wire.MCP_PATH, body, "application/json")
+            self._agree(self._ready())
+            return self._request("POST", wire.MCP_PATH, body, "application/json")
         except signed.NotSent:
             if not (self.record and (self.record.get("state_dir") or self.state_dir)):
                 raise
         self.side = self._side()                        # nothing has left yet, and the run file may name another port by now
-        return self._agree(self.side).request("POST", wire.MCP_PATH, body, "application/json")
+        self._agree(self.side)
+        return self._request("POST", wire.MCP_PATH, body, "application/json")
+
+    def _request(self, *what) -> signed.Answer:
+        try:
+            answer = self.side.request(*what)
+            ways.learn(self.side, answer.next_key)
+            return answer
+        finally:
+            self._keep_keys()                           # also where the next key answered and the answer was lost
 
     def _failed(self, error) -> sentences.Said:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
@@ -285,7 +320,7 @@ class Forwarder:
     def _instructions(self) -> str:
         """The guide in its frame, after the helper's own word on what to do now. Without a guide the frame alone."""
         try:
-            answer = self.side.request("GET", wire.GUIDE_PATH)
+            answer = self._request("GET", wire.GUIDE_PATH)
             told = answer.json() if answer.status == 200 else None
         except signed.SignedWayError:
             told = None
@@ -298,6 +333,10 @@ class Forwarder:
 def _higher(record, found) -> dict:
     """Never a lower number than the record has."""
     return {"version": max(agreement.number(record, "version"), found.version), "best_version": max(agreement.number(record, "best_version"), found.best)}
+
+
+def _keys_of(record) -> dict:
+    return {field: record.get(field) for field in ("server_key", "next_server_key")}
 
 
 def printable(text) -> str:
