@@ -34,6 +34,7 @@ function tableWaits(id) {
  * @typedef {Object} Standing
  * @property {'held'|'checking'|'working'|'failed'} kind - `held`: waits for Update; `checking`: whether it must wait is being asked
  * @property {string} title - the panel the change is in
+ * @property {boolean} self - that panel is the one asked about
  * @property {number|null} seconds - what a held change is estimated to take
  * @property {boolean} own - the panel's own notice says it already, or it shows no earlier numbers (a value on its way for the first time)
  * @property {(() => void)|null} update - applies every change of the chain that is held or being checked
@@ -47,7 +48,10 @@ export function panelStanding(id) {
     const reads = [];
     for (const book of sourceBooks()) {
         for (const h of book.handles()) {
-            if (isConsumer(h.kind)) reads.push({ book, h, by: panelOfSource(h.panelId), of: panelOfSource(h.id) });
+            const by = panelOfSource(h.panelId);
+            const of = panelOfSource(h.id);
+            // a grouping or a gene signature looks at its own value as Inspect does, and shows it
+            if (isConsumer(h.kind) || (by === id && of === id)) reads.push({ book, h, by, of });
         }
     }
     // what each panel of the chain is computed from; for the panel asked about, everything it reads: it shows all of that
@@ -70,23 +74,23 @@ export function panelStanding(id) {
         if (!chain.has(by) || !(of === by || chain.get(by).has(of))) continue;
         const held = book.heldOf(h.id);
         if (held || book.checking(h.id)) open.set(h.id, { book, held, of });
-        if (held && by === id && h.kind !== 'grouping' && !isHover(h.role)) own = true;
+        if ((held && by === id && h.kind !== 'grouping' && !isHover(h.role)) || !isConsumer(h.kind)) own = true;
         if (h.onItsWay && !isHover(h.role)) {
             working = working || of;
-            if (by === id && h.kind !== 'grouping' && h.state !== 'updating') first = true;
+            if ((by === id && h.kind !== 'grouping' && h.state !== 'updating') || !isConsumer(h.kind)) first = true;
         }
         if (by === id && !isHover(h.role) && LACKING.includes(h.state)) failed = failed || of;
     }
-    for (const one of chain.keys()) if (one !== id && tableWaits(one)) working = working || one;
+    for (const one of chain.keys()) if (tableWaits(one)) { working = working || one; first = first || one === id; }
 
     if (open.size) {
         const all = [...open];
         const [, one] = all.find(([, o]) => o.held) || all[0];
-        return { kind: one.held ? 'held' : 'checking', title: titleOfPanel(one.of), seconds: one.held ? one.held.seconds : null, own,
+        return { kind: one.held ? 'held' : 'checking', title: titleOfPanel(one.of), self: one.of === id, seconds: one.held ? one.held.seconds : null, own,
             update: () => { for (const [source, { book }] of all) if (book.heldOf(source) || book.checking(source)) book.update(source); } };
     }
-    if (working) return { kind: 'working', title: titleOfPanel(working), seconds: null, own: first, update: null };
-    if (failed) return { kind: 'failed', title: titleOfPanel(failed), seconds: null, own: true, update: null };
+    if (working) return { kind: 'working', title: titleOfPanel(working), self: working === id, seconds: null, own: first, update: null };
+    if (failed) return { kind: 'failed', title: titleOfPanel(failed), self: failed === id, seconds: null, own: true, update: null };
     return null;
 }
 
@@ -101,7 +105,9 @@ export function saveRefusal(id) {
         const panel = panelOf(id);
         return (panel && panel.missingInFigure && panel.missingInFigure(true)) || '';
     }
-    if (now.kind === 'held' || now.kind === 'checking') return `It shows the numbers from before a change in '${now.title}'. Press Update on this panel, then save it again.`;
-    if (now.kind === 'working') return `It shows the numbers from before a change: '${now.title}' is being updated. Wait until it is, then save it again.`;
-    return `'${now.title}' was not computed. Press the button in this panel's notice, then save it again.`;
+    const where = now.self ? 'this panel' : `'${now.title}'`;
+    if (now.kind === 'held' || now.kind === 'checking') return `It shows the numbers from before a change in ${where}. Press Update on this panel, then save it again.`;
+    if (now.kind === 'working') return now.self ? 'It is being updated. Wait until it is, then save it again.'
+        : `It shows the numbers from before a change: ${where} is being updated. Wait until it is, then save it again.`;
+    return `${now.self ? 'It' : where} was not computed. Press the button in this panel's notice, then save it again.`;
 }

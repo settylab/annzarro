@@ -27,9 +27,10 @@ const hostOf = (tile) => tile.querySelector('.js-plotly-plot') || tile.querySele
 
 /** What a panel says. */
 function noticeOf(now) {
-    const text = now.kind === 'working' ? `Showing the previous numbers. '${now.title}' is being updated.`
-        : now.kind === 'checking' ? `Showing the previous numbers. A change in '${now.title}' is being checked.`
-            : `Showing the previous numbers. A change in '${now.title}' is not applied.${Number.isFinite(now.seconds) ? ` ${durationText(now.seconds).replace(/^about/, 'About')}.` : ''}`;
+    const where = now.self ? 'this panel' : `'${now.title}'`;
+    const text = now.kind === 'working' ? `Showing the previous numbers. ${now.self ? 'This panel' : where} is being updated.`
+        : now.kind === 'checking' ? `Showing the previous numbers. A change in ${where} is being checked.`
+            : `Showing the previous numbers. A change in ${where} is not applied.${Number.isFinite(now.seconds) ? ` ${durationText(now.seconds).replace(/^about/, 'About')}.` : ''}`;
     return { state: now.kind === 'held' ? 'held' : 'updating', severity: 'notice', tag: { text: 'Previous numbers', title: text }, headline: text, text: '',
         actions: now.update ? [['score-update', 'Update']] : [], blocksAxis: false, tagOnly: now.kind !== 'held' };
 }

@@ -34,17 +34,18 @@ let _unattended = false;
 /**
  * Work that will change a figure has begun.
  * @param {string} why - what it is, in words: an export that gives up says it
+ * @param {?HTMLElement} [host] - the plot it will change, when it is one
  * @returns {() => void} call it when the work has ended, in whatever way; a second call does nothing
  */
-export function beginWork(why) {
-    const entry = { why };
+export function beginWork(why, host = null) {
+    const entry = { why, host };
     _work.add(entry);
     return () => { if (_work.delete(entry)) notifySettle(); };
 }
 
-/** Run `fn` as work under way, until what it returns has ended. @param {string} why @param {() => *} fn @returns {Promise<*>} */
-export async function duringWork(why, fn) {
-    const end = beginWork(why);
+/** Run `fn` as work under way, until what it returns has ended. @param {string} why @param {() => *} fn @param {?HTMLElement} [host] @returns {Promise<*>} */
+export async function duringWork(why, fn, host = null) {
+    const end = beginWork(why, host);
     try { return await fn(); } finally { end(); }
 }
 
@@ -64,6 +65,9 @@ export function workUnderWay() {
     for (const fn of _reporters) for (const why of fn()) all.add(why);
     return [...all];
 }
+
+/** Whether this plot is about to be drawn again, or is being drawn: its values have come and are not in it yet. @param {HTMLElement} host */
+export const workOn = (host) => [..._work].some((w) => w.host === host);
 
 const _books = new Set();
 

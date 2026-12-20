@@ -24,6 +24,7 @@ import { Config } from '../config.js';
 import { DataManager } from '../data-manager.js';
 import { Coverage, GAP } from '../utils/coverage.js';
 import { drawPlaceholder, renderCoverageNotice } from '../utils/panel-surface.js';
+import { refuseFile } from '../utils/save-guard.js';
 import { noDatasetScreenHtml } from '../utils/no-dataset-screen.js';
 import { setControlsVisible, syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { mountNamePicker } from '../utils/name-picker.js';
@@ -1424,9 +1425,7 @@ const GeneSetPanel = (function() {
             try {
                 const url = a.openUrl(input, result);
                 return typeof url === 'string' && url.startsWith('https://') ? url : null;
-            } catch {
-                return null;
-            }
+            } catch { return null; }
         }
 
         function downloadRows(a, result) {
@@ -1439,6 +1438,7 @@ const GeneSetPanel = (function() {
         }
 
         function download(filename, blob) {
+            if (refuseFile(_id)) return;
             const url = URL.createObjectURL(blob);
             const link = D.el('a', { href: url, download: filename, hidden: true });
             document.body.appendChild(link);

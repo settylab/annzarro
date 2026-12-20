@@ -2,6 +2,7 @@
  * Utilities for loading and processing table data
  */
 import { notify } from '../../utils/notify.js';
+import { refuseFile } from '../../utils/save-guard.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
 import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
@@ -1734,12 +1735,16 @@ export async function exportTableToCsv(dataTable) {
             notify('CSV export is not available', blocked.reader.view.exportNote, 'warning');
             return;
         }
-        // the file names every row: the names of cells fetched when needed
-        // are loaded for it
+        const old = () => !!(owner && owner.id) && refuseFile(owner.id, document.getElementById(`table-container-${owner.id}`));
+        if (old()) return;
+        // the file names every row: names of cells fetched when needed are loaded for it
         let table = dataTable;
         if (typeof table.api === 'function') table = table.api();
         const cellTable = table.column && table.column(0).header() && table.column(0).header().textContent === 'Cell ID';
-        if (cellTable && DataManager.cellNamesOnDemand() && table.table) await loadAllCellNames(table);
+        if (cellTable && DataManager.cellNamesOnDemand() && table.table) {
+            await loadAllCellNames(table);
+            if (old()) return;          // a change made while the names were read
+        }
         // Get DataTables API object
         let api;
         if (typeof dataTable.api === 'function') {

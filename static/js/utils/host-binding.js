@@ -373,7 +373,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
     function refreshSoon(host) {
         const d = due.get(host) || {};
         if (d.refresh) return;
-        const end = beginWork('a plot to draw again');
+        const end = beginWork('a plot to draw again', host);
         d.refresh = setTimer(() => { d.refresh = null; try { refresh(host); } finally { end(); } }, 30);
         due.set(host, d);
     }

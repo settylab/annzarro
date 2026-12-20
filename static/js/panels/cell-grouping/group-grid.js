@@ -21,6 +21,7 @@ import { createAddGroup } from './add-group.js';
 import { createBulkMenu } from './bulk-actions.js';
 import { NO_COLOUR } from '../../utils/grouping-colours.js';
 import { cellExportEntry } from './cell-export.js';
+import { refuseFile } from '../../utils/save-guard.js';
 import { paintFoot as paintFootOf } from './group-foot.js';
 import { ringPieEntry } from './ring-pie-link.js';
 import { PanelManager } from '../../panel-manager.js';
@@ -1165,12 +1166,9 @@ function mount(host, ctx) {
     // ---------------------------------------------------------------------------------- the export
 
     function exportCsv() {
-        if (!model) return;
-        if (gridView === 'cross') {
-            download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
-            return;
-        }
-        download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
+        if (!model || refuseFile(ctx.panelId)) return;
+        if (gridView === 'cross') download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
+        else download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
     }
 
     // ---------------------------------------------------------------------------------- update

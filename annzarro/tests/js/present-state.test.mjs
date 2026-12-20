@@ -7,7 +7,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { reportSources } = await import('../../../static/js/utils/settle-bus.js');
+const { reportSources, beginWork, workOn } = await import('../../../static/js/utils/settle-bus.js');
 const { setReferenceHost, registerPanelSourceType } = await import('../../../static/js/utils/panel-references.js');
 const { panelStanding, saveRefusal } = await import('../../../static/js/utils/present-state.js');
 
@@ -117,4 +117,29 @@ test('a plot\'s own axis and a table\'s cells are sources with ids of their own'
 test('a part of the figure that is still loading, or that failed, is not left out of a saved image without a word', () => {
     panels.set('P', panel('cell-plot', 'Plot 1', {}, { missingInFigure: (loading) => (loading ? 'Loading the cell points.' : '') }));
     assert.equal(saveRefusal('P'), 'Loading the cell points.');
+});
+
+test('a table that has not filtered its rows yet gives no file of its own, and needs no second notice', () => {
+    panels.set('T', panel('cell-table', 'Table 1', {}, { isReady: () => false }));
+    assert.deepEqual([panelStanding('T').kind, panelStanding('T').own, panelStanding('T').self], ['working', true, true]);
+    assert.equal(saveRefusal('T'), 'It is being updated. Wait until it is, then save it again.');
+});
+
+test('a grouping whose own change is held or under way shows old groups: it says so itself, and its file is refused', () => {
+    handles = [handle('G', 'G', { kind: 'inspect' })];
+    assert.equal(saveRefusal('G'), '');
+    held.set('G', { edits: 1, seconds: 8 });
+    assert.deepEqual([panelStanding('G').kind, panelStanding('G').own], ['held', true]);
+    assert.match(saveRefusal('G'), /a change in this panel\. Press Update/);
+    held.clear();
+    handles = [handle('G', 'G', { kind: 'inspect', state: 'updating', onItsWay: true })];
+    assert.deepEqual([panelStanding('G').kind, panelStanding('G').own], ['working', true]);
+});
+
+test('a plot whose values have come but are not drawn yet is being worked on; another plot is not', () => {
+    const [a, b] = [{}, {}];
+    const end = beginWork('a plot to draw again', a);
+    assert.deepEqual([workOn(a), workOn(b)], [true, false]);
+    end();
+    assert.equal(workOn(a), false);
 });

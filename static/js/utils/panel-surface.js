@@ -792,7 +792,7 @@ function watchOIT(gd) {
  *
  * @returns {Promise<*>} Whatever `Plotly.react` resolves to.
  */
-export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args));
+export const drawPlot = (...args) => duringWork('a plot being drawn', () => drawNow(...args), args[0]);
 async function drawNow(plotContainer, traces, layout, config, coverage, unit, { legendFirst = false } = {}) {
     const cov = coerce(coverage, unit);
     // The notice and status strip first: it takes height from the graph, and
