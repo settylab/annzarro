@@ -560,6 +560,8 @@ def test_a_folder_called_export_is_refused_only_where_annzarro_keeps_exports_in_
         folder.mkdir(parents=True)
     app = _app(layout, admin_data_roots=[str(layout)], state_dir=str(layout / "state"), cache_dir=str(cache))
     admin = login(app, ADMIN)
+    reply = _add(admin, cache / "export")                                       # a later export would put its links there
+    assert (reply.status_code, reply.get_json().get("reason")) == (403, "contains_server_state")
     assert _add(admin, cache / "export" / "cohort").status_code == 201          # the operator's own
     assert _add(admin, cache / "moments").status_code == 403                    # emptied with the caches: refused by its name
     (cache / "export" / "0123456789ab").mkdir()                                 # what _serving_dir (annzarro/export.py) makes
