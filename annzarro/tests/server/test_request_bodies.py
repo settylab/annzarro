@@ -1,5 +1,6 @@
 """A route that wants a JSON object says so (400) when the request carries anything else; it does not fail with a 500."""
 import io
+import json
 import re
 
 import pytest
@@ -31,6 +32,40 @@ def test_the_panel_set_routes_say_what_they_want(hosted, body):  # noqa: F811
         reply = alice.open(f"/api/v1/sessions/{route}", method=verb, **body)
         said = (reply.get_json() or {}).get("error", "")
         assert reply.status_code == 400 and len(said.split()) > 2 and "Failed" not in said, (route, reply.status_code, said)
+
+
+#: A body with a name that is no text, for each route that takes one.
+NO_TEXT = {"save": ("name",), "rename": ("old_name", "new_name"), "duplicate": ("source_name", "new_name"), "owner": ("name", "owner")}
+
+
+def deep(levels):
+    return b'{"name": "deep", "view": ' + b"[" * levels + b"]" * levels + b"}"
+
+
+@one_folder
+@pytest.mark.parametrize("name", [5, ["a"], {"a": 1}, True], ids=["number", "list", "object", "true"])
+def test_a_name_that_is_no_text_is_refused_with_the_reason(hosted, name):  # noqa: F811
+    alice = login(hosted, "alice")
+    body = {"name": "kept", "old_name": "kept", "new_name": "other", "source_name": "kept", "owner": "bob"}
+    assert alice.post("/api/v1/sessions/save", json={"name": "kept"}).status_code == 200
+    for route, fields in NO_TEXT.items():
+        for field in fields:
+            reply = alice.post(f"/api/v1/sessions/{route}", json={**body, field: name})
+            assert (reply.status_code, reply.get_json()["error"]) == (400, f"{field} must be text"), (route, field, reply.get_json())
+    held = json.dumps({"name": name}).encode()
+    reply = alice.post("/api/v1/sessions/import", data={"file": (io.BytesIO(held), "set.json")})
+    assert (reply.status_code, reply.get_json()["error"]) == (400, "Invalid session file: name must be text"), reply.get_json()
+
+
+@one_folder
+@pytest.mark.parametrize("levels", [900, 5000, 100_000])
+def test_a_deeply_nested_set_is_saved_or_refused_and_never_fails(hosted, levels):  # noqa: F811
+    alice = login(hosted, "alice")
+    for route in ("save", "rename", "duplicate", "owner"):
+        reply = alice.post(f"/api/v1/sessions/{route}", data=deep(levels), content_type="application/json")
+        assert reply.status_code in (200, 400), (route, reply.status_code, reply.get_json())
+    reply = alice.post("/api/v1/sessions/import", data={"file": (io.BytesIO(deep(levels)), "set.json"), "name": "imported"})
+    assert reply.status_code in (200, 400), (reply.status_code, reply.get_json())
 
 
 @one_folder

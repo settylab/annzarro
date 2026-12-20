@@ -2493,8 +2493,18 @@ def register_data_routes(app, api_version):
 
     def _json_object():
         """The JSON object the request carries; ``{}`` where it carries anything else (a form, a list, broken JSON, nothing)."""
-        body = request.get_json(silent=True)
+        try:
+            body = request.get_json(silent=True)
+        except RecursionError:          # nested deeper than Python reads
+            body = None
         return body if isinstance(body, dict) else {}
+
+    def _not_text(data, *fields):
+        """The refusal (400) that names the first of ``fields`` which is not text, or None."""
+        for field in fields:
+            if not isinstance(data[field], str):
+                return jsonify({"error": f"{field} must be text"}), 400
+        return None
 
     @app.route(f"/api/{api_version}/sessions/save", methods=["POST"])
     @access.gate("panelset")
@@ -2521,6 +2531,9 @@ def register_data_routes(app, api_version):
             
             if "name" not in session_data:
                 return jsonify({"error": "Session name is required"}), 400
+            refusal = _not_text(session_data, "name")
+            if refusal:
+                return refusal
             
             # Sanitize session name to prevent path traversal
             original_name = session_data["name"]
@@ -2583,6 +2596,8 @@ def register_data_routes(app, api_version):
             if e.errno == errno.ENOSPC:
                 return jsonify({"error": "No space left on the server", "reason": "no_space"}), 507
             return jsonify({"error": "Failed to save session"}), 500
+        except RecursionError:
+            return jsonify({"error": "The panel set is nested too deeply"}), 400
         except Exception as e:
             logger.error(f"Error saving session: {e}")
             return jsonify({"error": "Failed to save session"}), 500
@@ -2898,6 +2913,9 @@ def register_data_routes(app, api_version):
             
             if "old_name" not in rename_data or "new_name" not in rename_data:
                 return jsonify({"error": "Both old_name and new_name are required"}), 400
+            refusal = _not_text(rename_data, "old_name", "new_name")
+            if refusal:
+                return refusal
             
             old_name = rename_data["old_name"]
             new_name = rename_data["new_name"]
@@ -3019,6 +3037,9 @@ def register_data_routes(app, api_version):
         owner = data.get("owner")
         if not name or not owner:
             return jsonify({"error": "Both name and owner are required"}), 400
+        refusal = _not_text(data, "name", "owner")
+        if refusal:
+            return refusal
         if app.auth_manager.get_user(owner) is None:
             return jsonify({"error": f"No such user: {owner}", "reason": "unknown_user"}), 400
 
@@ -3076,6 +3097,9 @@ def register_data_routes(app, api_version):
             
             if "source_name" not in duplicate_data or "new_name" not in duplicate_data:
                 return jsonify({"error": "Both source_name and new_name are required"}), 400
+            refusal = _not_text(duplicate_data, "source_name", "new_name")
+            if refusal:
+                return refusal
             
             source_name = duplicate_data["source_name"]
             new_name = duplicate_data["new_name"]
@@ -3193,7 +3217,7 @@ def register_data_routes(app, api_version):
             try:
                 session_data = json.loads(file.read())
                 file.seek(0)  # Reset file pointer after reading
-            except ValueError:          # broken JSON, or bytes that are no text
+            except (ValueError, RecursionError):    # broken JSON, bytes that are no text, or nested deeper than Python reads
                 return jsonify({"error": "Invalid session file: not a valid JSON file"}), 400
             
             # Validate session data
@@ -3201,6 +3225,8 @@ def register_data_routes(app, api_version):
                 return jsonify({"error": "Invalid session file: it holds no panel set"}), 400
             if "name" not in session_data:
                 return jsonify({"error": "Invalid session file: missing name property"}), 400
+            if not isinstance(session_data["name"], str):
+                return jsonify({"error": "Invalid session file: name must be text"}), 400
             
             if access.is_restricted_requester():
                 path_display.scrub_panel_set(session_data)
@@ -3264,6 +3290,8 @@ def register_data_routes(app, api_version):
             }))
         except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout):
             raise
+        except RecursionError:
+            return jsonify({"error": "Invalid session file: nested too deeply"}), 400
         except Exception as e:
             logger.error(f"Error importing session: {e}")
             return jsonify({"error": "Failed to import session"}), 500
