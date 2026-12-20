@@ -886,6 +886,7 @@ const App = (function() {
         labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: _applyDeepLink, adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
         applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
+        endDatasetLoad: _endDatasetLoad,
         // a history step ends the views and loads in flight: panel reads, dataset reads, a subset change
         supersedeLoads: (why) => { _supersedeViews(); PanelManager.abortUpdates(); abortAllLoads(why); _cancelSubsetChange(); }
     });
@@ -3010,6 +3011,14 @@ const App = (function() {
     let _currentLoadingAbortController = null;
     let _datasetLoadDone = null;   // settles when the dataset load running now ends
     
+    /** End the dataset load under way, and the cells asked for it: the caller opens a view next, which loads the dataset anew (never a duplicate to skip). @private */
+    function _endDatasetLoad() {
+        if (!_isLoadingDataset || !_currentLoadingAbortController) return;
+        _currentLoadingAbortController.abort();
+        _lastLoadedDatasetPath = null;
+        DataManager.setSubsetRequest('auto');
+    }
+
     async function _loadDataset(datasetPath, silent = false, { refresh = false } = {}) {
         // This call's controller and its end. A load that a newer one aborted
         // must not reset the flag and the controller of the newer one (the

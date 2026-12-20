@@ -1,0 +1,1 @@
+**Back and Undo no longer bring your view back with too few cells.** If you went back while a view that shows only some of the cells was still opening, your own view could come back on that number of cells, for example on 40 of 200. This could also happen when the view you left was of another dataset.

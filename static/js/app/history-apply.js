@@ -17,7 +17,7 @@ import { diffViews, layoutStep, viewMismatch, viewDiffers } from '../utils/url-h
 /**
  * @param {{parseLink: Function, applyLink: Function, adoptStyle: Function, reconcileClosed: Function,
  *   applyConstants: Function, labelOf: Function, openPath: Function, noDataView: Function,
- *   isLoadingDataset: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
+ *   isLoadingDataset: Function, endDatasetLoad: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
  */
 export function createHistoryApplier(host) {
     /** Whether the open dataset opens on every cell (it has no more cells than the subset threshold). */
@@ -36,6 +36,9 @@ export function createHistoryApplier(host) {
     async function _applyHistoryEntry() {
         let link = await host.parseLink();
         if (!link) return;      // no dataset in the address: not a view of ours
+        // From here the entry decides which cells are shown. What still loads is the view left: were it to go on, its cells would come in place
+        // while the entry's store is looked for, and an entry that names no cells would keep them
+        host.endDatasetLoad();
         let target = link.view;
         const open = DatasetState.get().status === 'open' && !host.noDataView() && !host.isLoadingDataset();
         const current = open ? host.openPath() : null;

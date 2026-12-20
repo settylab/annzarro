@@ -550,7 +550,7 @@ const DataManager = (function() {
             // Load cells and genes; the subset and its cells are set together (no read sees the new subset with no cells)
             const nShown = next ? next.n : (_datasetStructure && _datasetStructure.n_obs);
             const shown = await loadCells(datasetPath, signal, nShown, _datasetStructure && _datasetStructure.n_obs, next);
-            if (superseded()) throw abortError('Dataset load superseded');
+            if (superseded() || (signal && signal.aborted)) throw abortError('Dataset load superseded');      // ended: its cells must not be taken for those on screen
             _subset = next; _cells = shown;
             
             if (signal && signal.aborted) {
