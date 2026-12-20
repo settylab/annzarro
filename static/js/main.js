@@ -2100,7 +2100,7 @@ const App = (function() {
                     .catch(error => console.error('Export as shown failed:', error));
                 break;
             default:
-                // the notices of a gene-signature score: Compute, Cancel, Retry, Update score, Open signature, Choose another
+                // the notices of a gene-signature score: Compute, Cancel, Retry, Open signature, Choose another
                 sourceActions.run(action, host);
         }
     }

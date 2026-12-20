@@ -274,7 +274,7 @@ const GeneSignaturePanel = (function() {
          */
         function notifyChange(keys = []) {
             announce();
-            // plots that show this signature's score: update now, or collect the edits behind Update score
+            // plots that show this signature's score compute it again
             sourceChanged(_id, keys);
             if (window.sessionManager && typeof window.sessionManager.notifyPanelUpdate === 'function') {
                 window.sessionManager.notifyPanelUpdate();
@@ -778,7 +778,7 @@ const GeneSignaturePanel = (function() {
 
         /**
          * What the score of this signature is doing, when plots or tables show it: computing with Cancel,
-         * edits held back behind Update score, a score that asks first, a failure. Nothing when nothing needs it.
+         * a score that asks first, a failure. Nothing when nothing needs it.
          */
         function paintScore() {
             if (!_dom || !_dom.scoreLine) return;
