@@ -171,8 +171,10 @@ def test_going_up_to_the_door_on_the_day_keeps_the_key_that_answered_there(site,
     site.later(4 * DAY + 1)
     blocked.clear()
     monkeypatch.setattr(ways, "TRY_AGAIN_S", -1)
-    _works(site)
-    assert site.found().record["way"] == "entrance" and _keys(site) == (new, None)
+    fw = site.mcp()
+    fw._ready()
+    assert site.found().record["way"] == "entrance" and _keys(site) == (new, None) and fw.side.doors == (new,), "before the first message"
+    _works(site, fw)
 
 
 # ---- the record -------------------------------------------------------------------------------------------------------------------------
@@ -192,9 +194,9 @@ def test_an_answer_is_not_held_up_by_a_record_that_is_in_use(site, way):      # 
 
 
 @WAYS
-def test_what_another_process_wrote_before_the_change_does_not_bring_the_old_key_back(site, way):      # noqa: F811
+def test_what_another_process_wrote_before_the_change_does_not_bring_the_old_key_back(site, monkeypatch, way):      # noqa: F811
     _connected(site, way)
-    fw = site.mcp()
+    fw, kept, ran = site.mcp(), _folder(site), _ran(monkeypatch)
     _works(site, fw)
     old, new = _announce(site)
     _works(site, fw)
@@ -204,6 +206,11 @@ def test_what_another_process_wrote_before_the_change_does_not_bring_the_old_key
     _works(site, fw)
     files = site.found().files
     files.save_record({**site.found().record, "server_key": old, "next_server_key": new, "best_version": 1})
+    changed = _folder(site)
+    _serve_again(site, kept, old)
+    before = len(ran)
+    assert isinstance(site.whoami(fw=fw), str) and len(ran) == before and fw.side.doors == (new,), "the old key is refused, whatever the file says"
+    _serve_again(site, changed, new)
     _works(site, fw)
     assert fw.side.doors == (new,) and _keys(site) == (new, None)
 
