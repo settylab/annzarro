@@ -81,12 +81,12 @@ def info_server(tmp_path_factory):
         dataset_annotate._put_text(group, key, HOSTILE_FIELDS[key])
     zarr_compat.consolidate(hostile)
     big = _store(data, "big.zarr", {"title": "Big"})
-    node = zarr_compat.open_group(big, mode="r+")["uns"].create_array("README", shape=(), dtype=str)
+    node = zarr_compat.new_array(zarr_compat.open_group(big, mode="r+")["uns"], "README", shape=(), dtype=str)
     node[()] = "paragraph of text\n\n" * 20_000       # 380 KB: more than the annotate command accepts
     zarr_compat.consolidate(big)
     odd = _store(data, "odd.zarr", {"title": "Odd"})
     root = zarr_compat.open_group(odd, mode="r+")
-    node = root["uns"].create_array("README", shape=(), dtype="int64")
+    node = zarr_compat.new_array(root["uns"], "README", shape=(), dtype="int64")
     node[()] = 7
     zarr_compat.consolidate(odd)
     build_rich_store(data / "rich.zarr", FIXTURE)
