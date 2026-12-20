@@ -132,8 +132,9 @@ def _certificate_file(folder, name) -> Path:
 def _library() -> None:
     """``cryptography`` is there and new enough; the package asks for it, and an install that left the dependencies out may have another."""
     import cryptography
-    if int(cryptography.__version__.split(".")[0]) < OLDEST_LIBRARY:
-        raise ImportError(f"it is version {cryptography.__version__}, and AnnZarro needs {OLDEST_LIBRARY} or later")
+    version = getattr(cryptography, "__version__", "0")          # an empty folder of that name is a module without one
+    if int(version.split(".")[0]) < OLDEST_LIBRARY:
+        raise ImportError(f"it is version {version}, and AnnZarro needs {OLDEST_LIBRARY} or later")
 
 
 # ---- the steps of a key: made, framed, made current (under the lock of the record) ------------------------------------------------
