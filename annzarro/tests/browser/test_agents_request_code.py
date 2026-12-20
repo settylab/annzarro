@@ -106,6 +106,15 @@ class World:
         expect(page.locator("#agents-panel")).to_contain_text("Does your agent say so?")
         return agent
 
+    def until_closed(self, grant):
+        """Until the server counts the agent's page as closed, 30 s after its goodbye. Nothing of an agent or a page asks meanwhile: a tab
+        of another document looks, without naming a page."""
+        look = self.context.new_page()
+        look.goto(f"{self.root}/robots.txt")
+        look.wait_for_function("""async ([id, headers]) => { const told = await (await fetch('/api/v1/agent/state', { headers })).json();
+            return told.grants.find((g) => g.id === id).page === 'closed'; }""", arg=[grant, self.headers], polling=1000, timeout=60000)
+        look.close()
+
     def seen(self, grant, page=None):
         """The agent's row in the server's answer to a page."""
         at = f"?page={page}&load={page}" if page else ""
@@ -361,13 +370,14 @@ def test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here(world):
 
 def test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once(world):
     first = world.page()
+    other = world.connected(first, "Other")
     agent = StandIn(world.prompt(first), world.folder)
     world.paste(first, agent.code)
     world.allow(first)
     expect(first.locator("#agents-panel")).to_contain_text(WAITING)
     first.close()
-    told = [agent.collect() for _ in range(2)]        # the server holds a question that has to wait for up to 25 s; a closed page ends it after 30 s
-    assert told[-1]["status"] != "waiting", told
+    world.until_closed(other.grant)
+    assert agent.collect()["status"] not in ("waiting", "allowed")
     second = world.panel(world.page())
     card = second.locator("#agents-panel .agents-card", has_text="The page this code was pasted into was closed, and the request ended. Paste the code once more.")
     expect(card).to_have_count(1)

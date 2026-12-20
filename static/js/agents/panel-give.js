@@ -44,7 +44,7 @@ export function createGiveSection(env) {
     const facts = () => reachFacts(loc, appRoot(), (env.getState() || {}).policy, env.instance(), isDesktop(), program);
     const status = h('span', { class: 'small text-muted', attrs: { role: 'status' } });
     const top = h('div');
-    const field = h('textarea', { class: 'form-control form-control-sm agents-code-field', attrs: { id: 'agents-paste', rows: 2, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'agents-paste-wrong' } });
+    const field = h('textarea', { class: 'form-control form-control-sm agents-code-field', attrs: { id: 'agents-paste', rows: 3, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'agents-paste-wrong' } });
     const wrong = h('div', { class: 'small text-danger mt-1', attrs: { id: 'agents-paste-wrong', role: 'alert' } });
     const go = button('Continue\u2026', () => submit(), { kind: 'primary', focusKey: 'paste-continue' });
     const pasteStep = h('div', { class: 'agents-step' },

@@ -46,6 +46,25 @@ test('a held level is renewed every 30 seconds with renew, and an answer shown m
     assert.equal(t.due.length, 1, 'and the next one is due');
 });
 
+test('an agent that left for another page is not renewed here, also where the answer comes during the renewals', async () => {
+    const api = fakeApi();
+    const { h, t } = await holder(api);
+    h.shown([{ ...row('g1', 'change'), page: 'here' }]);
+    assert.equal(h.holds('g1'), 'change');
+    for (const page of ['open', 'closed', 'none']) {
+        h.shown([{ ...row('g1', 'change'), page }]);          // the lease names this page until it lapses
+        assert.equal(h.holds('g1'), undefined, page);
+    }
+    await t.fire();
+    assert.deepEqual(api.calls, [], 'nothing is renewed, and nothing is given back');
+
+    const asked = [];
+    const late = await holder({ level: async (grant) => { asked.push(grant); late.h.shown([{ ...row('g2', 'add'), page: 'open' }]); return { level: 'change', level_page: PAGE }; } });
+    late.h.shown([{ ...row('g1', 'change'), page: 'here' }, { ...row('g2', 'add'), page: 'here' }]);
+    await late.t.fire();
+    assert.deepEqual(asked, ['g1'], 'the move was shown before its turn');
+});
+
 test('a renewal the server answers with another page or ask ends the holding here', async () => {
     for (const lost of [{ level: 'ask', level_page: null }, { level: 'change', level_page: OTHER }]) {
         let renews = 0;

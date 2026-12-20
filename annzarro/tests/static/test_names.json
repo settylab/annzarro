@@ -10001,6 +10001,7 @@
   "a refused accept leaves the card and says nothing",
   "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
+  "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
   "one at a time: the second waits for the first",
