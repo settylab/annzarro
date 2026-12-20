@@ -277,6 +277,28 @@ export function installCriteriaSearch(Criteria) {
     Criteria.prototype.search = search;
 }
 
+/**
+ * Make a saved condition find its column by the column's key. SearchBuilder's own (Criteria.rebuild, 1.4.2) takes the first
+ * column with the saved title OR the saved key, and then the last one with that title: of two columns with one title (an obs
+ * column "Cell ID" beside the cells' own) a reopened filter, or any change of a filter, tested the wrong one. The title is
+ * still what finds a column whose saved key this table does not have (the keys of older releases).
+ * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ */
+export function installRebuildByKey(Criteria) {
+    if (!Criteria || !Criteria.prototype || Criteria.prototype.rebuild.azByKey) return;
+    const theirs = Criteria.prototype.rebuild;
+    const rebuild = function (saved) {
+        const known = typeof saved.data === 'string' && saved.origData !== undefined
+            && this.s.dt.settings()[0].aoColumns.some((c) => c.data === saved.origData);
+        if (!known) return theirs.call(this, saved);
+        // a String object reads and is saved as the title, but is === to no column's title, so only the key can match
+        theirs.call(this, { ...saved, data: new String(saved.data) });
+        if (this.s.data instanceof String) this.s.data = saved.data;
+    };
+    rebuild.azByKey = true;
+    Criteria.prototype.rebuild = rebuild;
+}
+
 const SHOWN_DATE = /^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?:[T ]\d{1,2}[:.]\d{2}(?:[.:]\d{2})?)?$/;
 const TYPED_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -477,4 +499,13 @@ export function fastSelectConditions(Criteria, $) {
         if (c) out[type] = c;
     }
     return out;
+}
+
+/**
+ * Both changes of SearchBuilder's conditions that a table needs: the search in one pass, and columns found by their key.
+ * @param {Object} Criteria  $.fn.dataTable.Criteria (SearchBuilder)
+ */
+export function installCriteriaChanges(Criteria) {
+    installCriteriaSearch(Criteria);
+    installRebuildByKey(Criteria);
 }

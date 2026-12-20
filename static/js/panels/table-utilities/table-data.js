@@ -4,7 +4,7 @@
 import { notify } from '../../utils/notify.js';
 import { refuseFile } from '../../utils/save-guard.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
-import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaSearch } from '../../utils/search-builder.js';
+import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
 import { isDerived, derivedValues, derivedColumn, sameExpr, sameColumn, numberCriterion, addCriterion, configDepth, referencedKeys, orphanedDerived } from '../../utils/line-select.js';
 import { DataManager } from '../../data-manager.js';
@@ -1294,7 +1294,7 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
         // saved conditions (preDefined) in the same pass. No rebuild after
         // it: that rebuilt the filter from its own getDetails() and ran the
         // search over every row a second time (6 s at 484,125 rows).
-        installCriteriaSearch($.fn.dataTable.Criteria);
+        installCriteriaChanges($.fn.dataTable.Criteria);
         dataTable = $(table).DataTable(tableOptions);
         // From here on, edits of the filter drop a line filter's derived column that nothing uses any
         // more. Attached after the table was built, so the conditions it was built from never purge.
