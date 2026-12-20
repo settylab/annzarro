@@ -27,8 +27,9 @@ def _cannot_start():
     from . import PROBLEM
     if guard._bearer_sent():
         return guard.refuse("bearer_not_accepted", 403)
-    if not guard.host_known(current_app.config, request.host):
-        return guard.refuse("unknown_host", 403)
+    refused = guard._refused_host()
+    if refused is not None:
+        return refused
     login = current_app.config.get("auth_enabled", False)
     user, is_admin = permissions.current_user() if login else (None, False)
     if login and not user:
