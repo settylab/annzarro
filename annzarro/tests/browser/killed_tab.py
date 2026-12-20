@@ -101,9 +101,10 @@ class KilledTab:
             # not waited for: the call has no answer, its renderer is gone
             page._loop.create_task(self._cdp._impl_obj.send("Page.crash")).add_done_callback(lambda task: task.cancelled() or task.exception())
 
-    def value(self, js):
-        """What the expression `js` gives in the tab (a promise is waited for)."""
-        got = self._cdp.send("Runtime.evaluate", {"expression": js, "returnByValue": True, "awaitPromise": True})
+    def value(self, js, timeout=60.0):
+        """What the expression `js` gives in the tab (a promise is waited for, `timeout` seconds at most: the call has no limit of its own)."""
+        got = self._cdp._sync(asyncio.wait_for(
+            self._cdp._impl_obj.send("Runtime.evaluate", {"expression": js, "returnByValue": True, "awaitPromise": True}), timeout))
         assert "exceptionDetails" not in got, got
         return got["result"].get("value")
 
