@@ -46,7 +46,7 @@ def answer(config, grant) -> dict:
 
 
 def _view():
-    if not listeners.on_entrance(request.environ):
+    if not listeners.by_key(request.environ):
         return guard.refuse("not_found", 404)
     response = jsonify(answer(current_app.config, g.agent_grant))
     response.headers["Cache-Control"] = "no-store"

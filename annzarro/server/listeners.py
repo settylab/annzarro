@@ -29,6 +29,8 @@ handed_over = None
 #: What the entrance puts into a request's environment: that it came there, and the client certificate (DER) or None
 ENTRANCE = "annzarro.entrance"
 PEER_CERT = "annzarro.peer_cert"
+#: What the signed way puts there (agent/signed_way.py): what the agent's signature said
+SIGNED = "annzarro.signed"
 LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 WILDCARD = {socket.AF_INET: "0.0.0.0", socket.AF_INET6: "::"}
 #: errors that mean "this machine has no such address", not "somebody holds it"
@@ -38,6 +40,12 @@ _NO_FAMILY = frozenset({errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT, errno.EPROTONOS
 def on_entrance(environ) -> bool:
     """Whether a request came to the entrance for agents. No header can say so: those are ``HTTP_...`` in ``environ``."""
     return environ.get(ENTRANCE) is True
+
+
+def by_key(environ) -> bool:
+    """Whether the request was taken in for the key of an agent: it came to the entrance, or it was built from a signed message. Neither has
+    a browser behind it, nor a name or a token of the page's side."""
+    return on_entrance(environ) or SIGNED in environ
 
 
 def shown(address, port) -> str:

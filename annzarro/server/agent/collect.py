@@ -5,13 +5,15 @@ key**, before anything is looked up. With one, six questions are asked in their 
 request the user pasted, writes. So a caller who was not allowed can neither write here nor learn whether a key is known.
 
 :func:`answer` is the whole of it for either listener; the entrance's route also waits a moment for the user (:func:`_view`). The page's side
-gets its own route with the signed answers."""
+listens on the same route: what is answered there is signed on its way out (:mod:`.signed_way`), and it waits only for a key whose code the user
+pasted, in the room that all waits share, since its threads are the page's too."""
 from __future__ import annotations
 
 import base64
 import logging
 import threading
 import time
+from contextlib import contextmanager
 from typing import NamedTuple, Optional
 
 from flask import current_app, g, jsonify, request
@@ -19,7 +21,8 @@ from flask import current_app, g, jsonify, request
 from annzarro.agent import keys, messages, wire
 from annzarro.server import client_gone, listeners
 
-from . import activity, certificates, grants, guard, identity, key_check, key_grants, levels, nonces, owner, pages, proposals, store, tokens, views
+from . import (activity, certificates, grants, guard, identity, key_check, key_grants, levels, limits, nonces, owner, pages, proposals, signed_way,
+               store, tokens, views)
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,7 @@ def _signed(config, instance, body, way):
     if sent is None or body.get("way") != way or not all(isinstance(text, str) and len(text) <= MAX_NAME for text in texts):
         return None
     door, invite, nonce, name, signature = texts
-    if door != identity.read(config).fingerprint:
+    if door != identity.read(config).fingerprint or wire.FIELD_SEP in nonce:
         return None
     if invite:
         try:
@@ -85,7 +88,9 @@ def answer(config, instance, body, way, address, shown_way) -> Collected:
     nonce = body["nonce"]
     grant = key_check.live(config, key)
     if not nonces.fresh(config, nonce) or grant is not None and grant.get("nonce") == nonce:
-        return Collected(401, {"error": "nonce_refused"}, message)
+        return Collected(401, {"error": "nonce_refused"}, message, nonce)
+    if way == wire.WAY_PAGE and signed_way.off(config, shown_way):
+        return Collected(403, {"error": signed_way.OFF}, message, nonce)
     return _told(config, key, invite, body["name"], way, address, shown_way, message, nonce)
 
 
@@ -154,29 +159,58 @@ def _reply(found: Collected):
     return response
 
 
-def _view():
-    """On the entrance. A signed question that gets ``waiting`` is held a while: the user may be pasting."""
-    if not listeners.on_entrance(request.environ):
-        return guard.refuse("not_found", 404)
-    config, instance = current_app.config, current_app.extensions["annzarro_agent"].instance
-    body, address = guard.body(guard.PROOF_BODY), request.remote_addr or ""
-    found = answer(config, instance, body, wire.WAY_ENTRANCE, address, key_check.ENCRYPTED)
-    if found.message is None or found.payload != WAITING or HOLD_S <= 0 or not _held.acquire(blocking=False):
-        return _reply(found)
+@contextmanager
+def _place_at_the_entrance(config, key, invite):
+    """Whether one more question may wait there."""
+    given = _held.acquire(blocking=False)
     try:
+        yield given
+    finally:
+        if given:
+            _held.release()
+
+
+@contextmanager
+def _place_on_the_page_side(config, key, invite):
+    """The same beside the page: only a key whose code the user pasted waits, and as one of the waits that ``limits.wait_room`` counts."""
+    row, taken = key_grants.pasted(store.read(config), key, invite, grants.clock()), None
+    if row is not None:
+        try:
+            taken = limits.begin_wait(config, row["id"], row["user"])
+        except limits.Unavailable:
+            pass
+    try:
+        yield taken == "given"
+    finally:
+        if taken == "given":
+            limits.end_wait(config, row["id"], taken)
+
+
+def _view():
+    """A signed question that gets ``waiting`` is held a while: the user may be pasting."""
+    signed = request.environ.get(listeners.SIGNED)
+    if signed is None and not listeners.on_entrance(request.environ):
+        return guard.refuse("not_found", 404)
+    way, place = (wire.WAY_PAGE, _place_on_the_page_side) if signed else (wire.WAY_ENTRANCE, _place_at_the_entrance)
+    config, instance, shown_way = current_app.config, current_app.extensions["annzarro_agent"].instance, guard.way_in_use()
+    body, address = guard.body(guard.PROOF_BODY), request.remote_addr or ""
+    found = answer(config, instance, body, way, address, shown_way)
+    if signed:
+        signed.message, signed.nonce = found.message, found.nonce
+    if found.message is None or found.payload != WAITING or HOLD_S <= 0:
+        return _reply(found)
+    key, invite, _ = _signed(config, instance, body, way)
+    with place(config, key, invite) as given:
         gone = client_gone.probe_of(request.environ) if client_gone.enabled(config) else None
-        key, invite, _ = _signed(config, instance, body, wire.WAY_ENTRANCE)
         end = time.monotonic() + HOLD_S
-        while time.monotonic() < end and not (gone and gone()):
+        while given and time.monotonic() < end and not (gone and gone()):
             time.sleep(HOLD_POLL_S)
             data, now = store.read(config), grants.clock()
             if (key_check.live(config, key) or _collectable(config, data, key, invite, now)
                     or key_grants.question(data, key, invite, now)[0] != "waiting"):
                 # the signature was made in time: what it asks is answered now, whatever the nonce's age
-                return _reply(_told(config, key, invite, body["name"], wire.WAY_ENTRANCE, address, key_check.ENCRYPTED, found.message, found.nonce))
-        return _reply(found)
-    finally:
-        _held.release()
+                return _reply(_told(config, key, invite, body["name"], way, address, shown_way, found.message, found.nonce))
+    return _reply(found)
 
 
 def local_connect(body):

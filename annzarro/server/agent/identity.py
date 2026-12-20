@@ -85,12 +85,16 @@ def prepare(config, instance) -> Identity:
 
 def read(config) -> Identity:
     """The current key, checked. Writes nothing and takes no lock."""
+    return signer(config)[0]
+
+
+def signer(config):
+    """``(the current key's Identity, the private key)``, checked as in :func:`read`: for who signs with it. It is kept nowhere."""
     def current(folder):
         record = _record(folder)
         if record is None:
             raise _no_key(folder)
-        _key(folder, record["current"])
-        return _identity(folder, record["current"])
+        return _identity(folder, record["current"]), _key(folder, record["current"])
     return _in_folder(config, current, make=False)
 
 

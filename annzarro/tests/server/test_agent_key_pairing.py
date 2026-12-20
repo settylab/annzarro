@@ -418,11 +418,12 @@ def test_initialize_gives_no_session_and_the_guide_needs_the_key(made):
     assert app.test_client().get(wire.GUIDE_PATH).status_code in (401, 404)
 
 
-def test_collect_is_not_on_the_pages_side(made):
+def test_a_collect_signed_for_the_encrypted_address_is_none_on_the_pages_side(made):
     app, clock, tab = made
     agent, invite = Agent(app), tab.prompt()
     tab.paste(agent.code(invite))
-    assert app.test_client().post(wire.COLLECT_PATH, json=agent.body(invite)).status_code == 404
+    reply = app.test_client().post(wire.COLLECT_PATH, json=agent.body(invite))
+    assert reply.get_json() == {"status": "waiting"} and wire.SIGNATURE_HEADER not in reply.headers
     assert agent.collect(invite)["status"] == "allowed"
 
 

@@ -36,7 +36,7 @@ import secrets
 import threading
 import time
 
-from .listeners import on_entrance
+from .listeners import by_key
 
 HEADER = "X-AnnZarro-Token"
 ENV = "ANNZARRO_REQUIRE_TOKEN"
@@ -131,7 +131,7 @@ def install(app) -> bool:
     @app.before_request
     def _require_token():
         from flask import request
-        if on_entrance(request.environ):
+        if by_key(request.environ):
             return None               # its routes ask for their own proof, and the token is not an agent's to have
         if desktop and request.environ.get("HTTP_HOST", "") != f"127.0.0.1:{port_of(request)}":   # the raw header, not a proxy-fixed one
             return refuse(request)
