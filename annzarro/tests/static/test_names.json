@@ -9790,7 +9790,6 @@
   "cadence (C8): 2 s while the panel is open, even with no grant; 20 s on an unlocked page with login off",
   "cadence (review L2): a queued drawing no browser has claimed, and one claimed but waiting for an idle moment, are in flight",
   "cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, 30 s on any other open page",
-  "cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, never otherwise",
   "cadence: a live pairing code and a drawing in flight ask every 2 s; an expired code does not",
   "connected: used in the last 5 minutes, a green dot",
   "drawing: a ring with progress and the words of amendment 3",
@@ -9808,7 +9807,6 @@
   "poller: locked stops it for good until kicked again",
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
   "poller: with no grants it asks every 30 s, so that the server knows the page is open",
-  "poller: with no grants it asks once and then never",
   "removing the key from the address keeps everything else",
   "waiting beats connected and drawing",
   "waiting: an agent to allow, or a drawing to consent to, with a count badge"
