@@ -162,9 +162,11 @@ def test_a_refused_version_is_no_use_of_the_grant(made, way, said, status, monke
     before = store.read(app.config)
     for day in range(1, 7):
         moved[0] = day * 86400
+        agent.side._nonces = []                 # only AnnZarro's clock moves here
         assert ask(agent, way, said)[0] == status, day
         assert (store.read(app.config) == before) is (status != 200), day
     moved[0] = 7 * 86400 + 60
+    agent.side._nonces = []
     assert ask(agent, way, "1") == (401, {"error": "ended", "why": "unused"}) if status != 200 else ask(agent, way, "1")[0] == 200
 
 
@@ -206,9 +208,9 @@ def test_hello_and_the_signed_answers_say_the_versions_and_the_next_key(made, st
     stand_in(app)
     new = key_change.announce(app.config, instance.instance_id(app.config))[0]
     for told in (agent.hello(), agent.side.hello(), agent.side.me()):
-        assert told["versions"] == [1, 9] and next_key.read(told["next_key"]).fingerprint == new
+        assert told["versions"] == [1, 9] and next_key.read(told["next_key"], grants.clock()).fingerprint == new
     answer = agent.call()
-    assert answer.versions == "1,9" and next_key.read(answer.next_key).fingerprint == new
+    assert answer.versions == "1,9" and next_key.read(answer.next_key, grants.clock()).fingerprint == new
 
 
 def test_the_run_file_says_what_is_offered(serve, monkeypatch):  # noqa: F811

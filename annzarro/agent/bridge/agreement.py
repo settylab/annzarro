@@ -25,6 +25,8 @@ def agree(offered, used, best=0, again=False, sent=False) -> Agreed:
     """``offered``: AnnZarro's list. ``used``: the version of the connection, or of the prompt. ``again``: the user wants to connect anew, so what
     was offered before does not count. ``sent``: a request of the agent had left already. Raises CannotConnect."""
     try:
+        if not isinstance(offered, (list, tuple)):
+            raise TypeError
         offered = versions.read(versions.written(offered))
     except (TypeError, ValueError):
         raise CannotConnect(sentences.something_answered(200)) from None

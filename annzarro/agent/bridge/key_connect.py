@@ -37,7 +37,7 @@ def connect(address: str, text: str, name: str, again: bool = False, proxy: Opti
     try:
         reached = _reach(asked)
         with records.Files(reached.hello["instance"], name, home).hold() as files:
-            said = go_on(asked, reached, files)
+            said = go_on(asked, agreed(asked, reached), files)
     except signed.SignedWayError as error:
         raise CannotConnect(failed(error, place.url)) from None
     return Said("\n".join([*reached.notes, said.text]), said.next)
@@ -129,7 +129,6 @@ def agreed(asked, reached) -> ways.Reached:
 
 def go_on(asked, reached, files, new_request=None) -> Said:
     """``new_request(files, lines)``: how a request is made where nothing that was saved works."""
-    reached = agreed(asked, reached)
     lines, waiting = [], files.waiting()
     if waiting and not records.holds(waiting[0], asked.place.server_key):
         waiting = None                                  # of another AnnZarro with this instance id; a new request takes its place

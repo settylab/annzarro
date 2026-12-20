@@ -3,6 +3,7 @@ and on the page's port. AnnZarro is real. **Version 9 stands in** for a later on
 
 The two sides are in one process here, so AnnZarro's list is put into its own module, and the version a connection is of is what the agent's
 record names: with a real second version the key would say it."""
+import http.client
 import itertools
 import os
 import subprocess
@@ -20,6 +21,7 @@ from annzarro.server.policy import REGISTRY
 from annzarro.tests.agent.bridge import prompt_world
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.agent.bridge.prompt_world import CODE
+from annzarro.tests.agent.bridge.test_key_connect import _local, _pending
 from annzarro.tests.agent.bridge.test_key_ways import _wire
 from annzarro.tests.server.test_agent_versions import older_python      # noqa: F401  (a fixture)
 
@@ -49,11 +51,13 @@ def has(site, monkeypatch):      # noqa: F811
 
 
 @pytest.fixture
-def asked(site):      # noqa: F811
-    """The paths AnnZarro is asked for, at the door and at the page's port."""
-    from flask import request
-    seen = []
-    site.app.before_request_funcs.setdefault(None, []).insert(0, lambda: seen.append(request.path.rsplit("/", 1)[-1]))
+def asked(monkeypatch):
+    """The last words of the paths the agent asks for, at the door and at the page's port, as they leave its computer."""
+    seen, real = [], http.client.HTTPConnection.putrequest
+
+    def note(path):
+        seen.append(path.partition("?")[0].rsplit("/", 1)[-1])
+    monkeypatch.setattr(http.client.HTTPConnection, "putrequest", lambda self, method, path, *a, **k: note(path) or real(self, method, path, *a, **k))
     return seen
 
 
@@ -132,6 +136,8 @@ def test_a_connected_agent_goes_up_without_a_new_prompt(site, has, asked, monkey
     assert _works(site.whoami(fw=fw))
     monkeypatch.setattr(tools, "call", lambda *a, **k: ran.append(1) or call(*a, **k))
     has((1, 9), (1, 9))
+    if port == 0:
+        fw.side.versions = "1,9"                # a release has the same list all its life; here it changed under a running agent
     asked.clear()
     assert _works(site.whoami(fw=fw if runs else None)) and _versions(site) == (9, 9)
     assert len(ran) == 1 and asked.count("mcp") == (2 if runs else 1), "what was refused for its version ran nothing"
@@ -201,7 +207,7 @@ def test_an_annzarro_that_offers_less_than_before_is_asked_nothing(site, has, as
         for prompt in (text, site.prompt(port=port)):
             said, failed = site.connect(prompt)
             assert failed and said.startswith(f"{LESS} Nothing was sent.\n") and not CODE.search(said)
-    assert set(asked) <= {"hello", "prompt"} and "hello" in asked and site.files() == before, "and the record is not lowered"
+    assert set(asked) == {"hello"} and site.files() == before, "and the record is not lowered"
     has(annzarro=(1, 9))
     assert _works(site.whoami()), "it goes on once AnnZarro offers it again"
 
@@ -246,6 +252,16 @@ def test_only_the_users_word_takes_an_agent_down(site, has, port):      # noqa: 
     assert code in site.connect(text)[0]
     site.paste(code)
     assert "Connected as" in site.connect(text)[0] and _versions(site) == (1, 1) and _works(site.whoami())
+
+
+def test_on_annzarros_computer_the_same_rule_holds(site, has):      # noqa: F811
+    has(annzarro=(1, 9))
+    _local(site)
+    site.tab.post(f"grants/{_pending(site)['id']}/allow", {"datasets": ["a.zarr"], "see_view": True, "page": site.tab.page})
+    assert _local(site).startswith("Connected as") and _versions(site) == (1, 9)
+    has()
+    assert _local(site).startswith(f"{LESS} Nothing was sent.") and _versions(site) == (1, 9)
+    assert "has not allowed this request yet" in _local(site, again=True)
 
 
 def test_a_request_that_ended_keeps_what_was_offered(site, has):      # noqa: F811
@@ -306,18 +322,45 @@ def older(older_python, monkeypatch):      # noqa: F811
     return older_python
 
 
-@pytest.mark.skipif(not version1.has_hybrid(), reason="this side's OpenSSL is the older one")
-@pytest.mark.parametrize("side", ["this computer", "AnnZarro's computer"])
-def test_a_side_with_an_older_openssl_is_named(tmp_path, older, side):
-    running = None
+@pytest.fixture
+def told_older(tmp_path):
+    """A PYTHONPATH for a program of this Python that takes its OpenSSL for an older one, and so offers P-384 alone."""
+    folder = tmp_path / "older"
+    folder.mkdir()
+    (folder / "sitecustomize.py").write_text("import ssl\nssl.OPENSSL_VERSION_INFO = (3, 4, 0, 0, 0)\n")
+    return os.pathsep.join([str(folder), prompt_world.REPO])
+
+
+def _connects_by_p_384(running, side, **env):
+    text = running.prompt()
+    running.paste(CODE.search(running.helper("agent", "connect", running.address, text, "--name", "Agent A", **env).stdout).group())
+    said = running.helper("agent", "connect", running.address, text, "--name", "Agent A", **env)
+    assert "Encrypted. Protection version 1. " + NOT_HYBRID.format(side) in said.stdout, said.stdout + said.stderr
+    assert running.mcp(prompt_world.INITIALIZE, prompt_world.WHOAMI)[-1]["result"]["structuredContent"]["datasets"] == ["a.zarr"]
+
+
+only_newer = pytest.mark.skipif(not version1.has_hybrid(), reason="this side's OpenSSL is the older one")
+SIDES = pytest.mark.parametrize("side", ["this computer", "AnnZarro's computer"])
+
+
+@only_newer
+@SIDES
+def test_a_side_that_offers_p_384_alone_is_named(tmp_path, told_older, side):
+    here = side == "this computer"
+    running = prompt_world.Started(tmp_path, **({} if here else {"PYTHONPATH": told_older}))
     try:
-        running = prompt_world.Started(tmp_path, python=older if side == "AnnZarro's computer" else sys.executable)
-        running.python = older if side == "this computer" else sys.executable
-        text = running.prompt()
-        running.paste(CODE.search(running.connect(text).stdout).group())
-        said = running.connect(text)
-        assert "Encrypted. Protection version 1. " + NOT_HYBRID.format(side) in said.stdout, said.stdout + said.stderr
-        assert running.mcp(prompt_world.INITIALIZE, prompt_world.WHOAMI)[-1]["result"]["structuredContent"]["datasets"] == ["a.zarr"]
+        _connects_by_p_384(running, side, **({"PYTHONPATH": told_older} if here else {}))
     finally:
-        if running:
-            running.stop()
+        running.stop()
+
+
+@only_newer
+@SIDES
+def test_a_side_with_an_older_openssl_is_named(tmp_path, older, side):
+    here = side == "this computer"
+    running = prompt_world.Started(tmp_path, python=sys.executable if here else older)
+    running.python = older if here else sys.executable
+    try:
+        _connects_by_p_384(running, side)
+    finally:
+        running.stop()
