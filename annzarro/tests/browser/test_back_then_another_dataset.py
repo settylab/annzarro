@@ -79,3 +79,25 @@ def test_the_autosave_keeps_the_view_while_a_link_is_opened_over_it(page, server
     page.evaluate(SAVE)
     assert _saved_tiles(page) == MINE
     held.release("structure")
+
+
+def _close_by_hand(page):  # noqa: F811
+    """Every open panel, each with its own X."""
+    for left in range(len(page.evaluate(OPEN_TILES)) - 1, -1, -1):
+        page.locator(".tile-container .tile[data-tile-id] .tile-close").first.click()
+        page.wait_for_function(f"(n) => ({OPEN_TILES})().length === n", arg=left, timeout=30000)
+    page.evaluate(SAVE)
+
+
+def test_panels_the_user_closes_while_another_dataset_loads_are_closed_in_the_autosave(page, server):  # noqa: F811
+    _start(page, server)
+    assert page.evaluate(SAVE) == "success" and _saved_tiles(page) == MINE
+    held = _Held(page)
+    held.hold("structure", lambda url: "/data/dataset_structure" in url and "goes_small" in url)
+    page.evaluate(OPEN, str(server[1] / "goes_small.zarr"))
+    held.wait("structure")
+    _close_by_hand(page)
+    assert _saved_tiles(page) == []
+    held.release("structure")
+    page.wait_for_function(ON, arg="goes_small.zarr", timeout=30000)
+    assert _saved_tiles(page) == []
