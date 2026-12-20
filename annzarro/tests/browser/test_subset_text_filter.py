@@ -140,7 +140,8 @@ def _use_in_dialog(page):
     if not page.is_checked("#subset-n-all"):
         page.check("#subset-n-all")
     page.click("#subset-import")
-    page.wait_for_function("() => /cells will be shown|Not copied|no filter/.test("
+    # the count of all cells, from the ticks above, may still stand here: the copied filter's own count names what passes it
+    page.wait_for_function("() => /pass the filter|Not copied|no filter/.test("
                            "document.getElementById('subset-preview').textContent)", timeout=30000)
     return page.inner_text("#subset-preview")
 
