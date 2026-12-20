@@ -20,10 +20,12 @@ import { diffViews, layoutStep, viewMismatch, viewDiffers } from '../utils/url-h
  *   isLoadingDataset: Function, endDatasetLoad: Function, again: Function}} host - what the main.js closure holds; again(): another step came meanwhile
  */
 export function createHistoryApplier(host) {
-    /** Whether the open dataset opens on every cell (it has no more cells than the subset threshold). */
-    function _opensOnEveryCell() {
-        const reply = DataManager.getSubsetReply();
-        return !!(reply && reply.defaults && reply.n_total <= reply.defaults.threshold);
+    /**
+     * Whether the cells last shown are some of a dataset that opens on every cell (it has no more cells than the subset threshold).
+     * Asked of those cells themselves, not of the open dataset: another dataset may have been on its way when the step came.
+     */
+    function _opensOnEveryCell(shown) {
+        return !!(shown.defaults && shown.n_total <= shown.defaults.threshold);
     }
 
     /**
@@ -47,7 +49,8 @@ export function createHistoryApplier(host) {
         const shown = DataManager.getSubset();
         // An entry written before the first filter has no `subset` key: the dataset showed every cell (a small one opens on all of
         // them). Stepping back to it must clear the filter, not read the missing key as "the same cells" and keep it.
-        if (subset === undefined && target && shown && _opensOnEveryCell()) {
+        // Cells of another dataset than the entry's are never kept, and say nothing about how that one opens.
+        if (subset === undefined && target && shown && link.datasetPath === host.labelOf(shown.datasetPath) && _opensOnEveryCell(shown)) {
             subset = null;
             target = { ...target, subset: null };
             link = { ...link, view: target };

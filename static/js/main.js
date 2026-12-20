@@ -1239,6 +1239,10 @@ const App = (function() {
         const missing = located.missing || (saved && saved.path) || 'its dataset';
         _noDataView = { view, saved, missing, differs: !!located.differs };
         DatasetState.set({ path: missing, label: missing, status: 'nodata' });
+        if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "Loading..." for ever
+            document.getElementById('cell-count').textContent = 'No dataset loaded';
+            document.getElementById('gene-count').textContent = 'No dataset loaded';
+        }
         SessionManager.setDetachedStore(saved, view);
 
         let layout = view && view.layout;
