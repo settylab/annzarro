@@ -6,7 +6,9 @@ the chunks it needs and sends only the vectors on screen across the tunnel. This
 "Personal server" arrangement of {doc}`modes`.
 
 The server stays bound to `127.0.0.1` on the remote machine, so it is not reachable from the
-network and needs no login. The tunnel is what lets your laptop in.
+network. The tunnel is what lets your laptop in. On a machine that only you use it needs no login. On one
+that other people log in to, turn login on: they can open the server's address there too
+({ref}`below <personal-server-shared-node>`).
 
 ## On a workstation
 
@@ -93,6 +95,7 @@ layer ({doc}`../data/chunking`).
 scratch or project directory if your home quota is small. `--state-dir` (or `ANNZARRO_STATE_DIR`) moves the
 state directory, where the users file, caches and panel sets live.
 
+(personal-server-shared-node)=
 :::{warning}
 **Loopback is shared on a shared node.** `127.0.0.1` keeps the server off the network, but
 every other user logged in to the *same* node can connect to it, and without login they can

@@ -40,8 +40,9 @@ a machine without a display, add `--no-browser` and open the address yourself. W
 `--data-dir`, the data directory is `~/annzarro-data`, created if it does not exist, so
 `annzarro start` alone works for the layout above. Stop the server with Ctrl+C.
 
-Bound to `127.0.0.1`, the server is reachable only from this machine and needs no login. To
-use a server on another machine, see {doc}`../deployment/personal-server`.
+Bound to `127.0.0.1`, the server is reachable only from this machine and, on a computer only you use, needs no
+login. Where other people log in to the same machine, they can open it too: turn login on
+({ref}`how <personal-server-shared-node>`). To use a server on another machine, see {doc}`../deployment/personal-server`.
 
 ## 3. Open the dataset
 
