@@ -19,7 +19,7 @@ from annzarro.agent import fingerprint, keys
 from annzarro.agent.bridge import connect, transport
 from annzarro.server import listeners
 from annzarro.server.agent import entrance, workers
-from annzarro.tests.server.test_agent_entrance import HELLO, REPO, Served, free_port, serve      # noqa: F401  (a fixture)
+from annzarro.tests.server.test_agent_entrance import HELLO, REPO, Served, allowed_agent, free_port, removed, serve      # noqa: F401  (a fixture)
 
 LINE = re.compile(r"Agents connect to https://127\.0\.0\.1:(\d+)  key (AZS1-\S+)")
 
@@ -122,6 +122,32 @@ def test_every_worker_answers_with_the_key_the_start_named(site):
             for other in others:
                 os.kill(other, signal.SIGCONT)
     assert answered == [200, 200, 200]
+
+
+def test_a_removed_agent_is_refused_by_every_worker_at_the_next_request(site, tmp_path):
+    """T5: the grant is made and ended by another process, as by a worker that is not the one the agent reaches."""
+    served = site()
+    here = types.SimpleNamespace(app=types.SimpleNamespace(config={"state_dir": str(served.state), "auth_enabled": False}))
+    cert, gid = allowed_agent(here, tmp_path)
+    call = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode()
+    pids = served.workers()
+    assert len(pids) == 3
+
+    def told():
+        answers = []
+        for pid in pids:
+            others = [p for p in pids if p != pid]
+            try:
+                _stop(others)
+                reply = served.ask("POST", "/mcp", body=call, cert=cert)
+                answers.append((reply.status, reply.json.get("why")))
+            finally:
+                for other in others:
+                    os.kill(other, signal.SIGCONT)
+        return answers
+    assert told() == [(200, None)] * 3
+    removed(here, gid)
+    assert told() == [(401, "removed")] * 3
 
 
 def test_way_a_works_before_and_after_every_worker_was_replaced_and_the_port_is_free_after_the_stop(site):
