@@ -3,7 +3,7 @@
 A gene plot's points are genes, its axes and colours come from the gene axis
 or from one cell's row (read by the cell's dataset row), so other cells
 change none of it. It used to be redrawn, with its requests, on every part
-step, and dimmed under "Loading part 2..." while it was.
+step, and said "Loading part 2..." only where it was.
 
 One headless Chromium session on the committed 200-cell fixture with a
 50-cell subset (four parts): a cell plot, a cell table, a gene plot drawn
@@ -104,10 +104,11 @@ WATCH = """() => {
   jQuery(document).on('draw.dt', (e) => bump(tileOf(e.target)));
 }"""
 
-BUSY = """() => [...document.querySelectorAll('.az-wait[data-state=working]')]
+BUSY = """() => [...document.querySelectorAll('.az-wait[data-state=working], .ps-tag[data-tag="wait"]')]
     .filter(e => e.offsetParent !== null).length"""
-DIMMED = """() => [...document.querySelectorAll('.tile')].filter(
-    t => t.querySelector('.tile-content[data-wait=over]')).map(t => t.dataset.tileId)"""
+#: the tiles that say they wait (the loading display's line or its badge)
+WAITING = """() => [...document.querySelectorAll('.tile')].filter(
+    t => t.querySelector('.tile-content > .az-wait, .ps-tag[data-tag="wait"]')).map(t => t.dataset.tileId)"""
 
 
 def _quiet(page, timeout=40):
@@ -143,10 +144,10 @@ def test_a_part_step_reloads_only_the_panels_that_read_the_cells(root):
             page.evaluate(WATCH)
             reads.clear()
             page.click("#subset-part-next")
-            dimmed = set()
+            waiting = set()
             end = time.time() + 40
             while time.time() < end and page.input_value("#subset-part-input") != "2":
-                dimmed.update(page.evaluate(DIMMED))
+                waiting.update(page.evaluate(WAITING))
                 page.wait_for_timeout(20)
             _quiet(page)
             draws = page.evaluate("window.__draws")
@@ -154,7 +155,7 @@ def test_a_part_step_reloads_only_the_panels_that_read_the_cells(root):
             assert draws.get("gene-plot-G", 0) == 0, f"the gene plot was redrawn: {draws}"
             assert draws.get("gene-table-H", 0) == 0, f"the gene table was redrawn: {draws}"
             assert not any(r.startswith("data/layer/X") for r in reads), f"the gene plot read its rows again: {reads}"
-            assert not ({"gene-plot-G", "gene-table-H"} & dimmed), f"dimmed under Loading part: {dimmed}"
+            assert not ({"gene-plot-G", "gene-table-H"} & waiting), f"said Loading part: {waiting}"
         finally:
             browser.close()
 

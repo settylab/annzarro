@@ -2,8 +2,8 @@
 
 - the coverage banner renders as the Cell Plot's does (same computed style) and sits flush with the bottom of the panel,
   with nothing under it;
-- what the plot is doing while it recounts ("Counting N cells…") is the loading display along the top of the plot, over
-  the old drawing, which is faded and blurred under it, and it is gone when the plot is ready;
+- what the plot is doing while it recounts ("Counting N cells…") is the badge in its bottom bar ("Updating…"): the old drawing
+  stays as it is, readable and usable, and nothing is laid out again; the badge is gone when the plot is ready;
 - an empty 2D-histogram tile is a real 0 for a count, with a hover that says so.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -62,15 +62,14 @@ def test_the_banner_renders_as_the_cell_plots_and_sits_flush_with_the_panel_bott
     assert page.evaluate(BANNER, S)["gap"] == 0
 
 
-GEOM = """(s) => { const plot = document.querySelector(s + ' .ccnt-plot'); const w = plot.querySelector(':scope > .az-wait');
-    if (!w || !w.getClientRects().length) return { work: null };
-    const r = w.getBoundingClientRect(), p = plot.getBoundingClientRect();
-    const old = getComputedStyle(plot.querySelector(':scope > :not(.az-wait)'));
-    return { work: { l: r.left - p.left, t: r.top - p.top, r: p.right - r.right, text: w.querySelector('.az-wait__text').textContent },
-             wait: plot.dataset.wait, old: [old.opacity, old.filter] }; }"""
+GEOM = """(s) => { const plot = document.querySelector(s + ' .ccnt-plot'); const gd = plot.classList.contains('js-plotly-plot') ? plot : plot.querySelector('.js-plotly-plot');
+    const tag = document.querySelector(s + ' .ps-tag[data-tag="wait"]'), pop = document.querySelector(s + ' .ps-pop[data-pop="wait"]');
+    const old = getComputedStyle(gd), r = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); };
+    return { badge: tag && tag.textContent.trim(), said: pop && pop.querySelector('.ps-pop-text').textContent, line: !!plot.querySelector(':scope > .az-wait'),
+             wait: plot.dataset.wait || null, old: [old.opacity, old.filter, old.pointerEvents], plot: r(plot), gd: r(gd) }; }"""
 
 
-def test_what_the_plot_is_doing_is_the_loading_line_along_its_top_over_a_faded_drawing(page, served):
+def test_what_the_plot_is_doing_is_the_badge_in_its_bottom_bar_and_the_old_drawing_stays_as_it_is(page, served):
     held = []
     slow = {"on": False}
 
@@ -83,19 +82,22 @@ def test_what_the_plot_is_doing_is_the_loading_line_along_its_top_over_a_faded_d
     page.route("**/data/cell_groups*", route)
     cc._open(page, served, {CC: cc._count(mode="histogram", x=DEPTH)})
     cc._drawn(page, "histogram")
-    assert page.evaluate(GEOM, S)["work"] is None, "nothing is shown while the plot is ready"
+    before = page.evaluate(GEOM, S)
+    assert before["badge"] is None, "nothing is shown while the plot is ready"
     slow["on"] = True
     page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ x: {{ source: {{ type: 'obs', key: 'depth' }}, binning: {{ method: 'equal_width', bins: 20 }} }} }})""")
-    until(page, "(s) => { const w = document.querySelector(s + ' .ccnt-plot > .az-wait'); return !!w && /Counting/.test(w.textContent); }", S)
-    until(page, "(s) => getComputedStyle(document.querySelector(s + ' .ccnt-plot > :not(.az-wait)')).opacity === '0.18'", S)
+    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"wait\"]'); return !!t && /Updating/.test(t.textContent); }", S)
     g = page.evaluate(GEOM, S)
-    assert g["wait"] == "over" and g["old"] == ["0.18", "blur(4px)"], g
-    assert g["work"]["t"] == 0 and g["work"]["l"] == 0 and g["work"]["r"] == 0, "along the top of the plot, over its full width: %s" % g
+    assert g["said"] == "Updating 'Count 1'…", g
+    assert g["line"] is False and g["wait"] is None, "no line lies over the drawing"
+    assert g["old"] == ["1", "none", "auto"], "not faded, not blurred, not out of reach"
+    assert (g["plot"], g["gd"]) == (before["plot"], before["gd"]), "the badge moves and resizes nothing"
     slow["on"] = False
     for r in held:
         r.continue_()
     cc._drawn(page, "histogram", "c.x.binning && c.x.binning.bins === 20")
-    until(page, "(s) => !document.querySelector(s + ' .ccnt-plot > .az-wait')", S)
+    until(page, "(s) => !document.querySelector(s + ' .ps-tag[data-tag=\"wait\"]')", S)
+    assert page.evaluate(GEOM, S)["gd"] == before["gd"]
 
 
 def test_an_empty_tile_of_a_2d_histogram_is_a_zero_and_its_hover_says_so(page, served):

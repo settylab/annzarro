@@ -295,14 +295,16 @@ def _colour_snapshot(page):
 
 
 def _sample(page):
-    """What the plot area shows now: the drawn colours, the loading pill, any notice or tag, any 'N of M genes'."""
+    """What the plot area shows now: the drawn colours, the loading badge, any notice or tag, any 'N of M genes' (the badge's own aside)."""
     return page.evaluate("""(t) => {
         const tile = document.querySelector(t);
         const grey = [...tile.querySelectorAll('.js-plotly-plot .scatterlayer path.point')].some(p => /rgb\\(200, ?200, ?200\\)|#c8c8c8/i.test(p.style.fill || ''));
-        return { pill: [...tile.querySelectorAll('.az-wait[data-state=working], .loading-indicator, [class*="loading"]')].some(e => e.offsetParent !== null),
+        const rest = tile.cloneNode(true);
+        rest.querySelectorAll('.ps-tag[data-tag="wait"], .ps-pop[data-pop="wait"], [style*="clip:rect"]').forEach(e => e.remove());   // the badge, its pop-over, the strip's line for screen readers
+        return { pill: [...tile.querySelectorAll('.ps-tag[data-tag="wait"], .az-wait[data-state=working], .loading-indicator')].some(e => e.offsetParent !== null),
                  notice: !!tile.querySelector('.score-notice'), tag: !!tile.querySelector('.ps-tag[data-tag="score"]'),
                  placeholder: !!tile.querySelector('.coverage-placeholder'),
-                 genes: /\\d+ of \\d+ genes/.test(tile.textContent), grey };
+                 genes: /\\d+ of \\d+ genes/.test(rest.textContent), grey };
     }""", C)
 
 
@@ -318,12 +320,12 @@ def _watch_and_finish(page, before, ramp):
     page.wait_for_timeout(300)
     seen.append(_sample(page))
     assert _colour_snapshot(page) == before
-    assert any(s["pill"] for s in seen), "the standard loading pill shows"
+    assert any(s["pill"] for s in seen), "the loading badge shows"
     assert not any(s["notice"] or s["tag"] or s["placeholder"] or s["genes"] for s in seen), seen
     _finish(page, 0, ramp)
 
 
-def test_switching_a_colour_from_an_obs_column_to_a_pending_score_keeps_the_old_plot_with_the_loading_pill(page, served):
+def test_switching_a_colour_from_an_obs_column_to_a_pending_score_keeps_the_old_plot_with_the_loading_badge(page, served):
     from annzarro.tests.browser.test_gene_score_plots import _choose_score
     _open(page, served, plots=(("cell-plot-C", _cell(color={"type": "obs", "key": "score", "column": ""})),), sig=TWO)
     _wait_coloured(page)
@@ -341,7 +343,7 @@ def test_switching_a_colour_from_an_obs_column_to_a_pending_score_keeps_the_old_
     assert _notice(page) is None and _tag(page) is None
 
 
-def test_switching_between_two_score_options_keeps_the_old_plot_with_the_loading_pill(page, served):
+def test_switching_between_two_score_options_keeps_the_old_plot_with_the_loading_badge(page, served):
     _open(page, served, plots=(("cell-plot-C", _cell()),), sig=TWO)
     _wait_coloured(page)
     before = _colour_snapshot(page)
@@ -379,8 +381,8 @@ def test_a_score_that_lasts_is_still_said_over_the_old_plot(page, served):
     _wait_coloured(page)
     _slow(page, "confirm", 130)
     _choose_score(page, "color")
-    page.wait_for_selector(f"{C} .az-wait[data-state=ask]", timeout=30000)
-    assert _tag(page) == "Score not computed"
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait'].ps-tag--warning", timeout=30000)
+    assert _notice(page)["badge"] == "Out of date"
 
 
 def test_an_old_link_is_migrated_on_load_and_unticking_x_moves_nothing(page, served):

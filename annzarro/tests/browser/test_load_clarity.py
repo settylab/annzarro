@@ -133,7 +133,8 @@ def test_a_panel_set_load_closes_the_dialog_and_shows_its_tiles(server, page):
     card.locator(".session-load").click()
     page.wait_for_selector(SKEL, timeout=5000)
     assert page.locator("#session-modal.show").count() == 0 or page.wait_for_selector("#session-modal.show", state="hidden", timeout=2000) is None
-    assert "clarity-set" in page.inner_text("#load-progress")
+    # the line is shown a quarter of a second after the work starts (css), so it is waited for
+    page.wait_for_function("() => document.getElementById('load-progress').innerText.includes('clarity-set')", timeout=5000)
     page.wait_for_function("() => document.querySelectorAll('.js-plotly-plot').length >= 2 "
                            "&& document.getElementById('load-progress').hidden "
                            "&& document.querySelectorAll('.tile[aria-busy]').length === 0", timeout=90000)

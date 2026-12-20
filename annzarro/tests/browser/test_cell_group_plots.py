@@ -31,6 +31,7 @@ if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
 else:
     playwright = pytest.importorskip("playwright.sync_api")
 
+from annzarro.tests.browser import loading_helpers as lh  # noqa: E402
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import served, _rewrite_estimate, N  # noqa: E402,F401
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
@@ -165,7 +166,7 @@ def _legend(page):
 
 def _wait_legend(page, names):
     until(page, """([t, names]) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        return !!(gd && gd.data && names.every(n => gd.data.some(d => d.name === n)) && !document.querySelector(t + ' .az-wait[data-state=working]')
+        return !!(gd && gd.data && names.every(n => gd.data.some(d => d.name === n)) && !document.querySelector(t + ' .az-wait[data-state=working], ' + t + ' .ps-tag[data-tag="wait"]')
             && !document.querySelector(t + ' .score-notice')); }""", [C, names])
 
 
@@ -173,11 +174,18 @@ def _notice(page):
     return page.evaluate("""(t) => { const el = document.querySelector(t + ' .score-notice');
         if (!el) return null;
         return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                 actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) }; }""", C)
+                 actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) }; }""", C) or lh.badge_notice(page, C)
+
+
+#: the states that are work or a question are the loading display's: a line, or where something is drawn the badge
+BADGE_STATE = {"awaiting": "ask", "ask": "ask", "building": "working", "computing": "working"}
 
 
 def _wait_notice(page, state):
-    until(page, "([t, s]) => { const n = document.querySelector(t + ' .score-notice'); return !!n && n.dataset.state === s; }", [C, state])
+    until(page, """([t, s, b]) => { const n = document.querySelector(t + ' .score-notice');
+        if (n) return n.dataset.state === s;
+        const tag = document.querySelector(t + ' .ps-tag[data-tag="wait"]');
+        return !!b && !!tag && (tag.classList.contains('ps-tag--warning') ? 'ask' : 'working') === b; }""", [C, state, BADGE_STATE.get(state)])
     return _notice(page)
 
 
@@ -345,7 +353,7 @@ def test_past_64_groups_the_colour_groups_of_the_grouping_and_two_byte_codes(pag
     # the default past 64 groups is other (default colours by position are not chosen); rank mod 64 is `repeat`
     _open(page, served, {P: _plot(color=by(GA), colorsPast="repeat"), GA: _grouping(partitionings=[many])})
     until(page, """(t) => { const gd = document.querySelector(t + ' .js-plotly-plot');
-        return !!(gd && gd.data && gd.data.filter(d => d.showlegend !== false).length >= 64 && !document.querySelector(t + ' .az-wait[data-state=working]')); }""", C)
+        return !!(gd && gd.data && gd.data.filter(d => d.showlegend !== false).length >= 64 && !document.querySelector(t + ' .az-wait[data-state=working], ' + t + ' .ps-tag[data-tag="wait"]')); }""", C)
     traces = _traces(page)
     assert len(traces) == 64, "one legend entry per colour group"
     palette = page.evaluate("async () => (await import('/static/js/panels/plot-utilities/colors.js')).groupColours(64)")
@@ -362,11 +370,11 @@ def test_a_grouping_that_asks_first_says_so_and_compute_colours_the_plot(page, s
     _rewrite_estimate(page, 120, tier="confirm")
     _open(page, served, {P: _plot(color=by(GA)), GA: _grouping()})
     note = _wait_notice(page, "awaiting")
-    assert note["text"].startswith("'Grouping 1' will take about 2 minutes. This plot has no color.")
+    assert note["text"].startswith("'Grouping 1' will take about 2 minutes.")
     assert note["actions"] == ["score-compute|Compute", "score-choose|Choose another"]
-    assert _tag(page) == "Grouping not computed"
+    assert note["badge"] == "Out of date"
     assert not _computes(page), "nothing computed before Compute"
-    page.click(f"{C} [data-ps-action='score-compute']")
+    lh.badge_action(page, C, "score-compute")
     _wait_legend(page, TYPES)
 
 
@@ -417,13 +425,13 @@ def test_a_table_upstream_that_is_building_or_asks_first_says_so(page, served):
         });""")
     _open(page, served, configs)
     note = _wait_notice(page, "building")
-    assert note["text"].startswith("Building 'Table 1' to find its cells, then grouping them. This plot has no color.")
+    assert note["text"].startswith("Building 'Table 1' to find its cells, then grouping them.")
     page.evaluate("() => { window.__gate = { state: 'ask', rows: 2000000 }; document.dispatchEvent(new CustomEvent('annzarro:table-filtered', { detail: { id: 'cell-table-T' } })); }")
     note = _wait_notice(page, "ask")
     assert note["text"].startswith("Building 'Table 1' to find its cells will pause the page for a few seconds.")
     assert note["actions"][0] == "score-compute|Build filter"
     assert not _computes(page), "nothing asked of the route while the table is not known"
-    page.click(f"{C} [data-ps-action='score-compute']")
+    lh.badge_action(page, C, "score-compute")
     until(page, "() => window.__accepted === true")
 
 

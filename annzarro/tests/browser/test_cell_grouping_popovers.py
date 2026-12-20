@@ -12,6 +12,7 @@ factor moves nothing: not the Grouping tile, not its scroll position, not the ti
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import time
 import json
 import os
 
@@ -130,16 +131,19 @@ def test_editing_a_factor_moves_nothing_in_three_tiles(page, served):
 
 
 def test_editing_a_factor_moves_nothing_while_the_groups_are_recomputing(page, served):
-    # a recompute that takes a moment fades the groups under the loading line, which is a state of the panel and moves nothing
+    # a recompute that takes a moment shows the loading line in the status zone and leaves the groups as they are; it is a state of the panel and moves nothing
     _open_three(page, served)
     before = _layout(page)
     held = _hold_recomputes(page)
     _open_editor(page)
     _tick_t_cell(page)
     until(page, "(s) => !!document.querySelector(s + ' .cgg--busy')", A, timeout=30)
+    deadline = time.monotonic() + 30
+    while not held and time.monotonic() < deadline:       # the request goes out a moment after the busy state is set
+        page.wait_for_timeout(50)
     assert held, "the recompute was asked for"
     waits.expect_stays(lambda: _unmoved(page, before, "editing a factor while the groups update"),
-                       "the faded groups are the same boxes; nothing in the layout reads the busy state", page=page, seconds=1.0)
+                       "the groups are the same boxes; nothing in the layout reads the busy state", page=page, seconds=1.0)
     for route in held:
         route.continue_()
     until(page, "(s) => !document.querySelector(s + ' .cgg--busy')", A, timeout=60)

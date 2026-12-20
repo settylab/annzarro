@@ -163,7 +163,7 @@ def test_a_slow_filter_edit_is_computed_by_itself(page, served):
     page.evaluate("() => window.__slow('auto', 12)")
     _filter(page, 8)
     until(page, "() => window.__ctls.length === 1")
-    page.wait_for_selector(f"{C} .az-wait[data-state=working]", timeout=20000)
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait']:not(.ps-tag--warning)", timeout=20000)
     _filter(page, 9)                        # a second edit replaces the first
     until(page, "() => window.__ctls.length === 2")
     assert sorted(_calls(page, "compute")[2]["genes"]) == sorted(FIRST_FIVE + ["GAPDH", "KLF1", "GENE0000", "GENE0001"])
@@ -184,11 +184,11 @@ def test_a_closed_table_restored_from_a_link_builds_then_scores_and_stays_closed
 def test_a_closed_table_that_asks_to_be_built_says_so_and_builds_on_the_click(page, served):
     page.add_init_script("window.__azTableLimits = { AUTO_ROWS: 0, ASK_ROWS: 1000000000 };")
     _open_table_link(page, served, table_open=False)
-    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice", timeout=20000)
+    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice, {C} .az-wait, {C} .ps-tag[data-tag='wait']", timeout=20000)
     ph = _notice(page) or _placeholder(page)
     assert ph["state"] == "ask" and "Build filter" in " ".join(ph["actions"]), ph
     assert "Gene Table 1" in ph["text"] and not _calls(page)
-    page.click(f"{C} [data-ps-action='score-compute']")
+    _action(page, "score-compute")
     _wait_coloured(page)
     assert _asked(page) == [FIRST_FIVE]
 
@@ -197,7 +197,7 @@ def test_a_closed_table_that_is_building_is_waited_for_with_the_resolvers_states
     # the build is held back by tiny limits so its waiting state can be read, then released
     page.add_init_script("window.__azTableLimits = { AUTO_ROWS: 0, ASK_ROWS: 1000000000 };")
     _open_table_link(page, served, table_open=False)
-    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice", timeout=20000)
+    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice, {C} .az-wait, {C} .ps-tag[data-tag='wait']", timeout=20000)
     assert not _calls(page), "no score is asked for before the genes are known"
 
 
@@ -243,7 +243,7 @@ def test_a_table_filtered_by_a_table_that_reads_its_score_is_a_cycle_and_asks_fo
     cell_table = {"id": "cell-table-T", "title": "Cells", "columns": [score_col], "searchBuilderConfig": sb}
     page.goto(_url(served, ["cell-plot-C"], {"cell-plot-C": _cell(color=TABLE_SCORE), TAB: _table(tableFilter="cell-table-T"),
                                              "cell-table-T": cell_table}))
-    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice", timeout=30000)
+    page.wait_for_selector(f"{C} .coverage-placeholder, {C} .score-notice, {C} .az-wait, {C} .ps-tag[data-tag='wait']", timeout=30000)
     ph = _notice(page) or _placeholder(page)
     assert ph["state"] == "cycle", ph
     assert "depend on each other" in ph["text"]

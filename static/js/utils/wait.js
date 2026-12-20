@@ -12,8 +12,8 @@
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
  * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
  * is a place in the flow (the track stands still and the host is not busy). One display per host; each caller (an operation, the
- * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns 'badge' when the badge says
- * it (the painter then leaves its own tag out), else 'line' or null.
+ * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns, for what this call said, 'badge' when the badge says
+ * it (the painter then leaves its own tag out), 'line' for the line, else null.
  */
 
 import { WAIT } from './wait-words.js';
@@ -38,12 +38,16 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         const button = e.target.closest && e.target.closest('.ps-pop[data-pop="wait"] [data-ps-action]');
         const strip = button && button.closest('.plot-status');
         const way = strip && strip._host && (TAGWAYS.get(strip._host) || []).find((w) => w[0] === button.dataset.psAction);
-        if (way) way[2]();      // the strip's own listener closes the pop-over
+        if (way) { button.dataset.psAction = 'wait-done'; way[2](); }      // runs once: the strip's own listener then only closes the pop-over (an unknown name is a no-op)
     }, true);
 }
 
-/** Whether something is drawn in the host: a plot, rows, a result; a line, a notice or a placeholder is not. */
-const drawn = (host) => !!host._fullLayout || Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
+/** Whether something is drawn in the host: a plot (Plotly has laid it out), rows, a result; a line, a notice or a placeholder is not. */
+function drawn(host) {
+    const gd = host._fullLayout ? host : host.querySelector && host.querySelector('.js-plotly-plot');
+    if (gd) return !!gd._fullLayout;
+    return Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
+}
 
 /** What a badge hangs on: the plot itself (its strip is always there), a table's info line, or a corner of the host. */
 function anchorOf(host, make) {
@@ -149,7 +153,7 @@ export function wait(host, say, key = '') {
     badge(host, asBadge ? now : null);
     if (!now || asBadge) {
         if (el) host.removeChild(el);
-        return asBadge ? 'badge' : null;
+        return asBadge && now === say ? 'badge' : null;
     }
     if (!el) {
         el = make(host.ownerDocument);
@@ -183,5 +187,5 @@ export function wait(host, say, key = '') {
     const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : []);
     WAYS.set(el, ways);
     paintButtons(buttons, ways, el);
-    return 'line';
+    return now === say ? 'line' : null;
 }

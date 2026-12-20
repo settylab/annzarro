@@ -136,3 +136,72 @@ def test_a_question_on_a_drawn_plot_is_an_out_of_date_badge_with_compute_and_the
     gs._frame(page, 0, type="progress", done=1, total=2)
     until(page, "(t) => ((document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]') || {textContent: ''}).textContent).includes('1 of 2 genes')", C)
     assert gs._box(page) == box, "the badge moves and resizes nothing"
+
+
+#: why a panel's picture or file may not be saved now: '' when it may (utils/load-scope.js notFinal, the one check of Export, Copy and CSV)
+NOT_FINAL = """async (tile) => { const { notFinal } = await import('/static/js/utils/load-scope.js');
+    return notFinal(document.querySelector(tile + ' [id^="plot-container-"]')); }"""
+
+
+def test_export_copy_and_csv_stay_refused_while_the_badge_says_updating_and_are_open_again_when_it_is_gone(page, served):
+    _drawn_and_computing(page, served)
+    why = page.evaluate(NOT_FINAL, C)
+    assert why, "nothing may be saved from a panel that updates"
+    gs._finish(page, 0)
+    gs._wait_coloured(page)
+    until(page, "(t) => !document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]')", C)
+    assert page.evaluate(NOT_FINAL, C) == "", "saving is open again once the new drawing is there"
+
+
+def test_a_cancelled_question_is_not_a_plot_that_looks_up_to_date(page, served):
+    """The question stands (nothing happens until it is answered): the plot has no colour, and the strip keeps saying so; a cancelled
+    computation keeps its card and its tag, never the plain strip of a plot that is up to date."""
+    gs._slow(page, "confirm", 130)
+    gs._open(page, served, wait=False)
+    until(page, "(t) => !!document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]')", C)
+    assert page.evaluate(BADGE, C)["text"] == "Out of date"
+    gs._action(page, "score-compute")
+    until(page, "() => window.__ctls.length === 1")
+    gs._frame(page, 0, type="progress", done=1, total=2)
+    until(page, "(t) => ((document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]') || {textContent: ''}).textContent).includes('Updating')", C)
+    gs._action(page, "cancel")
+    page.wait_for_selector(f"{C} .score-notice[data-state='cancelled']")
+    until(page, "(t) => !!document.querySelector(t + ' .ps-tag[data-tag=\"score\"]')", C)
+    assert gs._tag(page) == "Score cancelled"
+    until(page, "(t) => !document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]')", C)       # the plot's own redraw says "Drawing" for a moment
+    assert gs._drawn(page) and page.locator(f"{C} .colorbar").count() == 0, "the plot is still the plot without colour, and says so"
+
+
+#: the table's body, its wrapper and its info line: where they are, and what a point on the pager's Next button reaches
+TABLE_LAYOUT = """(box) => {
+    const r = (e) => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); };
+    const next = document.querySelector(box + ' .paginate_button.next') || document.querySelector(box + ' .dataTables_paginate');
+    const at = next.getBoundingClientRect();
+    const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+    const info = document.querySelector(box + ' .dataTables_info');
+    const strip = info.nextElementSibling && info.nextElementSibling.classList.contains('plot-status') ? info.nextElementSibling : null;
+    return { body: r(document.querySelector(box + ' .dataTables_scrollBody')), wrapper: r(document.querySelector(box + ' .dataTables_wrapper')),
+             info: r(info), pagerReachable: !!hit && !!hit.closest('.dataTables_paginate'),
+             badge: strip ? strip.textContent.trim() : null, floats: strip ? getComputedStyle(strip).position : null };
+}"""
+
+
+def test_a_table_that_updates_says_it_at_the_end_of_its_info_line_and_nothing_moves(page, served):
+    from annzarro.tests.browser import test_gene_score_tables as T
+    T._ready_table(page, served, sig_open=True)
+    before = page.evaluate(TABLE_LAYOUT, T.BOX)
+    values = T._column(page, 2)
+    assert before["badge"] is None
+    gs._slow(page, "auto", 1)
+    page.evaluate("() => window.PanelManager.getPanel('gene-signature-S').addGenes(['GENE0100'])")
+    until(page, "() => window.__ctls.length === 2")
+    until(page, "(box) => !!document.querySelector(box + ' .ps-tag[data-tag=\"wait\"]')", T.BOX)
+    during = page.evaluate(TABLE_LAYOUT, T.BOX)
+    assert during["badge"].startswith("Updating") and during["floats"] == "absolute", during
+    assert (during["body"], during["wrapper"], during["info"]) == (before["body"], before["wrapper"], before["info"]), "nothing moved or resized"
+    assert during["pagerReachable"], "the badge covers none of the pager"
+    assert T._column(page, 2) == values, "the rows are the ones that were drawn, readable"
+    gs._finish(page, 1, [float(v) * 2 for v in gs.RAMP])
+    T._wait_no_notice(page)
+    after = page.evaluate(TABLE_LAYOUT, T.BOX)
+    assert (after["body"], after["wrapper"], after["info"]) == (before["body"], before["wrapper"], before["info"])

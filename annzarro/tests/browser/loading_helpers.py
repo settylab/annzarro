@@ -106,3 +106,26 @@ def hold(page, keys=("/data/obs", "/data/obsm", "/data/X")):
 
 
 OPEN_TILES = "() => [...document.querySelectorAll('.tile-container .tile[data-tile-id]')].map(t => t.dataset.tileId)"
+
+
+#: Where something is drawn, the loading display is the badge in the bottom bar (utils/wait.js), not a line: this is it as a notice,
+#: `{state: working|ask, badge, text, actions}` (text: the pop-over's sentence and detail; actions: `name|label`), or null.
+BADGE_NOTICE = """(root) => {
+    const tag = document.querySelector(root + ' .ps-tag[data-tag="wait"]');
+    const pop = tag && document.querySelector(root + ' .ps-pop[data-pop="wait"]');
+    if (!pop) return null;
+    return { state: tag.classList.contains('ps-tag--warning') ? 'ask' : 'working', badge: tag.textContent.trim(),
+             text: pop.querySelector('.ps-pop-text').textContent.replace(/\\s+/g, ' ').trim(),
+             actions: [...pop.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
+}"""
+
+
+def badge_notice(page, root):
+    return page.evaluate(BADGE_NOTICE, root)
+
+
+def badge_action(page, root, name):
+    """Press a button of the badge's pop-over (opened first)."""
+    if not page.locator(f"{root} .ps-pop[data-pop='wait'] [data-ps-action='{name}']:visible").count():
+        page.click(f"{root} .ps-tag[data-tag='wait']")
+    page.click(f"{root} .ps-pop[data-pop='wait'] [data-ps-action='{name}']")

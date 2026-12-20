@@ -208,7 +208,7 @@ def test_the_route_states_are_the_painters_with_its_progress_bar_cancel_and_retr
     line = f"{S} .ccnt-plot > .az-wait"
     notice = f"{S} .ccnt-plot > .score-notice"
     until(page, "([h, t]) => { const e = document.querySelector(h); return !!e && e.textContent === t; }", [f"{line} .az-wait__text", f"Counting {N:,} cells…"])
-    assert page.is_visible(f"{line} button:has-text('Cancel')")
+    page.wait_for_selector(f"{line} button:has-text('Cancel')")      # the line shows a quarter of a second after the work starts
     assert page.is_hidden(f"{S} .ccnt-state")
     # no progress frame has come: the band moves, with no number
     bar = page.wait_for_selector(f"{line} .az-wait__bar[role='progressbar']")

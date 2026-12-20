@@ -278,12 +278,18 @@ def _drawn(page, tile=C):
 
 def _notice(page, tile=C):
     """What the plot says over itself: {state, text, actions}, or None. A card (refused, failed, cancelled, ...) has its source's
-    state; work on its way and a question are the loading display's, whose state is `working` or `ask`."""
+    state; work on its way and a question are the loading display's, whose state is `working` or `ask`: a line where nothing is drawn,
+    else the badge in the bottom bar, whose pop-over holds the sentence and the buttons."""
     return page.evaluate("""(tile) => {
         const el = document.querySelector(tile + ' .score-notice') || document.querySelector(tile + ' .az-wait');
-        if (!el) return null;
-        return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
+        if (el) return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
                  actions: [...el.querySelectorAll('[data-ps-action], [data-wait-action]')].map(b => (b.dataset.psAction || b.dataset.waitAction) + '|' + b.textContent.trim()) };
+        const tag = document.querySelector(tile + ' .ps-tag[data-tag="wait"]');
+        const pop = tag && document.querySelector(tile + ' .ps-pop[data-pop="wait"]');
+        if (!pop) return null;
+        return { state: tag.classList.contains('ps-tag--warning') ? 'ask' : 'working', badge: tag.textContent.trim(),
+                 text: pop.querySelector('.ps-pop-text').textContent.replace(/\\s+/g, ' ').trim(),
+                 actions: [...pop.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
     }""", tile)
 
 
@@ -358,18 +364,21 @@ def _frame(page, i, **obj):
 
 
 def _action(page, name, tile=C):
-    page.click(f"{tile} [data-ps-action='{name}'], {tile} [data-wait-action='{name}']")
+    """A button of the line, of a card, or of the badge's pop-over (opened first)."""
+    if not page.locator(f"{tile} [data-ps-action='{name}']:visible, {tile} [data-wait-action='{name}']:visible").count():
+        page.click(f"{tile} .ps-tag[data-tag='wait']")
+    page.click(f"{tile} [data-ps-action='{name}']:visible, {tile} [data-wait-action='{name}']:visible")
 
 
 def test_f6_a_slow_score_asks_once_then_shows_progress_then_the_colours(page, served):
     _slow(page, "confirm", 130)
     _open(page, served, wait=False)
-    page.wait_for_selector(f"{C} .az-wait", timeout=30000)
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait']", timeout=30000)
     note = _notice(page)
     assert note["state"] == "ask"
     assert "'T cell score' will take about 2 minutes." in note["text"]
     assert ["score-compute|Compute"] == [a for a in note["actions"] if a.startswith("score-compute")]
-    assert _tag(page) == "Score not computed"
+    assert _notice(page)["badge"] == "Out of date"
     # the plot is there, in neutral points, with no colour bar
     assert _drawn(page)
     assert page.locator(f"{C} .colorbar").count() == 0
@@ -381,12 +390,12 @@ def test_f6_a_slow_score_asks_once_then_shows_progress_then_the_colours(page, se
     assert _calls(page, "compute")[0]["confirm"] is True, "the click is sent as confirm: true"
     _frame(page, 0, type="progress", done=0, total=2)
     _frame(page, 0, type="progress", done=1, total=2)
-    until(page, "(t) => (document.querySelector(t + ' .az-wait') || {textContent: ''}).textContent.includes('1 of 2 genes')", C)
+    until(page, "(t) => (document.querySelector(t + ' .ps-pop[data-pop=\"wait\"]') || {textContent: ''}).textContent.includes('1 of 2 genes')", C)
     note = _notice(page)
     assert note["state"] == "working"
-    assert "Computing 'T cell score'…1 of 2 genes" in note["text"]
+    assert "Computing 'T cell score'… 1 of 2 genes" in note["text"]
     assert any(a.startswith("cancel|Cancel") for a in note["actions"])
-    assert _tag(page) == "Score computing"
+    assert _notice(page)["badge"].startswith("Updating")
     assert _box(page) == box, "a notice never moves or resizes the plot"
     _finish(page, 0)
     _wait_coloured(page)
@@ -401,7 +410,7 @@ def test_the_cost_tiers_are_read_from_the_estimate(page, served):
     _open(page, served, wait=False)
     until(page, "() => window.__ctls.length === 1")
     # the notice is drawn a moment after the state changes (a repaint is batched): wait for it
-    until(page, "(t) => { const n = document.querySelector(t + ' .az-wait'); return !!n && n.dataset.state === 'working'; }", C)
+    until(page, "(t) => { const n = document.querySelector(t + ' .ps-tag[data-tag=\"wait\"]'); return !!n && !n.classList.contains('ps-tag--warning'); }", C)
     _finish(page, 0)
     _wait_coloured(page)
 
@@ -424,10 +433,10 @@ def test_computing_shows_progress_and_cancel_stops_it_and_compute_starts_it_agai
     _open(page, served, wait=False)
     until(page, "() => window.__ctls.length === 1")
     _frame(page, 0, type="progress", done=31, total=50)
-    until(page, "(t) => (document.querySelector(t + ' .az-wait') || {textContent: ''}).textContent.includes('31 of 50 genes')", C)
+    until(page, "(t) => (document.querySelector(t + ' .ps-pop[data-pop=\"wait\"]') || {textContent: ''}).textContent.includes('31 of 50 genes')", C)
     box = _box(page)
     assert _drawn(page), "neutral points are drawn while the score computes"
-    assert _tag(page) == "Score computing"
+    assert _notice(page)["badge"].startswith("Updating")
     _action(page, "cancel")
     page.wait_for_selector(f"{C} .score-notice[data-state='cancelled']")
     note = _notice(page)
@@ -462,10 +471,10 @@ def test_a_failed_score_says_why_and_retry_asks_again(page, served):
 def test_two_plots_that_share_a_score_share_the_request_and_cancel_says_so(page, served):
     _slow(page, "auto", 3)
     _open(page, served, plots=(("cell-plot-C", None), ("cell-plot-D", _cell("cell-plot-D", "Cell Plot 2"))))
-    page.wait_for_selector(f"{C2} .az-wait", timeout=30000)
+    page.wait_for_selector(f"{C2} .ps-tag[data-tag='wait']", timeout=30000)
     until(page, "() => window.__ctls.length === 1")
     assert len(_calls(page, "compute")) == 1 and len(_calls(page, "estimate")) == 1, "one computation for two plots"
-    until(page, "(t) => (document.querySelector(t + ' .az-wait') || {textContent: ''}).textContent.includes('Cancel for 2 plots')", C)
+    until(page, "(t) => (document.querySelector(t + ' .ps-pop[data-pop=\"wait\"]') || {textContent: ''}).textContent.includes('Cancel for 2 plots')", C)
     _finish(page, 0)
     _wait_coloured(page, C)
     _wait_coloured(page, C2)
@@ -675,7 +684,7 @@ def test_large_plot_mode_axes_and_states(large_page, large_served):
     large_page.goto("about:blank")
     _slow(large_page, "confirm", 130)
     _open(large_page, large_served, wait=False)
-    large_page.wait_for_selector(f"{C} .az-wait[data-state=ask]", timeout=30000)
+    large_page.wait_for_selector(f"{C} .ps-tag[data-tag='wait'].ps-tag--warning", timeout=30000)
     assert _drawn(large_page)
     assert "'T cell score' will take about 2 minutes." in _notice(large_page)["text"]
     box = _box(large_page)
@@ -715,7 +724,7 @@ def test_edits_of_a_slow_score_are_computed_by_themselves_and_the_older_one_is_c
     _slow(page, "auto", 40)
     _edit(page, ["GENE0100"])
     until(page, "() => window.__ctls.length === 1")
-    page.wait_for_selector(f"{C} .az-wait[data-state=working]")
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait']:not(.ps-tag--warning)")
     assert page.locator("[data-ps-action='score-update'], [data-score-command='update']").count() == 0, "there is nothing to press"
     _edit(page, ["GENE0200"])
     until(page, "() => window.__ctls.length === 2")
@@ -734,9 +743,9 @@ def test_while_an_update_computes_the_plot_keeps_the_previous_score_under_the_lo
     _slow(page, "auto", 1)
     _edit(page, ["GENE0100"])
     until(page, "() => window.__ctls.length === 1")
-    page.wait_for_selector(f"{C} .az-wait[data-state=working]")
+    page.wait_for_selector(f"{C} .ps-tag[data-tag='wait']:not(.ps-tag--warning)")
     assert "Updating 'T cell score'…" in _notice(page)["text"]
-    assert _tag(page) == "Score updating"
+    assert _notice(page)["badge"].startswith("Updating")
     assert _numbers(page) == before, "the old colours are in the page, faded and blurred under the line, until the new ones are drawn"
     _finish(page, 0, [float(v) * 2 for v in RAMP])
     until(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); const x = g.data.find(d => d.marker && d.marker.colorscale); return !!x && Array.from(x.marker.color)[3] === 6; }", C)
@@ -849,7 +858,7 @@ def test_at_most_two_scores_compute_at_once_and_a_shared_score_is_one_request(pa
     page.wait_for_timeout(800)
     assert page.evaluate("() => window.__ctls.length") == 2, "two at a time"
     assert len(_calls(page, "compute")) == 2
-    queued = page.evaluate("""() => [...document.querySelectorAll('.az-wait__text')].map(e => /waiting for another score/.test(e.textContent) ? 'queued' : 'computing').sort()""")
+    queued = page.evaluate("""() => [...document.querySelectorAll('.ps-pop[data-pop="wait"] .ps-pop-text')].map(e => /waiting for another score/.test(e.textContent) ? 'queued' : 'computing').sort()""")
     assert queued.count("queued") == 2 and queued.count("computing") == 2, queued
     _finish(page, 0)
     until(page, "() => window.__ctls.length === 3")
