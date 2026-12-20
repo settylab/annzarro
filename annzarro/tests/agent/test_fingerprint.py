@@ -22,9 +22,15 @@ def _first(data, count):
     return letters
 
 
+def _check(letters):
+    """The whole number at once; the code keeps a running remainder."""
+    rest = int("".join(format(ALPHABET.index(letter), "05b") for letter in letters), 2) % 1021
+    return ALPHABET[rest >> 5] + ALPHABET[rest & 31]
+
+
 def _by_hand(spki, prefix):
     letters = _first(spki, 40)
-    letters += _first(b"annzarro check v1\0" + prefix.encode() + letters.encode(), 2)
+    letters += _check(letters)
     return prefix + "".join("-" + letters[i:i + 4] for i in range(0, 42, 4))
 
 
@@ -34,6 +40,22 @@ def test_it_is_a_prefix_that_says_whose_it_is_200_bits_of_sha384_and_two_check_c
         text = fingerprint.of(spki, prefix)
         assert text == _by_hand(spki, prefix)
         assert len(text) == 57 and text.startswith(prefix + "-") and fingerprint.read(text) == text
+
+
+@pytest.mark.parametrize("text", ["ABCD-CG", "AZS1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-EV",
+                                  "AZA1-3R2D-ZG3B-9E67-MV38-RBPH-V47C-EXM4-FFN6-99A6-KEXC-JK", "4Z6Q-Q4KH-L6CY-WH27-A8"],
+                         ids=["by hand", "AnnZarro's key", "a request code", "an invitation"])
+def test_the_worked_examples_that_the_page_and_the_agents_side_share(text):
+    plain = text.replace("-", "")
+    letters = plain[4:] if plain.startswith("AZ") else plain
+    assert fingerprint.check_characters(letters[:-2]) == letters[-2:]
+    if plain.startswith("AZ"):
+        assert fingerprint.read(text) == text
+
+
+def test_the_examples_are_the_keys_they_are_made_from():
+    assert fingerprint.of(b"annzarro example server key", SERVER) == "AZS1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-EV"
+    assert fingerprint.of(b"annzarro example request", AGENT) == "AZA1-3R2D-ZG3B-9E67-MV38-RBPH-V47C-EXM4-FFN6-99A6-KEXC-JK"
 
 
 def test_only_the_two_kinds_of_key_have_one():
@@ -72,32 +94,32 @@ def test_every_character_is_compared_also_where_the_check_characters_fit():
     plain = fingerprint.of(SPKI, SERVER).replace("-", "")
     for at in range(4, 44):
         letters = plain[:at] + ("A" if plain[at] != "A" else "B") + plain[at + 1:44]
-        made = letters + _first(b"annzarro check v1\0" + letters.encode(), 2)
+        made = letters + _check(letters[4:])
         assert fingerprint.read(made).replace("-", "") == made
         assert not fingerprint.matches(made, SPKI, SERVER), at
 
 
 def test_a_mistake_in_copying_is_told_from_another_key():
-    """The two check characters: a wrong letter or two that changed places say so, all but about one in 1024 of them. Fixed keys, so the
-    counts are the same in every run."""
-    wrong = missed = 0
+    """Every single wrong character and every two neighbours that changed places, the check characters included: all are said to be
+    mistakes, none reads as another key."""
+    tried = 0
     for text in (fingerprint.of(bytes([n]), SERVER).replace("-", "") for n in range(20)):
         changed = [text[:at] + new + text[at + 1:] for at in range(4, 46) for new in ALPHABET if new != text[at]]
         changed += [text[:at] + text[at + 1] + text[at] + text[at + 2:] for at in range(4, 45) if text[at] != text[at + 1]]
         for one in changed:
-            wrong += 1
-            try:
-                assert fingerprint.read(one).replace("-", "") == one != text
-                missed += 1
-            except fingerprint.NotCopiedRight:
-                pass
-    assert wrong > 26000 and missed < wrong / 500, (missed, wrong)
+            tried += 1
+            with pytest.raises(fingerprint.NotCopiedRight):
+                fingerprint.read(one)
+    assert tried > 26000
 
 
-def test_the_letter_that_says_whose_it_is_cannot_be_changed_alone():
+def test_the_prefix_is_compared_as_text_and_is_not_in_the_check():
+    """Another prefix makes it the other kind, which the caller refuses with its own sentence."""
     for prefix, other in ((SERVER, AGENT), (AGENT, SERVER)):
-        with pytest.raises(fingerprint.NotCopiedRight):
-            fingerprint.read(fingerprint.of(SPKI, prefix).replace(prefix, other))
+        text = fingerprint.of(SPKI, prefix)
+        changed = text.replace(prefix, other)
+        assert fingerprint.read(changed) == changed
+        assert not fingerprint.matches(changed, SPKI, prefix)
 
 
 def test_a_key_of_the_other_kind_is_refused():
@@ -123,4 +145,4 @@ def test_the_agents_side_reads_one_without_loading_cryptography():
 
 
 def test_the_parts_are_the_wires():
-    assert (wire.SERVER_KEY_PREFIX, wire.AGENT_KEY_PREFIX, wire.FINGERPRINT_LENGTH, wire.FINGERPRINT_CHECK) == (SERVER, AGENT, 40, b"annzarro check v1")
+    assert (wire.SERVER_KEY_PREFIX, wire.AGENT_KEY_PREFIX, wire.FINGERPRINT_LENGTH) == (SERVER, AGENT, 40)

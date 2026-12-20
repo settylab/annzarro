@@ -48,5 +48,3 @@ SERVER_KEY_PREFIX = "AZS1"
 AGENT_KEY_PREFIX = "AZA1"
 #: characters of ``PAIRING_ALPHABET`` that hold the hash, 5 bits each: 200 bits. Two check characters follow them
 FINGERPRINT_LENGTH = 40
-#: hashed, with a NUL and the prefix and the characters before them, for the check characters
-FINGERPRINT_CHECK = b"annzarro check v1"
