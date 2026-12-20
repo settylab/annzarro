@@ -6,30 +6,34 @@ policy needs no 'unsafe-eval'): measured 2,307,107 and 719,029, budget 2,320,000
 transparency and one-vertex disc markers (02ee26646) add shader code: measured 2,339,612 and 729060, budget 2,360,000 and 740,000. The fork's perf-083 work (zero-copy positions, on-demand 3D picking, scattergl level of
 detail) measured 2,363,607 and 738,306; the operator's decision of 2026-12-04 raised the raw budget to 2,370,000.
 Nothing else may grow the file the page loads.
+
+The packed size is taken with bzip2 since 0.9.9: gzip gives another number with every zlib (that file: 739,902 with the stock
+one, 738,721 with 1.2.11 of Ubuntu, 741,687 with zlib-ng), so the test passed or failed by the computer. bzip2 gives 638,585
+everywhere. Its budget leaves the room the stock gzip had, 98 bytes: 638,683.
 """
+import bz2
 import glob
-import gzip
 import os
 import zlib
 
 import pytest
 
 MAX_BYTES = 2_370_000
-MAX_GZIP = 740_000
+MAX_PACKED = 638_683
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 
 def sizes(data):
-    return len(data), len(gzip.compress(data, 9))
+    return len(data), len(bz2.compress(data, 9))
 
 
-def over(data, max_bytes=MAX_BYTES, max_gzip=MAX_GZIP):
+def over(data, max_bytes=MAX_BYTES, max_packed=MAX_PACKED):
     raw, packed = sizes(data)
     out = []
     if raw > max_bytes:
         out.append(f"{raw:,} bytes, budget {max_bytes:,}")
-    if packed > max_gzip:
-        out.append(f"{packed:,} gzip, budget {max_gzip:,}")
+    if packed > max_packed:
+        out.append(f"{packed:,} bzip2, budget {max_packed:,}")
     return out
 
 
