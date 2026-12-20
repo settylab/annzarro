@@ -18,6 +18,7 @@ WORKFLOWS = GITHUB / "workflows"
 NEW_JOBS = ("macos-listeners", "two-users", "macos-queued", "stock-zlib")
 SECOND = "annzarro/tests/server/test_agent_owner.py::test_two_real_identities"
 SECOND_PAGE = "annzarro/tests/server/test_agent_owner.py::test_the_second_users_page_shows_only_the_lock"
+SECOND_KEY = "annzarro/tests/server/test_agent_two_users.py::test_a_second_account_gets_nothing_of_a_connected_agent"
 
 
 def script(name):
@@ -86,7 +87,8 @@ def test_the_macos_job_runs_without_the_alias_first_then_with_it():
 def test_the_two_user_job_runs_the_test_after_the_second_user_action():
     job = load(WORKFLOWS / "full-suite.yml")["jobs"]["two-users"]
     assert job["runs-on"].startswith("ubuntu") and "./.github/actions/second-user" in uses(job)
-    assert uses(job).index("./.github/actions/second-user") < len(job["steps"]) - 1 and SECOND in runs(job) and SECOND_PAGE in runs(job)
+    assert uses(job).index("./.github/actions/second-user") < len(job["steps"]) - 1
+    assert all(test in runs(job) for test in (SECOND, SECOND_PAGE, SECOND_KEY))
     setup = next(s for s in job["steps"] if s.get("uses") == "./.github/actions/setup-annzarro")
     assert setup["with"]["browser"] == "true" and job["steps"][-1]["env"]["ANNZARRO_REQUIRE_BROWSER"] == "1"
     action = runs(load(GITHUB / "actions" / "second-user" / "action.yml")["runs"])
@@ -233,10 +235,11 @@ def _pytest(*args, env=None, prelude=""):
                           env={**keep, **(env or {})}, capture_output=True, text=True, timeout=300)
 
 
-def test_without_a_second_user_the_two_identity_test_skips_and_under_the_switch_fails():
-    skipped = _pytest(SECOND)
+@pytest.mark.parametrize("test", [SECOND, SECOND_KEY])
+def test_without_a_second_user_the_two_identity_test_skips_and_under_the_switch_fails(test):
+    skipped = _pytest(test)
     assert skipped.returncode == 0 and "1 skipped" in skipped.stdout, skipped.stdout
-    failed = _pytest(SECOND, env={"ANNZARRO_REQUIRE_SECOND_USER": "1"})
+    failed = _pytest(test, env={"ANNZARRO_REQUIRE_SECOND_USER": "1"})
     assert failed.returncode == 1 and "1 failed" in failed.stdout and "names no second" in failed.stdout, failed.stdout
 
 

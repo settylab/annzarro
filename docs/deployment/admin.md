@@ -598,7 +598,27 @@ ways, and the address a request comes from never counts, loopback included:
   and then act as that visitor: see their agents, remove them and allow others in their name. A visitor cannot unlock or lock a page and cannot make a new key. The setting is off by default.
 - **The desktop app:** its own window.
 
-**Plain HTTP.** Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
+**The encrypted port.** AnnZarro opens a second port for agents, beside the page's. The start prints it:
+
+```text
+Agents connect to https://127.0.0.1:8001  key AZS1-...
+```
+
+The line names the loopback address where there is one; AnnZarro listens on every address the page has. Agents learn the port from
+the prompt, so nobody types it. Four things to do:
+
+- **Set `agent.port`** on a server that stays. Without it AnnZarro takes the port it used last, or the next free one after the page's, and a
+  firewall rule or a published container port needs one that does not change.
+- **Open that port** for the computers agents run on. It carries TLS that ends in AnnZarro: do not put it behind the web proxy; where a
+  proxy host stands in front, forward the port as plain TCP, with the same number, since agents use the host of the page's address. An agent that cannot
+  reach it uses the page's port, signed but, over plain HTTP, readable ({ref}`what each way leaves readable <checklist-agent-ways>`).
+- **Back up `<state_dir>/agent-identity/`.** It is how agents recognise this AnnZarro. Keep the copy as private as a password: whoever has it can
+  pose as this server to its agents. `annzarro agent new-key --now` replaces the key when a copy got lost; with login only an administrator can do it from the browser
+  ({ref}`AnnZarro's key <agents-new-key>`).
+- **Keep the state directory on a local disk** if many agents use the page's port. Each signed call writes a line there. On a network disk (NFS) that made a
+  call about 21 ms longer in our test, which limits all such agents together to about 70 calls a second (calculated). The encrypted port does not pay this.
+
+**Plain HTTP, the old way.** This is about agents with a token ({ref}`the old way <agents-old-way>`). Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
 accepted wherever the sign-in itself is (not with `auth.cookie_secure: true`), with the shorter lifetimes of
 `agent.http_max_age_h` and `agent.http_idle_h` below ({ref}`Agents over plain HTTP <agents-plain-http>`).
 
@@ -620,16 +640,16 @@ The settings below are read at start, like the switch.
 | [`agent.render_plot_s`]{#policy-agent-render-plot-s} | Seconds per plot (default 120; five times as long per request). |
 | [`agent.render_max_mb`]{#policy-agent-render-max-mb} | Largest image per plot in MB (default 8; four times per request). |
 | [`agent.render_keep_min`]{#policy-agent-render-keep-min} | Minutes drawings are kept (default 30). |
-| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Agent requests are accepted for any IP address, a loopback name, the configured host, the machine's own name and fully qualified name, this host; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list. Any other name is refused as `unknown_host`. Set it when a proxy serves AnnZarro under a name that is not the machine's own. |
+| [`agent.public_url`]{#policy-agent-public-url} | The address agents should use, when it differs from the browser's. Its host is also accepted as the server's own name. Agent requests are accepted for any IP address, a loopback name, the configured host, the machine's own name and fully qualified name, this host and the names of `server.allowed_hosts`; with `server.proxy_count` above 0 the host the proxy forwarded is compared with that same list. Any other name is refused as `unknown_host`. Set it when a proxy serves AnnZarro under a name that is not the machine's own. |
 | [`agent.reach_note`]{#policy-agent-reach-note} | One line for the text a user hands to an agent. |
 | [`agent.entrance`]{#policy-agent-entrance} | `true` or `false` (default `true`): whether `annzarro start` and `annzarro serve` open an address of its own for agents beside the page, with TLS 1.3 and AnnZarro's own key. The start prints the address and the key's fingerprint; `annzarro agent fingerprint` prints it again. `false`: no such address; the key is made all the same. A wrong value leaves agents off. |
 | [`agent.plain_http`]{#policy-agent-plain-http} | `true` or `false` (default `true`): whether agents that cannot reach that address may use the page's own port over plain HTTP. Each request is then signed by the agent and each answer by AnnZarro, so nobody on the way can change them or act as the agent. Others on the network can read them. `false`: such agents need the encrypted address, or a site with HTTPS. A wrong value leaves agents off. |
 | [`agent.port`]{#policy-agent-port} | The port of that address, from 1 to 65535. AnnZarro opens it on every address the page has, and always on `127.0.0.1` and `::1` as well. `0`, the default: the port used last, else the next free one of the 16 after the page's. A port set here and in use leaves agents off, and the log says so. |
-| [`agent.min_version`]{#policy-agent-min-version} | The oldest protection version agents may use at that address. This AnnZarro has version 1 alone, so `1` is the only value; any other leaves agents off. |
+| [`agent.min_version`]{#policy-agent-min-version} | The oldest protection version agents may use, on the encrypted port and on the page's port alike. This AnnZarro has version 1 alone, so `1` is the only value; any other leaves agents off. |
 | [`agent.visitors`]{#policy-agent-visitors} | Without sign-in: `true` or `false` (default `false`): whether everybody who can open this AnnZarro may connect agents of their own, and not only the person who started it. With `true` you allow people nobody identified to use this computer's processor, memory and disk through their agents, within the limits each agent has. Such an agent reads what any page of this AnnZarro shows. One visitor cannot see or end another's agents, nor yours. A visitor and their agents end 12 hours after their last page was closed. With sign-in it does nothing: each user has agents of their own there. |
 | [`agent.max_visitors`]{#policy-agent-max-visitors} | With `agent.visitors`: how many visitors are kept at one time, from 1 to 1000 (default 32), each with up to five agents. A visitor without an agent makes room for a new one; where all have agents, a new one is refused until a place is free. One person can take all the places, by keeping that many pages with agents open; other visitors then cannot connect theirs. **New key** on your own page ends every agent and frees the places. Each visitor can fill up to 144 MB of the state directory with drawings and proposals. |
 
-A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate
+A proxy in front that asks for its own sign-in must let `<prefix>/mcp`, `<prefix>/agent` and `<prefix>/api/v1/agent/` through: these authenticate
 themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set
 `server.proxy_count` to the number of proxies: a request that carries `Forwarded` or `X-Forwarded-*` headers while it is 0 is not
 treated as coming from this machine: without sign-in plain HTTP is then refused for it, and the owner's unlock and local pairing with it; with sign-in it counts as plain HTTP. Agents' kept

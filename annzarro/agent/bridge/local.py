@@ -28,6 +28,8 @@ from annzarro.utils.loopback import is_loopback
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
 REQUEST_TOKEN_HEADER = "X-AnnZarro-Token"   # the name server/request_token.py checks
 NOT_THE_SERVER = "This is not the AnnZarro that wrote the file."
+NO_ANSWER = "AnnZarro did not answer at `{address}`. It may be starting or stopping. Try again. Your proof was not sent."
+REFUSED = "AnnZarro at `{address}` refused the first question (status {status}). Its log says why. Your proof was not sent."
 ELSEWHERE = "This AnnZarro runs on {host}; run the agent there."
 NOT_HERE = "This AnnZarro is not running on this computer now; start it again, then run the agent."
 NEEDS_UPDATE = "This AnnZarro app asks for a request token its run file does not carry. Update the AnnZarro app."
@@ -37,6 +39,11 @@ _HEX64 = re.compile(wire.HEX64_PATTERN)
 
 class LocalError(Exception):
     """A failure with a sentence for the agent. Nothing secret is ever in it."""
+
+
+class NotTheServer(LocalError):
+    """Something else than the run file's AnnZarro answered: its key, its instance or its proof is another one."""
+
 
 
 NOT_TRUSTED = "The run file names an address this command does not trust (`{url}`). Nothing was sent."
@@ -226,6 +233,10 @@ class LocalSession:
         self._use(run)
         return True
 
+    @property
+    def address(self) -> str:
+        return self.run.entrance if self.keyed else self.run.url
+
     def close(self) -> None:
         self.conn.close()
 
@@ -256,22 +267,33 @@ class LocalSession:
                 self.conn.open()
             ans = self._post(wire.LOCAL_HELLO_PATH, {"nonce": cn})
         except transport.AnotherKey:
-            raise LocalError(f"{NOT_THE_SERVER} Nothing was sent.") from None
+            raise NotTheServer(f"{NOT_THE_SERVER} Nothing was sent.") from None
         except transport.DoorBusy as e:
             raise LocalError(e.message) from None
         except StepError as e:
-            raise LocalError(f"Nothing answers for the AnnZarro that wrote the run file: {e.message}") from None
-        body = ans.json()
-        sn = body.get("nonce") if isinstance(body, dict) else None
-        ok = (ans.status == 200 and isinstance(body, dict) and isinstance(sn, str) and re.fullmatch(wire.HEX32_PATTERN, sn)
-              and body.get("instance") == self.run.instance
-              and isinstance(body.get("proof"), str)
-              and hmac.compare_digest(body["proof"], proof(self.run.secret, wire.LABEL_SERVER, self.run.instance, cn)))
-        if not ok:
+            # a certificate or a version that does not fit is an answer, and has a sentence of its own
+            raise LocalError(NO_ANSWER.format(address=self.address) if isinstance(e, transport.ConnectionFailed) else e.message) from None
+        try:
+            sn = self._proved(ans, cn)
+        except LocalError:
             self.conn.close()
-            raise LocalError(NEEDS_UPDATE if ans.status == 403 and not self.run.request_token else NOT_THE_SERVER)
+            raise
         self.server_nonce = sn
         self._verified_once = True
+
+    def _proved(self, ans: transport.Answer, cn: str) -> str:
+        """The server's nonce, from an answer to ``local/hello`` that holds the proof over ``cn``. Else the sentence that fits: the
+        question was refused, or the answer is another AnnZarro's (its instance or its proof)."""
+        body = ans.json() if ans.status == 200 else None
+        sn, shown = (body.get("nonce"), body.get("proof")) if isinstance(body, dict) else (None, None)
+        if not (isinstance(sn, str) and re.fullmatch(wire.HEX32_PATTERN, sn) and isinstance(shown, str)):
+            if ans.status == 403 and not self.keyed and not self.run.request_token:     # the entrance asks for no such token
+                raise LocalError(NEEDS_UPDATE)
+            raise LocalError(REFUSED.format(address=self.address, status=ans.status))
+        right = proof(self.run.secret, wire.LABEL_SERVER, self.run.instance, cn)
+        if body.get("instance") != self.run.instance or not hmac.compare_digest(shown.encode("utf-8", "replace"), right.encode("ascii")):
+            raise NotTheServer(f"{NOT_THE_SERVER} Your proof was not sent.")
+        return sn
 
     def _open_again(self) -> None:
         """The entrance answers one request for each connection. The next one is to the same key, so it needs no second proof."""
@@ -281,7 +303,7 @@ class LocalSession:
         except transport.AnotherKey:
             self.server_nonce = None
             if not self._key_has_changed():
-                raise LocalError(f"{NOT_THE_SERVER} Nothing more was sent.") from None
+                raise NotTheServer(f"{NOT_THE_SERVER} Nothing more was sent.") from None
             self.verify_server()            # the new key proves itself from the start
             self._open_again()
         except StepError as e:
@@ -294,10 +316,10 @@ class LocalSession:
                 self._open_again()
         elif not self.conn.is_alive():  # the server closed the connection after its proof: a new one proves itself again
             if not self._verified_once:
-                raise LocalError(NOT_THE_SERVER)
+                raise NotTheServer(NOT_THE_SERVER)
             self.verify_server()
         if self.server_nonce is None:
-            raise LocalError(NOT_THE_SERVER)  # never send a client proof to an unverified server
+            raise NotTheServer(NOT_THE_SERVER)  # never send a client proof to an unverified server
         sn, self.server_nonce = self.server_nonce, None  # single use
         body = {"nonce": sn, "proof": proof(self.run.secret, wire.LABEL_CLIENT, self.run.instance, sn, purpose)}
         body.update(extra or {})

@@ -123,7 +123,7 @@ def test_the_usage_lines_come_from_the_parsers():
 def test_every_command_the_cli_page_documents_with_a_usage_block_has_one_for_agents_and_panel_sets():
     text = (DOCS / "reference/cli.md").read_text(encoding="utf-8")
     for command in ("panel-sets schema", "panel-sets check", "panel-sets spec", "panel-sets link", "panel-sets save", "panel-sets open", "agent check",
-                    "agent connect", "agent unlock", "mcp"):
+                    "agent connect", "agent unlock", "agent fingerprint", "agent new-key", "mcp"):
         assert f"{{cli-usage}} {command}\n" in text, f"docs/reference/cli.md has no usage block for `annzarro {command}`"
 
 

@@ -22,6 +22,7 @@ from annzarro.tests.agent.bridge import prompt_world
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.agent.bridge.prompt_world import CODE
 from annzarro.tests.agent.bridge.test_key_connect import _local, _pending
+from annzarro.tests.agent.bridge.test_key_next import _announce, _keys
 from annzarro.tests.agent.bridge.test_key_ways import _wire
 from annzarro.tests.server.test_agent_versions import older_python      # noqa: F401  (a fixture)
 
@@ -182,6 +183,25 @@ def test_a_version_retired_here_is_not_even_dialled(site, has, monkeypatch, port
     assert site.files() == before
 
 
+def test_a_version_retired_here_is_not_dialled_by_the_daily_look_for_the_door(site, has, monkeypatch):      # noqa: F811
+    site.connected(port=0)
+    found = site.found()
+    found.files.save_record({**found.record, "port": site.door.port, "tried_entrance": 0})
+    has(agent=(9,), annzarro=(1, 9), retired=(1,))
+    _nothing_may_be_sent(monkeypatch)
+    assert site.whoami() == sentences.retired_connection(1).text
+
+
+@both_ways
+def test_a_request_that_waits_with_a_version_retired_here_is_not_dialled(site, has, monkeypatch, port):      # noqa: F811
+    site.code(site.prompt(port=port))
+    assert site.found().waiting["version"] == agreement.PROMPT, "it says which version it was made with"
+    before = site.files()
+    has(agent=(9,), annzarro=(1, 9), retired=(1,))
+    _nothing_may_be_sent(monkeypatch)
+    assert site.whoami() == sentences.retired_connection(1).text and site.files() == before
+
+
 def test_a_connection_of_a_later_annzarro_is_not_taken_down(site, has, monkeypatch):      # noqa: F811
     has((1, 9), (1, 9))
     text = site.prompt()
@@ -210,6 +230,46 @@ def test_an_annzarro_that_offers_less_than_before_is_asked_nothing(site, has, as
     assert set(asked) == {"hello"} and site.files() == before, "and the record is not lowered"
     has(annzarro=(1, 9))
     assert _works(site.whoami()), "it goes on once AnnZarro offers it again"
+
+
+def _while_the_record_is_in_use(site, fw, during=lambda: None):      # noqa: F811
+    """One call of ``fw`` while another process holds the files, which then does ``during``."""
+    fw._use(fw.files.connection())                  # what the first message does, under the lock itself
+    with site.found().files.hold():
+        assert _works(site.whoami(fw=fw)) and _versions(site) == (1, 1), "the call is not held up, and nothing could be saved"
+        during()
+
+
+@both_ways
+def test_a_best_version_that_could_not_be_saved_is_saved_at_the_next_call(site, has, port):      # noqa: F811
+    site.connected(port=port)
+    has(annzarro=(1, 9))
+    fw = site.mcp()
+    _while_the_record_is_in_use(site, fw)
+    assert _works(site.whoami(fw=fw)) and _versions(site) == (1, 9)
+    has()
+    assert site.whoami() == f"{LESS} Nothing was sent.", "also for an agent that starts later"
+
+
+@both_ways
+def test_a_best_version_that_was_not_saved_outlives_what_another_process_writes(site, has, port):      # noqa: F811
+    site.connected(port=port)
+    has(annzarro=(1, 9))
+    fw, found = site.mcp(), site.found()
+    _while_the_record_is_in_use(site, fw, lambda: found.files.save_record({**found.record, "user": "another"}))
+    has()
+    assert site.whoami(fw=fw) == f"{LESS} Nothing was sent." and fw.record["user"] == "another"
+
+
+@both_ways
+def test_an_agent_that_stopped_still_learns_the_next_key(site, has, port):      # noqa: F811
+    """It asks only ``hello`` then. Without the key it would be cut off when AnnZarro offers the version again."""
+    site.connected(port=port)
+    has(annzarro=(1, 9))
+    assert _works(site.whoami())
+    has()
+    old, new = _announce(site)
+    assert site.whoami() == f"{LESS} Nothing was sent." and _keys(site) == (old, new) and _versions(site) == (1, 9)
 
 
 def test_a_running_agent_on_the_pages_port_notices_it_at_the_next_answer(site, has, asked):      # noqa: F811

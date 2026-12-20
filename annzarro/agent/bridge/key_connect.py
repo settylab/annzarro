@@ -39,7 +39,7 @@ def connect(address: str, text: str, name: str, again: bool = False, proxy: Opti
         with records.Files(reached.hello["instance"], name, home).hold() as files:
             said = go_on(asked, agreed(asked, reached), files)
     except signed.SignedWayError as error:
-        raise CannotConnect(failed(error, place.url)) from None
+        raise CannotConnect(failed(error, place.url, place.port)) from None
     return Said("\n".join([*reached.notes, said.text]), said.next)
 
 
@@ -69,8 +69,10 @@ def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optiona
                            *([sentences.next_key(coming)] if coming else [])]))
 
 
-def failed(error: signed.SignedWayError, address: str) -> Said:
-    """The sentence for a request that brought nothing that can be used."""
+def failed(error: signed.SignedWayError, address: str, port=0) -> Said:
+    """The sentence for a request that brought nothing that can be used. ``port``: of the encrypted door, for an AnnZarro that takes agents only there."""
+    if isinstance(error, signed.WayOff):
+        return sentences.way_off(port)
     if isinstance(error, signed.SomethingAnswered):
         # the request was sent, and what became of it is not known
         return sentences.unknown_host(address, asked_only=False) if error.unknown_host else sentences.something_answered(error.status)
@@ -102,6 +104,7 @@ def _known(asked) -> tuple:
     """What this computer has of the agent at the AnnZarro of this prompt: the request that waits, the connection, a request that ended."""
     key = asked.place.server_key
     mine = [f for f in records.known(asked.home) if f.files.slug == records.slug(asked.name)]
+    mine.sort(key=lambda f: not records.holds(f.record or f.waiting, key, announced=False))
     return (next((f.waiting for f in mine if records.holds(f.waiting, key)), None), next((f.record for f in mine if records.holds(f.record, key)), None),
             records.ended_request(asked.home, asked.name, key))
 
@@ -131,6 +134,7 @@ def agreed(asked, reached) -> ways.Reached:
 
 def go_on(asked, reached, files, new_request=None) -> Said:
     """``new_request(files, lines)``: how a request is made where nothing that was saved works."""
+    files = files.of(asked.place.server_key, asked.place.url)
     lines, waiting = [], files.waiting()
     if waiting and not records.holds(waiting[0], asked.place.server_key):
         waiting = None                                  # of another AnnZarro with this instance id; a new request takes its place
@@ -141,7 +145,8 @@ def go_on(asked, reached, files, new_request=None) -> Said:
         if said is not None:
             return said
     saved = files.connection()
-    if saved and not asked.again and records.holds(saved[0], asked.place.server_key):
+    # where another key's connection has this address the user decides first, by a paste
+    if saved and not asked.again and not files.others_at(asked.place.url) and records.holds(saved[0], asked.place.server_key):
         said = _connected_already(asked, reached, files, *saved)
         if said is not None:
             return said
@@ -195,10 +200,14 @@ def _allowed(asked, reached, files, request, key, told) -> Said:
     record = {**_place_of(asked, reached, request), "version": reached.agreed.version,
               "grant": _grant(told), "user": user, "expires": str(told.get("expires") or "")[:40]}
     record.pop("made", None)
+    before = files.connection()
+    replaced = bool(files.others_at(record["url"])) or before is not None and not records.holds(before[0], record["server_key"])
     files.allowed(record, key, certificate)
     name, scheme = record["name"], asked.place.target.scheme
     lines = [f"Connected as '{name}' to instance {files.instance[:8]}{f', in the account of {user}' if user else ''}. "
              f"{sentences.way_words(reached.way, scheme)}. {sentences.protection(reached.way, reached.hello.get('hybrid') is True, reached.agreed.version)}"]
+    if replaced:
+        lines.append(sentences.replaced(record["url"]))
     if told.get("page") != "open":
         lines += sentences.page_hint(name, told.get("page"), False)
     return Said("\n".join(lines), use_tools(asked.place, name))
@@ -274,7 +283,8 @@ def make_request(asked, reached, files):
     key = keys.new_key()
     waiting, record, ended = _known(asked)
     before = list(dict.fromkeys(invite for one in (ended, record, waiting) if one for invite in seen(one)))
-    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": before}), "invite": asked.invite, "made": int(time.time())}
+    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": before}), "invite": asked.invite, "version": agreement.PROMPT,
+               "made": int(time.time())}
     files.save_waiting(request, key)
     return request, key
 
