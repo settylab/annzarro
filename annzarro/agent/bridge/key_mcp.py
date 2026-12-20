@@ -47,6 +47,7 @@ class Forwarder:
         self.files, self.proxy, self.home, self.state_dir = files, proxy, home, state_dir
         self._stamp, self._address = None, ""
         self.record = self.key = self.side = None
+        self._written = {}                              # AnnZarro's keys as the record's file has them
         self._calls = 0
         self._over = None                               # how the request ended that this process waited for
 
@@ -75,9 +76,32 @@ class Forwarder:
     def _use(self, saved, stamp=None) -> None:
         """``stamp``: of before ``saved`` was read, where the lock is not held."""
         self._stamp = stamp or self.files.stamp()
-        self.record, self.key = saved
+        record, self.key = saved
+        before, met = self.record, self.side and ways.held(self.side)
+        self._written = _keys_of(record)
+        if met and record.get("grant") == before.get("grant") and record.get("next_server_key") == met["server_key"]:
+            record = {**record, **met}                  # it was written before the next key answered here: the old one stays dropped
+        self.record = record
         self._address = self.record["url"]
         self.side = self._side()
+
+    def _keep_keys(self) -> None:
+        """A next key that was announced, or that has answered, goes into the record: a helper that starts later goes by it. Where the file is
+        in use or cannot be written it is tried again at the next message, and the answer is not held up."""
+        held = ways.held(self.side)
+        if held == self._written:
+            return
+        self.record = {**self.record, **held}
+        try:
+            with self.files.hold(0):
+                same, saved = self.files.stamp() == self._stamp, self.files.connection()
+                if saved and saved[0].get("grant") == self.record["grant"] and saved[0]["server_key"] in (self._written["server_key"], held["server_key"]):
+                    self.files.save_record({**saved[0], **held})
+                    self._written = held
+                    if same:                            # else ``_changed`` still has to read what else was written
+                        self._stamp = self.files.stamp()
+        except (records.RecordError, OSError) as error:
+            logger.info("AnnZarro's next key could not be kept yet: %s", error)
 
     def _changed(self) -> None:
         """``connect`` wrote the record while this process ran: it goes on with the new one, but never down from the door."""
@@ -131,10 +155,11 @@ class Forwarder:
         certificate = None
         try:
             reached = ways.try_door(place)
+            found.update(ways.held(reached.side))
             told = key_connect.collect(reached, self.key, self.record["name"], "")
             if told.get("status") == "allowed":
                 certificate = key_connect.checked_certificate(told, self.key)
-                found = {"way": wire.WAY_ENTRANCE, "tried_entrance": None}
+                found.update({"way": wire.WAY_ENTRANCE, "tried_entrance": None})
         except (ways.DoorShut, CannotConnect, signed.SignedWayError):
             pass                                        # the way it has works
         self.record = {**self.record, "tried_entrance": int(time.time())}
@@ -185,12 +210,21 @@ class Forwarder:
 
     def _ask(self, body):
         try:
-            return self._ready().request("POST", wire.MCP_PATH, body, "application/json")
+            self._ready()
+            return self._request("POST", wire.MCP_PATH, body, "application/json")
         except signed.NotSent:
             if not (self.record and (self.record.get("state_dir") or self.state_dir)):
                 raise
         self.side = self._side()                        # nothing has left yet, and the run file may name another port by now
-        return self.side.request("POST", wire.MCP_PATH, body, "application/json")
+        return self._request("POST", wire.MCP_PATH, body, "application/json")
+
+    def _request(self, *what) -> signed.Answer:
+        try:
+            answer = self.side.request(*what)
+            ways.learn(self.side, answer.next_key)
+            return answer
+        finally:
+            self._keep_keys()                           # also where the next key answered and the answer was lost
 
     def _failed(self, error) -> sentences.Said:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
@@ -231,7 +265,7 @@ class Forwarder:
     def _instructions(self) -> str:
         """The guide in its frame, after the helper's own word on what to do now. Without a guide the frame alone."""
         try:
-            answer = self.side.request("GET", wire.GUIDE_PATH)
+            answer = self._request("GET", wire.GUIDE_PATH)
             told = answer.json() if answer.status == 200 else None
         except signed.SignedWayError:
             told = None
@@ -239,6 +273,10 @@ class Forwarder:
         step = told.get("next")
         first = STEPS.get(step, "") if isinstance(step, str) else ""
         return "\n\n".join(filter(None, (first.format(name=self.record["name"]), FRAME, printable(told.get("guide")))))
+
+
+def _keys_of(record) -> dict:
+    return {field: record.get(field) for field in ("server_key", "next_server_key")}
 
 
 def printable(text) -> str:

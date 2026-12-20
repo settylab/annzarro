@@ -489,13 +489,12 @@ class Connection:
     every connection repeats the proof, nothing reconnects silently).
     """
 
-    def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
-                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None, key: Optional[str] = None,
-                 next_key: Optional[str] = None, certificate=None, timeout: float = TIMEOUT_S):
+    def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None, pin: Optional[str] = None, env=None,
+                 headers: Optional[dict] = None, key: Optional[str] = None, next_key: Optional[str] = None, certificate=None, timeout: float = TIMEOUT_S):
         self.target = parse_url(url)
         self._certificate, self._timeout = certificate, timeout         # of :func:`wrap_version1`; of the dialling and the handshake
-        self.key = key                           # AnnZarro's fingerprint: the connection is to its entrance for agents, whoever certifies it
-        self.next_key = next_key                 # an announced one: the first time it answers it is ``key``, and the old one is not taken again
+        # AnnZarro's fingerprint: the connection is to its entrance for agents, whoever certifies it. An announced next one becomes ``key`` when it answers
+        self.key, self.next_key = key, next_key
         if key and self.target.scheme != "https":
             raise UserFacingError("AnnZarro's key belongs to an https:// address.")
         self._headers = dict(headers or {})      # sent with every request on this connection; never shown
@@ -503,8 +502,7 @@ class Connection:
             raise UserFacingError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
                              "this address is plain http://, where neither would be used.")
         self.proxy = parse_proxy(proxy) if proxy else proxy_from_environment(self.target, env)
-        self.ca_file = ca_file
-        self.pin = normalise_pin(pin) if pin else None
+        self.ca_file, self.pin = ca_file, normalise_pin(pin) if pin else None
         self._conn: Optional[http.client.HTTPConnection] = None
 
     def open(self) -> "Connection":
@@ -523,8 +521,7 @@ class Connection:
             try:
                 tls = wrap_version1(connect_socket(self.target, self.proxy, self._timeout), self.target, *filter(None, (self.key, self.next_key)),
                                     certificate=self._certificate)
-                if tls.annzarro_key != self.key:
-                    self.key, self.next_key = tls.annzarro_key, None
+                self.key = tls.annzarro_key
                 return tls
             except _ClosedAtOnce:
                 if pause is not None:

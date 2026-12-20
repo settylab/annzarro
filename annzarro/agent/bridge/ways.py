@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import NamedTuple, Optional
 
-from annzarro.agent import signed, wire
+from annzarro.agent import next_key, signed, wire
 
 from . import page_port, sentences, transport
 from .door import FIRST_DIAL_S, Door
@@ -56,6 +56,19 @@ def at_the_page(place: Place, key=None, grant=None) -> signed.SignedWay:
     return signed.SignedWay(page_port.sender(place.url, proxy=place.proxy, ca_file=place.ca), place.server_key, place.next_key, key=key, grant=grant)
 
 
+def learn(side, said) -> None:
+    """``said``: the next key as AnnZarro announces it, in a ``hello`` or with an :class:`signed.Answer`: both came from the holder of its key."""
+    coming = next_key.read(said) if said else None
+    if coming:
+        side.accept(coming.spki)
+
+
+def held(side) -> dict:
+    """The keys a side takes now, as a record has them."""
+    current, *coming = side.doors
+    return {"server_key": current, "next_server_key": coming[0] if coming else None}
+
+
 def try_door(place: Place, invite=None, timeout=FIRST_DIAL_S) -> Reached:
     """Raises DoorShut where AnnZarro's key does not answer there."""
     if not place.port:
@@ -71,6 +84,7 @@ def try_door(place: Place, invite=None, timeout=FIRST_DIAL_S) -> Reached:
     except signed.NoAnswer:             # its key answered and then nothing came: the door is there, and no other way is tried
         raise CannotConnect(sentences.nothing_answers(place.url)) from None
     door.timeout = transport.TIMEOUT_S
+    learn(door, told.get("next_key"))
     return Reached(wire.WAY_ENTRANCE, door, _checked(told))
 
 
@@ -89,6 +103,7 @@ def try_page(place: Place, invite=None, notes=()) -> Reached:
         raise CannotConnect(sentences.Said(step.message.replace(transport.PIN_OFFER, ""), sentences.TELL)) from None
     except signed.NoAnswer:
         raise CannotConnect(sentences.nothing_answers(shown)) from None
+    learn(side, told.get("next_key"))
     return Reached(wire.WAY_PAGE, side, _checked(told), tuple(notes))
 
 
