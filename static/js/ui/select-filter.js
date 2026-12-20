@@ -243,7 +243,7 @@ function readEntries(select) {
     return out;
 }
 
-export function markedText(text, ranges) {
+function markedText(text, ranges) {
     const frag = document.createDocumentFragment();
     let at = 0;
     for (const [s, e] of ranges) {
