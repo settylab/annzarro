@@ -327,6 +327,7 @@ location = /healthz {
     access_log off;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
+    proxy_set_header Host localhost;
     proxy_pass http://annzarro/api/v1/health;
 }
 ```

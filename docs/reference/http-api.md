@@ -88,7 +88,8 @@ Changing requests
 
 Errors
 : JSON `{"error": "<sentence>", "reason": "<code>", ...}`. `reason` is machine-readable (table
-  below); older routes send only `error`.
+  below); older routes send only `error`. A server without sign-in answers a request for a name it does not know
+  ({ref}`host-names`) with `403` `{"error": "unknown_host", "message": "<sentence>"}`.
 
 Authentication
 : With login enabled, every route needs the session cookie set by `POST /login` (form fields

@@ -492,6 +492,7 @@ SWITCH_READERS = {
     "server.debug": lambda app: bool(app.config["debug"]),                                  # server.py, gunicorn_config.py
     "server.hosted": lambda app: permissions.is_shared(app.config),
     "server.https_enabled": lambda app: bool(app.config["https_enabled"]),                  # server.py, gunicorn_config.py
+    "server.host_check": lambda app: bool(app.config["host_check"]),                         # host_rule.install
     "server.metrics_enabled": lambda app: "/metrics" in {rule.rule for rule in app.url_map.iter_rules()},
     "server.unified_server": lambda app: bool(app.config["unified_server"]),                # told to the page
     "server.update_check": lambda app: update_check.enabled(app.config),
