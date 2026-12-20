@@ -17,6 +17,7 @@ import pytest
 
 from annzarro.tests.browser.killed_tab import (  # noqa: F401  (server: a fixture)
     A, HOLD_READS, KilledTab, drawing, link_to, playwright, server)
+from annzarro.tests.browser.test_crash_restore import until
 from annzarro.tests.browser.test_tab_killed import MARKER_PAGE
 
 #: init script: the pages whose markers this page took away (its own, when its draw ends, among them)
@@ -253,6 +254,6 @@ def test_a_page_left_while_another_tab_asks_about_it_did_not_crash(tabs, server)
     other.wait_for_function("() => window.asking")
     page.goto(server[0] + "/static/css/styles.css")
     # the answer is "free": the browser has let go of the lock of the page that was left
-    page.wait_for_function("async (id) => !(await navigator.locks.query()).held.some((lock) => lock.name.endsWith(id))", arg=window_id)
+    until(page, "async (id) => !(await navigator.locks.query()).held.some((lock) => lock.name.endsWith(id))", window_id)
     other.evaluate("() => window.answer()")
     assert _started(other)["status"] == "open"
