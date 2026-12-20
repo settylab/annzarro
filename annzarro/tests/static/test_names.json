@@ -17060,6 +17060,7 @@
   "test_a_name_is_printable_ascii_without_quote_break_outs",
   "test_a_name_that_reads_like_another_agents_is_marked",
   "test_a_pair_body_over_sixteen_kibibytes_is_refused_before_anything_else",
+  "test_a_pause_before_the_allow_holds_after_it",
   "test_a_pending_grant_says_how_it_came_and_whom_it_is_named_like",
   "test_a_pending_grant_stays_pending_without_the_users_decision_whatever_the_agent_does",
   "test_a_recycled_worker_of_one_gunicorn_start_does_not_empty_the_views",

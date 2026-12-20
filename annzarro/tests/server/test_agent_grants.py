@@ -106,6 +106,15 @@ def test_state_answers_304_from_the_stamps_and_does_not_build_the_body(world, mo
     assert changed.status_code == 200 and changed.headers["ETag"] != tag
 
 
+def test_a_pause_before_the_allow_holds_after_it(world):
+    app, page = world
+    token, gid = page.pair()
+    assert page.post(f"grants/{gid}/pause").status_code == 200
+    assert page.post(f"grants/{gid}/allow", {"datasets": ["a.zarr"]}).status_code == 200
+    [row] = [g for g in page.get("state").get_json()["grants"] if g["id"] == gid]
+    assert row["status"] == "allowed" and row["paused"] is True, "the user's last word on it was Pause"
+
+
 def test_state_tag_changes_with_every_kind_of_change(world):
     app, page = world
     tags = [page.get("state").headers["ETag"]]

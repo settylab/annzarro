@@ -355,7 +355,9 @@ def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None
     current(data, grant, seen)
     if grant["status"] != "pending" or not live(grant, now):
         raise GrantError(MOVED if grant.get("key") else "not_pending", 409)
+    paused = grant["paused"]
     move(data, grant, "allow", now, page_open=page is not None)
+    grant["paused"] = paused                  # an agent with a token may have been paused while it waited, and Allow is no Resume
     grant.update(given(datasets, see_view, images_cap, called))
     if grant.get("key"):
         del grant["request_ends_ts"]

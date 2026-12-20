@@ -325,6 +325,7 @@ A_WORKERS_OWN = {
     "limits._counted": "in front of limits.json: it refuses earlier and never admits more",
     "guard._warned_undeclared_proxy": "a log line said once a process; no decision reads it",
     "tools._REFUSED": "a bound that only saves writes: records of refused calls (3i item 4)",
+    "collect._held": "how many of this worker's own threads hold a question for the user; one more is answered at once, so it admits nothing",
 }
 
 
@@ -371,6 +372,13 @@ NOT_A_COUNT.update({
     "hello.VERSIONS": "the protection versions this AnnZarro speaks, a constant",
     "identity.BEGIN": "the date from which the certificate holds, a constant",
     "identity.END": "the date until which it holds, a constant",
+    "certificates.BEGIN": "the date from which an agent's certificate holds, a constant",
+    "collect.WAITING": "the answer to a question that waits, a constant",
+    "grants.REASONS": "why each event ends a grant, a table",
+    "machine._STEPS": "the contract's table, read at import",
+    "machine._SAME": "the contract's table, read at import",
+    "machine.MOVES": "the contract's facts, filled at import",
+    "request_routes.PAGE": "the shape of a page id, a constant",
 })
 
 

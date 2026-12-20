@@ -262,11 +262,16 @@ def test_a_request_that_was_taken_back_is_not_collected(made, how):
 def test_nothing_of_a_paste_is_in_the_activity_until_it_is_collected(made):
     app, clock, tab = made
     agent, invite = Agent(app), tab.prompt()
+
+    def texts():
+        return [r["text"] for r in activity.of(app.config, grants.OWNER)[0]]
+    before = texts()
     row = tab.paste(agent.code(invite)).get_json()
     tab.post(f"grants/{row['id']}/deny")
     tab.paste(agent.code(invite), version=tab.poll()["requests"][0]["version"])
+    assert texts() == before
     agent.collect(invite)
-    assert [r["action"] for r in activity.of(app.config, grants.OWNER)[0]][:1] == ["agent.collect"]
+    assert texts() == ['"Agent A" connected with the code you pasted.', *before]
 
 
 # ---- an agent on this computer ---------------------------------------------------------------------------------------------------------
