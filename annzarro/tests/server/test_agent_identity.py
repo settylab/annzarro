@@ -573,6 +573,7 @@ def test_one_command_closes_the_whole_folder(state, full):
 @pytest.mark.parametrize("version,good", [("45.0.7", False), ("3.4.8", False), ("46.0.0", True), ("100.0", True)])
 def test_a_library_that_is_too_old_is_said_at_the_first_start(state, monkeypatch, caplog, version, good):
     import cryptography
+    import cryptography.hazmat.bindings.openssl.binding  # noqa: F401  (loaded first: it compares this version with its binary's)
     monkeypatch.setattr(cryptography, "__version__", version)
     if good:
         assert _prepare(state)
@@ -603,3 +604,12 @@ def test_what_a_killed_write_left_goes_at_the_next_start(state):
     assert all(p.exists() for p in left), "a reader changes nothing"
     assert _prepare(state) == made
     assert not any(p.exists() for p in left) and all(p.exists() for p in others) and len(_contents(state)) == len(before) - 2
+
+
+def test_an_empty_folder_in_the_place_of_the_library_gets_the_sentence(state, monkeypatch):
+    """What an uninstall can leave: Python imports it as a module without a version."""
+    import cryptography
+    monkeypatch.delattr(cryptography, "__version__")
+    for call in (_prepare, lambda s: identity.read(_config(s))):
+        assert _refused(state, call).reason == "the Python library `cryptography` cannot be loaded"
+    assert not _folder(state).exists()
