@@ -55,7 +55,9 @@ class ConnectionFailed(StepError):
 
 
 class ConnectionClosed(ConnectionFailed):
-    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself."""
+    """The connection ended (the server said ``Connection: close``, or it broke). Nothing reopens it by itself. ``refused``: the far end
+    said, inside TLS, that it does not take this side's certificate, so it read no request: ``expired`` or ``unknown``."""
+    refused = None
 
 
 class ProxyFailed(StepError):
@@ -197,11 +199,11 @@ def _resolve(host: str, port: int) -> list:
         raise NameFailed(f"`{host}` is not a valid host name.") from None
 
 
-def _connect_direct(target: Target) -> socket.socket:
+def _connect_direct(target: Target, timeout: float = TIMEOUT_S) -> socket.socket:
     last: Optional[OSError] = None
     for family, kind, proto, _canon, addr in _resolve(target.host, target.port):
         sock = socket.socket(family, kind, proto)
-        sock.settimeout(TIMEOUT_S)
+        sock.settimeout(timeout)
         try:
             sock.connect(addr)
             return sock
@@ -230,7 +232,7 @@ _VERIFY = {9: "certificate not yet valid", 10: "certificate has expired", 18: "s
 def _reason(e: Optional[BaseException]) -> str:
     if not e:
         return "failed"
-    logger.warning("Network failure: %s: %s", type(e).__name__, e)
+    logger.warning("Network failure: %s%s", type(e).__name__, f": {e}" if isinstance(e, OSError) else "")      # others quote the far end
     for kind, words in _FAILURES:
         if isinstance(e, kind):
             return words
@@ -242,10 +244,10 @@ def _proxy_failure(proxy: Proxy, why: str = "") -> ProxyFailed:
     return ProxyFailed(f"The proxy `{proxy.shown}` did not accept the connection{extra}.")
 
 
-def _connect_via_http_proxy(target: Target, proxy: Proxy) -> socket.socket:
+def _connect_via_http_proxy(target: Target, proxy: Proxy, timeout: float = TIMEOUT_S) -> socket.socket:
     sock = None
     try:
-        sock = socket.create_connection((proxy.host, proxy.port), timeout=TIMEOUT_S)
+        sock = socket.create_connection((proxy.host, proxy.port), timeout=timeout)
     except socket.gaierror:
         raise ProxyFailed(f"The proxy `{proxy.shown}` does not resolve from this machine.") from None
     except OSError as e:
@@ -281,7 +283,7 @@ def _connect_via_http_proxy(target: Target, proxy: Proxy) -> socket.socket:
         raise _proxy_failure(proxy, _reason(e)) from None
 
 
-def _connect_via_socks(target: Target, proxy: Proxy) -> socket.socket:
+def _connect_via_socks(target: Target, proxy: Proxy, timeout: float = TIMEOUT_S) -> socket.socket:
     try:
         import socks  # PySocks, the optional extra annzarro[socks]
     except ImportError:
@@ -294,7 +296,7 @@ def _connect_via_socks(target: Target, proxy: Proxy) -> socket.socket:
         dest = _resolve(target.host, target.port)[0][4][0]
     sock = socks.socksocket()
     sock.set_proxy(ptype, proxy.host, proxy.port, rdns=remote_dns, username=proxy.username, password=proxy.password)
-    sock.settimeout(TIMEOUT_S)
+    sock.settimeout(timeout)
     try:
         sock.connect((dest, target.port))
     except socks.ProxyConnectionError:
@@ -310,10 +312,11 @@ def _connect_via_socks(target: Target, proxy: Proxy) -> socket.socket:
     return sock
 
 
-def connect_socket(target: Target, proxy: Optional[Proxy]) -> socket.socket:
+def connect_socket(target: Target, proxy: Optional[Proxy], timeout: float = TIMEOUT_S) -> socket.socket:
+    """``timeout``: for each address that is tried, and for the TLS handshake that follows on the socket."""
     if proxy is None:
-        return _connect_direct(target)
-    return _connect_via_socks(target, proxy) if proxy.is_socks else _connect_via_http_proxy(target, proxy)
+        return _connect_direct(target, timeout)
+    return (_connect_via_socks if proxy.is_socks else _connect_via_http_proxy)(target, proxy, timeout)
 
 
 def make_context(ca_file: Optional[str]) -> ssl.SSLContext:
@@ -352,6 +355,9 @@ def make_pinned_context() -> ssl.SSLContext:
     return ctx
 
 
+PIN_OFFER = ", or use the fingerprint from the Connect text (`--cert-sha256`)"
+
+
 def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: Optional[str]) -> ssl.SSLSocket:
     """TLS over ``sock``. With ``pin`` the leaf certificate's SHA-256 alone decides; without it, verification is full."""
     if pin is not None:
@@ -365,8 +371,7 @@ def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: O
         why = _VERIFY.get(getattr(e, "verify_code", None), "verification failed")
         raise TlsFailed(
             f"The certificate of `{target.host}` is not trusted here ({why}). "
-            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`), or use "
-            f"the fingerprint from the Connect text (`--cert-sha256`).") from None
+            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`){PIN_OFFER}.") from None
     except (ssl.SSLError, OSError) as e:
         sock.close()
         raise TlsFailed(_handshake_failure(target, e)) from None
@@ -377,13 +382,21 @@ def _handshake_failure(target: Target, e: BaseException) -> str:
             f"is https:// only where the server speaks TLS.")
 
 
-def wrap_version1(sock: socket.socket, target: Target, key: str) -> ssl.SSLSocket:
-    """TLS of protection version 1 over ``sock``, to the AnnZarro whose key has the fingerprint ``key``. That key is the whole decision:
-    no name and no authority is looked at, and nothing of a request is written before it was compared."""
+def wrap_version1(sock: socket.socket, target: Target, *held: str, certificate=None) -> ssl.SSLSocket:
+    """TLS of protection version 1 over ``sock``, to the AnnZarro whose key has one of the fingerprints ``held``. That key is the whole
+    decision: no name and no authority is looked at, and nothing of a request is written before it was compared. The socket's
+    ``annzarro_key`` is the one that answered. ``certificate``: the files of an agent's certificate and its key, which go out in the handshake."""
     shown = f"{target.host}:{target.port}"
     differed = f"`{shown}` did not agree to protection version 1 ({{}}). Nothing was sent."
     context = make_pinned_context()
     version1.restrict(context)
+    try:
+        if certificate:
+            context.load_cert_chain(*certificate)
+    except (OSError, ssl.SSLError) as e:
+        sock.close()
+        logger.warning("The agent's certificate cannot be used: %s", type(e).__name__)
+        raise TlsFailed("This agent's key or certificate cannot be read here. Nothing was sent.") from None
     try:
         tls = context.wrap_socket(sock)
     except (ssl.SSLEOFError, ssl.SSLZeroReturnError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
@@ -396,18 +409,28 @@ def wrap_version1(sock: socket.socket, target: Target, key: str) -> ssl.SSLSocke
         if not version1.agreed(tls):
             raise TlsFailed(differed.format("the cipher suite or the key exchange"))
         try:
-            same = fingerprints.matches(key, keys.spki_of(tls.getpeercert(binary_form=True) or b""), wire.SERVER_KEY_PREFIX)
+            shows = keys.spki_of(tls.getpeercert(binary_form=True) or b"")
+            met = next((key for key in held if fingerprints.matches(key, shows, wire.SERVER_KEY_PREFIX)), None)
         except ValueError:
-            same = False
+            met = None
         except ImportError as e:
             logger.warning("The library cryptography cannot be loaded: %s", e)
             raise TlsFailed("The Python library `cryptography` cannot be loaded here, so AnnZarro's key cannot be checked. Nothing was sent.") from None
-        if not same:
+        if met is None:
             raise AnotherKey(f"The program at `{shown}` holds another key than the AnnZarro that was asked for. Nothing was sent.")
+        tls.annzarro_key = met
     except BaseException:
         tls.close()
         raise
     return tls
+
+
+def _certificate_refused(e: BaseException) -> Optional[str]:
+    """In TLS 1.3 this side's handshake ends before the far end has looked at its certificate: a refusal is an alert on the first read."""
+    said = str(getattr(e, "reason", "") or "").upper() if isinstance(e, ssl.SSLError) else ""
+    if "ALERT" not in said or not any(word in said for word in ("CERTIFICATE", "UNKNOWN_CA", "DECRYPT_ERROR", "ACCESS_DENIED")):
+        return None
+    return "expired" if "EXPIRED" in said else "unknown"
 
 
 def _wrap_pinned(sock: socket.socket, target: Target, pin: str) -> ssl.SSLSocket:
@@ -467,9 +490,12 @@ class Connection:
     """
 
     def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
-                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None, key: Optional[str] = None):
+                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None, key: Optional[str] = None,
+                 next_key: Optional[str] = None, certificate=None, timeout: float = TIMEOUT_S):
         self.target = parse_url(url)
+        self._certificate, self._timeout = certificate, timeout         # of :func:`wrap_version1`; of the dialling and the handshake
         self.key = key                           # AnnZarro's fingerprint: the connection is to its entrance for agents, whoever certifies it
+        self.next_key = next_key                 # an announced one: the first time it answers it is ``key``, and the old one is not taken again
         if key and self.target.scheme != "https":
             raise UserFacingError("AnnZarro's key belongs to an https:// address.")
         self._headers = dict(headers or {})      # sent with every request on this connection; never shown
@@ -495,11 +521,28 @@ class Connection:
     def _open_keyed(self) -> ssl.SSLSocket:
         for pause in (*BUSY_PAUSES_S, None):      # with every place taken the entrance closes a connection at once
             try:
-                return wrap_version1(connect_socket(self.target, self.proxy), self.target, self.key)
+                tls = wrap_version1(connect_socket(self.target, self.proxy, self._timeout), self.target, *filter(None, (self.key, self.next_key)),
+                                    certificate=self._certificate)
+                if tls.annzarro_key != self.key:
+                    self.key, self.next_key = tls.annzarro_key, None
+                return tls
             except _ClosedAtOnce:
                 if pause is not None:
                     time.sleep(pause)
         raise DoorBusy("AnnZarro's agent door is busy. Try again in a minute.")
+
+    def refusal(self, wait: float) -> Optional[str]:
+        """Listens, before anything is written, for the far end's refusal of this side's certificate: "expired", "unknown", or None where
+        none came within ``wait`` seconds. The far end closes right after it, and a write into that loses the word."""
+        sock = self._conn.sock
+        sock.settimeout(wait)
+        try:
+            sock.recv(1)
+        except OSError as e:
+            return _certificate_refused(e)
+        finally:
+            sock.settimeout(REPLY_TIMEOUT_S)
+        return None
 
     @property
     def is_open(self) -> bool:
@@ -544,9 +587,13 @@ class Connection:
             self._conn.request(method, self.target.prefix + path, body=body, headers=hdrs)
             resp = self._conn.getresponse()
             data = resp.read(MAX_BODY + 1)
+            if resp.length and len(data) <= MAX_BODY:            # ``read`` with a limit does not say that the rest never came
+                raise http.client.IncompleteRead(b"", resp.length)
         except (OSError, http.client.HTTPException) as e:
             self.close()
-            raise ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).") from None
+            broke = ConnectionClosed(f"The connection to `{self.target.host}:{self.target.port}` broke ({_reason(e)}).")
+            broke.refused = _certificate_refused(e)
+            raise broke from None
         if len(data) > MAX_BODY:
             self.close()
             raise ConnectionFailed("The answer was larger than the 8 MiB the bridge accepts.")

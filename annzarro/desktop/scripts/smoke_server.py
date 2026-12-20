@@ -9,10 +9,14 @@ Uses only the standard library, so it runs on a bare CI runner. Checks:
   browser does), one gene's expression column is read, and a regular-expression
   name search runs with a pattern the quick engine does not take (three optional
   characters), so it needs the ``regex`` package, a compiled extension that must
-  be in the bundle.
+  be in the bundle;
+* with ``--agents``, agents are on, as a user can switch them on in the app: the
+  encrypted address for them answers a program without a certificate with
+  ``hello`` and nothing else, its OpenSSL has the post-quantum key exchange, and
+  the bundle's own ``agent unlock`` gets a key there after checking AnnZarro's.
 
     python annzarro/desktop/scripts/smoke_server.py PATH/TO/annzarro-server \
-        [--dataset bm_aging.zarr] [--port 8865]
+        [--dataset bm_aging.zarr] [--port 8865] [--agents]
 """
 
 import argparse
@@ -22,6 +26,7 @@ import re
 import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -57,11 +62,47 @@ def check(cond, msg):
         raise SystemExit(1)
 
 
+def ask_entrance(port, path):
+    """``(status, body, protocol)`` of one request without a certificate. The key is the bundled helper's to check, not this script's."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    with socket.create_connection(("127.0.0.1", port), timeout=30) as raw, context.wrap_socket(raw) as sock:
+        protocol = sock.version()           # nothing to ask once the server has closed
+        sock.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+        reply = b"".join(iter(lambda: sock.recv(65536), b""))
+        head, _, body = reply.partition(b"\r\n\r\n")
+        return int(head.split()[1]), body, protocol
+
+
+def check_agents(server, log_path, env, cwd):
+    def helper(*words):
+        done = subprocess.run([server, "agent", *words], env=env, cwd=cwd, capture_output=True, text=True, timeout=120)
+        return done.returncode, done.stdout.strip(), done.stderr.strip()
+
+    with open(log_path, errors="replace") as f:
+        said = re.search(r"Agents connect to https://127\.0\.0\.1:(\d+)  key (AZS1-\S+)", f.read())
+    check(said is not None, "the start names the encrypted address for agents and its key")
+    port, key = int(said.group(1)), said.group(2)
+    code, out, err = helper("fingerprint")
+    check(code == 0 and out == key, f"`agent fingerprint` prints the same key {err}")
+    status, body, protocol = ask_entrance(port, "/api/v1/agent/hello")
+    hello = json.loads(body) if status == 200 else {}
+    check(hello.get("annzarro") is True and protocol == "TLSv1.3", f"its hello answers over {protocol}: {body[:200]!r}")
+    check(hello.get("hybrid") is True, "the bundle's OpenSSL has the post-quantum key exchange")
+    for path in ("/", "/api/v1/datasets", "/api/v1/config"):
+        status, body, _ = ask_entrance(port, path)
+        check(status in (403, 404), f"{path} is not there without an agent's certificate ({status})")
+    code, out, err = helper("unlock")
+    check(code == 0 and out.startswith("Unlock key"), f"`agent unlock` gets a key over it {err}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("server", help="path to the frozen annzarro-server executable")
     p.add_argument("--dataset", help="an AnnData .zarr store to open and read a gene from")
     p.add_argument("--port", type=int, default=8865, help="first port to try (default 8865)")
+    p.add_argument("--agents", action="store_true", help="switch agents on and check the encrypted address for them")
     p.add_argument("--timeout", type=float, default=180, help="seconds to wait for startup")
     args = p.parse_args(argv)
 
@@ -78,7 +119,7 @@ def main(argv=None):
     env = dict(os.environ, ANNZARRO_HOME=os.path.join(tmp, "state"), ANNZARRO_REQUIRE_TOKEN=TOKEN, **app_env)
     # Same arguments as annzarro/desktop/electron/main.js.
     cmd = [os.path.abspath(args.server), "start", "--host", "127.0.0.1", "--port", str(port),
-           "--data-dir", data_dir, "--auth-disabled", "--no-browser"]
+           "--data-dir", data_dir, "--auth-disabled", "--no-browser", *(["--agents"] if args.agents else [])]
     print("+", " ".join(cmd), flush=True)
     log_path = os.path.join(tmp, "server.log")
     log = open(log_path, "w")
@@ -137,6 +178,9 @@ def main(argv=None):
                                   f"&mode=regex&q={urllib.parse.quote('.?.?.?' + re.escape(names[0][-1]))}", timeout=120)
             check(status == 200 and json.loads(body).get("matches"),
                   f"regular-expression name search answered: {body[:120]!r}")
+
+        if args.agents:
+            check_agents(os.path.abspath(args.server), log_path, env, tmp)
         ok = True
     finally:
         proc.terminate()

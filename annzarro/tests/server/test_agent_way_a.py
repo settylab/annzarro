@@ -134,7 +134,7 @@ def test_without_an_entrance_the_run_file_says_nothing_of_one(serve):      # noq
 @pytest.mark.parametrize("addresses,url", [(["127.0.0.1", "::1"], "https://127.0.0.1:5"), (["::1"], "https://[::1]:5"), (["0.0.0.0"], "https://127.0.0.1:5"),
                                            (["10.1.2.3"], None)])
 def test_the_address_is_a_loopback_literal_or_there_is_none(addresses, url):
-    one = entrance.Entrance([], 5, type("Found", (), {"fingerprint": "x"}), None)
+    one = entrance.Entrance([], 5, type("Found", (), {"fingerprint": "x"}))
     one.addresses = addresses
     assert one.local_url() == url
 

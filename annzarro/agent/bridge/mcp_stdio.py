@@ -15,7 +15,8 @@ import sys
 from typing import Optional, TextIO
 
 from annzarro.agent.bridge import figures, local, tokens
-from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
+from annzarro.agent.bridge.reach import HELLO_PATH
+from annzarro.agent.bridge.sentences import unknown_host
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
 from annzarro.agent.wire import INSTANCE_HEADER, MCP_PATH, PROOF_MESSAGE, PROVE_PATH  # noqa: F401  (old homes of these names)
 from annzarro.core.user_error import UserFacingError
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 ERR_BRIDGE = -32000
 
 
-def _error(msg_id, text: str, code: int = ERR_BRIDGE) -> dict:
+def rpc_error(msg_id, text: str, code: int = ERR_BRIDGE) -> dict:
     return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": text}}
 
 
@@ -181,12 +182,12 @@ class Forwarder:
             ans = self.conn.request("POST", MCP_PATH, body, headers)
         except StepError as e:
             self.close()  # a message the server may have received is never sent again (it may have acted on it)
-            return _error(msg_id, e.message) if needs_answer else None
+            return rpc_error(msg_id, e.message) if needs_answer else None
         if ans.headers.get(INSTANCE_HEADER.lower()) not in (None, self.record["instance"]):
             self.close()
-            return _error(msg_id, "The answer came from another AnnZarro instance; it was dropped.") if needs_answer else None
+            return rpc_error(msg_id, "The answer came from another AnnZarro instance; it was dropped.") if needs_answer else None
         if 300 <= ans.status < 400:
-            return _error(msg_id, "The server redirected /mcp (a sign-in page in front of AnnZarro?). The bridge "
+            return rpc_error(msg_id, "The server redirected /mcp (a sign-in page in front of AnnZarro?). The bridge "
                                   "never follows a redirect with the token.") if needs_answer else None
         if ans.status in (202, 204) and not ans.body:
             return None
@@ -194,14 +195,14 @@ class Forwarder:
             said = ans.json() if isinstance(ans.json(), dict) else {}
             err = error_word(said.get("error"))
             if said.get("reason") == UNDECLARED_PROXY:  # the token is kept: the server's setting is wrong, not the token
-                return _error(msg_id, UNDECLARED_PROXY_MESSAGE) if needs_answer else None
+                return rpc_error(msg_id, UNDECLARED_PROXY_MESSAGE) if needs_answer else None
             if err == "unknown_host":  # the token file is kept: the name is wrong, not the token
-                return _error(msg_id, unknown_host_message(parse_url(self.record["url"]).host)) if needs_answer else None
-            return _error(msg_id, f"AnnZarro refused the token ({ans.status}{': ' + err if err else ''}). "
+                return rpc_error(msg_id, unknown_host(self.record["url"], asked_only=False).text) if needs_answer else None
+            return rpc_error(msg_id, f"AnnZarro refused the token ({ans.status}{': ' + err if err else ''}). "
                                   f"It may have been revoked or expired; connect again.") if needs_answer else None
         parsed = ans.json()
         if parsed is None:
-            return _error(msg_id, f"AnnZarro answered {ans.status} without a JSON message.") if needs_answer else None
+            return rpc_error(msg_id, f"AnnZarro answered {ans.status} without a JSON message.") if needs_answer else None
         if isinstance(message, dict) and message.get("method") == "tools/call" and isinstance(parsed, dict) and isinstance(parsed.get("result"), dict):
             figures.localise(parsed["result"], self._read_resource, self.record["instance"], self.home)
         return parsed
@@ -214,9 +215,13 @@ class Forwarder:
 
 def serve(record: dict, stdin: TextIO = None, stdout: TextIO = None, proxy: Optional[str] = None, env=None,
           state_dir: Optional[str] = None, home: Optional[str] = None) -> int:
+    return pump(Forwarder(record, proxy=proxy, env=env, state_dir=state_dir, home=home), stdin, stdout)
+
+
+def pump(fw, stdin: TextIO = None, stdout: TextIO = None) -> int:
+    """Every line of ``stdin`` through ``fw.forward`` until it ends."""
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
-    fw = Forwarder(record, proxy=proxy, env=env, state_dir=state_dir, home=home)
     try:
         for line in stdin:
             line = line.strip()
@@ -225,7 +230,7 @@ def serve(record: dict, stdin: TextIO = None, stdout: TextIO = None, proxy: Opti
             try:
                 message = json.loads(line)
             except (ValueError, RecursionError):  # too deep to parse is a parse error, and the bridge keeps serving (L7)
-                out = _error(None, "Parse error", -32700)
+                out = rpc_error(None, "Parse error", -32700)
             else:
                 out = fw.forward(message)
             if out is not None:

@@ -469,8 +469,13 @@ function loadUi(win) {
  * and state folders as the running server. Resolves {code, stdout, stderr}.
  */
 function runCli(command, extra = []) {
+    return runCommand(stateLogic.cliArgs(command, { dataDir: appDataPath, stateDir: stateDir() }, extra));
+}
+
+/** Run the bundled program with these arguments as they are. */
+function runCommand(words) {
     const { command: exe, args, cwd } = serverCommand();
-    const fullArgs = args.concat(stateLogic.cliArgs(command, { dataDir: appDataPath, stateDir: stateDir() }, extra));
+    const fullArgs = args.concat(words);
     return new Promise((resolve) => {
         const proc = spawn(exe, fullArgs, {
             cwd: cwd || app.getPath('userData'),
@@ -589,6 +594,14 @@ async function loadWindow(entry) {
     }
 }
 
+/** Agents are on: the bundled command finds this server's encrypted address, checks its key and gets an unlock key there. */
+async function smokeAgents() {
+    const run = await runCommand(['agent', 'unlock', '--state-dir', stateDir()]); // contract-value-ok: the name of the command, not handshake.purposeUnlock
+    if (run.code !== 0 || !run.stdout.startsWith('Unlock key')) {
+        throw new Error(`\`agent unlock\` failed (${run.code}): ${run.stderr.trim()}`);
+    }
+}
+
 /**
  * ANNZARRO_DESKTOP_SMOKE=1: the window has loaded the UI from the bundled
  * server; check the page and the dataset list, then quit.
@@ -609,6 +622,7 @@ async function smokeCheck(win) {
     if (frame !== (chrome.frameFlag(process.platform) || '')) {
         throw new Error(`<html data-desktop-frame> is "${frame}" on ${process.platform}`);
     }
+    if (process.env.ANNZARRO_AGENT_CONNECTIONS) await smokeAgents();
     if (externalRequests.length) {
         throw new Error(`the UI requested external resources: ${externalRequests.join(', ')}`);
     }

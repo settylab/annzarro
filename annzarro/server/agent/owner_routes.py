@@ -22,9 +22,14 @@ def local_hello():
 
 def local_unlock():
     body = guard.body(guard.PROOF_BODY)
-    if not owner.client_proof_ok(current_app.config, app_state().instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_UNLOCK):
+    config, instance = current_app.config, app_state().instance
+    run = owner.read_run(config, instance)
+    if not owner.client_proof_ok(config, instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_UNLOCK):
         return guard.refuse("bad_proof", 403)
-    key, expires = owner.make_unlock_key(current_app.config)
+    key, expires = owner.make_unlock_key(config)
+    if not owner.same_secret(config, instance, run):        # New key came in between, and the proof was made with the secret it ended
+        owner.forget_key(config, key)
+        return guard.refuse("bad_proof", 403)
     return jsonify({"key": key, "expires": expires})
 
 

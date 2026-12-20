@@ -194,14 +194,28 @@ Exit status 0, or 2 when the set or dataset cannot be used or the write is refus
 ```{cli-usage} agent unlock
 ```
 
+```{cli-usage} agent new-key
+```
+
 ```{cli-usage} mcp
 ```
 
-The agent's side of a connection, for a program that talks to AnnZarro on a person's behalf. `check` says which hop
-to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
+The agent's side of a connection, for a program that talks to AnnZarro on a person's behalf.
+
+With the address and the `AZC1-...` string of a prompt, `connect` makes a key for this agent and prints a request code. The
+person pastes the code into AnnZarro, and the same command, run again, connects. Neither text is secret. The agent uses AnnZarro's
+encrypted port where it can reach it, else the page's port with every message signed; `check` with the same two arguments says
+which. An agent on the encrypted port does not go back to the page's port until it is given a new prompt. Its key stays in
+`~/.annzarro-agent/agents/` (mode 0600; `ANNZARRO_AGENT_HOME` names another folder). Two agents on one computer need two
+names (`--name`), and `mcp --connect URL --name NAME` is the MCP server of one of them. With `--local` or `--app` no code is
+needed: the person presses **Allow**.
+
+With `--instance` instead of the string, and where AnnZarro has no encrypted port for agents, a connection has a token. `check` then
+says which hop to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
 `~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
 this computer without a code, after the server and you have proved to each other that you share the run file.
-`--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `mcp --connect` is a stdio MCP server that forwards to
+`--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `new-key` gives the AnnZarro you run a new key
+({ref}`what each form does <agents-new-key>`). `mcp --connect` is a stdio MCP server that forwards to
 `URL/mcp` with the saved token.
 
 - `--instance` is the instance id from the Connect text: give all 32 hexadecimal characters. 8 or more are accepted

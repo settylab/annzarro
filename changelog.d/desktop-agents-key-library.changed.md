@@ -1,0 +1,1 @@
+**The desktop app has what agents need for encrypted connections.** It contains the library that makes AnnZarro's key, and a Python whose OpenSSL has the post-quantum key exchange. The licences of both are in the app's notices. On Intel Macs the library stays at its release 48, the last one for them; it gets no more fixes.

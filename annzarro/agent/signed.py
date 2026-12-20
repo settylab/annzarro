@@ -62,8 +62,9 @@ class NoAnswer(SignedWayError):
 
 class WrongKey(SignedWayError):
     """``hello`` is not signed by the key the agent holds. Nothing but the question was sent. ``older``: the answer looks like that of an
-    AnnZarro before 0.10. It is not signed, so this may choose a sentence and nothing else."""
-    older = False
+    AnnZarro before 0.10. ``unknown_host``: it says that it takes no agents under the name that was dialled. Neither is signed, so they may
+    choose a sentence and nothing else."""
+    older = unknown_host = False
 
 
 class WayOff(SignedWayError):
@@ -71,8 +72,9 @@ class WayOff(SignedWayError):
 
 
 class SomethingAnswered(SignedWayError):
-    """The answer is not signed by AnnZarro, or answers something else."""
+    """The answer is not signed by AnnZarro, or answers something else. ``unknown_host``: as in :class:`WrongKey`."""
     may_have_happened = True
+    unknown_host = False
 
 
 class MayHaveHappened(SignedWayError):
@@ -117,11 +119,13 @@ class SignedWay:
                 "challenge": challenge, "path": path, "status": f"{raw.status:03d}", "body-hash": messages.digest(raw.body)}), signature):
             wrong = WrongKey(raw.status)
             wrong.older = told.get("annzarro") is True and "versions" not in told
+            wrong.unknown_host = _unknown_host(raw)
             raise wrong
         if raw.status != 200:
             raise WayOff(raw.status)
         with self._lock:
-            self._public[door], self.door, self.instance = public, door, told.get("instance")
+            self._public[door], self.instance = public, told.get("instance")
+            self._met(door)
         return told
 
     def me(self, invite=None) -> Optional[dict]:
@@ -149,6 +153,20 @@ class SignedWay:
         answer = self._ask("POST", wire.COLLECT_PATH, {}, body, nonce, message)
         told = answer.json()
         return told if isinstance(told, dict) else {}
+
+    @property
+    def doors(self) -> tuple:
+        """The fingerprints that are taken now: AnnZarro's key, and an announced next one. For the caller's record."""
+        return tuple(self._doors)
+
+    def _met(self, door) -> None:
+        """Under the lock: this key has just signed. The next key is the current one from then on, and the one before it is not taken again."""
+        if door not in self._doors:
+            return                      # it was dropped while its answer was on the way
+        if door != self._doors[0]:
+            self._doors = [door]
+            self._public = {door: self._public[door]}
+        self.door = door
 
     def accept(self, public_key) -> str:
         """Take answers signed by this key too (SubjectPublicKeyInfo, DER): an announced next key. Whether to believe the announcement is the
@@ -180,11 +198,13 @@ class SignedWay:
     # ---- answers --------------------------------------------------------------------------------------------------------------------
 
     def _ask(self, method, path, headers, body, nonce, message) -> Answer:
+        with self._lock:
+            before = dict(self._public)
         try:
             raw = self._send(method, path, {**headers, "Accept-Encoding": "identity"}, body or None)
         except (OSError, http.client.HTTPException):
             raise MayHaveHappened() from None
-        answer = self._read(raw, nonce, message)
+        answer = self._read(raw, nonce, message, before)
         told = answer.json() if answer.status == 401 else None
         if isinstance(told, dict) and told.get("error") == "nonce_refused":
             with self._lock:
@@ -192,24 +212,27 @@ class SignedWay:
             raise MayHaveHappened(answer.status)
         return answer
 
-    def _read(self, raw, nonce, message) -> Answer:
-        """The answer, if AnnZarro signed every field of it as the answer to ``message``."""
+    def _read(self, raw, nonce, message, before) -> Answer:
+        """The answer, if AnnZarro signed every field of it as the answer to ``message``. ``before``: the keys that were taken when it was sent;
+        another thread may have met the next key since."""
         said = {name: _once(raw.headers, header) for name, header in messages.HEADERS[messages.ANSWER].items()}
         signature = _once(raw.headers, wire.SIGNATURE_HEADER)
+        other = SomethingAnswered(raw.status)
+        other.unknown_host = _unknown_host(raw)
         if signature is None or None in said.values():
-            raise SomethingAnswered(raw.status)
+            raise other
         try:
             signed = messages.signed(messages.ANSWER, {**said, "nonce": nonce, "status": f"{raw.status:03d}", "body-hash": messages.digest(raw.body),
                                                        "request-hash": messages.digest(message)})
         except ValueError:
-            raise SomethingAnswered(raw.status) from None
+            raise other from None
         with self._lock:
-            known = list(self._public.items())
+            known = list({**before, **self._public}.items())
         door = next((door for door, public in known if keys.verified(public, signed, signature)), None)
         if door is None:
-            raise SomethingAnswered(raw.status)
+            raise other
         with self._lock:
-            self.door = door
+            self._met(door)
         self._keep(said["next-nonces"].split(","))
         return Answer(raw.status, said["content-type"], raw.body, said["versions"], said["next-key"])
 
@@ -221,6 +244,12 @@ class SignedWay:
             return (door, keys.from_spki(spki)) if door else (None, None)
         except (ValueError, TypeError):
             return None, None
+
+
+def _unknown_host(raw) -> bool:
+    """Whether an answer without AnnZarro's signature says that it takes no agents under the name that was dialled."""
+    told = _json(raw.body) if raw.status == 403 else None
+    return isinstance(told, dict) and told.get("error") == "unknown_host"
 
 
 def _once(headers, name):
