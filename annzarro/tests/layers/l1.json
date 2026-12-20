@@ -62,7 +62,7 @@
         {"id": "annzarro/tests/browser/test_gene_plot_table_stat.py::test_choosing_a_table_and_then_a_statistic_undoes_in_one_step_back_to_the_colour_before", "reason": "greedy", "seconds": 2.183},
         {"id": "annzarro/tests/browser/test_gene_plot_table_stat.py::test_the_header_refresh_keeps_the_axis_and_its_values", "reason": "greedy", "seconds": 14.141},
         {"id": "annzarro/tests/browser/test_gene_plot_table_stat.py::test_the_item_picker_lists_the_tables_and_says_when_there_are_none", "reason": "greedy", "seconds": 3.867},
-        {"id": "annzarro/tests/browser/test_gene_score_options.py::test_edits_of_five_seconds_or_more_collect_behind_update_score_whatever_the_setting", "reason": "greedy", "seconds": 6.793},
+        {"id": "annzarro/tests/browser/test_gene_score_options.py::test_edits_of_five_seconds_or_more_are_computed_by_themselves", "reason": "greedy", "seconds": 6.793},
         {"id": "annzarro/tests/browser/test_gene_score_plots.py::test_large_plot_mode_axes_and_states", "reason": "greedy", "seconds": 6.569},
         {"id": "annzarro/tests/browser/test_gene_score_plots.py::test_log_colour_scale_on_a_score_says_how_many_cells_sit_at_the_floor", "reason": "greedy", "seconds": 1.817},
         {"id": "annzarro/tests/browser/test_gene_score_plots.py::test_open_signature_works_with_no_chooser_tile_in_the_page", "reason": "greedy", "seconds": 1.733},
