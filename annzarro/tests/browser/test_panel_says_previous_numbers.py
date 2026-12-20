@@ -160,7 +160,10 @@ def test_a_venn_that_reads_a_grouping_only_for_one_set_says_it_too(opened):
     assert (refused["saved"], refused["copied"]) == (0, 0), refused
     page.click(f'.tile[data-tile-id="{VENN}"] .score-notice [data-ps-action="score-update"]')
     page.wait_for_function(SILENT, arg=[VENN], timeout=30000)
-    page.wait_for_function("""async (id) => { const { saveRefusal } = await import('/static/js/utils/present-state.js'); return saveRefusal(id) === ''; }""", arg=VENN, timeout=30000)
+    page.evaluate("async () => { window.__present = await import('/static/js/utils/present-state.js'); }")      # a wait cannot await: an async check passes at once
+    page.wait_for_function("(id) => window.__present.saveRefusal(id) === ''", arg=VENN, timeout=30000)
+    made = page.evaluate(SAVE, VENN)
+    assert (made["saved"], made["copied"]) == (1, 1), made
 
 
 def test_a_check_of_the_cost_that_never_ends_is_said_and_update_does_not_need_it(opened):
