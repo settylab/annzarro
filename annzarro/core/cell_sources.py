@@ -349,9 +349,9 @@ def _read_text(reader, node, idx: np.ndarray, run: Optional[tuple]) -> np.ndarra
             data = np.asarray(node[run[0]:run[1]])
             return np.asarray([v.decode("utf-8") if isinstance(v, bytes) else v for v in data.tolist()], dtype=object)
         return np.asarray(h5._values(node, idx), dtype=object)
+    from .string_chunks import as_text
     from .zarr_reader import take_rows
-    data = np.asarray(node[run[0]:run[1]] if run is not None else take_rows(node, idx))
-    return data.astype(object)
+    return as_text(node[run[0]:run[1]] if run is not None else take_rows(node, idx)).astype(object)
 
 
 def _text_slabs(reader, dataset_path, key, rows, total, should_stop) -> Iterator[Slab]:

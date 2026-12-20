@@ -1987,12 +1987,12 @@ class ZarrReader(CacheSettings):
             numpy.ndarray of values, with None in missing positions
         """
         if not self._is_nullable_group(member):
-            return take_rows(member, indices) if indices is not None else member[:]
+            return string_chunks.as_text(take_rows(member, indices) if indices is not None else member[:])
 
         values = member['values']
         mask = member['mask']
 
-        data = take_rows(values, indices) if indices is not None else values[:]
+        data = string_chunks.as_text(take_rows(values, indices) if indices is not None else values[:])
         mask_data = take_rows(mask, indices) if indices is not None else mask[:]
 
         # mask=True marks a missing value, per the AnnData nullable encoding.
@@ -2064,7 +2064,7 @@ class ZarrReader(CacheSettings):
         target = posixpath.normpath(posixpath.join(table, ref))
         try:
             node = zarr.open_array(store=column.store, path=target, mode="r")
-            return np.asarray(node[:], dtype=object)
+            return np.asarray(string_chunks.as_text(node[:]), dtype=object)
         except Exception as exc:
             raise_if_timeout(exc)
             raise MissingKeyError(f"The categories of column '{column.basename}' ('{ref}') are not in the store") from exc
@@ -2431,7 +2431,7 @@ class ZarrReader(CacheSettings):
             # column" walks it element by element under zarr 3 (see _is_group).
             if self._is_group(column) and '0' in column:
                 data_array = column['0']
-                return take_rows(data_array, indices) if indices is not None else data_array[:]
+                return self._read_member(data_array, indices)
             return self._get_categorical_values(column, indices)
         except (StoreReadError, UnsupportedEncodingError):
             raise
