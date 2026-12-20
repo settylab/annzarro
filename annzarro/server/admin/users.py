@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from flask import current_app, jsonify, request
 
-from .. import health, panel_sets, permissions, session_quota, session_store
+from .. import health, panel_sets, permissions, request_body, session_quota, session_store
 from ..auth import LastAdminError
 from . import audit
 from .guard import require_admin
@@ -49,8 +49,7 @@ def _error(status, reason, message, **extra):
 
 
 def _body():
-    body = request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
+    return request_body.json_object()
 
 
 def _manager():

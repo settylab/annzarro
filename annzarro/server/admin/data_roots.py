@@ -25,7 +25,7 @@ import time
 
 from flask import current_app, jsonify, request
 
-from .. import confinement, panel_sets, permissions
+from .. import confinement, panel_sets, permissions, request_body
 from ..routes import dataset_folders
 from . import audit, overlay
 from .guard import require_admin
@@ -232,7 +232,7 @@ def datasets():
 
 
 def _typed_path():
-    body = request.get_json(silent=True)
+    body = request_body.json_value()
     path = body.get("path") if isinstance(body, dict) else None
     if not isinstance(path, str) or not path or "\0" in path or len(path) > MAX_PATH_CHARS:
         return None

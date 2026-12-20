@@ -21,7 +21,7 @@ from typing import Any, Dict, Mapping
 
 from flask import current_app, jsonify, request
 
-from .. import atomic_store
+from .. import atomic_store, request_body
 from ..policy import OVERLAY, USER, PolicyValueError, engine, status_for
 from ..policy.resolver import CONFLICTS, UNKNOWN_KEY
 from .. import desktop_owner, desktop_policy
@@ -205,7 +205,7 @@ def _refusal(errors: Mapping[str, str], messages: Mapping[str, str] = ()):
 
 def _changes():
     """``{name: value | None}`` from the request, or an error response."""
-    body = request.get_json(silent=True)
+    body = request_body.json_value()
     if not isinstance(body, dict) or not body or not all(isinstance(n, str) and n for n in body):
         return None, (jsonify(error="Send an object of {setting: value}; null removes a value.",
                               reason="bad_request"), 400)

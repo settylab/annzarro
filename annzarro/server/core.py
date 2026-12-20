@@ -638,6 +638,8 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         return None
 
     app.register_error_handler(RequestEntityTooLarge, lambda exc: _too_large())
+    from annzarro.server import request_body
+    request_body.register(app)
 
     # A lock on the users file or the admin state that stays taken (a hung
     # process, a slow disk) must not hold every thread: wait lock_timeout_s,

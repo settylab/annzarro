@@ -17,6 +17,17 @@ BODIES = {
     "broken JSON": {"data": '{"name": ', "content_type": "application/json"},
     "bytes that are no text": {"data": b"\xff\xfe{", "content_type": "application/json"},
 }
+#: Deeper than Python reads JSON, inside an object that has the fields the routes ask for.
+DEEP = b'{"name": "x", "path": "/x", "paths": ["x"], "password": "x", "confirm": true, "x": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"
+BODIES["nested too deeply"] = {"data": DEEP, "content_type": "application/json"}
+#: Every route that reads JSON (but the two of the "open for writing" mark, which want an .h5ad file first).
+READS_JSON = [("POST", f"sessions/{name}") for name in ("save", "rename", "duplicate", "owner")] + [
+    ("POST", f"dataset/panel-sets/{name}") for name in ("save", "delete", "default")] + [
+    ("POST", "datasets/lookup"), ("POST", "data/gene_score"), ("POST", "data/cell_groups"), ("POST", "account/password"),
+    ("POST", "admin/reauth"), ("PUT", "admin/policy"), ("POST", "admin/cache/clear"), ("POST", "admin/data-roots"),
+    ("DELETE", "admin/data-roots"), ("POST", "admin/panel-sets/reassign"), ("DELETE", "admin/panel-sets"), ("POST", "admin/users"), ("POST", "admin/users/bob/admin"),
+    ("PUT", "admin/users/bob/access"), ("POST", "admin/users/bob/grants"), ("DELETE", "admin/users/bob/grants"),
+    ("POST", "admin/users/bob/unlock"), ("DELETE", "admin/users/bob")]
 SETS = {"save": "POST", "rename": "POST", "duplicate": "POST", "import": "POST", "delete": "DELETE", "owner": "POST"}
 #: What fills a route's own arguments, so that the request gets as far as its body.
 FILL = {"username": "carol", "dataset_path": "in.zarr"}
@@ -99,3 +110,31 @@ def test_no_route_that_writes_fails_on_such_a_body(hosted, body):  # noqa: F811
                 if status >= 500:
                     failed.append((who, verb, str(rule), status))
     assert len(asked) > 25 and not failed, failed
+
+
+@one_folder
+def test_every_route_that_reads_json_gives_one_answer_to_a_body_nested_too_deeply(hosted):  # noqa: F811
+    client = login(hosted, "alice")
+    token = {"X-AnnZarro-CSRF": admin_helpers.csrf_of(client)}
+    assert client.put("/api/v1/admin/policy", json={"dataset.panel_sets.write": "all"}, headers=token).status_code == 200
+    other = {}
+    for verb, url in READS_JSON:
+        hosted.extensions["annzarro_admin"].pop("limiter", None)
+        reply = client.open(f"/api/v1/{url}", method=verb, query_string={"dataset_path": "in.zarr"}, headers=token,
+                            data=DEEP, content_type="application/json")
+        if (reply.status_code, reply.get_json()) != (400, {"error": "The request is nested too deeply.", "reason": "bad_request"}):
+            other[verb, url] = (reply.status_code, reply.get_json())
+    assert not other, other
+
+
+@one_folder
+@pytest.mark.parametrize("levels", [200, 900, 2000, 3000, 5000, 9000, 20_000])
+def test_a_deeply_nested_set_for_a_dataset_is_saved_or_refused_and_never_fails(hosted, levels):  # noqa: F811
+    client = login(hosted, "alice")
+    token = {"X-AnnZarro-CSRF": admin_helpers.csrf_of(client)}
+    assert client.put("/api/v1/admin/policy", json={"dataset.panel_sets.write": "all"}, headers=token).status_code == 200
+    nested = b"[" * levels + b"]" * levels
+    for document in (b'{"name": "deep", "view": {"layout": {"hierarchy": ' + nested + b"}}}", json.dumps('{"name": "deep", "view": {"layout": {"hierarchy": ' + nested.decode() + "}}}").encode()):
+        reply = client.post("/api/v1/dataset/panel-sets/save", query_string={"dataset_path": "in.zarr"}, headers=token,
+                            data=b'{"name": "deep", "overwrite": true, "set": ' + document + b"}", content_type="application/json")
+        assert reply.status_code in (200, 400, 413, 422), (reply.status_code, reply.get_json())

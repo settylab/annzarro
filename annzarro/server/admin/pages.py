@@ -29,9 +29,9 @@ def reauth():
     re-authentication window. Goes through ``authenticate`` so a wrong guess
     counts toward the lockout like one at the login page."""
     from ..auth import UnsupportedPasswordHash
-    from .. import permissions
+    from .. import permissions, request_body
 
-    body = request.get_json(silent=True)
+    body = request_body.json_value()
     password = body.get("password") if isinstance(body, dict) else None
     if not isinstance(password, str) or not password:
         return jsonify(error="A password is required.", reason="bad_request"), 400

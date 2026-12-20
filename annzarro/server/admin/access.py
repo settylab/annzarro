@@ -21,7 +21,7 @@ import os
 
 from flask import current_app, jsonify, request
 
-from .. import access, confinement
+from .. import access, confinement, request_body
 from ...core.remote import is_remote_path
 from . import audit, settings
 from .guard import require_admin
@@ -74,8 +74,7 @@ def _unknown():
 
 
 def _body():
-    body = request.get_json(silent=True)
-    return body if isinstance(body, dict) else {}
+    return request_body.json_object()
 
 
 def _path_of(body):

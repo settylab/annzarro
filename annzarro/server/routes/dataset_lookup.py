@@ -27,7 +27,7 @@ from collections import OrderedDict
 
 from flask import jsonify, request
 
-from .. import access, confinement, listing_probes, path_display
+from .. import access, confinement, listing_probes, path_display, request_body
 from ...core.remote import is_remote_path
 
 logger = logging.getLogger(__name__)
@@ -178,7 +178,7 @@ def register_dataset_lookup_routes(app_, api_version):
     @app_.route(f"/api/{api_version}/datasets/lookup", methods=["POST"])
     @access.gate("listing")
     def lookup_datasets():
-        body = request.get_json(silent=True)
+        body = request_body.json_value()
         paths = body.get("paths") if isinstance(body, dict) else None
         if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
             return jsonify({"error": "paths must be a list of strings", "reason": "bad_request"}), 400

@@ -30,7 +30,7 @@ from ...core.read_guard import ReadTooLargeError, ReadBusyError
 from ...core.h5ad_write_flag import StaleWriteFlagError
 from ...core import subset as cell_subset
 from .. import access, atomic_store, confinement, panel_sets, permissions, session_quota, session_store
-from .. import http_cache, listing_probes, path_display
+from .. import http_cache, listing_probes, path_display, request_body
 from . import compute_stream, dataset_folders, dataset_lookup
 from ...core.array_response import wants_binary, wants_codes, numeric_json_text
 from ...core import obsp_row
@@ -2493,14 +2493,6 @@ def register_data_routes(app, api_version):
         session_quota.check(app.config, sessions_dir, file_path, owner, len(body.encode("utf-8")))
         session_store.write(file_path, session_data)
 
-    def _json_object():
-        """The JSON object the request carries; ``{}`` where it carries anything else (a form, a list, broken JSON, nothing)."""
-        try:
-            body = request.get_json(silent=True)
-        except RecursionError:          # nested deeper than Python reads
-            body = None
-        return body if isinstance(body, dict) else {}
-
     def _not_text(data, *fields):
         """The refusal (400) that names the first of ``fields`` which is not text, or None."""
         for field in fields:
@@ -2526,7 +2518,7 @@ def register_data_routes(app, api_version):
         """
         try:
             # Get session data from request
-            session_data = _json_object()
+            session_data = request_body.json_object()
             
             if not session_data:
                 return jsonify({"error": "No session data provided: send a JSON object."}), 400
@@ -2591,7 +2583,7 @@ def register_data_routes(app, api_version):
                 "file": session_file,
                 "sanitized_name": session_data["name"]
             }))
-        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout):
+        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, request_body.NestedTooDeeply):
             raise
         except OSError as e:
             logger.error(f"Error saving session: {e}")
@@ -2908,7 +2900,7 @@ def register_data_routes(app, api_version):
         """
         try:
             # Get rename data from request
-            rename_data = _json_object()
+            rename_data = request_body.json_object()
             
             if not rename_data:
                 return jsonify({"error": "No rename data provided: send a JSON object."}), 400
@@ -2997,7 +2989,7 @@ def register_data_routes(app, api_version):
                 "sanitized_old_name": sanitized_old_name,
                 "sanitized_new_name": sanitized_new_name
             }))
-        except (RequestEntityTooLarge, atomic_store.LockTimeout):
+        except (RequestEntityTooLarge, atomic_store.LockTimeout, request_body.NestedTooDeeply):
             raise
         except Exception as e:
             logger.error(f"Error renaming session: {e}")
@@ -3034,7 +3026,7 @@ def register_data_routes(app, api_version):
                 "reason": "admin_only",
             }), 403
 
-        data = _json_object()
+        data = request_body.json_object()
         name = data.get("name")
         owner = data.get("owner")
         if not name or not owner:
@@ -3092,7 +3084,7 @@ def register_data_routes(app, api_version):
         """
         try:
             # Get duplicate data from request
-            duplicate_data = _json_object()
+            duplicate_data = request_body.json_object()
             
             if not duplicate_data:
                 return jsonify({"error": "No duplicate data provided: send a JSON object."}), 400
@@ -3175,7 +3167,7 @@ def register_data_routes(app, api_version):
                 "sanitized_source_name": sanitized_source_name,
                 "sanitized_new_name": sanitized_new_name
             }))
-        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout):
+        except (RequestEntityTooLarge, session_quota.QuotaRefused, atomic_store.LockTimeout, request_body.NestedTooDeeply):
             raise
         except Exception as e:
             logger.error(f"Error duplicating session: {e}")

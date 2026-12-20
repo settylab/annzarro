@@ -46,6 +46,7 @@ from flask import Response, jsonify, request
 from ...core import cancel, cost_limits, read_guard
 from ...core.gene_score import ScoreCancelled
 from annzarro.utils.host_words import hw
+from .. import request_body
 
 #: Bytes of a binary block written at once, so a closed connection is noticed between writes.
 WRITE_CHUNK = 1 << 20
@@ -96,7 +97,7 @@ def read_body(fields: Iterable[str], max_bytes: int, flags: Iterable[str] = ("es
     if len(raw) > max_bytes:
         return None, too_large
     try:
-        body = json.loads(raw.decode("utf-8"))
+        body = request_body.parse(raw.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
         return None, (400, "bad_request", "The body must be a JSON object.")
     if not isinstance(body, dict):
