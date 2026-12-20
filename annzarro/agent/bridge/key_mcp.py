@@ -35,14 +35,17 @@ def find(url: Optional[str], name: Optional[str] = None, instance: Optional[str]
     want = url and transport.parse_url(url).url
     found = [f for f in records.known(home) if (not want or want in {r["url"] for r in (f.record, f.waiting) if r})
              and (not instance or f.files.instance.startswith(instance.strip().lower())) and (not name or f.files.slug == records.slug(name))]
-    if len(found) > 1:
+    if len({f.files.slug for f in found}) > 1:
         raise CannotConnect(sentences.several(sorted(f.name for f in found)))
-    return found[0] if found else None
+    # one name at two AnnZarros that had this address: the one connected last
+    return max(found, key=lambda f: max(filter(None, (f.files.stamp(), f.files.stamp("waiting.json"))), default=(0, 0)), default=None)
 
 
 class Forwarder:
-    def __init__(self, files: records.Files, proxy: Optional[str] = None, home: Optional[str] = None):
-        self.files, self.proxy, self.home = files, proxy, home
+    def __init__(self, files: records.Files, proxy: Optional[str] = None, home: Optional[str] = None, state_dir: Optional[str] = None):
+        """``state_dir``: of an AnnZarro on this computer, whose run file says where it is."""
+        self.files, self.proxy, self.home, self.state_dir = files, proxy, home, state_dir
+        self._stamp, self._address = None, ""
         self.record = self.key = self.side = None
         self._calls = 0
         self._over = None                               # how the request ended that this process waited for
@@ -53,7 +56,7 @@ class Forwarder:
         """The side to ask, for an agent that is allowed. Raises CannotConnect."""
         if self.side is None:
             with self.files.hold():
-                if self.files.waiting():
+                if self.files.waiting() and not self.files.connection():      # beside a connection it is for ``connect``
                     try:
                         self._collect()
                     except CannotConnect as error:
@@ -62,16 +65,38 @@ class Forwarder:
                 saved = self.files.connection()
             if not saved:
                 raise CannotConnect(self._over or sentences.ended(None))
-            self.record, self.key = saved
-            self.side = self._side()
+            self._use(saved)
+        elif self.files.stamp() not in (None, self._stamp):
+            self._changed()
         if self.record["way"] == wire.WAY_PAGE and time.time() - (self.record.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S:
             self._look_for_the_door()
         return self.side
 
+    def _use(self, saved, stamp=None) -> None:
+        """``stamp``: of before ``saved`` was read, where the lock is not held."""
+        self._stamp = stamp or self.files.stamp()
+        self.record, self.key = saved
+        self._address = self.record["url"]
+        self.side = self._side()
+
+    def _changed(self) -> None:
+        """``connect`` wrote the record while this process ran: it goes on with the new one, but never down from the door."""
+        stamp = self.files.stamp()
+        try:
+            saved = self.files.connection()
+        except records.RecordError:
+            return
+        if saved and not self._would_go_down(saved[0]):
+            self._use(saved, stamp)
+
+    def _would_go_down(self, record) -> bool:
+        return self.record["way"] == wire.WAY_ENTRANCE and record["way"] != wire.WAY_ENTRANCE
+
     def _place(self, record) -> ways.Place:
         """Where the record says. An agent of this computer asks the run file, which a restart on another port writes anew."""
-        if record.get("state_dir"):
-            run = local.find_run_file(record["state_dir"], record["instance"])
+        state_dir = record.get("state_dir") or self.state_dir
+        if state_dir:
+            run = local.find_run_file(state_dir, record["instance"])
             if run is not None and run.entrance and records.holds(record, fingerprint.read(run.server_key)):
                 return key_local.place_of(run, record.get("next_server_key"))
         return ways.Place(record["url"], int(record.get("port") or 0), record["server_key"], record.get("next_server_key"), record.get("ca"), self.proxy)
@@ -83,9 +108,9 @@ class Forwarder:
         return ways.at_the_page(place, self.key, self.record["grant"])
 
     def _collect(self) -> None:
-        """Ask for the request that waits; where it is still waiting a saved connection goes on as it is."""
+        """Ask for the request that waits. Raises CannotConnect where it is no connection yet, or never will be one."""
         request, _ = self.files.waiting()
-        place = self._place(request)
+        place, self._address = self._place(request), request["url"]
         asked = key_connect.Asked(place, key_connect.last_invite(request), request["name"], False, self.home, request.get("state_dir"))
         try:
             if request["way"] == wire.WAY_ENTRANCE:
@@ -95,29 +120,37 @@ class Forwarder:
             said = key_connect.collect_waiting(asked, reached, self.files, *self.files.waiting())
         except ways.DoorShut as shut:
             said = sentences.BUSY if shut.busy else sentences.door_gone(place.port)
-        if self.files.waiting() and not self.files.connection():
+        if said is None:                                # a key too old to be used, or a request the user was never asked about
+            self.files.drop_waiting(self.files.waiting() and request)
+            raise CannotConnect(sentences.ended(None))
+        if not self.files.connection():
             raise CannotConnect(sentences.Said(said.text or said.next))
 
     def _look_for_the_door(self) -> None:
-        place, now = self._place(self.record), {**self.record, "tried_entrance": int(time.time())}
+        place, found = self._place(self.record), {"tried_entrance": int(time.time())}
         certificate = None
         try:
             reached = ways.try_door(place)
             told = key_connect.collect(reached, self.key, self.record["name"], "")
             if told.get("status") == "allowed":
                 certificate = key_connect.checked_certificate(told, self.key)
-                now = {**now, "way": wire.WAY_ENTRANCE, "tried_entrance": None}
+                found = {"way": wire.WAY_ENTRANCE, "tried_entrance": None}
         except (ways.DoorShut, CannotConnect, signed.SignedWayError):
             pass                                        # the way it has works
-        with self.files.hold():
-            saved = self.files.connection()
-            if saved and saved[0] == self.record:       # else another run of ``connect`` changed it; this process goes on with its own
-                if certificate:
-                    self.files.save_certificate(certificate)
-                self.files.save_record(now)
-        self.record = now
-        if certificate:
-            self.side = self._side()
+        self.record = {**self.record, "tried_entrance": int(time.time())}
+        try:
+            with self.files.hold():
+                saved = self.files.connection()
+                if not saved:
+                    return
+                if saved[0].get("grant") == self.record["grant"] and saved[0]["way"] == wire.WAY_PAGE:
+                    if certificate:
+                        self.files.save_certificate(certificate)
+                    self.files.save_record({**saved[0], **found})       # whatever else ``connect`` wrote into it meanwhile stays
+                self._use(self.files.connection())
+        except records.RecordError:
+            return                                      # the same: what it has works
+        if self.record["way"] == wire.WAY_ENTRANCE:
             logger.warning(sentences.MOVED_UP)
 
     def close(self) -> None:
@@ -154,35 +187,42 @@ class Forwarder:
         try:
             return self._ready().request("POST", wire.MCP_PATH, body, "application/json")
         except signed.NotSent:
-            if not (self.record or {}).get("state_dir"):
+            if not (self.record and (self.record.get("state_dir") or self.state_dir)):
                 raise
         self.side = self._side()                        # nothing has left yet, and the run file may name another port by now
         return self.side.request("POST", wire.MCP_PATH, body, "application/json")
 
     def _failed(self, error) -> sentences.Said:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
-            return sentences.BUSY if isinstance(error.__cause__, transport.DoorBusy) else sentences.door_gone(self.record.get("port"))
-        return key_connect.failed(error, (self.record or {}).get("url", ""))
+            return sentences.BUSY if isinstance(error.__cause__, transport.DoorBusy) else self._or_start_again(sentences.door_gone(self.record.get("port")))
+        return key_connect.failed(error, self._address)
+
+    def _or_start_again(self, said) -> sentences.Said:
+        """A connection that this process must not go over to by itself is named instead of a new prompt."""
+        try:
+            saved = self.files.connection()
+        except records.RecordError:
+            saved = None
+        return sentences.Said(sentences.CHANGED) if saved and self._would_go_down(saved[0]) else said
 
     def _refusal(self, answer, told) -> sentences.Said:
         code = told.get("error") if isinstance(told, dict) else None
         if code == "ended":
-            return sentences.ended(told.get("why"), self._code())
+            return self._or_start_again(sentences.ended(told.get("why"), self._code()))
         if code in ("unknown_agent", "no_certificate"):
-            return sentences.UNKNOWN
+            return self._or_start_again(sentences.UNKNOWN)
         if code == "not_allowed":
             return sentences.Said(sentences.not_yet(self._code()))
         if code == "paused":
             return sentences.PAUSED
         if code == "plain_http_off":
             return sentences.way_off(self.record.get("port"))
-        word = transport.error_word(code)
-        return sentences.Said(f"AnnZarro refused the request ({answer.status}{': ' + word if word else ''}).")
+        return sentences.Said(f"AnnZarro refused the request (status {answer.status}).")
 
     def _code(self) -> str:
         """The request code of this key, from the last invitation it was given."""
-        given = key_connect.seen(self.record)
-        return messages.request_code(given[-1], keys.spki(self.key.public_key())) if given else ""
+        given = key_connect.last_invite(self.record)
+        return messages.request_code(given, keys.spki(self.key.public_key())) if given else ""
 
     def _read_resource(self, uri: str) -> Optional[dict]:
         self._calls += 1

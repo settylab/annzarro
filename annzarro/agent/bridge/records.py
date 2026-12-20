@@ -2,7 +2,7 @@
 
 In ``<agent home>/agents/`` (0700), each file 0600: ``<instance>.<name>.json`` is a connection, with its ``.key`` and, for the entrance, its
 ``.crt``. A request the user has not allowed yet has ``.waiting.json`` and ``.waiting.key``, and never touches the connection's files before it
-was allowed. ``.lock`` is held while ``connect`` runs. ``<name>`` is :func:`slug` of the agent's name, so two agents never share a key.
+was allowed. ``.seen.json`` keeps the invitations of a request that ended. ``.lock`` is held while ``connect`` runs. ``<name>`` is :func:`slug` of the agent's name, so two agents never share a key.
 
 The agent home is ``~/.annzarro-agent``, outside AnnZarro's state folder: that folder is the thing people copy. Connections with a token stay
 where they are (``tokens.py``)."""
@@ -31,7 +31,7 @@ except ImportError:                 # Windows
 
 HOME = "~/.annzarro-agent"
 LOCK_S = 120                        # chosen: another run may hold it for a ``collect`` that waits, and its questions before that
-MAX_INVITES = 8                     # chosen: the invitations a connection remembers
+MAX_INVITES = 64                    # chosen: the invitations an agent remembers; each lives an hour
 _NAMED = re.compile(r"^([0-9a-f]{32})\.([^.]+)\.json$")
 _TEXTS = ("url", "instance", "server_key", "way")
 
@@ -108,6 +108,14 @@ class Files:
     def waiting(self):
         return self._pair("waiting.")
 
+    def stamp(self, end: str = "json"):
+        """Changes whenever the record does; None where there is none."""
+        try:
+            found = self.path(end).stat()
+        except OSError:
+            return None
+        return found.st_mtime_ns, found.st_ino
+
     # ---- writing: only while :meth:`hold` is held --------------------------------------------------------------------------------------
 
     def _write(self, end: str, data: bytes) -> None:
@@ -146,7 +154,10 @@ class Files:
         self.save_record(record)
         self.drop_waiting()
 
-    def drop_waiting(self) -> None:
+    def drop_waiting(self, ended: Optional[dict] = None) -> None:
+        """``ended``: the request, where it became no connection. Its invitations stay known: none of them is a new prompt later."""
+        if ended:
+            self._write_json("seen.json", {field: ended.get(field) for field in (*_TEXTS, "invites")})
         for end in ("waiting.json", "waiting.key"):
             _remove(self.path(end))
 
@@ -231,6 +242,21 @@ def known(home: Optional[str] = None) -> list:
         if any(read):
             out.append(Found(files, *read))
     return out
+
+
+def ended_request(home: Optional[str], name: str, server_key: str) -> Optional[dict]:
+    """What is still known of this agent's last request at this AnnZarro that became no connection."""
+    folder = agents_dir(home)
+    for path in sorted(folder.glob("*.seen.json")) if folder.is_dir() else ():
+        instance, _, rest = path.name.partition(".")
+        if rest == f"{slug(name)}.seen.json" and re.fullmatch(wire.HEX32_PATTERN, instance):
+            try:
+                record = json.loads(Files(instance, name, home)._read("seen.json") or b"null")
+            except ValueError:
+                continue
+            if isinstance(record, dict) and holds(record, server_key):
+                return record
+    return None
 
 
 def holds(record: Optional[dict], server_key: str) -> bool:

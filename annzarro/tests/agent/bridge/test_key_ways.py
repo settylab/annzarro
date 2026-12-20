@@ -8,7 +8,7 @@ import time
 import pytest
 
 from annzarro.agent import fingerprint, signed
-from annzarro.agent.bridge import door, page_port, transport, ways
+from annzarro.agent.bridge import door, page_port, sentences, transport, ways
 from annzarro.server.agent import certificates, key_grants, store, tools
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.agent.bridge.prompt_world import WHOAMI
@@ -150,7 +150,7 @@ def test_an_agent_of_the_door_stays_there_until_the_user_gives_a_new_prompt(site
     assert site.whoami()["datasets"] == ["a.zarr"]
     row = site.row()
     assert row["way"] == "http" and row["connected"]["what"] == "readable", "the page says it again"
-    assert site.whoami(fw=fw).startswith("This agent uses AnnZarro's encrypted door"), "the one that ran all along stays where it was"
+    assert site.whoami(fw=fw) == sentences.CHANGED, "the one that ran all along does not go down, and says what to do"
 
 
 def test_a_request_made_at_the_door_is_not_collected_elsewhere(site, blocked, monkeypatch):      # noqa: F811

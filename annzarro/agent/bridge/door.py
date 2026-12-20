@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 from typing import Optional
 
 from annzarro.agent import keys, messages, signed, wire
@@ -29,7 +30,7 @@ class Door:
         self.url = transport.Target("https", host, port, "").origin
         self.door, self._doors = door, [one for one in (door, next_door) if one]
         self.key, self.certificate, self.proxy, self.timeout = key, certificate, proxy, timeout
-        self.instance, self._nonce = None, None
+        self.instance, self._nonce, self._until = None, None, 0.0
 
     def _ask(self, method, path, body, content_type, certificate, listen=0.0):
         """Raises NotSent where no connection was made, and ConnectionFailed where it broke afterwards. ``listen``: the seconds a refusal of
@@ -56,7 +57,7 @@ class Door:
             raise signed.NoAnswer() from None
         if not isinstance(told, dict) or told.get("annzarro") is not True:
             raise signed.NoAnswer()
-        self.instance, self._nonce = told.get("instance"), told.get("nonce")
+        self.instance, self._nonce, self._until = told.get("instance"), told.get("nonce"), time.monotonic() + signed.NONCE_S
         return told
 
     def request(self, method, path, body=b"", content_type="") -> signed.Answer:
@@ -81,7 +82,9 @@ class Door:
         return None
 
     def collect(self, name, invite="") -> dict:
-        nonce, self._nonce = self._nonce or self.hello().get("nonce"), None
+        if not self._nonce or time.monotonic() >= self._until:
+            self.hello()
+        nonce, self._nonce = self._nonce, None
         if not isinstance(nonce, str) or not nonce or not isinstance(self.instance, str):
             raise signed.NoAnswer(200)
         body = collect_body(self.key, self.door, self.way, self.instance, invite, nonce, name)

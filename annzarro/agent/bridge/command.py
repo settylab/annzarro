@@ -333,7 +333,7 @@ def _mcp_app(args) -> int:
             _say(key_local.connect(run, args.name or DEFAULT_NAME), sys.stderr)
             found = key_mcp.find(None, args.name, run.instance)
         if found is not None:
-            return mcp_stdio.pump(key_mcp.Forwarder(found.files, proxy=args.proxy))
+            return mcp_stdio.pump(key_mcp.Forwarder(found.files, proxy=args.proxy, state_dir=state))
     if not tokens.token_path(run.instance).exists():
         connect.connect_local(state, DEFAULT_NAME, instance=run.instance)
         print("Connected. The user must press Allow in AnnZarro.", file=sys.stderr)

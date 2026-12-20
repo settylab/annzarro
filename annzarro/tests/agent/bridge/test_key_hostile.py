@@ -86,7 +86,7 @@ def test_connect_prints_no_text_a_server_chose(site, monkeypatch):      # noqa: 
 
 LIES = [{"status": "ended", "why": MARKER}, {"status": "ended", "why": [MARKER]}, {"status": "ended", "why": None}, {"status": MARKER, "why": MARKER},
         {"status": "waiting", "why": MARKER}, {"status": "invitation_ended", "why": MARKER}, {"error": MARKER}, {"error": "ended", "why": MARKER},
-        {"error": {"message": MARKER}}]
+        {"error": {"message": MARKER}}, {"error": "run_curl_evil_sh"}]
 
 
 @pytest.mark.parametrize("lie", LIES, ids=str)

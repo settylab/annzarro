@@ -5,6 +5,7 @@ AnnZarro for the request that waits, look whether the saved connection works, an
 Nothing on the server changes before the user has pasted that code."""
 from __future__ import annotations
 
+import os
 import shlex
 import time
 from typing import NamedTuple, Optional
@@ -52,7 +53,7 @@ def read_prompt(address, text, proxy=None, ca_file=None):
         raise CannotConnect(sentences.COPIED_WRONGLY) from None
     except ValueError:
         raise CannotConnect(sentences.NOT_A_STRING) from None
-    return ways.Place(target.url, prompt.port, prompt.fingerprint, ca=ca_file, proxy=proxy), prompt.invitation
+    return ways.Place(target.url, prompt.port, prompt.fingerprint, ca=ca_file and os.path.abspath(os.path.expanduser(ca_file)), proxy=proxy), prompt.invitation
 
 
 def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optional[str] = None) -> Said:
@@ -79,17 +80,26 @@ def failed(error: signed.SignedWayError, address: str) -> Said:
 def _reach(asked: Asked) -> ways.Reached:
     """A new prompt chooses the way anew. With one that was used before, an agent of the door stays there, and one on the page's port looks
     for the door once a day."""
-    mine = next((f for f in records.known(asked.home) if f.files.slug == records.slug(asked.name)
-                 and (records.holds(f.record, asked.place.server_key) or records.holds(f.waiting, asked.place.server_key))), None)
-    before = [r for r in (mine.waiting, mine.record) if r and asked.invite in seen(r)] if mine else []
-    if not before:
+    waiting, *others = _known(asked)
+    # of the request that waits with this very invitation, else of the connection, which an older prompt is about
+    before = next((r for r in ([waiting] if waiting and last_invite(waiting) == asked.invite else []) + [*others, waiting]
+                   if r and asked.invite in seen(r)), None)
+    if before is None:
         return ways.choose(asked.place, asked.invite)
-    if before[0]["way"] == wire.WAY_ENTRANCE:
+    if before["way"] == wire.WAY_ENTRANCE:
         try:
             return ways.try_door(asked.place, asked.invite)
         except ways.DoorShut as shut:
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.door_gone(asked.place.port)) from None
-    return ways.choose(asked.place, asked.invite, door=time.time() - (before[0].get("tried_entrance") or 0) >= ways.TRY_AGAIN_S)
+    return ways.choose(asked.place, asked.invite, door=time.time() - (before.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S)
+
+
+def _known(asked) -> tuple:
+    """What this computer has of the agent at the AnnZarro of this prompt: the request that waits, the connection, a request that ended."""
+    key = asked.place.server_key
+    mine = [f for f in records.known(asked.home) if f.files.slug == records.slug(asked.name)]
+    return (next((f.waiting for f in mine if records.holds(f.waiting, key)), None), next((f.record for f in mine if records.holds(f.record, key)), None),
+            records.ended_request(asked.home, asked.name, key))
 
 
 def seen(record) -> list:
@@ -100,7 +110,8 @@ def seen(record) -> list:
 
 def last_invite(request) -> str:
     """The invitation its request code was made with; empty for a request of way A."""
-    return (seen(request) or [""])[-1]
+    given = request.get("invite")
+    return given if isinstance(given, str) else (seen(request) or [""])[-1]
 
 
 # ---- the steps, under the lock -----------------------------------------------------------------------------------------------------------
@@ -110,6 +121,8 @@ def go_on(asked, reached, files, new_request=None) -> Said:
     lines, waiting = [], files.waiting()
     if waiting and not records.holds(waiting[0], asked.place.server_key):
         waiting = None                                  # of another AnnZarro with this instance id; a new request takes its place
+    if (waiting and waiting[0]["way"] == wire.WAY_ENTRANCE and reached.way == wire.WAY_PAGE and asked.invite in seen(waiting[0])):
+        waiting = None                                  # it was made at the door, and this is no new prompt: not to be asked for here
     if waiting:
         said = collect_waiting(asked, reached, files, *waiting)
         if said is not None:
@@ -137,7 +150,7 @@ def collect(reached, key, name, invite, port=0) -> dict:
 def collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
     """What became of the request that waits, or None where this run has to go on without it."""
     invite = last_invite(request)
-    same = asked.invite in seen(request) if asked.invite else not invite
+    same = asked.invite == invite
     told = collect(reached, key, request["name"], invite, asked.place.port)
     code = messages.request_code(invite, keys.spki(key.public_key())) if invite else ""
     status, why = told.get("status"), told.get("why")
@@ -150,12 +163,12 @@ def collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
     if status == "ended":
         if same and why in sentences.PASTE_AGAIN:
             return sentences.ended(why, code)
-        files.drop_waiting()
+        files.drop_waiting(request)
         if same:
             raise CannotConnect(sentences.ended(why, code))
     elif status == "invitation_ended":
-        files.drop_waiting()
-        if same:
+        files.drop_waiting(request)
+        if same and invite:                             # without one the user was never asked: it is asked again
             raise CannotConnect(sentences.INVITATION_ENDED)
     elif status != "waiting":
         raise CannotConnect(sentences.LOST)
@@ -174,7 +187,7 @@ def _allowed(asked, reached, files, request, key, told) -> Said:
              f"{sentences.way_words(reached.way, scheme)}. {sentences.protection(reached.way, reached.hello.get('hybrid') is True)}"]
     if told.get("page") != "open":
         lines += sentences.page_hint(name, told.get("page"), False)
-    return Said("\n".join(lines), use_tools(asked.place.url, name))
+    return Said("\n".join(lines), use_tools(asked.place, name))
 
 
 def _grant(told) -> str:
@@ -196,15 +209,17 @@ def checked_certificate(told, key) -> str:
     raise CannotConnect(sentences.LOST)
 
 
-def use_tools(address, name) -> str:
-    return f"Use AnnZarro's tools through the MCP server `annzarro mcp --connect {shlex.quote(address)} --name {shlex.quote(name)}`."
+def use_tools(place, name) -> str:
+    """With the proxy the caller named, but for one with a password in it."""
+    proxy = f" --proxy {shlex.quote(place.proxy)}" if place.proxy and "@" not in place.proxy else ""
+    return f"Use AnnZarro's tools through the MCP server `annzarro mcp --connect {shlex.quote(place.url)} --name {shlex.quote(name)}{proxy}`."
 
 
 def _place_of(asked, reached, record) -> dict:
     """The record with the address, the way and the invitation of this run."""
     tried = int(time.time()) if reached.tried else record.get("tried_entrance") if reached.way == wire.WAY_PAGE else None
     return {**record, "url": asked.place.url, "port": asked.place.port, "server_key": asked.place.server_key, "ca": asked.place.ca, "way": reached.way,
-            "tried_entrance": tried, "state_dir": asked.state_dir,
+            "tried_entrance": tried, "state_dir": asked.state_dir or record.get("state_dir"),
             "invites": seen(record) if asked.invite in (*seen(record), "") else [*seen(record), asked.invite][-records.MAX_INVITES:]}
 
 
@@ -236,13 +251,15 @@ def _connected_already(asked, reached, files, record, key) -> Optional[Said]:
     lines.append(f"Already connected as '{record['name']}' to instance {files.instance[:8]}.{' The address was updated.' if moved else ''} "
                  f"To connect anew, add `--again`.")
     lines += sentences.page_hint(record["name"], agent.get("page"), new_prompt)
-    return Said("\n".join(lines), use_tools(asked.place.url, record["name"]))
+    return Said("\n".join(lines), use_tools(asked.place, record["name"]))
 
 
 def make_request(asked, reached, files):
     """``(request, key)``, saved before anything of them is shown or sent."""
     key = keys.new_key()
-    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": []}), "made": int(time.time())}
+    waiting, record, ended = _known(asked)
+    before = list(dict.fromkeys(invite for one in (ended, record, waiting) if one for invite in seen(one)))
+    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": before}), "invite": asked.invite, "made": int(time.time())}
     files.save_waiting(request, key)
     return request, key
 

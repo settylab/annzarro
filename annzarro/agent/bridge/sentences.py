@@ -90,6 +90,9 @@ def door_gone(port) -> Said:
                 f"unencrypted way by itself. With a new prompt from the user it chooses the way again.", ASK_PROMPT)
 
 
+CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
+
+
 def way_off(port) -> Said:
     return Said(f"This AnnZarro takes agents only at its encrypted door, port {port}, and this computer cannot reach it. Its administrator can "
                 f"open that port.", TELL)

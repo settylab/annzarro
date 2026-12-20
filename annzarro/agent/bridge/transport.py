@@ -232,7 +232,7 @@ _VERIFY = {9: "certificate not yet valid", 10: "certificate has expired", 18: "s
 def _reason(e: Optional[BaseException]) -> str:
     if not e:
         return "failed"
-    logger.warning("Network failure: %s: %s", type(e).__name__, e)
+    logger.warning("Network failure: %s%s", type(e).__name__, f": {e}" if isinstance(e, OSError) else "")      # others quote the far end
     for kind, words in _FAILURES:
         if isinstance(e, kind):
             return words
@@ -355,6 +355,9 @@ def make_pinned_context() -> ssl.SSLContext:
     return ctx
 
 
+PIN_OFFER = ", or use the fingerprint from the Connect text (`--cert-sha256`)"
+
+
 def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: Optional[str]) -> ssl.SSLSocket:
     """TLS over ``sock``. With ``pin`` the leaf certificate's SHA-256 alone decides; without it, verification is full."""
     if pin is not None:
@@ -368,8 +371,7 @@ def wrap_tls(sock: socket.socket, target: Target, ca_file: Optional[str], pin: O
         why = _VERIFY.get(getattr(e, "verify_code", None), "verification failed")
         raise TlsFailed(
             f"The certificate of `{target.host}` is not trusted here ({why}). "
-            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`), or use "
-            f"the fingerprint from the Connect text (`--cert-sha256`).") from None
+            f"Do not turn verification off. Ask the user for the certificate authority file (`--ca FILE`){PIN_OFFER}.") from None
     except (ssl.SSLError, OSError) as e:
         sock.close()
         raise TlsFailed(_handshake_failure(target, e)) from None

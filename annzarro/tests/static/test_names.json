@@ -201,6 +201,23 @@
   "test_nothing_of_a_far_end_without_the_key_reaches_anybody",
   "test_the_instructions_are_the_helpers_and_the_guide_is_annzarros"
  ],
+ "annzarro/tests/agent/bridge/test_key_orders.py": [
+  "test_a_door_that_says_nothing_had_no_call",
+  "test_a_line_that_is_no_http_is_not_logged",
+  "test_a_nonce_that_waited_for_the_lock_is_not_used",
+  "test_a_prompt_from_before_the_last_connection_is_no_new_one",
+  "test_a_prompt_whose_request_was_denied_is_no_new_one",
+  "test_a_request_that_waits_does_not_stand_before_a_connection",
+  "test_a_request_that_was_refused_is_asked_again",
+  "test_a_site_whose_certificate_is_not_trusted_gets_no_offer_of_a_pin",
+  "test_a_waiting_key_that_is_too_old_is_a_sentence",
+  "test_after_a_new_connection_the_same_process_works",
+  "test_after_the_address_was_updated_the_same_process_works",
+  "test_it_goes_up_although_the_record_was_changed_meanwhile",
+  "test_of_two_annzarros_at_one_address_the_last_connected_is_taken",
+  "test_the_authority_file_is_kept_whole_and_the_proxy_is_in_the_command",
+  "test_the_run_file_wins_for_an_agent_that_connected_by_a_prompt"
+ ],
  "annzarro/tests/agent/bridge/test_key_ways.py": [
   "test_a_certificate_of_another_annzarro_is_not_known",
   "test_a_certificate_that_ended_is_told_from_a_lost_answer",

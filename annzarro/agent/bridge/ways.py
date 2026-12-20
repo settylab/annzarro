@@ -68,8 +68,8 @@ def try_door(place: Place, invite=None, timeout=FIRST_DIAL_S) -> Reached:
         # a program took the connection and did not show AnnZarro's key; everything else is silence
         other = isinstance(step, (transport.TlsFailed, transport.DoorBusy))
         raise DoorShut(sentences.another_program(place.target.host, place.port) if other else None, isinstance(step, transport.DoorBusy)) from None
-    except signed.NoAnswer:             # its key answered and then nothing came: the door is there
-        raise CannotConnect(sentences.LOST) from None
+    except signed.NoAnswer:             # its key answered and then nothing came: the door is there, and no other way is tried
+        raise CannotConnect(sentences.nothing_answers(place.url)) from None
     door.timeout = transport.TIMEOUT_S
     return Reached(wire.WAY_ENTRANCE, door, _checked(told))
 
@@ -86,7 +86,7 @@ def try_page(place: Place, invite=None, notes=()) -> Reached:
         step = error.__cause__
         if isinstance(step, (transport.ConnectionFailed, type(None))):
             raise CannotConnect(sentences.nothing_answers(shown)) from None
-        raise CannotConnect(sentences.Said(step.message, sentences.TELL)) from None
+        raise CannotConnect(sentences.Said(step.message.replace(transport.PIN_OFFER, ""), sentences.TELL)) from None
     except signed.NoAnswer:
         raise CannotConnect(sentences.nothing_answers(shown)) from None
     return Reached(wire.WAY_PAGE, side, _checked(told), tuple(notes))

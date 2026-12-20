@@ -55,6 +55,7 @@ def elsewhere(run: local.RunFile) -> Optional[Said]:
 
 def _ask(session, name, key) -> None:
     try:
+        session.verify_server()                         # its nonce lives 30 s, and the lock may have been waited for longer
         session.connect_key(name, base64.b64encode(keys.spki(key.public_key())).decode("ascii"))
     except local.LocalError as error:
         raise CannotConnect(Said(str(error), sentences.TELL)) from None
