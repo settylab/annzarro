@@ -481,9 +481,9 @@ and dendrograms.
 
 ## Waiting, asking first, refusals
 
-The panel follows the cost tiers of every computation: under 5 seconds it draws as you edit, up to a minute it computes
-without asking, up to 10 minutes it asks first, and beyond it refuses with the reason, with **Try anyway** where the server
-allows it. While it waits, the previous drawing stays. What each notice says, **Try anyway**, **Don't ask again for this
+The panel follows the cost tiers of every computation: up to a minute it computes a moment after you stop editing, up to
+10 minutes it asks first, and beyond it refuses with the reason, with **Try anyway** where the server allows it. While it
+computes, the plot shows that it is loading. What each notice says, **Try anyway**, **Don't ask again for this
 panel** and the buttons that fix a refusal are explained in {doc}`long-computations`. The sentences particular to this plot:
 
 ```{figure} ../_static/screens/user-guide/cellgene-refused.png
