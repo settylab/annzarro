@@ -7,9 +7,14 @@
  * yet. The panel's own source cannot say so: a Count Plot whose grouping holds an edit back reads `ready`. So the chain is walked here:
  * over the declared references (utils/panel-references.js) and over what the modules of derived values report (`reportSources` of
  * utils/settle-bus.js). Nothing is asked of the server, and no value is read again.
+ *
+ * Sources that are up to date are not enough: the figure must be made from them. So the version each drawing was made from is compared
+ * with the one its source has, and a plot that is loading or being drawn does not show the present state yet.
  */
 import { dependsOn } from './panel-references.js';
-import { sourceBooks } from './settle-bus.js';
+import { sourceBooks, workOn } from './settle-bus.js';
+import { hasLoads } from './load-scope.js';
+import { drawnFromEarlier } from './host-binding.js';
 import { isConsumer } from './consumer-kinds.js';
 import { tableOfCells } from './group-stat-model.js';
 import { AXIS_PREFIX, isOpen, panelOf, titleOfPanel } from './group-host.js';
@@ -28,6 +33,12 @@ function panelOfSource(id) {
 function tableWaits(id) {
     const panel = panelOf(id);
     return !!panel && isOpen(panel) && typeof panel.isReady === 'function' && !panel.isReady();
+}
+
+/** The plot a panel has drawn, or null. */
+function plotOf(id) {
+    const tiles = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document : null;
+    return tiles ? tiles.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"] .js-plotly-plot`) : null;
 }
 
 /**
@@ -91,6 +102,10 @@ export function panelStanding(id) {
     }
     if (working) return { kind: 'working', title: titleOfPanel(working), self: working === id, seconds: null, own: first, update: null };
     if (failed) return { kind: 'failed', title: titleOfPanel(failed), self: failed === id, seconds: null, own: true, update: null };
+    // every source is up to date: is the figure made from it? A load has the plot's own loading pill, which says it
+    const plot = plotOf(id);
+    const loads = !!plot && hasLoads(plot);
+    if (loads || (plot && workOn(plot)) || drawnFromEarlier(id)) return { kind: 'working', title: titleOfPanel(id), self: true, seconds: null, own: loads, update: null };
     return null;
 }
 

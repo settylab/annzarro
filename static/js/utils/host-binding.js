@@ -283,6 +283,17 @@ export function sweepStaleRecords(host) {
 }
 
 /**
+ * Whether the figure of a panel was made from values that are not the ones its sources have now: the key each drawing was made from is
+ * compared with the key its source shows. Values that are still on their way are the source's to say.
+ * @param {string} id - the panel
+ * @returns {boolean}
+ */
+export function drawnFromEarlier(id) {
+    for (const binding of BINDINGS) for (const host of binding.hosts()) if (panelIdOf(host) === id && binding.drawnFromEarlier(host)) return true;
+    return false;
+}
+
+/**
  * One provider's records on the page's hosts, registered with the painter.
  * @param {Object} spec
  * @param {string} spec.id - the provider's id: its notices' and its actions'
@@ -521,6 +532,13 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
             const shown = own.shownOf(host);
             return (shown && shown.provider === id && map.get(shown.role)) || [...map.values()][0] || null;
         },
+        /** `figureKey`: what a plot that draws its record by itself (a count plot) drew; `drawnKey`: what a load gave the drawing. */
+        drawnFromEarlier: (host) => [...recordsOf(host).values()].some((rec) => {
+            const from = rec.figureKey || rec.drawnKey;
+            if (!from || isHover(rec.role) || !stillUsed(rec)) return false;
+            const snap = rec.handle.read();
+            return !!snap && snap.state === 'ready' && !!snap.values && (snap.shownKey || snap.key) !== from;
+        }),
         /** The hosts this provider has records on. */
         hosts: () => [...live],
         /** The notice a record would say now, for a host's own use (an axis placeholder of a load that failed). */

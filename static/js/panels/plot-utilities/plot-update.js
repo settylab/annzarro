@@ -1,3 +1,4 @@
+import { duringWork } from '../../utils/settle-bus.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { plotlyColorscale } from '../../utils/color-scales.js';
@@ -1681,9 +1682,8 @@ export async function refocusAxisOnEntity(
  * @param {Function} refreshPlot - Function to refresh the plot
  * @returns {Promise<void>} - Promise that resolves when update is complete
  */
-export async function updatePlotOnTableChange(plotContainer, data, settings, refreshPlot) {
-  console.log(`Updating plot after table change with filter: ${settings.tableFilter || 'none'}`);
-
+export const updatePlotOnTableChange = (...args) => duringWork('a plot being masked again', () => maskAgain(...args), args[0]);
+async function maskAgain(plotContainer, data, settings, refreshPlot) {
   // A table that reloads for a new subset or part says so while this plot's
   // own reload for it is in flight, and that notice aborts it (one batch of
   // panel updates at a time, panel-manager.js): the series here are half
@@ -1707,7 +1707,6 @@ export async function updatePlotOnTableChange(plotContainer, data, settings, ref
   
   // If table entities didn't change, no need to update the plot
   if (!tableEntitiesChanged) {
-    console.log("Table entities unchanged, no plot update needed");
     return Promise.resolve();
   }
   

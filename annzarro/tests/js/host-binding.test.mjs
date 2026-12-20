@@ -476,3 +476,25 @@ test('a setting that moves while a load waits ends that load; only the new one r
     await assert.rejects(next, { name: 'AbortError' });
     assert.ok(second.attempts <= 3, `the new load: ${second.attempts}`);
 });
+
+test('a figure made from other values than its source has now is an earlier one, whoever drew it', () => {
+    const { b, src } = binding();
+    const h = { ...host(), id: 'plot-container-P' };
+    const rec = b.recordFor(h, 'color', { key: 'G1' });
+    const is = (want, why) => assert.equal(HB.drawnFromEarlier('P'), want, why);
+    const value = (n) => ({ state: 'ready', title: 'G1', key: `G1:${n}`, values: [n] });
+    src.handles[0].snap = value(1);
+    is(false, 'nothing is drawn of it yet');
+    rec.drawnKey = 'G1:1';
+    is(false);
+    src.handles[0].snap = value(2);
+    is(true, 'the source has a newer version');
+    assert.equal(HB.drawnFromEarlier('Q'), false, 'another panel');
+    src.handles[0].snap = { ...value(1), state: 'updating', key: 'G1:2', shownKey: 'G1:1' };
+    is(false, 'on its way: the source says so itself');
+    src.handles[0].snap = value(2);
+    rec.drawnKey = 'G1:2';
+    is(false, 'drawn');
+    rec.figureKey = 'G1:1';
+    is(true, 'a plot that draws its record by itself says what it drew');
+});

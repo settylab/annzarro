@@ -519,3 +519,64 @@ test('a check of the cost that gets no answer leaves the edit held, and Update a
     await settle();
     assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y']);
 });
+
+test('an answer about the cost that comes after its time is used as if it had come in time', async () => {
+    for (const [seconds, expected] of [[1, 'applied'], [30, 'held']]) {
+        let answer = null;
+        let late = false;
+        const w = world({ estimateSeconds: () => seconds, beforeEstimate: () => (late ? new Promise((resolve) => { answer = resolve; }) : null) });
+        const src = w.add('G1', 'Late', ['x']);
+        const { handle } = w.watch('G1', 'a');
+        await ready(w, handle, 0);
+        late = true;
+        src.items = ['x', 'y'];
+        w.sources.sourceChanged('G1');
+        w.fire();
+        await settle();
+        w.fire();                                    // the time the check may take is over
+        await settle();
+        assert.deepEqual(handle.read().held, { edits: 1, seconds: null });
+        answer();
+        await settle();
+        assert.deepEqual(handle.read().held, expected === 'held' ? { edits: 1, seconds: 30 } : null);
+        assert.equal(handle.read().state, expected === 'held' ? 'ready' : 'updating');
+    }
+});
+
+test('a late answer about an edit that was pressed, or edited again, changes nothing', async () => {
+    let answer = null;
+    let late = false;
+    const w = world({ beforeEstimate: () => (late ? new Promise((resolve) => { answer = resolve; }) : null) });
+    const src = w.add('G1', 'Late', ['x']);
+    const { handle } = w.watch('G1', 'a');
+    await ready(w, handle, 0);
+    late = true;
+    src.items = ['x', 'y'];
+    w.sources.sourceChanged('G1');
+    w.fire();
+    await settle();
+    w.fire();
+    await settle();
+    const first = answer;
+    src.items = ['x', 'y', 'z'];
+    w.sources.sourceChanged('G1');
+    first();
+    await settle();
+    assert.equal(w.sources.status('G1').checking, true, 'the answer was about the edit before this one');
+    assert.equal(w.calls.compute.length, 1);
+});
+
+test('what was edited while its input was not known counts as soon as the input is, also when nobody tells the source', async () => {
+    const w = world();
+    const src = w.add('G1', 'Gated', ['x']);
+    const { handle } = w.watch('G1', 'a');
+    await ready(w, handle, 0);
+    src.gate = () => ({ state: 'computing' });
+    src.items = ['x', 'y'];
+    w.sources.sourceChanged('G1');
+    assert.equal(handle.read().state, 'updating');
+    src.gate = null;
+    handle.read();
+    await settle();
+    assert.equal(w.sources.status('G1').checking, true);
+});

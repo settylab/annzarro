@@ -160,3 +160,23 @@ test('the notice of previous numbers gives way to every notice a plot has of its
     }
     assert.equal(PRIORITY.at(-1), 'previous');
 });
+
+test('with every source up to date, a plot that loads or is being drawn still shows an earlier state, and is not saved', async () => {
+    const { beginLoad, endLoad } = await import('../../../static/js/utils/load-scope.js');
+    const plot = {};
+    globalThis.CSS = { escape: (x) => x };
+    globalThis.document = { querySelector: (q) => (q.includes('"P"') ? plot : null) };
+    try {
+        assert.equal(panelStanding('P'), null);
+        const end = beginWork('a plot being drawn', plot);
+        assert.deepEqual([panelStanding('P').kind, panelStanding('P').self, panelStanding('P').own], ['working', true, false]);
+        assert.equal(saveRefusal('P'), 'It is being updated. Wait until it is, then save it again.');
+        assert.equal(panelStanding('Q'), null, 'another plot');
+        end();
+        assert.equal(panelStanding('P'), null);
+        const signal = beginLoad(plot, 'plot');
+        assert.deepEqual([panelStanding('P').kind, panelStanding('P').own], ['working', true], 'the loading pill says it');
+        endLoad(plot, signal);
+        assert.equal(panelStanding('P'), null);
+    } finally { delete globalThis.document; }
+});

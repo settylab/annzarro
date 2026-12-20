@@ -1,8 +1,8 @@
 /**
- * Derived sources: who depends on which source's derived values (a signature's score today, a cell grouping next),
- * and what an edit of the source does to them. It does not know what a source is: the provider says how a source's
- * recipe is read in each consumer's option, how it is hashed and keyed, and the store computes and caches. Pure (no
- * DOM, no page state): the page supplies the sources, the dataset and subset, and a timer.
+ * Derived sources: who depends on which source's derived values (a signature's score, a cell grouping), and what an edit of the source
+ * does to them. It does not know what a source is: the provider says how a source's recipe is read in each consumer's option, how it is
+ * hashed and keyed, and the store computes and caches. Pure (no DOM, no page state): the page supplies the sources, the dataset and
+ * subset, and a timer.
  *
  * A CONSUMER (a plot's x, y, colour or hover, a table's column, a grouping's factor; utils/consumer-kinds.js) holds a
  * HANDLE on one source, in one OPTION (for a score: its method and layer). `handle.read()` says where it stands:
@@ -20,13 +20,12 @@
  * reply), and otherwise the edits collect (`held`; never with nobody at the page) until `update(id)`. Consumers keep the previous values
  * meanwhile: of an earlier state, which the sources say in the page's one list of work (utils/settle-bus.js), and an export waits for it.
  *
- * A store that can (`store.keep`) is told which values a handle still shows after it left their key, so what holds
- * memory outside the heap stays counted until it is replaced; if the store drops them (`keeper.dropped()`), the
- * handle stops showing them.
+ * A store that can (`store.keep`) is told which values a handle still shows after it left their key, so what holds memory outside the
+ * heap stays counted until it is replaced; if the store drops them (`keeper.dropped()`), the handle stops showing them.
  *
- * A read never hashes. What an applied recipe gives per option (its variant recipe, hash and fields) is worked out
- * once: a handle is read on every paint, progress frame and hover, and a hash may walk every gene. An applied recipe
- * is a private copy that is never edited (`copyOf`), so what follows from it never changes; an edit replaces it.
+ * A read never hashes. What an applied recipe gives per option (its variant recipe, hash and fields) is worked out once: a handle is read
+ * on every paint, progress frame and hover, and a hash may walk every gene. An applied recipe is a private copy that is never edited
+ * (`copyOf`), so what follows from it never changes; an edit replaces it.
  */
 import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, usageOf } from './consumer-kinds.js';
@@ -62,10 +61,8 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
  * @param {Sources} options.sources
  * @param {() => {dataset: string, subset: (string|null), cells?: (number|null)}} options.context
  * @param {(recipe: Object, option: Object) => Variant} options.variantOf - a recipe read in a consumer's option
- * @param {(recipe: Object) => (variant: Object) => string} [options.hashOf] - a recipe's hasher: walks its long parts
- *   once, then hashes each variant of it; not needed when every variant carries its `hash`
- * @param {(recipe: Object, hash: Function) => string} options.editHashOf - covers every variant the recipe can give:
- *   equal edit hashes mean no setting changed
+ * @param {(recipe: Object) => (variant: Object) => string} [options.hashOf] - walks a recipe's long parts once, then hashes each variant
+ * @param {(recipe: Object, hash: Function) => string} options.editHashOf - covers every variant: equal means no setting changed
  * @param {(parts: {hash: string, dataset: string, subset: (string|null)}) => string} options.keyOf - the store key
  * @param {(recipe: Object) => Object} [options.copyOf] - a copy no later edit of the source can change (the recipe
  *   itself when `recipe()` makes a fresh one each time)
@@ -179,8 +176,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const snap = handle.read();
         try { handle.onChange(snap); } catch (error) {
             console.error('Source consumer:', error);
-            // the consumer's drawing threw: it must not sit on "computing" with the error in the console only. A consumer that gave an
-            // `onError` says so in its own words (utils/draw-failure.js); every other hears a failed snapshot, which each already shows
+            // the drawing threw, which must be said: by the consumer's `onError` (utils/draw-failure.js), else by a failed snapshot
             const tell = handle.onError || ((e) => handle.onChange({ ...snap, state: 'failed', reason: 'draw_failed', message: drawFailureText('This view', e) }));
             try { tell(error); } catch (again) { console.error('Source consumer error handler:', again); }
         }
@@ -266,6 +262,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             }
             return { ...base, state, ...rest };
         }
+        if (missed.has(id)) queueMicrotask(() => { if (missed.has(id)) sourceChanged(id); });      // the gate is gone: what was edited behind it counts
         const held = heldOf(id);
         const v = variantFor(appliedOf(id, src), handle.option, handle.optionKey);
         if (v.none) {
@@ -281,9 +278,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             setShown(handle, null);
             return { ...base, held, state: failureStates[snap.reason], message: snap.message };
         }
-        // A value covers the cells shown. One of another size is for other cells (a subset changed while it was on
-        // its way, or a stale entry): it is asked for again once, and then stated as failed with Retry, never shown
-        // and never waited on in silence.
+        // A value covers the cells shown. One of another size is for other cells (a subset changed while it was on its way, or a stale
+        // entry): it is asked for again once, and then stated as failed with Retry, never shown and never waited on in silence.
         const got = snap.state === 'ready' && snap.values && typeof ctx.cells === 'number' ? countOf(snap.values) : null;
         if (got !== null && got !== ctx.cells) {
             if (handle.mismatchKey !== key) {
@@ -365,11 +361,18 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const wanted = optionsUsed(id).map((o) => variantOf(edited, o)).filter((v) => !v.none).map((v) => ({ recipe: v.recipe, hash: hashOfVariant(v, () => hash) }));
         // a failure shows when the edit is applied and computed
         const asked = Promise.all(wanted.map((v) => store.estimateFor(v.recipe, ctx.dataset, v.hash).catch(() => null)));
-        // an answer that does not come leaves the edit held, which the consumers say, and Update applies it
         let patience = null;
         const replies = await Promise.race([asked, new Promise((resolve) => { patience = setTimer(() => resolve(null), CHECK_MS); })]);
         clearTimer(patience);
-        if (!replies) for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash);
+        if (!replies) {
+            for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash);
+            asked.then((late) => costKnown(id, mine, late));
+        }
+        costKnown(id, mine, replies);
+    }
+
+    /** What an edit costs, or null when no answer came in time: it is held then, which its consumers say, until the answer or Update. */
+    function costKnown(id, mine, replies) {
         const now = pending.get(id);
         if (!now || now.token !== mine) return;
         let reply = null;
@@ -404,8 +407,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const p = pending.get(id);
         const hash = hashOf(live);                 // the live recipe's long parts, walked once for every hash below
         if (!changesValue(id, live, was, hash)) {
-            // edited back to what is shown, or changed only what no consumer reads: the settings are kept, and
-            // nothing is asked for
+            // edited back to what is shown, or changed only what no consumer reads: the settings are kept, nothing is asked for
             if (p && p.timer) clearTimer(p.timer);
             pending.delete(id);
             pressed.delete(id);
@@ -413,8 +415,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             notifySource(id);
             return;
         }
-        // nothing is shown for the recipe applied (no input yet, an input a mode cannot use): there is no drawing to keep while an edit
-        // is checked, so it is applied at once and the consumers show its progress, never the empty prompt of the old plan
+        // nothing is shown for the recipe applied (no input yet, one a mode cannot use): with no drawing to keep the edit is applied at once
         if (pressed.has(id) || showsNothing(id, was)) {
             if (p && p.timer) clearTimer(p.timer);
             apply(id);

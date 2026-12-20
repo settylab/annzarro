@@ -845,7 +845,7 @@ function vennFitTag(fit) {
         function draw() {
             const found = shownTable();
             const theme = currentTheme() === 'dark' ? 'dark' : 'light';
-            const live = shown();
+            const live = shown(); const rec = binding.recordsOf(_dom.plot).get(ROLE); if (rec) rec.figureKey = found ? _snap.shownKey || _snap.key : null;
             const from = [found && found.grid, found && found.made, live, theme, _title, _points];
             if (_drawnFrom && from.every((x, i) => x === _drawnFrom[i])) return;
             _drawnFrom = from;

@@ -24,6 +24,7 @@
  "annzarro/tests/browser/test_dataset_dropdown_height.py": 5.5,
  "annzarro/tests/browser/test_dataset_path_link.py": 2.7,
  "annzarro/tests/browser/test_disabled_panels.py": 3.5,
+ "annzarro/tests/browser/test_figure_is_of_the_present_state.py": 20.0,
  "annzarro/tests/browser/test_focus_on_load.py": 13.1,
  "annzarro/tests/browser/test_focus_outside_subset.py": 12.7,
  "annzarro/tests/browser/test_gene_set_panel.py": 132.6,
