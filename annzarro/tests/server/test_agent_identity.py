@@ -504,7 +504,7 @@ def test_a_python_without_the_library_gets_a_sentence(state, monkeypatch):
     for name in [m for m in sys.modules if m.split(".")[0] == "cryptography"]:
         monkeypatch.setitem(sys.modules, name, None)
     assert "`cryptography` cannot be loaded" in _refused(state)
-    assert _contents(state) == {}
+    assert not _folder(state).exists()
 
 
 def _command(monkeypatch, capsys, state):
@@ -529,3 +529,77 @@ def test_the_command_says_why_there_is_none(state, monkeypatch, capsys):
     _file(state, "key").write_bytes(b"")
     rc, out, err = _command(monkeypatch, capsys, state)
     assert (rc, out) == (1, "") and "cannot be read" in err and "Traceback" not in err
+
+
+def test_a_record_of_a_later_version_is_not_read(state):
+    _prepare(state)
+    path = _folder(state) / "identity.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "version": 2}))
+    assert "identity.json" in _refused(state).reason
+
+
+@pytest.mark.parametrize("old,new", [(b"\x2a\x86\x48\xce\x3d\x02\x01", b"\x2a\x86\x48\xce\x3d\x02\x03"),
+                                     (b"\xa0\x03\x02\x01\x02", b"\xa0\x03\x02\x01\x03")], ids=["key type", "version"])
+def test_a_damaged_certificate_of_any_kind_is_made_again(state, old, new):
+    made = _prepare(state)
+    der = _certificate(state).public_bytes(serialization.Encoding.DER)
+    assert old in der
+    made.certificate_file.write_bytes(ssl.DER_cert_to_PEM_cert(der.replace(old, new, 1)).encode())
+    assert _prepare(state) == made and _certificate(state).not_valid_before_utc.year == 1970
+
+
+def test_a_second_certificate_in_the_file_goes(state):
+    made = _prepare(state)
+    made.certificate_file.write_bytes(made.certificate_file.read_bytes() + _of_another_key(state))
+    _prepare(state)
+    assert made.certificate_file.read_bytes().count(b"BEGIN") == 1
+
+
+@pytest.mark.parametrize("full", [0o755, 0o640], ids=["the folder", "a file"])
+def test_one_command_closes_the_whole_folder(state, full):
+    """After a copy that opened everything, the user is sent once and not once for each file."""
+    _prepare(state)
+    folder = _folder(state)
+    if full == 0o755:
+        os.chmod(folder, 0o755)
+    for path in folder.iterdir():
+        os.chmod(path, 0o640)
+    command = _refused(state).fix
+    assert command == f"chmod -R go-rwx {folder}"
+    subprocess.run(command.split(), check=True)
+    _prepare(state)
+
+
+@pytest.mark.parametrize("version,good", [("45.0.7", False), ("3.4.8", False), ("46.0.0", True), ("100.0", True)])
+def test_a_library_that_is_too_old_is_said_at_the_first_start(state, monkeypatch, caplog, version, good):
+    import cryptography
+    monkeypatch.setattr(cryptography, "__version__", version)
+    if good:
+        assert _prepare(state)
+        return
+    assert _refused(state).reason == "the Python library `cryptography` cannot be loaded" and version in caplog.text
+    assert not _folder(state).exists()
+
+
+def test_the_oldest_library_is_the_one_the_package_asks_for():
+    import tomllib
+    from pathlib import Path
+    project = tomllib.loads((Path(__file__).resolve().parents[3] / "pyproject.toml").read_text())["project"]
+    assert f"cryptography>={identity.OLDEST_LIBRARY}" in project["dependencies"]
+
+
+def test_what_a_killed_write_left_goes_at_the_next_start(state):
+    made = _prepare(state)
+    folder = _folder(state)
+    left = [folder / f".{made.key_file.name}_abc.tmp", folder / ".identity.json_x.tmp"]
+    for path in left:
+        path.write_bytes(_pem(keys.new_key()))
+        path.chmod(0o600)
+    others = [folder / "notes.tmp", folder / ".hidden"]
+    for path in others:
+        path.write_text("mine")
+    before = _contents(state)
+    identity.read(_config(state))
+    assert all(p.exists() for p in left), "a reader changes nothing"
+    assert _prepare(state) == made
+    assert not any(p.exists() for p in left) and all(p.exists() for p in others) and len(_contents(state)) == len(before) - 2

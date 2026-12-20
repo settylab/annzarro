@@ -15,7 +15,8 @@ another. The folder gets its rights when it is made, and is checked from then on
 it is made again around the same key, and the fingerprint stays. It names no time of the clock, which may be wrong at a start and put
 right later.
 
-A first start that ended half way leaves a key that no record names; the next start takes it as the current one.
+A first start that ended half way leaves a key that no record names; the next start takes it as the current one. A file that was still
+being written goes: it may hold a key, and no one knows it.
 """
 from __future__ import annotations
 
@@ -39,6 +40,7 @@ logger = logging.getLogger(__name__)
 DIR = "agent-identity"
 RECORD_FILE = "identity.json"
 VERSION = 1
+OLDEST_LIBRARY = 46         # as in pyproject.toml
 #: The certificate's dates. The end is RFC 5280's "no well-defined expiration date" (4.1.2.5). The beginning is a fixed day before any
 #: clock (chosen): a certificate from "now" would not be valid yet after a clock that ran ahead is put right.
 BEGIN = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -71,6 +73,7 @@ def prepare(config, instance) -> Identity:
     """The key and certificate of this AnnZarro, made where there are none yet. Processes that start together get the same."""
     def first_or_current(folder):
         with atomic_store.locked(str(folder / RECORD_FILE)):
+            _remove_unfinished(folder)
             record = _record(folder)
             name = record["current"] if record else _left_by_a_first_start(folder) or _new_key(folder)
             _frame(folder, name, instance)
@@ -97,6 +100,7 @@ def _in_folder(config, step, make):
         raise IdentityError(problem)
     folder = directory(config)
     try:
+        _library()
         if not _there(folder, stat.S_ISDIR):
             if not make:
                 raise _no_key(folder)
@@ -125,6 +129,13 @@ def _certificate_file(folder, name) -> Path:
     return folder / f"{name}.crt"
 
 
+def _library() -> None:
+    """``cryptography`` is there and new enough; the package asks for it, and an install that left the dependencies out may have another."""
+    import cryptography
+    if int(cryptography.__version__.split(".")[0]) < OLDEST_LIBRARY:
+        raise ImportError(f"it is version {cryptography.__version__}, and AnnZarro needs {OLDEST_LIBRARY} or later")
+
+
 # ---- the steps of a key: made, framed, made current (under the lock of the record) ------------------------------------------------
 
 def _new_key(folder) -> str:
@@ -146,6 +157,16 @@ def _frame(folder, name, instance) -> None:
 def _make_current(folder, name) -> None:
     made = datetime.now(timezone.utc).isoformat()
     atomic_store.write_json(str(folder / RECORD_FILE), {"version": VERSION, "current": name, "made": made, "next": None, "issuers": []})
+
+
+def _remove_unfinished(folder) -> None:
+    """What a write that was killed left behind. Every writer holds the lock, so none of these is being written."""
+    for name in os.listdir(folder):
+        if name.startswith(".") and name.endswith(".tmp"):
+            try:
+                os.unlink(folder / name)
+            except OSError as error:
+                logger.warning("Agents: %s could not be removed: %s", folder / name, type(error).__name__)
 
 
 def _left_by_a_first_start(folder):
@@ -217,13 +238,15 @@ def _certificate(key, instance) -> bytes:
 def _frames(pem, key, instance) -> bool:
     """Whether ``pem`` is the certificate :func:`_certificate` makes for this key and instance."""
     from cryptography import x509
-    from cryptography.exceptions import InvalidSignature
+    from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
+    from cryptography.hazmat.primitives import serialization
     try:
         found = x509.load_pem_x509_certificate(pem or b"")
         found.verify_directly_issued_by(found)
-        return (found.public_key() == key.public_key() and found.subject == _name(instance)
-                and (found.not_valid_before_utc, found.not_valid_after_utc) == (BEGIN, END))
-    except (ValueError, TypeError, InvalidSignature):
+        # the whole file: OpenSSL would take a second certificate in it for an issuer too
+        return (found.public_bytes(serialization.Encoding.PEM) == pem and found.public_key() == key.public_key()
+                and found.subject == _name(instance) and (found.not_valid_before_utc, found.not_valid_after_utc) == (BEGIN, END))
+    except (ValueError, TypeError, InvalidSignature, UnsupportedAlgorithm, x509.InvalidVersion):
         return False
 
 
@@ -246,7 +269,7 @@ def _there(path, kind=stat.S_ISREG) -> bool:
             raise _untrusted(path, f"it belongs to {owner._user_name(st.st_uid)}", advice=f"Restore it, or {NEW_KEY}")
         if st.st_mode & 0o077:
             raise _untrusted(path, f"other users can reach it, mode {stat.S_IMODE(st.st_mode):04o}",
-                             fix=f"chmod go-rwx {shlex.quote(str(path))}",
+                             fix=f"chmod -R go-rwx {shlex.quote(str(path if stat.S_ISDIR(st.st_mode) else path.parent))}",
                              advice=f"If somebody may have copied AnnZarro's key, {NEW_KEY}")
     return True
 
