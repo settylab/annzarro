@@ -18,23 +18,6 @@
       "add",
       "change"
     ],
-    "ways": [
-      "encrypted",
-      "http",
-      "https"
-    ],
-    "ended": [
-      "taken_back",
-      "not_allowed",
-      "removed",
-      "page_closed",
-      "not_collected",
-      "expired",
-      "replaced",
-      "new_key",
-      "unused",
-      "session"
-    ],
     "claimKinds": [
       "same",
       "visible",
@@ -94,8 +77,6 @@
     "pairingCodeS": 600,
     "requestS": 600,
     "pageAskS": 30,
-    "pageOpenS": 90,
-    "pageGoneS": 30,
     "unlockKeyS": 300,
     "nameChars": 40
   },
