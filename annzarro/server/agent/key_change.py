@@ -51,7 +51,7 @@ def announce(config, instance):
             name = identity._new_key(folder)
             identity._frame(folder, name, instance)
             identity.know(config, name)
-            coming = (name, identity.clock() + identity.ANNOUNCED_S)
+            coming = (name, int(identity.clock()) + identity.ANNOUNCED_S)          # whole seconds: written down it is never later, and so never too far ahead
             identity.write_record(folder, now.current, record["made"], coming, now.issuers)
             return coming
     return identity._in_folder(config, step, make=False)

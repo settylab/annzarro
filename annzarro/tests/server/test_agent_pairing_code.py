@@ -378,6 +378,7 @@ NOT_A_COUNT.update({
     "machine._STEPS": "the contract's table, read at import",
     "machine._SAME": "the contract's table, read at import",
     "machine.MOVES": "the contract's facts, filled at import",
+    "signed_way.ROUTES": "the routes of a signed request, a table",
     "request_routes.PAGE": "the shape of a page id, a constant",
 })
 

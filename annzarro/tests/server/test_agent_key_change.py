@@ -75,6 +75,14 @@ def test_announcing_twice_is_one_next_key_and_the_current_one_stays(here):
     assert first[1] == pytest.approx(clock.now + 5 * DAY, abs=1) and len(_files(app)) == 4
 
 
+def test_the_day_is_never_written_later_than_it_is(here):
+    """A time between two microseconds would be rounded up, and the key be refused as too far ahead."""
+    app, clock = here
+    clock.now += 0.9999999
+    _announce(app)
+    assert next_key.read(Agent(app).hello()["next_key"], clock.now)
+
+
 def test_both_forms_say_the_same_key_and_day(here):
     app, clock = here
     key, begins = _announce(app)
@@ -474,13 +482,14 @@ def test_a_lost_key_is_not_made_again_while_agents_know_it(here):
 
 def test_another_key_put_into_the_folder_is_not_served_until_a_restart(here):
     app, _ = here
+    way = Signer(app).way
     name = identity._new_key(_folder(app))
     identity._frame(_folder(app), name, _name(app.config))
     identity._make_current(_folder(app), name)
     with pytest.raises(identity.IdentityError, match="another key than the one this AnnZarro serves"):
         identity.read(app.config)
     with pytest.raises(signed.SignedWayError):
-        signed.SignedWay(Signer(app).way, name).hello()
+        signed.SignedWay(way, name).hello()
     assert identity.prepare(app.config, _name(app.config)).fingerprint == name, "a start takes what is there"
 
 

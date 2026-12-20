@@ -199,6 +199,7 @@ class _Handler(WSGIRequestHandler):
         environ = super().make_environ()
         for name in [n for n in environ if n in _NOT_BELIEVED or n.startswith("HTTP_X_FORWARDED_")]:
             del environ[name]
+        environ["wsgi.url_scheme"] = "https"            # werkzeug goes by a context of the server's own, and here each connection has one
         environ["wsgi.input"] = io.BytesIO(self.body)
         if "CONTENT_LENGTH" in environ:         # said twice, it could be another number than the one that was read
             environ["CONTENT_LENGTH"] = str(len(self.body))
