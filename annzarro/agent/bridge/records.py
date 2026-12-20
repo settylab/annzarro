@@ -2,7 +2,7 @@
 
 In ``<agent home>/agents/`` (0700), each file 0600: ``<instance>.<name>.json`` is a connection, with its ``.key`` and, for the entrance, its
 ``.crt``. A request the user has not allowed yet has ``.waiting.json`` and ``.waiting.key``, and never touches the connection's files before it
-was allowed. ``.seen.json`` keeps the invitations of a request that ended. ``.lock`` is held while ``connect`` runs. ``<name>`` is :func:`slug` of the agent's name, so two agents never share a key.
+was allowed. ``.seen.json`` keeps the invitations of a request that ended, and the best version it was offered. ``.lock`` is held while ``connect`` runs. ``<name>`` is :func:`slug` of the agent's name, so two agents never share a key.
 
 The agent home is ``~/.annzarro-agent``, outside AnnZarro's state folder: that folder is the thing people copy. Connections with a token stay
 where they are (``tokens.py``)."""
@@ -157,7 +157,7 @@ class Files:
     def drop_waiting(self, ended: Optional[dict] = None) -> None:
         """``ended``: the request, where it became no connection. Its invitations stay known: none of them is a new prompt later."""
         if ended:
-            self._write_json("seen.json", {field: ended.get(field) for field in (*_TEXTS, "invites")})
+            self._write_json("seen.json", {field: ended.get(field) for field in (*_TEXTS, "invites", "best_version")})
         for end in ("waiting.json", "waiting.key"):
             _remove(self.path(end))
 

@@ -12,11 +12,10 @@ from typing import NamedTuple, Optional
 
 from annzarro.agent import fingerprint, keys, messages, signed, wire
 
-from . import records, sentences, transport, ways
+from . import agreement, records, sentences, transport, ways
 from .sentences import CannotConnect, Said
 
 KEY_LIFE_S = 86400                  # a waiting key older than this is not used again
-VERSION = 1
 
 
 class Asked(NamedTuple):
@@ -45,7 +44,7 @@ def connect(address: str, text: str, name: str, again: bool = False, proxy: Opti
 
 
 def read_prompt(address, text, proxy=None, ca_file=None):
-    """``(place, invitation)`` of a prompt's address and string. Nothing is sent."""
+    """``(place, invitation)`` of a prompt's address and string. Nothing is sent, and nothing will be for a version that is retired here."""
     target = transport.parse_url(address)
     try:
         prompt = fingerprint.read_connect_string(text)
@@ -53,6 +52,7 @@ def read_prompt(address, text, proxy=None, ca_file=None):
         raise CannotConnect(sentences.COPIED_WRONGLY) from None
     except ValueError:
         raise CannotConnect(sentences.NOT_A_STRING) from None
+    agreement.prompt_usable()
     return ways.Place(target.url, prompt.port, prompt.fingerprint, ca=ca_file and os.path.abspath(os.path.expanduser(ca_file)), proxy=proxy), prompt.invitation
 
 
@@ -61,9 +61,10 @@ def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optiona
     saved. Raises as :func:`connect` does."""
     place, _ = read_prompt(address, text, proxy, ca_file)
     reached = ways.choose(place)
+    version = agreement.agree(reached.hello.get("versions"), agreement.PROMPT).version
     return Said("\n".join([*reached.notes, f"This is the AnnZarro of this prompt, instance {reached.hello['instance'][:8]}. "
                            f"{sentences.way_words(reached.way, place.target.scheme)}. "
-                           f"{sentences.protection(reached.way, reached.hello.get('hybrid') is True)}"]))
+                           f"{sentences.protection(reached.way, reached.hello.get('hybrid') is True, version)}"]))
 
 
 def failed(error: signed.SignedWayError, address: str) -> Said:
@@ -115,10 +116,20 @@ def last_invite(request) -> str:
     return given if isinstance(given, str) else (seen(request) or [""])[-1]
 
 
+def agreed(asked, reached) -> ways.Reached:
+    """``reached`` with the protection version, judged before anything of the agent's own is sent. The request that waits with this very
+    invitation says what was offered before, else the connection and the request that ended."""
+    waiting, *others = _known(asked)
+    before = [waiting] if waiting and last_invite(waiting) == asked.invite else [*others, waiting]
+    best = max((agreement.number(r, "best_version") for r in before if r), default=0)
+    return reached._replace(agreed=agreement.agree(reached.hello.get("versions"), agreement.PROMPT, best, again=asked.again))
+
+
 # ---- the steps, under the lock -----------------------------------------------------------------------------------------------------------
 
 def go_on(asked, reached, files, new_request=None) -> Said:
     """``new_request(files, lines)``: how a request is made where nothing that was saved works."""
+    reached = agreed(asked, reached)
     lines, waiting = [], files.waiting()
     if waiting and not records.holds(waiting[0], asked.place.server_key):
         waiting = None                                  # of another AnnZarro with this instance id; a new request takes its place
@@ -179,13 +190,13 @@ def collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
 def _allowed(asked, reached, files, request, key, told) -> Said:
     certificate = checked_certificate(told, key) if reached.way == wire.WAY_ENTRANCE else None
     user = messages.clean_name(told["user"]) if isinstance(told.get("user"), str) else None
-    record = {**_place_of(asked, reached, request), "version": VERSION, "best_version": VERSION, "next_server_key": None,
+    record = {**_place_of(asked, reached, request), "version": reached.agreed.version, "next_server_key": None,
               "grant": _grant(told), "user": user, "expires": str(told.get("expires") or "")[:40]}
     record.pop("made", None)
     files.allowed(record, key, certificate)
     name, scheme = record["name"], asked.place.target.scheme
     lines = [f"Connected as '{name}' to instance {files.instance[:8]}{f', in the account of {user}' if user else ''}. "
-             f"{sentences.way_words(reached.way, scheme)}. {sentences.protection(reached.way, reached.hello.get('hybrid') is True)}"]
+             f"{sentences.way_words(reached.way, scheme)}. {sentences.protection(reached.way, reached.hello.get('hybrid') is True, reached.agreed.version)}"]
     if told.get("page") != "open":
         lines += sentences.page_hint(name, told.get("page"), False)
     return Said("\n".join(lines), use_tools(asked.place, name))
@@ -220,12 +231,13 @@ def _place_of(asked, reached, record) -> dict:
     """The record with the address, the way and the invitation of this run."""
     tried = int(time.time()) if reached.tried else record.get("tried_entrance") if reached.way == wire.WAY_PAGE else None
     return {**record, "url": asked.place.url, "port": asked.place.port, "server_key": asked.place.server_key, "ca": asked.place.ca, "way": reached.way,
-            "tried_entrance": tried, "state_dir": asked.state_dir or record.get("state_dir"),
+            "tried_entrance": tried, "best_version": reached.agreed.best, "state_dir": asked.state_dir or record.get("state_dir"),
             "invites": seen(record) if asked.invite in (*seen(record), "") else [*seen(record), asked.invite][-records.MAX_INVITES:]}
 
 
 def _connected_already(asked, reached, files, record, key) -> Optional[Said]:
     """"Already connected", or None: the grant has ended, or the prompt is another user's."""
+    agreement.usable(agreement.number(record, "version"))
     side = reached.side
     side.key, new_prompt = key, asked.invite not in (*seen(record), "")
     if reached.way == wire.WAY_ENTRANCE:
@@ -242,7 +254,7 @@ def _connected_already(asked, reached, files, record, key) -> Optional[Said]:
     agent = told.get("agent") if answer.status == 200 and isinstance(told, dict) else None
     if not isinstance(agent, dict) or new_prompt and agent.get("user") is not True:
         return None
-    now = _place_of(asked, reached, record)
+    now = {**_place_of(asked, reached, record), "version": max(reached.agreed.version, agreement.number(record, "version"))}
     moved = (now["url"], now["port"]) != (record["url"], record.get("port"))
     if now != record:
         files.save_record(now)

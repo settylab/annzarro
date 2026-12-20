@@ -10,13 +10,12 @@ import json
 import time
 from typing import Optional
 
-from annzarro.agent import keys, messages, signed, wire
+from annzarro.agent import keys, messages, signed, versions, wire
 
 from . import transport
 
 FIRST_DIAL_S = 5.0                  # chosen by the contract: how long a door that says nothing is waited for
 LISTEN_S = 1.0                      # chosen: how long a refusal is listened for before the empty question is written
-_VERSIONS = messages.HEADERS[messages.REQUEST]["versions"]
 _NEXT_KEY = messages.HEADERS[messages.ANSWER]["next-key"]
 
 
@@ -47,7 +46,7 @@ class Door:
                 refused = transport.ConnectionClosed("The certificate was refused.")
                 refused.refused = why
                 raise refused
-            headers = {_VERSIONS: "1", **({"Content-Type": content_type} if content_type else {})}
+            headers = {versions.HEADER: versions.written(versions.KNOWN), **({"Content-Type": content_type} if content_type else {})}
             return connection.request(method, path, body or None, headers)
 
     def hello(self, invite=None) -> dict:
@@ -109,5 +108,5 @@ def _hello(invite) -> str:
 
 
 def _answer(got: transport.Answer) -> signed.Answer:
-    return signed.Answer(got.status, got.headers.get("content-type", ""), got.body, got.headers.get(_VERSIONS.lower(), ""),
+    return signed.Answer(got.status, got.headers.get("content-type", ""), got.body, got.headers.get(versions.HEADER.lower(), ""),
                          got.headers.get(_NEXT_KEY.lower(), ""))

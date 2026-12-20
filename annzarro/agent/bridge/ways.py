@@ -11,6 +11,7 @@ from typing import NamedTuple, Optional
 from annzarro.agent import signed, wire
 
 from . import page_port, sentences, transport
+from .agreement import Agreed
 from .door import FIRST_DIAL_S, Door
 from .sentences import CannotConnect
 
@@ -38,6 +39,7 @@ class Reached(NamedTuple):
     hello: dict
     notes: tuple = ()               # sentences on the way there
     tried: bool = False             # the door was looked for first, and is not there
+    agreed: Optional[Agreed] = None     # the protection version, once the agent's record was looked at
 
 
 class DoorShut(Exception):
