@@ -28,7 +28,7 @@ function world({ cells = 6, seconds = () => 1, ledger = undefined } = {}) {
         async estimate({ recipe }) {
             calls.estimate.push(recipe);
             const s = await seconds(recipe);          // a promise that does not end is an answer that does not come
-            return { estimate: { seconds: s, tier: s < 5 ? 'live' : 'auto', live_max_s: 5, auto_max_s: 60, max_s: 600 } };
+            return { estimate: { seconds: s, tier: s < 5 ? 'live' : 'auto', auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push(req);
@@ -1142,7 +1142,7 @@ test('the moments of a group are asked for only after the groups of an edit are 
         const asked = { groups: [], genes: [] };            // the costs asked for and not yet told
         const sent = { groups: [], genes: [] };
         const apiOf = (what) => ({
-            estimate: () => new Promise((resolve) => { asked[what].push(() => resolve({ estimate: { seconds: 1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } })); }),
+            estimate: () => new Promise((resolve) => { asked[what].push(() => resolve({ estimate: { seconds: 1, tier: 'live', auto_max_s: 60, max_s: 600 } })); }),
             compute: ({ recipe, signal }) => new Promise((resolve, reject) => {
                 sent[what].push({ recipe, resolve });
                 signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));

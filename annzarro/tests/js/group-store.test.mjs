@@ -33,7 +33,7 @@ function world({ seconds = () => 1, tierOf = (s) => (s < 5 ? 'live' : s < 60 ? '
         async estimate({ recipe, dataset }) {
             calls.estimate.push({ recipe, dataset });
             const s = seconds(recipe);
-            return { estimate: { seconds: s, tier: tierOf(s), live_max_s: 5, auto_max_s: 60, max_s: 600 } };
+            return { estimate: { seconds: s, tier: tierOf(s), auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push(req);

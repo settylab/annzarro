@@ -25,7 +25,7 @@ function world({ estimateSeconds = () => 2, tierOf = () => 'auto', cells = 3 } =
             calls.estimate.push(recipe.genes.slice());
             if (recipe.input === 'nope') throw Object.assign(new Error("This dataset has no layer 'nope'."), { status: 404, reason: 'key_not_found' });
             const seconds = estimateSeconds(recipe);
-            return { estimate: { seconds, tier: tierOf(seconds), auto_max_s: 60, max_s: 600, live_max_s: 5 } };
+            return { estimate: { seconds, tier: tierOf(seconds), auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push(req);

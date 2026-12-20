@@ -75,7 +75,7 @@ function world({ estimateSeconds = () => 2 } = {}) {
     const api = {
         async estimate({ recipe: r }) {
             calls.estimate.push({ method: r.method, clip: r.clip, seed: r.seed });
-            return { estimate: { seconds: estimateSeconds(r), tier: 'auto', auto_max_s: 60, max_s: 600, live_max_s: 5 } };
+            return { estimate: { seconds: estimateSeconds(r), tier: 'auto', auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push({ method: req.recipe.method, clip: req.recipe.clip, seed: req.recipe.seed, input: req.recipe.input });

@@ -19,7 +19,7 @@ const obs = (key) => ({ source: { type: 'obs', key } });
 test('a grid\'s reply is read with its names after a style edit of its config, and after a mode change', async () => {
     const waiting = [];
     const api = {
-        async estimate() { return { estimate: { seconds: 0.1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } }; },
+        async estimate() { return { estimate: { seconds: 0.1, tier: 'live', auto_max_s: 60, max_s: 600 } }; },
         compute(req) { return new Promise((resolve) => waiting.push({ req, resolve })); }
     };
     const store = createGroupStore({ api, limiter: createLimiter(2) });

@@ -104,7 +104,7 @@ def test_the_first_draw_after_choosing_y_still_asks_first_when_the_estimate_says
     answered.append(True)
     for route in estimates:
         reply = route.fetch().json()
-        reply["estimate"] = {**reply.get("estimate", {}), "seconds": 600, "tier": "confirm", "live_max_s": 5}
+        reply["estimate"] = {**reply.get("estimate", {}), "seconds": 600, "tier": "confirm"}
         route.fulfill(status=200, body=json.dumps(reply), headers={"Content-Type": "application/json"})
     page.wait_for_function("(s) => document.querySelector(s + ' .ccnt-panel').dataset.state === 'awaiting'", arg=S)
     prompt = page.locator(f"{S} .ccnt-plot > .score-notice")

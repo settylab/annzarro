@@ -164,7 +164,7 @@ test('with down genes sum, fraction of genes and % of total cannot, with the rea
 
 test('a consumer on a method that cannot score down genes asks nothing of the server and says so', async () => {
     let asked = 0;
-    const api = { async estimate() { asked++; return { estimate: { seconds: 1, tier: 'auto', auto_max_s: 60, max_s: 600, live_max_s: 5 } }; },
+    const api = { async estimate() { asked++; return { estimate: { seconds: 1, tier: 'auto', auto_max_s: 60, max_s: 600 } }; },
         compute() { asked++; return new Promise(() => {}); } };
     const store = SS.createScoreStore({ api });
     const sigs = new Map();

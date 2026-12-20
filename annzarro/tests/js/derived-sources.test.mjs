@@ -27,7 +27,7 @@ function world({ estimateSeconds = () => 1, beforeEstimate = () => null, tierOf 
             calls.estimate.push(recipe);
             await beforeEstimate();
             const seconds = estimateSeconds(recipe);
-            return { estimate: { seconds, tier: tierOf(seconds), auto_max_s: 60, max_s: 600, live_max_s: 5 } };
+            return { estimate: { seconds, tier: tierOf(seconds), auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push(req);

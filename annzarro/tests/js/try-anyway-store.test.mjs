@@ -20,7 +20,7 @@ function fakeApi({ tier = 'refused', seconds = 3000, tried = TRY } = {}) {
     return {
         calls, waiting,
         api: {
-            async estimate() { return { estimate: { seconds, tier, auto_max_s: 60, max_s: 600, live_max_s: 5, try: tried } }; },
+            async estimate() { return { estimate: { seconds, tier, auto_max_s: 60, max_s: 600, try: tried } }; },
             compute(req) {
                 calls.compute.push(req);
                 return new Promise((resolve, reject) => {

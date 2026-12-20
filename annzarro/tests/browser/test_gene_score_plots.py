@@ -97,7 +97,7 @@ window.__slow = (tier, seconds, opts) => {
   opts = opts || {};
   window.__scoreFake = (kind, body, real, init) => {
     if (kind === 'estimate') {
-      return new Response(JSON.stringify({ estimate: Object.assign({ seconds, tier, auto_max_s: 60, max_s: 600, live_max_s: 5, layout: 'csc', entries: 10 }, opts.tried ? { try: opts.tried } : {}),
+      return new Response(JSON.stringify({ estimate: Object.assign({ seconds, tier, auto_max_s: 60, max_s: 600, layout: 'csc', entries: 10 }, opts.tried ? { try: opts.tried } : {}),
         missing: [], duplicated: [], recipe: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
     if (opts.refuse) {

@@ -163,7 +163,7 @@ function world({ seconds = 2 } = {}) {
     const api = {
         async estimate({ recipe }) {
             calls.estimate.push(recipe.genes.slice());
-            return { estimate: { seconds: seconds, tier: 'auto', auto_max_s: 60, max_s: 600, live_max_s: 5 } };
+            return { estimate: { seconds: seconds, tier: 'auto', auto_max_s: 60, max_s: 600 } };
         },
         compute(req) {
             calls.compute.push(req);
