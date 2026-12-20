@@ -38,7 +38,8 @@ import { lastSessionElement } from './utils/last-session-card.js';
 import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
 import { SubsetControl } from './subset-dialog.js';
-import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
+import { showSubsetLoading, hideSubsetLoading } from './utils/subset-loading.js';
+import { wait } from './utils/wait.js';
 import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
 import './utils/score-source.js';
 import './utils/cell-group-source.js';
@@ -1875,9 +1876,7 @@ const App = (function() {
                 SubsetControl.update();
                 await _resolveFocusForDataset('cells');
                 _updateFocusBadge();
-                // the panels draw the new cells; each shows its own loading
-                // overlay from here (the tiles keep the dimming until all are drawn)
-                handOverToPanels();
+                // the panels draw the new cells, each with its own loading display; the tiles keep theirs until all are drawn
                 await PanelManager.notifyPanels('subsetChanged', { dataset: DataManager.getCurrentDataset() });
                 if (_subsetController === controller) _subsetController = null;
                 _schedulePrefetch();
@@ -3698,18 +3697,13 @@ const App = (function() {
      */
     async function _loadSessionList() {
         const sessionGrid = document.getElementById('session-grid');
-        sessionGrid.innerHTML = `
-            <div class="no-sessions-message">
-                <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                Loading panel sets...
-            </div>
-        `;
+        sessionGrid.innerHTML = '';
+        wait(sessionGrid, { text: 'Loading panel sets…', line: true }, 'list');
         
         const lastGrid = document.getElementById('last-session-grid');
         try {
             const sessions = await SessionManager.listSessions();
+            wait(sessionGrid, null, 'list');
             lastGrid.replaceChildren();
             sessionGrid.replaceChildren();
             {
@@ -3886,6 +3880,7 @@ const App = (function() {
             }
         } catch (error) {
             console.error('Error loading panel sets:', error);
+            wait(sessionGrid, null, 'list');
             sessionGrid.innerHTML = `
                 <div class="no-sessions-message text-danger">
                     <i class="fas fa-exclamation-triangle me-2"></i>

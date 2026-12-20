@@ -9,6 +9,7 @@
  * 4. Reduce code duplication and improve structure
  */
 import { LayoutManager } from './layout-manager.js';
+import { wait } from './utils/wait.js';
 import { SelectionTile } from './selection-tile.js';
 import { Config } from './config.js';
 import { panelTypeFromTileId, collectTileIds, serializableConfig } from './utils/deeplink.js';
@@ -113,12 +114,8 @@ const PanelManager = (function() {
             // Customize the welcome tile to indicate autosave is loading
             const header = _welcomeSelectionTile.tileSelector.querySelector('.tile-selection-header');
             if (header) {
-                header.innerHTML = `
-                    <h2>Loading Dataset and Autosaved Panels</h2>
-                    <p><div class="spinner-border spinner-border-sm text-primary me-2" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div> Your previous panel set is being restored...</p>
-                `;
+                header.innerHTML = '<h2>Loading Dataset and Autosaved Panels</h2>';
+                wait(header, { text: 'Your previous panel set is being restored…', line: true }, 'restore');
             }
 
             // Safety net: a restore that never resolves (stalled fetch, a swallowed

@@ -49,7 +49,7 @@ import { configureNative } from './dataset-browser-native.js';
 import { dropUnavailable, lastFolderOfAbsolute, paintChecking as paintBusy } from './dataset-browser-busy.js';
 import { COUNTS_CAP_MS, carryUnreadable, countCellText, countCellTitle, fillPending, forCache } from './dataset-browser-counts.js';
 import { notAvailableWords } from './no-dataset-screen.js';
-import { drawAbout, drawReadme, drawStructure, showError, showLoading, showPart } from './dataset-info.js';
+import { drawAbout, drawReadme, drawStructure, showError, showLoading, endLoading, showPart } from './dataset-info.js';
 import {
     COLUMNS, SERVER_SORTS, FORMAT_CHIPS, CELL_BANDS, MODIFIED_BANDS,
     applyFilters, emptyFilters, filtersActive, searchRows, sortRows, ariaSort, nextSort, typeAheadIndex,
@@ -1336,12 +1336,11 @@ export function createDatasetBrowser(services) {
         if (!current()) return;
         const terms = row.textHit ? queryTerms(S.query) : [];
         holder.dataset.state = 'loading';
-        const slow = setTimeout(() => { if (current() && holder.dataset.state === 'loading') showLoading(holder, 'Loading the attribution…'); }, 250);
+        showLoading(holder, 'Loading the attribution…');
         try {
             const about = await loader.load(row.path, 'about');
             if (!current()) return;
-            holder.textContent = '';
-            holder.removeAttribute('aria-busy');
+            endLoading(holder);
             if (!about.present && !about.has_readme) { holder.dataset.state = 'empty'; return; }
             holder.dataset.state = 'ready';
             if (about.present) drawAbout(holder, about, { compact: true, copy: services.copy });
@@ -1369,8 +1368,6 @@ export function createDatasetBrowser(services) {
             if (!current()) return;
             holder.dataset.state = 'error';
             showError(holder, `The attribution could not be read: ${(e && e.message) || 'unknown error'}`, () => loadAbout(row, holder));
-        } finally {
-            clearTimeout(slow);
         }
     }
 

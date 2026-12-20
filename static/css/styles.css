@@ -4931,29 +4931,9 @@ mark.dsi-mark { background: rgba(255, 200, 0, 0.5); color: inherit; padding: 0 0
     text-overflow: ellipsis;
 }
 
-/* ── Loading from the first frame (utils/load-progress.js) ───────────────── */
-.load-progress {
-    margin-left: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--az-text-2);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-}
-.load-progress::before {
-    content: "";
-    display: inline-block;
-    width: 0.8em;
-    height: 0.8em;
-    margin-right: 0.4em;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    vertical-align: -0.1em;
-    animation: spinner 0.75s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) { .load-progress::before { animation-duration: 3s; } }
+/* ── Loading from the first frame (utils/load-progress.js): the loading display, in the dataset bar ───────────────── */
+.load-progress { margin-left: 0.5rem; width: min(22rem, 40vw); min-width: 0; }
+.load-progress .az-wait { padding: 0; }
 /* the skeleton stands where the panels will be; the container's other children wait behind it */
 body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !important; }
 .az-skeleton { display: flex; flex-direction: column; gap: 6px; width: 100%; min-height: 60vh; }
@@ -4979,8 +4959,8 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 
 /* The one loading display (static/js/utils/wait.js): a sentence, the amount, the button that stops the work and a thin bar over
    the full width. Over a plot, a table or a section it lies along the top and everything else in the host is faded and
-   blurred, so no number of the old state can be read; in the flow (`line`) it is a line. Band and fading come after a quarter
-   of a second (a css delay, no timer), so quick work shows nothing. */
+   blurred, so no number of the old state can be read; in the flow (`line`) it is a line. The line and the fading come after a
+   quarter of a second (a css delay, no timer), so quick work shows nothing. */
 .az-wait {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px;
     font-size: 0.8125rem; line-height: 1.4; color: var(--az-text);
@@ -4997,10 +4977,10 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .az-wait[data-state="ask"] .az-wait__bar > i { display: none; }
 .az-wait--over { position: absolute; inset: 0 0 auto 0; z-index: 1000; background: var(--az-surface); }
 :where([data-wait="over"]) { position: relative; }
-[data-wait="over"] > :not(.az-wait) {
+[data-wait="over"] > :not(.az-wait), .cgg--busy .cgg__gridhost {
     opacity: 0.18; filter: blur(4px); pointer-events: none; transition: opacity 0s 0.25s, filter 0s 0.25s;
 }
-.az-wait--over, .az-wait__bar { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
+.az-wait { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
 @keyframes az-wait-in { to { visibility: visible; } }
 @keyframes az-wait-band { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) {

@@ -62,7 +62,8 @@ import {
 import { levelParts, swappedList, groupsOrderPatch, createOverEditor, overLink } from './cell-grouping/level-editor.js';
 import { orderField as orderFieldOf } from './cell-grouping/order-field.js';
 import { describeStatus, smallLine, noGroupReasons, shownGrouping } from './cell-grouping/status.js';
-import { progressBar, paintProgress, barAfterS } from '../utils/source-notices.js';
+import { progressBar } from '../utils/source-notices.js';
+import { wait } from '../utils/wait.js';
 import { GROUP_GRID } from './cell-grouping/group-grid.js';
 import { factorColorsSection, levelSwatch, groupColorsSection, withOverride } from './cell-grouping/colours.js';
 import { factorColours, withDefaultColours } from '../utils/grouping-colours.js';
@@ -115,10 +116,8 @@ const W = VOCABULARY.word;
 const FO = VOCABULARY.factorOrder;
 const fmt = (n) => Number(n).toLocaleString('en-US');
 
-/** The job states of a grouping on its way to a result (utils/source-notices.js ON_ITS_WAY). */
+/** The job states of a grouping on its way to a result. */
 const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);
-/** A recompute shorter than this shows nothing: the groups are not dimmed and no "Updating…" flashes. */
-const BUSY_AFTER_MS = 300;
 
 /**
  * The factors zone: Add factor, its inline row, and one card per factor.
@@ -902,8 +901,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let D = null;
         let _handle = null;
         let _snap = null;
-        let _wait = { since: 0, key: null };    // since when the page has seen the job on its way (for "Updating…" and the bar)
-        let _waitTimer = null;
         let _visible = true;
         let _observer = null;
         let _missing = [];
@@ -979,7 +976,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function cleanup() {
             for (const [target, type, fn] of _listeners.splice(0)) target.removeEventListener(type, fn);
             clearTimeout(_usedTimer);
-            clearTimeout(_waitTimer);
             release();
             if (_observer) _observer.disconnect();
             _observer = null;
@@ -1338,27 +1334,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             });
         }
 
+        /** Whether the grouping is on its way to a result the user asked for (a held job is no wait): the groups of the last reply are faded. */
         let _busy = false;
-
-        /**
-         * The wait of a recompute made by the user's edit: the clock starts when the job is seen on its way and ends with its
-         * result, error or cancel. `_busy` (the grid dims, "Updating…") is true after BUSY_AFTER_MS; the progress bar of the
-         * shared painter comes at the server's progress_bar_s, as in the other panels. A held job (the user has not asked) is no wait.
-         */
-        function trackWait() {
-            const snap = _snap;
-            const waiting = !!snap && ON_ITS_WAY.includes(snap.state) && !snap.gate;
-            clearTimeout(_waitTimer);
-            _waitTimer = null;
-            if (!waiting) { _wait = { since: 0, key: null }; _busy = false; return 0; }
-            const t = performance.now();
-            if (!_wait.since) _wait = { since: t, key: snap.key };
-            const ms = t - _wait.since;
-            _busy = ms >= BUSY_AFTER_MS;
-            const left = _busy ? barAfterS() * 1000 - ms : BUSY_AFTER_MS - ms;
-            if (left > 0) _waitTimer = setTimeout(() => { _waitTimer = null; paint(); }, Math.ceil(left) + 5);
-            return ms / 1000;
-        }
 
         /** The groups turned off, for the status line: how many have cells, those cells, and whether every group with cells is off. */
         function offSummary(reply) {
@@ -1372,7 +1349,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         function paint() { _fail.guard(paintNow); }      // a paint that throws ends "computing": the status says so, the console has the details
         function paintNow() {
             if (!_dom) return;
-            const waited = trackWait();
+            _busy = !!_snap && ON_ITS_WAY.includes(_snap.state) && !_snap.gate;
             const desc = _fail.say() || currentStatus();
             const s = shown();
             const reply = s ? s.reply : null;
@@ -1383,8 +1360,8 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 off: offSummary(reply),
                 savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'manual' ? storedOrder(_recipe) : null
             });
-            paintProgress(_status.element, progressBar(_snap, waited), desc.text);
-            _dom.root.classList.toggle('cgrp-busy', _busy);
+            // the status row says it in the flow, with its Cancel and the bar (utils/wait.js); the groups under it are faded (css)
+            wait(_status.element, _busy ? { text: desc.text, ...progressBar(_snap), line: true, cancel: () => onAction('cancel') } : null, 'grouping');
             _dom.empty.hidden = desc.state !== 'empty';
             const drawn = [_recipe, reply, countsNow(), _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];
             if (!_drawn || drawn.some((x, i) => x !== _drawn[i])) { _drawn = drawn; _factors.paint(); }

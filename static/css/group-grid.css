@@ -90,8 +90,6 @@
 .cgg-drop, .cgg-dropall { padding: 0 4px; font-size: 0.75rem; }
 
 /* a recompute is under way: the last groups stay, dimmed and out of reach, with "Updating…" beside the title */
-.cgg__busy { color: var(--az-muted); font-size: 0.75rem; font-style: italic; }
-.cgg--busy .cgg__gridhost { opacity: 0.5; pointer-events: none; transition: opacity 0.15s; }
 
 /* the order of the groups (0.8.2 UX 2.1, 2.5): the Order button is the indicator, the note line under the bar says the two states a user cannot guess */
 .cgg__order[hidden] { display: none; }
