@@ -269,7 +269,7 @@ function listEditor(values, commit, { disabled, placeholder }) {
         if (v && !current.includes(v)) commit([...current, v]);
     };
     input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); add(); }
+        if (e.key === 'Enter') { e.preventDefault(); input.blur(); add(); }
     });
     return h('div', null, list, h('div', { class: 'input-group input-group-sm' }, input,
         h('button', { type: 'button', class: 'btn btn-outline-secondary', text: 'Add', onclick: add })));
@@ -333,11 +333,16 @@ export function renderControl(key, disabled, commit, fail) {
                 value: key.value === null || key.value === undefined ? '' : String(key.value),
                 min: spec.min, max: spec.max, step: spec.kind === 'int' ? '1' : 'any',
             });
-            input.addEventListener('change', () => {
+            // sent when the field is left, which Enter does: an arrow key held down is one change. A window that loses the focus leaves no field.
+            let sent = input.value;
+            input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+            input.addEventListener('blur', () => {
+                if (input.value === sent || globalThis.document.activeElement === input) return;
                 const n = input.value === '' ? NaN : Number(input.value);
                 const problem = validateValue(key.type, n);
-                if (problem) fail(problem);
-                else commit(n, () => { input.value = key.value === null || key.value === undefined ? '' : String(key.value); });
+                if (problem) { fail(problem); return; }
+                sent = input.value;
+                commit(n, () => { input.value = sent = key.value === null || key.value === undefined ? '' : String(key.value); });
             });
             return input;
         }

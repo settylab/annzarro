@@ -8,6 +8,44 @@ import { h, setChildren } from './dom.js';
 import { renderPolicy, renderUserPolicy } from './policy-widgets.js';
 
 /**
+ * The reads and changes of a page of settings. Only the newest read is drawn, and none while a field of the page has the
+ * focus, which would take its text away: the page is read again when the field is left.
+ * @param {{target: function(): HTMLElement, read: function, send: function(Object), draw: function(Object), warn: function(string)}} page
+ */
+function settingsPage({ target, read, send, draw, warn }) {
+    let newest = null;
+    let sending = null;
+    let shown = {};
+    async function load() {
+        const mine = {};
+        newest = mine;
+        await sending;
+        const policy = await read();
+        if (newest !== mine) return;
+        const at = globalThis.document.activeElement;
+        if (at && target().contains(at) && at.matches('input:not([type=checkbox]), textarea')) {
+            target().addEventListener('focusout', load, { once: true });
+            return;
+        }
+        shown = policy;
+        draw(policy);
+    }
+    async function change(name, value) {
+        const answer = send({ [name]: value });
+        sending = answer.catch(() => {});
+        try {
+            await answer;
+        } catch (e) {
+            const key = (shown.keys || []).find((k) => k.name === name) || {};
+            warn(`${key.label || name} was not saved. ${e.message}`);       // its row may be gone
+            throw e;
+        }
+        await load();
+    }
+    return { load, change };
+}
+
+/**
  * A Settings section over the admin policy. The admin page's own is `policySection()` with no view; the desktop
  * Settings page makes one per pane, each with its areas and words (renderPolicy's `view`).
  * @param {Object} [spec]
@@ -21,20 +59,18 @@ export function policySection({ id = 'settings', title = 'Settings', view = {} }
     let apiRef = null;
     let ctxRef = {};
 
-    async function load() {
-        const policy = await apiRef.policy.get();
-        const warn = (e) => { if (ctxRef.toast) ctxRef.toast(e.message, 'danger'); };
+    const warn = (text) => { if (ctxRef.toast) ctxRef.toast(text, 'danger'); };
+    const { load, change } = settingsPage({ target: () => el, read: () => apiRef.policy.get(), send: (values) => apiRef.policy.set(values), draw, warn });
+
+    function draw(policy) {
         renderPolicy(el, policy, {
-            onChange: async (name, value) => {
-                await apiRef.policy.set({ [name]: value });
-                await load();
-            },
+            onChange: change,
             onRemoveUnknown: async (name) => {
                 try {
                     await apiRef.policy.set({ [name]: null });
                     await load();
                 } catch (e) {
-                    warn(e);
+                    warn(e.message);
                 }
             },
             // one change for every limit the admin set: each returns to the config file's value or its default
@@ -43,7 +79,7 @@ export function policySection({ id = 'settings', title = 'Settings', view = {} }
                     await apiRef.policy.set(Object.fromEntries(names.map((n) => [n, null])));
                     await load();
                 } catch (e) {
-                    warn(e);
+                    warn(e.message);
                 }
             },
         }, view);
@@ -72,13 +108,13 @@ export function policySection({ id = 'settings', title = 'Settings', view = {} }
  * @returns {Promise<{refresh: function}>}
  */
 export async function mountUserPolicy(target, api, username, ctx = {}) {
-    const refresh = async () => {
-        const policy = await api.policy.getUser(username);
+    const { load: refresh, change } = settingsPage({
+        target: () => target, read: () => api.policy.getUser(username), send: (values) => api.policy.setUser(username, values), draw,
+        warn: (text) => { if (ctx.toast) ctx.toast(text, 'danger'); },
+    });
+    function draw(policy) {
         renderUserPolicy(target, policy, {
-            onChange: async (name, value) => {
-                await api.policy.setUser(username, { [name]: value });
-                await refresh();
-            },
+            onChange: change,
             onRemoveUnknown: async (name) => {
                 try {
                     await api.policy.setUser(username, { [name]: null });
@@ -88,7 +124,7 @@ export async function mountUserPolicy(target, api, username, ctx = {}) {
                 }
             },
         });
-    };
+    }
     await refresh();
     return { refresh };
 }
