@@ -480,6 +480,23 @@ def test_parse_refuses_bad_recipes(raw, reason):
     assert err.value.reason == reason
 
 
+@pytest.mark.parametrize("raw,reason", [
+    ({"method": "equal_width", "bins": 10 ** 400}, "bad_bins"),
+    ({"method": "equal_width", "bins": float("inf")}, "bad_bins"),
+    ({"method": "equal_width", "bins": float("nan")}, "bad_bins"),
+    ({"method": "equal_width", "range": [0, 10 ** 400]}, "bad_number"),
+    ({"method": "manual", "thresholds": [1, -10 ** 400]}, "bad_number"),
+], ids=["bins", "bins-inf", "bins-nan", "range", "threshold"])
+def test_a_number_too_large_to_use_is_refused_by_name(raw, reason):
+    """A whole number of hundreds of digits is valid JSON; turning it into a float ended in a general error."""
+    try:
+        binning.parse(raw, numeric=True)
+        got = "accepted"
+    except (BinningError, OverflowError, ValueError) as err:
+        got = getattr(err, "reason", type(err).__name__)
+    assert got == reason
+
+
 def test_parse_refuses_binning_a_categorical_source_and_a_non_object():
     with pytest.raises(BinningError) as err:
         binning.parse({"method": "equal_width"}, numeric=False)

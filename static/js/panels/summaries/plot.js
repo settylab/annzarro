@@ -31,7 +31,9 @@ export function summarizePlot(config, ctx) {
     changed(settings, 'Flip Y', config.flipY, false, () => 'yes');
     if (config.z) changed(settings, 'Flip Z', config.flipZ, false, () => 'yes');
     changed(settings, 'Grid', config.showGrid, true, () => 'off');
-    changed(settings, 'Equal aspect', config.equalAspect, true, () => 'off');
+    // against what a new plot of these axes has (panel-ui-make.js): on when x and y are one embedding, else off
+    const embedding = isObject(x) && isObject(y) && x.type === 'obsm' && y.type === 'obsm' && x.key === y.key;
+    changed(settings, 'Equal aspect', config.equalAspect, embedding, () => (config.equalAspect ? 'on' : 'off'));
     changed(settings, 'Lock color range', config.lockColorRange, false, () => 'yes');
     changed(settings, 'Hide values not in the subset', config.hideNonSubset, false, () => 'yes');
     changed(settings, 'Category palette', config.categoryPalette, 'uns');

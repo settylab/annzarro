@@ -293,10 +293,10 @@ def zarr_format_problem(dataset_path) -> Optional[str]:
     if is_v3 and not is_v2 and ZARR_LIBRARY_MAJOR < 3:
         return (
             f"{dataset_path} is a zarr format 3 store (it has zarr.json and no "
-            f".zgroup), and {hw('thisActorPoss')} zarr {zarr.__version__} reads only "
+            f".zgroup), and the installed zarr {zarr.__version__} reads only "
             "format 2. Rewrite it as format 2 -- in an environment with "
             "zarr>=3: `import anndata as ad; ad.settings.zarr_write_format = 2; "
-            f"ad.read_zarr(src).write_zarr(dst)`{webonly(' -- or run the server with zarr>=3 (Python 3.11 or newer)')}."
+            f"ad.read_zarr(src).write_zarr(dst)`{webonly(' -- or run AnnZarro with zarr>=3 (Python 3.11 or newer)')}."
         )
     return None
 

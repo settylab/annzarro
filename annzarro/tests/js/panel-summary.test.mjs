@@ -21,6 +21,16 @@ test("Cell Plot: the short line names the embedding and the color; a default con
   assert.equal(row(s.inputs, "Color by"), "cell_type");
 });
 
+test("Cell Plot: Equal aspect is said where it differs from what a new plot of these axes has: on for an embedding, off for two columns", () => {
+  const base = { x: umap(0), y: umap(1), z: null, color: { type: "obs", key: "cell_type", column: "" } };
+  assert.deepEqual(sum("cell-plot", base).settings, [], "absent says nothing");
+  assert.deepEqual(sum("cell-plot", { ...base, equalAspect: true }).settings, []);
+  assert.equal(row(sum("cell-plot", { ...base, equalAspect: false }).settings, "Equal aspect"), "off");
+  const columns = { ...base, x: { type: "obs", key: "a", column: "" }, y: { type: "obs", key: "b", column: "" } };
+  assert.equal(row(sum("cell-plot", { ...columns, equalAspect: true }).settings, "Equal aspect"), "on");
+  assert.deepEqual(sum("cell-plot", { ...columns, equalAspect: false }).settings, []);
+});
+
 test("Cell Plot: 3D, a score color named by its panel's title, changed settings, hidden levels", () => {
   const s = sum("cell-plot", { x: umap(0), y: umap(1), z: umap(2), color: { type: "gene-score", key: "gene-signature-S", hiddenLevels: ["a", "b"] },
     colorScale: "Viridis", autoPointSize: false, pointSize: 9, colorMin: 0, colorMax: null, flipY: true, tableFilter: "cell-table-A",
