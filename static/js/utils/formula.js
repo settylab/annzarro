@@ -44,6 +44,7 @@ function tokenize(text, slots) {
             i = j + 1; continue;
         }
         const num = sticky(NUMBER);
+        if (num && !Number.isFinite(Number(num))) throw new Error(`The number ${num} is too large.`);
         if (num) { out.push({ t: 'num', v: Number(num), s: num, at: i }); i += num.length; continue; }
         const word = sticky(WORD) || (slots ? sticky(SLOT) : null);
         if (word) { out.push({ t: 'name', v: word, q: false, s: word, at: i }); i += word.length; continue; }

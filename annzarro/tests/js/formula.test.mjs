@@ -176,3 +176,8 @@ test("a drawn line gives exactly the numbers of derivedValues, bit for bit", () 
   }
   assert.ok(checked > 100000);
 });
+
+test('a number beyond the range of a double is refused, not kept as a name', () => {
+    assert.throws(() => toSlots('a + 1e999', (n) => n), { message: 'The number 1e999 is too large.' });
+    assert.equal(toSlots('a + 1e300', (n) => n).f, '$0 + 1e+300');
+});
