@@ -40,7 +40,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   its account can read. Run it under an account with the least permissions it needs, or set
   `server.follow_symlinks_outside: false` ({doc}`authentication`).
 - **Threaded workers.** The bundled gunicorn configuration, which `annzarro serve` runs, uses
-  `gthread` (`server.threads`, default 4); keep it if you start gunicorn with your own options.
+  `gthread` (`server.threads`, default 16); keep it if you start gunicorn with your own options.
 - **Stores read-only for the service account** (the recommended state). Nothing under the data
   directory is written; panel sets go to `<state_dir>/panel-sets/`. If `annzarro paths` shows panel
   sets in `<data_dir>/sessions` (legacy), run `annzarro panel-sets migrate` first.
