@@ -3,7 +3,7 @@
  *
  * A subset change (a part step, the dialog's Apply) reads the new cells' indices and names before any panel starts its own load,
  * which on a very large dataset takes tens of seconds with the old plot unchanged and no sign that anything happens. This puts
- * the loading display (utils/wait.js) on every tile at once, with the text and a Cancel button; the panel under it is faded.
+ * the loading display (utils/wait.js) on every tile at once, with the text and a Cancel button; the panel under it stays as it is, and says it in its bottom bar.
  *
  * It touches only the tiles' DOM, not the panels: a panel opened or closed meanwhile is not harmed, and the panels' own loading
  * displays take over when they start.

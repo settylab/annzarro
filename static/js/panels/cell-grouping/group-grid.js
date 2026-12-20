@@ -1182,7 +1182,7 @@ function mount(host, ctx) {
         const snap = ctx.read();
         const reply = snap && snap.values && snap.values.reply;
         const recipe = ctx.recipe();
-        // a recompute: the groups of the last reply stay, faded (css), under the status zone's loading line until the next result
+        // a recompute: the groups of the last reply stay as they are, with the status zone's loading line, until the next result
         const busy = !!reply && typeof ctx.busy === 'function' && ctx.busy();
         root.classList.toggle('cgg--busy', busy);
         root.setAttribute('aria-busy', String(busy));

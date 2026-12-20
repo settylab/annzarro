@@ -180,7 +180,7 @@ export function registerStatusActions(actions) {
 
 function actionButtons(list, host) {
     return (list || [])
-        .filter(([action]) => _actions.available(action, host))
+        .filter(([action, , own]) => own || _actions.available(action, host))      // `own`: a button with its own function (utils/wait.js)
         .map(([action, label]) => `<button type="button" class="ps-action" data-ps-action="${escapeHtml(action)}">${escapeHtml(label)}</button>`)
         .join('');
 }

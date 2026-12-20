@@ -259,7 +259,7 @@ const CellTablePanel = (function() {
                 }
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
-                // the rows (or the old table) stay, faded, until the new ones are there
+                // the rows (or the old table) stay as they are, with the badge in the info line, until the new ones are there
                 wait(_tableContainer, { text: WAIT.rows(compactCount(DataManager.getCells().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {

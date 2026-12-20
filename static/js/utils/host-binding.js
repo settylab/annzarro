@@ -115,9 +115,9 @@ export function createPainter({ paint = paintNotice, say = wait, unasked = paint
         states.set(host, { shown: shownEntry ? { provider: shownEntry.provider, role: shownEntry.role, rec: shownEntry.rec || null } : null });
         // the work or the question is the loading display's; the buttons run after `shown` is set, so they go to this provider
         const saying = shownEntry && sayOf(host, shownEntry.notice, shownEntry.snap, policy);
-        say(host, saying, SAY);
+        const how = say(host, saying, SAY);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
-        paint(host, worst, { overlay: !axisEntry && !saying && !(worst && worst.tagOnly) });
+        paint(host, worst, { overlay: !axisEntry && !saying && !(worst && worst.tagOnly), tag: how !== 'badge' });
         // the panel's tick, in its strip, whatever the host says now
         seen.add(host);
         unasked(host, policy.get(panelIdOf(host)));
@@ -421,7 +421,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
 
     /**
      * Load a role's values, waiting while they are pending when the plot has a drawing to keep: the old drawing stays,
-     * faded under the loading display, until the state is known to last.
+     * with the loading display's badge, until the state is known to last.
      * With no drawing yet, or in a lasting state, it throws as `load` does.
      * @param {(quiet: boolean) => Promise<*>} load - one attempt; throws a SourceUnavailable with its `state`
      * @param {{host: HTMLElement, role: string, wait?: boolean}} at - `wait`: wait while pending even with no drawing to keep

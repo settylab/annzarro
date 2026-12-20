@@ -375,7 +375,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
             return { ...out(snap.state, 'notice', tagOf('computing', `${Result} computing`),
                 `${Computing} ${t}${prog ? `: ${prog}` : ''}${left ? ` · ${left}` : ''}.${none}`,
                 [sharing ? `${sharing}${note ? ` ${note}` : ''}` : '', triedNote(snap)].filter(Boolean).join(' '),
-                [['score-cancel', cancelLabel]]), wait: { text: snap.title ? `${Computing} ${T}…` : `${Computing}…`, detail: [[prog, left].filter(Boolean).join(' · '), sharing, triedNote(snap)].filter(Boolean).join(' · ') } };
+                [['score-cancel', cancelLabel]]), wait: { text: snap.title ? `${Computing} ${T}…` : `${Computing}…`, count: prog, detail: [[prog, left].filter(Boolean).join(' · '), sharing, triedNote(snap)].filter(Boolean).join(' · ') } };
         }
         case 'building': {
             // the table it reads must be built (or opened) first: a gate of the source's own table or a table upstream
@@ -480,11 +480,12 @@ export const sentenceOf = (notice) => `${notice.headline}${notice.text ? ` ${not
  * Call it through utils/host-binding.js's painter, which knows every provider on the host.
  * @param {HTMLElement} host
  * @param {Object|null} notice - from describeSource, with `progress` when the painter gives it one
- * @param {{overlay?: boolean}} [opts] - false when the host states the notice itself (an axis placeholder)
+ * @param {{overlay?: boolean, tag?: boolean}} [opts] - `overlay` false when the host states the notice itself (an axis placeholder);
+ *   `tag` false when the loading display's badge says it
  */
-export function paintNotice(host, notice, { overlay = true } = {}) {
+export function paintNotice(host, notice, { overlay = true, tag = true } = {}) {
     const ticked = !!(notice && notice.tick && askPolicy.covers(panelOfHost(host), notice.tick));
-    setStatusTag(host, 'score', notice && { text: notice.tag.text, severity: notice.severity === 'error' ? 'error' : 'warning',
+    setStatusTag(host, 'score', notice && tag && { text: notice.tag.text, severity: notice.severity === 'error' ? 'error' : 'warning',
         title: notice.tag.title, pop: { text: sentenceOf(notice), actions: notice.actions, tick: notice.tick, ticked } });
     setScoreNotice(host, notice && overlay ? { state: notice.state, headline: notice.headline, text: notice.text, actions: notice.actions,
         tick: notice.tick, ticked } : null);

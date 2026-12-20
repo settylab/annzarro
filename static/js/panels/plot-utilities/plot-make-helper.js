@@ -618,7 +618,7 @@ export function attachLazyNames(plotContainer) {
       if (!e || !Array.isArray(e.points) || !(cells instanceof RemoteNames)) return;
       for (const p of e.points) {
         const id = p.customdata;
-        if (!RemoteNames.isToken(id)) continue;
+        if (!RemoteNames.isToken(id) || !cells.owns(id)) continue;      // a token of the cells shown before names none of these
         const i = RemoteNames.tokenIndex(id);
         const known = cells.peek(i);
         const trace = p.fullData || (plotContainer._fullData && plotContainer._fullData[p.curveNumber]);

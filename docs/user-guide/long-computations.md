@@ -24,7 +24,7 @@ store's index gives them), and the panel follows the estimate:
 
 The limits are the server's (`ask_first_s`, `refuse_s` and `try_max_s`, see
 {doc}`../deployment/resource-limits`); an administrator can set them lower. While a new computation waits or runs, the
-previous drawing stays under the plot's line, faded and blurred so that no old number can be read, and nothing is exported, copied or saved as a CSV file from it
+previous drawing stays as it is, readable and usable, with a badge in the panel's bottom bar (**Updating…** while work is on its way, **Out of date** while a question waits for you), and nothing is exported, copied or saved as a CSV file from it
 until the new numbers are drawn.
 
 The estimate counts the stored values to read, so it is an upper bound: measured on a 95.6-million-cell dataset stored by
@@ -34,7 +34,7 @@ values of a sparse one.
 
 ## What the panel says
 
-Work on its way and a question are one line along the top of the plot, with a bar under it. A quick computation shows nothing: the line comes a quarter of a second after the work starts. The line says what is read or counted, how far it has got and what is left, with **Cancel** where the work can be stopped, and the old drawing under it is faded and blurred, so that nothing on it can be read or clicked. The bar is filled where the page has a count and is a moving band where it has none. A short tag appears in the status strip at the same time, so the plot never moves. Everything else (refused, stopped, cancelled, failed) is a notice over the plot, in warning colours. On
+Where nothing is drawn yet, work on its way and a question are one line along the top of the empty area, with a bar under it. It says what is read or counted, how far it has got and what is left, with **Cancel** where the work can be stopped. The bar is filled where the page has a count and is a moving band where it has none. Where something is drawn already (a plot, a table with rows, a result) it stays exactly as it is, and a badge in the panel's bottom bar says that it is not the present state: **Updating…** with the count where there is one ("Updating… 61 of 200 genes"), or **Out of date** for a question you have not answered. Click the badge for the whole sentence, **Cancel**, or **Compute** and the tick "Don't ask again for this panel". A table's badge is at the end of its info line, and a result with no bar has it in its bottom right corner; it covers nothing and moves nothing. A quick computation shows nothing: line and badge come a quarter of a second after the work starts. Everything else (refused, stopped, cancelled, failed) is a notice over the plot, in warning colours. On
 an axis, where nothing can be drawn without the value, the plot area shows the same line.
 
 | State | What it says | Buttons |

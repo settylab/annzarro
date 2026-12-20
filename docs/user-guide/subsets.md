@@ -262,8 +262,8 @@ The 8,063 cells passing the filter above, in parts of 3,000: **Part 1 of 3**.
   of 3** ({ref}`focus-outside-subset`).
 - Type a part number into the box (2) and press Enter to jump to it.
 - **The box and the arrows answer at once.** The box shows the part you asked for as soon as you
-  click, every panel is covered by the line **Loading part 3…**, with **Cancel** and a bar, over the plot
-  that stays, faded and blurred, until the new points are drawn, and the arrows stay clickable: another click goes on
+  click, every panel says **Loading part 3…** (the badge **Updating…** in its bottom bar, with **Cancel** in its pop-over, or a line where nothing is drawn yet),
+  while the plot stays as it is until the new points are drawn (a click or hover on it acts on the cells it shows, never on the new part's), and the arrows stay clickable: another click goes on
   from the part asked for, and stops the part still loading, so clicking through parts 2, 3, 4 loads
   only part 4. A part step made while a dataset is still loading waits for it; it never closes the
   panels.

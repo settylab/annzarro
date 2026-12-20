@@ -1334,7 +1334,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             });
         }
 
-        /** Whether the grouping is on its way to a result the user asked for (a held job is no wait): the groups of the last reply are faded. */
+        /** Whether the grouping is on its way to a result the user asked for (a held job is no wait): the groups of the last reply stay as they are. */
         let _busy = false;
 
         /** The groups turned off, for the status line: how many have cells, those cells, and whether every group with cells is off. */
@@ -1360,7 +1360,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
                 off: offSummary(reply),
                 savedOrder: !reply && storedOrder(_recipe) && storedOrder(_recipe).kind === 'manual' ? storedOrder(_recipe) : null
             });
-            // the status row says it in the flow, with its Cancel and the bar (utils/wait.js); the groups under it are faded (css)
+            // the status row says it in the flow, with its Cancel and the bar (utils/wait.js); the groups under it stay as they are
             wait(_status.element, _busy ? { text: desc.text, ...progressBar(_snap), line: true, cancel: () => onAction('cancel') } : null, 'grouping');
             _dom.empty.hidden = desc.state !== 'empty';
             const drawn = [_recipe, reply, countsNow(), _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];

@@ -89,7 +89,7 @@
 .cgg-inactive-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cgg-drop, .cgg-dropall { padding: 0 4px; font-size: 0.75rem; }
 
-/* a recompute is under way: the last groups stay, dimmed and out of reach, with "Updating…" beside the title */
+/* a recompute is under way (`cgg--busy`): the last groups stay as they are, and the status zone says it in its loading line */
 
 /* the order of the groups (0.8.2 UX 2.1, 2.5): the Order button is the indicator, the note line under the bar says the two states a user cannot guess */
 .cgg__order[hidden] { display: none; }

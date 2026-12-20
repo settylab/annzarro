@@ -1,22 +1,99 @@
 /**
- * The one loading display: what a host waits for, said in one line (a sentence, the amount, the button that stops it) with a
- * thin bar over the full width. Over a plot, a table or a section it lies along the top and what is under it is faded and out
- * of reach (css: `[data-wait="over"]`), so nothing old can be read as the present state; in the flow (`line`) it is a line like
- * any other. The 250 ms before it shows is css (`az-wait-in`), so quick work shows nothing.
+ * The one loading display: what a host waits for. Where nothing is drawn yet it is a line (a sentence, the amount, the button that
+ * stops it) with a thin bar over the full width, along the top of the empty area or in the flow (`line`). Where something is drawn
+ * already (a plot, a table with rows, a result) that stays exactly as it is, readable and usable, and a badge in the bottom bar
+ * says it: "Updating…" with the count where there is one, or "Out of date" for a question nobody has answered yet, a status tag
+ * (panel-surface.js) whose pop-over holds the sentence, the detail, the buttons and the tick. The badge is where the plot's strip
+ * is; a table's is at the end of its info row, and a result with no bar gets it in its corner (both float: nothing is laid out
+ * again). Both show 250 ms after the work starts (the line: css `az-wait-in`; the badge: a timer), so quick work shows nothing.
  *
  * `wait(host, say, key)`: `say` is null (this caller waits no more) or
- *   {text, detail?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?, name?], ...], tick?: {id, ticked}, line?}.
+ *   {text, detail?, count?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?, name?], ...], tick?: {id, ticked}, line?}.
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
- * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). The line is the track stands still and the host is not busy. One element per host; each caller (an
- * operation, the painter) is a `key`, the last one said is shown, and the display goes when none is left.
+ * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). `line`
+ * is a place in the flow (the track stands still and the host is not busy). One display per host; each caller (an operation, the
+ * painter) is a `key`, the last one said is shown, and the display goes when none is left. Returns 'badge' when the badge says
+ * it (the painter then leaves its own tag out), else 'line' or null.
  */
 
 import { WAIT } from './wait-words.js';
+import { setStatusTag, renderCoverageNotice, clearCoverageNotice } from './panel-surface.js';
+import { Coverage } from './coverage.js';
 
 /** host -> Map(key -> say) */
 const SAID = new WeakMap();
 /** The buttons of a line as last said: a click reads them, so a repaint needs no new listeners. */
 const WAYS = new WeakMap();
+
+/** host -> {anchor, timer, shown}: where its badge is, and whether it is on. */
+const BADGES = new WeakMap();
+const BADGE_AFTER_MS = 250;
+/** The anchors (a table's info line, a corner) already set up to carry tags with no count of their own. */
+const PREPARED = new WeakSet();
+/** anchor -> the buttons of its badge's pop-over [name, label, fn], as last said: the strip draws their names, a click runs the function. */
+const TAGWAYS = new WeakMap();
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', (e) => {
+        const button = e.target.closest && e.target.closest('.ps-pop[data-pop="wait"] [data-ps-action]');
+        const strip = button && button.closest('.plot-status');
+        const way = strip && strip._host && (TAGWAYS.get(strip._host) || []).find((w) => w[0] === button.dataset.psAction);
+        if (way) way[2]();      // the strip's own listener closes the pop-over
+    }, true);
+}
+
+/** Whether something is drawn in the host: a plot, rows, a result; a line, a notice or a placeholder is not. */
+const drawn = (host) => !!host._fullLayout || Array.from(host.children).some((c) => !/\b(az-wait|coverage-placeholder|score-notice|az-badge-anchor|plot-status)\b/.test(c.getAttribute('class') || ''));
+
+/** What a badge hangs on: the plot itself (its strip is always there), a table's info line, or a corner of the host. */
+function anchorOf(host, make) {
+    if (host._fullLayout) return host;
+    const plot = host.querySelector && host.querySelector('.js-plotly-plot');      // a tile or a section that holds a plot
+    if (plot) return plot;
+    const info = host.querySelector && host.querySelector('.dataTables_info');
+    if (info) return info;
+    let corner = Array.from(host.children).find((c) => c.classList.contains('az-badge-anchor'));
+    if (!corner && make) {
+        corner = host.ownerDocument.createElement('span');
+        corner.setAttribute('class', 'az-badge-anchor');
+        host.classList.add('az-badge-host');
+        host.appendChild(corner);
+    }
+    return corner || null;
+}
+
+/** The badge: put (after 250 ms) or taken away at once. */
+function badge(host, now) {
+    const state = BADGES.get(host) || { anchor: null, timer: null, shown: false, now: null };
+    BADGES.set(host, state);
+    state.now = now || state.now;
+    const put = () => {
+        state.timer = null;
+        const now = state.now;
+        const anchor = anchorOf(host, true);
+        if (state.anchor && state.anchor !== anchor) setStatusTag(state.anchor, 'wait', null);
+        state.anchor = anchor;
+        if (anchor !== host && !PREPARED.has(anchor)) {      // a table's line or a corner has no count to state: only its tags speak
+            PREPARED.add(anchor);
+            renderCoverageNotice(anchor, Coverage.complete(0, 'rows'), 'rows');
+            clearCoverageNotice(anchor);
+        }
+        const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : []);
+        state.shown = true;
+        TAGWAYS.set(anchor, ways.map(([label, fn, , name], i) => [name || `wait-${i}`, label, fn]));
+        setStatusTag(anchor, 'wait', { text: now.ask ? 'Out of date' : `Updating…${now.count ? ` ${now.count}` : ''}`,
+            severity: now.ask ? 'warning' : 'notice', title: now.text,
+            pop: { text: [now.text, now.detail].filter(Boolean).join(' '), actions: TAGWAYS.get(anchor),
+                tick: now.tick && now.tick.id, ticked: !!(now.tick && now.tick.ticked) } });
+    };
+    if (!now) {
+        if (state.timer) clearTimeout(state.timer);
+        state.timer = null;
+        if (state.shown && state.anchor) setStatusTag(state.anchor, 'wait', null);
+        state.shown = false;
+    } else if (state.shown) put();
+    else if (!state.timer) state.timer = setTimeout(put, BADGE_AFTER_MS);
+}
 
 const elementOf = (host) => Array.from(host.children).find((c) => c.classList.contains('az-wait')) || null;
 
@@ -67,10 +144,12 @@ export function wait(host, say, key = '') {
     let el = elementOf(host);
     const set = (name, on, value = '') => (on ? host.setAttribute(name, value || 'true') : host.removeAttribute(name));
     set('aria-busy', !!now && !now.ask);
-    set('data-wait', !!now && !now.line, 'over');
-    if (!now) {
+    const asBadge = !!now && !now.line && drawn(host);
+    set('data-wait', !!now && !now.line && !asBadge, 'over');
+    badge(host, asBadge ? now : null);
+    if (!now || asBadge) {
         if (el) host.removeChild(el);
-        return;
+        return asBadge ? 'badge' : null;
     }
     if (!el) {
         el = make(host.ownerDocument);
@@ -104,4 +183,5 @@ export function wait(host, say, key = '') {
     const ways = now.ask || (now.cancel ? [[now.cancelLabel || 'Cancel', now.cancel, false, 'cancel']] : []);
     WAYS.set(el, ways);
     paintButtons(buttons, ways, el);
+    return 'line';
 }

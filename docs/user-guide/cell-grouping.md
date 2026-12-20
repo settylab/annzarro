@@ -46,7 +46,7 @@ A Cell Grouping of cell type by age. The toolbar (1 to 3), a card for each facto
 
    The obs column list ends with the other groupings, under **Groupings**: a grouping can be a factor of another
    (up to 4 deep), and its groups are then the levels.
-3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them. While a change is being applied the status line is replaced by one line that says "Grouping … cells…", with **Cancel** and a bar. If the wait passes a quarter of a second, the line comes and the list of groups is faded and blurred, so that no old number can be read. The list returns to normal when the result arrives, or when the update fails or is cancelled.
+3. Add more factors the same way, up to 8. The groups are counted and listed as soon as the server has them. While a change is being applied the status line is replaced by one line that says "Grouping … cells…", with **Cancel** and a bar. If the wait passes a quarter of a second, the line comes; the list of groups stays as it is, readable, until the result arrives, and the line goes when the result arrives or when the update fails or is cancelled.
 
 A gene or a cell is stored by name. It never follows the focus: "Use focused gene" fills the box once, and the factor
 then keeps that gene when the focus moves on.
@@ -494,7 +494,7 @@ grouping show that they are updating until the new groups are there; an edit mad
 computed. Past a minute the panel asks first ("Grouping 95.6M cells will take about 2 minutes."), and past 10
 minutes it refuses, saying why, with **Try anyway** where the server allows a longer run (a tried run stops by itself
 at the server's limit, 30 minutes by default). What each notice says, and every way out, is on
-{doc}`long-computations`. While the grouping computes, its factors stay editable and the plots that use it say that they wait, with the old drawing faded and blurred under their line. Grouping by obs columns is fast at any size; a gene of a layer stored by cell (CSR), a wide obsm
+{doc}`long-computations`. While the grouping computes, its factors stay editable and the plots that use it say that they wait, with a badge in the bar under the old drawing, which stays as it is. Grouping by obs columns is fast at any size; a gene of a layer stored by cell (CSR), a wide obsm
 column and a score cost more, and the estimate counts them.
 
 The numbers are the default limits. An administrator can change `limits.groups` and `limits.obsp_source_max_cells`; `limits.partitionings` (the factors) is

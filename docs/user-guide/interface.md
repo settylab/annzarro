@@ -532,7 +532,7 @@ still being read (a panel's axis and colour pickers) are off until it arrives.
 While a panel reads its data or builds its plot, one line along the top of the plot says what
 it is doing, with the amount ("Reading 95.6M cells…", "Drawing 95.6M cells…", "Recoloring 95.6M cells…"), a bar and a **Cancel**
 button. A table says the same ("Reading 8,090 rows…"). The line comes a quarter of a second after the load starts, so a quick load shows
-nothing, and the old plot or table under it is faded and blurred, so that nothing old can be read or clicked.
+nothing. An old plot or table stays as it is, with a badge **Updating…** in its bottom bar (click it for the sentence and **Cancel**).
 
 **Cancel** stops that panel's requests and the work on them, and leaves only that panel changed:
 other panels go on loading.

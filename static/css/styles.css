@@ -4812,9 +4812,9 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .filter-notice__card { pointer-events: auto; max-width: min(34em, 90%); margin: 0; text-align: left; }
 .filter-notice__text { margin-top: 2px; overflow-wrap: anywhere; }
 
-/* The one loading display (static/js/utils/wait.js): a sentence, the amount, the button that stops the work and a thin bar over
-   the full width. Over a plot, a table or a section it lies along the top and everything else in the host is faded and
-   blurred, so no number of the old state can be read; in the flow (`line`) it is a line. The line and the fading come after a
+/* The one loading display (static/js/utils/wait.js): where nothing is drawn yet, a line (a sentence, the amount, the button that
+   stops the work and a thin bar over the full width) along the top of the empty area, or in the flow (`line`). What is drawn
+   already is never covered: a badge in its bottom bar says it (a status tag, utils/panel-surface.js). The line comes after a
    quarter of a second (a css delay, no timer), so quick work shows nothing. */
 .az-wait {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px;
@@ -4832,10 +4832,14 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 /* the question before a long computation, or a wait for the page: the same line, the track at rest */
 .az-wait[data-state="ask"] .az-wait__bar > i { display: none; }
 .az-wait--over { position: absolute; inset: 0 0 auto 0; z-index: 1000; background: var(--az-surface); }
-:where([data-wait="over"]) { position: relative; }
-[data-wait="over"] > :not(.az-wait), .cgg--busy .cgg__gridhost {
-    opacity: 0.18; filter: blur(4px); pointer-events: none; transition: opacity 0s 0.25s, filter 0s 0.25s;
+:where([data-wait="over"], .az-badge-host) { position: relative; }
+/* the badge of a table or a result with no bar: the strip's own tag, floated at the end of the table's info row or at the corner,
+   so nothing is laid out again for it */
+.dataTables_info + .plot-status, .az-badge-anchor + .plot-status {
+    position: absolute; right: 0; bottom: 0; flex: none; height: auto; border: 0; background: transparent; line-height: 1.6;
 }
+.dataTables_info + .plot-status .ps-summary, .az-badge-anchor + .plot-status .ps-summary { display: none; }
+.az-badge-anchor { position: absolute; right: 0; bottom: 0; width: 0; height: 0; }
 .az-wait { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
 @keyframes az-wait-in { to { visibility: visible; } }
 @keyframes az-wait-band { from { left: -30%; } to { left: 100%; } }
