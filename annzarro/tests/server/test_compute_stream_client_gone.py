@@ -147,3 +147,52 @@ def test_a_waiter_whose_own_client_left_stops_waiting():
     waiter.watch = cancel.Watch(lambda: True)                 # nothing depends on a waiter
     with pytest.raises(ScoreCancelled):
         waiter.wanted()
+
+
+# -- a scan of a matrix stored by cell stops within one block when the client has gone ----------------------------------
+
+class _Counted:
+    """The indices of a CSR group, counting the blocks the scan reads."""
+
+    def __init__(self, array):
+        self.array, self.reads = array, 0
+
+    def __getitem__(self, key):
+        self.reads += 1
+        return self.array[key]
+
+
+def test_a_scan_stored_by_cell_stops_within_one_block_after_the_client_has_gone(tmp_path, monkeypatch):
+    """A few genes of a matrix stored by cell are one scan of every stored value, read after the view has returned. The scan
+    asks the probe between its blocks: a client that has gone ends it at the next block, not at the end of the matrix."""
+    import numpy as np
+    from annzarro.core import h5ad_reader as h5
+    monkeypatch.setattr(h5, "_SCAN_BLOCK", 10)
+    nnz = 1000                                                # 100 blocks
+    indptr = np.arange(0, nnz + 1, 10, dtype=np.int64)
+    group = {"data": np.ones(nnz, dtype=np.float32), "indices": _Counted(np.arange(nnz, dtype=np.int64) % 50)}
+    app = create_app({"TESTING": True, "data_dir": str(tmp_path), "log_file": str(tmp_path / "a.log"),
+                      "user_file": str(tmp_path / "u.json")})
+
+    def blocks_read(client_there):
+        group["indices"].reads = 0
+        server_side, client_side = socket.socketpair()
+        try:
+            def work(job):
+                h5._minor_scan(group, indptr, [3, 7], 100, 50)
+                yield b"done"
+            with app.test_request_context("/api/v1/data/gene_score", method="POST", environ_overrides={"gunicorn.socket": server_side}):
+                reply = cs.respond("heavy", nbytes=0, keep_bytes=0, what="a test", wait_s=1.0, admit=lambda: (lambda: None),
+                                   work=work, queued_frame=lambda job: {}, mimetype="application/x-ndjson",
+                                   lanes=cs.Lanes(), ledger=cs.Ledger())
+            if not client_there:
+                client_side.close()
+            out = b"".join(reply.response)
+        finally:
+            server_side.close()
+            client_side.close()
+        return group["indices"].reads, out
+
+    assert blocks_read(True) == (100, b"done")                # a client that stays: the whole scan, and its answer
+    reads, out = blocks_read(False)
+    assert reads <= 1 and out == b"", f"the scan read {reads} of 100 blocks after its client had gone"

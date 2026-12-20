@@ -22,7 +22,7 @@ import scipy.sparse as sp
 from .caching import CacheSettings, DatasetCache, cached_method
 from . import categories as category_rules
 from . import nested_columns
-from . import read_guard
+from . import cancel, read_guard
 from .user_error import UserFacingError, client_text, own
 from .zarr_reader import MissingKeyError, StoreReadError, UnsupportedEncodingError, densify
 
@@ -249,6 +249,7 @@ def _minor_scan(group, indptr, selection, n_major, n_minor) -> sp.csr_matrix:
     data_ds, idx_ds = group["data"], group["indices"]
     pos_parts, col_parts, val_parts = [], [], []
     for s in range(0, nnz, _SCAN_BLOCK):
+        cancel.checkpoint("scan")
         block = idx_ds[s:min(s + _SCAN_BLOCK, nnz)]
         if uniq.size == 1:
             hit = np.flatnonzero(block == uniq[0])
