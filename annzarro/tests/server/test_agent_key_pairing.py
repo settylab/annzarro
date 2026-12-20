@@ -444,7 +444,9 @@ def test_the_machine_has_a_cell_for_every_state_and_event():
         for event in machine.EVENTS:
             for page_open in (True, False):
                 after = machine.step(state, event, page_open)
-                assert after.state in machine.STATES and (after.state != "attached" or page_open), (state, event)
+                assert after.state in machine.STATES
+                # an attached agent's page is open, so (attached, closed) is no input: it only stays what it is
+                assert after.state != "attached" or page_open or state == "attached", (state, event)
 
 
 def test_every_end_has_a_reason_the_contract_publishes():

@@ -16922,7 +16922,8 @@
   "test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes_it",
   "test_in_a_calm_order_every_choice_is_given",
   "test_the_users_last_word_holds_in_every_order",
-  "test_the_users_last_word_holds_with_two_workers"
+  "test_the_users_last_word_holds_with_two_workers",
+  "test_what_ends_a_request_holds_against_a_paste_that_was_on_its_way"
  ],
  "annzarro/tests/server/test_agent_decisions_restricted.py": [
   "test_a_reply_to_a_decision_names_the_dataset_as_the_page_does"

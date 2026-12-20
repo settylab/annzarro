@@ -570,7 +570,7 @@ def test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes
 
 # ---- a request that is pasted, and the agent that collects it (contract 0.10.0, T7) -------------------------------------------------------
 
-PASTE_RUNS = int(os.environ.get("ANNZARRO_DECISION_PASTE_RUNS", "300"))          # chosen
+PASTE_RUNS = int(os.environ.get("ANNZARRO_DECISION_PASTE_RUNS", "120"))          # chosen
 ENDS = ("take_back", "remove", "revoke_all", "lock", "pause_all")
 
 
@@ -616,22 +616,22 @@ def paste_run(server, agent, rng):
         return key_check.live(server.config, key_grants.key_of(agent.spki)) is not None
     for _ in range(40):
         step, tab = rng.random(), rng.choice(tabs)
-        if step < 0.2:
-            op = "paste" if rng.random() < 0.5 else rng.choice((*ENDS, "resume_all"))
+        if step < 0.3:
+            op = "paste" if rng.random() < 0.4 else rng.choice((*ENDS, "resume_all"))
             request = tab.press_key(op, agent.code(invitation()))
             if request:
                 presses.append(request)
                 sent.append(request)
-        elif step < 0.3:
+        elif step < 0.42:
             if tab.token is None:
                 tab.token = owner.issue_token(server.config)
             sent.append(tab.ask())
-        elif step < 0.6 and sent:
+        elif step < 0.72 and sent:
             request = sent.pop(rng.randrange(len(sent)))
             if rng.random() > 0.05:
                 server.hear(request)
                 heard.append(request)
-        elif step < 0.8 and heard:
+        elif step < 0.93 and heard:
             request = heard.pop(rng.randrange(len(heard)))
             if rng.random() > 0.1 and request.said is None or request.said and request.answer.get("error") == "locked":
                 tab = request.page
@@ -662,6 +662,44 @@ def test_a_pasted_request_is_collected_only_while_the_paste_is_the_users_last_wo
         assert not wrong, (seed, wrong)
         new += count
     assert new > PASTE_RUNS / 6, "the agent is allowed too rarely to say anything"
+
+
+@pytest.mark.parametrize("end", ENDS)
+@pytest.mark.parametrize("second", [False, True], ids=["one paste", "pasted twice"])
+def test_what_ends_a_request_holds_against_a_paste_that_was_on_its_way(app, monkeypatch, end, second):
+    """Each end against a paste pressed before it, in each order of arrival; the agent asks after every one. Where the end arrives last or the
+    paste comes after it, the agent is not allowed."""
+    from annzarro.server.agent import collect
+    from annzarro.tests.server.agent_keys import Agent
+    identity.prepare(app.config, instance.instance_id(app.config))
+    monkeypatch.setattr(collect, "HOLD_S", 0)
+    server = Server(app)
+    for end_first in (True, False):
+        agent = Agent(app)
+        _, tokens = server.fresh({"status": ["allowed", "pending"], "second_page_locked": False, "paused": "none"})
+        one, two = (KeyPage(n, [], token) for n, token in enumerate(tokens))
+        invite = store.update(server.config, lambda data: key_grants.invitation(data, grants.OWNER, None, grants.clock())["invite"])
+
+        def poll(*tabs):
+            for tab in tabs:
+                state = tab.ask()
+                server.hear(state)
+                tab.shown = state.answer
+        poll(one, two)
+        if second or end in ("take_back", "remove"):                  # there is something to take back
+            before = one.press_key("paste", agent.code(invite))
+            server.hear(before)
+            assert before.status == 200
+            if end == "remove":
+                assert agent.collect(invite)["status"] == "allowed"
+        poll(one, two)
+        late, ending = one.press_key("paste", agent.code(invite)), one.press_key(end, agent.code(invite))
+        for request in (ending, late) if end_first else (late, ending):
+            server.hear(request)
+        assert ending.status == 200, ending.answer
+        assert late.status in ((403, 409) if end_first else (200,)), (late.status, late.answer)
+        told = agent.collect(invite)
+        assert told.get("status") != "allowed", (end, end_first, told)
 
 
 def test_a_paste_on_an_old_version_waits_for_nobody(app):

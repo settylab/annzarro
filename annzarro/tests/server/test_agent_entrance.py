@@ -287,7 +287,7 @@ def test_the_filter_is_the_one_that_serves(serve, auth):
         absent = auth and (method, path) in LISTED_NO_SIGN_IN
         assert (reply.status == 404) == absent, (method, path, reply.text)
     for method, path in (("GET", "/"), ("GET", "/api/v1/config"), ("POST", "/api/v1/agent/pair"), ("POST", "/api/v1/agent/prove"),
-                         ("GET", "/api/v1/agent/state"), ("GET", "/mcp"), ("POST", "/api/v1/agent/local/connect"), ("GET", "/static/css/main.css")):
+                         ("GET", "/api/v1/agent/state"), ("GET", "/mcp"), ("POST", "/api/v1/agent/requests"), ("GET", "/static/css/main.css")):
         reply = served.ask(method, path, body=b"{}" if method == "POST" else None)
         assert (reply.status, reply.text) == (404, b'{"error": "not_found"}\n'), (method, path)
 
