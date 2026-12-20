@@ -25,11 +25,13 @@
  * @param {(text: string) => void} [opts.onInput]
  * @param {HTMLInputElement} [opts.swatch] - a color input shown beside the field; Alt+C and Escape work from the field and it
  * @returns {{input: HTMLInputElement, ok: HTMLElement, cancel: HTMLElement, attach: (container: HTMLElement) => void,
- *   save: () => void, rearm: () => void, isDone: () => boolean}} `attach` watches a container (the editor's box or row) for the click-away;
- *   `save` saves and leaves from outside (a closing pop-over); `rearm` makes an editor that was left (and is reused for another item) ready to be left again
+ *   save: () => void, rearm: () => void, hold: () => ?(() => void), isDone: () => boolean}} `attach` watches a container (the editor's box or row) for the click-away;
+ *   `save` saves and leaves from outside (a closing pop-over); `rearm` makes an editor that was left (and is reused for another item) ready to be left again;
+ *   `hold` is for `redrawAround`
  */
 export function inlineRename({ el, value = '', classes, labels, onSave, onCancel, onInput, swatch }) {
     let finished = false;
+    let box = null;                     // what `attach` watches: the editor with its controls
     let quiet = false;                  // the tick in which a reused editor is put in its new place: its blur is no click-away
     const input = el('input', { type: 'text', class: classes.input, value, autocomplete: 'off', spellcheck: 'false',
         title: labels.hint, data: { azOwnEscape: '' }, aria: { label: labels.field, description: labels.hint } });
@@ -70,6 +72,7 @@ export function inlineRename({ el, value = '', classes, labels, onSave, onCancel
      * already been left is no click-away.
      */
     function attach(container) {
+        box = container;
         container.addEventListener('focusout', (e) => {
             if (finished || quiet || (e.relatedTarget && container.contains(e.relatedTarget))) return;
             let done = false;
@@ -86,5 +89,30 @@ export function inlineRename({ el, value = '', classes, labels, onSave, onCancel
         });
     }
 
-    return { input, ok, cancel, attach, save: () => leave(true), rearm: () => { finished = false; quiet = true; setTimeout(() => { quiet = false; }, 0); }, isDone: () => finished };
+    const rearm = () => { finished = false; quiet = true; setTimeout(() => { quiet = false; }, 0); };
+
+    /**
+     * A redraw is about to take the editor out of the page and put it back: the blur it causes is no click elsewhere. Returns what
+     * gives the focus, the text and the caret back, or null when the editor is not open or does not hold the focus.
+     */
+    function hold() {
+        const focused = document.activeElement;
+        if (finished || !box || !box.contains(focused)) return null;
+        const { value, selectionStart, selectionEnd } = input;
+        rearm();
+        return () => {
+            input.value = value;
+            focused.focus({ preventScroll: true });
+            if (focused === input) input.setSelectionRange(selectionStart, selectionEnd);
+        };
+    }
+
+    return { input, ok, cancel, attach, save: () => leave(true), rearm, hold, isDone: () => finished };
+}
+
+/** Run `draw`, which makes the rows around some editors (null: not made yet) anew; one that is open stays open, as it was. */
+export function redrawAround(editors, draw) {
+    const back = editors.map((editor) => editor && editor.hold()).filter(Boolean);
+    draw();
+    back.forEach((restore) => restore());
 }

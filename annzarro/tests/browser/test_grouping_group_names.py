@@ -23,12 +23,13 @@ import pathlib
 
 import pytest
 
+from annzarro.tests.browser.test_group_move_cap import MENU, _row_menu
 from annzarro.tests.browser.figure_reads import DATA_OF, YTICKS_OF
 from annzarro.tests.browser.test_cell_group_plots import by
 from annzarro.tests.browser.test_cell_gene_panel import GENES, P as GP, S1, TP as GT, _plot as _gene_plot, _sig  # noqa: E402
 from annzarro.tests.browser.test_grouping_palettes import (  # noqa: E402,F401
     A, C, CELL_TYPE, GA, LEVELS, P, TWO, _computes, _config, _grid, _open, _plot, _plot_colours, _rgb, _strip_colours, _undo_size,
-    _wait_plot, EDIT, TYPES, page, served)
+    _wait_plot, EDIT, TYPES, page, playwright, served)
 from annzarro.tests.browser import waits  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_cell_grouping_panel import _grouping  # noqa: E402
@@ -70,6 +71,18 @@ def _grid_in(page, tile):
 
 def _names(page):
     return list(_grid(page))
+
+
+#: a field that takes a redraw for a click elsewhere closes 350 ms after it
+PAST_CLICK_AWAY = "a field that closes by itself does so 350 ms after the redraw: no event says that it stays"
+
+
+def _redraw(page):
+    """Draw the list again with nothing pressed or focused: another group takes a colour."""
+    other = f"{A} .cgg-row:has(.cgg-name:text-is('T cell'))"
+    page.eval_on_selector(other, """(row) => { window.rowBefore = row; const i = row.querySelector('.cgg-swatch-input');
+        i.value = '#123456'; i.dispatchEvent(new Event('change', { bubbles: true })); }""")
+    until(page, "() => !window.rowBefore.isConnected")
 
 
 def _gone(page, selector):
@@ -163,12 +176,60 @@ def test_the_colour_beside_the_field_is_the_groups_colour_everywhere_and_undo_re
     until(page, "([s]) => { const data = (" + DATA_OF + ")(s + ' .js-plotly-plot'); return !!data && data.some(d => d.name === 'B cell' && !!d.marker && d.marker.color === '#fedcba'); }", [C])
     assert _rgb(page, [_grid(page)[B]]) == _rgb(page, ["#fedcba"]), "the grid"
     assert _config(page)["groupOverrides"] == [{"name": B, "color": "#fedcba", "key": ["c:B cell"]}]
-    assert page.locator(FIELD).count() == 1, "the field stays open while a colour is chosen"
+    waits.expect_stays(lambda: page.locator(FIELD).count() == 1, PAST_CLICK_AWAY, page=page, seconds=1.0)      # it stays open while a colour is chosen
+    assert page.evaluate("() => document.activeElement.className") == "cgg-edit__color", "the focus stays on the colour"
     page.keyboard.press("Escape")
     assert _undo_size(page) == before + 1
     page.click(f"{A} .cgrp-undo")
     until(page, "(s) => !(window.PanelManager.getPanel('cell-grouping-A').getConfig().groupOverrides)")
     until(page, "([s, c]) => { const data = (" + DATA_OF + ")(s + ' .js-plotly-plot'); return !!data && !data.some(d => d.marker && d.marker.color === '#fedcba'); }", [C, before_colours])
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+@pytest.mark.parametrize("what", ["name", "position"])
+def test_a_redraw_of_the_list_leaves_an_open_field_as_it_is(served, engine, what):
+    """The field stays open, with what was typed, the focus and the caret, and Enter saves it; a click elsewhere still leaves it."""
+    with playwright.sync_playwright() as p:
+        try:
+            browser = getattr(p, engine).launch()
+        except Exception as exc:                     # pragma: no cover - the engine is not installed here
+            pytest.skip(f"{engine} is not installed: {exc}")
+        try:
+            page = browser.new_page(viewport={"width": 1700, "height": 1300})
+            page.calls = []
+            _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])}, (GA,))
+            names = _names(page)
+            field, typed = (FIELD, "B ne") if what == "name" else (f"{A} .cgg-edit__position", str(len(names)))
+            if what == "name":
+                page.dblclick(f"{ROW} .cgg-name")
+            else:
+                _row_menu(page, B)
+                page.click(f"{MENU} [role=menuitem]:has-text('Move to position')")
+            page.wait_for_selector(field)
+            until(page, "(s) => document.activeElement === document.querySelector(s)", field)
+            page.fill(field, typed)
+            page.evaluate("() => document.activeElement.setSelectionRange(0, 1)" if what == "position" else "() => document.activeElement.setSelectionRange(2, 2)")
+            _redraw(page)
+            waits.expect_stays(lambda: page.locator(field).count() == 1, PAST_CLICK_AWAY, page=page, seconds=1.0)
+            state = page.evaluate("(s) => { const i = document.querySelector(s); return [i === document.activeElement, i.value, i.selectionStart, i.selectionEnd]; }", field)
+            assert state == [True, typed, *((2, 2) if what == "name" else (0, 1))]
+            if what == "name":
+                page.keyboard.type("o")
+                page.keyboard.press("Enter")
+                _gone(page, EDITOR)
+                assert {"name": B, "label": "B one", "key": ["c:B cell"]} in _config(page)["groupOverrides"]
+                page.dblclick(f"{A} .cgg-row:has(.cgg-name:text-is('B one')) .cgg-name")
+                page.fill(FIELD, "B two")
+                _redraw(page)
+                page.click(f"{A} .cgrp-status")
+                _gone(page, EDITOR)
+                assert {"name": B, "label": "B two", "key": ["c:B cell"]} in _config(page)["groupOverrides"]
+            else:
+                page.keyboard.press("Enter")
+                _gone(page, EDITOR)
+                assert _names(page)[int(typed) - 1] == B, "moved to the place typed"
+        finally:
+            browser.close()
 
 
 def test_an_override_no_group_matches_is_kept_listed_at_the_bottom_reapplies_and_is_dropped(page, served):

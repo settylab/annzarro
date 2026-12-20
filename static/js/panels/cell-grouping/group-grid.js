@@ -13,7 +13,7 @@ import { createVirtualGrid, columnRange } from '../../utils/virtual-grid.js';
 import { groupSources, sourceTitleOf } from '../../utils/group-host.js';
 import { codesRefusal, cellGroupType } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { inlineRename } from '../../ui/inline-rename.js';
+import { inlineRename, redrawAround } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
 import { linkKb, LIST_NOTICE_KEYS } from '../../utils/link-size.js';
 import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, dropMissing, unsavedParts, freezeGroup, setGroupOff, showOnly, turnAllOn, keyText } from '../../utils/grouping-order.js';
@@ -634,7 +634,7 @@ function mount(host, ctx) {
         const prefix = el('span', { class: 'cgg-edit__label' }, O.row.positionPrefix);
         const suffix = el('span', { class: 'cgg-edit__label' });
         const box = el('span', { class: 'cgg-edit', role: 'group' }, prefix, rename.input, suffix, rename.ok, rename.cancel);
-        posEditor = { box, input: rename.input, suffix, rearm: rename.rearm };
+        posEditor = { box, input: rename.input, suffix, rearm: rename.rearm, hold: rename.hold };
         rename.attach(box);
         return posEditor;
     }
@@ -768,7 +768,7 @@ function mount(host, ctx) {
             onSave: (text, move) => leaveRename(true, move), onCancel: () => leaveRename(false) });
         const { input, ok, cancel } = rename;
         const box = el('span', { class: 'cgg-edit', role: 'group', aria: { label: 'Rename the group' } }, color, input, ok, cancel);
-        editor = { box, input, color, ok, cancel, rearm: rename.rearm };
+        editor = { box, input, color, ok, cancel, rearm: rename.rearm, hold: rename.hold };
         color.addEventListener('change', () => {
             const r = renaming && model && model.rows.find((x) => x.generated === renaming.name);
             if (r) setGroupColor(r, color.value);
@@ -1141,7 +1141,7 @@ function mount(host, ctx) {
         } else {
             shownRows = filterRows(model.rows, search);
         }
-        grid.setCount(shownRows.length, { top });
+        redrawAround([editor, posEditor], () => grid.setCount(shownRows.length, { top }));        // the rows are made anew: an open field stays open
         applyPendingFocus();
     }
 
