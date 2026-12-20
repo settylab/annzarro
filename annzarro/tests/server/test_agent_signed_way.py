@@ -166,6 +166,9 @@ def test_a_request_sent_again_is_done_once_and_never_called_refused(made, ran, m
         tab.post(f"grants/{agent.side.grant}/revoke")
     elif meanwhile == "the way closed":
         app.config["agent"] = {"connections": True, "plain_http": False}
+    if meanwhile in ("61 seconds", "a restart"):
+        agent.side._nonces = []             # they ended with the clock or the start; the new call has a nonce of its own
+        agent.side.hello()
     agent.way.back = lambda raw: agent.way.carry(*agent.way.seen[-1][0])        # the true answer is kept, the second one handed over
     with pytest.raises(signed.MayHaveHappened):
         agent.call()

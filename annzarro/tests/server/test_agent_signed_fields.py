@@ -123,7 +123,8 @@ def made(tmp_path, monkeypatch):
 
 def test_the_list_of_names_is_long_and_holds_what_the_code_reads():
     found = names(REQUEST_HEADERS.values())
-    assert len(found) >= 200 and {"Origin", "Cookie", "X-AnnZarro-Owner", "X-AnnZarro-Token", "Mcp-Session-Id", "X-Forwarded-For"} <= set(found)
+    assert len(found) >= 200 and {"origin", "cookie", "x-annzarro-owner", "x-annzarro-token", "mcp-session-id", "x-forwarded-for"} <= {
+        name.lower() for name in found}
     assert not {name.lower() for name in found} & {name.lower() for name in REQUEST_HEADERS.values()}
 
 
@@ -132,12 +133,17 @@ def test_the_list_of_names_is_long_and_holds_what_the_code_reads():
 @pytest.mark.parametrize("change", CHANGES)
 @pytest.mark.parametrize("field", list(REQUEST_HEADERS))
 def test_a_header_of_a_request_altered_on_the_way_is_refused(made, field, change):
-    app, tab, agent, calls, _ = made
+    app, tab, agent, calls, seen = made
     request, _, _ = agent.made()
     headers = altered(request[2], REQUEST_HEADERS[field], change)
     agent.way.out = lambda method, path, _headers, body: (method, path, altered(_headers, REQUEST_HEADERS[field], change), body) if path == "/mcp" else (
         method, path, _headers, body)
     assert headers is not None
+    if field == "content-type" and change in ("doubled", "doubled with another"):
+        # this one header reaches WSGI as one value: the test client, like gunicorn, hands on one of the two and not that there were two.
+        # (waitress joins them, and then the signature fails: test_agent_signed_sockets.py.) Where the one is the agent's, the call is the agent's
+        assert agent.call().status == 200 and len(calls) == 1 and seen.last()["CONTENT_TYPE"] == "application/json"
+        return
     with pytest.raises(signed.SomethingAnswered):
         agent.call()
     assert calls == []
@@ -199,7 +205,7 @@ def test_a_header_added_to_a_request_reaches_nobody(made):
 def test_a_header_of_an_answer_altered_on_the_way_is_not_believed(made, field, change):
     app, tab, agent, calls, _ = made
     agent.side.hello()
-    raw_headers = []
+    raw_headers, held = [], [nonce for _, nonce in agent.side._nonces]
 
     def back(raw):
         raw_headers.append(altered(raw.headers, ANSWER_HEADERS[field], change))
@@ -210,7 +216,7 @@ def test_a_header_of_an_answer_altered_on_the_way_is_not_believed(made, field, c
         return
     with pytest.raises(signed.SomethingAnswered):
         agent.call()
-    assert len(calls) == 1 and agent.side._nonces == [], "the call was done, and nothing of the answer is used"
+    assert len(calls) == 1 and [nonce for _, nonce in agent.side._nonces] == held[1:], "the call was done, and nothing of the answer is used"
 
 
 @pytest.mark.parametrize("status", sorted({int(s) for s in HTTPStatus} - {200, 100, 101, 102, 103}))

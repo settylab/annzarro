@@ -97,7 +97,13 @@ def test_every_agent_rule_has_exactly_one_guard_and_each_guard_keeps_to_its_worl
         for method in sorted(r.methods - {"HEAD", "OPTIONS"}):
             send = getattr(app.test_client(), method.lower())
             body = {"json": {}} if method != "GET" else {}
-            if kind in ("page", "open", "proof"):
+            if r.rule == "/api/v1/agent/collect":       # its body is signed and no header is read: a token there changes nothing
+                reply, bare = send(concrete(r), headers=bearer, **body), send(concrete(r), **body)
+                assert (reply.status_code, reply.get_json()) == (bare.status_code, bare.get_json()) == (200, {"status": "waiting"})
+                # an answer there has no header outside its signature; which AnnZarro it is stands in the signed `hello`
+                assert "X-AnnZarro-Instance" not in reply.headers and set(reply.headers.keys()) <= {"Content-Type", "Content-Length", "Cache-Control"}
+                continue
+            elif kind in ("page", "open", "proof"):
                 reply = send(concrete(r), headers=bearer, **body)
                 assert (reply.status_code, reply.get_json()) == (403, {"error": "bearer_not_accepted"}), (r.rule, method)
             if kind == "page":

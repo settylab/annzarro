@@ -17223,6 +17223,7 @@
  ],
  "annzarro/tests/server/test_agent_key_pairing.py": [
   "test_a_certificate_of_this_annzarro_for_an_unknown_key_opens_nothing",
+  "test_a_collect_signed_for_the_encrypted_address_is_none_on_the_pages_side",
   "test_a_held_collect_answers_the_paste",
   "test_a_key_ends_with_its_account",
   "test_a_local_request_is_allowed_in_the_page_and_collected",
@@ -17236,7 +17237,6 @@
   "test_an_invitation_of_another_user_collects_nothing",
   "test_an_invitation_that_ends_after_the_paste_still_counts",
   "test_an_invitation_that_has_ended",
-  "test_collect_is_not_on_the_pages_side",
   "test_collect_waits_until_the_paste_and_is_allowed_once",
   "test_every_end_has_a_reason_the_contract_publishes",
   "test_five_agents_and_a_request_that_replaces_one",

@@ -135,7 +135,7 @@ def test_raw_headers_doubled_on_the_way_are_refused_and_others_ignored(served):
     app, port, tab = served
     side, _ = paired(app, port, tab)
     request = caught(side)
-    for name in ("X-AnnZarro-Grant", "X-AnnZarro-Nonce", "X-AnnZarro-Versions", wire.SIGNATURE_HEADER):
+    for name in ("Content-Type", "X-AnnZarro-Grant", "X-AnnZarro-Nonce", "X-AnnZarro-Versions", wire.SIGNATURE_HEADER):
         status, head, body = raw(port, written(request, f"{name}: {request[2][name]}"))
         assert status == 401 and json.loads(body)["error"] in ("unknown_agent", "bad_request"), name
     added = ["Origin: https://other.example", "Cookie: session=x", "X-Forwarded-For: 10.0.0.1", "Authorization: Basic eDp5", "X_AnnZarro_Grant: " + "0" * 16]
