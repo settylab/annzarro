@@ -165,6 +165,7 @@ Groups nest further: the **>** of a condition inside a group makes a group insid
 removes that group and **Clear All** removes every condition. Numeric columns offer Equals, Not,
 Less Than, Less Than Equal To, Greater Than Equal To, Greater Than, Between, Not Between, Empty and
 Not Empty; text columns offer the text conditions (Equals, Contains, Starts With, …).
+A number column is a column whose values are all numbers, also when stored as text, as the names of clusters often are.
 A cell without a value in a number or date column passes no comparison, Not and Not Between included, and only Empty finds it;
 in a text column it counts as empty text, so Not and the other negated conditions keep it.
 **N/A** in the value list of Equals and Not stands for these cells: Equals N/A is the same as Empty, Not N/A the same as Not Empty.
