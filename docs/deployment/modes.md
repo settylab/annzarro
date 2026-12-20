@@ -74,5 +74,6 @@ server:
 that builds the configuration for `create_app` itself reads neither the file nor the variables: put `"allowed_hosts"`, `"host_check"`
 and, if gunicorn listens on the network, `"host": "0.0.0.0"` into that dictionary. After a move to another computer, list its new name.
 
-Behind a reverse proxy with `server.proxy_count` of 1 or more, the name in `X-Forwarded-Host` and the one in `Host` must both be known. A
-health probe has to send a known `Host` too, for example `localhost`.
+Behind a reverse proxy with `server.proxy_count` of 1 or more, the name in `X-Forwarded-Host` and the one in `Host` must both be known. The
+proxy must pass the visitor's name (`proxy_set_header Host $host` or `X-Forwarded-Host $host`); otherwise the check sees only its
+address. A health probe has to send a known `Host` too, for example `localhost`.

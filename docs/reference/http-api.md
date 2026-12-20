@@ -88,8 +88,7 @@ Changing requests
 
 Errors
 : JSON `{"error": "<sentence>", "reason": "<code>", ...}`. `reason` is machine-readable (table
-  below); older routes send only `error`. A server without sign-in answers a request for a name it does not know
-  ({ref}`host-names`) with `403` `{"error": "unknown_host", "message": "<sentence>"}`.
+  below); older routes send only `error`.
 
 Authentication
 : With login enabled, every route needs the session cookie set by `POST /login` (form fields
@@ -1281,6 +1280,7 @@ same; what differs for a restricted user:
 | 401 | `login_required` | login on, no session; checked first. The body is `{"error": "Authentication required", "reason": "login_required"}` |
 | 403 | `outside_data_dir` | local path outside the data directory and `allowed_dirs`, on a shared server (or anywhere with `server.arbitrary_paths: none`), for a requester `server.arbitrary_paths` does not let through (the message names no server directories) |
 | 403 | `access_denied` | remote store refused by the remote-store policy |
+| 403 | `unknown_host` | a server without sign-in, asked under a name that is not its own ({ref}`host-names`) |
 | 403 | `csrf_failed` | a changing request without the session's `X-AnnZarro-CSRF` token, or from another origin |
 | 403 | `not_owner`, `legacy_admin_only`, `admin_only` | panel-set permissions; `admin_only` also for `POST /cache/reset` on a shared server |
 | 403 | `outside_roots`, `read_only`, `remote` | `/dataset/panel-sets` writes: the dataset is outside the data directories, the server may not write to it, or it is a remote store |

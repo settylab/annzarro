@@ -35,8 +35,7 @@ def _machine_names() -> frozenset:
 
 
 def _own_names(config) -> set:
-    listed = config.get("allowed_hosts") or []
-    names = {host_name(str(name)) for name in [config.get("host"), *([listed] if isinstance(listed, str) else listed)]}
+    names = {host_name(str(name)) for name in [config.get("host"), *(config.get("allowed_hosts") or [])]}
     return names | _machine_names() if is_shared(config) else names
 
 
@@ -55,26 +54,18 @@ _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Ann
 <p>It has no sign-in, so it answers only to its own names. If you run it and gave it this name, add the name to the
 configuration file, under <code>server:</code>, and start it again:</p>
 <pre>server:
-  allowed_hosts: ["{name}"]</pre>
-<p>or start it with the name:</p>
-<pre>ANNZARRO_SERVER_ALLOWED_HOSTS={name} annzarro start</pre>
-<p>Names that are listed already have to stay in the list.</p></body></html>
+  allowed_hosts: ["{name}"]</pre></body></html>
 """
 
 
-@functools.lru_cache(maxsize=100)      # once for each name
-def _log(name):
+def _refuse(name):
     logger.warning("Refused a request for the name %s. If you gave this server that name, add it: server.allowed_hosts: [\"%s\"] "
                    "or ANNZARRO_SERVER_ALLOWED_HOSTS=%s", name, name, name)
-
-
-def _refuse(name):
-    _log(name)
     if "text/html" in request.headers.get("Accept", "") and not request.path.startswith(("/api/", "/static/")):
         response = Response(_PAGE.format(name=name), mimetype="text/html")
     else:
-        response = jsonify({"error": "unknown_host", "message": f"This server does not know the name {name}. Whoever runs it can add it to "
-                                                                "server.allowed_hosts."})
+        response = jsonify({"error": f"This server does not know the name {name}. Whoever runs it can add it to server.allowed_hosts.",
+                            "reason": "unknown_host"})
     response.status_code = 403
     response.headers["Cache-Control"] = "no-store"
     return response

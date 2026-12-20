@@ -278,8 +278,7 @@ def run_server(
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
                                      threads=final_config.get("threads"),
-                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)),
-                                     proxy_count=final_config.get("proxy_count"))
+                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)))
             else:
                 app.run(
                     host=use_host,
@@ -349,7 +348,7 @@ class _Sliced:
             close()
 
 
-def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True, proxy_count=0):
+def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True):
     """Serve with waitress, which keeps a browser's connections open (HTTP/1.1 keep-alive).
 
     Werkzeug's development server sends "Connection: close" on every response, so each of
@@ -360,8 +359,7 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     X-Forwarded-* and the mount point (server.url_prefix) are handled by the app's own
     WSGI middleware (core.py: ProxyFix, as many hops as ``proxy_count``). waitress would take
     the headers away before that, and nobody would know that there were any, so it is told to
-    leave them. With ``proxy_count`` (server.proxy_count) 0 forwarded.DropHeaders takes them
-    away instead. waitress logs the "Serving on http://host:port" line itself.
+    leave them; without a trusted proxy ProxyFix believes none of them. waitress logs the "Serving on http://host:port" line itself.
 
     ``threads`` is ``server.threads`` when the operator sets it (the same key sets
     gunicorn's threads per worker); unset, WAITRESS_THREADS.
@@ -371,9 +369,6 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     a data read can stop (client_gone.py). Off, waitress runs as before.
     """
     from waitress import serve
-    from annzarro.server.forwarded import DropHeaders
-    if int(proxy_count or 0) < 1:
-        app = DropHeaders(app)
     # waitress reads a whole request body before the app sees it; the app refuses
     # a body over its limit with a JSON 413, so waitress' own limit sits above it.
     body_limit = max(int(max_body_bytes or 0) * 2, 1 << 30)

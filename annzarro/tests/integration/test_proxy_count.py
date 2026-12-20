@@ -105,8 +105,8 @@ def test_without_the_setting_nobody_is_believed(tmp_path):
         assert "locked for 127.0.0.1 " in log() and "203.0.113." not in log()
 
 
-@pytest.mark.parametrize("configured, dropped", [(None, True), (0, True), (1, False), (2, False)])
-def test_the_headers_reach_the_app_only_where_a_proxy_is_trusted(configured, dropped):
+def test_waitress_leaves_the_proxy_headers_to_the_app():
+    """ProxyFix alone decides what of them is believed (none with proxy_count 0)."""
     seen = {}
 
     def app(environ, start_response):
@@ -116,10 +116,10 @@ def test_the_headers_reach_the_app_only_where_a_proxy_is_trusted(configured, dro
     claims = {"HTTP_" + name: "x" for name in ("X_FORWARDED_FOR", "X_FORWARDED_HOST", "X_FORWARDED_PROTO", "X_FORWARDED_PORT", "X_FORWARDED_BY",
                                                "FORWARDED")}
     with patch("waitress.serve") as serve:
-        server_module._serve_with_waitress(app, "127.0.0.1", 0, proxy_count=configured)
+        server_module._serve_with_waitress(app, "127.0.0.1", 0)
     assert serve.call_args.kwargs["clear_untrusted_proxy_headers"] is False, "waitress would drop them without a word"
     list(serve.call_args.args[0]({**claims, "HTTP_HOST": "here"}, None))
-    assert {name: seen.get(name) for name in claims} == ({name: None for name in claims} if dropped else claims)
+    assert {name: seen.get(name) for name in claims} == claims
     assert seen["HTTP_HOST"] == "here"
 
 
