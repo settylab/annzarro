@@ -414,7 +414,7 @@ Lab server behind nginx: see {doc}`../deployment/lab-server`.
 
 `ANNZARRO_SERVER_PORT=9000` sets `server.port`; underscores inside key names are matched, so
 `ANNZARRO_SERVER_CACHE_MEMORY_MB=1000` sets `server.cache_memory_mb`. Values `true/yes/1` and
-`false/no/0` become booleans (for a setting that is a number, `0` and `1` are the numbers; one that is only on or off also takes `on` and `off`), numbers become numbers, and list keys such as
+`false/no/0` become booleans (for a setting that is a number, `0` and `1` are the numbers; one that is only on or off also takes `on` and `off`, and any other word counts as on, for `server.metrics_enabled` and `server.update_check` as off, with a warning in the log at the start that says which; for `server.text_index_enabled`, `ui.paste_focus.enabled` and `ui.defaults.offer_default_panel_set` it is ignored, also with a warning; for `server.follow_symlinks_outside` and the `site` settings it stops the start), numbers become numbers, and list keys such as
 `server.allowed_dirs` take a comma-separated list. Any key of the configuration schema can be
 set this way, including ones with no default such as `auth.enabled`, `auth.secret_key`,
 `server.hosted` and `server.allowed_dirs`. The full list of variables, including `ANNZARRO_HOME` and

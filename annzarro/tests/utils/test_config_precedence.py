@@ -13,11 +13,17 @@ developer's machine leaks in.
 import argparse
 import json
 import os
+import re
 
 import pytest
 import yaml
 
 from annzarro import cli
+from annzarro.core import configure_zarr_reader, zarr_reader
+from annzarro.server import client_gone, permissions, update_check
+from annzarro.server.core import create_app
+from annzarro.server.policy.resolver import PolicyEngine
+from annzarro.server.site import Site
 from annzarro.utils.config_manager import ConfigManager
 
 
@@ -465,3 +471,91 @@ def test_a_text_from_the_environment_is_read_as_before(isolated, monkeypatch):
     assert config["server"]["compress_responses"] is False
     assert config["server"]["cross_origin_isolation"] == "on"
     assert config["server"]["cors_origins"] == "https://example.org"
+
+
+def test_a_word_that_is_neither_on_nor_off_is_said_with_its_setting(isolated, monkeypatch, caplog):
+    config = _from_env(monkeypatch, SERVER_CORS_ENABLED="ture", AUTH_ENABLED=" off", SERVER_CACHE_ENABLED="off", SERVER_HOSTED="",
+                       SERVER_WORKERS="3", SERVER_CROSS_ORIGIN_ISOLATION="maybe", SITE_SOFTWARE_CREDITS="ture")
+    said = [record.getMessage() for record in caplog.records if "neither on nor off" in record.getMessage()]
+    assert said == ["ANNZARRO_AUTH_ENABLED=' off' is neither on nor off: auth.enabled is taken as on. Write on or off.",
+                    "ANNZARRO_SERVER_CORS_ENABLED='ture' is neither on nor off: server.cors_enabled is taken as on. Write on or off."]
+    assert config["server"]["cors_enabled"] and config["auth"]["enabled"]
+
+
+#: every switch and what its reader makes of the configuration; a new switch has to be added here
+SWITCH_READERS = {
+    "auth.enabled": lambda app: _in_context(app, permissions.auth_enabled),
+    "server.abandon_on_disconnect": lambda app: client_gone.enabled(app.config),
+    "server.cache_enabled": lambda app: bool(zarr_reader.enable_caching),
+    "server.cors_enabled": lambda app: "Access-Control-Allow-Origin" in app.test_client().get(
+        "/api/v1/health", headers={"Origin": "https://example.org"}).headers,
+    "server.debug": lambda app: bool(app.config["debug"]),                                  # server.py, gunicorn_config.py
+    "server.hosted": lambda app: permissions.is_shared(app.config),
+    "server.https_enabled": lambda app: bool(app.config["https_enabled"]),                  # server.py, gunicorn_config.py
+    "server.metrics_enabled": lambda app: "/metrics" in {rule.rule for rule in app.url_map.iter_rules()},
+    "server.unified_server": lambda app: bool(app.config["unified_server"]),                # told to the page
+    "server.update_check": lambda app: update_check.enabled(app.config),
+    "ui.autosave.enabled": lambda app: bool(app.config["ui_autosave_enabled"]),             # static/js/config.js
+    "ui.autosave.show_in_list": lambda app: bool(app.config["ui_autosave_show_in_list"]),   # static/js/config.js
+}
+#: settings that stop the start, and those the policy ignores with a line of its own
+STOP_THE_START = {"server.follow_symlinks_outside", "site.fred_hutch_logo", "site.software_credits", "site.storage.persistent_convenience"}
+IGNORED = {"server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled"}
+
+
+def _in_context(app, ask):
+    with app.app_context():
+        return ask()
+
+
+def _switches():
+    manager = ConfigManager()
+    tree = manager.load_config(env="production")
+
+    def leaves(node, path):
+        if isinstance(node, dict):
+            return [leaf for key, child in node.items() for leaf in leaves(child, path + (str(key),))]
+        return [path]
+    known = {*leaves(tree, ()), *manager._schema_key_paths(), *manager.OPTIONAL_ENV_KEYS}
+    return {".".join(path) for path in known if manager._value_kind(list(path)) == "switch"}
+
+
+def _said(caplog):
+    """``{setting: on or off}`` of the lines about a wrong word."""
+    lines = [record.getMessage() for record in caplog.records if "neither on nor off" in record.getMessage()]
+    return dict(re.search(r": (\S+) is taken as (on|off)\.", line).groups() for line in lines)
+
+
+@pytest.mark.parametrize("word", ["ture", "2", " off", " on", "0.0"])
+def test_the_line_about_a_wrong_word_says_what_the_reader_of_each_switch_does(isolated, monkeypatch, caplog, word):
+    assert _switches() == {*SWITCH_READERS, *STOP_THE_START, *IGNORED}
+    for name in {*SWITCH_READERS, *IGNORED}:
+        monkeypatch.setenv("ANNZARRO_" + name.upper().replace(".", "_"), word)
+    monkeypatch.setenv("ANNZARRO_SERVER_DATA_DIR", str(isolated))
+    caplog.clear()
+    manager = ConfigManager()
+    manager.load_config(env="production")
+    said = _said(caplog)
+    config = manager.to_flask_config()
+    config.pop("__using_config_manager")
+    app = create_app({**config, "TESTING": True})
+    try:
+        does = {name: "on" if read(app) else "off" for name, read in SWITCH_READERS.items()}
+    finally:
+        configure_zarr_reader({})
+    assert said == ({} if word == "0.0" else does)            # 0.0 is a zero: off everywhere, and no line
+    assert word != "0.0" or set(does.values()) == {"off"}
+    engine = PolicyEngine(config)
+    assert {engine.registry.keys[issue.name].config_path for issue in engine.config_issues} == IGNORED
+
+
+def test_a_wrong_word_for_a_switch_that_stops_the_start_gets_no_line(isolated, monkeypatch, caplog):
+    for name in STOP_THE_START:
+        monkeypatch.setenv("ANNZARRO_" + name.upper().replace(".", "_"), "ture")
+    manager = ConfigManager()
+    tree = manager.load_config(env="production")
+    assert _said(caplog) == {}
+    assert any("server.follow_symlinks_outside" in error for error in manager.validate_config()[1])
+    with pytest.raises(ValueError) as refused:
+        Site.from_config(tree)
+    assert all(name in str(refused.value) for name in STOP_THE_START if name.startswith("site."))

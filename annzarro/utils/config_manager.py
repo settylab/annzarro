@@ -391,7 +391,10 @@ class ConfigManager:
             elif key_path == ["auth", "secret_key"]:
                 value = raw  # a key that looks like a number is still a string
             else:
-                value = self._convert_value(raw, self._value_kind(key_path))
+                kind = self._value_kind(key_path)
+                value = self._convert_value(raw, kind)
+                if kind == "switch" and value and value is not True:
+                    self._say_wrong_word(env_var, raw, ".".join(key_path), value)
             self._set_override(key_path, value, f"env:{env_var}")
             self.sources[f"env_var_{'_'.join(key_path)}"] = env_var
             applied.append(env_var)
@@ -740,6 +743,24 @@ class ConfigManager:
             logger.warning(f"Configuration warning: {warning}")
 
         return len(errors) == 0, errors
+
+    #: switches for which a wrong word stops the start, with an error that names the setting
+    STRICT_SWITCHES = ("server.follow_symlinks_outside", "site.")
+    #: switches that are policy keys: the policy ignores a wrong word, with a line of its own (policy/resolver.py)
+    POLICY_SWITCHES = ("server.text_index_enabled", "ui.defaults.offer_default_panel_set", "ui.paste_focus.enabled")
+
+    def _say_wrong_word(self, env_var: str, raw: str, name: str, value: Any) -> None:
+        """Log what a word that is neither on nor off is taken as: what the reader of the setting makes of ``value``."""
+        if name.startswith(self.STRICT_SWITCHES) or name in self.POLICY_SWITCHES:
+            return
+        from ..server import metrics, update_check
+        if name == "server.metrics_enabled":            # these two know the words for on, and take any other as off
+            on = metrics.enabled({"metrics_enabled": value})
+        elif name == "server.update_check":
+            on = update_check.enabled({"update_check": value})
+        else:
+            on = bool(value)
+        logger.warning(f"{env_var}={raw!r} is neither on nor off: {name} is taken as {'on' if on else 'off'}. Write on or off.")
 
     MASK = "********"
 
