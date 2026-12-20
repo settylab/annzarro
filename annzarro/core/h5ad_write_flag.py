@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 import os
 import shutil
 import struct
@@ -289,18 +290,23 @@ def clear_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check: 
 
 
 def _reads_after(path: str) -> Tuple[bool, Optional[str]]:
-    """Whether the file opens read-only now and its top-level groups list: ``(True, None)`` or ``(False, the error)``."""
+    """Whether the file opens read-only now and its top-level groups list: ``(True, None)`` or ``(False, why)``, in our own words (the
+    library's go to the log)."""
     import h5py
     try:
         store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False) as f:
+            store_confine.verify_h5(f, path)
             for name in list(f.keys()):
                 member = f[name]
                 if isinstance(member, h5py.Group):
                     list(member.keys())
         return True, None
-    except Exception as exc:
+    except store_confine.StoreEscapeError as exc:
         return False, str(exc)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("%s does not read after its mark was cleared: %s", path, exc)
+        return False, "the file does not open for reading"
 
 
 def restore_write_flag(path: str, state_dir: Optional[str] = None, no_lock_check: bool = False) -> Dict[str, Any]:
