@@ -22,7 +22,7 @@ from collections import OrderedDict
 
 from flask import current_app as app, jsonify, request
 
-from .. import access
+from .. import access, atomic_store
 from . import dataset_folders
 
 logger = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ def _basename(path):
 
 
 def _local_meta(path):
-    """The user-independent metadata of a local store."""
+    """The user-independent metadata of a local store. Raises ``LockTimeout`` while it is being written: that answer is not kept."""
     from . import data_routes
     from ...core import store_details
     meta = {"name": _basename(path), "remote": False, "error": None}
@@ -81,13 +81,17 @@ def _local_meta(path):
     meta["sharded"] = fmt.endswith("sharded")
     meta["size_bytes"] = os.stat(path).st_size if os.path.isfile(path) else None
     entry = {"path": path, "h5ad": os.path.isfile(path)}
-    dataset_folders.fill_counts(entry)
+    counts = dataset_folders.fill_counts(entry)
+    if isinstance(counts, atomic_store.LockTimeout):
+        raise counts
     meta.update(cells=entry["cells"], genes=entry["genes"], error=entry.get("error"))
     meta["readable"] = meta["error"] is None
     if meta["readable"]:
         try:
             meta.update(store_details.describe_store(path))
         except store_details.StoreDetailsError as exc:
+            if isinstance(exc.__cause__, atomic_store.LockTimeout):
+                raise exc.__cause__
             meta.update(readable=False, error=str(exc))
     return meta
 
@@ -199,6 +203,8 @@ def register_dataset_details_routes(app_, api_version):
         check = None if raw in (None, "") else raw == "1"
         try:
             result = describe(app_.config, path, check)
+        except atomic_store.LockTimeout:
+            raise                   # 503 busy, as everywhere else
         except Exception as exc:
             from ...core.zarr_reader import ZarrFormatError
             if isinstance(exc, (PermissionError, ImportError, FileNotFoundError, TimeoutError, ZarrFormatError)):

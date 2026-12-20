@@ -2317,8 +2317,8 @@ def register_data_routes(app, api_version):
                         return int(shape[0]), int(shape[1])
 
                     counts = _probe_dataset_counts(entry_path, _h5ad_counts)
-                    if counts is None:
-                        # Not a readable AnnData h5ad: skip it.
+                    if counts is None or isinstance(counts, atomic_store.LockTimeout):
+                        # Not a readable AnnData h5ad, or one that is being written: skip it.
                         return None
                     return {
                         "name": entry,

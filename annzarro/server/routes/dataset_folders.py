@@ -21,7 +21,7 @@ import time
 
 from flask import current_app as app, jsonify, request
 
-from .. import access, confinement, listing_probes, panel_sets, store_walk
+from .. import access, atomic_store, confinement, listing_probes, panel_sets, store_walk
 from annzarro.utils.host_words import hw
 
 logger = logging.getLogger(__name__)
@@ -182,12 +182,15 @@ def _apply_counts(entry, counts):
         entry.update(cells=None, genes=None, error="Not readable as an AnnData store")
     elif isinstance(counts, ZarrFormatError):
         entry.update(cells=None, genes=None, error=str(counts))
+    elif isinstance(counts, atomic_store.LockTimeout):
+        entry.update(cells=None, genes=None, error="This dataset is busy; try again in a moment.")
     else:
         entry.update(cells=counts[0], genes=counts[1])
 
 
 def fill_counts(entry):
-    """``cells`` and ``genes`` of the store at ``entry["path"]``, or ``error`` with the reason it is unreadable (the probe cache is shared)."""
+    """``cells`` and ``genes`` of the store at ``entry["path"]``, or ``error`` with the reason it is unreadable (the probe cache is shared).
+    Returns the probe's answer."""
     from . import data_routes
     from ...core import get_reader, zarr_reader
     path = entry["path"]
@@ -200,7 +203,9 @@ def fill_counts(entry):
         c = zarr_reader.get_basic_counts(p)
         return c["cell_count"], c["gene_count"]
 
-    _apply_counts(entry, data_routes._probe_dataset_counts(path, h5ad_counts if entry.pop("h5ad") else zarr_counts))
+    counts = data_routes._probe_dataset_counts(path, h5ad_counts if entry.pop("h5ad") else zarr_counts)
+    _apply_counts(entry, counts)
+    return counts
 
 
 def fill_cached(entry):
