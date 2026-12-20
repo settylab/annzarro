@@ -20,7 +20,7 @@ from collections import OrderedDict
 from flask import current_app, jsonify, request
 
 from ...core import freshness
-from .. import access
+from .. import access, atomic_store
 from ..http_cache import CACHE_CONTROL
 
 logger = logging.getLogger(__name__)
@@ -127,6 +127,8 @@ def register_dataset_info_routes(app_, api_version):
         try:
             result = describe(path, parts)
         except core_info.InfoError as exc:
+            if isinstance(exc.__cause__, atomic_store.LockTimeout):
+                raise exc.__cause__             # being written: 503 busy, as everywhere else
             return jsonify({"error": str(exc), "reason": "unreadable"}), 422
         except Exception as exc:
             from ...core.zarr_reader import ZarrFormatError

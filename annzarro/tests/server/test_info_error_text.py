@@ -85,3 +85,18 @@ def test_our_own_sentence_survives_read_info(tmp_path, monkeypatch, which, where
     with pytest.raises(dataset_info.InfoError) as refused:
         dataset_info.read_info(str(path), ["structure"])
     assert str(refused.value) == f"Cannot read d.h5ad as AnnData: {error}"
+
+
+def test_the_info_route_says_that_a_busy_file_is_busy(tmp_path, monkeypatch):
+    path = tmp_path / "data" / "d.h5ad"
+    path.parent.mkdir()
+    path.write_bytes(b"\x89HDF\r\n\x1a\n")
+
+    def busy(*args, **kwargs):
+        raise atomic_store.LockTimeout("d.h5ad is being written (waited 10 s)")
+    monkeypatch.setattr(h5ad_reader, "_open", busy)
+    app = create_app({"TESTING": True, "auth_enabled": False, "host": "127.0.0.1", "data_dir": str(tmp_path / "data"),
+                      "log_file": str(tmp_path / "t.log")})
+    reply = app.test_client().get("/api/v1/datasets/info", query_string={"path": str(path), "parts": "structure"})
+    assert (reply.status_code, reply.get_json()["reason"]) == (503, "busy"), reply.get_data(as_text=True)
+    assert reply.headers["Retry-After"]
