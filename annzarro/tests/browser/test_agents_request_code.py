@@ -363,7 +363,6 @@ def test_a_copy_made_while_the_first_tab_reloads_is_a_new_page_when_that_tab_ans
     both = f"() => [sessionStorage.getItem('annzarro-agent-page:{world.instance}'), sessionStorage.getItem('annzarro-agent-page:{world.instance}:left')]"
     second.wait_for_selector("#btn-open-link", state="attached")
     assert second.evaluate(both) == [mine, "left"], "the copy looks like a reload"
-    world.context.unroute("**/js/agents/boot.js*")
     for tab in (first, second):                  # the first one is there again before the copy asks
         for route in [r for r in held if r.request.frame.page == tab]:
             route.continue_()
