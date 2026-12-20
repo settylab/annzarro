@@ -74,7 +74,7 @@ export function panelStanding(id) {
         if (!chain.has(by) || !(of === by || chain.get(by).has(of))) continue;
         const held = book.heldOf(h.id);
         if (held || book.checking(h.id)) open.set(h.id, { book, held, of });
-        if ((held && by === id && h.kind !== 'grouping' && !isHover(h.role)) || !isConsumer(h.kind)) own = true;
+        if (held && by === id && h.kind !== 'grouping' && !isHover(h.role)) own = true;
         if (h.onItsWay && !isHover(h.role)) {
             working = working || of;
             if ((by === id && h.kind !== 'grouping' && h.state !== 'updating') || !isConsumer(h.kind)) first = true;

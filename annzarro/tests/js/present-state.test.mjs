@@ -143,3 +143,11 @@ test('a plot whose values have come but are not drawn yet is being worked on; an
     end();
     assert.equal(workOn(a), false);
 });
+
+test('a grouping that looks at its own value, made of a grouping with a held change, does not count as having said it', () => {
+    panels.set('G2', panel('cell-table', 'Grouping 2', { tableFilter: 'G' }));
+    handles = [handle('G2', 'G2', { kind: 'inspect' }), handle('G2', 'G', { kind: 'grouping' })];
+    held.set('G', { edits: 1, seconds: 8 });
+    const now = panelStanding('G2');
+    assert.deepEqual([now.kind, now.title, now.self, now.own], ['held', 'Grouping 1', false, false]);
+});

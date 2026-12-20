@@ -23,11 +23,12 @@ from annzarro.tests.browser.test_headless_work_under_way import BARS, CONFIGS, C
 from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
 
 EDITED = {"in Cell Table | Endothelial": 79, "not in Cell Table | Hepatocyte": 55, "not in Cell Table | Kupffer": 66}
-NESTED, OF_NESTED, SHOWS, VENN = "cell-grouping-n", "cell-count-n", "cell-table-s", "cell-count-v"
+NESTED, OF_NESTED, SHOWS, VENN, IN_TABLE = "cell-grouping-n", "cell-count-n", "cell-table-s", "cell-count-v", "cell-grouping-t"
 MORE = {
     NESTED: {"id": NESTED, "title": "Nested", "version": 1, "partitionings": [{"source": {"type": "cell-group", "key": GROUPING}}]},
     SHOWS: {"id": SHOWS, "title": "Shows", "columns": [{"type": "cell-group", "key": GROUPING, "column": ""}]},
-    VENN: {"id": VENN, "version": 1, "mode": "venn", "sets": [{"source": {"type": "cell-group", "key": GROUPING}, "member": {"group": ["@in", "c:Kupffer"]}},
+    IN_TABLE: {"id": IN_TABLE, "version": 1, "partitionings": [{"source": {"type": "table", "key": TABLE}}]},
+    VENN: {"id": VENN, "version": 1, "mode": "venn", "sets": [{"source": {"type": "cell-group", "key": IN_TABLE}, "member": {"group": ["@in"]}},
                                                              {"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:Endothelial"]}}]},
     OF_NESTED: {"id": OF_NESTED, "version": 1, "mode": "bar", "x": {"source": {"type": "cell-group", "key": NESTED}}},
 }
@@ -80,7 +81,7 @@ def opened(browser, server):  # noqa: F811
     contexts = []
 
     def open_link(*plots, estimates="fast", watch=False, tables=()):
-        ids = [TABLE, GROUPING, *([NESTED] if OF_NESTED in plots else []), *tables, *plots]
+        ids = [TABLE, GROUPING, *([NESTED] if OF_NESTED in plots else []), *([IN_TABLE] if VENN in plots else []), *tables, *plots]
         pane = [{"percentage": 100 / len(ids)} for _ in ids]
         tree = [{"type": "split", "direction": "horizontal", "panes": pane, "children": [{"type": "tile", "id": i} for i in ids]}]
         view = {"v": 1, "subset": None, "layout": {"v": 1, "hierarchy": tree, "controlState": {i: False for i in plots},
@@ -95,7 +96,10 @@ def opened(browser, server):  # noqa: F811
         answers.mode = estimates
         page.route("**/api/v1/data/cell_groups*", answers)
         page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={link}")
-        page.wait_for_function(DRAWN, arg=list(plots), timeout=60000)
+        try:
+            page.wait_for_function(DRAWN, arg=list(plots), timeout=60000)
+        except playwright.TimeoutError:
+            pytest.fail("not drawn: " + json.dumps({i: page.inner_text(f'.tile[data-tile-id="{i}"]')[:600] for i in plots}))
         page.wait_for_function(SILENT, arg=list(plots), timeout=30000)
         if PLOT in plots:          # its points are drawn before the groups that colour them have come
             page.wait_for_function(f"([id, n]) => ({NAMES})(id).length === n", arg=[PLOT, len(RIGHT)], timeout=30000)
