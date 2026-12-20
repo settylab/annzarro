@@ -1,11 +1,14 @@
 """AnnZarro announces its next key, and the helper goes over to it on both ways (contract 0.10.0: 5.4, T8, T16's named case): what it learns is in
 the record, so a helper that starts later goes on too, and from the first answer of the next key the old one is not taken again."""
+import errno
+import logging
 import time
+from types import SimpleNamespace
 
 import pytest
 
-from annzarro.agent import fingerprint, keys, messages, signed, wire
-from annzarro.agent.bridge import door, key_connect, key_local, local, transport, ways
+from annzarro.agent import fingerprint, keys, messages, next_key, signed, wire
+from annzarro.agent.bridge import door, key_connect, key_local, local, records, transport, ways
 from annzarro.server.agent import identity, instance, key_change, tools
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.server.test_agent_entrance import certificate
@@ -233,6 +236,162 @@ def test_what_connect_wrote_meanwhile_is_not_lost(site, way):      # noqa: F811
     assert _keys(site) == (old, new) and site.found().record["user"] == "MARKER"
     _works(site, fw)
     assert fw.record["user"] == "MARKER", "and it is read at the next message"
+
+
+# ---- a record that cannot be written, or that another process writes ----------------------------------------------------------------------
+
+def _full(monkeypatch):
+    """A disk that takes no new file of the helper's, until ``["full"]`` is False."""
+    real, disk = records.tempfile, {"full": True}
+
+    def mkstemp(*args, **more):
+        if disk["full"]:
+            raise OSError(errno.ENOSPC, "no space")
+        return real.mkstemp(*args, **more)
+    monkeypatch.setattr(records, "tempfile", SimpleNamespace(mkstemp=mkstemp))
+    return disk
+
+
+def _past_the_change(site, fw):      # noqa: F811
+    for seconds in (4 * DAY, 4 * DAY + 1):
+        _later(site, seconds, fw)
+        _works(site, fw)
+
+
+def _another_writes(site, **what):      # noqa: F811
+    site.found().files.save_record({**site.found().record, "user": "MARKER", **what})
+
+
+def _refused_with(site, kept, key, fw, ran):      # noqa: F811
+    """A server with the files ``kept`` gets no call from ``fw``; afterwards the right one is there again."""
+    now, name, before = _folder(site), identity.read(site.app.config).fingerprint, len(ran)
+    _serve_again(site, kept, key)
+    said = site.whoami(fw=fw)
+    assert len(ran) == before and isinstance(said, str), "the old key was taken again"
+    _serve_again(site, now, name)
+
+
+@WAYS
+def test_a_file_that_missed_the_change_does_not_bring_the_old_key_back(site, monkeypatch, way):      # noqa: F811
+    """Nothing could be written from the announcement to after the change; then another process writes first."""
+    _connected(site, way)
+    fw, kept, ran = site.mcp(), _folder(site), _ran(monkeypatch)
+    _works(site, fw)
+    disk = _full(monkeypatch)
+    old, new = _announce(site)
+    _works(site, fw)
+    _past_the_change(site, fw)
+    assert fw.side.doors == (new,) and _keys(site) == (old, None)
+    disk["full"] = False
+    _another_writes(site)
+    _refused_with(site, kept, old, fw, ran)
+    _works(site, fw)
+    assert fw.side.doors == (new,) and _keys(site) == (new, None) and site.found().record["user"] == "MARKER"
+
+
+def test_the_daily_look_for_the_door_does_not_bring_the_old_key_back(site, monkeypatch):      # noqa: F811
+    _connected(site, "page")
+    fw = site.mcp()
+    _works(site, fw)
+    disk = _full(monkeypatch)
+    _, new = _announce(site)
+    _works(site, fw)
+    _past_the_change(site, fw)
+    disk["full"] = False
+    monkeypatch.setattr(ways, "TRY_AGAIN_S", -1)
+    _works(site, fw)
+    assert fw.side.doors == (new,) and _keys(site) == (new, None)
+
+
+@WAYS
+def test_what_was_learned_outlives_the_writing_of_another_process(site, way):      # noqa: F811
+    _connected(site, way)
+    fw = site.mcp()
+    _works(site, fw)
+    old, new = _announce(site)
+    _later(site, 4 * DAY, fw)
+    with site.found().files.hold():
+        _works(site, fw)
+    assert fw.side.doors == (old, new) and _keys(site) == (old, None)
+    _another_writes(site)
+    _later(site, 4 * DAY + 1, fw)
+    _works(site, fw)
+    assert _keys(site) == (new, None)
+
+
+@WAYS
+def test_a_key_that_another_process_left_is_not_taken_from_the_file_again(site, monkeypatch, way):      # noqa: F811
+    """This helper never met the next key itself before it read it as the only one."""
+    _connected(site, way)
+    fw, other, kept, ran = site.mcp(), site.mcp(), _folder(site), _ran(monkeypatch)
+    old, new = _announce(site)
+    _works(site, fw)
+    _past_the_change(site, other)
+    _later(site, 0, fw)
+    _works(site, fw)
+    _another_writes(site, server_key=old, next_server_key=None)
+    _refused_with(site, kept, old, fw, ran)
+    assert fw.side.doors == (new,)
+
+
+@WAYS
+def test_a_connection_made_anew_with_a_key_of_before_learns_from_the_file(site, monkeypatch, way):      # noqa: F811
+    """The user brought the old files back and connected the agent again: the key this helper had left is AnnZarro's again."""
+    real = time.time
+    monkeypatch.setattr(next_key, "time", SimpleNamespace(time=lambda: real() + site.moved))
+    _connected(site, way)
+    fw, kept = site.mcp(), _folder(site)
+    _works(site, fw)
+    old, _ = _announce(site)
+    _works(site, fw)
+    _past_the_change(site, fw)
+    _serve_again(site, kept, old)
+    text = site.prompt(port=0 if way == "page" else None)
+    site.paste(site.code(text, again=True))
+    assert site.connect(text)[0].startswith("Connected as")
+    _works(site, fw)
+    assert fw.side.doors == (old,)
+    _, third = _announce(site)
+    other = site.mcp()
+    _works(site, other)
+    _later(site, 4 * DAY, other)
+    _works(site, other)
+    assert _keys(site) == (old, third)
+    _later(site, 4 * DAY + 1, fw)
+    _works(site, fw)
+    assert _keys(site) == (third, None)
+
+
+def _warnings(caplog):
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING and "could not be written" in r.getMessage()]
+
+
+def test_a_full_disk_at_the_daily_look_ends_nothing_and_is_one_warning(site, monkeypatch, caplog):      # noqa: F811
+    _connected(site, "page")
+    fw = site.mcp()
+    _works(site, fw)
+    _full(monkeypatch)
+    monkeypatch.setattr(ways, "TRY_AGAIN_S", -1)
+    _works(site, fw)
+    _works(site, fw)
+    [said] = _warnings(caplog)
+    assert "cannot be written (OSError)" in said
+
+
+@WAYS
+def test_a_next_key_that_cannot_be_written_is_one_warning_and_a_record_in_use_is_none(site, monkeypatch, caplog, way):      # noqa: F811
+    caplog.set_level(logging.INFO)
+    _connected(site, way)
+    fw = site.mcp()
+    _works(site, fw)
+    _announce(site)
+    with site.found().files.hold():
+        _works(site, fw)
+    assert not _warnings(caplog) and "could not be written" in caplog.text
+    _full(monkeypatch)
+    _works(site, fw)
+    _works(site, fw)
+    assert len(_warnings(caplog)) == 1
 
 
 # ---- an agent of this computer ------------------------------------------------------------------------------------------------------------
