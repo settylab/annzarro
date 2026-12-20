@@ -52,7 +52,8 @@ separately by pip under their own licences.
 
 The desktop apps also contain CPython (PSF licence), the Python packages the server uses, native
 libraries from the build machine (OpenSSL, zlib, libffi and others; on Linux the GCC runtime
-libraries, under the GCC Runtime Library Exception) and Electron with Chromium. Their licence
+libraries, under the GCC Runtime Library Exception; some are linked into the Python interpreter or,
+as OpenSSL and Rust crates, into the `cryptography` package) and Electron with Chromium. Their licence
 texts ship in the app:
 
 - `server/THIRD_PARTY_NOTICES/` in the app's resources: an index (`README.txt`), CPython's

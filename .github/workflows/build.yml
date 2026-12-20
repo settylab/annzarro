@@ -109,7 +109,17 @@ jobs:
           echo "VERSION=$py" >> "$GITHUB_ENV"
 
       - name: Freeze the server
-        run: python annzarro/desktop/scripts/build_server.py
+        # Not with setup-python's Python: on Linux it uses the system's OpenSSL (3.0), and agents need 3.5 for the
+        # post-quantum key exchange. uv's Python brings its own, the same on all four; build_server.py stops at an older one.
+        env:
+          APP_PYTHON: '3.13.18'
+          UV_VERSION: '0.13.7'
+        run: |
+          python -m pip install "uv==$UV_VERSION"
+          python -m uv python install "$APP_PYTHON"
+          py=$(python -m uv python find --managed-python "$APP_PYTHON")
+          "$py" -c "import ssl, sys; print(sys.version, ssl.OPENSSL_VERSION)"
+          "$py" annzarro/desktop/scripts/build_server.py
 
       - name: Smoke-test the frozen server
         # a hang (a window the app waits on, a crash dialog) fails here in minutes, not at the job's one hour
@@ -119,7 +129,7 @@ jobs:
           [[ "$RUNNER_OS" == Windows ]] && exe="$exe.exe"
           du -sh annzarro/desktop/electron/server/annzarro-server
           python annzarro/desktop/scripts/smoke_server.py "$exe" --dataset annzarro/tests/data/fixture_small.zarr
-          python annzarro/desktop/scripts/smoke_server.py "$exe" --dataset annzarro/tests/data/fixture_small_v3.zarr
+          python annzarro/desktop/scripts/smoke_server.py "$exe" --dataset annzarro/tests/data/fixture_small_v3.zarr --agents
 
       - name: Install Electron toolchain
         working-directory: annzarro/desktop/electron
