@@ -27,11 +27,10 @@
  * @returns {{input: HTMLInputElement, ok: HTMLElement, cancel: HTMLElement, attach: (container: HTMLElement) => void,
  *   save: () => void, rearm: () => void, hold: () => ?(() => void), isDone: () => boolean}} `attach` watches a container (the editor's box or row) for the click-away;
  *   `save` saves and leaves from outside (a closing pop-over); `rearm` makes an editor that was left (and is reused for another item) ready to be left again;
- *   `hold` is for `redrawAround`
+ *   `hold` keeps the editor open across a redraw that takes it out of the page and puts it back
  */
 export function inlineRename({ el, value = '', classes, labels, onSave, onCancel, onInput, swatch }) {
     let finished = false;
-    let box = null;                     // what `attach` watches: the editor with its controls
     let quiet = false;                  // the tick in which a reused editor is put in its new place: its blur is no click-away
     const input = el('input', { type: 'text', class: classes.input, value, autocomplete: 'off', spellcheck: 'false',
         title: labels.hint, data: { azOwnEscape: '' }, aria: { label: labels.field, description: labels.hint } });
@@ -72,7 +71,6 @@ export function inlineRename({ el, value = '', classes, labels, onSave, onCancel
      * already been left is no click-away.
      */
     function attach(container) {
-        box = container;
         container.addEventListener('focusout', (e) => {
             if (finished || quiet || (e.relatedTarget && container.contains(e.relatedTarget))) return;
             let done = false;
@@ -97,7 +95,7 @@ export function inlineRename({ el, value = '', classes, labels, onSave, onCancel
      */
     function hold() {
         const focused = document.activeElement;
-        if (finished || !box || !box.contains(focused)) return null;
+        if (finished || !input.parentNode?.contains(focused)) return null;          // (the box of the field and its controls)
         const { value, selectionStart, selectionEnd } = input;
         rearm();
         return () => {
@@ -108,11 +106,4 @@ export function inlineRename({ el, value = '', classes, labels, onSave, onCancel
     }
 
     return { input, ok, cancel, attach, save: () => leave(true), rearm, hold, isDone: () => finished };
-}
-
-/** Run `draw`, which makes the rows around some editors (null: not made yet) anew; one that is open stays open, as it was. */
-export function redrawAround(editors, draw) {
-    const back = editors.map((editor) => editor && editor.hold()).filter(Boolean);
-    draw();
-    back.forEach((restore) => restore());
 }

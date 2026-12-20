@@ -13,7 +13,7 @@ import { createVirtualGrid, columnRange } from '../../utils/virtual-grid.js';
 import { groupSources, sourceTitleOf } from '../../utils/group-host.js';
 import { codesRefusal, cellGroupType } from '../../utils/cell-group-source.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
-import { inlineRename, redrawAround } from '../../ui/inline-rename.js';
+import { inlineRename } from '../../ui/inline-rename.js';
 import { createPopover } from '../../ui/popover.js';
 import { linkKb, LIST_NOTICE_KEYS } from '../../utils/link-size.js';
 import { setOrder, setManual, clearAnchors, reverseOrder, moveInOrder, dropGroup, dropMissing, unsavedParts, freezeGroup, setGroupOff, showOnly, turnAllOn, keyText } from '../../utils/grouping-order.js';
@@ -1141,7 +1141,9 @@ function mount(host, ctx) {
         } else {
             shownRows = filterRows(model.rows, search);
         }
-        redrawAround([editor, posEditor], () => grid.setCount(shownRows.length, { top }));        // the rows are made anew: an open field stays open
+        const back = [editor, posEditor].map((e) => e && e.hold()).filter(Boolean);      // the rows are made anew: an open field stays open
+        grid.setCount(shownRows.length, { top });
+        back.forEach((restore) => restore());
         applyPendingFocus();
     }
 
