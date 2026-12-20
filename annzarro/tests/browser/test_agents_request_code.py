@@ -423,7 +423,7 @@ def test_a_lock_in_another_tab_closes_the_open_question(world):
     world.panel(second).click("#agents-panel button:text-is('Lock')")
     expect(first.locator(".agents-dialog")).to_have_count(0)
     expect(first.locator("#agents-panel")).to_be_hidden()
-    assert agent.collect()["status"] == "waiting"
+    assert agent.collect()["status"] == "invitation_ended", "nothing was allowed, and a lock ends the prompt's invitation"
 
 
 def test_a_code_allowed_again_after_its_agent_came_does_not_wait(world):
@@ -436,10 +436,7 @@ def test_a_code_allowed_again_after_its_agent_came_does_not_wait(world):
     world.allow(first)
     expect(first.locator("#agents-panel")).to_contain_text(WAITING)
     assert agent.collect()["status"] == "allowed"
-    # the second tab pressed with what it saw before: it is told, and presses once more
-    world.allow(second)
-    expect(second.locator("#agents-paste-wrong")).to_contain_text("Something changed before this choice arrived")
-    second.press("#agents-paste", "Enter")
+    expect(second.locator(ROWS)).to_have_count(1, timeout=30000)      # the second tab has heard of it, its question is still open
     world.allow(second)
     card = second.locator("#agents-panel .agents-card", has_text="The agent with this code came already")
     expect(card).to_have_count(1)

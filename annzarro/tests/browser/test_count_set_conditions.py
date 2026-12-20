@@ -132,14 +132,17 @@ def test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step
 
 def test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands(page, served):
     """The rows are drawn again when the plot is there, and with them the open definition: the search keeps its text, its list and the focus."""
-    held, slow = [], {"on": False}
+    held, seen, slow = [], [], {"on": False}
 
     def route(r):
-        if slow["on"] and "estimate_only" not in (r.request.post_data or ""):
+        asked = f"{r.request.url} {r.request.post_data or ''}"
+        if slow["on"]:
+            seen.append(asked)
+        if slow["on"] and "score" in asked:      # the values of the new column, which the drawing waits for
             held.append(r)
         else:
             r.continue_()
-    page.route("**/data/cell_groups*", route)
+    page.route("**/api/v1/data/**", route)
     _condition(page, served, [LEVELS, {"source": {"type": "obs", "key": "pseudotime"}, "member": {"op": ">", "value": 0.5}}])
     until(page, "([s]) => !!document.querySelector(s + ' .ccnt-set[data-set-index=\"1\"] .ccnt-set__count').title", [S])
     page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
@@ -154,7 +157,7 @@ def test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands
     one = "(d) => document.querySelectorAll(d + ' .name-picker-option').length === 1"
     until(page, one, DRAFT)
     page.evaluate("(q) => { document.querySelector(q).__before = true; }", search)
-    assert held, "the drawing of the new source is still on its way"
+    assert held, f"the drawing of the new source is still on its way: {seen}"
     slow["on"] = False
     for r in held:
         r.continue_()
