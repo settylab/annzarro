@@ -34,3 +34,25 @@ test('the cells of an ended load are not taken, even when their answer came', as
     assert.equal(DataManager.getSubset(), null);
     assert.deepEqual(DataManager.getCells(), []);
 });
+
+test('a load that fails goes back to the dataset that was open, not to one whose load was ended', async () => {
+    let failing = '';
+    let ended = null;
+    globalThis.fetch = async (url) => {
+        const u = decodeURIComponent(String(url));
+        if (failing && u.includes(failing)) return { ...reply({ error: 'unreadable' }), ok: false, status: 500 };
+        if (u.includes('/data/subset')) return reply({ subset: null, n: 2, n_total: 2, defaults: { size: 100, seed: 0, threshold: 1000 } });
+        if (u.includes('/data/cells')) { if (ended) ended.abort(); return reply({ cells: ['c1', 'c2'] }); }
+        return reply({ n_obs: 2, n_vars: 1, n_var: 1, obs_columns: [], var_columns: [], layers: [], embeddings: [], genes: ['g'], duplicates: 0 });
+    };
+    DataManager.setSubsetRequest('auto');
+    await DataManager.setCurrentDataset('/data/proj-x/open.zarr', true);
+    const cells = [...DataManager.getCells()];
+    ended = new AbortController();
+    await assert.rejects(DataManager.setCurrentDataset('/data/proj-x/left.zarr', true, ended.signal), { name: 'AbortError' });
+    ended = null;
+    failing = 'fails.zarr';
+    await assert.rejects(DataManager.setCurrentDataset('/data/proj-x/fails.zarr', true));
+    assert.equal(DataManager.getCurrentDataset(), '/data/proj-x/open.zarr');
+    assert.deepEqual([...DataManager.getCells()], cells);
+});

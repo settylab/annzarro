@@ -2,6 +2,7 @@
  * Data Manager module for AnnZarro
  * Handles loading and processing data from the backend API
  */
+import { createOpenBefore } from './utils/open-before.js';
 import { hw } from './utils/host-words.js';
 import { Config } from './config.js';
 import { subsetParam } from './utils/subset.js';
@@ -48,6 +49,7 @@ const DataManager = (function() {
     // name list means "not read yet", not "this dataset has none".
     let _namesLoading = null;
     let _genes = null;
+    const _openBefore = createOpenBefore();
     let _focusedCell = null;
     let _focusedGene = null;
     let _taxonomyId = Config.DEFAULTS.TAXONOMY_ID;
@@ -494,9 +496,8 @@ const DataManager = (function() {
     async function setCurrentDataset(datasetPath, silent = false, signal = null, keepCurrentOnError = true) {
         // Store the previous dataset in case we need to revert
         const previousDataset = _currentDataset;
-        const previousCells = _cells;
-        const previousGenes = _genes;
         const previousSubset = _subset;
+        const before = _openBefore.begin({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply });
         let namesSettled = () => {};
         const namesLoading = _namesLoading = new Promise(resolve => { namesSettled = resolve; });
         const settleNames = () => {
@@ -560,6 +561,7 @@ const DataManager = (function() {
             const genes = await loadGenes(datasetPath, signal);
             if (superseded() || (signal && signal.aborted)) throw abortError('Dataset load superseded');
             _genes = genes;
+            _openBefore.end();
             // before datasetChanged: its listeners may draw at once
             settleNames();
             
@@ -582,12 +584,10 @@ const DataManager = (function() {
             if (!error || error.name !== 'AbortError') {
                 console.error('Error setting dataset:', error);
                 
-                if (superseded()) { /* another dataset is current now: its state is not ours to revert or clear */ } else if (keepCurrentOnError && previousDataset) {
+                if (!superseded()) _openBefore.end();
+                if (superseded()) { /* another dataset is current now: its state is not ours to revert or clear */ } else if (keepCurrentOnError && before.dataset) {
                     console.log('Reverting to previous dataset due to error');
-                    _currentDataset = previousDataset;
-                    _cells = previousCells;
-                    _genes = previousGenes;
-                    _subset = previousSubset;
+                    ({ dataset: _currentDataset, cells: _cells, genes: _genes, subset: _subset, reply: _subsetReply } = before);
                     _datasetGeneration++;
                     
                     // We're not dispatching datasetLoadError event here anymore

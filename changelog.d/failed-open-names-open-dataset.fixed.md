@@ -1,0 +1,1 @@
+**When a dataset does not open, the page goes back to the one that was open.** If you had started to open another dataset just before, the notice could say that this one "is still open", although it never had opened, and the page showed no cells. It now names the dataset that was open, and shows it.

@@ -3078,7 +3078,6 @@ const App = (function() {
             // Create a new abort controller for this loading operation
             mine = _currentLoadingAbortController = new AbortController();
             const signal = mine.signal;
-            _panelLoadsEnded = false;
             // a subset change made meanwhile waits for this (see _changeSubset)
             _datasetLoadDone = new Promise(resolve => { finish = resolve; });
             
@@ -3151,6 +3150,7 @@ const App = (function() {
                 if (refresh) forgetGroupResults();
                 await PanelManager.notifyPanels('datasetChanged', { dataset: datasetPath, refresh });
             }
+            if (!signal.aborted) _panelLoadsEnded = false;      // kept over a load that was ended: the panels still wait for the dataset that stays
             
             DatasetState.set({ path: datasetPath, label: _labelOf(datasetPath), status: 'open' });
 
