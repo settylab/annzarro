@@ -460,5 +460,8 @@ test('what was edited while its input was not known counts as soon as the input 
     src.gate = null;
     handle.read();
     await settle();
-    assert.equal(w.sources.status('G1').checking, true);
+    // it has waited behind the gate: applied at once, never a pause in which the earlier values read as the present ones
+    assert.equal(w.sources.status('G1').checking, false);
+    assert.notEqual(handle.read().state, 'ready');
+    assert.deepEqual(w.calls.estimate.at(-1).items, ['x', 'y']);
 });

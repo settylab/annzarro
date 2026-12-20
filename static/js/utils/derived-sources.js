@@ -248,7 +248,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             }
             return { ...base, state, ...rest };
         }
-        if (missed.has(id)) queueMicrotask(() => { if (missed.has(id)) sourceChanged(id); });      // the gate is gone: what was edited behind it counts
+        if (missed.has(id)) queueMicrotask(() => { if (missed.has(id)) apply(id); });      // the gate is gone: what was edited behind it has waited its pause
         const v = variantFor(appliedOf(id, src), handle.option, handle.optionKey);
         if (v.none) {
             dropKey(handle);
@@ -327,6 +327,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const p = pending.get(id);
         if (p && p.timer) clearTimer(p.timer);
         pending.delete(id);
+        missed.delete(id);
         if (src) applied.set(id, copyOf(src.recipe()));
         notifySource(id);
     }
@@ -491,13 +492,13 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
         /**
          * The dataset or the cells shown changed: every handle moves to its new key. A gate the change lifts (a table
-         * factor's cells under its limit again) lets the edits made under it count: each source is compared again.
+         * factor's cells under its limit again) lets the edits made under it count: each such source is applied at once.
          */
         contextChanged() {
             for (const id of [...missed]) {
                 const src = sources.get(id);
                 if (!src || !bySource.has(id)) missed.delete(id);
-                else if (!gateOf(src, handlesOf(id)[0].panelId)) sourceChanged(id);
+                else if (!gateOf(src, handlesOf(id)[0].panelId)) apply(id);
             }
             for (const handle of [...handles]) notifyHandle(handle);
             for (const id of [...bySource.keys()]) notifyListeners(id);
