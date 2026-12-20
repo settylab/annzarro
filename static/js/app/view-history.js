@@ -63,7 +63,6 @@ export function createViewHistory(host) {
     let _revertOpen = null;
     let _revertEpoch = -1;          // the epoch the revert's Back made: a write begun before it is still wanted
     let _revertedBack = false;      // the Back just taken was turned into a revert of an unrecorded change
-    let _syncBusy = 0;              // writes under way
     let _wheelKey = null;
     let _pointerKey = null;         // the action a press started, until its click
     const _controlKeys = new WeakMap();
@@ -363,21 +362,19 @@ export function createViewHistory(host) {
             return unrecordedChange(SessionManager.captureView(), JSON.parse(json));
         } catch { return false; }
     }
-    /** Whether the view on screen has a change no history entry holds yet (or one is on its way to being written). @private */
+    /** Whether the view on screen has a change no history entry holds yet. One on its way to being written counts, as the view written last lacks it; a write of what a control only notes for itself does not. @private */
     function _unrecorded() {
         if (host.noDataView() || host.isLoadingDataset() || _begun || _urlSyncView === null) return false;
-        return !!_urlSyncTimer || _syncBusy > 0 || _changedSinceWrite();
+        return _changedSinceWrite();
     }
     let _syncTail = Promise.resolve();     // the write before: writes to the history keep their order
     async function _syncUrlNow(options = {}) {
         const before = _syncTail;
         let done;
         _syncTail = new Promise(resolve => { done = resolve; });
-        _syncBusy++;
         try {
             return await _syncUrlWrite(options, before);
         } finally {
-            _syncBusy--;
             done();
         }
     }
