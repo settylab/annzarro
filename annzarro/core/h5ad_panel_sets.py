@@ -239,7 +239,7 @@ def _clone_file(src: str, dst: str) -> None:
             target = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, was.st_mode & 0o700)
             try:
                 fcntl.ioctl(target, _FICLONE, source)
-                _keep_mode(target, was)
+                _keep_access(target, source, was)
             except BaseException:
                 os.close(target)
                 target = None
@@ -253,6 +253,38 @@ def _clone_file(src: str, dst: str) -> None:
             os.close(source)
         return
     raise OSError(errno.ENOTSUP, "no clone call on this platform")
+
+
+_ACL = "system.posix_acl_access"
+
+
+def _acl(where) -> Optional[bytes]:
+    """The access list of a file (path or descriptor) as Linux stores it, or None where it has none. A list that is there and cannot be
+    read is an OSError."""
+    if not hasattr(os, "getxattr"):
+        return None
+    try:
+        return os.getxattr(where, _ACL)
+    except OSError as exc:
+        if exc.errno in (errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP):
+            return None
+        raise
+
+
+def _keep_access(fd: int, source: int, was) -> None:
+    """Give the open file ``fd`` the group, the mode and the access list of the file ``source`` it replaces (``was``: its stat result).
+    With a list, the mode's group bits are the list's mask and not the group's own rights, so the list is set before them. A list
+    that cannot be kept is an OSError: no clone, the save goes into the file itself."""
+    acl = _acl(source)
+    if acl is None:
+        if _acl(fd) is not None:                     # from the folder's default list
+            os.removexattr(fd, _ACL)
+        _keep_mode(fd, was)
+        return
+    if os.fstat(fd).st_gid != was.st_gid:
+        os.fchown(fd, -1, was.st_gid)
+    os.setxattr(fd, _ACL, acl)
+    os.fchmod(fd, was.st_mode & 0o7777)
 
 
 def _keep_mode(fd: int, was) -> None:
@@ -578,11 +610,13 @@ _LOST = {"sets": "The panel sets of this file were lost; the data and the rest o
 
 def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
     """Write a copy of the file ``src`` at ``dst`` in which the group at ``bad`` (path parts) is an empty group. As with ``cp``, the
-    copy has the mode of ``src``, less the umask, from the moment it exists."""
+    copy has the mode of ``src``, less the umask, from the moment it exists. An access list is not copied: the copy of a file with one
+    is its owner's alone."""
     from . import dataset_panel_sets as ps
     with h5py.File(src, "r", locking=False) as s:
         try:
-            os.close(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.stat(src).st_mode & 0o777 | 0o600))
+            shared = 0o700 if _acl(src) else 0o777
+            os.close(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.stat(src).st_mode & shared | 0o600))
         except FileExistsError:
             raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.") from None
         _copy_members(s, dst, bad)
