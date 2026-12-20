@@ -1,2 +1,1 @@
-**A refusal repeats the name that was asked for.** When a dataset or folder cannot be opened because it lies outside the data directory,
-the message now names it as it was written in the request, not as the server reads it.
+**A refusal repeats the name that was asked for.** The message names a dataset or folder as the request wrote it.
