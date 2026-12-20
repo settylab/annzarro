@@ -157,6 +157,15 @@
  "annzarro/tests/agent/bridge/test_handshake_vectors.py": [
   "test_client_and_server_give_the_vector"
  ],
+ "annzarro/tests/agent/bridge/test_key_beside.py": [
+  "test_a_known_site_that_comes_to_the_address_of_another_one_needs_a_paste",
+  "test_a_name_that_is_taken_by_another_key_is_made_longer",
+  "test_a_new_key_at_the_same_address_replaces_the_record_once_it_is_allowed",
+  "test_a_site_that_announces_our_key_as_its_next_one_is_not_taken_for_ours",
+  "test_another_key_at_another_address_lies_beside_the_first",
+  "test_on_annzarros_computer_its_own_agent_is_taken",
+  "test_the_same_key_again_and_an_announced_one_replace_nothing"
+ ],
  "annzarro/tests/agent/bridge/test_key_connect.py": [
   "test_a_connection_works_until_the_new_one_is_allowed",
   "test_a_key_that_others_can_read_is_not_used",
@@ -277,6 +286,7 @@
   "test_a_request_made_at_the_door_is_not_collected_elsewhere",
   "test_an_agent_of_the_door_stays_there_until_the_user_gives_a_new_prompt",
   "test_an_agent_on_the_pages_port_goes_up_once_the_door_opens",
+  "test_an_agent_on_the_pages_port_is_told_when_that_way_was_closed",
   "test_an_annzarro_before_this_one_is_named_and_gets_nothing",
   "test_an_answer_that_is_not_annzarros_is_never_used_and_nothing_is_repeated",
   "test_an_answer_that_was_cut_short_is_not_an_answer",

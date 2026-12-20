@@ -46,7 +46,7 @@ def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[s
         except ways.DoorShut as shut:
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.nothing_answers(run.entrance)) from None
         except signed.SignedWayError as error:
-            raise CannotConnect(key_connect.failed(error, run.entrance)) from None
+            raise CannotConnect(key_connect.failed(error, run.entrance, place.port)) from None
 
 
 def elsewhere(run: local.RunFile) -> Optional[Said]:
