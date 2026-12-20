@@ -31,6 +31,7 @@ from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.wrappers import Response
 
 from annzarro.agent import version1, wire
+from annzarro.agent.versions import HEADER
 from annzarro.server import admin, listeners
 from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
@@ -204,6 +205,9 @@ class _Handler(WSGIRequestHandler):
         environ = super().make_environ()
         for name in [n for n in environ if n in _NOT_BELIEVED or n.startswith("HTTP_X_FORWARDED_")]:
             del environ[name]
+        said = self.headers.get_all(HEADER, [])
+        if len(said) > 1:                       # werkzeug makes one list of two
+            environ["HTTP_" + HEADER.upper().replace("-", "_")] = " ".join(said)
         environ["wsgi.input"] = io.BytesIO(self.body)
         if "CONTENT_LENGTH" in environ:         # said twice, it could be another number than the one that was read
             environ["CONTENT_LENGTH"] = str(len(self.body))

@@ -1060,6 +1060,11 @@ does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, 
 | `POST /api/v1/agent/local/connect` | without sign-in only: `agent connect --local`, a pending grant without a code |
 | `POST /api/v1/agent/local/unlock` | without sign-in only: `agent unlock`, a one-time key for a page |
 
+An agent with a key of its own says with each request which protection versions it has, in `X-AnnZarro-Versions` (`1`, or `1,2`:
+ascending, without spaces). Where both sides have a better version than the one in use, or the one in use is no longer taken, the
+answer is `426` `{"error": "use_version", "version", "versions", "min_version"}`; `version` is the one to use, or `null` where the two
+have none in common that is better. Anything that is no such list is `400` `bad_request`. Without the header the agent has the version it uses.
+
 ### For the user's page
 
 Each needs the signed-in session (and its CSRF token on a change) or, without sign-in, the token of an unlocked page.

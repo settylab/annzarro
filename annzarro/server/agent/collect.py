@@ -22,7 +22,7 @@ from annzarro.agent import keys, messages, wire
 from annzarro.server import client_gone, listeners
 
 from . import (activity, certificates, grants, guard, identity, key_check, key_grants, levels, limits, nonces, owner, pages, proposals, signed_way,
-               store, tokens, views)
+               store, tokens, versions, views)
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +91,9 @@ def answer(config, instance, body, way, address, shown_way) -> Collected:
         return Collected(401, {"error": "nonce_refused"}, message, nonce)
     if way == wire.WAY_PAGE and signed_way.off(config, shown_way):
         return Collected(403, {"error": signed_way.OFF}, message, nonce)
+    wrong = versions.refusal(config)            # nobody connects with a version that every later request would be refused for
+    if wrong:
+        return Collected(*wrong, message, nonce)
     return _told(config, key, invite, body["name"], way, address, shown_way, message, nonce)
 
 

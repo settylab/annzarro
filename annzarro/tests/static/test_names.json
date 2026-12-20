@@ -2998,6 +2998,12 @@
   "test_check_render_passes_each_story",
   "test_the_tool_writes_the_figures_and_a_manifest"
  ],
+ "annzarro/tests/agent/test_versions.py": [
+  "test_a_better_version_is_one_both_have_and_never_a_lower_one",
+  "test_a_list_is_read_as_it_was_written",
+  "test_anything_else_is_no_list",
+  "test_this_release_has_version_1_alone"
+ ],
  "annzarro/tests/agent/test_wire_shared.py": [
   "test_both_sides_hold_the_wire_value",
   "test_compiled_patterns_come_from_the_wire",
@@ -18176,6 +18182,28 @@
  "annzarro/tests/server/test_agent_values_off.py": [
   "test_render_checks_with_the_same_scope",
   "test_the_check_tool_looks_a_cell_up_only_with_the_values_scope"
+ ],
+ "annzarro/tests/server/test_agent_versions.py": [
+  "test_a_damaged_list_is_refused",
+  "test_a_hello_with_a_lowered_list_is_not_annzarros",
+  "test_a_list_changed_on_the_way_back_is_not_annzarros",
+  "test_a_list_changed_on_the_way_to_annzarro_never_counts",
+  "test_a_newer_openssl_connects_to_an_older_one_by_p_384_alone",
+  "test_a_refused_request_counts_for_nothing_and_runs_nothing",
+  "test_a_version_only_one_side_has_changes_nothing",
+  "test_a_version_retired_here",
+  "test_a_version_the_agent_retired",
+  "test_an_agent_below_the_best_version_of_both_is_told_which",
+  "test_an_agent_that_has_ended_hears_that_and_not_its_version",
+  "test_an_older_openssl_connects_to_the_entrance",
+  "test_hello_names_the_side_with_the_older_openssl",
+  "test_hello_says_what_is_offered_to_everybody",
+  "test_lists_at_the_real_entrance",
+  "test_nobody_connects_with_a_version_that_is_not_the_one_to_use",
+  "test_the_rule_for_every_meeting_of_two_lists",
+  "test_the_run_file_says_what_is_offered",
+  "test_use_version_made_up_on_the_way_is_not_annzarros",
+  "test_without_a_list_an_agent_has_the_version_it_uses"
  ],
  "annzarro/tests/server/test_agent_view_form.py": [
   "test_a_list_given_as_one_value_of_a_filter_is_cut_and_labelled_too",
