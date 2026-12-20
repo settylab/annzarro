@@ -101,3 +101,32 @@ def test_a_port_taken_by_someone_else_is_noticed_and_another_is_tried(tmp_path, 
             assert server.get("/api/v1/config") is not None
     finally:
         stranger.shutdown()
+
+
+def test_every_start_makes_its_own_values(tmp_path, monkeypatch):
+    heard = []
+
+    class Stranger(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            heard.append(self.headers["X-AnnZarro-Token"])
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    stranger = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stranger)
+    threading.Thread(target=stranger.serve_forever, daemon=True).start()
+    real = export._free_port
+    ports = iter([stranger.server_address[1]])
+    monkeypatch.setattr(export, "_free_port", lambda: next(ports, None) or real())
+    data = tmp_path / "data"
+    data.mkdir()
+    try:
+        with export.LocalServer(data) as server:
+            assert heard and heard[0], "the first start was not asked"
+            assert server.token not in heard
+            assert server.get("/api/v1/config") is not None
+    finally:
+        stranger.shutdown()
