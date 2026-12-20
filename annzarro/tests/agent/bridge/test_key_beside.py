@@ -58,6 +58,19 @@ def test_another_key_at_another_address_lies_beside_the_first(twins, port):
 
 
 @both_ways
+def test_after_a_new_key_at_once_the_running_agent_hears_of_another_key(site, port):      # noqa: F811
+    """AnnZarro answers, with its new key: not "does not answer there now" (lane Docs, finding 2), but what ``check`` says."""
+    site.connected(port=port)
+    fw = site.mcp()
+    assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
+    _new_key(site)
+    told = f"The program at `{site.address}` is not the AnnZarro of this prompt: its key is another one. Nothing was sent."
+    for one in (fw, site.mcp()):
+        said = site.whoami(fw=one)
+        assert isinstance(said, str) and said.startswith(told), said
+
+
+@both_ways
 def test_a_new_key_at_the_same_address_replaces_the_record_once_it_is_allowed(site, port):      # noqa: F811
     site.connected(port=port)
     before, old = site.files(), _keys(site)[0]

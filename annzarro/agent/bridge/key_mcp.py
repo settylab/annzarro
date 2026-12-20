@@ -322,8 +322,25 @@ class Forwarder:
 
     def _failed(self, error) -> sentences.Said:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
-            return sentences.BUSY if isinstance(error.__cause__, transport.DoorBusy) else self._or_start_again(sentences.door_gone(self.record.get("port")))
+            if isinstance(error.__cause__, transport.DoorBusy):
+                return sentences.BUSY
+            if isinstance(error.__cause__, transport.AnotherKey):          # something answers there, with another key: as ``check`` says it
+                return self._or_start_again(sentences.another_key(self._address))
+            return self._or_start_again(sentences.door_gone(self.record.get("port")))
+        if isinstance(error, signed.SomethingAnswered) and not error.unknown_host and self._has_another_key():
+            return self._or_start_again(sentences.another_key(self._address))
         return key_connect.failed(error, self._address, (self.record or {}).get("port"))
+
+    def _has_another_key(self) -> bool:
+        """After an answer without AnnZarro's signature: whether AnnZarro now answers its first question signed by another key (a new key at
+        once). Only that question is sent, as ``check`` does."""
+        try:
+            ways.at_the_page(self._place(self.record)).hello()
+        except signed.WrongKey as error:
+            return not (error.older or error.unknown_host)
+        except signed.SignedWayError:
+            pass
+        return False
 
     def _or_start_again(self, said) -> sentences.Said:
         """A connection that this process must not go over to by itself is named instead of a new prompt."""

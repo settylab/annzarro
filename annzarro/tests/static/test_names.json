@@ -162,6 +162,7 @@
   "test_a_name_that_is_taken_by_another_key_is_made_longer",
   "test_a_new_key_at_the_same_address_replaces_the_record_once_it_is_allowed",
   "test_a_site_that_announces_our_key_as_its_next_one_is_not_taken_for_ours",
+  "test_after_a_new_key_at_once_the_running_agent_hears_of_another_key",
   "test_another_key_at_another_address_lies_beside_the_first",
   "test_on_annzarros_computer_its_own_agent_is_taken",
   "test_the_same_key_again_and_an_announced_one_replace_nothing"
