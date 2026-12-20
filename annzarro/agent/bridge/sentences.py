@@ -77,6 +77,16 @@ def another_key(address) -> Said:
                 f"new key, ask the user for a new prompt.", TELL)
 
 
+def wrong_key(error, address) -> Said:
+    """For a ``hello`` without the signature of the prompt's key. What such an answer says only chooses the sentence."""
+    return unknown_host(address) if error.unknown_host else older(address) if error.older else another_key(address)
+
+
+def unknown_host(address) -> Said:
+    return Said(f"The program at `{address}` takes no agents under that name. Use the address from the prompt. If this is that address, the "
+                f"administrator of AnnZarro has to add the name to `agent.public_url` or `server.allowed_hosts`. Nothing was sent.", TELL)
+
+
 def another_program(host, port) -> str:
     return f"Another program answers at port {port} of `{host}`, not AnnZarro's encrypted door."
 

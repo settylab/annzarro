@@ -79,7 +79,7 @@ def try_page(place: Place, invite=None, notes=()) -> Reached:
     try:
         told = side.hello(invite)
     except signed.WrongKey as error:
-        raise CannotConnect(sentences.older(shown) if error.older else sentences.another_key(shown)) from None
+        raise CannotConnect(sentences.wrong_key(error, shown)) from None
     except signed.WayOff:
         raise CannotConnect(sentences.way_off(place.port)) from None
     except signed.NotSent as error:

@@ -71,7 +71,7 @@ def failed(error: signed.SignedWayError, address: str) -> Said:
     if isinstance(error, signed.SomethingAnswered):
         return sentences.something_answered(error.status)
     if isinstance(error, signed.WrongKey):
-        return sentences.another_key(address)
+        return sentences.wrong_key(error, address)
     return sentences.LOST if error.may_have_happened else sentences.nothing_answers(address)
 
 

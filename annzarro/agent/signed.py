@@ -62,8 +62,9 @@ class NoAnswer(SignedWayError):
 
 class WrongKey(SignedWayError):
     """``hello`` is not signed by the key the agent holds. Nothing but the question was sent. ``older``: the answer looks like that of an
-    AnnZarro before 0.10. It is not signed, so this may choose a sentence and nothing else."""
-    older = False
+    AnnZarro before 0.10. ``unknown_host``: it says that it takes no agents under the name that was dialled. Neither is signed, so they may
+    choose a sentence and nothing else."""
+    older = unknown_host = False
 
 
 class WayOff(SignedWayError):
@@ -117,6 +118,7 @@ class SignedWay:
                 "challenge": challenge, "path": path, "status": f"{raw.status:03d}", "body-hash": messages.digest(raw.body)}), signature):
             wrong = WrongKey(raw.status)
             wrong.older = told.get("annzarro") is True and "versions" not in told
+            wrong.unknown_host = raw.status == 403 and told.get("error") == "unknown_host"
             raise wrong
         if raw.status != 200:
             raise WayOff(raw.status)

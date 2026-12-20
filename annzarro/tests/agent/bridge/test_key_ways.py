@@ -213,6 +213,20 @@ def test_an_annzarro_before_this_one_is_named_and_gets_nothing(site, monkeypatch
     assert ("is older than 0.10 and cannot take this agent" if "pairing" in body else "is not the AnnZarro of this prompt") in said
 
 
+def test_a_name_annzarro_does_not_take_agents_under_is_said(site, monkeypatch):      # noqa: F811
+    """The refusal is not signed: it chooses the sentence, and nothing more is sent."""
+    text, sent = site.connected(port=0), []
+    refused = signed.Raw(403, [], json.dumps({"error": "unknown_host", "message": "MARKER"}).encode())
+    _wire(monkeypatch, lambda method, path, send: sent.append((method, path.split("?")[0])) or refused)
+    before = site.files()
+    said, failed = site.connect(text)
+    words = f"The program at `{site.address}` takes no agents under that name. Use the address from the prompt."
+    assert failed and said.startswith(words) and "`agent.public_url` or `server.allowed_hosts`" in said and "MARKER" not in said, said
+    told = site.whoami()
+    assert told.startswith(words) and "MARKER" not in told, told
+    assert set(sent) == {("GET", "/api/v1/agent/hello")} and site.files() == before
+
+
 # ---- refusals at the door ---------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("size", [10, 2_000_000])
