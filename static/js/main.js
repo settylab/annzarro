@@ -262,9 +262,6 @@ const App = (function() {
                 // the reload of a tab that ended while it drew this view: it is
                 // offered first on the welcome screen instead (Restore)
                 console.warn('The view in the address did not finish loading last time; it is not drawn by itself.');
-                const listed = SessionManager.offerUnfinishedLink({ view: deepLink.view, datasetPath: deepLink.datasetPath, name: storeName(deepLink.datasetPath) });
-                _showNotification('View not opened', 'This view did not finish loading last time: its tab ended or was reloaded while the view was drawn. If it ended by itself, '
-                    + `it most likely ran out of memory. To open the view anyway, ${listed ? 'load it from the list on this page' : 'open the link again'}.`, 'warning');
                 deepLink = null;
                 if (linkLoad !== null) { LoadProgress.end(linkLoad); linkLoad = null; }
                 try { ownNavigation(() => history.replaceState(history.state, '', bareUrl(window.location))); } catch { /* sandboxed frame */ }
@@ -5037,7 +5034,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (window.api && typeof window.api.onWillQuit === 'function') {
         window.api.onWillQuit(async () => {
             console.log('Application closing - triggering final autosave');
-            SessionManager.leaveOnPurpose();        // the app ends without a pagehide: a view still drawn did not crash
             try {
                 // Force immediate autosave
                 await SessionManager.saveToLocalStorage();

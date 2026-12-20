@@ -24,7 +24,7 @@ import { modeOptions } from './utils/panelset-load.js';
 import { knownStore, settleStore, appVersion } from './utils/store-identity.js';
 import { convenienceStorage, dropPersistentConvenience } from './utils/convenience-storage.js';
 import {
-    HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, autoRestoreMode, shouldAutoRestore, deadMarker, linkDidNotFinish, linkSession,
+    HISTORY_KEY, RESTORING_KEY, pushHistory, lastSessionList, autoRestoreMode, shouldAutoRestore, deadMarker, linkDidNotFinish,
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName, sessionDrawnAgain, unfinishedKeys
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
@@ -909,7 +909,7 @@ const SessionManager = (function() {
         const own = loadFromLocalStorage();
         if (own || !Config.AUTOSAVE.ENABLED || !shouldAutoRestore({ mode: Config.AUTOSAVE.AUTO_RESTORE, navigation })) return own;
         return _slot.adopt({ history: _readHistory().filter(e => !didNotFinish(e)), always: autoRestoreMode(Config.AUTOSAVE.AUTO_RESTORE) === 'always',
-            newest: lastSessions().find(e => !e.unfinished && !e.session.fromLink) });     // (a link that was not opened waits for the user)
+            newest: lastSessions().find(e => !e.unfinished) });
     }
     
     /**
@@ -1001,13 +1001,10 @@ const SessionManager = (function() {
         } catch { /* a sandboxed frame */ }
         const crashedHere = await _note.take();
         if (crashedHere) _previousPage = crashedHere.page;
-        const asked = _stored.read();
-        const live = asked && await windowIsLive(asked.wid);
-        // read again: a page left while the browser was asked has taken its window off the marker, or the marker away
-        const raw = live === false ? _stored.read() : asked;
+        const raw = _stored.read();
         // (one marker for all tabs: where another tab's stands in its place, that one is left alone)
         _deadMarker = crashedHere && (!raw || raw.page !== crashedHere.page) ? crashedHere
-            : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage, live: raw && raw.wid === asked.wid ? live : null });
+            : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage, live: raw && await windowIsLive(raw.wid) });
         const crashed = crashedLastTime();
         const keys = new Set(_deadMarker ? unfinishedKeys(_deadMarker, [loadFromLocalStorage(), ..._readHistory()]) : []);
         if (crashed && crashed.page) keys.add(crashed.page);
@@ -1058,21 +1055,18 @@ const SessionManager = (function() {
      * Offer a link that was not opened (its question was cancelled) among the last sessions, so the welcome screen lists it with the others
      * and Restore opens it as the link would have. A link with no panel open is not offered (nothing to restore).
      * @param {{view: Object, datasetPath: string, name?: string}} link
-     * @returns {string|null} its key
      */
     function offerLink({ view, datasetPath, name = '' }) {
-        if (!view || !Config.AUTOSAVE.ENABLED) return null;
-        const session = linkSession({ view, datasetPath, name }, panelTypeFromTileId);
+        if (!view || !Config.AUTOSAVE.ENABLED) return;
+        const layout = view.layout || {};
+        const configs = layout.panelConfigs || {};
+        const panelConfigs = {};
+        for (const [id, config] of Object.entries(configs)) {
+            panelConfigs[id] = { id, type: panelTypeFromTileId(id), title: (config && config.title) || id, config: config || {} };
+        }
+        const session = { page: `link-${Date.now().toString(36)}`, name: name || 'Link', fromLink: true, timestamp: new Date().toISOString(),
+            dataset: datasetPath || null, datasetName: name || (datasetPath ? String(datasetPath).split('/').pop() : ''), view, panelConfigs };
         _retire(session);
-        return session.page;
-    }
-
-    /** Offer the link of linkDidNotFinishHere, unless the session that was drawing it is listed. Returns whether the list has either. */
-    function offerUnfinishedLink(link) {
-        const keys = unfinishedKeys(_deadMarker, []);
-        const listed = () => Config.AUTOSAVE.SHOW_IN_LIST && lastSessions().some(e => keys.includes(e.key));
-        if (!listed()) keys.push(offerLink(link));
-        return listed();
     }
 
     /** The last sessions to offer, newest first (utils/last-sessions.js lastSessionList). */
@@ -1288,7 +1282,6 @@ const SessionManager = (function() {
         didNotFinish,
         startHeldBack,
         offerLink,
-        offerUnfinishedLink,
         linkDidNotFinishHere,
         beginRestore,
         endRestore,

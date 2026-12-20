@@ -104,14 +104,6 @@ test('leave does not wait longer than LEAVE_MS for a save that hangs, a failing 
     assert.deepEqual(off.log, ['flush']);
 });
 
-test('leave says first that the page goes on purpose: the shell may end the window while the save still runs', async () => {
-    const log = [];
-    const e = pageEntries({ shortcuts() {}, panels: {}, policy: {}, autosave: { ENABLED: true }, history: () => ({ writeNow: () => log.push('flush') }),
-        sessions: { leaveOnPurpose: () => log.push('leave'), saveToLocalStorage: async () => { log.push('save'); } }, location: { href: 'u' }, ...NO_PAGE });
-    await e.leave();
-    assert.deepEqual(log, ['leave', 'save', 'flush']);
-});
-
 test('add-panel through the entries: only an enabled type that the panels could create', () => {
     const made = [];
     const e = pageEntries({ shortcuts() {}, panels: { createPanelInLayout: (t) => { made.push(t); return t === 'cell-plot' ? {} : null; } },
