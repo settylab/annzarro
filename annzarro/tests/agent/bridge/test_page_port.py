@@ -102,6 +102,14 @@ def test_calls_one_after_another_need_no_more_hellos(far):
     assert len(used) == len(set(used)) == 12 and len(side._nonces) == signed.MAX_NONCES
 
 
+def test_a_hello_without_a_nonce_ends_the_call_after_one_question(far):
+    """What AnnZarro says while its secret for nonces cannot be read."""
+    side, far.nonce = agent(far), lambda: None
+    with pytest.raises(signed.NoAnswer) as raised:
+        side.request("GET", wire.GUIDE_PATH)
+    assert not raised.value.may_have_happened and len(far.asked) == 1
+
+
 def test_a_nonce_is_kept_for_less_than_its_life(far):
     now = [0.0]
     side = agent(far, clock=lambda: now[0])

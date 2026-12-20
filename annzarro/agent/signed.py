@@ -57,7 +57,7 @@ class NotSent(SignedWayError):
 
 
 class NoAnswer(SignedWayError):
-    """``hello`` got no answer. Nothing but the question was sent."""
+    """``hello`` got no answer, or one without a nonce to sign a request with. Nothing but the question was sent."""
 
 
 class WrongKey(SignedWayError):
@@ -98,6 +98,11 @@ class SignedWay:
     def hello(self, invite=None) -> dict:
         """Ask AnnZarro to prove its key. Returns what it says of itself; its nonce is kept for the next request. Raises WrongKey, WayOff,
         NoAnswer or NotSent; none of the agent's own has been sent then."""
+        told = self._hello(invite)
+        self._keep([told.get("nonce")])
+        return told
+
+    def _hello(self, invite=None) -> dict:
         challenge = secrets.token_hex(16)
         path = f"{wire.HELLO_PATH}?challenge={challenge}" + (f"&invite={invite}" if invite else "")
         try:
@@ -117,7 +122,6 @@ class SignedWay:
             raise WayOff(raw.status)
         with self._lock:
             self._public[door], self.door, self.instance = public, door, told.get("instance")
-        self._keep([told.get("nonce")])
         return told
 
     def me(self, invite=None) -> Optional[dict]:
@@ -158,15 +162,15 @@ class SignedWay:
     # ---- nonces: each for one request -----------------------------------------------------------------------------------------------
 
     def _take(self):
-        """``(nonce, door)``: one that was given and not used, or one of a new ``hello``."""
-        for asked in (False, True):
-            if asked:
-                self.hello()
-            with self._lock:
-                self._nonces = [(until, nonce) for until, nonce in self._nonces if until > self._clock()]
-                if self._nonces and self.door:
-                    return self._nonces.pop(0)[1], self.door
-        return self._take()             # another thread took the one this thread had asked for
+        """``(nonce, door)``: one that was given and not used, or one of a new ``hello``, which no other thread sees."""
+        with self._lock:
+            self._nonces = [(until, nonce) for until, nonce in self._nonces if until > self._clock()]
+            if self._nonces and self.door:
+                return self._nonces.pop(0)[1], self.door
+        nonce = self._hello().get("nonce")
+        if not isinstance(nonce, str) or not nonce:
+            raise NoAnswer(200)
+        return nonce, self.door
 
     def _keep(self, given) -> None:
         until = self._clock() + NONCE_S
