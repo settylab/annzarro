@@ -448,6 +448,16 @@ def test_a_number_from_the_environment_stays_a_number(isolated, monkeypatch, raw
     assert {name: value for name, value in read.items() if not _same(value, wanted)} == {}
 
 
+@pytest.mark.parametrize("raw, wanted", [("on", True), ("off", False), ("ON", True), ("Off", False), ("1", True), ("0", False),
+                                         ("yes", True), ("no", False), ("true", True), ("false", False)])
+def test_a_switch_from_the_environment_reads_on_and_off_too(isolated, monkeypatch, raw, wanted):
+    config = _from_env(monkeypatch, SERVER_CORS_ENABLED=raw, SERVER_CACHE_ENABLED=raw, AUTH_ENABLED=raw, SERVER_HOSTED=raw,
+                       UI_AUTOSAVE_ENABLED=raw)
+    read = {"cors": config["server"]["cors_enabled"], "cache": config["server"]["cache_enabled"], "auth": config["auth"]["enabled"],
+            "hosted": config["server"]["hosted"], "autosave": config["ui"]["autosave"]["enabled"]}
+    assert {name: value for name, value in read.items() if value is not wanted} == {}
+
+
 def test_a_text_from_the_environment_is_read_as_before(isolated, monkeypatch):
     config = _from_env(monkeypatch, INTEGRATIONS_EXTERNAL_REQUESTS="off", SERVER_COMPRESS_RESPONSES="0",
                        SERVER_CROSS_ORIGIN_ISOLATION="on", SERVER_CORS_ORIGINS="https://example.org")

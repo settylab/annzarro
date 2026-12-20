@@ -591,17 +591,22 @@ class ConfigManager:
         current[path[-1]] = value
     
     def _value_kind(self, path: List[str]) -> Optional[str]:
-        """``"number"`` for a setting that is one, by its type in schema.yaml (else by its default), or None."""
+        """``"number"`` or ``"switch"`` for a setting that is one, by its type in schema.yaml (else by its default), or None:
+        a text, a list, or a setting that takes a switch or a text."""
+        if tuple(path) == ("server", "hosted"):          # in neither the schema nor the defaults
+            return "switch"
         node = (self._load_schema() or {}).get(path[0])
         for name in path[1:]:
             node = ((node if isinstance(node, dict) else {}).get("properties") or {}).get(name)
         types = node.get("type") if isinstance(node, dict) else None
         if types is None:
             default = self._get_nested(path)
-            types = "number" if isinstance(default, (int, float)) and not isinstance(default, bool) else None
+            types = "boolean" if isinstance(default, bool) else "number" if isinstance(default, (int, float)) else None
         types = {types} if isinstance(types, str) else set(types or ())
         types.discard("null")
-        return "number" if types and types <= {"integer", "number"} else None
+        if types and types <= {"integer", "number"}:
+            return "number"
+        return "switch" if types == {"boolean"} else None
 
     def _convert_value(self, value: str, kind: Optional[str] = None) -> Any:
         """
@@ -609,16 +614,16 @@ class ConfigManager:
         
         Args:
             value: String value to convert
-            kind: ``"number"`` (0 and 1 are numbers) or None (_value_kind)
+            kind: ``"number"`` (0 and 1 are numbers), ``"switch"`` (on and off are read too), or None (_value_kind)
             
         Returns:
             Converted value
         """
         # Check for boolean values
         word = value.lower()
-        if word in ('true', 'yes') or (word == '1' and kind != "number"):
+        if word in ('true', 'yes') or (word == '1' and kind != "number") or (word == 'on' and kind == "switch"):
             return True
-        elif word in ('false', 'no') or (word == '0' and kind != "number"):
+        elif word in ('false', 'no') or (word == '0' and kind != "number") or (word == 'off' and kind == "switch"):
             return False
             
         # Check for numeric values
