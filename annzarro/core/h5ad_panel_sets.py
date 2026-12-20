@@ -516,9 +516,13 @@ class H5Backend:
         f, self.file = self.file, None
         if f is not None:
             try:
-                _fsync(f)
-            finally:
-                f.close()
+                try:
+                    _fsync(f)
+                finally:
+                    f.close()
+            except BaseException:
+                self._drop_clone()                  # in place, the marker stays: the server then checks the file
+                raise
         if not ok:
             if self.cloned:
                 self._drop_clone()

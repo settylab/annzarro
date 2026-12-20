@@ -170,6 +170,18 @@ def test_an_error_while_building_removes_the_clone_and_changes_nothing(path, mon
     assert strays(path) == []
 
 
+def test_a_failed_flush_removes_the_clone(path, monkeypatch):
+    monkeypatch.setattr(hp, "_clone_file", fake_clone())
+    before = open(path, "rb").read()
+
+    def full(f):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(hp, "_fsync", full)
+    with pytest.raises(Exception, match="No space left"):
+        ps.save_set(path, "B", sample_set("B"))
+    assert strays(path) == [] and open(path, "rb").read() == before
+
+
 def test_a_failed_swap_removes_the_clone(path, monkeypatch):
     monkeypatch.setattr(hp, "_clone_file", fake_clone())
     real = os.replace
