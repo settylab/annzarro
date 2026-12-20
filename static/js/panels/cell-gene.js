@@ -416,7 +416,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 // the genes were held back while the layers' kinds were asked (waitingForKinds): they go now, with the defaults
                 if (_kindsPending <= 0 && !freshDefaults()) changed({ quiet: true });
             };
-            for (const layer of layers) {
+            duringWork('what the layers of a plot hold', () => Promise.all(layers.map((layer) =>
                 Promise.resolve(KIND_CLIENT.kind(dataset, layer, { suggest: false })).then((reply) => {
                     if (_kindsOf !== dataset) return;
                     if (reply && reply.kind) {
@@ -429,9 +429,11 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                         redraw();
                     }
                     settled();
-                }, settled);
-            }
+                }, settled))), _dom && _dom.plot);
         }
+
+        /** Dots are sized by what a layer with negative values cannot give, and whether the layer has some could not be read. */
+        const kindMissing = () => { const s = _config.size; return _config.mode === 'dots' && !cellsKind(_config) && s && _kindsPending <= 0 && !_kinds[s.layer] && datasetLayers().includes(s.layer) && statisticGrade(s.stat, s.layer, 'signed').grade === 'cannot' ? `What layer '${s.layer}' holds could not be read. Reload the page to try again.` : ''; };
 
         /**
          * A new plot's Color and Size from what the layers hold (operator ruling Q2), once every layer's kind is known:
@@ -1764,7 +1766,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
             axisId,
             /** The cell axis's snapshot as this plot reads it, or null: another plot names this one as the job ahead. */
             axisSnapshot: () => { const rec = record(); return rec ? rec.handle.read() : null; },
-            plotFacts,
+            plotFacts, missingInFigure: kindMissing,
             fewerGenes,
             matrixWays,
             chooseLevels: () => { if (_levels) setTimeout(() => _levels.open(), 0); },      // after the click that asked has finished: the pop-over's click-away would take it for a click outside

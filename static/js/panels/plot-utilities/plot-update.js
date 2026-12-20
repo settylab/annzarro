@@ -118,7 +118,8 @@ export function positionLookup(entities) {
  * @param {boolean} options.filter - Whether to update filtering (hide outliers).
  * @returns {Promise<void>} A promise that resolves when the update is complete.
  */
-export function updatePlotElements(plotContainer, data, settings, refreshPlot, options = {}) {
+export const updatePlotElements = (...args) => duringWork('a plot being drawn', () => queueUpdate(...args), args[0]);
+function queueUpdate(plotContainer, data, settings, refreshPlot, options = {}) {
     // an axis set to another source says nothing of the one it left: a refusal never changes, so nothing else would clear it
     if (plotContainer) sweepStaleRecords(plotContainer);
     // A refusal of large-plot mode is up over the plot that was there (plot-make.js): that plot is not what the settings
@@ -1173,7 +1174,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
     focusedKey = cells instanceof RemoteNames ? cells.tokenOf(focusedEntity) : null;
     if (focusedKey === null) {
       // not known to be among the shown cells: find out, and draw again if it is
-      DataManager.locateCell(focusedEntity).then(cell => {
+      duringWork('the focused cell', () => DataManager.locateCell(focusedEntity), plotContainer).then(cell => {
         if (cell && cell.shown && cells.tokenOf(focusedEntity) !== null
             && DataManager.getFocusedCell() === focusedEntity && plotContainer.isConnected) {
           highlightFocusedEntity(plotContainer, data, settings, entityType);
@@ -1213,7 +1214,7 @@ export function highlightFocusedEntity(plotContainer, data, settings, entityType
   if (focusedIndex === -1) {
     // a cell the subset does not show: the header badge says so, and a ring
     // marks where it lies in this plot
-    if (entityType === 'cells') return drawOutsideRing(plotContainer, data, settings, focusedEntity);
+    if (entityType === 'cells') return duringWork('the focused cell', () => drawOutsideRing(plotContainer, data, settings, focusedEntity), plotContainer);
     removeHighlight(plotContainer);
     return;
   }
