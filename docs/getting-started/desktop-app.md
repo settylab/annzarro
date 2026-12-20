@@ -131,7 +131,8 @@ window you are in; items that need a window or a dataset are greyed out until th
   **Copy Share Link**, **Open in Browser**, **Settings...** (`Ctrl+,`; on macOS it is in the **AnnZarro** menu as `Cmd+,`), and on
   Windows and Linux **Keep Running When the Window Is Closed** and **Quit**. **Settings...** always works, with or without a
   window ({ref}`below <desktop-settings>`).
-- **Edit** and **View**: the usual items, plus **Reload** and the zoom items.
+- **Edit** and **View**: the usual items, plus **Reload** and the zoom items, and in **View** **Back** and **Forward** (`Cmd+[` and
+  `Cmd+]` on macOS, `Alt+Left` and `Alt+Right` elsewhere), which step through the views of the window you are in and never leave the app.
 - **Panel**: **Add** and the name of each panel type your server offers (**Add Cell Plot**, **Add Gene Signature** and
   so on), and **Close All Panels**.
 - **Help**: **Keyboard Shortcuts** (`Cmd+/` on macOS, `F1` elsewhere), **AnnZarro User Guide** with a link for each
