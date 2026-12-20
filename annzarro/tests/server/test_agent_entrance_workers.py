@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
 
@@ -36,7 +37,7 @@ class Site(Served):
                      ANNZARRO_SERVER_DATA_DIR=str(tmp_path / "data"), **({} if sign_in else {"ANNZARRO_AUTH_DISABLED": "1"}), **env)
         with open(self.log, "w") as log:
             self.process = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "serve"], env=clean, stdout=log, stderr=subprocess.STDOUT, cwd=tmp_path)
-        self.until(lambda: self.booted() == 3 and self.page_answers(), 90)
+        self.until(lambda: self.apps() == 3 and self.page_answers(), 90)
         said = LINE.findall(self.log.read_text())
         self.port, self.key = (int(said[0][0]), said[0][1]) if said else (None, None)
         self.lines = len(said)
@@ -47,9 +48,9 @@ class Site(Served):
             assert self.process.poll() is None and time.monotonic() < deadline, self.log.read_text()[-3000:]
             time.sleep(0.1)
 
-    def booted(self):
-        """Workers that have made their app: each logs its pid when it forks, and answers for itself below."""
-        return len(self.workers())
+    def apps(self):
+        """How many workers have made their app so far, the replaced ones included. A pid is in the log before that."""
+        return self.log.read_text().count("Registered all routes")
 
     def workers(self):
         """The pids of the workers that live."""
@@ -88,11 +89,21 @@ def site(tmp_path):
         one.stop()
 
 
+def _stop(pids):
+    """SIGSTOP, and wait until every thread stands: kill() returns before that, and a worker could still take the next connection with it."""
+    for pid in pids:
+        os.kill(pid, signal.SIGSTOP)
+    deadline = time.monotonic() + 10
+    while not all(stat.read_text().rsplit(")", 1)[1].split()[0] == "T" for pid in pids for stat in Path(f"/proc/{pid}/task").glob("*/stat")):
+        assert time.monotonic() < deadline, "not stopped"
+        time.sleep(0.01)
+
+
 def _replace_all(served):
     """SIGHUP: gunicorn starts three new workers and stops the old ones. Returns when only new ones are left."""
-    old = set(served.workers())
+    old, apps = set(served.workers()), served.apps()
     served.process.send_signal(signal.SIGHUP)
-    served.until(lambda: not old & set(served.workers()) and len(served.workers()) == 3, 60)
+    served.until(lambda: not old & set(served.workers()) and served.apps() == apps + 3, 60)
 
 
 def test_every_worker_answers_with_the_key_the_start_named(site):
@@ -102,9 +113,8 @@ def test_every_worker_answers_with_the_key_the_start_named(site):
     assert len(pids) == 3
     for pid in pids:
         others = [p for p in pids if p != pid]
-        for other in others:
-            os.kill(other, signal.SIGSTOP)
         try:
+            _stop(others)
             with served.connect() as sock:
                 assert fingerprint.of(keys.spki_of(sock.getpeercert(binary_form=True)), "AZS1") == served.key
             answered.append(served.ask("GET", HELLO).status)
@@ -210,6 +220,17 @@ def test_a_connection_another_worker_took_does_not_hold_the_accept_loop(serve): 
         assert server.socket.getblocking() is False
         server._handle_request_noblock()            # select() had said there is one
     assert served.ask("GET", HELLO).status == 200
+
+
+def test_a_worker_takes_no_new_connection_from_the_moment_it_stops():
+    """Not only when its page connections are done: the others answer meanwhile, and the grace time counts from here."""
+    closed = threading.Event()
+    opened = types.SimpleNamespace(start=lambda app: None, close=closed.set)
+    worker = types.SimpleNamespace(alive=True, wsgi=types.SimpleNamespace(extensions={entrance.EXTENSION: opened}))
+    workers.serve(worker)
+    assert not closed.wait(3 * workers.WATCH_S)
+    worker.alive = False
+    assert closed.wait(10) and worker.annzarro_stops <= time.monotonic()
 
 
 def test_a_worker_told_to_end_at_once_waits_for_nothing():

@@ -17003,6 +17003,7 @@
   "test_a_connection_another_worker_took_does_not_hold_the_accept_loop",
   "test_a_request_that_runs_is_finished_by_the_worker_that_stops",
   "test_a_silent_stranger_holds_a_stop_no_longer_than_its_time",
+  "test_a_worker_takes_no_new_connection_from_the_moment_it_stops",
   "test_a_worker_told_to_end_at_once_waits_for_nothing",
   "test_every_worker_answers_with_the_key_the_start_named",
   "test_no_request_is_reset_while_every_worker_is_replaced",
