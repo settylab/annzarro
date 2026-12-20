@@ -269,6 +269,20 @@ function renameFilterKeys(searchBuilderConfig, renames) {
     walk(searchBuilderConfig);
 }
 
+/**
+ * Write the default aggregation into a source column that leaves it out (a link made before aggregations existed, or a set written by
+ * hand). That gives the column another data key, so the filter's conditions on it follow in the same step: a condition left behind
+ * would name no column, and the table would not know that its filter waits for a score.
+ * @param {Object} column - rewritten in place; any other column is left alone
+ * @param {{criteria?: Array}|null|undefined} searchBuilderConfig - rewritten in place
+ * @param {(column: Object) => string} keyOf - a column's data key
+ */
+export function nameDefaultSub(column, searchBuilderConfig, keyOf) {
+    if (!isScoreColumn(column) || column.column) return;
+    const before = keyOf(column);
+    column.column = subOf(column);
+    renameFilterKeys(searchBuilderConfig, new Map([[before, keyOf(column)]]));
+}
 
 /**
  * Write the layer explicitly into every gene score entry that has none: an axis, the colour or a hover

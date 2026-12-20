@@ -7,7 +7,8 @@ import { keepAddChoice } from './add-row-keep.js';
 import { syncControlsWithDataset } from '../../utils/controls-visibility.js';
 import { getColumnDisplayName } from './table-data.js';
 import { isDerived, sameColumn } from '../../utils/line-select.js';
-import { isScoreColumn, subOf } from '../../utils/score-column.js';
+import { isScoreColumn, subOf, nameDefaultSub } from '../../utils/score-column.js';
+import { getColumnKey } from '../../utils/column-key.js';
 import { tableHalfOf, tableProviders } from '../../utils/table-source.js';
 import { bindPairSelects } from '../../utils/pair-selects.js';
 import { createAggregationButton } from '../../ui/aggregation-button.js';
@@ -1144,10 +1145,7 @@ function updateSelectedColumnsList(id, settings) {
     
     // Add each selected column
     checkboxes.forEach(checkbox => {
-        const type = checkbox.getAttribute('data-type');
-        const key = checkbox.getAttribute('data-key');
-        const column = checkbox.getAttribute('data-column');
-        
+        const [type, key, column] = ['type', 'key', 'column'].map(name => checkbox.getAttribute(`data-${name}`));
         // Add to settings (a source column also keeps the entity's title, for when it is deleted)
         const entry = { type, key, column };
         const half = tableHalfOf({ type });
@@ -1275,7 +1273,7 @@ function restoreSelectedColumns(id, settings) {
     // Check all checkboxes that match a column in settings
     settings.columns.forEach(col => {
         // a link made before aggregations existed names the signature only: the default one
-        if (isScoreColumn(col) && !col.column) col.column = subOf(col);
+        nameDefaultSub(col, settings.searchBuilderConfig, getColumnKey);
         const own = isScoreColumn(col) ? tableHalfOf(col) : null;
         const checkboxId = own && own.chooser.identity ? checkboxIdFor(col, id)
             : plainCheckboxId(col, id);

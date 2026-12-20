@@ -163,6 +163,20 @@ test('a link follows a signature to its new id: the column and the conditions th
     assert.equal(cfg.columns[1].label, 'T cell score', 'the title it was last seen under stays');
 });
 
+test('a column that leaves out its method gets the default one, and the filter still knows it, also once its layer is written', async () => {
+    const { nameDefaultSub, pinScoreLayers } = await import('../../../static/js/utils/score-column.js');
+    const column = col('gene-signature-1', '');
+    const other = { condition: '=', data: 'x', origData: 'obs_x_main', type: 'string', value: ['a'] };
+    const cfg = { columns: [{ type: 'obs', key: 'x', column: '' }, column], searchBuilderConfig: { logic: 'AND', criteria: [other,
+        { logic: 'OR', criteria: [{ condition: '>', data: 'T cell score', origData: getColumnKey(column), type: 'num', value: ['2'] }] }] } };
+    for (const c of cfg.columns) nameDefaultSub(c, cfg.searchBuilderConfig, getColumnKey);
+    assert.equal(column.column, 'zscore_mean');
+    assert.deepEqual(usedScoreColumns(cfg.columns, cfg.searchBuilderConfig, getColumnKey), [column]);
+    assert.equal(pinScoreLayers(cfg, () => 'X', getColumnKey), true);
+    assert.deepEqual(usedScoreColumns(cfg.columns, cfg.searchBuilderConfig, getColumnKey), [column]);
+    assert.deepEqual([cfg.columns[0].column, cfg.searchBuilderConfig.criteria[0].origData], ['', 'obs_x_main'], 'another column is left alone');
+});
+
 test('an obs column that happens to be named like a signature is not renamed, and a config with no columns is left alone', () => {
     const cfg = { columns: [{ type: 'obs', key: 'gene-signature-1', column: '' }] };
     assert.equal(followSignatureIds(cfg, new Map([['gene-signature-1', 'gene-signature-7']]), getColumnKey), false);
