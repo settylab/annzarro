@@ -11,6 +11,8 @@ from annzarro.agent import messages
 
 #: every version this release has, the oldest first
 KNOWN = (1,)
+#: versions an earlier release had and this one does not use any more, because they are no longer safe: an agent does not even dial with one
+RETIRED = ()
 #: where an agent says its list with each request, on either way; on the signed way it is a signed field
 HEADER = messages.HEADERS[messages.REQUEST]["versions"]
 _LIST = re.compile(r"[1-9][0-9]{0,2}(,[1-9][0-9]{0,2}){0,15}")        # chosen: far more than there will be

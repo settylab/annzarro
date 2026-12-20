@@ -41,6 +41,7 @@ def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[s
             if reached.hello["instance"] != run.instance:
                 raise CannotConnect(Said(local.NOT_THE_SERVER, sentences.TELL))
             with records.Files(run.instance, name, home).hold() as files:
+                reached = key_connect.agreed(asked, reached)
                 return key_connect.go_on(asked, reached, files, lambda files, lines: _request(asked, reached, files, ask, lines))
         except ways.DoorShut as shut:
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.nothing_answers(run.entrance)) from None
