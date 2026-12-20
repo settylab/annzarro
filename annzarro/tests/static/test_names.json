@@ -18147,6 +18147,7 @@
   "test_a_clock_set_back_gives_no_nonce_a_second_use",
   "test_a_collect_for_one_way_is_none_on_the_other",
   "test_a_collect_sent_again_is_refused_and_a_new_one_answered",
+  "test_a_host_this_server_does_not_know_is_refused_before_anything_else",
   "test_a_nonce_that_cannot_be_written_down_refuses_the_request",
   "test_a_query_no_route_defines_and_a_body_too_long_are_refused",
   "test_a_repeat_counts_for_no_budget",
@@ -18164,12 +18165,13 @@
   "test_on_the_pages_port_only_a_pasted_key_waits_and_within_the_room",
   "test_one_grant_serves_both_ways_and_the_row_names_the_last",
   "test_plain_http_can_be_closed_and_the_answer_is_signed",
-  "test_the_apps_token_check_and_the_host_rule_let_a_signed_request_pass",
+  "test_the_apps_token_is_not_asked_for_and_an_unknown_host_is_refused",
   "test_the_signature_is_verified_before_a_nonce_is_refused",
   "test_the_spent_list_forgets_what_is_too_old_to_be_used",
   "test_the_words_of_the_way_come_from_the_connection",
   "test_twenty_calls_at_once_use_twenty_nonces",
   "test_ways_of_today_are_left_alone",
+  "test_what_cannot_be_part_of_a_signed_message_is_refused_without_an_error",
   "test_without_a_key_nothing_is_signed_and_nothing_believed"
  ],
  "annzarro/tests/server/test_agent_site_callers.py": [
