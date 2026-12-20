@@ -14,8 +14,8 @@ import sys
 
 import pytest
 
-from annzarro.agent import signed, version1, versions, wire
-from annzarro.server.agent import limits, owner, store
+from annzarro.agent import next_key, signed, version1, versions, wire
+from annzarro.server.agent import grants, instance, key_change, limits, owner, store
 from annzarro.server.agent import versions as check
 from annzarro.server.policy import REGISTRY
 from annzarro.tests.server.signed_helpers import CALL, Signer, Tab, joined, world
@@ -152,6 +152,23 @@ def test_a_refused_request_counts_for_nothing_and_runs_nothing(made, stand_in, w
 
 
 @pytest.mark.parametrize("way", WAYS)
+@pytest.mark.parametrize("said,status", [("9", 426), ("x", 400), ("1", 200)])
+def test_a_refused_version_is_no_use_of_the_grant(made, way, said, status, monkeypatch):
+    """An agent that asks every day and is refused each time ends after 7 unused days, as if it had not come."""
+    app, _, agent = made
+    moved, real = [0], grants.clock
+    monkeypatch.setattr(grants, "clock", lambda: real() + moved[0])
+    assert ask(agent, way, "1")[0] == 200
+    before = store.read(app.config)
+    for day in range(1, 7):
+        moved[0] = day * 86400
+        assert ask(agent, way, said)[0] == status, day
+        assert (store.read(app.config) == before) is (status != 200), day
+    moved[0] = 7 * 86400 + 60
+    assert ask(agent, way, "1") == (401, {"error": "ended", "why": "unused"}) if status != 200 else ask(agent, way, "1")[0] == 200
+
+
+@pytest.mark.parametrize("way", WAYS)
 def test_an_agent_that_has_ended_hears_that_and_not_its_version(made, stand_in, way):
     app, tab, agent = made
     stand_in(app)
@@ -181,6 +198,17 @@ def test_hello_says_what_is_offered_to_everybody(made, stand_in):
         for told in (agent.hello(), agent.side.hello(), agent.side.me()):
             assert (told["versions"], told["min_version"]) == (here, least)
         assert agent.call().versions == ",".join(map(str, here))
+
+
+def test_hello_and_the_signed_answers_say_the_versions_and_the_next_key(made, stand_in):
+    """Both are fields of the same answers, and neither may push the other out."""
+    app, _, agent = made
+    stand_in(app)
+    new = key_change.announce(app.config, instance.instance_id(app.config))[0]
+    for told in (agent.hello(), agent.side.hello(), agent.side.me()):
+        assert told["versions"] == [1, 9] and next_key.read(told["next_key"]).fingerprint == new
+    answer = agent.call()
+    assert answer.versions == "1,9" and next_key.read(answer.next_key).fingerprint == new
 
 
 def test_the_run_file_says_what_is_offered(serve, monkeypatch):  # noqa: F811

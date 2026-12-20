@@ -386,11 +386,14 @@ def _by_key():
     if not signed and not shown:
         return refuse("no_certificate", 401)
     _no_cookies()
-    g.agent_session, key = None, signed.key if signed else certificates.key_in(shown)
+    g.agent_session, g.agent_grant, key = None, None, signed.key if signed else certificates.key_in(shown)
+    if key and key_check.live(current_app.config, key):         # before its use is written: a request refused for its version is none
+        wrong = versions.refusal(current_app.config, request.headers.get(HEADER))
+        if wrong:
+            return refuse(wrong[1].pop("error"), wrong[0], **wrong[1])
     g.agent_grant, refused = key_check.of_key(current_app.config, key, request.remote_addr or "", way_in_use()) if key else (None, None)
     if g.agent_grant is not None:
-        wrong = versions.refusal(current_app.config, request.headers.get(HEADER))
-        return wrong and refuse(wrong[1].pop("error"), wrong[0], **wrong[1])
+        return None
     return refuse(refused.code, 401, **({"why": refused.why} if refused.why else {})) if refused else refuse("unknown_agent", 401)
 
 
