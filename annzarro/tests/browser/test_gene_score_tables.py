@@ -112,22 +112,27 @@ def _column(page, index):
         .map(tr => (tr.children[i] || {}).textContent).map(t => (t || '').trim())""", [BOX, index])
 
 
+#: work on its way and a question are the loading display's; its state is `working` or `ask`, whatever the source's was
+LINE = {"computing": "working", "updating": "working", "queued": "working", "awaiting": "ask"}
+
+
 def _notice(page):
     return page.evaluate("""(box) => {
-        const el = document.querySelector(box + ' .score-notice');
+        const el = document.querySelector(box + ' .score-notice') || document.querySelector(box + ' .az-wait');
         if (!el) return null;
         return { state: el.dataset.state, text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                 actions: [...el.querySelectorAll('[data-ps-action]')].map(b => b.dataset.psAction + '|' + b.textContent.trim()) };
+                 actions: [...el.querySelectorAll('[data-ps-action], [data-wait-action]')].map(b => (b.dataset.psAction || b.dataset.waitAction) + '|' + b.textContent.trim()) };
     }""", BOX)
 
 
 def _wait_notice(page, state):
-    until(page, """([box, state]) => { const el = document.querySelector(box + ' .score-notice'); return !!el && el.dataset.state === state; }""", [BOX, state])
+    until(page, """([box, state]) => { const el = document.querySelector(box + ' .score-notice, ' + box + ' .az-wait'); return !!el && el.dataset.state === state; }""",
+          [BOX, LINE.get(state, state)])
     return _notice(page)
 
 
 def _wait_no_notice(page):
-    until(page, "(box) => !document.querySelector(box + ' .score-notice')", BOX)
+    until(page, "(box) => !document.querySelector(box + ' .score-notice, ' + box + ' .az-wait')", BOX)
 
 
 def _calls(page, kind=None):
@@ -155,7 +160,7 @@ def test_f9_the_column_appears_at_once_and_fills_in_place(page, served):
     assert set(_column(page, 2)) == {"computing…"}
     until(page, "() => window.__ctls.length === 1")
     note = _wait_notice(page, "computing")
-    assert "Computing 'T cell score'" in note["text"] and "score-cancel|Cancel" in note["actions"]
+    assert "Computing 'T cell score'" in note["text"] and "cancel|Cancel" in note["actions"]
     # state a user would have set up: search, a page of 10, sorted by the other column
     page.evaluate("""(box) => { const dt = $(box + ' .dataTables_scrollBody table').DataTable(); dt.page.len(10).draw(); dt.order([1, 'desc']).draw(); dt.page(2).draw('page'); }""", BOX)
     before = _column(page, 0)
@@ -257,7 +262,7 @@ def test_a_cancelled_score_says_no_score_and_offers_compute_and_remove(page, ser
     _open(page, served)
     until(page, "() => window.__ctls.length === 1")
     _wait_notice(page, "computing")
-    page.click(f"{BOX} .score-notice [data-ps-action='score-cancel']")
+    page.click(f"{BOX} .az-wait [data-wait-action='cancel']")
     note = _wait_notice(page, "cancelled")
     assert "'T cell score' was cancelled." in note["text"]
     assert "This plot has no color" not in note["text"]
@@ -266,7 +271,7 @@ def test_a_cancelled_score_says_no_score_and_offers_compute_and_remove(page, ser
     assert st["header"] == "T cell score (no score)" and st["cells"] == ["no score"] and st["sortOff"] and st["exportOff"]
     assert "has no score" in st["exportNote"]
     # Compute asks again, and the same table fills in
-    page.click(f"{BOX} .score-notice [data-ps-action='score-compute']")
+    page.click(f"{BOX} .az-wait [data-wait-action='score-compute'], {BOX} .score-notice [data-ps-action='score-compute']")
     until(page, "() => window.__ctls.length === 2")
     _finish(page, 1)
     _wait_ready(page)
@@ -289,7 +294,7 @@ def test_a_failed_score_offers_retry_and_remove_and_remove_takes_the_column_out(
     page.click(f"{BOX} .score-notice [data-ps-action='score-remove']")
     until(page, "(box) => ![...document.querySelectorAll(box + ' .dataTables_scrollHead th')].some(th => th.textContent.includes('T cell score'))", BOX)
     assert page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns.map(c => c.type)", TID) == ["obs"]
-    assert page.locator(f"{BOX} .score-notice").count() == 0
+    assert page.locator(f"{BOX} .score-notice, {BOX} .az-wait").count() == 0
     assert page.evaluate(f"() => document.getElementById('checkbox-gene-score-{SIG}-zscore_mean-of-X-{TID}').checked") is False
 
 
@@ -309,7 +314,7 @@ def test_a_refused_score_and_one_that_asks_first(page, served):
     st = _state(page)
     assert st["header"] == "T cell score (not computed)" and st["cells"] == ["not computed"] and st["exportOff"]
     assert len(_calls(page, "compute")) == 0, "nothing is computed without the click"
-    page.click(f"{BOX} .score-notice [data-ps-action='score-compute']")
+    page.click(f"{BOX} .az-wait [data-wait-action='score-compute'], {BOX} .score-notice [data-ps-action='score-compute']")
     until(page, "() => window.__ctls.length === 1")
     _finish(page, 0)
     _wait_ready(page)
@@ -792,7 +797,7 @@ def test_a_score_column_on_a_table_the_memory_guard_refuses_asks_for_nothing_unt
     page.wait_for_timeout(500)
     assert _calls(page) == [], "a refused table makes no score request"
     assert page.evaluate("() => window.__ctls.length") == 0
-    assert page.locator(f"{BOX} .score-notice").count() == 0
+    assert page.locator(f"{BOX} .score-notice, {BOX} .az-wait").count() == 0
     # the column is still the table's, and the offer (half the cells) loads the table for 30 cells
     assert [c["type"] for c in page.evaluate("(id) => window.PanelManager.getPanel(id).getConfig().columns", TID)] == ["obs", "gene-score"]
     page.click(f"{BOX} [data-ps-action='subset-half']")

@@ -303,7 +303,7 @@ def test_forced_colours_use_the_system_selection_and_keep_the_outline(server):
         s.close()
 
 
-def test_reduced_motion_stops_the_spinner_and_the_dialog_fade(server):
+def test_reduced_motion_stops_the_dialog_fade_and_the_opening_icon_never_turns(server):
     base, data = server
     s = Session(base, reduced_motion="reduce")
     page = s.page
@@ -311,10 +311,9 @@ def test_reduced_motion_stops_the_spinner_and_the_dialog_fade(server):
         page.route("**/api/v1/data/dataset_structure*", lambda route: (page.wait_for_timeout(1500), route.continue_()))
         page.evaluate("(p) => { window.annzarro.openDataset(p); }", os.path.join(data, "short.zarr"))
         page.wait_for_function("() => document.querySelector('#dataset-button').dataset.state === 'opening'", timeout=10_000)
-        spin = page.evaluate("""() => { const i = document.querySelector('#dataset-button .dataset-spin');
-            return i ? [getComputedStyle(i).animationName, getComputedStyle(i, '::before').content] : null; }""")
-        assert spin and spin[0] == "none", spin               # nothing turns ...
-        assert "\uf254" in spin[1], spin                      # ... a static hourglass and the text say "opening"
+        icon = page.evaluate("""() => { const i = document.querySelector('#dataset-button .fa-hourglass');
+            return i ? getComputedStyle(i).animationName : null; }""")
+        assert icon == "none", icon                           # a static hourglass and the text say "opening": nothing turns, with or without reduced motion
         wait_for_open(page, "short.zarr")
         open_browser(page)
         assert page.evaluate("getComputedStyle(document.getElementById('dataset-browser')).transitionDuration") in ("0s", "0s, 0s")

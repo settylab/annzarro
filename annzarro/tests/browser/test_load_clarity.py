@@ -64,12 +64,13 @@ def test_link_names_every_tile_from_the_start(server, page):
     page.wait_for_selector(SKEL, timeout=60000)
     names = page.eval_on_selector_all(f"{SKEL} .az-skel-name", "els => els.map(e => e.textContent)")
     assert names == ["Cell plot · UMAP · coloured by cell_type", "Gene plot", "Cell table"], names
+    page.locator("#load-progress .az-wait__text").wait_for(state="visible")     # the line comes a quarter second after the load starts
     line = page.inner_text("#load-progress")
     assert "fixture_small.zarr" in line and "3 panels" in line, line
     # nothing is covered or disabled that the load does not need
     assert page.locator(".modal-backdrop").count() == 0
     assert page.evaluate("() => document.getElementById('load-skeleton').getAttribute('aria-hidden')") == "true"
-    assert page.get_attribute("#load-progress", "aria-live") == "polite"
+    assert page.get_attribute("#load-progress .az-wait__text", "role") == "status"
     # still before any data: the header and the dataset button work (the browser opens once the app has started)
     for sel in ("#btn-load-session", "#btn-share-link", "#theme-toggle button", "#dataset-button"):
         if page.locator(sel).count():

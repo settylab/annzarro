@@ -2,8 +2,8 @@
 
 - the coverage banner renders as the Cell Plot's does (same computed style) and sits flush with the bottom of the panel,
   with nothing under it;
-- what the plot is doing while it keeps its drawing ("Counting N cells…") is a small overlay in the plot's top-left corner,
-  clear of the modebar, the spinner and the progress bar, and gone when the plot is ready;
+- what the plot is doing while it recounts ("Counting N cells…") is the loading display along the top of the plot, over
+  the old drawing, which is faded and blurred under it, and it is gone when the plot is ready;
 - an empty 2D-histogram tile is a real 0 for a count, with a hover that says so.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -62,17 +62,15 @@ def test_the_banner_renders_as_the_cell_plots_and_sits_flush_with_the_panel_bott
     assert page.evaluate(BANNER, S)["gap"] == 0
 
 
-GEOM = """(s) => { const q = (sel) => { const e = document.querySelector(s + ' ' + sel); if (!e || e.hidden || !e.getClientRects().length) return null;
-        const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
-    return { work: q('.ccnt-working'), plot: q('.ccnt-plot'), modebar: q('.modebar'), placeholder: q('.coverage-placeholder'), bar: q('.ps-progress'),
-             text: (document.querySelector(s + ' .ccnt-working') || {}).textContent }; }"""
+GEOM = """(s) => { const plot = document.querySelector(s + ' .ccnt-plot'); const w = plot.querySelector(':scope > .az-wait');
+    if (!w || !w.getClientRects().length) return { work: null };
+    const r = w.getBoundingClientRect(), p = plot.getBoundingClientRect();
+    const old = getComputedStyle(plot.querySelector(':scope > :not(.az-wait)'));
+    return { work: { l: r.left - p.left, t: r.top - p.top, r: p.right - r.right, text: w.querySelector('.az-wait__text').textContent },
+             wait: plot.dataset.wait, old: [old.opacity, old.filter] }; }"""
 
 
-def _hit(a, b):
-    return not (a["r"] <= b["l"] or b["r"] <= a["l"] or a["b"] <= b["t"] or b["b"] <= a["t"])
-
-
-def test_what_the_plot_is_doing_sits_in_its_top_left_clear_of_the_modebar_spinner_and_progress_bar(page, served):
+def test_what_the_plot_is_doing_is_the_loading_line_along_its_top_over_a_faded_drawing(page, served):
     held = []
     slow = {"on": False}
 
@@ -88,23 +86,16 @@ def test_what_the_plot_is_doing_sits_in_its_top_left_clear_of_the_modebar_spinne
     assert page.evaluate(GEOM, S)["work"] is None, "nothing is shown while the plot is ready"
     slow["on"] = True
     page.evaluate(f"""() => window.PanelManager.getPanel('{CC}').updateConfig({{ x: {{ source: {{ type: 'obs', key: 'depth' }}, binning: {{ method: 'equal_width', bins: 20 }} }} }})""")
-    until(page, "(s) => { const w = document.querySelector(s + ' .ccnt-working'); return !!w && !w.hidden && /Counting/.test(w.textContent); }", S)
+    until(page, "(s) => { const w = document.querySelector(s + ' .ccnt-plot > .az-wait'); return !!w && /Counting/.test(w.textContent); }", S)
+    until(page, "(s) => getComputedStyle(document.querySelector(s + ' .ccnt-plot > :not(.az-wait)')).opacity === '0.18'", S)
     g = page.evaluate(GEOM, S)
-    w, plot = g["work"], g["plot"]
-    assert plot["l"] <= w["l"] <= plot["l"] + 24 and plot["t"] <= w["t"] <= plot["t"] + 24, "top left of the plot: %s in %s" % (w, plot)
-    assert w["r"] <= plot["r"] and w["b"] <= plot["b"]
-    for name in ("modebar", "placeholder", "bar"):
-        if g[name]:
-            assert not _hit(w, g[name]), "%s overlaps the processing text: %s %s" % (name, g[name], w)
-    page.hover(f"{S} .ccnt-plot")
-    g = page.evaluate(GEOM, S)
-    if g["modebar"]:
-        assert not _hit(g["work"], g["modebar"]), "the modebar stays clear of the processing text"
+    assert g["wait"] == "over" and g["old"] == ["0.18", "blur(4px)"], g
+    assert g["work"]["t"] == 0 and g["work"]["l"] == 0 and g["work"]["r"] == 0, "along the top of the plot, over its full width: %s" % g
     slow["on"] = False
     for r in held:
         r.continue_()
     cc._drawn(page, "histogram", "c.x.binning && c.x.binning.bins === 20")
-    until(page, "(s) => { const w = document.querySelector(s + ' .ccnt-working'); return !w || w.hidden; }", S)
+    until(page, "(s) => !document.querySelector(s + ' .ccnt-plot > .az-wait')", S)
 
 
 def test_an_empty_tile_of_a_2d_histogram_is_a_zero_and_its_hover_says_so(page, served):

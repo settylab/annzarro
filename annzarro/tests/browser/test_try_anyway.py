@@ -60,7 +60,7 @@ def test_a_time_refusal_that_may_be_tried_offers_try_anyway_and_sends_force(page
     until(page, "(t) => (document.querySelector(t + ' .score-notice') || {textContent: ''}).textContent.includes('Stops by itself after 30 minutes')", C)
     note = _notice(page)
     assert note["state"] == "computing"
-    assert any(a.startswith("score-cancel") for a in note["actions"])
+    assert any(a.startswith("cancel") for a in note["actions"])
 
 
 def test_a_tried_run_the_server_stops_is_stopped_with_try_again(page, served):
@@ -95,8 +95,8 @@ def test_cancelling_a_tried_run_offers_try_anyway_again(page, served):
     _action(page, "score-compute")
     until(page, "() => window.__ctls.length === 1")
     _frame(page, 0, type="progress", done=0, total=2, forced=True, deadline_s=1800, queue={"ahead": 0, "sharing": 0})
-    until(page, "(t) => !!document.querySelector(t + ' .az-wait[data-state=working] [data-ps-action=score-cancel]')", C)
-    _action(page, "score-cancel")
+    until(page, "(t) => !!document.querySelector(t + ' .az-wait[data-state=working] [data-wait-action=cancel]')", C)
+    _action(page, "cancel")
     note = _wait_state(page, "cancelled")
     assert note["actions"][0] == "score-compute|Try anyway"
 
