@@ -115,6 +115,7 @@ for m in {modules!r}:
     importlib.import_module(m)
 from annzarro.server.core import create_app
 client = create_app({{"TESTING": True, "data_dir": {data!r}, "state_dir": {str(tmp_path / "state")!r}, "auth_enabled": False,
+                     "user_file": {str(tmp_path / "state" / "users.json")!r},
                      "_serves_entrance": {agents}, "port": 47000, "agent": {{"connections": {agents}}}}}).test_client()
 for store in {stores!r}:
     q = urllib.parse.quote(os.path.join({data!r}, store), safe="")
