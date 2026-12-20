@@ -327,6 +327,41 @@ export function typedDay(text) {
     return m ? dayOf(+m[1], +m[2], +m[3]) : null;
 }
 
+/**
+ * SearchBuilder type 'date' for a column of dates that holds a day no calendar has (2024-02-30), else null. DataTables asks the
+ * browser whether each value is a date: Chrome reads that day as 1 March, so the column is one of dates; Safari
+ * refuses it, the column was text there, and a saved date condition, which text does not have, let every row pass. The answer is
+ * Chrome's in every browser. Any other column is left as DataTables types it, and so is one with a condition saved on it as text.
+ * @param {Array} values
+ * @param {Object} [config]  the table's saved filter
+ * @param {string} [key]  the column's data key
+ * @returns {string|null}
+ */
+export function impossibleDayType(values, config = null, key = '') {
+    const texts = new Set(values);
+    for (const empty of [null, undefined, '', '-']) texts.delete(empty);
+    let impossible = false;
+    for (const text of texts) {
+        if (typeof text !== 'string' || text !== text.trim() || !SHOWN_DATE.test(text)) return null;
+        impossible = impossible || dayKey(text) === null;
+    }
+    if (!impossible) return null;
+    for (const text of texts) {
+        // a day up to 31 that its month does not have: the rest of the text must still be a date
+        const [, , month, day] = SHOWN_DATE.exec(text).map(Number);
+        const asked = dayKey(text) === null && month >= 1 && month <= 12 && day >= 1 && day <= 31
+            ? text.replace(/^(\d+[./-]\d+[./-])\d+/, (_, start) => `${start}01`) : text;
+        if (Number.isNaN(Date.parse(asked))) return null;
+    }
+    const types = [];
+    const walk = (node) => {
+        if (Array.isArray(node?.criteria)) node.criteria.forEach(walk);
+        else if (node?.origData === key) types.push(node.type);
+    };
+    walk(config);
+    return types.length && !types.includes('date') ? null : 'date';
+}
+
 /** Show or clear "Use YYYY-MM-DD" beside a date box, by what it holds. */
 function dateHint(input) {
     const bad = input.val().length > 0 && typedDay(input.val()) === null;

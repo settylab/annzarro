@@ -207,7 +207,7 @@ export async function loadTableData(settings, entityType, signal = null) {
         columnDefinitions.forEach(def => {
             if (def.searchBuilderType) return;       // a score column: numbers, filtered by typing
             const values = def.data === '_index' ? entityIndex : data.map(row => row[def.data]);
-            const type = manyValuesType(values, VALUE_LIST_MAX);
+            const type = manyValuesType(values, VALUE_LIST_MAX) || impossibleDayType(values, settings.searchBuilderConfig, def.data);
             if (type) def.searchBuilderType = type;
         });
 
