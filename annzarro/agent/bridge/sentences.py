@@ -106,6 +106,10 @@ def door_gone(port) -> Said:
 CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
 
 
+def replaced(address) -> str:
+    return f"This replaces the connection saved for `{address}`: AnnZarro there has a new key."
+
+
 def next_key(coming) -> str:
     return f"AnnZarro has announced its next key: {coming}. Agents that connect before it takes over go on without a new prompt."
 

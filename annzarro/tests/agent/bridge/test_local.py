@@ -54,6 +54,25 @@ def test_a_server_that_copies_the_instance_id_but_lacks_the_secret_gets_nothing_
     assert not (state / "agents").exists()
 
 
+@pytest.mark.parametrize("answer", ["none", "refusal", "another instance"])
+def test_each_failure_of_the_first_question_has_its_own_sentence(stub, state, answer):
+    """Only a good answer of another AnnZarro is "not the AnnZarro that wrote the file"."""
+    write_run(state, stub)
+    address = f"http://127.0.0.1:{stub.port}"
+    said = {"none": f"AnnZarro did not answer at `{address}`. It may be starting or stopping. Try again. Your proof was not sent.",
+            "refusal": f"AnnZarro at `{address}` refused the first question (status 404). Its log says why. Your proof was not sent.",
+            "another instance": "This is not the AnnZarro that wrote the file. Your proof was not sent."}[answer]
+    if answer == "none":
+        stub.stop()
+    elif answer == "refusal":
+        stub.mode = "off"
+    else:
+        stub.instance = OTHER_INSTANCE
+    with pytest.raises(local.LocalError) as failed:
+        connect.unlock(str(state))
+    assert str(failed.value) == said
+
+
 def test_a_proof_made_over_another_instance_is_rejected(stub, state):
     stub.proof_instance = OTHER_INSTANCE
     write_run(state, stub)
