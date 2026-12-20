@@ -158,6 +158,8 @@ def test_a_page_back_from_the_cache_names_its_window_no_more(tabs, server):
 
 def _web_processes():
     """The WebKit page processes below this test process."""
+    if not os.path.isdir("/proc"):
+        pytest.skip("on macOS launchd starts WebKit's page processes: nothing tells this test's from those of another browser, which must not be ended")
     parent, name = {}, {}
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
