@@ -71,4 +71,4 @@ def facts(config, *, local_connect: bool) -> dict:
             "https": bool(config.get("https_enabled")), "listen_loopback": _loopback_only(config), "proxy": _proxy(config),
             "cert_sha256": certificate_sha256(config), "machine": socket.gethostname() if _machine_shown(config) else None,
             "hints": _hints(), "desktop": desktop(), "local_connect": bool(local_connect),
-            "host_known": guard.host_known(config, request.host)}
+            "host_known": guard.asked_host_refusal() is None}
