@@ -168,7 +168,9 @@ def request_paths(remote=False):
             # list_directory resolves a relative path against data_dir
             data_dir = current_app.config.get("data_dir") or default_data_dir()
             if not os.path.isabs(directory) and not directory.startswith(data_dir):
-                directory = os.path.join(data_dir, directory)
+                from . import access
+                sent, directory = access.spelled(directory), os.path.join(data_dir, directory)
+                access.remember_spelling(directory, sent)
             paths.append(directory)
     return [p for p in paths if p and (remote or not is_remote_path(p))]
 
@@ -333,11 +335,12 @@ def enforce():
                         f"data directory: {outside[0]!r} ({request.path})")
         return None
     if outside:
-        path = outside[0]
-        # The roots go to the log for the administrator, never to the
-        # client: absolute server paths are nobody else's business.
-        logger.warning(f"Refused path outside the data directory: {path!r} "
+        from . import access
+        # The roots, and the path as it was read, go to the log for the administrator,
+        # never to the client: absolute server paths are nobody else's business.
+        logger.warning(f"Refused path outside the data directory: {outside[0]!r} "
                        f"({request.path}); allowed roots: {', '.join(roots)}")
+        path = access.spelled(outside[0])
         return jsonify({
             "error": (f"'{path}' is outside {hw('dataFolder')}, "
                       f"so it cannot be opened here. Open a dataset "
