@@ -258,7 +258,7 @@ def test_a_relay_with_its_own_key_gets_no_byte_of_a_prompts_agent(app, tmp_path,
     assert seen.shaken(app.door) >= 1 and not any(seen.sent(app.door)), seen.sent(app.door)
     assert seen.sent(app.port) == [], "and it did not go to the page's port"
     if what == "mcp":
-        assert "AnnZarro does not answer there now" in app.calls(seen)
+        assert "is not the AnnZarro of this prompt: its key is another one. Nothing was sent." in app.calls(seen)
     else:
         assert seen.code != 0 and "onnected as" not in seen.out, seen.out
 

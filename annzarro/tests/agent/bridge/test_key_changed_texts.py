@@ -138,7 +138,7 @@ def test_a_site_with_the_same_instance_id_in_annzarros_place_is_told_nothing(twi
     moved = {here.port: there.port, here.door.port: there.door.port}
     monkeypatch.setattr(transport, "connect_socket", lambda target, *a, **k: real(dataclasses.replace(target, port=moved.get(target.port, target.port)), *a, **k))
     said = here.whoami()
-    assert ("is not the AnnZarro of this prompt: its key is another one. Nothing was sent." if port == 0 else "does not answer there now") in said, said
+    assert "is not the AnnZarro of this prompt: its key is another one. Nothing was sent." in said, said         # at the door as on the page's port
     for again in (text, here.prompt(port=port)):
         said, failed = here.connect(again)
         assert failed and ("its key is another one. Nothing was sent." in said or "does not answer there now" in said), said

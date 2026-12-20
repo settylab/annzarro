@@ -230,7 +230,8 @@ def test_behind_a_real_proxy_that_ends_tls_the_agent_works_and_what_is_changed_t
     done = []
     proxy.out, proxy.back = lambda head, body: (head, body.replace(b"whoami", b"whoamI")), lambda head, body: done.append(head) or (head, body)
     assert call() == sentences.something_answered(401).text
-    assert done[-1].split()[1] == b"401" and kept() == files
+    refused = [answered for head, _, answered, _ in proxy.seen if head.startswith(b"POST /mcp ")][-1]
+    assert refused.split()[1] == b"401" and kept() == files, "the changed question is refused; only a public hello follows, to name the reason"
     proxy.out, proxy.back = None, lambda head, body: (head, body.replace(b"a.zarr", b"b.zarr"))
     assert call() == sentences.something_answered(200).text and kept() == files
     # it is as before
