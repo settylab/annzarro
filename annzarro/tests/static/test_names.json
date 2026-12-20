@@ -2796,18 +2796,25 @@
   "test_the_pages_canonical_form_is_the_servers"
  ],
  "annzarro/tests/agent/test_fingerprint.py": [
+  "test_a_connect_string_is_made_only_from_a_key_an_invitation_and_a_port",
+  "test_a_connect_string_is_no_key",
   "test_a_key_of_the_other_kind_is_refused",
   "test_a_mistake_in_copying_is_told_from_another_key",
   "test_every_changed_character_is_refused",
   "test_every_character_is_compared_also_where_the_check_characters_fit",
+  "test_every_wrong_character_and_every_swap_in_a_connect_string_is_a_mistake_in_copying",
   "test_it_is_a_prefix_that_says_whose_it_is_200_bits_of_sha384_and_two_check_characters",
   "test_it_is_read_however_it_was_copied",
   "test_only_the_two_kinds_of_key_have_one",
   "test_the_agents_side_reads_one_without_loading_cryptography",
+  "test_the_connect_string_carries_every_port_and_0_for_none",
+  "test_the_connect_string_is_read_however_it_was_copied",
+  "test_the_connect_string_is_the_worked_example",
   "test_the_examples_are_the_keys_they_are_made_from",
   "test_the_parts_are_the_wires",
   "test_the_prefix_is_compared_as_text_and_is_not_in_the_check",
   "test_the_worked_examples_that_the_page_and_the_agents_side_share",
+  "test_what_is_no_connect_string_is_refused_without_repeating_it",
   "test_what_is_no_fingerprint_is_refused_without_repeating_it"
  ],
  "annzarro/tests/agent/test_handoff.py": [

@@ -36,6 +36,7 @@ SHARED = [
     ("PURPOSE_CONNECT", "connect", []),
     ("SERVER_KEY_PREFIX", "AZS1", []),
     ("AGENT_KEY_PREFIX", "AZA1", []),
+    ("CONNECT_PREFIX", "AZC1", []),
     ("FINGERPRINT_LENGTH", 40, []),
 ]
 
@@ -51,7 +52,8 @@ ALLOWED = {}
 # The four handshake words are short and common (``via="server"``, a ``connect`` sub-command), so they are checked as call arguments
 # below, not as bare constants. Nothing else is allow-listed: a docstring is not scanned, and no other occurrence stays.
 SCANNED = ["PROOF_MESSAGE", "MCP_PATH", "PROVE_PATH", "HELLO_PATH", "PAIR_PATH", "LOCAL_HELLO_PATH", "LOCAL_UNLOCK_PATH",
-           "LOCAL_CONNECT_PATH", "INSTANCE_HEADER", "OWNER_HEADER", "PAIRING_ALPHABET", "HEX32_PATTERN", "HEX64_PATTERN", "SERVER_KEY_PREFIX", "AGENT_KEY_PREFIX"]
+           "LOCAL_CONNECT_PATH", "INSTANCE_HEADER", "OWNER_HEADER", "PAIRING_ALPHABET", "HEX32_PATTERN", "HEX64_PATTERN", "SERVER_KEY_PREFIX", "AGENT_KEY_PREFIX",
+           "CONNECT_PREFIX"]
 
 
 @pytest.mark.parametrize("name,value,homes", SHARED, ids=[s[0] for s in SHARED])

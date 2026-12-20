@@ -146,3 +146,65 @@ def test_the_agents_side_reads_one_without_loading_cryptography():
 
 def test_the_parts_are_the_wires():
     assert (wire.SERVER_KEY_PREFIX, wire.AGENT_KEY_PREFIX, wire.FINGERPRINT_LENGTH) == (SERVER, AGENT, 40)
+
+
+# ---- the connect string ----------------------------------------------------------------------------------------------------------
+
+KEY = "AZS1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-EV"
+INVITATION = "4Z6QQ4KHL6CYWH27"
+CONNECT = "AZC1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-4Z6Q-Q4KH-L6CY-WH27-D73S-DF"
+
+
+def _connect_with(last):
+    """A connect string with these 20 last bits and check characters that fit."""
+    bits = format(last, "020b")
+    letters = CONNECT.replace("-", "")[4:60] + "".join(ALPHABET[int(bits[i:i + 5], 2)] for i in range(0, 20, 5))
+    return "AZC1" + letters + _check(letters)
+
+
+def test_the_connect_string_is_the_worked_example():
+    assert fingerprint.connect_string(KEY, INVITATION, 8051) == CONNECT
+    assert fingerprint.read_connect_string(CONNECT) == (KEY, INVITATION, 8051)
+
+
+@pytest.mark.parametrize("port", [0, 1, 80, 32768, 65535])
+def test_the_connect_string_carries_every_port_and_0_for_none(port):
+    text = fingerprint.connect_string(KEY, INVITATION, port)
+    assert text.replace("-", "") == _connect_with(port * 16) and fingerprint.read_connect_string(text).port == port
+
+
+@pytest.mark.parametrize("change", [str.lower, lambda t: t.replace("-", ""), lambda t: t.replace("-", " "), lambda t: f"\n {t[:30]}\n{t[30:]} "])
+def test_the_connect_string_is_read_however_it_was_copied(change):
+    assert fingerprint.read_connect_string(change(CONNECT)) == (KEY, INVITATION, 8051)
+
+
+def test_every_wrong_character_and_every_swap_in_a_connect_string_is_a_mistake_in_copying():
+    plain = CONNECT.replace("-", "")
+    wrong = {plain[:i] + other + plain[i + 1:] for i in range(4, 66) for other in ALPHABET}
+    wrong |= {plain[:i] + plain[i + 1] + plain[i] + plain[i + 2:] for i in range(4, 65)}
+    wrong.discard(plain)
+    assert len(wrong) > 62 * 31
+    for text in wrong:
+        with pytest.raises(fingerprint.NotCopiedRight):
+            fingerprint.read_connect_string(text)
+
+
+@pytest.mark.parametrize("text", [None, "", "AZC1", KEY, CONNECT[:-1], CONNECT + "A", "AZC2" + CONNECT[4:], CONNECT.replace("D73S", "D71S"),
+                                  _connect_with(8051 * 16 + 1), _connect_with(8051 * 16 + 8)],
+                         ids=["none", "empty", "prefix", "a key", "short", "long", "version 2", "no such character", "last bit", "fourth last bit"])
+def test_what_is_no_connect_string_is_refused_without_repeating_it(text):
+    with pytest.raises(ValueError) as error:
+        fingerprint.read_connect_string(text)
+    assert type(error.value) is ValueError and not (text and text in str(error.value))
+
+
+def test_a_connect_string_is_no_key():
+    with pytest.raises(ValueError):
+        fingerprint.read(CONNECT)
+
+
+@pytest.mark.parametrize("key,invitation,port", [(KEY.replace("AZS1", "AZA1"), INVITATION, 1), ("x", INVITATION, 1), (KEY, INVITATION[1:], 1),
+                                                 (KEY, INVITATION.lower(), 1), (KEY, INVITATION, -1), (KEY, INVITATION, 65536)])
+def test_a_connect_string_is_made_only_from_a_key_an_invitation_and_a_port(key, invitation, port):
+    with pytest.raises(ValueError):
+        fingerprint.connect_string(key, invitation, port)

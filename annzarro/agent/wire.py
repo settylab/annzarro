@@ -46,5 +46,7 @@ PAIRING_TTL_S = 600
 #: whose key it is and, as the digit, the version that defines the hash and the cut
 SERVER_KEY_PREFIX = "AZS1"
 AGENT_KEY_PREFIX = "AZA1"
+#: the connect string: AnnZarro's fingerprint, an invitation (``PAIRING_LENGTH`` characters) and the port for agents in one text
+CONNECT_PREFIX = "AZC1"
 #: characters of ``PAIRING_ALPHABET`` that hold the hash, 5 bits each: 200 bits. Two check characters follow them
 FINGERPRINT_LENGTH = 40
