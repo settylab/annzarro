@@ -548,12 +548,13 @@ function mount(host, ctx) {
     /** The letter of a row: a button that opens the pop-over with the set's definition (what the kind's editor holds). */
     function letterButton(at, letter, kind, row) {
         const chip = el('button', { type: 'button', class: 'ccnt-set__letter', data: { ctl: 'letter' }, title: W.buttons.definition, aria: { label: `${W.buttons.definition}: ${letter}` } }, letter);
+        let content = null;
         const pop = createPopover({
             anchor: chip, name: 'set-definition', title: W.setTitle(letter), wide: true,
             render: (body) => {
                 const wrap = el('div', { class: 'ccnt-set__pop az-pop-options', data: { kind } });
                 const section = el('div', { class: 'az-pop-section__body' });
-                const closed = typed.watch(wrap);
+                content = typed.watch(wrap);
                 wrap.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: SET_EDIT.definition }), section));
                 const current = at === 'draft' ? draft : ctx.config().sets[at];
                 if (!current) return;
@@ -563,10 +564,12 @@ function mount(host, ctx) {
                     if (keepAction) section.append(el('div', { class: 'ctl-row ccnt-set__actions az-pop-buttons' }, actionButton(keepAction, at)));
                 }
                 body.append(wrap);
-                return closed;
+                return content.close;
             },
             onClose: (reason) => {
                 if (reason !== 'api' && popAt === at) popAt = -1;
+                // before an empty draft is dropped: what was typed may be all it has
+                if (['outside', 'button', 'anchor', 'other'].includes(reason) && content) content.left();
                 // a draft closed with nothing chosen leaves no row behind
                 if (at === 'draft' && reason !== 'api' && draft && !(draft.source || draft.grouping || (draft.setting && (draft.setting.key || draft.setting.column)))) {
                     // only the draft's row goes: drawing the list again between a press and its click would take the control pressed from under it

@@ -278,3 +278,95 @@ def test_the_regular_expression_button_stays_on_over_a_rebuild(page, served, tim
     _rebuild(page, times)
     _focused(page, GENE)
     assert page.get_attribute(button, "aria-pressed") == "false"
+
+
+def _press(page, selector):
+    """Click a free place of `selector` with the mouse, where the page cancels the browser's default: the field keeps the focus."""
+    at = page.evaluate("""(q) => { const e = document.querySelector(q), r = e.getBoundingClientRect();
+        for (let y = r.bottom - 12; y > r.top; y -= 4) for (let x = r.right - 12; x > r.left; x -= 6) {
+            const hit = document.elementFromPoint(x, y);
+            if (hit && e.contains(hit) && !hit.closest('input, button, select, a, .modebar')) return [x, y]; }
+        return null; }""", selector)
+    assert at, f"a free place in {selector}"
+    page.mouse.move(*at)
+    page.mouse.down()
+    assert page.evaluate("() => document.activeElement.matches(\"[data-popover='set-definition'] input\")"), "the field keeps the focus"
+    page.mouse.up()
+
+
+def _by_script(selector):
+    """A click with no pointer, as an assistive device may send it: the focus stays where it is."""
+    return lambda page: page.evaluate("(q) => document.querySelector(q).click()", selector)
+
+
+# the pop-over is left for something else, and the field has the focus until it is removed
+KEEPS_FOCUS = {
+    "plot": lambda page: _press(page, f"{S} .ccnt-plot .nsewdrag"),            # where a drag would start, not the margin
+    "header": lambda page: _press(page, f"{S} :has(> .tile-title)"),
+    "button": _by_script(f"{DRAFT} .az-popover-close"),
+    "its letter": _by_script(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter"),
+    "another letter": _by_script(f"{S} .ccnt-set[data-set-index='0'] .ccnt-set__letter"),
+}
+NEW_SET = ["plot", "header", "button"]
+
+
+@pytest.mark.parametrize("rebuilt", [0, 1], ids=["as typed", "kept over a rebuild"])
+@pytest.mark.parametrize("leave", KEEPS_FOCUS)
+def test_a_number_is_stored_when_the_pop_over_is_left_with_the_focus_in_the_field(page, served, leave, rebuilt):
+    """No change is reported before the field is removed: the pop-over closed and the number was gone without a word."""
+    _open_set(page, served, [LEVELS, COND], 1)
+    _type_number(page)
+    if rebuilt:
+        _rebuild(page)
+        _focused(page, NUMBER)
+    steps = _undo_steps(page)
+    KEEPS_FOCUS[leave](page)
+    until(page, f"() => {PANEL}.getConfig().sets[1].member.value === 0.7")
+    assert _undo_steps(page) == steps + 1
+
+
+@pytest.mark.parametrize("leave", NEW_SET)
+def test_a_new_condition_set_is_added_when_it_is_left_with_the_focus_in_the_field(page, served, leave):
+    _open_drawn(page, served, [LEVELS, COND])
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(".cgrp-add-menu [data-entry='condition']")
+    page.wait_for_selector(f"{DRAFT} .axis-type-select option[value='obs']", state="attached")
+    page.select_option(f"{DRAFT} .axis-type-select", "obs")
+    page.select_option(f"{DRAFT} .axis-key-select", "score")
+    _type_number(page, "0.3")
+    KEEPS_FOCUS[leave](page)
+    until(page, f"() => {PANEL}.getConfig().sets.length === 3")
+    assert _sets(page)[2]["source"]["key"] == "score" and _sets(page)[2]["member"] == {"op": ">", "value": 0.3}
+
+
+@pytest.mark.parametrize("leave", [*NEW_SET, "escape"])
+def test_a_new_neighbors_set_is_added_when_it_is_left_and_not_by_escape(page, served, leave):
+    """The cell is all such a draft has: it is taken before an empty draft is dropped."""
+    _open_drawn(page, served, [LEVELS, COND])
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(".cgrp-add-menu [data-entry='neighbors']")
+    page.locator(f"{DRAFT} input[data-field='cell']").press_sequentially("CELL0005")
+    if leave == "escape":
+        page.keyboard.press("Escape")
+        until(page, "(d) => !document.querySelector(d)", DRAFT)
+        assert len(_sets(page)) == 2
+        return
+    KEEPS_FOCUS[leave](page)
+    until(page, f"() => {PANEL}.getConfig().sets.length === 3")
+    assert _sets(page)[2]["source"]["type"] == "obsp" and _sets(page)[2]["source"]["column"] == "CELL0005"
+
+
+def test_the_regular_expression_button_pressed_by_keyboard_keeps_the_text_over_a_rebuild(page, served):
+    _open_set(page, served, [LEVELS, COND], 1)
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    button, options = f"{DRAFT} .name-picker-regex", "([d, n]) => document.querySelectorAll(d + ' .name-picker-option').length === n"
+    page.locator(GENE).press_sequentially("GENE01[78]")
+    page.keyboard.press("Tab")
+    _focused(page, button)
+    page.keyboard.press("Space")
+    until(page, options, [DRAFT, 2])
+    _focused(page, GENE)
+    _rebuild(page)
+    _focused(page, GENE)
+    assert page.input_value(GENE) == "GENE01[78]" and page.get_attribute(button, "aria-pressed") == "true"
+    until(page, options, [DRAFT, 2])

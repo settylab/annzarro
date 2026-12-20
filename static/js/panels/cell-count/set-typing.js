@@ -36,15 +36,24 @@ export function createTypingKeeper() {
     let heir = null;
     return {
         /**
-         * Follow what is typed in a pop-over's content. Returns what to call when the pop-over closes: Chromium reports a change of the
+         * Follow what is typed in a pop-over's content. Returns `close`, to call when the pop-over closes: Chromium reports a change of the
          * field typed in when it is removed (Escape, another mode, the panel closed, a redraw), WebKit does not. It is no answer of the user's.
          */
         watch(content) {
             let closed = false;
             content.addEventListener('change', (e) => { if (closed) e.stopPropagation(); }, true);
             content.addEventListener('input', (e) => { typing = ['text', 'search'].includes(e.target.type) ? e.target : null; });
-            content.addEventListener('change', () => { typing = null; });
-            return () => { closed = true; };
+            // a search takes nothing when it is left for its regular expression button, which gives the focus back
+            content.addEventListener('change', (e) => { if (e.target.dataset.field !== 'item-search') typing = null; });
+            return {
+                close() { closed = true; },
+                /** The pop-over was left for something else, though the field kept the focus (a press on a plot or a panel's header): its text is taken. */
+                left() {
+                    if (!typing || !content.contains(typing)) return;
+                    closed = false;
+                    typing.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            };
         },
         /** What was typed is stored. */
         taken() { typing = null; },
