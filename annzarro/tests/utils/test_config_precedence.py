@@ -425,3 +425,33 @@ def test_cli_reads_annzarro_config_when_no_config_flag(isolated, tmp_path, monke
     assert json.loads(capsys.readouterr().out)["config"]["server"]["port"] == 9311
     cli.main(["config", "show", "--format", "json", "--config", str(other)])
     assert json.loads(capsys.readouterr().out)["config"]["server"]["port"] == 9312, "--config wins"
+
+
+def _from_env(monkeypatch, **variables):
+    for name, value in variables.items():
+        monkeypatch.setenv(f"ANNZARRO_{name}", value)
+    return ConfigManager().load_config(env="production")
+
+
+def _same(value, wanted):
+    return value == wanted and type(value) is type(wanted)
+
+
+@pytest.mark.parametrize("raw, wanted", [("0", 0), ("1", 1), ("2", 2)])
+def test_a_number_from_the_environment_stays_a_number(isolated, monkeypatch, raw, wanted):
+    config = _from_env(monkeypatch, SERVER_MAX_SESSIONS=raw, SERVER_NAME_SEARCH_TIMEOUT_S=raw, SERVER_MAX_READ_MB=raw,
+                       SERVER_PROXY_COUNT=raw, SERVER_WORKERS=raw, LIMITS_GROUPS=raw, UI_DEFAULTS_SUBSET_SEED=raw)
+    server = config["server"]
+    read = {"max_sessions": server["max_sessions"], "name_search_timeout_s": server["name_search_timeout_s"],
+            "max_read_mb": server["max_read_mb"], "proxy_count": server["proxy_count"], "workers": server["workers"],
+            "groups": config["limits"]["groups"], "subset_seed": config["ui"]["defaults"]["subset_seed"]}
+    assert {name: value for name, value in read.items() if not _same(value, wanted)} == {}
+
+
+def test_a_text_from_the_environment_is_read_as_before(isolated, monkeypatch):
+    config = _from_env(monkeypatch, INTEGRATIONS_EXTERNAL_REQUESTS="off", SERVER_COMPRESS_RESPONSES="0",
+                       SERVER_CROSS_ORIGIN_ISOLATION="on", SERVER_CORS_ORIGINS="https://example.org")
+    assert config["integrations"]["external_requests"] == "off"
+    assert config["server"]["compress_responses"] is False
+    assert config["server"]["cross_origin_isolation"] == "on"
+    assert config["server"]["cors_origins"] == "https://example.org"

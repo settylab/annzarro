@@ -391,7 +391,7 @@ class ConfigManager:
             elif key_path == ["auth", "secret_key"]:
                 value = raw  # a key that looks like a number is still a string
             else:
-                value = self._convert_value(raw)
+                value = self._convert_value(raw, self._value_kind(key_path))
             self._set_override(key_path, value, f"env:{env_var}")
             self.sources[f"env_var_{'_'.join(key_path)}"] = env_var
             applied.append(env_var)
@@ -590,20 +590,35 @@ class ConfigManager:
         # Set the value at the final location
         current[path[-1]] = value
     
-    def _convert_value(self, value: str) -> Any:
+    def _value_kind(self, path: List[str]) -> Optional[str]:
+        """``"number"`` for a setting that is one, by its type in schema.yaml (else by its default), or None."""
+        node = (self._load_schema() or {}).get(path[0])
+        for name in path[1:]:
+            node = ((node if isinstance(node, dict) else {}).get("properties") or {}).get(name)
+        types = node.get("type") if isinstance(node, dict) else None
+        if types is None:
+            default = self._get_nested(path)
+            types = "number" if isinstance(default, (int, float)) and not isinstance(default, bool) else None
+        types = {types} if isinstance(types, str) else set(types or ())
+        types.discard("null")
+        return "number" if types and types <= {"integer", "number"} else None
+
+    def _convert_value(self, value: str, kind: Optional[str] = None) -> Any:
         """
         Convert a string value to an appropriate type.
         
         Args:
             value: String value to convert
+            kind: ``"number"`` (0 and 1 are numbers) or None (_value_kind)
             
         Returns:
             Converted value
         """
         # Check for boolean values
-        if value.lower() in ('true', 'yes', '1'):
+        word = value.lower()
+        if word in ('true', 'yes') or (word == '1' and kind != "number"):
             return True
-        elif value.lower() in ('false', 'no', '0'):
+        elif word in ('false', 'no') or (word == '0' and kind != "number"):
             return False
             
         # Check for numeric values
