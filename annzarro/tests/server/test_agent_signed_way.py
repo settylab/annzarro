@@ -1,5 +1,6 @@
 """The signed way on the page's port (contract 0.10.0: 7.3, 4.4): what it answers, in what order, and what a nonce is good for."""
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -8,8 +9,9 @@ import time
 import pytest
 
 from annzarro.agent import signed, wire
-from annzarro.server import atomic_store
+from annzarro.server import atomic_store, request_token
 from annzarro.server.agent import collect, guard, identity, key_check, limits, nonces, owner, signed_way, store, tools
+from annzarro.tests.server.agent_helpers import make_agent_app
 from annzarro.tests.server.signed_helpers import CALL, ELSEWHERE, Signer, Tab, foreign_signature, joined, world
 
 
@@ -346,6 +348,44 @@ def test_the_apps_token_check_and_the_host_rule_let_a_signed_request_pass(tmp_pa
     agent.way.carry = lambda method, path, headers, body: plain(method, path, [*headers, ("Host", "other.example")], body)
     assert agent.side.hello()["annzarro"] is True
     assert agent.way.carry("GET", "/", [], None).status == 403 and agent.way.carry("POST", "/mcp", [], b"{}").status == 403
+
+
+def test_in_the_desktop_app_a_signature_opens_the_signed_ways_own_routes_and_no_other(tmp_path, monkeypatch, ran):
+    """Every route and method the app's server has, without the app's token: with a signature header of no meaning, and signed by an agent the
+    user allowed. And nothing of what does answer may be read by a page of another origin."""
+    first, _ = world(tmp_path, monkeypatch)
+    agent = joined(first, Tab(first, "a"))
+    monkeypatch.setenv("ANNZARRO_REQUIRE_TOKEN", "t" * 20)
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))                  # the endpoint file is written under the home folder
+    app = agent.way.app = make_agent_app(tmp_path)             # the same AnnZarro, started again by the desktop app
+    assert app.extensions[request_token.EXTENSION]["desktop"]
+    agent.side._nonces = []
+    other = [("Origin", "https://other.example"), ("Sec-Fetch-Site", "cross-site")]
+    tried, way = 0, agent.way
+    assert agent.call().status == 200 and len(ran) == 1, "the agent itself works without the app's token"
+    for rule in app.url_map.iter_rules():
+        path = re.sub(r"<[^>]*>", "1", rule.rule)
+        for method in sorted(rule.methods | {"OPTIONS", "HEAD", "GET", "POST", "DELETE"}):
+            own = (method, path) in signed_way.ROUTES
+            if (method, path) == ("POST", wire.COLLECT_PATH):
+                assert json.loads(way.carry(method, path, other, b"{}").body) == {"status": "waiting"}
+                continue
+            raw = way.carry(method, path, [("X-AnnZarro-Grant", agent.side.grant), (wire.SIGNATURE_HEADER, "AAAA"), *other], None)
+            if own:
+                assert (raw.status, json.loads(raw.body)) == (401, {"error": "unknown_agent"}), (method, path)
+            else:
+                assert raw.status == 403, (method, path)
+                with pytest.raises(signed.SomethingAnswered) as raised:
+                    agent.side.request(method, path)
+                assert raised.value.status == 403, (method, path)
+            tried += 1
+    assert tried > 400 and len(ran) == 1
+    hello = way.carry("GET", f"{wire.HELLO_PATH}?challenge={'0' * 32}", other, None)
+    assert set(json.loads(hello.body)) == {"annzarro", "instance", "versions", "min_version", "hybrid", "sign_in", "next_key", "nonce", "agent", "public_key"}
+    for _, raw in way.seen:
+        assert not [name for name, _ in raw.headers if name.lower().startswith("access-control-")]
+    assert not [name for name, _ in hello.headers if name.lower().startswith("access-control-")]
 
 
 def test_without_a_key_nothing_is_signed_and_nothing_believed(made):

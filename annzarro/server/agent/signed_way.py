@@ -34,8 +34,8 @@ from . import guard, hello, identity, key_check, key_grants, mcp, nonces, store
 
 logger = logging.getLogger(__name__)
 
-#: the routes of a signed request, each with the names its query may have. ``collect`` has a signature of its own, in its body.
-ROUTES = {("GET", wire.HELLO_PATH): {"invite"}, ("GET", wire.GUIDE_PATH): set(), ("POST", wire.MCP_PATH): set(), ("DELETE", wire.MCP_PATH): set()}
+#: the routes of a signed request. ``collect`` has a signature of its own, in its body.
+ROUTES = frozenset({("GET", wire.HELLO_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH), ("DELETE", wire.MCP_PATH)})
 CHALLENGE = "challenge"
 OFF = "plain_http_off"
 #: what the application is told of the connection itself; the rest of its request is made from signed fields
@@ -130,7 +130,7 @@ class SignedWay:
             reply = _json("nonce_refused", 401)
         elif off(config, way):
             reply = _json(OFF, 403)
-        elif not _fits(environ, ROUTES[environ["REQUEST_METHOD"], environ["PATH_INFO"]]):
+        elif not _fits(environ, {"invite"} if environ["PATH_INFO"] == wire.HELLO_PATH else set()):
             reply = _json("bad_request", 400)
         else:
             reply = self._inside(environ, body, Signed(way, key=key_grants.key_of(spki)), said)

@@ -18158,6 +18158,7 @@
   "test_an_ended_a_paused_and_an_unknown_agent_are_told_so_signed",
   "test_another_agent_cannot_spend_a_nonce_it_saw",
   "test_behind_a_sites_https_the_row_says_so",
+  "test_in_the_desktop_app_a_signature_opens_the_signed_ways_own_routes_and_no_other",
   "test_no_header_makes_a_request_a_signed_one",
   "test_of_several_workers_one_spends_a_nonce",
   "test_on_the_pages_port_only_a_pasted_key_waits_and_within_the_room",
