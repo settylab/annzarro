@@ -36,7 +36,7 @@ def agree(offered, used, best=0, again=False, sent=False) -> Agreed:
     version = max((v for v in offered if v in versions.KNOWN and v >= used), default=None)
     if version is None:
         raise CannotConnect(sentences.no_longer_accepted(max(versions.KNOWN)))
-    return Agreed(version, newest if again else max(newest, best))
+    return Agreed(version, newest)              # which is below ``best`` only where the user wants to connect anew
 
 
 def usable(used) -> None:
