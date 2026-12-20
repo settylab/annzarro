@@ -1010,9 +1010,7 @@ export class SelectionTile {
       const safeName = escapeHtml(session.name);
       const safeDataset = escapeHtml(session.datasetName || session.dataset);
       const panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
-        <div class="panel-preview-loading">
-          <i class="fas fa-spinner fa-pulse"></i>
-        </div>
+        <div class="panel-preview-loading" aria-busy="true">Loading…</div>
       </button>`;
       
       item.innerHTML = `
@@ -1172,7 +1170,7 @@ export class SelectionTile {
      * Restore the welcome header to its default content and make it visible.
      *
      * Used as a fallback when a restore or deep-link opened no panels: the header
-     * may have been replaced with a "restoring previous panel set..." spinner, so
+     * may have been replaced with a "restoring previous panel set..." line, so
      * we put the standard "Welcome to AnnZarro / Get started by choosing a panel
      * type" prompt back. The "Create New Panel" grid is always present in the
      * welcome variant, so the user can immediately open a panel.

@@ -6,6 +6,7 @@ import { hw } from './host-words.js';
 export const WAIT = Object.freeze({
     axis: (amount, unit) => `Reading ${amount} ${unit}…`,
     names: 'Reading cell names…',
+    dontAsk: 'Don\'t ask again for this panel',
     draw: (amount, unit) => `Drawing ${amount} ${unit}…`,
     recolor: (amount, unit) => `Recoloring ${amount} ${unit}…`,
     rows: (amount) => `Reading ${amount} rows…`,

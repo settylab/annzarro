@@ -375,7 +375,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
             return { ...out(snap.state, 'notice', tagOf('computing', `${Result} computing`),
                 `${Computing} ${t}${prog ? `: ${prog}` : ''}${left ? ` · ${left}` : ''}.${none}`,
                 [sharing ? `${sharing}${note ? ` ${note}` : ''}` : '', triedNote(snap)].filter(Boolean).join(' '),
-                [['score-cancel', cancelLabel]]), wait: { text: `${Computing} ${t}…`, detail: [prog, left].filter(Boolean).join(' · ') } };
+                [['score-cancel', cancelLabel]]), wait: { text: snap.title ? `${Computing} ${T}…` : `${Computing}…`, detail: [[prog, left].filter(Boolean).join(' · '), sharing, triedNote(snap)].filter(Boolean).join(' · ') } };
         }
         case 'building': {
             // the table it reads must be built (or opened) first: a gate of the source's own table or a table upstream
@@ -394,7 +394,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
         }
         case 'updating':
             return { ...out('updating', 'notice', tagOf('updating', `${Result} updating`), `Showing the previous ${t}. Updating.`, '',
-                [['score-cancel', cancelLabel]]), wait: { text: `Updating ${t}…` } };
+                [['score-cancel', cancelLabel]]), wait: { text: snap.title ? `Updating ${T}…` : 'Updating…' } };
         case 'ready':
             return null;
         default:

@@ -2411,6 +2411,7 @@ button.dtsb-button.dtsb-clear:hover {
 
 /* Loading state */
 .panel-preview-loading {
+    font-size: 0.75rem;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2419,11 +2420,6 @@ button.dtsb-button.dtsb-clear:hover {
     color: var(--az-muted);
 }
 
-.panel-preview-loading i {
-    font-size: 16px;
-    color: var(--az-muted);
-    background-color: transparent;
-}
 
 /* Empty state */
 .panel-preview-empty {
@@ -4826,7 +4822,8 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 }
 .az-wait__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .az-wait__detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--az-muted); font-variant-numeric: tabular-nums; }
-.az-wait__detail:empty, .az-wait__do:empty { display: none; }
+.az-wait__detail:empty, .az-wait__do:empty, .az-wait__tick[hidden] { display: none; }
+.az-wait__tick { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; color: var(--az-muted); }
 .az-wait__do { display: inline-flex; gap: 4px; }
 .az-wait__bar { flex: 0 0 100%; position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: var(--az-border); }
 .az-wait__bar > i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--az-link); transition: width 0.4s ease-out; }

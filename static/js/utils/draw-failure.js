@@ -1,5 +1,5 @@
 /**
- * A drawing that throws must end the "computing" state and say so, never leave a spinner (operator rule: nothing hangs silently). The
+ * A drawing that throws must end the "computing" state and say so, never leave a loading line (operator rule: nothing hangs silently). The
  * shared consumer of group sources (utils/derived-sources.js) logs what a panel's `onChange` throws and, when the panel gave an `onError`,
  * tells it; a panel's own paint is guarded with `guarded`. The notice is short; the details are in the browser console.
  */

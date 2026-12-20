@@ -25,8 +25,15 @@ NOT_TRIED = {"allowed": False, "max_s": 1800, "why": "too_long"}
 STRIP = f"{C} .plot-status"
 
 
+LINE = {"computing": "working", "updating": "working", "queued": "working", "awaiting": "ask"}
+
+
 def _wait_state(page, state):
-    page.wait_for_selector(f"{C} .score-notice[data-state='{state}']", timeout=30000)
+    """A card has its source's state; work on its way and a question are the loading display's (`working`, `ask`)."""
+    if state in LINE:
+        page.wait_for_selector(f"{C} .az-wait[data-state={LINE[state]}]", timeout=30000)
+    else:
+        page.wait_for_selector(f"{C} .score-notice[data-state='{state}']", timeout=30000)
     return _notice(page)
 
 
@@ -57,7 +64,7 @@ def test_a_time_refusal_that_may_be_tried_offers_try_anyway_and_sends_force(page
     sent = _calls(page, "compute")[0]
     assert sent["force"] is True and sent["confirm"] is True
     _frame(page, 0, type="progress", done=0, total=2, forced=True, deadline_s=1800, queue={"ahead": 0, "sharing": 0})
-    until(page, "(t) => (document.querySelector(t + ' .score-notice') || {textContent: ''}).textContent.includes('Stops by itself after 30 minutes')", C)
+    until(page, "(t) => (document.querySelector(t + ' .az-wait') || {textContent: ''}).textContent.includes('Stops by itself after 30 minutes')", C)
     note = _notice(page)
     assert note["state"] == "computing"
     assert any(a.startswith("cancel") for a in note["actions"])
@@ -126,14 +133,28 @@ def test_the_tick_on_the_question_skips_it_for_the_next_slow_score_in_that_panel
     _slow(page, "confirm", 130)
     _open(page, served, wait=False)
     _wait_state(page, "awaiting")
-    assert _tick(page, f"{C} .score-notice").count() == 1
+    assert _tick(page, f"{C} .az-wait").count() == 1, "the box is beside the question"
     # the same box in the strip's pop-over of the tag
     page.click(f"{STRIP} .ps-tag[data-tag='score']")
     assert page.locator(f"{STRIP} .ps-pop[data-pop='score'] input[data-ps-tick='confirm']").count() == 1
-    _tick(page, f"{C} .score-notice").click()
+    _tick(page, f"{C} .az-wait").click()
     until(page, "() => window.__ctls.length === 1")
     sent = _calls(page, "compute")[0]
     assert sent["confirm"] is True and sent["force"] is False, "the question is skipped; a confirm-tier run is no tried run"
+    page.wait_for_selector(f"{STRIP} .ps-tag[data-tag='unasked']", timeout=30000)
+
+
+def test_a_plot_never_drawn_has_the_question_and_its_box_too(page, served):
+    from annzarro.tests.browser.test_gene_score_plots import SCORE, UMAP_Y, _cell
+    _slow(page, "confirm", 130)
+    cfg = _cell(x=SCORE, y=UMAP_Y, color={"type": "none", "key": "", "column": ""})
+    _open(page, served, plots=(("cell-plot-C", cfg),), wait=False)
+    _wait_state(page, "awaiting")
+    assert page.locator(f"{C} .js-plotly-plot .main-svg").count() == 0, "nothing was drawn: the score is the x axis"
+    assert _tick(page, f"{C} .az-wait").is_visible()
+    _tick(page, f"{C} .az-wait").click()
+    until(page, "() => window.__ctls.length === 1")
+    assert _calls(page, "compute")[0]["confirm"] is True
     page.wait_for_selector(f"{STRIP} .ps-tag[data-tag='unasked']", timeout=30000)
 
 
@@ -141,7 +162,7 @@ def test_the_tick_is_not_in_the_link(page, served):
     _slow(page, "confirm", 130)
     _open(page, served, wait=False)
     _wait_state(page, "awaiting")
-    _tick(page, f"{C} .score-notice").click()
+    _tick(page, f"{C} .az-wait").click()
     until(page, "() => window.__ctls.length === 1")
     # the view the address holds, not its encoded text: three letters stand in that by chance
     view = page.evaluate("""async () => { const D = await import('/static/js/utils/deeplink.js');

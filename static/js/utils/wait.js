@@ -5,11 +5,13 @@
  * any other. The 250 ms before it shows is css (`az-wait-in`), so quick work shows nothing.
  *
  * `wait(host, say, key)`: `say` is null (this caller waits no more) or
- *   {text, detail?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?, name?], ...], line?}.
+ *   {text, detail?, done?, total?, cancel?, cancelLabel?, ask?: [[label, fn, primary?, name?], ...], tick?: {id, ticked}, line?}.
  * `done` and `total` fill the bar; without them a band moves. `ask` (also `[]`, a state that waits for the page and not for
- * work) is a question or a rest: the track stands still and the host is not busy. One element per host; each caller (an
+ * work) is a question or a rest; `tick` is the question's box "Don't ask again for this panel" (panel-surface.js runs it). The line is the track stands still and the host is not busy. One element per host; each caller (an
  * operation, the painter) is a `key`, the last one said is shown, and the display goes when none is left.
  */
+
+import { WAIT } from './wait-words.js';
 
 /** host -> Map(key -> say) */
 const SAID = new WeakMap();
@@ -30,6 +32,9 @@ function make(document) {
     part('span', 'az-wait__text', { role: 'status' });
     part('span', 'az-wait__detail');
     part('span', 'az-wait__do');
+    const tick = part('label', 'az-wait__tick');
+    tick.appendChild(document.createElement('input')).setAttribute('type', 'checkbox');
+    tick.appendChild(document.createTextNode(` ${WAIT.dontAsk}`));
     const bar = part('div', 'az-wait__bar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' });
     bar.appendChild(document.createElement('i'));
     return el;
@@ -71,7 +76,7 @@ export function wait(host, say, key = '') {
         el = make(host.ownerDocument);
         host.appendChild(el);
     }
-    const [text, detail, buttons, bar] = Array.from(el.children);
+    const [text, detail, buttons, tick, bar] = Array.from(el.children);
     el.setAttribute('class', now.line ? 'az-wait' : 'az-wait az-wait--over');
     el.setAttribute('data-state', now.ask ? 'ask' : 'working');
     // written only when it changes: a screen reader hears the sentence once, not on every tick
@@ -81,6 +86,11 @@ export function wait(host, say, key = '') {
         bar.setAttribute('aria-label', now.text);
     }
     detail.textContent = now.detail || '';
+    tick.hidden = !now.tick;
+    if (now.tick) {
+        tick.firstChild.setAttribute('data-ps-tick', now.tick.id);
+        tick.firstChild.checked = !!now.tick.ticked;
+    }
     if (now.detail) bar.setAttribute('aria-valuetext', now.detail); else bar.removeAttribute('aria-valuetext');
     const fill = bar.children[0];
     if (!now.ask && now.total > 0) {

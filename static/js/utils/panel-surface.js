@@ -487,7 +487,7 @@ function wireStrips() {
         const box = e.target.closest && e.target.closest('[data-ps-tick]');
         if (!box) return;
         const strip = box.closest(`.${STRIP_CLASS}`);
-        const card = box.closest('.filter-notice');
+        const card = box.closest('.filter-notice, .az-wait');
         const host = strip && strip._host ? strip._host : (card && card.parentNode) || null;
         if (host) _actions.run(box.checked ? `ask-tick:${box.dataset.psTick}` : 'ask-again', host);
     });

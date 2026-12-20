@@ -67,7 +67,7 @@ function recordedPainter(time = fakeTime()) {
 function source(p, id, vocabulary) {
     const on = new Map();
     p.register({ id, entries: (host) => (on.get(host) || []).map(([role, snap]) => ({ role, snap,
-        notice: SN.describeSource(snap, { role: role === 'color' ? 'colour' : role }, vocabulary) })) });
+        notice: SN.withTry(snap, SN.describeSource(snap, { role: role === 'color' ? 'colour' : role }, vocabulary)) })) });
     return { set: (host, list) => on.set(host, list) };
 }
 
@@ -206,6 +206,7 @@ test('a question is the same line: its buttons, the first one filled, and nothin
     assert.equal(lastSay().text, "'G1' will take about 2 minutes.");
     assert.deepEqual(lastSay().ask.map((w) => [w[0], !!w[2]]), [['Compute', true], ['Choose another', false]]);
     assert.equal(lastSay().cancel, undefined);
+    assert.deepEqual(lastSay().tick, { id: 'confirm', ticked: false }, "the box that skips the question is beside it");
     lastSay().ask[0][1]();
     assert.deepEqual(ran, ['score-compute'], 'the button runs the action of the notice');
 });

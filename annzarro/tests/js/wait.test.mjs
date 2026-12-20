@@ -82,6 +82,13 @@ test('Cancel stops the work; a question has its own buttons, the first one fille
         assert.ok(buttons[0].classes().includes('btn-primary') && !buttons[1].classes().includes('btn-primary'));
         assert.equal(part('az-wait').getAttribute('data-state'), 'ask');
         assert.equal(host.hasAttribute('aria-busy'), false, 'a question is not work');
+        const box = () => findAll(host, (e) => e.tagName === 'INPUT');
+        assert.equal(part('az-wait__tick').hidden, true, 'no box unless the question has one');
+        wait(host, { text: 'Counting 11.9M cells will take about 2 minutes.', ask: [['Compute', () => {}, true]], tick: { id: 'confirm', ticked: true } });
+        assert.equal(part('az-wait__tick').hidden, false);
+        assert.equal(box()[0].getAttribute('data-ps-tick'), 'confirm');
+        assert.equal(box()[0].checked, true);
+        wait(host, { text: 'Counting 11.9M cells will take about 2 minutes.', ask: [['Compute', () => log.push('compute'), true], ['Not now', () => log.push('no')]] });
         await buttons[1].dispatch('click');
         assert.deepEqual(log, ['cancel', 'no']);
     } finally { uninstallFakeDocument(); }

@@ -42,10 +42,10 @@ const PanelManager = (function() {
     let _container = null;
     let _welcomeSelectionTile = null;
 
-    // How long the autosave "restoring previous panel set" spinner may stay up
+    // How long the autosave "restoring previous panel set" line may stay up
     // before we give up and fall back to the Welcome screen (ms). Generous enough
     // for a legitimate large-session restore, short enough that a stalled restore
-    // doesn't strand the user on an infinite spinner.
+    // doesn't strand the user on an endless line.
     const _RESTORE_FALLBACK_MS = 20000;
     
     /**
@@ -120,7 +120,7 @@ const PanelManager = (function() {
 
             // Safety net: a restore that never resolves (stalled fetch, a swallowed
             // error, or a corrupt autosave that opens nothing) must not pin this
-            // spinner forever. After a generous window, fall back to the Welcome
+            // line forever. After a generous window, fall back to the Welcome
             // screen if still nothing has opened. ensureWelcomeFallback is a no-op
             // once any panel exists, so a normal restore is unaffected.
             setTimeout(() => ensureWelcomeFallback(), _RESTORE_FALLBACK_MS);
@@ -355,10 +355,10 @@ const PanelManager = (function() {
 
     /**
      * Guarantee the UI never stays stuck on a "restoring previous panel set"
-     * spinner. If no panels materialized — a deep-link with no view, an empty or
+     * line. If no panels materialized — a deep-link with no view, an empty or
      * corrupt autosave, or a restore that threw — reset the welcome tile to its
      * default "Welcome to AnnZarro / Get started by choosing a panel type" state
-     * so the user always has a usable fallback instead of an infinite spinner.
+     * so the user always has a usable fallback instead of an endless line.
      *
      * No-op once any panel exists: in that case the welcome tile has already been
      * consumed/hidden by the panel-creation path, so a normal restore or a

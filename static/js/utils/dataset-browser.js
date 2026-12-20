@@ -683,7 +683,6 @@ export function createDatasetBrowser(services) {
         const busy = S.refreshing > 0 || S.listing.loading;
         dom.refresh.disabled = busy || !S.ready;
         dom.refresh.setAttribute('aria-busy', String(busy));
-        dom.refresh.querySelector('i').classList.toggle('fa-spin', busy);
         dom.refreshText.textContent = busy ? 'Refreshing\u2026' : 'Refresh';
         dom.refreshNote.hidden = busy || !S.refreshError;
     }

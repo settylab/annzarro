@@ -1461,8 +1461,10 @@ const GeneSetPanel = (function() {
             const { input } = inputFor(a);
             // results drawn for one state of the run are kept while it loads again
             const showResult = run.result && (run.status === 'ok' || run.status === 'stale' || (run.status === 'loading' && run.prev && run.prev.status !== 'idle'));
-            const loading = run.status === 'loading' && (!showResult || run.progress);
-            if (!loading) wait(host, null, 'run');
+            const loading = run.status === 'loading';
+            // a reload that keeps its previous result lies over it: faded and blurred, so that nothing old reads as the present
+            const say = { text: run.progress || `Asking ${a.provider.name}…`, line: !showResult, cancel: () => _runner && _runner.abort(sid) };
+            if (!loading) wait(host, null, 'run'); else if (showResult) wait(host, say, 'run');
             if (run.status === 'error' && run.error) {
                 revokeSection(sid);
                 D.clear(host);
@@ -1503,13 +1505,13 @@ const GeneSetPanel = (function() {
                 placeholder(host, a, GAP.FAILED, 'request', 'This browser is offline. Links still work; results fetch when it is back online.');
                 return;
             }
-            if (loading) {
+            if (loading && !showResult) {
                 revokeSection(sid);
                 // the display stays across progress frames (a new one would wait its quarter of a second again)
                 for (const child of Array.from(host.childNodes)) if (!(child.classList && child.classList.contains('az-wait'))) child.remove();
                 host.dataset.drawn = '';
                 // Cancel: the section goes back to what it showed before (runner.abort)
-                wait(host, { text: run.progress || `Asking ${a.provider.name}…`, line: true, cancel: () => _runner && _runner.abort(sid) }, 'run');
+                wait(host, say, 'run');
                 return;
             }
             if (!showResult) {

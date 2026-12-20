@@ -69,14 +69,16 @@ const SAY = 'painter';
  * @param {HTMLElement} host
  * @param {Object} notice
  * @param {Object} snap
+ * @param {{covers: (panelId: string, level: string) => boolean}} policy - the panel ticks (utils/ask-policy.js)
  */
-function sayOf(host, notice, snap) {
+function sayOf(host, notice, snap, policy) {
     const work = isWork(notice);
     if (!work && !isQuestion(notice)) return null;
     const say = notice.wait || { text: notice.headline };
     const ways = (notice.actions || []).filter(([name]) => actions.available(name, host));
     const go = ([name]) => () => actions.run(name, host);
-    if (!work || say.rest) return { ...say, ask: ways.map((way, i) => [way[1], go(way), !work && i === 0, way[0]]) };
+    const tick = !work && notice.tick ? { tick: { id: notice.tick, ticked: policy.covers(panelIdOf(host), notice.tick) } } : {};
+    if (!work || say.rest) return { ...say, ...tick, ask: ways.map((way, i) => [way[1], go(way), !work && i === 0, way[0]]) };
     const cancel = ways.find(([name]) => name === 'score-cancel');
     return { ...say, ...progressBar(snap), ...(cancel ? { cancel: go(cancel), cancelLabel: cancel[1] } : {}) };
 }
@@ -112,7 +114,7 @@ export function createPainter({ paint = paintNotice, say = wait, unasked = paint
         const shownEntry = all.find(e => e.notice === worst) || null;
         states.set(host, { shown: shownEntry ? { provider: shownEntry.provider, role: shownEntry.role, rec: shownEntry.rec || null } : null });
         // the work or the question is the loading display's; the buttons run after `shown` is set, so they go to this provider
-        const saying = shownEntry && sayOf(host, shownEntry.notice, shownEntry.snap);
+        const saying = shownEntry && sayOf(host, shownEntry.notice, shownEntry.snap, policy);
         say(host, saying, SAY);
         // an axis that cannot be drawn: nothing truthful can be shown, so the plot area says it, as a placeholder
         paint(host, worst, { overlay: !axisEntry && !saying && !(worst && worst.tagOnly) });

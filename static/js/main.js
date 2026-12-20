@@ -210,10 +210,10 @@ const App = (function() {
             //
             // Parse the deep-link up front: a deep-link (?dataset_path=...#view=...)
             // takes precedence over the autosave session, so when one is present we
-            // must NOT show the "restoring previous panel set" spinner. That spinner
+            // must NOT show the "restoring previous panel set" line. That line
             // is only ever cleared as a side effect of a panel being created, so a
             // bare ?dataset_path (no view) — or a view that fails to materialize —
-            // would otherwise pin it forever. With the spinner suppressed, a
+            // would otherwise pin it forever. With the line suppressed, a
             // deep-link boots into the normal Welcome tile, which is the correct
             // fallback whenever nothing opens.
             // The administrator's policy (which panels exist, what may leave
@@ -339,7 +339,7 @@ const App = (function() {
             if (deepLink) {
                 // Materialize the shared view. Guard against a throwing or empty
                 // apply: on ANY failure, or a deep-link that opens no panels, fall
-                // back to the Welcome screen rather than leaving a spinner up.
+                // back to the Welcome screen rather than leaving the line up.
                 LoadProgress.setSkeletonStatus('Looking for the dataset…');
                 try {
                     await _applyDeepLink(deepLink);
@@ -364,7 +364,7 @@ const App = (function() {
                 if (first) await DatasetState.open(first, { source: 'default' });
             } else if (hasAutosave) {
                 // Genuine autosave restore. If it throws or restores zero panels,
-                // don't hang on the spinner — drop back to the Welcome screen.
+                // don't hang on the line — drop back to the Welcome screen.
                 try {
                     await SessionManager.loadSession(Config.AUTOSAVE.SESSION_NAME);
                 } catch (error) {
@@ -3776,9 +3776,7 @@ const App = (function() {
                     // We'll add a placeholder that will be populated asynchronously
                     
                     let panelPreview = `<button type="button" class="session-card-preview" data-session-name="${safeName}" disabled>
-                        <div class="panel-preview-loading">
-                            <i class="fas fa-spinner fa-pulse"></i>
-                        </div>
+                        <div class="panel-preview-loading" aria-busy="true">Loading…</div>
                     </button>`;
 
                     card.innerHTML = `
