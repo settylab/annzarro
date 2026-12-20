@@ -199,21 +199,23 @@ def stamp(config, user):
     return {gid: row for gid, row in _rows(config).items() if held.get(gid, {}).get("user") == user}
 
 
-def renew(config, user, gid, level, page) -> None:
-    """The page keeps the level it holds: a live lease of that page at that level is extended. Nothing is created and no version moves."""
+def renew(config, user, gid, level, page) -> dict:
+    """The page keeps the level it holds: a live lease of that page at that level is extended. Nothing is created and no version moves.
+    Returns the grant."""
     sweep(config)
     data, now = store.read(config), grants.clock()
-    grants.owned(data, user, gid)
+    grant = grants.owned(data, user, gid)
 
     def mutate(rows):
         row = rows.get(gid)
         if row is not None and (row["page"], row["level"]) == (page, level) and _ended(config, data, gid, row, now) is None:
             row["until"] = now + LEASE_S
     _update(config, mutate)
+    return grant
 
 
-def choose(config, user, gid, level, page, seen=None, address=None) -> None:
-    """The user's choice of a level for ``page``. ``GrantError`` for another's grant (404), a raise on an older state, a grant that is not
+def choose(config, user, gid, level, page, seen=None, address=None) -> dict:
+    """The user's choice of a level for ``page``; returns the grant as it was decided. ``GrantError`` for another's grant (404), a raise on an older state, a grant that is not
     allowed or paused (409) and a level above the cap (403). A level that another page holds is a raise also where it is lower: it gives
     this page something. On an older state the other page's level is then lowered to it, and this page gets none."""
     sweep(config)
@@ -257,3 +259,4 @@ def choose(config, user, gid, level, page, seen=None, address=None) -> None:
         _record(config, grant, changed, ASKS_AGAIN if changed == "ask" else TEXT[changed], address=address)
     if refusal is not None:
         raise refusal
+    return grant

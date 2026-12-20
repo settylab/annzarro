@@ -9,7 +9,7 @@ import pytest
 
 from annzarro.agent import fingerprint, signed
 from annzarro.agent.bridge import door, page_port, sentences, transport, ways
-from annzarro.server.agent import certificates, key_grants, store, tools
+from annzarro.server.agent import certificates, guard, key_grants, store, tools
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
 from annzarro.tests.agent.bridge.prompt_world import WHOAMI
 from annzarro.tests.server.test_agent_entrance import certificate, free_port
@@ -225,6 +225,28 @@ def test_a_name_annzarro_does_not_take_agents_under_is_said(site, monkeypatch): 
     told = site.whoami()
     assert told.startswith(words) and "MARKER" not in told, told
     assert set(sent) == {("GET", "/api/v1/agent/hello")} and site.files() == before
+
+
+def test_the_real_refusal_of_a_name_is_a_hint_at_every_step_and_nothing_is_dropped(site, monkeypatch):      # noqa: F811
+    """AnnZarro's own unsigned 403: to ``hello``, to a question for a request that waits, and to a call with a nonce that was kept."""
+    words, known = f"The program at `{site.address}` takes no agents under that name.", guard.host_known
+    text = site.prompt(port=0)
+    code, waits = site.code(text), site.files()
+    monkeypatch.setattr(guard, "host_known", lambda config, host: False)
+    said, failed = site.connect(text)
+    assert failed and said.startswith(words) and "Nothing was sent." in said and site.files() == waits, said
+    monkeypatch.setattr(guard, "host_known", known)
+    site.paste(code)
+    assert "Connected as" in site.connect(text)[0]
+    fw, before = site.mcp(), site.files()
+    assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
+    monkeypatch.setattr(guard, "host_known", lambda config, host: False)
+    assert fw.side._nonces, "a nonce is kept, so the call goes without a hello"
+    told = site.whoami(fw=fw)
+    assert told.startswith(words) and "Nothing was sent" not in told and "key" not in told and "Something on the way" not in told, told
+    assert site.files() == before
+    monkeypatch.setattr(guard, "host_known", known)
+    assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
 
 
 # ---- refusals at the door ---------------------------------------------------------------------------------------------------------------

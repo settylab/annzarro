@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from annzarro.agent.bridge import transport
+from annzarro.agent.bridge.sentences import unknown_host
 from annzarro.agent.wire import HELLO_PATH, INSTANCE_HEADER  # noqa: F401  (HELLO_PATH: its old home)
 from annzarro.agent.bridge.transport import Connection, StepError
 from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
@@ -40,15 +41,6 @@ def normalise_instance(value: str) -> str:
 PLAIN_HTTP_MESSAGE = ("This address is plain HTTP over a network; AnnZarro does not pair over it. Use HTTPS (--cert-sha256 "
                       "pins the server's own certificate) or, where AnnZarro has no sign-in, run `annzarro agent connect --local` "
                       "on the computer it runs on.")
-
-
-def unknown_host_message(host: str) -> str:
-    """The sentence for ``pairing: "unknown_host"`` and for a ``403 unknown_host`` (M2-CONTRACT 3c item 1).
-
-    ``host`` is the bridge's own argument (the host of the address it was given), never text from an answer.
-    """
-    return (f"AnnZarro does not accept agents under the name {transport.shown_host(host)}. Use the address from the "
-            f"Connect text; if this is that address, the site's administrator has to set agent.public_url.")
 
 
 def _short(instance: str) -> str:
@@ -112,7 +104,7 @@ def check_reach(url: str, instance: str, proxy: Optional[str] = None, ca_file: O
         return Reach(False, "pairing", why, instance=actual, hello=hello)
     if pairing == "unknown_host":
         conn.close()
-        return Reach(False, "pairing", unknown_host_message(conn.target.host), instance=actual, hello=hello)
+        return Reach(False, "pairing", unknown_host(conn.target.url).text, instance=actual, hello=hello)
     if pairing != "open":  # only "open" sends a code or a token
         conn.close()
         return Reach(False, "pairing", "Agent connections are not enabled on this AnnZarro.", instance=actual,
