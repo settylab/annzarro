@@ -1,10 +1,11 @@
-"""``annzarro agent check | connect | unlock`` and ``annzarro mcp --connect``: the command line of the bridge.
+"""``annzarro agent check | connect | unlock | fingerprint`` and ``annzarro mcp --connect``: the command line of the bridge.
 
     annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect URL --instance ID [--code-file | --code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect --local [--name N]
     annzarro agent connect --app [--instance ID] [--name N]
     annzarro agent unlock
+    annzarro agent fingerprint
     annzarro mcp --connect URL
     annzarro mcp --connect --app
 
@@ -111,6 +112,10 @@ def add_parsers(subparsers) -> None:
     unl.add_argument("--instance", metavar="ID", help="Which running AnnZarro: its instance id or the first 8 or more characters")
     _where_args(unl)
     unl.set_defaults(func=cmd_unlock)
+
+    fin = sub.add_parser("fingerprint", help="Print the fingerprint of the key by which agents know the AnnZarro you run (not a secret)")
+    _where_args(fin)
+    fin.set_defaults(func=cmd_fingerprint)
 
     mcp = subparsers.add_parser("mcp", help="Run a stdio MCP server that forwards to an AnnZarro")
     mcp.add_argument("--connect", required=True, nargs="?", const=None, metavar="URL",
@@ -221,6 +226,15 @@ def cmd_unlock(args) -> int:
     print(f"Unlock key (one use, valid for a few minutes): {data['key']}\n"
           f"This AnnZarro listens on port {port} of {data['machine']}. Paste the key only into a page that reaches that port. "
           f"Through an SSH tunnel: the tunnel must end at 127.0.0.1:{port}; after a restart of AnnZarro, make the tunnel again first.")
+    return 0
+
+
+def cmd_fingerprint(args) -> int:
+    from annzarro.server.agent import identity  # the server's own files, read where the server runs
+    try:
+        print(identity.read({"state_dir": _state_dir(args)}).fingerprint)
+    except (identity.IdentityError, ValueError) as e:
+        return _fail(str(e))
     return 0
 
 

@@ -41,3 +41,12 @@ PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 PAIRING_LENGTH = 16
 #: how long a code lives; the bridge's code file lives as long
 PAIRING_TTL_S = 600
+
+# ---- the fingerprint of a key (annzarro/agent/fingerprint.py makes and reads it) ------------------------------------------------
+#: whose key it is and, as the digit, the version that defines the hash and the cut
+SERVER_KEY_PREFIX = "AZS1"
+AGENT_KEY_PREFIX = "AZA1"
+#: characters of ``PAIRING_ALPHABET`` that hold the hash, 5 bits each: 200 bits. Two check characters follow them
+FINGERPRINT_LENGTH = 40
+#: hashed, with a NUL and the prefix and the characters before them, for the check characters
+FINGERPRINT_CHECK = b"annzarro check v1"

@@ -40,6 +40,7 @@ dependencies = [
     "pyyaml>=6.0.0",
     "h5py>=3.0.0",
     "scipy>=1.7.0",
+    "cryptography>=46",  # makes the keys and certificates of agent connections (from 49 on there is no wheel for Intel Macs)
     "regex>=2023.10.3",  # user regular expressions run under a per-match timeout (the stdlib re cannot be interrupted)
 ]
 
@@ -61,7 +62,6 @@ test = [
     "anndata>=0.12",  # the real round-trip tests (constraints/test-toolchain.txt pins it); a test dependency only, never imported by the package
     "matplotlib>=3.8",  # one test draws the exported script's figure (constraints/test-toolchain.txt pins it); a test dependency only, never imported by the package at import time
     "PySocks>=1.7.1",  # the agent bridge's SOCKS tests (the extra annzarro[socks])
-    "cryptography>=42",  # the agent bridge's tests make a test certificate authority
 ]
 # `annzarro export` uses the Chrome, Chromium or Edge already on the computer and needs nothing. This extra is the
 # consented way to get a private Chromium on a machine with none: then `python -m playwright install chromium`.

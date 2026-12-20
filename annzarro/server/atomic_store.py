@@ -8,7 +8,7 @@ half done, a read-modify-write that two processes cannot interleave, and a
 cheap way for every gunicorn worker to notice that another process changed
 the file.
 
-* :func:`write_json` writes a temporary file in the same directory, fsyncs it,
+* :func:`write_json` (and :func:`write_bytes`, for what is not JSON) writes a temporary file in the same directory, fsyncs it,
   renames it over the target and fsyncs the directory, so the rename itself
   survives a power cut. Every write gives the file a new inode.
 * :func:`locked` is an exclusive lock on ``<path>.lock``: a thread lock for
@@ -152,7 +152,12 @@ def _fsync_dir(directory):
 
 
 def write_json(path, data, mode=0o600, indent=2, durable=True):
-    """Replace ``path`` with ``data`` in one step.
+    """Replace ``path`` with ``data`` as JSON in one step (:func:`write_bytes`)."""
+    write_bytes(path, json.dumps(data, indent=indent).encode("utf-8"), mode=mode, durable=durable)
+
+
+def write_bytes(path, data, mode=0o600, durable=True):
+    """Replace ``path`` with the bytes ``data`` in one step.
 
     The caller holds :func:`locked` when the write follows a read. A symlink
     stays a symlink: the file it points to is replaced. The file ends up with
@@ -162,8 +167,8 @@ def write_json(path, data, mode=0o600, indent=2, durable=True):
     directory = os.path.dirname(path)
     fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(path)}_", suffix=".tmp", dir=directory)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=indent)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
             f.flush()
             if durable:
                 os.fsync(f.fileno())
