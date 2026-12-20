@@ -32,6 +32,7 @@
  */
 
 import { carryNote } from './subset-carry.js';
+import { emptyEntryCondition } from './search-builder.js';
 
 /** Ops the server accepts, with the label the dialog shows. */
 export const SUBSET_OPS = [
@@ -402,7 +403,7 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
             return null;
         }
         const col = column.key;
-        const cond = crit.condition;
+        const cond = emptyEntryCondition(crit) || crit.condition;      // N/A picked in a list is "empty", not the number 0
         const values = Array.isArray(crit.value) ? crit.value : [];
         const isNum = crit.type === 'num' || crit.type === 'num-fmt' || crit.type === 'html-num';
         const isBool = booleanCols.has(col);

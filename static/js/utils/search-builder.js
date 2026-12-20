@@ -59,6 +59,24 @@ function _translate(node, booleanKeys) {
 }
 
 /**
+ * What "Equals" or "Not" with the N/A entry of a value list asks: "Empty" or "Not Empty". N/A is no value to compare with: it
+ * stands for the cells without one. A typed box holds '' while it is not filled in, so its types (typed values, dates) are not meant.
+ * @param {{condition?: string, value?: Array, type?: string}} node  a condition (getDetails)
+ * @returns {'null'|'!null'|null}  the condition's name in SearchBuilder, or null for any other condition
+ */
+export function emptyEntryCondition(node) {
+    if (!Array.isArray(node?.value) || node.value.length !== 1 || node.value[0] !== '' || /^(az-|date)/.test(node.type || '')) return null;
+    return { '=': 'null', '!=': '!null' }[node.condition] || null;
+}
+
+/** A saved filter with its N/A conditions as "Empty" and "Not Empty", which need no N/A in the list they open on. */
+function _emptyByName(node) {
+    if (Array.isArray(node?.criteria)) return { ...node, criteria: node.criteria.map(_emptyByName) };
+    const condition = emptyEntryCondition(node);
+    return condition ? { ...node, condition, value: [] } : node;
+}
+
+/**
  * The preDefined object to hand SearchBuilder for a saved configuration.
  * @param {{criteria?: Array, logic?: string}|undefined} saved
  * @param {Set<string>|string[]} [booleanKeys] - data keys of boolean columns
@@ -68,7 +86,7 @@ export function searchBuilderPreDefined(saved, booleanKeys = []) {
     const keys = booleanKeys instanceof Set ? booleanKeys : new Set(booleanKeys);
     const criteria = Array.isArray(saved?.criteria) ? saved.criteria : [];
     return {
-        criteria: keys.size ? criteria.map(c => _translate(c, keys)) : criteria,
+        criteria: (keys.size ? criteria.map(c => _translate(c, keys)) : criteria).map(_emptyByName),
         logic: saved?.logic === 'OR' ? 'OR' : 'AND'
     };
 }
@@ -186,7 +204,7 @@ export function fastSelectInit(Criteria, $) {
             let v = settings.oApi._fnGetCellData(settings, row, column, search);
             if (typeof v === 'string') v = v.replace(/[\r\n\u2028]/g, ' ');
             const key = v === null || v === undefined ? '' : String(v);
-            if (!seen.has(key)) seen.set(key, [v, settings.oApi._fnGetCellData(settings, row, column, display)]);
+            if (!seen.has(key)) seen.set(key, [v ?? '', settings.oApi._fnGetCellData(settings, row, column, display)]);
         }
         const wanted = preDefined !== null && preDefined !== undefined ? preDefined[0] : undefined;
         // a saved value no row has now stays, chosen: a column whose values come later (a grouping's groups) keeps its
@@ -261,7 +279,11 @@ export function criteriaSearch(criterion, rowData, rowIdx) {
         value = value.replace(/[\r\n\u2028]/g, ' ');
     }
     if (s.type.includes('html') && typeof value === 'string') value = value.replace(/(<([^>]+)>)/gi, '');
-    if (s.type.includes('num') && NUMBER_COMPARISONS.has(s.condition) && holdsNoNumber(value)) return false;
+    if (s.type.includes('num') && NUMBER_COMPARISONS.has(s.condition)) {
+        const entry = emptyEntryCondition(s);          // N/A picked in the list: the cells without a value, or all others
+        if (entry) return ((value ?? '') === '') === (entry === 'null');
+        if (holdsNoNumber(value)) return false;
+    }
     return condition.search(value === null ? '' : value, s.value, criterion);
 }
 

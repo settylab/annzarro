@@ -115,7 +115,7 @@ test('Equals lists each value once, in one pass over the rows, sorted and presel
     const init = fastSelectInit(Criteria, $);
     const select = init(that('string', rows), () => {}, ['b']);
     const options = select.children.slice(1);
-    assert.deepEqual(options.map(o => o.attrs.value), [null, 'a', 'b', 'c']);    // '' sorts first
+    assert.deepEqual(options.map(o => o.attrs.value), ['', 'a', 'b', 'c']);    // '' sorts first; a missing value is '', as null threw when it was picked
     assert.equal(options.find(o => o.attrs.value === 'b').props.selected, true);
     assert.ok(!select.classes.has('i'), 'a preselected value is not shown in italics');
     assert.ok(reads <= rows.length + 4, `one pass: ${reads} reads`);             // + a display read per value
