@@ -184,6 +184,7 @@ export function createPanel(ctx) {
         const items = itemsOf(host);
         const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || root;
         target.focus({ preventScroll: true });
+        if (target !== root && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
     }
     /** The card of a request that was just pasted: there the user sees that it waits. It may come with a later answer. */
     let awaited = null;

@@ -20,6 +20,7 @@ export const ONLY_YOUR_OWN = 'Allow only a code that your own agent printed. Who
 export const PASTE_REFUSED = Object.freeze({
     not_a_request_code: 'That is not a request code. Paste the code your agent printed: it starts with AZA1-.',
     copied_wrongly: 'This code was copied wrongly: one of its characters is not right. Ask your agent to print it again.',
+    several_codes: 'This text holds more than one request code. Paste only the code your agent printed last.',
     no_invitation: 'This prompt is too old. Copy the prompt again, give it to your agent, and paste the new code.',
     too_many_agents: 'Five agents are allowed or waiting, and that is the limit; one of them may be waiting in another page. Remove one, or choose which one this agent replaces.',
     state_moved: STATE_MOVED,

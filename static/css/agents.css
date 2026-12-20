@@ -24,6 +24,7 @@
 .agents-warning { margin-bottom: 0.75rem; padding: 0.5rem 0.6rem; font-size: 0.85rem; background: var(--az-warn-bg); color: var(--az-warn-text); border: 1px solid var(--az-warn-border); border-radius: 0.25rem; }
 .agents-heading { font-size: 0.95rem; font-weight: 600; margin: 1rem 0 0.4rem; }
 .agents-row, .agents-card { padding: 0.5rem 0.6rem; margin-bottom: 0.5rem; border: 1px solid var(--az-border); border-radius: 0.25rem; background: var(--az-card-bg); }
+.agents-panel { scroll-padding-top: 3.5rem; }       /* what is scrolled to stands below the head, which stays */
 .agents-drawing { padding: 0.4rem 0.6rem; margin-bottom: 0.5rem; background: var(--az-info-bg); color: var(--az-info-text); border: 1px solid var(--az-info-border); border-radius: 0.25rem; }
 .agents-scope { font-size: 0.85rem; margin-top: 0.25rem; }
 .agents-scope-select { display: inline-block; width: auto; }

@@ -23,6 +23,13 @@ export function checkCharacters(letters) {
 
 const written = (prefix, body) => [prefix, ...body.match(/.{1,4}/g)].join('-');
 
+/** How many different codes with `prefix` stand whole and right in `text`. */
+function different(text, prefix, letters) {
+    const every = new RegExp(`${[...prefix].join('[\\s-]*')}((?:[\\s-]*[${ALPHABET}]){${letters + CHECK}})(?![A-Z0-9])`, 'gi');
+    const bodies = [...text.matchAll(every)].map((m) => m[1].replace(/[\s-]/g, '').toUpperCase());
+    return new Set(bodies.filter((b) => checkCharacters(b.slice(0, letters)) === b.slice(letters))).size;
+}
+
 /** The first code with `prefix` in `text`, as it is written: `{code}`, or `{wrong: true}` where one was begun and is not right, or null. */
 function find(text, prefix, letters) {
     const at = new RegExp(`${[...prefix].join('[\\s-]*')}((?:[\\s-]*[${ALPHABET}]){${letters + CHECK}})(?![A-Z0-9])`, 'i').exec(text);
@@ -34,9 +41,11 @@ function find(text, prefix, letters) {
 /**
  * What the user pasted, read as a request code. The agent prints it in a sentence ("Request code: AZA1-…. Give the user this line …"), so
  * the code is found inside a longer text, whatever its case, hyphens and line breaks.
- * @returns {{code: string} | {error: 'copied_wrongly' | 'not_a_request_code'}}
+ * Two different codes are two agents: which one the user means is theirs to say.
+ * @returns {{code: string} | {error: 'copied_wrongly' | 'not_a_request_code' | 'several_codes'}}
  */
 export function readRequestCode(text) {
+    if (different(String(text ?? ''), REQUEST, REQUEST_LETTERS) > 1) return { error: 'several_codes' };
     const found = find(String(text ?? ''), REQUEST, REQUEST_LETTERS);
     if (!found) return { error: 'not_a_request_code' };
     return found.code ? found : { error: 'copied_wrongly' };

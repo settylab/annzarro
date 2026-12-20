@@ -34,6 +34,7 @@ export function createGiveSection(env) {
     let failed = false;
     let said = '';
     let painted = null;
+    let toShow = false;         // the user chose a place: its prompt is scrolled into view once it is there
 
     let program = {};
     const shell = globalThis.api;
@@ -120,7 +121,7 @@ export function createGiveSection(env) {
             ...choices.map(([value, label]) => {
                 const id = `${name}-${value}`;
                 return h('div', { class: 'form-check' },
-                    h('input', { class: 'form-check-input', attrs: { type: 'radio', name, id, value, checked: value === place }, data: { focusKey: id }, on: { change: () => { place = value; said = ''; refresh(); } } }),
+                    h('input', { class: 'form-check-input', attrs: { type: 'radio', name, id, value, checked: value === place }, data: { focusKey: id }, on: { change: () => { place = value; said = ''; toShow = true; refresh(); } } }),
                     h('label', { class: 'form-check-label small', text: label, attrs: { for: id } }));
             }));
     }
@@ -150,6 +151,8 @@ export function createGiveSection(env) {
         painted = key;
         const held = top.contains(document.activeElement);
         repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }), choices.length ? question(choices) : null, ...promptParts(shown, known)]);
+        const last = toShow && shown.kind !== 'needs_string' && top.lastChild;
+        if (last) { toShow = false; if (last.scrollIntoView) last.scrollIntoView({ block: 'nearest' }); }
         // the control that held the focus is gone (Try again): the next one to press, else the heading of the step
         if (held && !top.contains(document.activeElement)) (top.querySelector('button') || top.firstChild).focus({ preventScroll: true });
     }
