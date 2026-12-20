@@ -436,7 +436,7 @@ function showStartupProgress() {
         if (s >= 15) {
             text += '. The first start after installing can take up to a minute while the system checks the app.';
         }
-        if (s >= 90) { // contract-value-ok: seconds of a slow start, not limits.pageOpenS
+        if (s >= 90) {
             text += ` The app gives up after ${SERVER_START_TIMEOUT_MS / 1000} s and shows the log.`;
         }
         for (const { win } of registry.all()) {

@@ -2,8 +2,7 @@
  * What the page says about an agent that connects by a request code: every sentence of the contract's table for the page (contract 0.10.0,
  * section 10), in one place. Names are agent text, so a sentence with a name is a list of parts: strings, and the name's frame.
  */
-import { enums, limits, wordsFor } from './contract.js';
-import { named } from './enum-names.js';
+import { limits } from './contract.js';
 import { minutes } from './connect-prompt.js';
 import { agentName } from './frame.js';
 
@@ -27,19 +26,18 @@ export const PASTE_REFUSED = Object.freeze({
 });
 
 // ---- a pasted request
-const ENDED = named(enums.ended);
 export const WAITING = `Waiting for the agent with this code. It connects when it asks again, within ${minutes(limits.requestS)}.`;
 /** What is said of a request that ended, by its reason; the other reasons are the user's own decisions and need no word. */
 export const REQUEST_ENDED = Object.freeze({
-    [ENDED.page_closed]: 'The page this code was pasted into was closed, and the request ended. Paste the code once more.',
-    [ENDED.not_collected]: 'No agent came with this code. Ask your agent to run its command again, then paste the code once more.',
+    page_closed: 'The page this code was pasted into was closed, and the request ended. Paste the code once more.',
+    not_collected: 'No agent came with this code. Ask your agent to run its command again, then paste the code once more.',
 });
 
 // ---- an agent
 /** The way of an agent's most recent request, as its line says it. */
-export const WAY = wordsFor(enums.ways, { encrypted: 'encrypted', http: 'not encrypted (http)', https: 'through this site\u2019s https' }); // enum-scan-ok: the word the user reads, the same as the member's name
+export const WAY = Object.freeze({ encrypted: 'encrypted', http: 'not encrypted (http)', https: 'through this site\u2019s https' });
 const READ = 'can read what it sends and receives';
-const WAY_AT_LENGTH = wordsFor(enums.ways, { encrypted: WAY.encrypted, http: `${WAY.http}: others on the network ${READ}`, https: `${WAY.https}: the site ${READ}` });
+const WAY_AT_LENGTH = Object.freeze({ encrypted: WAY.encrypted, http: `${WAY.http}: others on the network ${READ}`, https: `${WAY.https}: the site ${READ}` });
 
 export const connectedWords = (name, from, way) => [agentName(name), ` connected from ${from}, ${WAY_AT_LENGTH[way]}. Does your agent say so?`];
 export const changedWayWords = (name, way) => [agentName(name), ` now connects ${WAY_AT_LENGTH[way]}.`];

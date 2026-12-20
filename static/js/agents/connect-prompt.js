@@ -172,9 +172,9 @@ function serverPortOf(facts) {
  * names 127.0.0.1, so `https` without a well-formed one is refused like any other malformed value.
  */
 function serverSchemeOf(facts) {
-    if (facts.https !== true) return 'http'; // enum-scan-ok: the scheme of an address, not the way of an agent
+    if (facts.https !== true) return 'http';
     checked(facts.certSha256, PIN_SHAPE, 'the certificate fingerprint');
-    return 'https'; // enum-scan-ok: the scheme of an address, not the way of an agent
+    return 'https';
 }
 
 const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serverPort && String(facts.browserPort) !== String(facts.serverPort)));

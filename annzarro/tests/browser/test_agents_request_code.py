@@ -22,6 +22,7 @@ else:
 from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
 from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402,F401  (fixture: a server with agents on)
 from annzarro.tests.browser.test_agents_page import DATA_DIR, REPO, _free_port  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import until  # noqa: E402
 from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
 from annzarro.tests.browser.waits import expect_stays  # noqa: E402
 
@@ -111,8 +112,8 @@ class World:
         of another document looks, without naming a page."""
         look = self.context.new_page()
         look.goto(f"{self.root}/robots.txt")
-        look.wait_for_function("""async ([id, headers]) => { const told = await (await fetch('/api/v1/agent/state', { headers })).json();
-            return told.grants.find((g) => g.id === id).page === 'closed'; }""", arg=[grant, self.headers], polling=1000, timeout=60000)
+        until(look, """async ([id, headers]) => { const told = await (await fetch('/api/v1/agent/state', { headers })).json();
+            return told.grants.find((g) => g.id === id).page === 'closed'; }""", [grant, self.headers], timeout=60.0)
         look.close()
 
     def seen(self, grant, page=None):
