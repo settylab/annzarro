@@ -50,6 +50,7 @@ import { stableStringify } from './url-history.js';
 const tooManyCells = (cells) => `A cell table cannot list ${compactCount(cells)} cells. ` +
     `Use a subset of up to ${compactCount(TABLE_LIMITS.ASK_ROWS)} cells, or divide by a column.`;
 
+const UNDER_WAY = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating']);
 const TOO_DEEP = `Groupings can use groupings at most ${MAX_NESTING} deep. Use a column of a deeper grouping instead.`;
 
 /**
@@ -257,11 +258,10 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         const colours = reply ? coloursOf(upId, reply) : null;
         // and its order of groups, which reorders what is drawn by it as a colour recolours it
         const order = reply ? orderOf(upId, reply) : null;
-        if (applied === hold.lastApplied && reply === hold.lastReply && colours === hold.lastColours && order === hold.lastOrder) return;
-        hold.lastApplied = applied;
-        hold.lastReply = reply;
-        hold.lastColours = colours;
-        hold.lastOrder = order;
+        // and that it will not come by itself (it failed, was refused, asks first): the groups of before and of then are both none
+        const ended = reply || UNDER_WAY.includes(snap.state) ? '' : snap.state;
+        if (applied === hold.lastApplied && reply === hold.lastReply && colours === hold.lastColours && order === hold.lastOrder && ended === (hold.lastEnd || '')) return;
+        Object.assign(hold, { lastApplied: applied, lastReply: reply, lastColours: colours, lastOrder: order, lastEnd: ended });
         changed(id);
     }
 
@@ -315,7 +315,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                 const gate = gone ? { state: 'failed', reason: 'upstream_gone', message: 'the grouping it uses is gone' }
                     : waitsToLearn(snap, host.source(port.grouping), recipeOf) ? { state: 'computing', progress: null, estimate: null, message: null, reason: null }      // an obs column refused for its levels, not yet learned upstream: no word of it meanwhile (3d)
                     : snap.state === 'nofactors' ? { state: 'failed', reason: 'upstream_no_factors', message: VOCABULARY.phrase.noFactors('the grouping it uses') } : {
-                    state: snap.state === 'ready' || snap.state === 'updating' ? 'computing' : snap.state, progress: snap.progress || null,
+                    state: snap.state === 'ready' || snap.state === 'updating' ? 'computing' : snap.state, upstream: host.titleOf(port.grouping), progress: snap.progress || null,
                     estimate: snap.estimate || null, message: snap.message || null, reason: snap.reason || null,
                     ...(snap.cycle ? { cycle: snap.cycle, cycleKinds: snap.cycleKinds } : {})
                 };

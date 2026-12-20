@@ -636,6 +636,29 @@ test('M5: a grouping on a grouping waits for the upstream\'s new groups, keeping
     assert.deepEqual(w.sources.namesOf('g2', snap.values.reply), ['B cell', 'cell_type other']);
 });
 
+test('a grouping on a grouping hears that the upstream failed, says which one, and its Retry computes that one again', async () => {
+    const w = world();
+    const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
+    w.ports.set('g1', () => ({ grouping: 'g1' }));
+    const h = w.watch('g2', { codes: true });
+    await w.drain();
+    assert.equal(h.read().state, 'ready');
+    g1.raw = { version: 1, partitionings: [obs('cell_type', { levels: ['c:B cell'] })] };
+    w.sources.sourceChanged('g1');
+    await w.fire();
+    assert.equal(h.read().state, 'updating');
+    const asked = w.calls.compute.length;
+    w.waiting[asked - 1].reject(Object.assign(new Error('broken'), { status: 500 }));
+    await settle();
+    assert.equal(h.states.at(-1), 'failed', 'told, without being asked');
+    assert.equal(h.read().upstream, 'Grouping 1');
+    h.retry();
+    await settle();
+    assert.equal(w.calls.compute.length, asked + 1);
+    assert.equal(h.states.at(-1) === 'failed', false, 'and told that it is under way again');
+});
+
 test('M5: the upstream\'s new groups repaint the downstream that names them', async () => {
     const w = world();
     const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);

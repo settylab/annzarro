@@ -353,6 +353,9 @@ test('every state of UX 2.6, worded as the design says', () => {
 
     const failed = describeStatus({ ...base, recipe: recipe3, snap: { state: 'failed', message: 'the server did not answer' } });
     assert.equal(failed.text, 'Groups could not be computed: the server did not answer.');
+    const source = describeStatus({ ...base, recipe: recipe3, snap: { state: 'failed', upstream: 'Grouping 1', message: 'the server did not answer' } });
+    assert.equal(source.text, "'Grouping 1' could not be computed: the server did not answer.", 'the grouping it is made of failed');
+    assert.deepEqual(source.actions.map((a) => a.label), ['Retry']);
     assert.deepEqual(actions(failed), [['retry', 'Retry']]);
 
     const ready = describeStatus({ ...base, recipe: recipe3, snap: { state: 'ready', values: { reply: {

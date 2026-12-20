@@ -115,7 +115,8 @@ export function describeStatus(input) {
                 [action('compute', 'Compute'), action('cancel', 'Not now')]);
         case 'refused': return refusedStatus(input);
         case 'failed':
-            return out('failed', `Groups could not be computed: ${stripStop(snap.message || snap.reason || `${hw.actor} did not answer`)}.`,
+            // `upstream`: the grouping this one is made of failed, so that is what Retry computes again
+            return out('failed', `${snap.upstream ? `'${snap.upstream}'` : 'Groups'} could not be computed: ${stripStop(snap.message || snap.reason || `${hw.actor} did not answer`)}.`,
                 [action('retry', 'Retry')]);
         case 'cancelled': return out('cancelled', `${VOCABULARY.plural.group[0].toUpperCase()}${VOCABULARY.plural.group.slice(1)} not computed: cancelled.`,
             [action('retry', 'Compute')]);
