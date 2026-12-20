@@ -538,6 +538,22 @@ def test_a_parent_or_a_directory_with_server_state_is_not_added(layout):
     assert overlay.data_roots(app.config) == []
 
 
+def test_a_directory_inside_the_servers_own_folders_is_not_added(layout):
+    own = [layout / "users" / "annzarro_admin" / "kept", layout / "state" / "logs", layout / "state" / "panel-sets" / "old",
+           layout / "cache" / "moments" / "x", layout / "sets" / "mine"]
+    beside = [layout / "users" / "cohort", layout / "state" / "cohort", layout / "cache" / "cohort"]
+    for folder in own + beside:
+        folder.mkdir(parents=True, exist_ok=True)
+    app = _app(layout, admin_data_roots=[str(layout)], state_dir=str(layout / "state"), cache_dir=str(layout / "cache"),
+               panel_sets_dir=str(layout / "sets"))
+    admin = login(app, ADMIN)
+    said = {str(path): _add(admin, path) for path in own}
+    assert {path: (r.status_code, r.get_json().get("reason")) for path, r in said.items()} == \
+        {str(path): (403, "contains_server_state") for path in own}
+    for path in beside:          # a folder of the operator's beside them is added as before
+        assert _add(admin, path).status_code == 201, path
+
+
 def test_admin_root_entries_carry_no_server_relative_path(layout):
     app = _app(layout)
     admin, alice = login(app, ADMIN), login(app, USER)

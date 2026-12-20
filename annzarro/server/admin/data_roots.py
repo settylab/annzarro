@@ -136,6 +136,19 @@ def _server_state(config):
             _real(panel_sets.directory(config))]
 
 
+def _own_folders(config):
+    """Real paths of the folders only AnnZarro writes: what lies in one is its own state, never a data directory. (The users
+    file's directory and the state directory themselves may hold data folders of the operator's beside these.)"""
+    from . import state_dir
+    from ..core import _CACHE_FOLDERS, _STATE_FOLDERS
+    from annzarro.utils import paths
+    state = str(config.get("state_dir") or paths.user_state_dir())
+    cache = str(config.get("cache_dir") or paths.cache_dir())
+    return [_real(p) for p in [state_dir(config), panel_sets.directory(config),
+                               *(os.path.join(state, name) for name in _STATE_FOLDERS),
+                               *(os.path.join(cache, name) for name in _CACHE_FOLDERS)]]
+
+
 def _active_real_roots(config):
     return [r["real"] for r in effective_roots(config) if r["active"]]
 
@@ -264,7 +277,8 @@ def add_root():
                     return "already_allowed"
         if real in parents:
             return "is_a_parent"
-        if any(confinement.is_inside(_real(state), [real]) for state in _server_state(config)):
+        if any(confinement.is_inside(_real(state), [real]) for state in _server_state(config)) \
+                or confinement.is_inside(real, _own_folders(config)):
             return "contains_server_state"
         if len(roots) >= MAX_ADMIN_ROOTS:
             return "too_many"

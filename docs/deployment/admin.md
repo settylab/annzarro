@@ -241,9 +241,9 @@ A directory counts only while its real path (after `..` and symbolic links) lies
 and this is checked again on every request. So a link swapped in later, or a parent dropped from
 the YAML, switches the directory off at once and the datasets in it answer `403`. The section
 shows it as inactive, with the reason. Adding is refused for a path that is not absolute,
-outside every parent, not a directory, already readable, an allowed parent itself, or one that
+outside every parent, not a directory, already readable, an allowed parent itself, one that
 holds the server's own state (the users file's directory, the admin state, the saved panel
-sets). At most 100 directories can be added. Removing one takes it away from the dataset browser
+sets), or one inside a folder that only AnnZarro writes. At most 100 directories can be added. Removing one takes it away from the dataset browser
 and from reads at once, and the answer says how many saved panel sets name a dataset in it.
 Directories from the YAML cannot be removed here.
 
