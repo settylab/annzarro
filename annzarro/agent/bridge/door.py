@@ -28,14 +28,14 @@ class Door:
         """``door``, ``next_door``: the fingerprints of AnnZarro's key. ``certificate``: the files of the agent's certificate and key.
         ``proxy``: only one the caller named; the environment's is never used."""
         self.url = transport.Target("https", host, port, "").origin
-        self.door, self._doors = door, [one for one in (door, next_door) if one]
+        self.door, self.next_door = door, next_door
         self.key, self.certificate, self.proxy, self.timeout = key, certificate, proxy, timeout
         self.instance, self._nonce, self._until = None, None, 0.0
 
     def _ask(self, method, path, body, content_type, certificate, listen=0.0):
         """Raises NotSent where no connection was made, and ConnectionFailed where it broke afterwards. ``listen``: the seconds a refusal of
         the certificate is listened for before anything is written."""
-        connection = transport.Connection(self.url, proxy=self.proxy, env={}, key=self._doors, certificate=certificate, timeout=self.timeout)
+        connection = transport.Connection(self.url, proxy=self.proxy, env={}, key=self.door, next_key=self.next_door, certificate=certificate, timeout=self.timeout)
         try:
             connection.open()
         except transport.StepError as error:

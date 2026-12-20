@@ -64,7 +64,7 @@ def _signed(config, instance, body, way):
     if sent is None or body.get("way") != way or not all(isinstance(text, str) and len(text) <= MAX_NAME for text in texts):
         return None
     door, invite, nonce, name, signature = texts
-    if door != identity.read(config).fingerprint or wire.FIELD_SEP in nonce:
+    if door not in signed_way.doors(config) or wire.FIELD_SEP in nonce:
         return None
     if invite:
         try:
@@ -215,15 +215,18 @@ def _view():
     return _reply(found)
 
 
-def local_connect(body):
-    """``local/connect`` with a ``key``; the caller has proven the run secret. The request has no token: its agent collects."""
+def local_connect(body, proven):
+    """``local/connect`` with a ``key``; the caller has proven the run secret of the run file ``proven``. The request has no token: its agent collects."""
     sent = _key_sent(body["key"])
     if sent is None:
         return guard.refuse("bad_key", 400)
     config, address = current_app.config, request.remote_addr or ""
+    instance = current_app.extensions["annzarro_agent"].instance
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
 
     def run(data):
+        if not owner.same_secret(config, instance, proven):          # as in pair.local_connect
+            raise grants.GrantError("bad_proof", 403)
         before = set(data["grants"])
         row, status = key_grants.ask_here(data, grants.OWNER, sent[0], name or "Local agent", guard.way_in_use(), address, grants.clock())
         return dict(row), status, row["id"] not in before
@@ -234,7 +237,7 @@ def local_connect(body):
     if new:
         activity.record(config, user=grants.OWNER, text=activity.phrase('"{name}" asked to connect.', name=row["name"]), action="agent.pair",
                         grant=row["id"], agent=row["name"], via="agent", address=address, detail={"how": "local"})
-    return jsonify({"grant": row["id"], "status": status, "instance": current_app.extensions["annzarro_agent"].instance})
+    return jsonify({"grant": row["id"], "status": status, "instance": instance})
 
 
 def add_to(bp):

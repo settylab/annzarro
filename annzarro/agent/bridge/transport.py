@@ -382,10 +382,9 @@ def _handshake_failure(target: Target, e: BaseException) -> str:
             f"is https:// only where the server speaks TLS.")
 
 
-def wrap_version1(sock: socket.socket, target: Target, key, certificate=None) -> ssl.SSLSocket:
-    """TLS of protection version 1 over ``sock``, to the AnnZarro whose key has the fingerprint ``key`` (or one of several). That key is the
-    whole decision: no name and no authority is looked at, and nothing of a request is written before it was compared. ``certificate``: the
-    files of an agent's certificate and its key, which go out in the handshake."""
+def wrap_version1(sock: socket.socket, target: Target, *held: str, certificate=None) -> ssl.SSLSocket:
+    """TLS of protection version 1, to the AnnZarro whose key has one of the fingerprints ``held``. No name and no authority is looked at, and
+    nothing is written before that. ``annzarro_key`` of the socket: the key that answered. ``certificate``: the agent's files, for the handshake."""
     shown = f"{target.host}:{target.port}"
     differed = f"`{shown}` did not agree to protection version 1 ({{}}). Nothing was sent."
     context = make_pinned_context()
@@ -409,15 +408,16 @@ def wrap_version1(sock: socket.socket, target: Target, key, certificate=None) ->
         if not version1.agreed(tls):
             raise TlsFailed(differed.format("the cipher suite or the key exchange"))
         try:
-            held = keys.spki_of(tls.getpeercert(binary_form=True) or b"")
-            same = any([fingerprints.matches(one, held, wire.SERVER_KEY_PREFIX) for one in ([key] if isinstance(key, str) else key)])
+            shows = keys.spki_of(tls.getpeercert(binary_form=True) or b"")
+            met = next((key for key in held if fingerprints.matches(key, shows, wire.SERVER_KEY_PREFIX)), None)
         except ValueError:
-            same = False
+            met = None
         except ImportError as e:
             logger.warning("The library cryptography cannot be loaded: %s", e)
             raise TlsFailed("The Python library `cryptography` cannot be loaded here, so AnnZarro's key cannot be checked. Nothing was sent.") from None
-        if not same:
+        if met is None:
             raise AnotherKey(f"The program at `{shown}` holds another key than the AnnZarro that was asked for. Nothing was sent.")
+        tls.annzarro_key = met
     except BaseException:
         tls.close()
         raise
@@ -489,10 +489,12 @@ class Connection:
     """
 
     def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
-                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None, key=None, certificate=None, timeout: float = TIMEOUT_S):
+                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None, key: Optional[str] = None,
+                 next_key: Optional[str] = None, certificate=None, timeout: float = TIMEOUT_S):
         self.target = parse_url(url)
         self._certificate, self._timeout = certificate, timeout         # of :func:`wrap_version1`; of the dialling and the handshake
         self.key = key                           # AnnZarro's fingerprint: the connection is to its entrance for agents, whoever certifies it
+        self.next_key = next_key                 # an announced one: the first time it answers it is ``key``, and the old one is not taken again
         if key and self.target.scheme != "https":
             raise UserFacingError("AnnZarro's key belongs to an https:// address.")
         self._headers = dict(headers or {})      # sent with every request on this connection; never shown
@@ -518,7 +520,9 @@ class Connection:
     def _open_keyed(self) -> ssl.SSLSocket:
         for pause in (*BUSY_PAUSES_S, None):      # with every place taken the entrance closes a connection at once
             try:
-                return wrap_version1(connect_socket(self.target, self.proxy, self._timeout), self.target, self.key, self._certificate)
+                tls = wrap_version1(connect_socket(self.target, self.proxy, self._timeout), self.target, *filter(None, (self.key, self.next_key)), certificate=self._certificate)
+                self.key, self.next_key = tls.annzarro_key, self.next_key if tls.annzarro_key == self.key else None
+                return tls
             except _ClosedAtOnce:
                 if pause is not None:
                     time.sleep(pause)

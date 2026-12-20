@@ -17326,6 +17326,66 @@
   "test_what_belongs_to_another_user_stops_the_start",
   "test_without_the_record_nothing_chooses_between_two_keys"
  ],
+ "annzarro/tests/server/test_agent_key_change.py": [
+  "test_a_clock_set_back_after_the_change_keeps_the_new_key",
+  "test_a_copy_of_the_state_folder_opens_nothing_afterwards",
+  "test_a_day_more_than_eight_days_ahead_is_not_taken",
+  "test_a_helper_that_never_asked_hello_again_goes_on_after_the_day",
+  "test_a_helper_that_was_away_meets_a_stranger_and_sends_nothing",
+  "test_a_lost_key_is_not_made_again_while_agents_know_it",
+  "test_a_paused_agent_learns_it_too",
+  "test_a_record_names_keys_and_nothing_else",
+  "test_a_request_made_for_the_old_key_while_it_changed_does_not_stay",
+  "test_a_request_signed_for_the_key_before_is_taken_while_its_nonce_lives",
+  "test_a_threads_late_answer_of_the_old_key_does_not_bring_it_back",
+  "test_a_worker_that_joins_makes_no_key_and_takes_no_other",
+  "test_an_administrator_changes_it_for_every_user",
+  "test_an_old_key_offered_again_after_the_change_is_refused",
+  "test_an_unlock_that_was_proven_just_before_gives_no_key",
+  "test_announcing_twice_is_one_next_key_and_the_current_one_stays",
+  "test_another_key_put_into_the_folder_is_not_served_until_a_restart",
+  "test_both_forms_say_the_same_key_and_day",
+  "test_collect_takes_the_current_and_the_next_key_and_no_third",
+  "test_every_answer_to_an_allowed_agent_announces_it_and_no_other_does",
+  "test_new_key_ends_everything_given_under_the_old_one",
+  "test_new_key_mends_a_folder_that_a_start_refuses",
+  "test_stopped_at_any_step_and_pressed_again_it_is_the_same_end",
+  "test_the_command_announces_and_with_now_changes",
+  "test_the_command_makes_nothing_where_annzarro_never_ran",
+  "test_the_day_is_never_written_later_than_it_is",
+  "test_the_entrance_changes_its_key_with_no_restart_and_the_agents_go_on",
+  "test_the_key_may_change_between_the_two_connections_of_way_a",
+  "test_the_old_keys_certificates_end_with_it",
+  "test_two_changes_in_a_row",
+  "test_two_new_keys_in_a_row_leave_one",
+  "test_way_a_believes_no_other_key_when_the_run_file_names_none",
+  "test_way_a_works_at_the_first_try_after_the_day",
+  "test_what_is_no_announcement_is_none",
+  "test_with_sign_in_only_an_administrator_may"
+ ],
+ "annzarro/tests/server/test_agent_key_change_again.py": [
+  "test_a_certificate_of_the_first_key_passes_under_the_fourth",
+  "test_a_copy_made_during_the_announcement_serves_the_new_key",
+  "test_a_folder_put_back_after_new_key_stays_refused_whatever_is_asked_of_it",
+  "test_a_local_request_proven_just_before_new_key_is_not_stored",
+  "test_a_pairing_code_of_before_new_key_makes_no_request",
+  "test_a_reader_that_looked_just_before_the_change_looks_again",
+  "test_an_agent_away_for_the_whole_announcement_meets_a_stranger",
+  "test_an_agent_that_comes_every_6_9_days_is_answered_through_three_changes",
+  "test_new_key_in_the_middle_of_an_announcement_drops_the_announced_one",
+  "test_stopped_between_the_list_and_the_record_it_is_done_again",
+  "test_the_key_before_an_announced_change_is_not_served_when_it_is_put_back"
+ ],
+ "annzarro/tests/server/test_agent_key_change_workers.py": [
+  "test_a_new_key_at_once_ends_every_agent_in_every_worker",
+  "test_a_replaced_worker_makes_no_key_where_the_folder_went_away",
+  "test_a_replaced_worker_serves_no_key_that_was_put_there_by_hand",
+  "test_a_worker_that_stood_still_through_new_key_takes_no_certificate_of_before",
+  "test_a_worker_that_stood_still_through_two_changes_shows_the_last_key",
+  "test_changes_under_load_show_no_key_that_was_never_made",
+  "test_every_worker_shows_the_next_key_from_its_day_and_takes_the_agents_of_before",
+  "test_no_worker_serves_the_folder_of_before_when_it_is_put_back"
+ ],
  "annzarro/tests/server/test_agent_key_pairing.py": [
   "test_a_certificate_of_this_annzarro_for_an_unknown_key_opens_nothing",
   "test_a_code_pasted_after_its_invitation_ended_is_never_called_not_collected",
@@ -17369,6 +17429,12 @@
   "test_the_slow_user",
   "test_what_is_no_request_code_is_refused_by_name",
   "test_without_a_signature_over_every_field_the_answer_is_waiting_and_nothing_is_written"
+ ],
+ "annzarro/tests/server/test_agent_key_put_back.py": [
+  "test_a_door_that_met_nobody_in_between_refuses_it_too",
+  "test_after_three_changes_no_folder_of_before_is_served",
+  "test_no_key_of_before_is_served_whatever_follows",
+  "test_workers_that_met_nobody_in_between_refuse_it_too"
  ],
  "annzarro/tests/server/test_agent_levels.py": [
   "test_a_body_that_is_not_a_level_is_refused",
@@ -18100,6 +18166,15 @@
   "test_view_upload_none_panels_and_an_explicit_null_dormant",
   "test_view_upload_refuses_with_none",
   "test_view_upload_returns_the_normal_form_with_defaults"
+ ],
+ "annzarro/tests/server/test_agent_rows_that_leave.py": [
+  "test_a_choice_that_stands_in_part_is_told_and_recorded_where_its_row_has_gone",
+  "test_a_level_given_to_a_row_that_leaves_is_not_said_to_be_in_force",
+  "test_a_level_whose_row_is_forgotten_before_the_answer_is_answered",
+  "test_a_refusal_whose_row_is_forgotten_before_the_answer_stays_a_refusal",
+  "test_a_refusal_whose_row_is_gone_already_names_no_grant",
+  "test_a_request_that_left_the_store_is_shown_as_it_was_decided",
+  "test_an_agent_that_collects_before_the_page_has_its_answer_is_no_error"
  ],
  "annzarro/tests/server/test_agent_scope_add.py": [
   "test_a_restricted_users_ungranted_dataset_is_not_found",
