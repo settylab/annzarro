@@ -500,7 +500,7 @@ def export_panels(dataset: Union[str, os.PathLike], panel_set: Any = None, *, pa
                         state = driver.settle([panel.id]).get(panel.id) or {}
                     if state.get("state") != "ready":
                         why = state.get("message") or state.get("state") or "not drawn"
-                        if state.get("state") == "question" and not yes:
+                        if state.get("state") == "question" and not yes and not state.get("noYes"):
                             why += " (pass --yes to answer yes)"
                         return fail(why)
                     images = driver.export(panel.id, kinds, options.as_page())

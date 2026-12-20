@@ -90,7 +90,7 @@ function placeholderOf(tile) {
     const message = [text(el.querySelector('.coverage-placeholder__headline')), ...lines].filter(Boolean).join(' ');
     if (el.querySelector('[data-ps-action="try-anyway"]')) return { state: 'refused', message };
     const state = noticeEnd(kind);
-    return state === null ? { pending: message } : { state, message };
+    return state === null ? { pending: message } : { state, message, ...(kind === 'awaiting' ? { noYes: true } : {}) };     // --yes does not start a computation
 }
 
 /** WebGL2 as this browser has it: the figures of 3D and large plots need it. */

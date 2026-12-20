@@ -16,8 +16,8 @@
 export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'cancelled', 'nodata']); // export-unused-ok: the vocabulary annzarro/export.py reads
 
 /** What a notice's kind (a source's state, or a placeholder's kind) means: work that is queued or under way, which is waited for. */
-const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'drawing']);
-const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', refused: 'refused', stopped: 'refused', warning: 'refused', cancelled: 'cancelled' });
+const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'drawing']);
+const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', awaiting: 'question', refused: 'refused', stopped: 'refused', warning: 'refused', cancelled: 'cancelled' });
 
 /**
  * What a panel's notice (the placeholder where its graph would be) comes to, by its kind and never by its words.
@@ -65,7 +65,7 @@ export function settledVerdict(facts) {
     for (const id of ids) {
         const p = f.panels[id] || {};
         if (p.terminal) {
-            panels[id] = { state: p.terminal.state, message: p.terminal.message || '' };
+            panels[id] = { state: p.terminal.state, message: p.terminal.message || '', ...(p.terminal.noYes ? { noYes: true } : {}) };
             continue;
         }
         if (!p.drawn) { waiting.push({ panel: id, why: p.note ? `not drawn yet: ${p.note}` : 'not drawn yet' }); continue; }

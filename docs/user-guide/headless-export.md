@@ -177,7 +177,8 @@ too, with that as the reason. There is nothing to choose: the figure is the same
 When a panel would load more cells than its guard allows, the app asks "Load all?". The command does not answer
 for you: that panel fails with the app's own words and the others are written. Add `--yes` to answer yes, or save
 the set with the choice made. A figure that the memory check of the Export button would refuse is refused here
-too, with the same text, rather than drawn at another size.
+too, with the same text, rather than drawn at another size. A computation that asks first (above `limits.ask_first_s`) is not
+started by the command, with or without `--yes`: that panel fails at once with the estimate.
 
 ## In Python
 

@@ -182,13 +182,14 @@ test('settled() rejects with what it was waiting for when its deadline passes', 
 });
 
 test('a notice is work to wait for or an end, by its kind', () => {
-    for (const kind of ['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'drawing']) {
+    for (const kind of ['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'drawing']) {
         assert.equal(noticeEnd(kind), null, kind);
     }
     assert.equal(noticeEnd('cancelled'), 'cancelled');
     assert.equal(noticeEnd('failed'), 'error');
     assert.equal(noticeEnd('error'), 'error');
     assert.equal(noticeEnd('ask'), 'question');
+    assert.equal(noticeEnd('awaiting'), 'question', 'a computation that asks first is not started by an export');
     assert.equal(noticeEnd('refused'), 'refused');
     assert.equal(noticeEnd('stopped'), 'refused');
     assert.equal(noticeEnd('nolayer'), 'nodata');
