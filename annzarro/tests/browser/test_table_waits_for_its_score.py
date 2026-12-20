@@ -2,11 +2,15 @@
 
 The answer with the score comes last, for a grouping of the table (read by a Count Plot) and for a Cell Plot that shows the table's
 cells. The score column names its method, or leaves it out as a set written by hand may: the page then fills in the method, and the
-filter's condition has to follow the column's new name. The right numbers are made here with numpy from the store.
+filter's condition has to follow the column's new name. And the table may be scrolled out of the window: a plot on screen that
+depends on it needs its score all the same. The right numbers are made here with numpy from the store.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
+import base64
+import json
 import os
+import urllib.parse
 
 import anndata
 import numpy as np
@@ -21,6 +25,7 @@ from annzarro.tests.browser.test_dark_theme import browser, server  # noqa: E402
 from annzarro.tests.browser.test_headless_api import OPEN, SETTLED, page  # noqa: E402,F401  (fixture)
 from annzarro.tests.browser.test_headless_work_under_way import BARS, CONFIGS, COUNT, GROUPING, NAMES, PLOT, TABLE  # noqa: E402
 from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
+from annzarro.tests.browser.test_table_not_loaded_yet import DRAWN  # noqa: E402
 
 SCORE = "gene-signature-s"
 
@@ -99,3 +104,47 @@ def test_a_cell_plot_of_the_cells_of_a_table_that_waited_for_its_score(page, cel
     _drawn_after_the_score(page, _doc(cells, masked, []), PLOT)
     right = {str(name): int((types[passing] == name).sum()) for name in np.unique(types[passing])}
     assert dict(page.evaluate(NAMES, PLOT)) == right
+
+
+OUT_OF_VIEW = """(id) => { const r = document.querySelector(`.tile[data-tile-id="${id}"]`).getBoundingClientRect();
+    return r.top >= window.innerHeight || r.bottom <= 0; }"""
+LOOK = "async () => { window.refusal = (await import('/static/js/utils/present-state.js')).saveRefusal; }"      # what Export and Copy ask
+
+
+def test_an_export_waits_for_the_score_of_a_table_out_of_view(page, cells):  # noqa: F811
+    page.set_viewport_size({"width": 1500, "height": 420})
+    _drawn_after_the_score(page, _doc(cells, CONFIGS[COUNT], [GROUPING], table_last=True), COUNT)
+    assert page.evaluate(OUT_OF_VIEW, TABLE), "the test needs the table out of the window"
+    assert _bars_drawn(page) == _bars(cells)
+
+
+def test_a_person_with_the_table_out_of_view_saves_nothing_before_its_score_and_the_right_plot_after(browser, server, cells):  # noqa: F811
+    # tall: the panels grow when the score has come, and the plot must stay in the window (one below it is not computed)
+    context = browser.new_context(viewport={"width": 1500, "height": 2400})
+    held, released = [], []
+    try:
+        page = context.new_page()
+        page.route("**/api/v1/data/gene_score*", lambda route: route.continue_() if released else held.append(route))
+        page.add_init_script("""document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style');
+            s.textContent = '.tile[data-tile-id="%s"] { transform: translateY(5000px); }'; document.head.append(s); })""" % TABLE)
+        view = _doc(cells, CONFIGS[COUNT], [GROUPING])["view"]
+        half, (score, table, grouping, count) = [{"percentage": 50}] * 2, view["layout"]["hierarchy"]
+        view["layout"]["hierarchy"] = [{"type": "split", "direction": "horizontal", "panes": half, "children": [
+            {"type": "split", "direction": "vertical", "panes": half, "children": pair} for pair in ([score, table], [grouping, count])]}]
+        view = base64.urlsafe_b64encode(json.dumps(view).encode()).decode().rstrip("=")
+        # the score that the plot on screen depends on is asked for, though nobody scrolls to the table
+        with page.expect_request("**/api/v1/data/gene_score*", timeout=60000):
+            page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={view}")
+        page.wait_for_selector(f'.tile[data-tile-id="{TABLE}"] .az-score-held-note', state="attached", timeout=60000)
+        assert page.evaluate(OUT_OF_VIEW, TABLE), "the test needs the table out of the window"
+        page.evaluate(LOOK)
+        assert "'Set 1' is being updated" in page.evaluate("(id) => window.refusal(id)", COUNT), "a plot whose table waits for the score may not be saved"
+        released.append(True)
+        for route in held:
+            route.continue_()
+        page.wait_for_function(DRAWN, arg=COUNT, timeout=60000)
+        page.wait_for_function("(id) => !window.refusal(id)", arg=COUNT, timeout=30000)
+        assert page.evaluate(OUT_OF_VIEW, TABLE)
+        assert _bars_drawn(page) == _bars(cells)
+    finally:
+        context.close()

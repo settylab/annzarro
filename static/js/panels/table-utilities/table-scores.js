@@ -15,6 +15,8 @@
  */
 import { DataManager } from '../../data-manager.js';
 import { getColumnKey } from '../../utils/column-key.js';
+import { usersOf } from '../../utils/panel-references.js';
+import { isUnattended } from '../../utils/settle-bus.js';
 import { tableHalfOf, rowsOf } from '../../utils/table-source.js';
 import { isScoreColumn, sameScoreColumn, subOf, columnView, describeColumn, usedScoreColumns, filterGate, seriesOf } from '../../utils/score-column.js';
 
@@ -25,14 +27,30 @@ const SINKS = new Map();
 /** fn(tableId, entry, changed): the resolver's way to hear of a score changing */
 const LISTENERS = new Set();
 
+const tileOf = (id) => document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"]`);
+
 /** Whether a table's tile is in view: a score is computed for a table nobody can see only when nothing else is waiting. */
 export function tileOnScreen(id) {
     if (typeof document === 'undefined') return false;
-    const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"]`);
+    const tile = tileOf(id);
     if (!tile) return false;
     const r = tile.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0
         && r.top < window.innerHeight && r.left < window.innerWidth;
+}
+
+/** The panels computed from `id`, at any distance. */
+function dependantsOf(id, found = new Set()) {
+    for (const { panelId } of usersOf(id)) if (!found.has(panelId)) { found.add(panelId); dependantsOf(panelId, found); }
+    return found;
+}
+
+/**
+ * Whether a score of an open table is wanted now. One its filter reads decides which rows the table has, so it is wanted for every
+ * plot on screen that depends on the table, wherever the table itself is scrolled to, and always in a headless export.
+ */
+function isWanted(entry) {
+    return tileOnScreen(entry.tableId) || (!!entry.filters && (isUnattended() || [...dependantsOf(entry.tableId)].some(tileOnScreen)));
 }
 
 /** tableId -> {observer, tile, tries, timer}: what tells the scores of a table that its tile came on screen. */
@@ -50,7 +68,7 @@ function watchTile(tableId) {
     const attach = () => {
         watch.timer = null;
         if (WATCHED.get(tableId) !== watch) return;
-        const tile = document.querySelector(`.tile[data-tile-id="${CSS.escape(tableId)}"]`);
+        const tile = tileOf(tableId);
         if (!tile) {
             // the tile is not built yet (the panel is still being made): look again a few times
             if (++watch.tries < 40) watch.timer = setTimeout(attach, 250);
@@ -66,8 +84,19 @@ function watchTile(tableId) {
             }
         });
         watch.observer.observe(tile);
+        watchDependants(tableId);
     };
     attach();
+}
+
+/** A plot that waits for the table may come on screen before the table does: its tile is watched too, and the score is started then. */
+function watchDependants(tableId) {
+    const watch = WATCHED.get(tableId);
+    if (!watch || !watch.observer) return;                 // asked again once the table's own tile is there
+    for (const id of dependantsOf(tableId)) {
+        const tile = tileOf(id);
+        if (tile) watch.observer.observe(tile);
+    }
 }
 
 function unwatchTile(tableId) {
@@ -198,7 +227,8 @@ function ensure(tableId, column, visible = null, { building = false } = {}) {
     }
     if (!entry) {
         entry = { tableId, key, column, sub: subOf(column), handle: null, snap: null, title: '', sig: '',
-            reader: makeReader(), visible: visible || (() => tileOnScreen(tableId)) };
+            reader: makeReader(), filters: false, visible: null };
+        entry.visible = visible || (() => isWanted(entry));
         entry.handle = tableHalfOf(column).watch(column, { host: tableId, visible: () => entry.visible(), onChange: (snap) => update(entry, snap) });
         map.set(key, entry);
         if (!visible) watchTile(tableId);
@@ -285,14 +315,21 @@ export const TableScores = {
     gateOf(tableId, config, { visible = null } = {}) {
         if (!config) return null;
         const used = usedScoreColumns(config.columns, config.searchBuilderConfig, getColumnKey);
+        for (const entry of this.entries(tableId)) entry.filters = entry.filters && used.some((column) => getColumnKey(column) === entry.key);
         if (!used.length) return null;
         const items = used.map((column) => {
             const entry = ensure(tableId, column, visible);
             const half = tableHalfOf(column);
+            if (!entry.filters) {
+                entry.filters = true;             // it may be wanted from here on: its store looks again
+                if (half.visibilityChanged) half.visibilityChanged();
+            }
             return { title: entry.title, view: entry.reader.view, snap: entry.snap,
                 describe: half.describe ? (snap) => half.describe(snap, { sharers: 1 }) : undefined };
         });
-        return filterGate(items);
+        const gate = filterGate(items);
+        if (gate && !visible) watchDependants(tableId);
+        return gate;
     },
 
     /** The commands of the notices, for every score column of a table. */
