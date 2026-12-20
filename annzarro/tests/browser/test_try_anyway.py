@@ -148,4 +148,5 @@ def test_the_tick_is_not_in_the_link(page, served):
         return D.decodeViewPayload(D.parseDeepLinkLocation(window.location).payload); }""")
     assert view["layout"]["panelConfigs"], "the address holds the view"
     assert "ask" not in json.dumps(view).lower().replace("task", "")
+    assert "ask" not in page.url.partition("#view")[0].lower().replace("task", ""), "the address beside the view"
     assert "unasked" not in json.dumps(page.evaluate("() => location.href + document.cookie + JSON.stringify(Object.assign({}, localStorage))"))
