@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from annzarro.agent import fingerprint, wire
+from annzarro.server.agent import activity, store
 from annzarro.tests.agent.bridge.prompt_world import CODE, INITIALIZE, INITIALIZED, WHOAMI, Started, free_port
 from annzarro.tests.server.test_agent_owner import BIND, READ, REPO, WATCHED_CLI, as_second, needs_second_user
 from annzarro.tests.server.test_listeners import _has_v6_loopback
@@ -114,7 +115,12 @@ def private_files(started):
 
 
 def contents(started):
-    return {str(f): f.read_bytes() for f in private_files(started)}
+    """Of the files about agents; AnnZarro writes its log and its list of the datasets at any time."""
+    folders = private_folders(started)
+    found = {str(f): f.read_bytes() for f in private_files(started)
+             if f.parent in folders or f.parent == started.state and f.name in (store.FILE, activity.FILE)}
+    assert len([f for f in found if Path(f).parent == started.state]) == 2, found.keys()
+    return found
 
 
 def mode(path):

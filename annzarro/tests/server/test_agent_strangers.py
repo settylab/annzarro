@@ -14,11 +14,13 @@ from waitress.server import create_server
 
 import annzarro
 from annzarro.agent import messages, wire
-from annzarro.server import listeners
+from annzarro.server import listeners, request_token
 from annzarro.server.agent import entrance, owner, store
-from annzarro.tests.server.agent_helpers import BEARER, Page, make_token, state_dir_of
+from annzarro.server.agent_text import ON
+from annzarro.server.agent_text import ROUTE as TEXT
+from annzarro.tests.server.agent_helpers import BEARER, Page, make_agent_app, make_token, state_dir_of
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
-from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind
+from annzarro.tests.server.route_reach import agent_rules, concrete, guard_kind, rest_rules
 from annzarro.tests.server.signed_helpers import ELSEWHERE, Way, foreign_signature
 from annzarro.tests.server.test_agent_entrance import LISTED, LISTED_NO_SIGN_IN, certificate, free_port, issued, serve      # noqa: F401  (a fixture)
 from annzarro.tests.server.test_listeners import _has_address, _has_v6_loopback
@@ -33,6 +35,9 @@ CALLERS = {
     "a cookie": {"Cookie": "session=x"},
     "an owner's token of nobody": {owner.HEADER: "azown_" + "A" * 43},
     "a signature of nobody": {wire.SIGNATURE_HEADER: "AAAA", "X-AnnZarro-Grant": "0" * 16, "X-AnnZarro-Nonce": "0" * 64},
+    "a signature of nobody under another name": {wire.SIGNATURE_HEADER: "AAAA", "X-AnnZarro-Grant": "0" * 16, "X-AnnZarro-Nonce": "0" * 64,
+                                                 "Host": "other.example"},
+    "another name": {"Host": "other.example"},
     "marks of the server's own": {"annzarro.entrance": "1", "annzarro.peer_cert": "x", "annzarro.signed": "1"},
 }
 
@@ -83,8 +88,21 @@ def ask(address, port, method, path, headers, body=b"{}"):
 
 # ---- the page's port ---------------------------------------------------------------------------------------------------------------------
 
+def beside(app):
+    """What is about agents and is no agent route: the text for agents, and the administrator's routes."""
+    return [r for r in rest_rules(app) if r.rule == TEXT or r.rule.startswith("/api/v1/admin/agents")]
+
+
 def may_be_told(kind, path, caller, auth):
-    """The answers AnnZarro has for a caller without a right, as ``(status, its word)``; None where the answer is no refusal (4.4)."""
+    """The answers AnnZarro has for a caller without a right, as ``(status, its word)``; None where the answer is no refusal (4.4).
+    Under a name that is not this server's, without sign-in nothing is answered, and with it no agent route that a program calls."""
+    judged = {wire.COLLECT_PATH, wire.PROVE_PATH} | ({wire.HELLO_PATH} if "signature" in caller else set())
+    if "another name" in caller and (not auth or kind in ("agent", "proof") or path in judged):
+        return {(403, "unknown_host")}
+    if path == TEXT:
+        return None
+    if kind is None:                                 # the administrator's, who is somebody signed in
+        return {(401, "login_required")} if auth else {(404, "admin_requires_login")}
     if caller == "a token of nobody" and path not in (wire.MCP_PATH, wire.COLLECT_PATH, wire.GUIDE_PATH, API + "pair"):
         return {(403, "bearer_not_accepted")}
     if kind == "page":
@@ -108,25 +126,49 @@ def test_at_the_pages_port_a_stranger_is_refused_by_every_agent_route_and_nothin
     folder = state_dir_of(tmp_path / "a")
     ask("127.0.0.1", port, "GET", wire.HELLO_PATH, {})
     before, asked, wrong = written(folder), 0, []
-    for rule in agent_rules(served.app):
+    for rule in agent_rules(served.app) + beside(served.app):
         kind, path = guard_kind(served.app, rule), concrete(rule)
-        for method in sorted(rule.methods - {"HEAD", "OPTIONS"}):
+        for method in sorted(rule.methods - {"OPTIONS"} - ({"HEAD"} if path != TEXT else set())):
             for address in addresses():
                 for caller, headers in CALLERS.items():
                     status, text = ask(address, port, method, path, headers)
                     asked += 1
                     told = json.loads(text) if text[:1] == b"{" else {}
-                    word = told.get("error")
+                    word = told.get("reason") or told.get("error")
                     word = word.get("code") if isinstance(word, dict) else word
                     allowed = may_be_told(kind, path, caller, auth)
                     if allowed is None:
-                        good = status == 200 and (told == {"status": "waiting"} if path == wire.COLLECT_PATH else told.get("annzarro") is True)
+                        good = status == 200 and (text.decode() == ("" if method == "HEAD" else ON) if path == TEXT else
+                                                  told == {"status": "waiting"} if path == wire.COLLECT_PATH else told.get("annzarro") is True)
+                    elif method == "HEAD":           # it has no body to say why
+                        good = status in {code for code, _ in allowed} and text == b""
                     else:
                         good = (status, word) in allowed
                     if not good:
                         wrong.append((method, path, address, caller, status, text[:80]))
     assert not wrong, "\n".join(map(str, wrong[:20]))
     assert asked > 300 * len(addresses()) and written(folder) == before
+
+
+def test_the_apps_own_server_tells_a_stranger_the_text_for_agents_and_nothing_else(tmp_path, monkeypatch):
+    """Every route and method without the app's token: GET and HEAD of the text, and ``collect``, which tells everybody
+    the same; for the rest one refusal. ``/desktop/enter`` asks for a ticket of its own, and the rest of the signed way for a signature."""
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))                  # the endpoint file is written under the home folder
+    monkeypatch.setenv(request_token.ENV, "t" * 43)
+    app = make_agent_app(tmp_path / "app")
+    client, base = app.test_client(), "http://127.0.0.1:39562"
+    before, answered = written(state_dir_of(tmp_path / "app")), set()
+    for path in sorted({concrete(rule) for rule in app.url_map.iter_rules()} - {request_token.ENTER_ROUTE}):
+        for method in ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            reply = client.open(path, method=method, base_url=base)
+            if reply.status_code != 403:
+                answered.add((method, path, reply.status_code))
+    assert answered == {("GET", TEXT, 200), ("HEAD", TEXT, 200), ("POST", wire.COLLECT_PATH, 200)}
+    assert client.post(wire.COLLECT_PATH, base_url=base).get_json() == {"status": "waiting"}
+    assert client.get(TEXT, base_url=base).get_data(as_text=True) == ON
+    assert client.get(TEXT, base_url="http://other.example:39562").status_code == 403
+    assert written(state_dir_of(tmp_path / "app")) == before
 
 
 # ---- the entrance ------------------------------------------------------------------------------------------------------------------------
@@ -147,8 +189,8 @@ def test_at_every_address_of_the_entrance_a_stranger_gets_the_listed_answers_and
                 turn += 1
                 headers = callers[turn % len(callers)]
                 reply = served.ask(method, path, body=b"{}" if method == "POST" else None, headers=headers, address=address)
-                assert (reply.status, reply.json) == ((403, {"error": "browser_request"}) if "Origin" in headers else (404, {"error": "not_found"})), (
-                    address, method, path)
+                status, word = (403, "browser_request") if "Origin" in headers else (404, "not_found")
+                assert reply.status == status and reply.json == {"error": word}, (address, method, path, reply.status)
         for method, path in sorted(listed):
             for cert in (None, known):
                 for caller, headers in CALLERS.items():
