@@ -9979,6 +9979,17 @@
   "an activity sentence names the dataset, also where the server cut a long path",
   "which page unlocked is left out of the sentence, and said under Show all"
  ],
+ "annzarro/tests/js/agents-give-paste.test.mjs": [
+  "Copy takes the prompt inside the press and asks for it anew; the same answer is not copied twice",
+  "a browser that copies only inside the press: what is shown stays what the clipboard holds",
+  "a line counts until it is dismissed, in this tab or after a reload, and again when the agent comes another way",
+  "a paste carries the user\\'s version, and the request\\'s own where this code waits already",
+  "a prompt is not asked for over and over where this computer\\'s clock is wrong",
+  "a server that does not answer is said, and Try again asks",
+  "after a refusal the next press carries the version the refusal told, until the state shown is another",
+  "another answer is copied and shown",
+  "each refusal has its sentence, and a locked page says nothing here"
+ ],
  "annzarro/tests/js/agents-levels.test.mjs": [
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
   "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",

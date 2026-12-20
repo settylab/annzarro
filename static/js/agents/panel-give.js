@@ -13,6 +13,8 @@ import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
 import { isDesktop } from '../utils/host-words.js';
 
+/** The invitation of a prompt lives at least 30 minutes more when the server gives it (6.2). Counted from then, so a wrong clock ends none. */
+const FRESH_MS = 25 * 60 * 1000;
 const NO_PROMPT = 'AnnZarro did not give a prompt. Try again.';
 const NOT_COPIED = 'Could not copy: select the prompt and copy it.';
 
@@ -25,7 +27,7 @@ export function createGiveSection(env) {
     const copy = env.copy || copyText;
     const now = env.now || Date.now;
     let place = null;
-    let given = null;           // {connect, expires}: the server's last answer
+    let given = null;           // {connect, at}: the server's last answer, and when it came by this computer's clock
     let asking = null;
     let failed = false;
     let said = '';
@@ -66,11 +68,11 @@ export function createGiveSection(env) {
 
     /** The server's prompt, asked once at a time. */
     function fetchGiven() {
-        asking ||= env.api.prompt().then((got) => { given = { connect: got.connect, expires: Date.parse(got.expires) }; failed = false; }, () => { failed = true; })
+        asking ||= env.api.prompt().then((got) => { given = { connect: got.connect, at: now() }; failed = false; }, () => { failed = true; })
             .then(() => { asking = null; });
         return asking;
     }
-    const live = () => !!given && !(given.expires <= now());
+    const live = () => !!given && now() - given.at < FRESH_MS;
     const compose = () => {
         try { return firstPrompt({ facts: facts(), place, connect: live() ? given.connect : undefined }); } catch {
             // a value from AnnZarro has an unexpected form: no prompt is better than a wrong one, since it goes into a command
