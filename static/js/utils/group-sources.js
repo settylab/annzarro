@@ -359,6 +359,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         editHashOf: (resolved) => keyOf(resolved),
         keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,
         countOf: (values) => values.reply.n_shown,
+        onApplied: (id) => { if (genesInner) genesInner.sourceChanged(id); },
         kind: 'grouping', thing: 'grouping'
     });
 
@@ -366,7 +367,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     const genesInner = !genesStore ? null : createMomentsSources({ store: genesStore, groupStore: store, groups: inner, readers, ctxOf, keyOf,
         context, liveDelayMs, setTimer, clearTimer, press: update });
 
-    function update(id) { const chain = chainOf(id, holds); if (genesInner) genesInner.update(id, chain); return inner.update(id, chain); }
+    /** The groups first: the moments follow the groups shown, so they have the edit only then, and the same press applies it. */
+    function update(id) { const chain = chainOf(id, holds), done = inner.update(id, chain); if (genesInner) genesInner.update(id, chain); return done; }
     /** A source or an upstream grouping was edited: both derived sources hear it. */
     function changed(id) {
         inner.sourceChanged(id);
