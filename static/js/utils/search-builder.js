@@ -216,13 +216,21 @@ export function fastSelectInit(Criteria, $) {
     };
 }
 
+const NUMBER_COMPARISONS = new Set(['=', '!=', '<', '<=', '>', '>=', 'between', '!between']);
+
+/** True when a cell of a number column holds no number: empty (a missing value), or text such as "-". */
+const holdsNoNumber = (cell) => !/\d|Infinity/.test(String(cell ?? ''));
+
 /**
  * SearchBuilder's test of one row against one condition (Criteria.search,
  * 1.4.2), with the table's settings read once per condition. Its own asked
  * `dt.settings()` twice per row of a number column, for the decimal and
  * thousands marks, and each call builds a DataTables API object with every
  * API method copied onto it: a filter on a 484,125 row table spent 4.7 s of
- * each pass on that alone. The value tested and the result are SearchBuilder's.
+ * each pass on that alone. The value tested and the result are SearchBuilder's,
+ * but for a cell of a number column that holds no number: SearchBuilder read an
+ * empty one as 0, so "less than 5" kept it. It passes no comparison, "Not" and
+ * "Not Between" included, as an empty date does; "Empty" finds it.
  * @param {Object} criterion  a SearchBuilder Criteria (`this`)
  * @param {Array} rowData
  * @param {number} rowIdx
@@ -253,6 +261,7 @@ export function criteriaSearch(criterion, rowData, rowIdx) {
         value = value.replace(/[\r\n\u2028]/g, ' ');
     }
     if (s.type.includes('html') && typeof value === 'string') value = value.replace(/(<([^>]+)>)/gi, '');
+    if (s.type.includes('num') && NUMBER_COMPARISONS.has(s.condition) && holdsNoNumber(value)) return false;
     return condition.search(value === null ? '' : value, s.value, criterion);
 }
 

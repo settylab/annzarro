@@ -165,6 +165,8 @@ Groups nest further: the **>** of a condition inside a group makes a group insid
 removes that group and **Clear All** removes every condition. Numeric columns offer Equals, Not,
 Less Than, Less Than Equal To, Greater Than Equal To, Greater Than, Between, Not Between, Empty and
 Not Empty; text columns offer the text conditions (Equals, Contains, Starts With, …).
+A cell without a value in a number or date column passes no comparison, Not and Not Between included, and only Empty finds it;
+in a text column it counts as empty text, so Not and the other negated conditions keep it.
 
 Equals and Not on a text column list its distinct values to pick from. A column with more than
 10,000 distinct values among the table's rows, such as a barcode, takes a typed value instead:
