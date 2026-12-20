@@ -256,6 +256,7 @@ const SubsetControl = (function() {
                     </div>
                   </div>
                 </div>
+                <div id="subset-use-note" class="subset-preview small text-warning-emphasis" role="status" hidden></div>
                 <div id="subset-preview" class="subset-preview small" role="status" aria-live="polite"></div>
                 <div id="subset-guard" class="subset-guard small text-warning-emphasis" role="status" aria-live="polite" hidden></div>
                 <details class="subset-help small text-muted">
@@ -301,8 +302,8 @@ const SubsetControl = (function() {
             onForget: () => { _syncEnabled(); _syncApply(); _syncFilterActions(); }
         });
         q('subset-add-condition').addEventListener('click', () => _filter.add());
-        q('subset-clear-filter').addEventListener('click', () => _filter.clear());
-        q('subset-reset-filter').addEventListener('click', () => _filter.reset());
+        q('subset-clear-filter').addEventListener('click', () => { _useNote(''); _filter.clear(); });
+        q('subset-reset-filter').addEventListener('click', () => { _useNote(''); _filter.reset(); });
         q('subset-import').addEventListener('click', _importTableFilter);
         q('subset-apply').addEventListener('click', () => _apply());
         q('subset-load-all').addEventListener('click', () => _apply());
@@ -374,6 +375,7 @@ const SubsetControl = (function() {
         _dormantBefore = _filter.dormant();
         _filter.markOpened();
         _syncFilterActions();
+        _useNote('');
         _renderTables();
         _syncEnabled();
         _renderPresets();
@@ -788,37 +790,37 @@ const SubsetControl = (function() {
         }
     }
 
+    /** What "Use" could not copy, on a line of its own: a count asked for before or after it does not write over it. '' takes it away. */
+    function _useNote(text) {
+        const note = _el.querySelector('#subset-use-note');
+        note.textContent = text;
+        note.hidden = !text;
+    }
+
     /** Copy a cell table's SearchBuilder filter into the conditions. */
     async function _importTableFilter() {
         const id = _el.querySelector('#subset-table').value;
         const panel = PanelManager.getActivePanels().find(p => p.getId() === id);
-        const box = _el.querySelector('#subset-preview');
         if (!panel) return;
+        _useNote('');
         const config = panel.getConfig ? panel.getConfig() : {};
         const { unread, booleans, oddDays } = await readFiltered(config, _columns, getColumnKey);
         if (unread.length) {
-            box.className = 'subset-preview small text-warning-emphasis';
-            box.textContent = `Not copied: the values of ${unread.join(', ')} could not be read.`;
+            _useNote(`Not copied: the values of ${unread.join(', ')} could not be read.`);
             return;
         }
         const { where, unsupported } = searchBuilderToWhere(config.searchBuilderConfig || {},
             config.columns || [], getColumnKey, booleans, new Set(_columns.filter(c => !isNumberType(c.type)).map(c => c.name)), oddDays);
         if (!where.length && !unsupported.length) {
-            box.className = 'subset-preview small text-warning-emphasis';
-            box.textContent = 'That table has no filter.';
+            _useNote('That table has no filter.');
             return;
         }
         const standing = _filter.dormant();
         _filter.set(where);
         _filter.setDormant(standing);
         _syncFilterActions();
-        if (unsupported.length) {
-            box.className = 'subset-preview small text-warning-emphasis';
-            box.textContent = `Not copied (the subset cannot apply them to all cells): ${unsupported.join('; ')}.`;
-            setTimeout(_schedulePreview, 4000);
-        } else {
-            _schedulePreview();
-        }
+        if (unsupported.length) _useNote(`Not copied (the subset cannot apply them to all cells): ${unsupported.join('; ')}.`);
+        _schedulePreview();
     }
 
     /** Apply the dialog's spec; `sampleN` (the guard's "Load n instead") applies it with that many cells. */

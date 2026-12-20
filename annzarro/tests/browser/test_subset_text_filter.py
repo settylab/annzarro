@@ -175,7 +175,7 @@ def test_contains_filter_is_copied_and_keeps_the_tables_cells(server, column, te
             _wait_count(page, want)
 
             preview = _use_in_dialog(page)
-            assert "Not copied" not in preview, preview
+            assert "Not copied" not in page.inner_text("#subset-modal"), preview
             assert preview.startswith(f"{want} of {N} cells will be shown"), preview
             conds = page.locator("#subset-conditions .subset-condition")
             assert conds.count() == 1
@@ -219,7 +219,7 @@ def test_nested_or_and_empty_is_copied_whole(server, column):
             page.evaluate(f"(d) => {TABLE}.searchBuilder.rebuild(d)", crit)
             _wait_count(page, want)
             preview = _use_in_dialog(page)
-            assert "Not copied" not in preview, preview
+            assert "Not copied" not in page.inner_text("#subset-modal"), preview
             assert preview.startswith(f"{want} of {N} cells will be shown"), preview
             assert page.locator("#subset-conditions .subset-group").count() == 1
             _shot(page, f"subset-nested-{column}.png")

@@ -95,6 +95,9 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
+#: what the dialog says under the form: what "Use" could not copy, and the count
+SAID = "() => [...document.querySelectorAll('#subset-modal .subset-preview')].map(e => e.textContent).join('')"
+
 #: keeps each answer to a count of a filter: the request that holds `where`, and not the count the dialog makes when it opens
 KEEP_COUNTS = """(() => { window.__counts = []; const real = window.fetch;
     window.fetch = async (...args) => {
@@ -141,16 +144,15 @@ def _table_and_use(page, server, *criteria, logic="AND"):
     words for one it does not copy."""
     page.evaluate(f"(d) => {{ {DT}.searchBuilder.rebuild(d); {DT}.draw(); }}", {"logic": logic, "criteria": list(criteria)})
     kept = sorted(page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).data().toArray().map(r => r._index)"))
-    page.evaluate("() => { window.__counts = []; document.getElementById('subset-preview').textContent = ''; }")
+    page.evaluate("() => { window.__counts = []; }")
     page.click("#subset-import")
-    said = "() => document.getElementById('subset-preview').textContent"
-    page.wait_for_function(f"() => window.__counts.length > 0 || ({said})().includes('Not copied')", timeout=20000)
-    words = page.evaluate(said)
-    if "Not copied" in words:
-        page.wait_for_function(f"() => !({said})().includes('Not copied')", timeout=20000)      # the dialog says it for four seconds, then counts again
-        return kept, None, words
-    spec, n = page.evaluate("() => [window.__counts.at(-1).spec, window.__counts.at(-1).n]")
-    page.wait_for_function(f"(n) => ({said})().startsWith(`${{n}} of {N_CELLS} cells`)", arg=n, timeout=20000)
+    # one look at the page gives what was waited for: the dialog's words for a filter it does not copy, else the count of what it sent
+    look = page.wait_for_function(f"() => {{ const said = ({SAID})(); return said.includes('Not copied') ? {{ said }} : window.__counts.at(-1); }}",
+                                  timeout=20000).json_value()
+    if "said" in look:
+        return kept, None, look["said"]
+    spec, n = look["spec"], look["n"]
+    page.wait_for_function(f"(n) => ({SAID})().startsWith(`${{n}} of {N_CELLS} cells`)", arg=n, timeout=20000)
     cells = page.evaluate("""async ([dataset_path, subset]) => (await (await fetch('/api/v1/data/cells?'
         + new URLSearchParams({dataset_path, subset}))).json()).cells""", [server[1], spec]) if n else []
     assert len(cells) == n, spec
@@ -236,6 +238,32 @@ def test_an_or_with_a_group_that_cannot_be_copied_is_not_copied(page, server):
     assert page.locator("#subset-conditions .subset-condition").count() == 0
 
 
+def test_what_was_not_copied_stays_readable_when_a_count_comes_late(page, server):
+    _open(page, server)
+    page.evaluate(f"(d) => {{ {DT}.searchBuilder.rebuild(d); {DT}.draw(); }}", {"logic": "AND", "criteria": [_condition("visit", "=", "2024-01-02")]})
+    held, hold = [], [True]
+    page.route("**/api/v1/data/subset?*", lambda route: held.append(route) if hold[0] else route.continue_())
+    with page.expect_request("**/api/v1/data/subset?*"):
+        page.fill("#subset-seed", "5")                  # a count is asked for, and its answer is kept back
+    page.click("#subset-import")
+    page.wait_for_function(f"() => ({SAID})().includes('Not copied')", timeout=20000)
+    assert held, 'no answer was kept back'
+    hold[0] = False
+    for route in held:
+        route.continue_()                               # now it comes
+    counted = f"() => {{ const said = ({SAID})(); return said.includes(' of {N_CELLS} cells') && said; }}"
+    said = page.wait_for_function(counted, timeout=20000).json_value()
+    assert "Not copied" in said and "visit =" in said, said
+    # and after the next count, which the user asks for
+    with page.expect_response("**/api/v1/data/subset?*"):
+        page.fill("#subset-seed", "6")
+    said = page.wait_for_function(counted, timeout=20000).json_value()
+    assert "Not copied" in said, said
+    # it is of that "Use": one that copies everything takes it away
+    _, used, _ = _table_and_use(page, server, _condition("clusters", "=", "1"))
+    assert used == _truth("clusters", "=", "1")
+
+
 def test_a_column_that_cannot_be_read_is_not_copied(page, server):
     _open(page, server)
     page.evaluate(f"(d) => {{ {DT}.searchBuilder.rebuild(d); {DT}.draw(); }}", {"logic": "AND", "criteria": [_condition("answer", "=", "Yes")]})
@@ -243,7 +271,7 @@ def test_a_column_that_cannot_be_read_is_not_copied(page, server):
     page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
     page.route("**/api/v1/data/obs?*", lambda route: route.abort())
     page.click("#subset-import")
-    page.wait_for_function("() => document.getElementById('subset-preview').textContent.includes('Not copied: the values of answer could not be read')", timeout=20000)
+    page.wait_for_function(f"() => ({SAID})().includes('Not copied: the values of answer could not be read')", timeout=20000)
     assert page.locator("#subset-conditions .subset-condition").count() == 0
 
 
