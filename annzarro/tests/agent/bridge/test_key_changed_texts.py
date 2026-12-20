@@ -168,7 +168,6 @@ def test_the_prompt_of_a_site_with_the_same_instance_id_leaves_the_connection_as
 
 # ---- whose connection a saved one is: the instance id, the agent's name and AnnZarro's key ------------------------------------------------
 
-UNTIL_RECORDS_HAVE_THE_KEY = pytest.mark.xfail(strict=True, raises=AssertionError, reason="until the helper keeps a connection by AnnZarro's key too")
 
 
 def _at(site, name="Agent A"):
@@ -181,7 +180,6 @@ def _connections(site):
     return [f.record for f in records.known(site.home) if f.record]
 
 
-@UNTIL_RECORDS_HAVE_THE_KEY
 @pytest.mark.parametrize("port", [None, 0], ids=["at the door", "on the page's port"])
 def test_a_site_with_the_same_instance_id_that_allows_the_agent_gets_a_connection_of_its_own(twins, port):      # noqa: F811
     """The user pasted the code there too. Two connections of one name, each found by its address, and nothing of the first was written."""
@@ -197,7 +195,6 @@ def test_a_site_with_the_same_instance_id_that_allows_the_agent_gets_a_connectio
     assert here.connect(text)[0].startswith("Already connected") and _at(here) == mine
 
 
-@UNTIL_RECORDS_HAVE_THE_KEY
 @pytest.mark.parametrize("port", [None, 0], ids=["at the door", "on the page's port"])
 def test_after_new_key_the_connection_at_the_same_address_is_replaced_and_the_helper_says_so(site, port):      # noqa: F811
     site.connected(port=port)
