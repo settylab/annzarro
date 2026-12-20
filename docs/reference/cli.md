@@ -205,7 +205,7 @@ to a server fails and sends no code and no secret. `connect` pairs and saves a t
 `~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
 this computer without a code, after the server and you have proved to each other that you share the run file.
 `--app` does the same with the desktop app running on this computer. `unlock` prints the one-time key for the Agents panel. `new-key` gives the AnnZarro you run a new key
-({ref}`agents-new-key`). `mcp --connect` is a stdio MCP server that forwards to
+({ref}`what each form does <agents-new-key>`). `mcp --connect` is a stdio MCP server that forwards to
 `URL/mcp` with the saved token.
 
 - `--instance` is the instance id from the Connect text: give all 32 hexadecimal characters. 8 or more are accepted
