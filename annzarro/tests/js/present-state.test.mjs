@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 
 const { reportSources, beginWork, workOn } = await import('../../../static/js/utils/settle-bus.js');
 const { setReferenceHost, registerPanelSourceType } = await import('../../../static/js/utils/panel-references.js');
+const { worstNotice, PRIORITY } = await import('../../../static/js/utils/source-notices.js');
 const { panelStanding, saveRefusal } = await import('../../../static/js/utils/present-state.js');
 
 registerPanelSourceType('cell-group');
@@ -150,4 +151,12 @@ test('a grouping that looks at its own value, made of a grouping with a held cha
     held.set('G', { edits: 1, seconds: 8 });
     const now = panelStanding('G2');
     assert.deepEqual([now.kind, now.title, now.self, now.own], ['held', 'Grouping 1', false, false]);
+});
+
+test('the notice of previous numbers gives way to every notice a plot has of its own, in whatever order they come', () => {
+    for (const state of PRIORITY.filter((s) => s !== 'previous')) {
+        assert.equal(worstNotice([{ state: 'previous' }, { state }]).state, state);
+        assert.equal(worstNotice([{ state }, { state: 'previous' }]).state, state);
+    }
+    assert.equal(PRIORITY.at(-1), 'previous');
 });

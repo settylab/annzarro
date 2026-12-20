@@ -31,7 +31,7 @@ function noticeOf(now) {
     const text = now.kind === 'working' ? `Showing the previous numbers. ${now.self ? 'This panel' : where} is being updated.`
         : now.kind === 'checking' ? `Showing the previous numbers. A change in ${where} is being checked.`
             : `Showing the previous numbers. A change in ${where} is not applied.${Number.isFinite(now.seconds) ? ` ${durationText(now.seconds).replace(/^about/, 'About')}.` : ''}`;
-    return { state: now.kind === 'held' ? 'held' : 'updating', severity: 'notice', tag: { text: 'Previous numbers', title: text }, headline: text, text: '',
+    return { state: 'previous', severity: 'notice', tag: { text: 'Previous numbers', title: text }, headline: text, text: '',
         actions: now.update ? [['score-update', 'Update']] : [], blocksAxis: false, tagOnly: now.kind !== 'held' };
 }
 
@@ -71,7 +71,7 @@ function look(host, id) {
     // a status line tells of work under way by itself
     const told = now && st.line && !now.update;
     // of work under way the panel speaks itself when it is its own; a change that waits is said here in any case: not every panel that
-    // reads one says so (a Venn of a grouping's groups), and where one does, its words win (`installPresentNotice`)
+    // reads one says so (a Venn of a grouping's groups), and where one does, its words win (`previous` is the last of PRIORITY in source-notices.js)
     const own = now && now.own && (st.line || now.kind !== 'held');
     st.now = now && !own && !masked && !told && wait <= 0 ? now : null;
     const said = st.now ? JSON.stringify(noticeOf(st.now)) : '';
@@ -101,7 +101,7 @@ actions.register({
         run: press } }
 });
 
-/** Start looking (main.js, once). Registered after every other source of notices: of two that say `held` the painter shows the first. */
+/** Start looking (main.js, once). */
 export function installPresentNotice() {
     painter.register({
         id: PROVIDER,

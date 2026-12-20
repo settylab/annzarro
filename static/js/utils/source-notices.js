@@ -186,7 +186,7 @@ export function coverageKindOf(snap) {
 
 /** Notice states, most urgent first: a plot with two sources states the worst. A state not listed is the least urgent. */
 export const PRIORITY = ['nolayer', 'nodown', 'notcells', 'unset', 'deleted', 'off', 'cycle', 'failed', 'refused', 'stopped', 'ask', 'awaiting', 'cancelled', 'noscore',
-    'nogenes', 'nofactors', 'building', 'estimating', 'queued', 'computing', 'updating', 'held'];
+    'nogenes', 'nofactors', 'building', 'estimating', 'queued', 'computing', 'updating', 'held', 'previous'];
 
 const RANK = new Map(PRIORITY.map((state, i) => [state, i]));
 
