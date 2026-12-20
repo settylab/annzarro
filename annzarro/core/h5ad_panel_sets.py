@@ -394,6 +394,16 @@ class H5Backend:
             if "lock" in str(exc).lower() and self.lock == "free":
                 raise ps._refuse("in_use") from exc
             raise ps._refuse("write_failed", why=ps._why(exc)) from exc
+        try:
+            store_confine.verify_h5(self.file, self.work)       # the file that was opened, as every read does
+        except Exception as exc:
+            f, self.file = self.file, None
+            with contextlib.suppress(Exception):
+                f.close()
+            self._drop_clone()
+            if isinstance(exc, store_confine.StoreEscapeError):
+                raise
+            raise ps._refuse("write_failed", why="the file could not be checked") from exc
         self._sweep(self.file)
         return self.file
 
@@ -693,10 +703,19 @@ def repair(path: str, state_dir: Optional[str] = None, no_lock_check: bool = Fal
                 raise ps._refuse("in_use") from exc
             raise ps.PanelSetError("unreadable", f"The file cannot be opened: {exc}") from exc
         try:
+            try:
+                store_confine.verify_h5(f, path)
+                checked = True
+            except store_confine.StoreEscapeError:
+                raise
+            except Exception:
+                checked = False                                    # damaged, so not checked to its end: see verify_h5_link
             chain = ("uns", ps.GROUP, ps.SUBTREE, ps.SETS)
             lost = {"uns": "uns", ps.GROUP: "annzarro", ps.SUBTREE: "sets", ps.SETS: "sets"}
             parent = f
             for depth, name in enumerate(chain):
+                if not checked:
+                    store_confine.verify_h5_link(parent, name)
                 if name not in parent:
                     break                                          # nothing there to be damaged
                 if _member_reads(parent, name):

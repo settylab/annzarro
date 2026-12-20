@@ -280,6 +280,15 @@ def verify_h5(handle, path) -> None:
     _H5_SCANNED[key] = True
 
 
+def verify_h5_link(group, name: str) -> None:
+    """For the repair of a file too damaged for ``verify_h5`` to get to its end: the member ``name`` of ``group`` is in the group itself,
+    or it is refused. Looks at the link only and opens nothing."""
+    import h5py
+    links = group.id.links
+    if links.exists(name.encode()) and links.get_info(name.encode()).type != h5py.h5l.TYPE_HARD:
+        raise StoreEscapeError()
+
+
 _ZARR3_STORE = None
 
 
