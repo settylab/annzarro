@@ -176,7 +176,7 @@ def test_the_port_used_last_time_is_named_when_another_program_holds_it(tmp_path
         other.listen()
         last = other.getsockname()[1]
         assert listeners.note_port(tmp_path, last) is None, "nothing remembered yet"
-        said = listeners.note_port(tmp_path, last + 1 if last < 65535 else last - 1)
+        said = listeners.note_port(tmp_path, _free_port())       # not the next one: an AnnZarro on ``last`` would have its agents' entrance there
         assert said == (f"Port {last}, used last time, is held by another program. AnnZarro is on "
                         f"{int((tmp_path / 'agent-last-port').read_text())}. A tunnel to {last} now leads to that program.")
     assert listeners.note_port(tmp_path, _free_port()) is None, "a free old port is nothing to say"

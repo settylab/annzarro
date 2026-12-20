@@ -16951,6 +16951,7 @@
   "test_a_request_that_arrives_byte_by_byte_is_ended_at_the_deadline",
   "test_a_request_with_a_certificate_goes_on_while_strangers_hold_every_place_they_can_get",
   "test_a_start_after_the_certificate_is_gone_serves_with_the_same_key",
+  "test_a_start_whose_terminal_is_gone_serves",
   "test_a_stranger_makes_the_server_write_nothing",
   "test_a_wrong_value_leaves_agents_off_with_a_sentence",
   "test_an_app_nobody_serves_opens_none",

@@ -341,7 +341,7 @@ def run_server(
             _exit_with_parent_from_env()
             if entrance is not None:
                 entrance.start(app)
-                print(entrance.line(), flush=True)
+                logger.info("%s", entrance.line())       # not print(): after `--detach` nobody holds the other end, and the write would fail
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
                                      threads=final_config.get("threads"),

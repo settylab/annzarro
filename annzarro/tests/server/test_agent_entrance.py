@@ -717,7 +717,7 @@ def _start(tmp_path, agent):
     out = subprocess.run([sys.executable, "-c", _START, json.dumps(config)], capture_output=True, text=True, env=env, cwd=tmp_path, timeout=120)
     line = [text for text in out.stdout.splitlines() if text.startswith("FOUND ")]
     assert line, out.stderr[-3000:]
-    return json.loads(line[0][6:]), out.stdout, sorted(p.name for p in state.rglob("*"))
+    return json.loads(line[0][6:]), out.stdout + out.stderr, sorted(p.name for p in state.rglob("*"))
 
 
 def test_off_there_is_no_socket_no_key_and_no_cryptography(tmp_path):
@@ -730,6 +730,36 @@ def test_off_there_is_no_socket_no_key_and_no_cryptography(tmp_path):
         assert "agent-identity" not in names and entrance.LAST_PORT_FILE not in names
     if sys.platform.startswith("linux"):
         assert on["sockets"] == 2 * off["sockets"] > 0 and none["sockets"] == 0
+
+
+def test_a_start_whose_terminal_is_gone_serves(tmp_path):
+    """As after ``annzarro start --detach``: nobody reads what the server says, and its output is a broken pipe."""
+    state, data = state_dir_of(tmp_path), tmp_path / "data"
+    data.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
+    env.update(HOME=str(tmp_path), PYTHONPATH=REPO, ANNZARRO_EXIT_WITH_PARENT=str(os.getpid()))
+    page, (reading, writing) = free_port(4), os.pipe()
+    os.close(reading)
+    command = [sys.executable, "-m", "annzarro.cli", "start", "--host", "127.0.0.1", "--port", str(page), "--data-dir", str(data),
+               "--state-dir", str(state), "--auth-disabled", "--no-browser", "--agents"]
+    server = subprocess.Popen(command, stdout=writing, stderr=writing, env=env, cwd=tmp_path)
+    os.close(writing)
+    try:
+        deadline, answered = time.monotonic() + 90, False
+        while not answered and server.poll() is None and time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", page), timeout=5) as sock:      # the page's side serves after the line is said
+                    sock.sendall(b"GET /api/v1/config HTTP/1.0\r\nHost: localhost\r\n\r\n")
+                    answered = b" 200 " in sock.recv(100)
+            except OSError:
+                pass
+            answered or time.sleep(0.2)
+        assert server.poll() is None and answered
+        log = "".join(p.read_text() for p in state.rglob("*.log"))
+        assert log.count("Agents connect to https://127.0.0.1:") == 1, "and the line can be found"
+    finally:
+        server.terminate()
+        server.wait(30)
 
 
 @pytest.mark.parametrize("config,child,serves", [
