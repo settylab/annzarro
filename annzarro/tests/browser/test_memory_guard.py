@@ -33,6 +33,7 @@ Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1 (set in CI), where a missing Playwright is an error.
 """
 import base64
+import http.server
 import json
 import os
 import re
@@ -40,9 +41,11 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 import time
 import urllib.parse
 import urllib.request
+import uuid
 
 import pytest
 
@@ -64,28 +67,65 @@ def _free_port():
 
 
 def _serve(tmp_path_factory, config=None, data_dir=None):
+    """Start a server of its own; ``(root, process)``. Its output is in ``server.log`` in its home folder."""
     home = tmp_path_factory.mktemp("home")
-    port = _free_port()
-    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1",
+    for _ in range(3):      # the port is free when it is chosen; another process may take it before the server does
+        root, proc = _start(home, _free_port(), config, data_dir)
+        if root:
+            return root, proc
+    pytest.fail("the server did not start:\n" + (home / "server.log").read_text(errors="replace")[-4000:])
+
+
+def _start(home, port, config, data_dir):
+    """``(root, process)`` once this very server answers on ``port``; ``(None, None)`` when it ended or never did."""
+    instance = uuid.uuid4().hex
+    env = dict(os.environ, ANNZARRO_HOME=str(home), ANNZARRO_HEADLESS="1", ANNZARRO_INSTANCE_ID=instance,
                PYTHONPATH=REPO + os.pathsep + os.environ.get("PYTHONPATH", ""))
     extra = []
     if config:
         (home / "config.yaml").write_text(config)
         extra = ["--config", str(home / "config.yaml")]
-    proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", *extra, "--host", "127.0.0.1",
-                             "--port", str(port), "--data-dir", data_dir or DATA_DIR, "--no-browser", "--auth-disabled"],
-                            env=env, cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    with open(home / "server.log", "wb") as log:
+        proc = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", *extra, "--host", "127.0.0.1",
+                                 "--port", str(port), "--data-dir", data_dir or DATA_DIR, "--no-browser", "--auth-disabled"],
+                                env=env, cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
     root = f"http://127.0.0.1:{port}"
-    for _ in range(120):
+    for i in range(120):
+        if proc.poll() is not None:
+            return None, None
         try:
-            urllib.request.urlopen(root + "/api/v1/config", timeout=1)
-            break
+            with urllib.request.urlopen(root + "/api/v1/config", timeout=1) as reply:
+                if reply.headers.get("X-AnnZarro-Instance") == instance:
+                    return root, proc
         except OSError:
-            time.sleep(min(0.5, 0.1 * (_ + 1)))
-    else:
-        proc.kill()
-        pytest.fail("server did not start")
-    return root, proc
+            pass
+        time.sleep(min(0.5, 0.1 * (i + 1)))
+    proc.kill()
+    proc.wait(10)
+    return None, None
+
+
+def test_a_port_another_program_has_is_not_taken_for_the_server(tmp_path_factory, monkeypatch):
+    """The other program answers every request; the server started is the one the tests get."""
+    class Yes(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Yes) as other:
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        taken, ports = other.server_address[1], iter([other.server_address[1], _free_port()])
+        monkeypatch.setattr(sys.modules[__name__], "_free_port", lambda: next(ports))
+        root, proc = _serve(tmp_path_factory)
+        try:
+            assert root != f"http://127.0.0.1:{taken}"
+            assert proc.poll() is None
+        finally:
+            proc.terminate()
+            proc.wait(10)
+            other.shutdown()
 
 
 @pytest.fixture(scope="module")
