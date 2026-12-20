@@ -18345,6 +18345,7 @@
  "annzarro/tests/server/test_agent_text.py": [
   "test_everybody_reads_the_same_text",
   "test_the_app_answers_it_without_its_token_and_nothing_else_with_it",
+  "test_the_choice_it_names_is_the_pages",
   "test_the_commands_it_names_are_the_helpers",
   "test_the_server_of_an_export_goes_on_answering_nobody_without_its_token",
   "test_the_text_is_short_and_holds_no_address_no_source_and_no_whole_command",
