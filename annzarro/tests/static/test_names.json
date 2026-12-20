@@ -9986,9 +9986,11 @@
   "a line counts until it is dismissed, in this tab or after a reload, and again when the agent comes another way",
   "a paste carries the user\\'s version, and the request\\'s own where this code waits already",
   "a prompt is not asked for over and over where this computer\\'s clock is wrong",
+  "a prompt that stood too long is never copied as it is: the new one is, or the user is asked for one more press",
   "a server that does not answer is said, and Try again asks",
   "after a refusal the next press carries the version the refusal told, until the state shown is another",
   "another answer is copied and shown",
+  "another answer to the question while Copy waits for the server copies nothing more",
   "each refusal has its sentence, and a locked page says nothing here"
  ],
  "annzarro/tests/js/agents-levels.test.mjs": [
@@ -10017,6 +10019,7 @@
   "a page that is left says goodbye once; one that came back by Back asks at once and says a new goodbye when it is left again",
   "a tab that slept through the question of its duplicate takes a new id when it wakes, and says which it left",
   "a tab that wakes beside a duplicate that is just asking keeps its id",
+  "the goodbye for the id a page left goes out after the question that still named it",
   "two tabs that ask at once: exactly one keeps the id",
   "without a channel both keep the id; without a storage the id lasts for the load; a spoiled one is replaced"
  ],

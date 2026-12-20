@@ -307,7 +307,7 @@ export function createController(env) {
     });
 
     // a locked page has no proof to speak with, and is no open page
-    const life = env.identity && createPageLife({ identity: env.identity, bye: (...a) => api.bye(...a), ask: () => poller.kick(), known: () => mode === 'ready', win, doc: document });
+    const life = env.identity && createPageLife({ identity: env.identity, bye: (...a) => api.bye(...a), ask: () => { poller.kick(); return poller.settled(); }, known: () => mode === 'ready', win, doc: document });
 
     return {
         /** This tab took a new page id: it is another page now, and leaves the one it was (page-identity.js). */

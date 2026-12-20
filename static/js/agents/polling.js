@@ -53,15 +53,21 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
     let running = false;
     let stopped = false;
     let again = false;
+    let run = Promise.resolve();       // the questions that are out
 
     const arm = (ms) => {
         if (timer !== null) clearTimer(timer);
         timer = ms === null || stopped ? null : setTimer(() => { timer = null; tick(); }, ms);
     };
 
-    async function tick() {
+    function tick() {
+        if (running) { if (!stopped) again = true; return Promise.resolve(); }
+        run = question();
+        return run;
+    }
+
+    async function question() {
         if (stopped) return;
-        if (running) { again = true; return; }
         running = true;
         try {
             const r = await read(etag);
@@ -76,7 +82,7 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
             running = false;
         }
         if (stopped) return;
-        if (again) { again = false; return tick(); }
+        if (again) { again = false; return question(); }
         const ms = failures ? Math.min(BACKOFF_MAX_MS, SLOW_MS * 2 ** (failures - 1)) : cadence(last, now(), context());
         arm(ms);
     }
@@ -84,6 +90,8 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
     return {
         /** Ask now (the panel opened, the user decided something) and carry on at the cadence. */
         kick: () => { stopped = false; return tick(); },
+        /** When every question that is out has its answer. */
+        settled: () => run,
         stop: () => { stopped = true; arm(null); },
         /** The state the last answer held, or null. */
         last: () => last,

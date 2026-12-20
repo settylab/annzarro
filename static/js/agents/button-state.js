@@ -44,8 +44,8 @@ export function buttonState(state, now, acted = null, messages = 0) {
     const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}`, badge: null, dot: 'none', ring: null, announce: `Agents: ${label}`, ...extra });
 
     if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
-    // a pause keeps the pending cards (M3 contract 4.2): they still wait for the user
-    if (!proposals.length) {
+    // a pause keeps the pending cards (M3 contract 4.2), and what the panel has to say: they still wait for the user
+    if (!proposals.length && !messages) {
         if (state && state.paused && grants.length) return result('paused', 'paused', { dot: 'bar' });
         if (allowed.length && allowed.every((g) => g.paused) && !pending.length) return result('paused', 'paused', { dot: 'bar' });
     }

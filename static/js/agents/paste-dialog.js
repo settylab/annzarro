@@ -2,10 +2,15 @@
  * The question after a request code was pasted (contract 0.10.0, 6.3 step 3): the code as it was read, what the agent may have, and which
  * agent it replaces. Its Allow is the Allow: the agent that comes with this code is connected without another question.
  */
-import { h, button, quoted } from './dom.js';
+import { h, button, quoted, clock } from './dom.js';
+import { WAY } from './connect-words.js';
+import { fromWords } from './allow-facts.js';
 import { openDialog } from './modal.js';
 import { allowChoices } from './allow-choices.js';
 import { ONLY_YOUR_OWN, THIS_PAGE } from './connect-words.js';
+
+/** What tells an agent from another one of the same name. */
+const alike = (a) => [` since ${clock(a.created, new Date(0))}`, fromWords(a.last_address) && `from ${fromWords(a.last_address)}`, WAY[a.way]].filter(Boolean).join(', ');
 
 /**
  * @param {{code: string, datasets: {path: string, label: string}[], policy: object, agents: {id: string, name: string}[]}} p - `agents`: the allowed ones
@@ -16,7 +21,7 @@ export function askPaste({ code, datasets, policy, agents }) {
         let answer = null;
         const choices = allowChoices({ datasets, policy });
         const replaces = h('select', { class: 'form-select form-select-sm', attrs: { id: 'agents-paste-replaces' } },
-            h('option', { text: 'none', attrs: { value: '' } }), ...agents.map((a) => h('option', { text: quoted(a.name), attrs: { value: a.id } })));
+            h('option', { text: 'none', attrs: { value: '' } }), ...agents.map((a) => h('option', { text: agents.some((b) => b !== a && b.name === a.name) ? `${quoted(a.name)}${alike(a)}` : quoted(a.name), attrs: { value: a.id } })));
         const body = [
             h('p', { class: 'mb-1' }, 'The request code your agent printed:'),
             h('p', { class: 'agents-code', text: code }),

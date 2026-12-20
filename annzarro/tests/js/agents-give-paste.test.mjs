@@ -31,11 +31,11 @@ const { checkCharacters } = await import('../../../static/js/agents/request-code
 const newer = () => { const body = NEWER.slice(5).replace(/-/g, ''); return `${NEWER}${checkCharacters(body)}`; };
 
 /** The section on a server that answers each question for the prompt with the next of `answers` (an Error: it refuses). */
-async function give(answers, copies) {
-    const w = { asked: 0, copied: [] };
+async function give(answers, copies, env = {}) {
+    const w = { asked: 0, copied: [], clock: 0 };
     const api = { prompt: async () => { const next = answers[Math.min(w.asked, answers.length - 1)]; w.asked += 1; if (next instanceof Error) throw next; return { connect: next, expires: '2099-01-01T00:00:00Z' }; } };
     w.section = createGiveSection({ api, getState: () => ({ policy: { reach: {} } }), instance: () => 'x', isOpen: () => true, paste: async () => null, location: LOC,
-        copy: async (text) => { w.copied.push(text); return copies ? copies.shift() : true; } });
+        copy: async (text) => { w.copied.push(text); return copies ? copies.shift() : true; }, now: () => w.clock, ...env });
     document.body.append(w.section.el);
     w.section.refresh();
     await settle();
@@ -78,6 +78,35 @@ test('a prompt is not asked for over and over where this computer\'s clock is wr
     await settle();
     assert.equal(asked, 1);
     assert.ok(section.el.textContent.includes(CONNECT));
+});
+
+test('a prompt that stood too long is never copied as it is: the new one is, or the user is asked for one more press', async () => {
+    const w = await give([CONNECT, newer()]);
+    w.clock = 26 * 60 * 1000;
+    await w.press('Copy');
+    assert.deepEqual(w.copied.map((t) => /AZC1\S+/.exec(t)[0]), [newer()]);
+    assert.match(w.text(), /Copied/);
+    const strict = await give([CONNECT, newer()], [false, true]);
+    strict.clock = 26 * 60 * 1000;
+    await strict.press('Copy');
+    assert.match(strict.text(), /press Copy once more/);
+    assert.ok(strict.text().includes(newer()));
+    await strict.press('Copy');
+    assert.match(strict.text(), /Copied/);
+});
+
+test('another answer to the question while Copy waits for the server copies nothing more', async () => {
+    const reach = { listen_loopback: false, server_port: 8050 };
+    const w = await give([CONNECT, newer()], null, { location: { hostname: '127.0.0.1', protocol: 'http:', origin: 'http://127.0.0.1:8050', port: '8050' }, getState: () => ({ policy: { reach } }) });
+    const choose = async (value) => { const box = w.section.el.all().find((n) => n.attrs.value === value); for (const f of box.listeners.change) f(); };
+    await choose('there');
+    await settle();
+    const pressed = w.press('Copy');
+    await choose('elsewhere');
+    await pressed;
+    assert.equal(w.copied.length, 1);
+    assert.match(w.copied[0], /127\.0\.0\.1:8050/);
+    assert.doesNotMatch(w.text(), /Copied/);
 });
 
 test('a server that does not answer is said, and Try again asks', async () => {
@@ -144,6 +173,9 @@ test('a line counts until it is dismissed, in this tab or after a reload, and ag
     assert.equal(messageCount(state, told()), 0);
     assert.equal(messageCount({ ...state, grants: [{ ...row, connected: { ...row.connected, what: 'readable', at: 't2' } }] }, told()), 1);
     assert.equal(buttonState({ grants: [] }, Date.now(), null, 1).label, 'Agents: 1 message is waiting');
+    const paused = { grants: [{ id: 'g1', status: 'allowed', paused: true }] };
+    assert.equal(buttonState(paused, Date.now()).state, 'paused');
+    assert.equal(buttonState(paused, Date.now(), null, 1).badge, 1, 'a pause hides no message');
     const refusing = createTold({ getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); } }, 'x');
     refusing.add('a');
     assert.equal(refusing.has('a'), true, 'for this load');

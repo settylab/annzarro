@@ -15,7 +15,9 @@ import { isDesktop } from '../utils/host-words.js';
 
 /** The invitation of a prompt lives at least 30 minutes more when the server gives it (6.2). Counted from then, so a wrong clock ends none. */
 const FRESH_MS = 25 * 60 * 1000;
+const RENEW_MS = 20 * 60 * 1000;     // an open panel asks for the next one before
 const NO_PROMPT = 'AnnZarro did not give a prompt. Try again.';
+const AGAIN = 'The prompt was too old and is new now: press Copy once more.';
 const NOT_COPIED = 'Could not copy: select the prompt and copy it.';
 
 /**
@@ -66,15 +68,21 @@ export function createGiveSection(env) {
         } finally { sending = false; }
     }
 
+    let renewal = null;
+    function renewLater() {
+        clearTimeout(renewal);
+        renewal = setTimeout(() => { if (env.isOpen()) fetchGiven().then(refresh); }, RENEW_MS);
+        if (renewal.unref) renewal.unref();       // Node tests end without waiting for it
+    }
     /** The server's prompt, asked once at a time. */
     function fetchGiven() {
-        asking ||= env.api.prompt().then((got) => { given = { connect: got.connect, at: now() }; failed = false; }, () => { failed = true; })
+        asking ||= env.api.prompt().then((got) => { given = { connect: got.connect, at: now() }; failed = false; renewLater(); }, () => { failed = true; })
             .then(() => { asking = null; });
         return asking;
     }
     const live = () => !!given && now() - given.at < FRESH_MS;
     const compose = () => {
-        try { return firstPrompt({ facts: facts(), place, connect: live() ? given.connect : undefined }); } catch {
+        try { return firstPrompt({ facts: facts(), place, connect: given ? given.connect : undefined }); } catch {
             // a value from AnnZarro has an unexpected form: no prompt is better than a wrong one, since it goes into a command
             return { kind: 'none', note: 'This AnnZarro sent a value the prompt cannot use safely, so no prompt is shown. Reload the page; if it stays, tell the administrator.' };
         }
@@ -82,23 +90,24 @@ export function createGiveSection(env) {
 
     async function copyPrompt() {
         const shown = compose();
-        if (shown.kind !== 'text') { said = 'That prompt was too old. Copy the new one.'; refresh(); return; }
+        if (shown.kind !== 'text') return;
+        const chosen = place;
         const before = given;
-        const early = copy(shown.text);
+        const early = !shown.code || live() ? copy(shown.text) : false;       // one that may have ended is not given out
         let fresh = shown;
         if (shown.code) {
             await fetchGiven();
-            if (failed) { refresh(); return; }
             fresh = compose();
+            if (failed || place !== chosen || fresh.kind !== 'text') { refresh(); return; }
         }
         let done = await early;
-        if (fresh.text !== shown.text) {
+        if (fresh.text !== shown.text || !done) {
             const newer = await copy(fresh.text);
             // a browser that copies only inside the press holds the one that was shown, which has not ended: it stays
             if (!newer && done) given = before;
             done = newer || done;
         }
-        said = done ? 'Copied. Paste it into your agent\u2019s chat.' : NOT_COPIED;
+        said = done ? 'Copied. Paste it into your agent\u2019s chat.' : early === false ? AGAIN : NOT_COPIED;
         refresh();
     }
 
@@ -136,12 +145,15 @@ export function createGiveSection(env) {
         const key = JSON.stringify([choices, place, shown, failed, known.platform]);
         if (key === painted) return;
         painted = key;
-        repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt' }), choices.length ? question(choices) : null, ...promptParts(shown, known)]);
+        const held = top.contains(document.activeElement);
+        repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }), choices.length ? question(choices) : null, ...promptParts(shown, known)]);
+        // the control that held the focus is gone (Try again): the next one to press, else the heading of the step
+        if (held && !top.contains(document.activeElement)) (top.querySelector('button') || top.firstChild).focus({ preventScroll: true });
     }
 
     return {
         el, refresh,
         /** The panel was closed, or the page locked: the next opening asks for a prompt of its own. */
-        forget() { given = null; failed = false; said = ''; wrong.textContent = ''; },
+        forget() { clearTimeout(renewal); given = null; failed = false; said = ''; wrong.textContent = ''; },
     };
 }

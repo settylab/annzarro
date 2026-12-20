@@ -27,6 +27,7 @@ export function createPanel(ctx) {
     let state = null;
     let said = null;             // {place, text, host}: why the user's last decision is not what is shown
     const sigs = {};
+    const stills = {};           // the same without the time of an agent's last request
     const root = h('aside', { class: 'agents-panel', attrs: { id: 'agents-panel', role: 'complementary', 'aria-label': 'Agents', hidden: true, tabindex: '-1' } });
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
     const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { title: 'Lock this page again: it needs a new key to use agents' } });
@@ -57,6 +58,10 @@ export function createPanel(ctx) {
     function section(name, host, slice, build) {
         const sig = JSON.stringify(slice);
         if (sigs[name] === sig) return;
+        // an agent at work changes its own row all the time: a question the user is reading in it stays until something else changes
+        const still = JSON.stringify(slice, (key, value) => (key === 'last_used' || key === 'last_address' ? undefined : value));
+        if (host.querySelector('.session-card-ask') && stills[name] === still) return;
+        stills[name] = still;
         sigs[name] = sig;
         repaint(host, build);
         if (said && said.place.name === name) saySo();
@@ -81,11 +86,13 @@ export function createPanel(ctx) {
     function paintFoot() {
         const { version, paused } = state;
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
+        const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
-        section('foot', foot, [state.paused, state.version, grants.length, unlocked], () => {
+        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked], () => {
             const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act('all', (api) => api.pauseAll(!paused, paused ? version : undefined)), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
-            pause.disabled = revoke.disabled = !grants.length;
+            pause.disabled = !some;
+            revoke.disabled = !grants.length;
             // the date is always said: a time alone would read as today's
             const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}.` });
             // without sign-in the page is the owner's; whose press it is with sign-in is the route's to say
@@ -96,8 +103,16 @@ export function createPanel(ctx) {
         });
     }
 
+    /** The row or card that holds the keyboard focus. */
+    function focused() {
+        const active = document.activeElement;
+        const item = active && active !== root && root.contains(active) && active.closest && active.closest('[data-grant], [data-render]');
+        return item ? placeOf(item.dataset.grant || item.dataset.render) : null;
+    }
+
     function refresh(next) {
         state = next;
+        const held = focused();
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
             warning.append(h('strong', { text: OWNER_WARNING }), ' ', OWNER_WARNING_TAIL, ' ',
@@ -106,7 +121,8 @@ export function createPanel(ctx) {
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
-        section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || g.connected || (state.renders || []).some((r) => r.grant === g.id)), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
+        section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
+            (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as]), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
         section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : []));
         const openPath = ctx.openPath ? ctx.openPath() : null;
         section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath }));
@@ -117,6 +133,7 @@ export function createPanel(ctx) {
         give.refresh();
         activity.refresh();
         paintFoot();
+        focusAfter(held);       // the card may be gone: a request whose agent came is another card now
     }
 
     let opener = null;
@@ -157,12 +174,12 @@ export function createPanel(ctx) {
         return id ? { name: 'agents', at: -1, id } : null;       // no row or card of its own (Cancel): the heading
     }
 
-    /** After the decision is drawn: keep the focus in the panel. The agent's row if it has one now, else the next one, else the heading. */
+    /** After a change is drawn: keep the focus in the panel. The same agent's card or row if it has one now, else the next one, else the heading. */
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
         if (active && active !== document.body && root.contains(active)) return;
-        const row = place.id && [...hosts.agents.querySelectorAll('[data-grant]')].find((n) => n.dataset.grant === place.id);
+        const row = place.id && [...itemsOf(hosts.waiting), ...itemsOf(hosts.agents)].find((n) => n.dataset.grant === place.id);
         const host = hosts[place.name === 'foot' ? 'agents' : place.name];
         const items = itemsOf(host);
         const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || root;

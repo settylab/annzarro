@@ -139,6 +139,7 @@ def test_an_agent_connects_with_the_prompt_and_the_code_it_prints(world):
     expect(came).to_contain_text("Claude Code")
     expect(came).to_contain_text("connected from AnnZarro\u2019s own computer, encrypted.")
     expect(card).to_have_count(0)
+    expect(came).to_be_focused()
     expect(page.locator(ROWS)).to_contain_text("encrypted")
     expect(page.locator(f"{ROWS} .agents-page-line")).to_have_count(0)
     assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 message is waiting"
@@ -182,6 +183,7 @@ def test_a_code_of_another_prompt_waits_and_deny_ends_it(world):
     world.allow(page)
     expect(page.locator("#agents-panel")).to_contain_text(WAITING)
     assert agent.collect()["status"] != "allowed"
+    expect(page.locator("#agents-panel button:text-is('Pause all agents')")).to_be_enabled()
     page.click("#agents-panel .agents-card button:text-is('Deny')")
     expect(page.locator("#agents-panel .agents-card")).to_have_count(0)
 
@@ -252,7 +254,11 @@ def test_a_second_window_is_another_page_and_move_here_brings_the_agent(world):
     expect(line).to_contain_text("is in another page of yours.")
     assert second.locator("#agents-panel .agents-card").count() == 0, "who came is told where the code was pasted"
     line.locator("button:text-is('Move here')").click()
-    expect(second.locator(".session-card-ask")).to_contain_text("to this page?")
+    question = second.locator(".session-card-ask")
+    expect(question).to_contain_text("to this page?")
+    with second.expect_response(lambda r: "/agent/state" in r.url and r.status == 200):
+        agent.tool("describe_dataset", dataset=DATASET)
+    expect(question).to_be_visible()                      # an agent at work does not take the question away
     second.click(".session-card-ask button:text-is('Move')")
     expect(line).to_have_count(0)
     assert world.seen(agent.grant, world.page_id(second))["page"] == "here"

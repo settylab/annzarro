@@ -164,6 +164,20 @@ test('a page asks at once when it becomes visible or thaws, not when it is hidde
     assert.deepEqual(p.log, ['ask', 'wake', 'ask'], 'a page with a new id says so at once');
 });
 
+test('the goodbye for the id a page left goes out after the question that still named it', async () => {
+    const win = new EventTarget(), doc = Object.assign(new EventTarget(), { visibilityState: 'visible' }), log = [];
+    let answer;
+    const life = createPageLife({ identity: { id: () => 'new', load: 'load', wake: async () => false, rest() {} }, bye: async (...a) => { log.push(a); }, known: () => true, win, doc,
+        ask: () => new Promise((resolve) => { answer = resolve; }) });
+    doc.dispatchEvent(new Event('resume'));
+    life.left('old');
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(log, []);
+    answer();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(log, [['old', 'load', 1]]);
+});
+
 test('a locked page says nothing to the server', async () => {
     const p = page({ known: false });
     await p.fire(p.doc, 'visibilitychange');
