@@ -2,7 +2,7 @@
  * What the page says about an agent that connects by a request code: every sentence of the contract's table for the page (contract 0.10.0,
  * section 10), in one place. Names are agent text, so a sentence with a name is a list of parts: strings, and the name's frame.
  */
-import { limits } from './contract.js';
+import { commands, limits } from './contract.js';
 import { minutes } from './connect-prompt.js';
 import { agentName } from './frame.js';
 
@@ -49,6 +49,17 @@ export const closedPageWords = (name) => [agentName(name), ': its page is closed
 export const otherPageWords = (name) => [agentName(name), ' is in another page of yours.'];
 export const moveQuestion = (name) => ['Move ', agentName(name), ' to this page?'];
 export const THIS_PAGE = 'The agent will belong to this page.';
+
+// ---- visitors, where AnnZarro has no sign-in (`agent.visitors`)
+export const AS_VISITOR = 'Go on as a visitor';
+/** On a locked page where visitors may have none. */
+export const OWNER_ONLY = `Agents are for the person who started this AnnZarro. They unlock this page on the computer AnnZarro runs on: ${commands.unlock}.`;
+export const VISITORS_AGENTS = `Your agents here belong to this browser. They end ${Math.round(limits.visitorStayS / 60 / 60)} hours after you close AnnZarro.`;
+export const TOO_MANY_VISITORS = 'Too many visitors have agents here just now. Try again later, or ask the administrator of this AnnZarro.';
+/** In place of the key's field, where the connection is open to everyone on the way. */
+export const UNLOCK_ELSEWHERE = 'To unlock it, open AnnZarro on the computer it runs on, through an SSH tunnel, or over HTTPS.';
+/** To the owner. */
+export const VISITORS_MAY = 'Every visitor of this AnnZarro can connect agents (agent.visitors).';
 
 // ---- New key
 export const NEW_KEY = 'Every agent is disconnected and must be connected again, and this page locks. Do this if somebody may have copied AnnZarro\u2019s files.';

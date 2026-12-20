@@ -3577,6 +3577,9 @@
   "test_the_page_id_of_an_unlock_is_a_tooltip",
   "test_with_agents_on_the_header_fits_and_keeps_the_other_labels"
  ],
+ "annzarro/tests/browser/test_agents_visitors.py": [
+  "test_two_visitors_and_the_owner_each_have_agents_of_their_own"
+ ],
  "annzarro/tests/browser/test_app_loads.py": [
   "test_the_page_loads_with_no_module_or_script_error"
  ],
@@ -10356,6 +10359,16 @@
   "view_held true and an unchanged view under 10 minutes sends nothing; absent view_held never triggers",
   "with no tick nothing is read and nothing is sent",
   "with the tick it sends once per change, and again after sharing was off"
+ ],
+ "annzarro/tests/js/agents-visitors.test.mjs": [
+  "a locked page is a visitor\\u2019s only once its user says so, and the panel follows",
+  "a request carries one proof: the owner token where there is one, else the visitor\\u2019s secret",
+  "a secret that ended is forgotten, and going on makes a new one though the answer looks the same",
+  "an owner whose token ended keeps the visitor\\u2019s secret; one press goes on, also where that secret ended meanwhile",
+  "an unlock key is never asked for where the connection is open to everyone on the way",
+  "on the computer itself a visitor can still unlock the page, and is the owner from then on",
+  "where the places are taken the dialog says so and the page stays locked",
+  "where visitors may have none, nothing is offered: away from the computer no button, on it whose agents they are"
  ],
  "annzarro/tests/js/aggregation-symbols.test.mjs": [
   "Fraction of cells is c\\u207a, Fraction of genes g\\u207a and % of total %: the words of the three shares are told apart",
@@ -18638,6 +18651,38 @@
   "test_the_server_keeps_the_normal_form_never_the_upload",
   "test_the_view_keys_are_the_ones_the_page_knows",
   "test_where_the_store_is_is_never_kept_whatever_shape_it_has"
+ ],
+ "annzarro/tests/server/test_agent_visitors.py": [
+  "test_a_code_made_with_anothers_invitation_collects_nothing",
+  "test_a_flood_of_new_visitors_does_not_put_out_who_is_at_it",
+  "test_a_page_of_another_origin_gets_nothing",
+  "test_a_page_that_asks_is_written_down_seldom",
+  "test_a_request_that_ends_by_itself_moves_no_version",
+  "test_a_start_with_it_on_says_so_once",
+  "test_a_visitor_and_the_agents_end_twelve_hours_after_the_last_page",
+  "test_a_visitor_cannot_see_use_count_or_end_anothers_agent",
+  "test_a_visitor_connects_an_agent_over_plain_http_from_another_computer",
+  "test_a_visitor_is_told_no_more_of_the_computer_than_any_page",
+  "test_a_visitors_agent_reads_nothing_that_a_page_without_proof_is_not_served",
+  "test_a_wrong_secret_is_a_locked_page_and_writes_nothing",
+  "test_an_agent_of_this_computer_asks_the_owner_and_no_visitor",
+  "test_an_agents_proposal_drawing_and_view_are_its_visitors_alone",
+  "test_ended_rows_of_visitors_are_bounded_and_the_owners_stay",
+  "test_every_page_route_is_decided_on_and_the_owners_are_refused",
+  "test_five_agents_of_one_leave_five_places_for_the_next",
+  "test_it_is_off_unless_an_administrator_turns_it_on",
+  "test_new_key_ends_visitors_agents_too",
+  "test_nothing_of_a_pasted_request_shows_in_another_page",
+  "test_off_nothing_of_it_answers_and_nothing_is_said",
+  "test_off_the_owner_is_told_nothing_of_it_either",
+  "test_one_without_an_agent_makes_room_and_where_all_have_one_the_next_is_refused",
+  "test_pasted_requests_alone_hold_no_place",
+  "test_places_taken_and_left_come_free_after_twelve_hours_without_anybodys_doing",
+  "test_the_owner_token_stays_refused_over_plain_http_and_is_ended",
+  "test_the_owner_token_wins_and_one_that_ended_makes_nobody_a_visitor",
+  "test_the_secret_itself_is_kept_nowhere",
+  "test_turned_off_again_every_visitors_agent_is_over",
+  "test_what_a_visitor_left_behind_is_removed_and_nobody_elses"
  ],
  "annzarro/tests/server/test_agent_way_a.py": [
   "test_a_door_that_closes_at_once_is_tried_three_times",

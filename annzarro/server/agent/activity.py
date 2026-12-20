@@ -24,6 +24,7 @@ from annzarro.utils import private_files
 
 FILE = "agent-activity.json"
 KEEP = 1000
+KEEP_VISITOR = 100       # chosen: there can be many visitors, and all records are one file
 PAGE = 50
 TEXT_CHARS = 200
 
@@ -46,7 +47,7 @@ def about(config, user, template: str, dataset, **values) -> dict:
 
 def record(config, *, user, text, action, grant=None, agent=None, via="web", address=None, detail=None, outcome="ok", actor=None,
            dataset=None):
-    """Write one event to the activity file and the audit log. ``user`` is the user key (``owner`` or ``user:<name>``). Without
+    """Write one event to the activity file and the audit log. ``user`` is the user key (``owner``, ``user:<name>`` or ``visitor:<id>``). Without
     sign-in a decision of the user's ("You ...") also names the page it was made on (``g.agent_page``), so a second unlocked page
     shows (M2-CONTRACT 3h item 3 (e))."""
     page = g.get("agent_page") if has_app_context() else None
@@ -69,7 +70,7 @@ def record(config, *, user, text, action, grant=None, agent=None, via="web", add
                      # the sentence holds the path as ``phrase`` cut it; the page shows the dataset's name in its place
                      **({"dataset": label(dataset, TEXT_CHARS), "dataset_text": label(dataset, 100)} if dataset else {})})
         mine = [i for i, r in enumerate(rows) if r["user"] == user]       # 1,000 records per user, not one budget for everyone
-        for i in reversed(mine[:-KEEP]):
+        for i in reversed(mine[:-(KEEP_VISITOR if user.startswith("visitor:") else KEEP)]):
             del rows[i]
     atomic_store.update_json(path(config), add, default={"records": [], "next": 0})
     actor = actor or (user[5:] if user.startswith("user:") else user)

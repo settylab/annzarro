@@ -1,14 +1,14 @@
 /**
  * The page's calls to the agent routes (M2 contract, section 3; every route is under `<root>/api/v1/agent/`).
  *
- * Page routes take the session (login on) or the owner token in the header `X-AnnZarro-Owner` (login off), never a bearer token and
+ * Page routes take the session (login on) or, with login off, the owner token or a visitor's secret in a header of its own (visitor.js), never a bearer token and
  * never a cookie of ours: this module sets no `Authorization` header and stores nothing in a cookie. Every call that changes state goes
  * through `csrfFetch`, which adds the CSRF token. A `403 {"error": "locked"}` is raised as an `AgentApiError` with `code: 'locked'`.
  */
 import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
-import { OWNER_HEADER } from './owner.js';
+import { proofHeaders } from './visitor.js';
 import { headers, contract, routes } from './contract.js';
 
 export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
@@ -31,15 +31,15 @@ class AgentApiError extends Error {
  * @param {object} [env]
  * @param {Function} [env.fetchImpl] - defaults to the page's fetch
  * @param {() => string|null} [env.getOwner] - the owner token, or null
+ * @param {() => string|null} [env.getVisitor] - the visitor's secret, or null
  * @param {() => string|null} [env.getPage] - the page's id (page-identity.js): what an answer says of an agent's page is as seen from it
  * @param {(path: string) => string} [env.url] - turns `/api/v1/agent/...` into this page's address
  */
-export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getPage = () => null, url = appUrl } = {}) {
+export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getVisitor = () => null, getPage = () => null, url = appUrl } = {}) {
     let instance = null;
 
     function headers(extra = {}) {
-        const owner = getOwner();
-        return { Accept: 'application/json', ...extra, ...(owner ? { [OWNER_HEADER]: owner } : {}) };
+        return { Accept: 'application/json', ...extra, ...proofHeaders(getOwner(), getVisitor()) };
     }
 
     async function call(method, path, body, extra = {}, more = {}) {
@@ -103,6 +103,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         },
         /** Trade an unlock key for an owner token (login off). */
         exchangeKey: (key) => post('owner', { key }),
+        /** A visitor's secret for this browser, where visitors may have agents. */
+        makeVisitor: async () => (await post('visitor')).visitor,
         /** Lock (contract 3b): ends the token this request carries, on the server. */
         async lockOwner() { await json(await call('DELETE', 'owner')); },
         makePairing: () => post('pairing'),

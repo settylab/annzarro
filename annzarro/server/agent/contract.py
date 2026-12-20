@@ -17,7 +17,7 @@ import os
 from typing import Any
 
 from . import grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
-from . import desktop, key_grants, page_routes, pages, request_routes, stage
+from . import desktop, key_grants, page_routes, pages, request_routes, stage, visitors
 from annzarro.agent import wire
 from .shape import INSTANCE_ID, PAGE_ID, SHA256
 
@@ -50,7 +50,7 @@ def build() -> dict:
         "_comment": f"Do not edit: written from the agent interface's own modules by `python -m {MODULE}`.",
         "api": API_ROOT,
         "mcp": MCP_PATH,
-        "headers": {"owner": owner.HEADER, "claim": render_routes.CLAIM_HEADER, "instance": instance.HEADER},
+        "headers": {"owner": owner.HEADER, "visitor": wire.VISITOR_HEADER, "claim": render_routes.CLAIM_HEADER, "instance": instance.HEADER},
         "patterns": {"page": PAGE_ID, "sha256": SHA256, "instance": INSTANCE_ID},
         "enums": {
             "levels": list(levels.LEVELS),
@@ -79,6 +79,7 @@ def build() -> dict:
             "pageAskS": pages.ASK_S,
             "unlockKeyS": owner.KEY_TTL_S,
             "nameChars": grants.NAME_CHARS,
+            "visitorStayS": visitors.STAY_S,
         },
         "handshake": {"localHello": wire.LOCAL_HELLO_PATH, "localUnlock": wire.LOCAL_UNLOCK_PATH, "owner": f"{API_ROOT}/owner",
                       "fieldSep": wire.FIELD_SEP, "labelServer": wire.LABEL_SERVER, "labelClient": wire.LABEL_CLIENT,

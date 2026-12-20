@@ -47,7 +47,8 @@ def _answer_hello():
     if listeners.SIGNED in request.environ:
         return hello.answer(current_app.config, app_state().instance, request.environ[listeners.SIGNED].key, request.args.get("invite"))
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
-                        "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
+                        "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields(),
+                        **({"visitors": True} if agent_settings.visitors_on(current_app.config) else {})})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
     return response
 
@@ -151,7 +152,7 @@ def register(app, config) -> None:
         from . import cannot_start
         cannot_start.add_to(app)
         return
-    if login_off:
+    if login_off and not agent_settings.visitors_on(config):
         logger.warning(NO_SIGN_IN)
     instance = app.extensions["annzarro_agent"].instance
     from . import pairing, tokens
@@ -173,6 +174,8 @@ def register(app, config) -> None:
     pair.add_to(bp)
     mcp.add_to(bp)
     prove.add_to(bp)
+    from . import visitor_routes
+    visitor_routes.start(bp, config)
     if login_off:
         from . import owner_routes
         owner_routes.add_to(bp)

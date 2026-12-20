@@ -4,6 +4,7 @@
   "mcp": "/mcp",
   "headers": {
     "owner": "X-AnnZarro-Owner",
+    "visitor": "X-AnnZarro-Visitor",
     "claim": "X-AnnZarro-Claim",
     "instance": "X-AnnZarro-Instance"
   },
@@ -78,7 +79,8 @@
     "requestS": 600,
     "pageAskS": 30,
     "unlockKeyS": 300,
-    "nameChars": 40
+    "nameChars": 40,
+    "visitorStayS": 43200
   },
   "handshake": {
     "localHello": "/api/v1/agent/local/hello",

@@ -20,7 +20,7 @@ import { createPageGuard } from './draw-guard.js';
 import { largeThreshold } from '../panels/plot-utilities/large-plot-controls.js';
 import { takeTurn, releaseTurn, drawCheck } from '../utils/memory-guard-ui.js';
 import { Config } from '../config.js';
-import { headers } from './contract.js';
+import { proofHeaders } from './visitor.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { appUrl } from '../utils/app-url.js';
 import { DatasetState } from '../utils/dataset-state.js';
@@ -29,13 +29,13 @@ import { DataManager } from '../data-manager.js';
 const LOOK_MS = 1000;
 
 /**
- * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null
+ * @param {object} env - what the Agents interface passes its `stage` hook: `state()` the last state answer, `owner` the owner token or null, `visitor` the visitor's secret or null
  * @param {object} [deps] - replaceable for a test
  * @returns {Function} stop
  */
-export function startDrawLane({ state, owner }, deps = {}) {
-    const api = deps.api || createDrawApi({ getOwner: () => owner });
-    const host = deps.host || createStageHost({ appUrl, headers: () => (owner ? { [headers.owner]: owner } : {}) });
+export function startDrawLane({ state, owner, visitor = null }, deps = {}) {
+    const api = deps.api || createDrawApi({ getOwner: () => owner, getVisitor: () => visitor });
+    const host = deps.host || createStageHost({ appUrl, headers: () => proofHeaders(owner, visitor) });
     const guard = deps.guard || createPageGuard({ takeTurn: (p) => takeTurn(p.id, p), releaseTurn, drawCheck, largeAbove: () => largeThreshold(Config.DEFAULTS) });
     const gate = deps.gate || createIdleGate({ target: window, loads: loadsInFlight });
     const visible = deps.visible || (() => document.visibilityState === 'visible');

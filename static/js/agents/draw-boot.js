@@ -10,8 +10,9 @@ import { fillDrawing } from './drawing-status.js';
 
 export function registerDrawLane() {
     let owner = null;
-    setAgentHook('stage', (env) => { owner = env.owner || null; return startDrawLane({ state: env.state, owner }); });
+    let visitor = null;
+    setAgentHook('stage', (env) => { owner = env.owner || null; visitor = env.visitor || null; return startDrawLane({ state: env.state, owner, visitor }); });
     setAgentHook('drawing', (mount, env) => fillDrawing(mount, env));
     // the thumbnails are fetched with the same headers as every agent call (the owner header with login off)
-    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api: createDrawApi({ getOwner: () => owner }), names: env.names }));
+    setAgentHook('drawn', (mount, env) => fillDrawn(mount, { drawn: env.drawn, api: createDrawApi({ getOwner: () => owner, getVisitor: () => visitor }), names: env.names }));
 }

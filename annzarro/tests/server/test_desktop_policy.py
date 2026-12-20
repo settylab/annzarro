@@ -72,14 +72,14 @@ def test_the_shown_keys_are_exactly_the_decided_ones():
     assert Counter(k.area for k in REGISTRY if k.name in limits) == {"limits": 58}
     assert not limits & HIDDEN_LIMITS and MEMORY_BUDGETS <= limits
     assert {k.name for k in REGISTRY if k.area == "limits"} - limits == HIDDEN_LIMITS
-    assert len(shown) == 73 and len(list(REGISTRY)) == 121
+    assert len(shown) == 73 and len(list(REGISTRY)) == 123
     assert set(desktop_policy.HIDDEN_NAMES) == HIDDEN_LIMITS | {"feature.remote_stores"}
 
 
 def test_every_agent_setting_is_hidden_and_refused(owner):
     from annzarro.server.policy import agents
     names = {k.name for k in REGISTRY if k.name.startswith("agent.")}
-    assert names == {agents.KEY, *agents.SETTINGS} and len(names) == 18
+    assert names == {agents.KEY, *agents.SETTINGS} and len(names) == 20
     assert {desktop_policy.decision(REGISTRY.get(n)) for n in names} == {"hidden"}
     response = put(owner, {"agent.connections": True})
     assert response.status_code == 400 and response.get_json()["errors"] == {"agent.connections": "not_on_desktop"}
@@ -99,7 +99,7 @@ def test_the_login_server_view_is_the_whole_registry(tmp_path):
     assert not desktop_owner.is_owner_mode(app)
     client = login(app, ADMIN)
     body = client.get("/api/v1/admin/policy").get_json()
-    assert len(body["keys"]) == len(list(REGISTRY)) == 121
+    assert len(body["keys"]) == len(list(REGISTRY)) == 123
     refresh = next(k for k in body["keys"] if k["name"] == "dataset.refresh")
     assert refresh["type"]["choices"] == ["all", "admins", "off"]
 

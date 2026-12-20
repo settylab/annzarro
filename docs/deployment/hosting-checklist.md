@@ -68,7 +68,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   ({ref}`admin-agent-connections`; `agent.connections` in the YAML) is `false` by default: the server has no agent
   address, the page shows no Agents button, and nothing is stored for agents. It is read at start, so check the
   running server's configuration, not the file you meant to deploy. Keep it off on a public site. If you turn it on:
-  keep login on (without it only a page unlocked by the owner works, and every user of the machine can still open the
+  keep login on (without it only a page unlocked by the owner works, or every visitor's where `agent.visitors` is on, and every user of the machine can still open the
   server and see its data); let the agents' computers reach the encrypted port (set `agent.port` and open it; what the way without it leaves readable is under
   {ref}`the two ways <checklist-agent-ways>`); serve HTTPS where you can; set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any name AnnZarro does not know; `server.allowed_hosts` adds more); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; have a declared proxy (`server.proxy_count`) send `X-Forwarded-For`, because a
@@ -118,6 +118,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
 - **Pages that share an origin share page storage.** Two AnnZarro instances under one host name and port (different paths) share the
   browser's page storage (local storage), so each can read what the other keeps there. Give each instance its own name or port when the
   users of one must not touch the other's pages.
+- **Visitors' agents are off, or you mean them.** {ref}`agent.visitors <policy-agent-visitors>` is `false` by default. With `true`, everybody
+  who can open a server without sign-in can have agents work on it, up to `agent.max_visitors` people at a time.
 - **A server without sign-in is not for a shared machine.** Every user of the machine can open it, with or without a tunnel (a tunnel
   protects the way to the machine, not the port on it). To use agents on it, `annzarro agent unlock` prints the port the key belongs to; paste
   the key only into a page that reaches that port, and after a restart of AnnZarro make the tunnel again first.

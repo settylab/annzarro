@@ -457,6 +457,7 @@ STORAGE_KEYS = {
     "annzarro_memory_tried": "static/js/utils/memory-guard.js",
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
     "annzarro-agent-owner:": "static/js/agents/owner.js",
+    "annzarro-agent-visitor:": "static/js/agents/visitor.js",
     "annzarro-agent-connect-answers": "static/js/agents/panel-connect.js",
     "annzarro-agent-page:": "static/js/agents/page-identity.js",
     "annzarro-agent-told:": "static/js/agents/told.js",

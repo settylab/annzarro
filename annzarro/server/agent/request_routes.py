@@ -156,4 +156,5 @@ ROUTES = (
 
 def add_to(bp):
     for route in ROUTES:
-        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, guard.page_guard(route.view), methods=[route.method])
+        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, guard.page_guard(route.view, visitors=route.endpoint != "new_key"),
+                        methods=[route.method])

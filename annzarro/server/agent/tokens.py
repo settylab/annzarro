@@ -8,9 +8,9 @@ from . import grants, store
 
 def account_of(config, user):
     """What names the account behind the user key ``user`` now: ``[users-table id, when its password was set]``, or None (the owner
-    of a server without sign-in, or an account that is not there). It is stored with each grant, code, view, drawing, proposal and
+    or a visitor of a server without sign-in, or an account that is not there). It is stored with each grant, code, view, drawing, proposal and
     activity line, and compared as it is: no clock is read."""
-    if user == grants.OWNER:
+    if user == grants.OWNER or grants.is_visitor(user):
         return None
     manager = config.get("AUTH_MANAGER")        # absent without sign-in, where a signed-in user's leftover grant is nobody's
     found = None if manager is None else manager.get_user(user[5:])
@@ -25,7 +25,7 @@ def _same_id(account, held) -> bool:
 def same_account(config, user, account) -> bool:
     """Whether a record kept under ``user`` with ``account`` is of the account of that name that exists now (a new password does
     not make it another's)."""
-    if user == grants.OWNER:
+    if user == grants.OWNER or grants.is_visitor(user):
         return True
     held = account_of(config, user)
     return held is not None and _same_id(account, held)      # anything else is nobody's
@@ -39,6 +39,8 @@ def account_current(config, user, account) -> bool:
         return False
     if user == grants.OWNER:
         return True
+    if grants.is_visitor(user):
+        return user in store.read(config).get("visitors", {})
     held = account_of(config, user)
     return held is not None and _same_id(account, held) and account == held
 

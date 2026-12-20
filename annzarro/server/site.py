@@ -77,6 +77,8 @@ STORAGE_INVENTORY = (
      "Your choice"),
     ("annzarro-agent-owner:<instance>", "Only where agents are on and this AnnZarro has no sign-in: the owner token of a page you "
      "unlocked with annzarro agent unlock, kept for that AnnZarro until it stops or you press Lock; never a cookie", "Your choice"),
+    ("annzarro-agent-visitor:<instance>", "Only where visitors may connect agents and you chose to go on as a visitor: the secret that shows that "
+     "this browser's agents are yours. The server forgets it 12 hours after your last page was seen; never a cookie", "Your choice"),
     ("annzarro-agent-connect-answers", "Only where agents are on: your answers to the Connect questions (where your agent "
      "runs, whether it can reach this address, a proxy address without credentials)", "Your choice"),
     ("annzarro-agent-page:<instance>", "Only where agents are on: a random id of this tab (session storage), so that an agent you connect here still "

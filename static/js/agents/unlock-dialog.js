@@ -7,6 +7,7 @@ import { openDialog } from './modal.js';
 import { ownerKeyFromPaste } from './owner.js';
 import { commands, limits } from './contract.js';
 import { minutes } from './connect-prompt.js';
+import { AS_VISITOR, OWNER_ONLY, TOO_MANY_VISITORS, UNLOCK_ELSEWHERE } from './connect-words.js';
 
 // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 export const UNLOCK_WORDS = Object.freeze({
@@ -32,14 +33,18 @@ export function unlockProblem(error) {
  * @param {(key: string, accepted: () => boolean) => Promise<void>} unlock - throws when the key is refused; calls `accepted` once the server took
  *     it, before anything is unlocked. The dialog closes there, so Cancel is offered only while it still means something; false: cancelled
  * @param {string|null} [note] - what Lock could not do (it got no answer), told on the locked state
+ * @param {{visitors?: boolean, goOn?: ((wanted: () => boolean) => Promise<void>)|null, mayUnlock?: boolean}} [visiting] - whether visitors may have agents here,
+ *     what goes on as one, and whether a key may be sent from this page at all
  */
-export function openUnlockDialog(unlock, note = null) {
+export function openUnlockDialog(unlock, note = null, { visitors = false, goOn = null, mayUnlock = true } = {}) {
     const field = h('input', { class: 'form-control', attrs: { type: 'text', id: 'agents-unlock-key', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Unlock key' } });
+    const byKey = [h('p', { class: 'small mb-1', text: UNLOCK_WORDS.how }),
+        h('pre', { class: 'border rounded p-2 user-select-all' }, h('code', { text: UNLOCK_WORDS.command })), field,
+        h('details', { class: 'small mt-2' }, h('summary', { text: 'Using an SSH tunnel?' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.tunnel }))];
     const dialog = openDialog({
         title: UNLOCK_WORDS.title,
-        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: UNLOCK_WORDS.why }), h('p', { class: 'small mb-1', text: UNLOCK_WORDS.how }),
-            h('pre', { class: 'border rounded p-2 user-select-all' }, h('code', { text: UNLOCK_WORDS.command })), field,
-            h('details', { class: 'small mt-2' }, h('summary', { text: 'Using an SSH tunnel?' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.tunnel }))],
+        body: [...(note ? [h('p', { class: 'small', text: note, attrs: { role: 'status' } })] : []), h('p', { text: visitors ? UNLOCK_WORDS.why : OWNER_ONLY }),
+            ...(mayUnlock ? byKey : [h('p', { class: 'small', text: UNLOCK_ELSEWHERE })])],
         footer: [],
         stays: true,
     });
@@ -66,8 +71,22 @@ export function openUnlockDialog(unlock, note = null) {
         }
     };
     field.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-    dialog.el.querySelector('.modal-footer').append(button('Cancel', () => dialog.hide()), button('Unlock', go, { kind: 'primary', focusKey: 'unlock' })); // contract-value-ok: the focus key of the Unlock button, a name for the page, not the handshake purpose
-    dialog.el.addEventListener('shown.bs.modal', () => field.focus());
+    const visit = async () => {
+        if (checking) return;
+        const mine = checking = { cancelled: false };
+        dialog.setError('');
+        try {
+            await goOn(() => !mine.cancelled);
+            checking = null;
+            dialog.hide();
+        } catch (error) {
+            dialog.setError(error && error.code === 'too_many_visitors' ? TOO_MANY_VISITORS : 'That did not work. Try again.');
+        } finally {
+            if (checking === mine) checking = null;
+        }
+    };
+    dialog.el.querySelector('.modal-footer').append(...(goOn ? [button(AS_VISITOR, visit, { focusKey: 'visit' })] : []), button('Cancel', () => dialog.hide()), ...(mayUnlock ? [button('Unlock', go, { kind: 'primary', focusKey: 'unlock' })] : [])); // contract-value-ok: the focus key of the Unlock button, a name for the page, not the handshake purpose
+    dialog.el.addEventListener('shown.bs.modal', () => { if (mayUnlock) field.focus(); });
     dialog.show();
     return dialog;
 }

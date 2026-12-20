@@ -72,6 +72,10 @@ def is_open(config, user, page) -> bool:
     return not entry.get("before") and now - last < OPEN_S and last > (_gone(entry, now) or 0)
 
 
+def any_open(config, user) -> bool:
+    return any(is_open(config, user, page) for page in _all(config).get(user, {}))
+
+
 def first_since(config, user, when):
     """The first page of the user that opened after ``when``, or None."""
     later = [(entry["opened"], page) for page, entry in _all(config).get(user, {}).items() if entry["opened"] > when]

@@ -16,7 +16,8 @@ shared workstation or node, turn sign-in on, as the warning under
 [On an HPC cluster with Slurm](#on-an-hpc-cluster-with-slurm) shows.
 
 With agent connections on ({doc}`../agents`) and no sign-in, an agent works only for a page you
-unlocked with `annzarro agent unlock`, which only the user who started the server can run. That
+unlocked with `annzarro agent unlock`, which only the user who started the server can run
+(unless you turn on {ref}`agent.visitors <policy-agent-visitors>`). That
 keeps other users from being allowed an agent; it does not keep them from the data. An agent that
 runs as you can unlock a page and allow itself.
 

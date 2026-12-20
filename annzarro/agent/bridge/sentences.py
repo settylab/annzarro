@@ -54,6 +54,7 @@ ENDED = {
     "removed": "The user removed this agent.",
     "expired": "This agent's permission ended after 30 days.",
     "unused": "This agent's permission ended after 7 days without use.",
+    "visitor_left": "This agent's permission ended after its visitor left.",
     "new_key": "AnnZarro was given a new key.",
 }
 #: the ends after which the same code can be pasted again

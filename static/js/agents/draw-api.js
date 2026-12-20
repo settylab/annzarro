@@ -1,11 +1,11 @@
 /**
  * The drawing lane's calls to the page routes (M2 contract section 3, `renders/<id>/…`). Same rules as agents/api.js: the session cookie or
- * the owner header, the CSRF token on every change, never a bearer token. The claim holder adds its claim token in `X-AnnZarro-Claim`.
+ * the header of the owner or the visitor, the CSRF token on every change, never a bearer token. The claim holder adds its claim token in `X-AnnZarro-Claim`.
  */
 import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
-import { OWNER_HEADER } from './owner.js';
+import { proofHeaders } from './visitor.js';
 import { headers as contractHeaders, contract } from './contract.js';
 
 const CLAIM_HEADER = contractHeaders.claim;
@@ -21,9 +21,9 @@ export class DrawApiError extends Error {
     }
 }
 
-/** @param {{getOwner?: () => string|null, fetchImpl?: Function, url?: Function}} env */
-export function createDrawApi({ getOwner = () => null, fetchImpl = (...a) => globalThis.fetch(...a), url = appUrl } = {}) {
-    const headers = (extra = {}) => ({ Accept: 'application/json', ...(getOwner() ? { [OWNER_HEADER]: getOwner() } : {}), ...extra });
+/** @param {{getOwner?: () => string|null, getVisitor?: () => string|null, fetchImpl?: Function, url?: Function}} env */
+export function createDrawApi({ getOwner = () => null, getVisitor = () => null, fetchImpl = (...a) => globalThis.fetch(...a), url = appUrl } = {}) {
+    const headers = (extra = {}) => ({ Accept: 'application/json', ...proofHeaders(getOwner(), getVisitor()), ...extra });
     const path = (render, tail = '') => {
         if (!ID.test(String(render))) throw new Error('render id has an unexpected form');
         return url(`${contract.api}/renders/${encodeURIComponent(render)}${tail}`);

@@ -279,7 +279,7 @@ AI agent connections ({ref}`admin-agent-connections`). Read once, when the serve
 
 What the settings above do not say:
 
-- `connections`: there is no admin control for it. Off, the server has no agent route at all (none is registered, rather than refused). Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run.
+- `connections`: there is no admin control for it. Off, the server has no agent route at all (none is registered, rather than refused). Agents can act only for a signed-in user or, where login is off, from a page its owner unlocked, or for visitors where `visitors` is on ({ref}`admin-agent-connections`). `annzarro start --agents` turns it on for one run.
 - `port`, `entrance`, `plain_http`: which ways agents have, and what each leaves readable, is in {ref}`the hosting checklist <checklist-agent-ways>`. A firewall or a container needs a fixed `port`.
 - `images`: a user who sets it to never has such requests declined at once, with no card.
 - `http_max_age_h`, `http_idle_h`: they hold for tokens only ({ref}`the old way <agents-old-way>`), not for agents with a key.
