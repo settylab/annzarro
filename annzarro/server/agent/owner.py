@@ -362,9 +362,10 @@ def another_start(config, instance):
     return None
 
 
-def start_run(config, instance):
+def start_run(config, instance, entrance=None):
     """Write the run file (once per start: the starting process writes it, its workers read it) and empty the handshake files, so no
-    key, nonce or token of an earlier run is alive. Returns None, or the problem that leaves agent features off."""
+    key, nonce or token of an earlier run is alive. With an ``entrance`` the file names its address and AnnZarro's key, which the
+    programs of this user check. Returns None, or the problem that leaves agent features off."""
     problem = prepare_run_dir(config)
     if problem:
         return problem
@@ -384,6 +385,9 @@ def start_run(config, instance):
         token = os.environ.get(request_token.ENV)
         if token:        # a server that asks every request for a token tells the programs that read this owner-only file
             record["request_token"] = token
+        door = entrance and entrance.local_url()
+        if door:
+            record.update(entrance=door, server_key=entrance.fingerprint, versions=[settings.PROTECTION_VERSION])
         if url.startswith("https:"):
             from .reach import certificate_sha256
             record["cert_sha256"] = certificate_sha256(config)

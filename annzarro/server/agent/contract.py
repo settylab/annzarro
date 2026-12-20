@@ -17,7 +17,7 @@ import os
 from typing import Any
 
 from . import grants, instance, levels, owner, pairing, proposal_form, proposal_routes, render_images, render_routes, renders, views
-from . import desktop, key_check, key_grants, page_routes, pages, request_routes, stage
+from . import desktop, key_grants, page_routes, pages, request_routes, stage
 from annzarro.agent import wire
 from .shape import INSTANCE_ID, PAGE_ID, SHA256
 
@@ -54,8 +54,6 @@ def build() -> dict:
         "patterns": {"page": PAGE_ID, "sha256": SHA256, "instance": INSTANCE_ID},
         "enums": {
             "levels": list(levels.LEVELS),
-            "ways": [key_check.ENCRYPTED, key_check.HTTP, key_check.SITE_HTTPS],
-            "ended": list(grants.WHY_ENDED),
             "claimKinds": list(renders.CLAIM_AFTER_S),
             "proposalModes": list(proposal_form.MODES),
             "proposalPhases": list(proposal_form.PHASES),
@@ -79,8 +77,6 @@ def build() -> dict:
             "pairingCodeS": pairing.TTL_S,
             "requestS": key_grants.REQUEST_S,
             "pageAskS": pages.ASK_S,
-            "pageOpenS": pages.OPEN_S,
-            "pageGoneS": pages.GONE_S,
             "unlockKeyS": owner.KEY_TTL_S,
             "nameChars": grants.NAME_CHARS,
         },

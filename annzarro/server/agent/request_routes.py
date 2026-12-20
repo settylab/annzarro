@@ -30,7 +30,8 @@ def _now():
 
 
 def _door():
-    """``(fingerprint, port)`` of AnnZarro's key and its entrance (0: none in this process), or None where it has no key."""
+    """``(fingerprint, port)`` of AnnZarro's key and its entrance (0: none in this process), or None where its key is gone since the start, which would
+    have left agents off."""
     from . import entrance
     found = current_app.extensions.get(entrance.EXTENSION)
     if found:
@@ -45,7 +46,7 @@ def prompt():
     """The connect string of a prompt, with the user's newest invitation. Asked anew at every Copy."""
     door, config, user = _door(), page_routes._config(), page_routes._user()
     if door is None:
-        return guard.refuse("no_entrance", 409)
+        return guard.refuse("no_key", 503)
     account = tokens.account_of(config, user)
     found = store.update(config, lambda data: dict(key_grants.invitation(data, user, account, _now())))
     reply = jsonify({"connect": fingerprint.connect_string(door[0], found["invite"], door[1]), "expires": grants.iso(found["ends_ts"]),

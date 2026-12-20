@@ -129,7 +129,7 @@ class Forwarder:
         return body
 
     def _open_with_run_file(self, run: local.RunFile) -> Connection:
-        session = local.LocalSession(run)
+        session = local.LocalSession(run, by_page=True)       # the token that follows on this connection is for the page's side
         try:
             session.verify_server()
         except local.LocalError as e:

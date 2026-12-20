@@ -143,7 +143,7 @@ def _run_file(state_dir: str, instance: Optional[str], sign_in_message: str) -> 
 
 def connect_local(state_dir: str, name: str, instance: Optional[str] = None, home: Optional[str] = None) -> dict:
     run = _run_file(state_dir, instance, SIGN_IN_NO_LOCAL)
-    with local.LocalSession(run) as session:
+    with local.LocalSession(run, by_page=True) as session:       # it answers with a token, which the entrance does not take
         session.verify_server()
         data = session.connect(name)
         record = {"url": run.url, "instance": run.instance, "pin": None, "ca": None, "token": data["token"],

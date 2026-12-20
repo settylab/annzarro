@@ -69,6 +69,8 @@ def load_hosted_config(config_path=None, env=None):
     from annzarro.server import listeners
     flask_config.pop(listeners.KEY, None)
     flask_config.pop(listeners.SERVES_ENTRANCE, None)
+    if listeners.handed_over is not None:
+        flask_config[listeners.SERVES_ENTRANCE] = True
     declared = listeners.from_environment()
     if declared is not None:
         flask_config[listeners.KEY] = declared

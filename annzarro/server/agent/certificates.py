@@ -36,8 +36,7 @@ def issue(config, key: Key, grant_id: str, ends_ts: float) -> str:
 
 def key_in(certificate: bytes):
     """The :class:`Key` in a certificate (DER) that came through the handshake, or None for one that holds no key of ours."""
-    from cryptography import x509
     try:
-        return key_of(keys.spki(x509.load_der_x509_certificate(certificate).public_key()))
-    except (ValueError, TypeError, AttributeError):
+        return key_of(keys.spki_of(certificate))
+    except ValueError:
         return None

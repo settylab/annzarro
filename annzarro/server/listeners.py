@@ -24,6 +24,8 @@ KEY = "_listeners"
 ENVIRONMENT = "ANNZARRO_INTERNAL_LISTENERS"
 #: Not a setting either: set by a process that will serve the entrance for agents (agent/entrance.py) beside the page
 SERVES_ENTRANCE = "_serves_entrance"
+#: What gunicorn's master opened for the entrance before it forked, for its workers: ``(sockets, None)`` or ``([], problem)``; else None
+handed_over = None
 #: What the entrance puts into a request's environment: that it came there, and the client certificate (DER) or None
 ENTRANCE = "annzarro.entrance"
 PEER_CERT = "annzarro.peer_cert"
@@ -144,6 +146,12 @@ def hold(host, port):
 def named(host) -> list:
     """The addresses ``host`` names."""
     return [sockaddr[0] for _, sockaddr in _resolve(str(host), 0)]
+
+
+def and_loopbacks(addresses) -> list:
+    """``addresses``, and each loopback address that none of them covers."""
+    return [*addresses, *(address for family, address in LOOPBACKS
+                          if address not in addresses and not (_wildcard_covers_loopback() and WILDCARD[family] in addresses))]
 
 
 def hold_all(addresses, port) -> list:
