@@ -116,6 +116,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
 - **Pages that share an origin share page storage.** Two AnnZarro instances under one host name and port (different paths) share the
   browser's page storage (local storage), so each can read what the other keeps there. Give each instance its own name or port when the
   users of one must not touch the other's pages.
+- **Visitors' agents are off, or you mean them.** {ref}`agent.visitors <policy-agent-visitors>` is `false` by default. With `true`, everybody
+  who can open a server without sign-in can have agents work on it, up to `agent.max_visitors` people at a time.
 - **A server without sign-in is not for a shared machine.** Every user of the machine can open it, with or without a tunnel (a tunnel
   protects the way to the machine, not the port on it). To use agents on it, `annzarro agent unlock` prints the port the key belongs to; paste
   the key only into a page that reaches that port, and after a restart of AnnZarro make the tunnel again first.

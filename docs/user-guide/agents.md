@@ -123,3 +123,20 @@ which page took each of your decisions.
 This AnnZarro has no sign-in: other users of the same machine can open it and see its data.
 Agents work only in a browser tab you unlocked. On a machine you share, run AnnZarro with sign-in
 ({doc}`../deployment/index`).
+
+### As a visitor
+
+An administrator can allow everybody who opens such an AnnZarro to connect agents
+({ref}`agent.visitors <policy-agent-visitors>`, off by default). **Agents** then shows a lock on a page
+nobody unlocked. Press it and choose **Go on as a visitor**; from there you connect an agent as
+described above.
+
+- Your agents belong to this browser. Another visitor, or the person who started AnnZarro, does not
+  see them in their own Agents panel, and you do not see theirs.
+- They end {limit}`visitors.STAY_S|/3600` hours after you close AnnZarro. Open it again before that and they go on.
+- If the page says that too many visitors have agents, try again later.
+- Over plain HTTP, somebody who can read your network's traffic could use your agents and see what you
+  allowed them.
+
+If you started this AnnZarro yourself, unlock the page instead: **Unlock** in the same dialog, or
+**Unlock…** at the top of the panel.

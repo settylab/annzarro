@@ -88,6 +88,7 @@ REGISTERED: Tuple[Tuple[str, str], ...] = (
     ("proposal_form.REASON_CHARS", r"at most {n}\b"),
     ("grants.TOKEN_DAYS", r"{n} days"),
     ("grants.IDLE_DAYS", r"{n} days"),
+    ("visitors.STAY_S|/3600", r"{n} hours"),
     ("grants.SESSION_HOURS", r"{n} hours"),
     ("setting:agent.owner_max_age_h|/24", r"{n} days"),
     ("setting:agent.owner_idle_h", r"{n} hours"),
