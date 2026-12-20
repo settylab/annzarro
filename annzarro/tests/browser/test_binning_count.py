@@ -269,7 +269,8 @@ def test_make_a_grouping_of_these_bins_opens_a_grouping_beside_the_plot_and_use_
     grouping_names = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='binning'] .cgrp-level__label\")].map((e) => e.textContent)")
     assert grouping_names[1:3] == names[1:3], "the inner bins carry the names the plot's bins have"
     assert grouping_names[0].startswith("score <") and grouping_names[3].startswith("score ≥"), "the end bins are open, as a grouping's are"
-    counts = page.evaluate("() => [...document.querySelectorAll(\"[data-popover='binning'] .cgrp-level__n\")].map((e) => e.textContent)")
+    # the counts come with the grouping's reply, after its levels
+    counts = until(page, "() => { const n = [...document.querySelectorAll(\"[data-popover='binning'] .cgrp-level__n\")].map((e) => e.textContent); return n.length && n.every(Boolean) && n; }")
     assert [f"Cells: {c}" for c in counts] == cells, "and hold the plot's cells"
     page.keyboard.press("Escape")
     assert _config(page)["x"] == before, "the plot stays as it is"

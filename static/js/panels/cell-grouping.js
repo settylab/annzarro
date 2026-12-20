@@ -140,7 +140,6 @@ function createFactors({ D, id, model, on }) {
     let adding = null;                  // the entry whose inline row is open
     let renaming = null;                // {index, id, draft?} of the level being renamed (draft: the text typed so far)
     let pendingLeave = null;            // leaves the field being edited, saving it: run when its pop-over closes
-    let staleNow = new Set();           // the factors whose editor shows counts of an earlier reply (set when an editor is drawn)
     let focusRow = null;                // {index, id}: the level row whose rename button takes the focus after the next redraw
     const menus = [];                   // the method menus of the inline add row, destroyed when it is drawn again
 
@@ -443,8 +442,7 @@ function createFactors({ D, id, model, on }) {
     }
 
     function levelRow(i, p, info, r) {
-        const count = el('span', { class: `cgrp-level__n${staleNow.has(i) ? ' is-stale' : ''}`, text: r.n === null ? '' : fmt(r.n),
-            title: staleNow.has(i) ? 'Counts as last computed; they update when the groups are ready.' : undefined });
+        const count = el('span', { class: 'cgrp-level__n', text: r.n === null ? '' : fmt(r.n) });
         const label = el('span', { class: 'cgrp-level__label', text: r.label, title: r.was ? `Was: ${r.was}` : undefined });
         const li = el('li', { class: 'cgrp-level', data: { id: r.id } });
         if (renaming && renaming.index === i && renaming.id === r.id) return editedRow(i, p, info, r, li, count);
@@ -546,7 +544,7 @@ function createFactors({ D, id, model, on }) {
         const host = el('div', { class: 'cgrp-binning' });
         const defaults = defaultsOf(i);
         const rows = info ? levelRows(p, info, defaults) : [];
-        const levels = el('ul', { class: `cgrp-levels cgrp-bins${staleNow.has(i) ? ' is-stale' : ''}`, role: 'list' }, rows.map((r) => levelRow(i, p, info, r)));
+        const levels = el('ul', { class: 'cgrp-levels cgrp-bins', role: 'list' }, rows.map((r) => levelRow(i, p, info, r)));
         const mark = stableStringify(p.source);
         entry.mounts.push(mountBinningControl(host, { partitioning: p, info, levels, fresh: fresh.has(mark), settled: () => fresh.delete(mark),
             titleOf: model().titleOf, cells: model().cells, commit: (next, label) => commitFactor(i, next, label),
@@ -559,7 +557,6 @@ function createFactors({ D, id, model, on }) {
     /** The pop-over's content for factor i, now: its levels, its bins, or a table's two levels. */
     function editorBody(i, entry) {
         const m = model();
-        staleNow = m.stale;
         const p = m.recipe.partitionings[i];
         if (!p) return [];
         const info = m.infos[i] || null;
@@ -919,7 +916,6 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
         let _usedBy = '';
         let _usedTimer = null;
         let _factors = null;
-        const _lastFactor = new Map();      // a factor's source -> the last partitioning of a reply it had, for its editor while the next reply is on its way
         let _asked = [];                    // the histograms the handle asks for: the expanded binned cards
         let _status = null;
         let _settings = null;
@@ -1267,35 +1263,28 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             flushListFocus();
         }
 
+        const countsNow = () => !!_snap && _snap.state === 'ready' && !groupSources().sources.status(_id).checking;
+
         function factorsModel() {
             const s = shown();
-            // A factor edited has no partitioning in the reply on screen until the next reply lands (the reply was made for the
-            // recipe before): its editor keeps the last one it had, its counts marked stale, and never goes blank.
+            // Counts only of a reply for the present recipe and sources: ready, no edit in its pause. A factor edited since keeps the levels
+            // of the reply on screen for the same column, so its editor never goes blank; an edit that changes no group is ready at once.
+            const current = countsNow();
             const infos = [];
             const labels = [];
-            const stale = new Set();
             _recipe.partitionings.forEach((p, i) => {
                 const mark = stableStringify(p.source);
-                if (s && s.index[i] >= 0) {
-                    const info = s.reading.partitionings[s.index[i]];
-                    infos.push(info);
-                    labels.push(s.defaults[s.index[i]]);
-                    _lastFactor.delete(mark);
-                    _lastFactor.set(mark, { info, labels: s.defaults[s.index[i]] });
-                    if (_lastFactor.size > 40) _lastFactor.delete(_lastFactor.keys().next().value);
-                    return;
-                }
-                const kept = _lastFactor.get(mark);
-                infos.push(kept ? kept.info : null);
-                labels.push(kept ? kept.labels : new Map());
-                if (kept) stale.add(i);
+                const j = !s ? -1 : s.index[i] >= 0 ? s.index[i] : s.made.partitionings.findIndex((q) => stableStringify(q.source) === mark);
+                const info = j >= 0 ? s.reading.partitionings[j] : null;
+                infos.push(info && !current ? { ...info, counts: null } : info);
+                labels.push(j >= 0 ? s.defaults[j] : new Map());
             });
             const notes = cardNotes(currentStatus());
             const all = PanelManager.getAllPanels();
             const ofType = (type) => all.filter((p) => typeOf(p) === type).map((p) => ({ id: p.getId(), title: p.getTitle() }));
             const cells = DataManager.getCells();
             return {
-                self: _id, recipe: _recipe, infos, labels, stale, missing: new Set(_missing), notes,
+                self: _id, recipe: _recipe, infos, labels, missing: new Set(_missing), notes,
                 structure: structureRead(), overKnown: _lim.known, cells: cells ? cells.length : 0, titleOf: sourceTitle, hasGene,
                 focusedGene: DataManager.getFocusedGene(), focusedCell: focusedCellName(),
                 choices: { groupings: ofType(TYPE), tables: ofType('cell-table'), scores: scoreChoices() }
@@ -1397,7 +1386,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             paintProgress(_status.element, progressBar(_snap, waited), desc.text);
             _dom.root.classList.toggle('cgrp-busy', _busy);
             _dom.empty.hidden = desc.state !== 'empty';
-            const drawn = [_recipe, reply, _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];
+            const drawn = [_recipe, reply, countsNow(), _missing.join(','), JSON.stringify([...cardNotes(desc)]), structureRead()];
             if (!_drawn || drawn.some((x, i) => x !== _drawn[i])) { _drawn = drawn; _factors.paint(); }
             _settings.paint();
             _methods.paint();

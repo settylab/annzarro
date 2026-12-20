@@ -101,14 +101,14 @@ def test_new_levels_start_unticked_keeps_the_picture_and_is_one_undo_step(page, 
     assert _state(page)["undo"] == undo + 1, "one swap, one undo step"
     assert _first_factor_sent(page, "(p) => !!p.levels")["levels"] == factor["ticked"], "the wire carries the ticked set as levels"
     assert _cards(page)[0]["summary"].endswith("fixed list")
-    assert _cards(page)[0]["preview"] == before, "the same groups: the picture did not change"
+    # its counts are shown once its reply has come: the same groups, the picture did not change
+    until(page, "([s, b]) => (document.querySelector(s) || {}).textContent === b", [f"{A} .az-card[data-index='0'] .az-card__preview", before])
     assert page.get_attribute(f"{LEVELS} .cgrp-levels__mode [data-fixed='true']", "aria-checked") == "true"
     assert page.locator(f"{LEVELS} .cgrp-levels__pinned").count() == 1, "a fixed list pins its line"
     # back: the picture is the same and the default is back; Undo returns the fixed list
     page.click(f"{LEVELS} .cgrp-levels__mode [data-fixed='false']")
     until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].fixed === undefined")
-    _ready(page)
-    assert _cards(page)[0]["preview"] == before
+    until(page, "([s, b]) => (document.querySelector(s) || {}).textContent === b", [f"{A} .az-card[data-index='0'] .az-card__preview", before])
     page.click(f"{A} .cgrp-undo")
     until(page, "() => window.PanelManager.getPanel('cell-grouping-A').getRecipe().partitionings[0].fixed === true")
 
