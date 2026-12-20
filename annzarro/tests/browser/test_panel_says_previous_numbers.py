@@ -94,6 +94,8 @@ def opened(browser, server):  # noqa: F811
         page.goto(f"{server}/?dataset_path={urllib.parse.quote(STORE, safe='/')}#view={link}")
         page.wait_for_function(DRAWN, arg=list(plots), timeout=60000)
         page.wait_for_function(SILENT, arg=list(plots), timeout=30000)
+        if PLOT in plots:          # its points are drawn before the groups that colour them have come
+            page.wait_for_function(f"([id, n]) => ({NAMES})(id).length === n", arg=[PLOT, len(RIGHT)], timeout=30000)
         return page, answers
 
     yield open_link
@@ -101,9 +103,11 @@ def opened(browser, server):  # noqa: F811
         context.close()
 
 
-#: writes down every notice of earlier numbers the page ever shows
-WATCH = """(() => { window.__said = []; const look = () => { for (const el of document.querySelectorAll('.score-notice, .ps-tag')) {
-    const text = el.textContent.trim(); if (/Showing the previous numbers|Previous numbers/.test(text) && !window.__said.includes(text)) window.__said.push(text); } };
+#: writes down every notice of earlier numbers the page ever shows: the step of the test, the panel and the sentence
+WATCH = """(() => { window.__said = []; window.__step = 'opening'; const look = () => { for (const el of document.querySelectorAll('.score-notice, .ps-tag, .present-line')) {
+    const text = `${el.textContent.trim()} ${el.title || ''}`; if (!/Showing the previous numbers|Previous numbers/.test(text)) continue;
+    const tile = el.closest('.tile'); const line = `${window.__step}: ${tile && tile.dataset.tileId}: ${text}`;
+    if (!window.__said.includes(line)) window.__said.push(line); } };
     new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true }); })();"""
 
 
@@ -148,7 +152,8 @@ def test_a_check_of_the_cost_that_never_ends_is_said_and_update_does_not_need_it
 def test_opening_a_link_and_an_ordinary_edit_show_no_notice_of_earlier_numbers(opened):
     page, _ = opened(COUNT, PLOT, watch=True)
     assert _numbers(page, COUNT) == RIGHT
-    for value, right in (("Endothelial", EDITED), ("Kupffer", RIGHT), ("Endothelial", EDITED)):
+    for step, (value, right) in enumerate((("Endothelial", EDITED), ("Kupffer", RIGHT), ("Endothelial", EDITED)), 1):
+        page.evaluate("(step) => { window.__step = step; }", f"edit {step}")
         page.evaluate(FILTER, [TABLE, value])
         page.wait_for_function(f"""([id, right]) => {{ const got = ({BARS})(id); const k = Object.keys(right);
             return k.length === Object.keys(got).length && k.every((x) => got[x] === right[x]); }}""", arg=[COUNT, right], timeout=30000)
