@@ -19,18 +19,18 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.agent import fingerprint, keys
+from annzarro.agent import fingerprint, keys, messages
 from annzarro.server import listeners, request_token
-from annzarro.server.agent import PROBLEM, entrance, identity, owner
+from annzarro.server.agent import PROBLEM, certificates, entrance, identity, owner
 from annzarro.server.policy import agents as settings
 from annzarro.tests.server.agent_helpers import make_agent_app, make_token, state_dir_of
 from annzarro.tests.server.route_reach import concrete
 
 REPO = str(Path(__file__).resolve().parents[3])
 HELLO = "/api/v1/agent/hello"
-#: the whole list: pairing by request code adds ``collect`` and ``local/connect`` (contract 4.3)
-LISTED = {("GET", HELLO), ("POST", "/mcp"), ("DELETE", "/mcp")}
-LISTED_NO_SIGN_IN = {("POST", "/api/v1/agent/local/hello"), ("POST", "/api/v1/agent/local/unlock")}
+#: the whole list (contract 4.3, and the guide of 6.5)
+LISTED = {("GET", HELLO), ("POST", "/api/v1/agent/collect"), ("GET", "/api/v1/agent/guide"), ("POST", "/mcp"), ("DELETE", "/mcp")}
+LISTED_NO_SIGN_IN = {("POST", "/api/v1/agent/local/hello"), ("POST", "/api/v1/agent/local/unlock"), ("POST", "/api/v1/agent/local/connect")}
 
 
 def free_port(span=1):
@@ -130,6 +130,24 @@ def issued(served, folder, name="agent"):
                        x509.load_pem_x509_certificate(found.certificate_file.read_bytes()).subject, name)
 
 
+def allowed_agent(served, folder, name="agent"):
+    """``(certificate file, grant id)`` of an agent the user allowed, paired as the helper and the page do it."""
+    from annzarro.server.agent import grants, key_check, key_grants, store
+    config, key, invite = served.app.config, keys.new_key(), "A" * 16
+    mine = key_grants.key_of(keys.spki(key.public_key()))
+
+    def run(data):
+        now = grants.clock()
+        data.setdefault("invitations", {})[grants.OWNER] = {"account": None, "live": [{"invite": invite, "ends_ts": now + 60}]}
+        row = key_grants.paste(data, grants.OWNER, None, messages.request_code(invite, mine.spki), "a" * 16, grants.given([], False, "on", {}),
+                               key_grants.paste_version(data, grants.OWNER, messages.request_code(invite, mine.spki)), None, now)
+        return dict(key_grants.collect(data, row, mine, name, key_check.ENCRYPTED, "127.0.0.1", "0" * 64, now, False)[0])
+    grant = store.update(config, run)
+    path = folder / f"{name}.pem"
+    path.write_bytes(keys.to_pem(key) + certificates.issue(config, mine, grant["id"], grant["expires_ts"]).encode())
+    return str(path), grant["id"]
+
+
 def ended(sock, within):
     """Seconds until the other side ended ``sock``; fails where it does not ``within`` that time."""
     began = time.monotonic()
@@ -152,8 +170,10 @@ def test_hello_says_what_it_is_and_nothing_secret(serve, auth):
     reply = served.ask("GET", HELLO)
     assert reply.status == 200 and reply.headers["Cache-Control"] == "no-store"
     instance = served.app.extensions["annzarro_agent"].instance
-    assert reply.json == {"annzarro": True, "instance": instance, "versions": [1], "min_version": 1, "hybrid": ssl.OPENSSL_VERSION_INFO >= (3, 5),
-                          "sign_in": auth, "next_key": None, "nonce": None, "agent": None}
+    told = reply.json
+    assert len(told.pop("nonce")) == 64
+    assert told == {"annzarro": True, "instance": instance, "versions": [1], "min_version": 1, "hybrid": ssl.OPENSSL_VERSION_INFO >= (3, 5),
+                          "sign_in": auth, "next_key": None, "agent": None}
     assert "mcp" in served.app.test_client().get(HELLO).get_json(), "the page's side answers as before"
 
 
@@ -538,7 +558,7 @@ def test_silent_connections_do_not_keep_an_agent_out(serve):
 def test_a_request_with_a_certificate_goes_on_while_strangers_hold_every_place_they_can_get(serve, quick, tmp_path):
     """Its body comes slowly, past the deadline; its place is none of the strangers'."""
     served = serve()
-    with served.connect(issued(served, tmp_path)) as sock:
+    with served.connect(allowed_agent(served, tmp_path)[0]) as sock:
         sock.sendall(b"POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\n{")
         time.sleep(0.3)
         strangers = [socket.create_connection(("127.0.0.1", served.port)) for _ in range(49)]
@@ -546,16 +566,49 @@ def test_a_request_with_a_certificate_goes_on_while_strangers_hold_every_place_t
         for _ in range(3):
             time.sleep((DEADLINE + 1) / 3)
             sock.sendall(b" ")
-        assert sock.recv(100).startswith(b"HTTP/1.1 401 ")
+        assert sock.recv(100).startswith(b"HTTP/1.1 400 ")          # its key is known, its body is no JSON
     for stranger in strangers:
         stranger.close()
 
 
 def test_a_certificate_does_not_lengthen_the_time_for_the_headers(serve, quick, tmp_path):
     served = serve()
-    with served.connect(issued(served, tmp_path)) as sock:
+    with served.connect(allowed_agent(served, tmp_path)[0]) as sock:
         sock.sendall(b"POST /mcp HTTP/1.1\r\n")
         assert DEADLINE - 1 < ended(sock, DEADLINE + 3)
+
+
+def removed(served, gid):
+    from annzarro.server.agent import grants, store
+    store.update(served.app.config, lambda data: grants.revoke(data, grants.OWNER, gid) and None)
+
+
+def test_an_agent_the_user_removed_is_a_stranger_with_a_certificate(serve, quick, tmp_path):
+    """It still holds a certificate AnnZarro issued: no longer time, no larger body and none of the agents' places come with it."""
+    served = serve()
+    cert, gid = allowed_agent(served, tmp_path)
+    assert served.ask("POST", "/mcp", body=b"{}", cert=cert).status == 400
+    removed(served, gid)
+    with served.connect(cert) as sock:
+        sock.sendall(b"POST /mcp HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\n{")
+        assert DEADLINE - 1 < ended(sock, DEADLINE + 3)
+    reply = served.ask("POST", "/mcp", headers={"Content-Length": "4097"}, cert=cert)          # its body is not waited for
+    assert (reply.status, reply.json) == (401, {"error": "ended", "why": "removed"})
+
+
+def test_one_agent_holds_twelve_places_at_most(serve, tmp_path):
+    served = serve()
+    cert, other = allowed_agent(served, tmp_path)[0], allowed_agent(served, tmp_path, "other")[0]
+    held = [served.connect(cert) for _ in range(entrance.MAX_OF_ONE_KEY)]
+    deadline = time.monotonic() + 8
+    places = served.entrance._servers[0].places
+    while sum(p.agent is not None for p in list(places._held)) < len(held) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    with served.connect(cert) as sock:
+        assert ended(sock, 5) < 3
+    assert served.ask("GET", HELLO, cert=other).json["agent"]["name"] == "other"
+    for sock in held:
+        sock.close()
 
 
 @pytest.mark.parametrize("headers,status", [({"Content-Length": "4097"}, 413), ({"Content-Length": "9" * 40}, 400), ({"Content-Length": "-1"}, 400),
@@ -841,7 +894,7 @@ def test_nor_does_such_a_request_with_a_certificate(serve, tmp_path, line):
 def test_a_failure_nobody_foresaw_is_in_the_log_only_for_an_agent(serve, monkeypatch, tmp_path, agent):
     served, real = serve(), entrance._Handler._read_body
     monkeypatch.setattr(entrance._Handler, "_read_body", lambda self: 1 / 0 if self.path == "/odd" else real(self))
-    with _said() as said, served.connect(issued(served, tmp_path) if agent else None) as sock:
+    with _said() as said, served.connect(allowed_agent(served, tmp_path)[0] if agent else None) as sock:
         _send_odd(served, sock, "GET /odd HTTP/1.1")
     assert len(said) == agent and all("ZeroDivisionError" in text for text in said)
 
@@ -873,3 +926,37 @@ def test_a_start_says_when_the_port_for_agents_has_changed(serve):
     assert moved.entrance.port != port
     assert said == [f"The port for agents was {port} at the last start and is {moved.entrance.port} now. "
                     "Agents that connect by its address need the new one."]
+
+
+# ---- pairing over it -------------------------------------------------------------------------------------------------------------------
+
+def test_an_agent_pairs_and_works_over_the_entrance(serve, tmp_path):
+    """The whole of it on real sockets: hello, a signed collect before and after the paste, the certificate, a call, Revoke."""
+    from annzarro.server.agent import collect
+    from annzarro.tests.server.agent_keys import Agent, Tab
+    served = serve()
+    tab, agent = Tab(served.app, "a"), Agent(served.app)
+    invite = tab.prompt()
+    assert fingerprint.read_connect_string(tab.post("prompt").get_json()["connect"]) == (served.entrance.fingerprint, invite, served.port)
+
+    def ask():
+        nonce = served.ask("GET", HELLO).json["nonce"]
+        return served.ask("POST", "/api/v1/agent/collect", body=json.dumps(agent.body(invite, nonce=nonce)).encode()).json
+    hold, collect.HOLD_S = collect.HOLD_S, 0
+    try:
+        assert ask() == {"status": "waiting"}
+        assert tab.paste(agent.code(invite), datasets=[], version=None).status_code == 400
+        from annzarro.server.agent import grants, key_grants, store
+        store.update(served.app.config, lambda data: key_grants.paste(
+            data, grants.OWNER, None, agent.code(invite), tab.page, grants.given([], False, "on", {}),
+            key_grants.paste_version(data, grants.OWNER, agent.code(invite)), None, grants.clock()) and None)
+        told = ask()
+    finally:
+        collect.HOLD_S = hold
+    cert = tmp_path / "mine.pem"
+    cert.write_bytes(keys.to_pem(agent.key) + told["certificate"].encode())
+    call = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "whoami", "arguments": {}}}).encode()
+    assert served.ask("POST", "/mcp", body=call, cert=str(cert)).status == 200
+    assert served.ask("GET", HELLO, cert=str(cert)).json["agent"]["grant"] == told["grant"]
+    assert tab.post(f"grants/{told['grant']}/revoke").status_code == 200
+    assert served.ask("POST", "/mcp", body=call, cert=str(cert)).json == {"error": "ended", "why": "removed"}
