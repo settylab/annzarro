@@ -120,6 +120,28 @@ test('a part of the figure that is still loading, or that failed, is not left ou
     assert.equal(saveRefusal('P'), 'Loading the cell points.');
 });
 
+test('the sentence names the button as the panel names it', () => {
+    const buttons = { 'score-update': 'Update score', 'score-retry': 'Retry' };
+    const was = { document: globalThis.document, CSS: globalThis.CSS };
+    globalThis.CSS = { escape: String };
+    globalThis.document = { querySelector: (selector) => {
+        if (!selector.startsWith('.tile[data-tile-id="P"]')) return null;
+        const one = Object.keys(buttons).find((action) => selector.includes(`"${action}"`));
+        return one ? { textContent: ` ${buttons[one]} ` } : null;
+    } };
+    try {
+        held.set('G', { edits: 1, seconds: 8 });
+        assert.match(saveRefusal('P'), /Press Update score on this panel/);
+        held.clear();
+        handles = [handle('P', 'G', { role: 'color', state: 'failed' })];
+        assert.match(saveRefusal('P'), /'Grouping 1' was not computed\. Press Retry on this panel/);
+    } finally {
+        globalThis.document = was.document;
+        globalThis.CSS = was.CSS;
+    }
+    assert.match(saveRefusal('P'), /the button in this panel's notice/, 'no such button: the notice is named');
+});
+
 test('a table that has not filtered its rows yet gives no file of its own, and needs no second notice', () => {
     panels.set('T', panel('cell-table', 'Table 1', {}, { isReady: () => false }));
     assert.deepEqual([panelStanding('T').kind, panelStanding('T').own, panelStanding('T').self], ['working', true, true]);

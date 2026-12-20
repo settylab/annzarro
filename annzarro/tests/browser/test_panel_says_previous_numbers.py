@@ -214,6 +214,10 @@ FILE = """async (selector) => { const files = []; const said = []; const create 
     try { document.querySelector(selector).click(); await new Promise((r) => setTimeout(r, 1500)); return { files: files.length, said }; }
     finally { URL.createObjectURL = create; document.removeEventListener('annzarro:notify', hear); } }"""
 
+#: the button that applies the change in the panel of `selector`, as the person reads it
+UPDATE_BUTTON = """(selector) => { const tile = document.querySelector(selector).closest('.tile');
+    const one = [...tile.querySelectorAll('button')].find((b) => /^Update/.test(b.textContent.trim()) && b.offsetParent); return one ? one.textContent.trim() : ''; }"""
+
 
 @pytest.mark.parametrize("button", [f'.tile[data-tile-id="{GROUPING}"] .cgg__export', f'.tile[data-tile-id="{GROUPING}"] .cgg__export-cells', f"#export-csv-{SHOWS}"],
                          ids=["groups", "cells-of-groups", "table"])
@@ -224,9 +228,35 @@ def test_the_file_of_a_grouping_or_a_table_behind_a_held_edit_is_not_made(opened
     assert page.evaluate(FILE, button)["files"] == 1, "the present state is saved"
     page.evaluate(FILTER, [TABLE, "Endothelial"])
     page.wait_for_function(SAYS_SO, arg=COUNT, timeout=20000)
+    page.wait_for_function(f"(selector) => !!({UPDATE_BUTTON})(selector)", arg=button, timeout=20000)
     refused = page.evaluate(FILE, button)
     assert refused["files"] == 0, refused
-    assert any(s.startswith("Not downloaded: ") and "Press Update" in s for s in refused["said"]), refused
+    named = page.evaluate(UPDATE_BUTTON, button)
+    assert named.startswith("Update") and any(s.startswith("Not downloaded: ") and f"Press {named} on this panel" in s for s in refused["said"]), (named, refused)
+
+
+def test_a_grouping_made_of_a_grouping_that_failed_says_which_one_and_what_helps(opened):
+    page, _ = opened(OF_NESTED)
+    status = f'.tile[data-tile-id="{NESTED}"] .cgrp-status'
+    broken = {"status": 500, "content_type": "application/json", "body": json.dumps({"error": {"code": "broken", "message": "broken for the test"}})}
+
+    def fail(route):
+        route.continue_() if _estimates_only(route) else route.fulfill(**broken)
+
+    page.route("**/api/v1/data/cell_groups*", fail)
+    page.evaluate(FILTER, [TABLE, "Endothelial"])
+    page.wait_for_selector(f'{status}[data-state="failed"]', timeout=20000)
+    said = page.inner_text(f"{status} .cgrp-status__text")
+    title = page.evaluate("(id) => PanelManager.getPanel(id).getTitle()", GROUPING)
+    assert said.startswith(f"'{title}' could not be computed"), said
+    assert page.locator(f"{status} .cgrp-action").all_inner_texts() == ["Retry"]
+    why = page.evaluate("async (id) => (await import('/static/js/utils/present-state.js')).saveRefusal(id)", NESTED)
+    assert "was not computed. Press Retry on this panel" in why, why
+    page.unroute("**/api/v1/data/cell_groups*", fail)
+    page.click(f"{status} .cgrp-action")
+    page.wait_for_selector(f'{status}[data-state="ready"]', timeout=30000)
+    page.wait_for_function(SILENT, arg=[OF_NESTED], timeout=30000)
+    assert any("Endothelial" in k and n == 79 for k, n in _numbers(page, OF_NESTED).items())
 
 
 def test_a_grouping_made_of_a_grouping_behind_a_held_edit_says_so_under_its_status(opened):

@@ -109,6 +109,16 @@ export function panelStanding(id) {
     return null;
 }
 
+const UPDATES = '[data-ps-action="score-update"], .cgrp-action[data-action="update"], [data-score-command="update"], .present-line button';
+const TRIES_AGAIN = '[data-ps-action="score-retry"], [data-ps-action="score-compute"], .cgrp-action[data-action="retry"], .cgrp-action[data-action="compute"]';
+
+/** A button as the panel names it now ("Update score", "Update groups"), or '' when it shows none. */
+function buttonOf(id, which) {
+    const tiles = typeof document !== 'undefined' && typeof document.querySelector === 'function' ? document : null;
+    const button = tiles ? tiles.querySelector(`.tile[data-tile-id="${CSS.escape(id)}"] :is(${which})`) : null;
+    return button ? button.textContent.trim() : '';
+}
+
 /**
  * Why a panel's figure or numbers are not saved now, and what to do; '' when they may be.
  * @param {string} id
@@ -121,8 +131,9 @@ export function saveRefusal(id) {
         return (panel && panel.missingInFigure && panel.missingInFigure(true)) || '';
     }
     const where = now.self ? 'this panel' : `'${now.title}'`;
-    if (now.kind === 'held' || now.kind === 'checking') return `It shows the numbers from before a change in ${where}. Press Update on this panel, then save it again.`;
+    if (now.kind === 'held' || now.kind === 'checking') return `It shows the numbers from before a change in ${where}. Press ${buttonOf(id, UPDATES) || 'Update'} on this panel, then save it again.`;
     if (now.kind === 'working') return now.self ? 'It is being updated. Wait until it is, then save it again.'
         : `It shows the numbers from before a change: ${where} is being updated. Wait until it is, then save it again.`;
-    return `${now.self ? 'It' : where} was not computed. Press the button in this panel's notice, then save it again.`;
+    const again = buttonOf(id, TRIES_AGAIN);
+    return `${now.self ? 'It' : where} was not computed. Press ${again ? `${again} on this panel` : "the button in this panel's notice"}, then save it again.`;
 }
