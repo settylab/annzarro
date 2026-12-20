@@ -20,7 +20,7 @@ import threading
 import pytest
 
 from annzarro.server import atomic_store
-from annzarro.server.agent import activity, grants, levels, owner, store
+from annzarro.server.agent import activity, grants, identity, instance, key_check, key_grants, levels, limits, owner, store
 from annzarro.tests.server.agent_helpers import make_world
 
 RUNS = int(os.environ.get("ANNZARRO_DECISION_RUNS", "600"))               # chosen: well under a minute
@@ -566,3 +566,116 @@ def test_an_unlock_the_server_has_let_in_holds_no_longer_than_a_lock_that_passes
     locks[0].join(30)
     assert not locks[0].is_alive()
     assert atomic_store.read_json(owner._tokens_path(app.config))["tokens"] == []
+
+
+# ---- a request that is pasted, and the agent that collects it (contract 0.10.0, T7) -------------------------------------------------------
+
+PASTE_RUNS = int(os.environ.get("ANNZARRO_DECISION_PASTE_RUNS", "300"))          # chosen
+ENDS = ("take_back", "remove", "revoke_all", "lock", "pause_all")
+
+
+class KeyPage(SimPage):
+    """A page that says which it is, pastes the code of one agent and takes it back."""
+
+    def ask(self):
+        page = PAGES[self.number]
+        return Request(self, None, "GET", f"state?page={page}&load={page}", None, self.token) if self.token else None
+
+    def press_key(self, op, code):
+        if self.token is None or self.shown is None:
+            return None
+
+        def send(path, body=None, method="POST"):
+            return Request(self, (op, None, None), method, path, body or {}, self.token)
+        waiting = next((r for r in self.shown["requests"] if r["request"] == code), None)
+        agent = next((g for g in self.shown["grants"] if "way" in g and g["status"] == "allowed"), None)
+        if op == "paste":
+            return send("requests", {"request": code, "page": PAGES[self.number], "datasets": [DATA], "see_view": False,
+                                     "version": (waiting or self.shown)["version"]})
+        if op == "take_back":
+            return send(f"grants/{waiting['id']}/deny") if waiting and waiting["status"] == "waiting" else None
+        if op == "remove":
+            return send(f"grants/{agent['id']}/revoke") if agent else None
+        if op == "pause_all":
+            return send("pause-all", {"paused": True})
+        if op == "resume_all":
+            return send("pause-all", {"paused": False, "version": self.shown["version"]}) if self.shown["paused"] else None
+        return send("revoke-all") if op == "revoke_all" else send("owner", method="DELETE")
+
+
+def paste_run(server, agent, rng):
+    """One run; returns ``(how often the agent was newly allowed, what is wrong)``. Every request and reply may be late or lost, and the
+    agent asks at any moment. It may be newly allowed only while the last of the user's presses the server has heard is a paste."""
+    _, tokens = server.fresh({"status": ["allowed", "pending"], "second_page_locked": False, "paused": "none"})
+    tabs, presses, sent, heard, new = [KeyPage(n, [], token) for n, token in enumerate(tokens)], [], [], [], 0
+
+    def invitation():
+        return store.update(server.config, lambda data: key_grants.invitation(data, grants.OWNER, None, grants.clock())["invite"])
+
+    def is_allowed():
+        return key_check.live(server.config, key_grants.key_of(agent.spki)) is not None
+    for _ in range(40):
+        step, tab = rng.random(), rng.choice(tabs)
+        if step < 0.2:
+            op = "paste" if rng.random() < 0.5 else rng.choice((*ENDS, "resume_all"))
+            request = tab.press_key(op, agent.code(invitation()))
+            if request:
+                presses.append(request)
+                sent.append(request)
+        elif step < 0.3:
+            if tab.token is None:
+                tab.token = owner.issue_token(server.config)
+            sent.append(tab.ask())
+        elif step < 0.6 and sent:
+            request = sent.pop(rng.randrange(len(sent)))
+            if rng.random() > 0.05:
+                server.hear(request)
+                heard.append(request)
+        elif step < 0.8 and heard:
+            request = heard.pop(rng.randrange(len(heard)))
+            if rng.random() > 0.1 and request.said is None or request.said and request.answer.get("error") == "locked":
+                tab = request.page
+                if request.answer.get("error") == "locked":
+                    tab.token = tab.shown = None
+                elif request.token == tab.token:
+                    tab.shown = request.answer
+        else:
+            before = is_allowed()
+            told = agent.collect(invitation())
+            if told.get("status") == "allowed" and not before:
+                new += 1
+                words = [r for r in presses if r.status is not None and r.said[0] in ("paste", *ENDS) and r.answer.get("error") != "locked"]
+                if words[-1].said[0] != "paste":
+                    return new, [(r.said[0], r.status, r.answer.get("error")) for r in words]
+    return new, None
+
+
+def test_a_pasted_request_is_collected_only_while_the_paste_is_the_users_last_word(app, monkeypatch):
+    from annzarro.server.agent import collect
+    from annzarro.tests.server.agent_keys import Agent
+    identity.prepare(app.config, instance.instance_id(app.config))
+    monkeypatch.setattr(collect, "HOLD_S", 0)
+    monkeypatch.setattr(limits, "take", lambda *a, **k: None)
+    server, agent, new = Server(app), Agent(app), 0
+    for seed in range(SEED, SEED + PASTE_RUNS):
+        count, wrong = paste_run(server, agent, random.Random(seed))
+        assert not wrong, (seed, wrong)
+        new += count
+    assert new > PASTE_RUNS / 6, "the agent is allowed too rarely to say anything"
+
+
+def test_a_paste_on_an_old_version_waits_for_nobody(app):
+    """The paste is a raise: after any decision of the user that it did not see it is refused, and nothing waits."""
+    from annzarro.tests.server.agent_keys import Agent, Tab
+    identity.prepare(app.config, instance.instance_id(app.config))
+    tab, agent = Tab(app, "a"), Agent(app)
+    code = agent.code(tab.prompt())
+    seen = tab.poll()["version"]
+    tab.post("pause-all", {"paused": True})
+    late = tab.paste(code, version=seen)
+    assert late.status_code == 409 and late.get_json()["error"] == "state_moved" and tab.poll()["requests"] == []
+    row = tab.paste(code, version=late.get_json()["version"]).get_json()
+    tab.post(f"grants/{row['id']}/deny")
+    again = tab.paste(code, version=tab.poll()["version"])
+    assert again.status_code == 409 and [r["status"] for r in tab.poll()["requests"]] == ["ended"]
+    assert tab.paste(code, version=again.get_json()["version"]).status_code == 200

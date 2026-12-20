@@ -30,6 +30,7 @@ def _drop_grant(data, grant) -> None:
 def _drop_code(data, user) -> None:
     data["codes"].pop(user, None)
     data.get("code_accounts", {}).pop(user, None)
+    data.get("invitations", {}).pop(user, None)
 
 
 def purge_strangers(config, user) -> None:
@@ -51,7 +52,8 @@ def purge_strangers(config, user) -> None:
     def stale(data):
         old = [g for g in data["grants"].values() if g["user"] == user and stranger(g)]
         account = data.get("code_accounts", {}).get(user)
-        return old, user in data["codes"] and stranger({"account": account})
+        invited = data.get("invitations", {}).get(user)
+        return old, user in data["codes"] and stranger({"account": account}) or invited is not None and stranger(invited)
 
     def end(data):
         old, code = stale(data)

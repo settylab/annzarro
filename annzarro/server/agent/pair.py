@@ -7,6 +7,7 @@ from __future__ import annotations
 from flask import current_app, jsonify, request
 
 from annzarro.agent import wire
+from annzarro.server import listeners
 from annzarro.server.policy import agents as settings
 
 from . import activity, grants, guard, limits, pairing, store, owner, tokens
@@ -86,6 +87,11 @@ def local_connect():
     body = guard.body(guard.PROOF_BODY)
     if not owner.client_proof_ok(config, current_app.extensions["annzarro_agent"].instance, body.get("nonce"), body.get("proof"), wire.PURPOSE_CONNECT):
         return guard.refuse("bad_proof", 403)
+    if "key" in body:
+        from . import collect
+        return collect.local_connect(body)
+    if listeners.on_entrance(request.environ):
+        return guard.refuse("bad_key", 400)          # no token is given there
     name = grants.clean_name(body.get("name")) if isinstance(body.get("name"), str) else ""
     name = name or "Local agent"
 

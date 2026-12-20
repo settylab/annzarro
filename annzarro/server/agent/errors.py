@@ -29,6 +29,9 @@ ERRORS = {code: Error(*row) for code, row in {
                     "the user has not pressed **Allow** yet"),
     "paused": (None, "The user has paused this agent. Wait; do not retry in a loop.",
                "the user paused this agent, or all agents. Wait; do not retry in a loop"),
+    "no_page": (None, "This agent's page is closed. Tell the user to open AnnZarro and press Use here beside this agent's name in Agents. "
+                      "Calls that need no page still work.",
+                "the page this agent belongs to is closed. The user presses **Use here** beside its name in **Agents**"),
     "rate_limited": (429, "Too many calls. Wait for the seconds `Retry-After` names, then call again.",
                      "a call limit (below). HTTP 429 with `Retry-After`"),
     "bad_arguments": (None, "An argument is missing, unknown or of the wrong type.", "an argument is missing, unknown or of the wrong type"),

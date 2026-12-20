@@ -20,7 +20,7 @@ import os
 from annzarro.server import atomic_store
 from annzarro.server.policy import agents as settings
 
-from . import activity, grants, owner, store
+from . import activity, grants, key_grants, owner, pages, store
 from .files import cached
 
 FILE = "levels.json"
@@ -163,12 +163,15 @@ def sweep(config) -> None:
 
 
 def lock(config, user) -> None:
-    """Lock: every level of ``user`` goes and the user's version moves, in one step, so that no raise sent before it holds after it."""
+    """Lock: every level of ``user`` goes, what waits for an agent is taken back and the user's version moves, in one step, so that no raise
+    sent before it holds after it."""
     def run(data):
         grants.user_decided(data, user)
+        key_grants.lock(data, user, grants.clock())
         return data, _take(config, data, lambda data, gid, row, now: "locked" if data["grants"].get(gid, {}).get("user") == user else None,
                            grants.clock())
     _fell(config, *store.update(config, run))
+    pages.close(config, user)
 
 
 def drop_all(config) -> None:

@@ -18,6 +18,23 @@
       "add",
       "change"
     ],
+    "ways": [
+      "encrypted",
+      "http",
+      "https"
+    ],
+    "ended": [
+      "taken_back",
+      "not_allowed",
+      "removed",
+      "page_closed",
+      "not_collected",
+      "expired",
+      "replaced",
+      "new_key",
+      "unused",
+      "session"
+    ],
     "claimKinds": [
       "same",
       "visible",
@@ -75,6 +92,10 @@
     "viewKeptS": 1800,
     "viewResendS": 600,
     "pairingCodeS": 600,
+    "requestS": 600,
+    "pageAskS": 30,
+    "pageOpenS": 90,
+    "pageGoneS": 30,
     "unlockKeyS": 300,
     "nameChars": 40
   },
@@ -132,13 +153,17 @@
             "type": "boolean",
             "default": false
           },
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
           "version": {}
         },
         "required": [
           "datasets"
         ],
         "additionalProperties": true,
-        "about": "the datasets the user ticked, and whether the agent may see the view"
+        "about": "the datasets the user ticked, whether the agent may see the view, and the page they are in"
       }
     },
     "grant_deny": {
@@ -324,6 +349,92 @@
       "method": "GET",
       "path": "activity",
       "body": null
+    },
+    "prompt": {
+      "method": "POST",
+      "path": "prompt",
+      "body": null
+    },
+    "request_paste": {
+      "method": "POST",
+      "path": "requests",
+      "body": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "replaces": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "datasets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            }
+          },
+          "see_view": {
+            "type": "boolean",
+            "default": false
+          },
+          "version": {}
+        },
+        "required": [
+          "request",
+          "page",
+          "datasets"
+        ],
+        "additionalProperties": true,
+        "about": "the code the user's agent printed, the page it was pasted in, and what Allow takes"
+      }
+    },
+    "grant_page": {
+      "method": "POST",
+      "path": "grants/<gid>/page",
+      "body": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          },
+          "version": {}
+        },
+        "required": [
+          "page"
+        ],
+        "additionalProperties": true,
+        "about": "the page the agent belongs to from now on"
+      }
+    },
+    "page_bye": {
+      "method": "POST",
+      "path": "pages/<page>/bye",
+      "body": {
+        "type": "object",
+        "properties": {
+          "load": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{16}$"
+          }
+        },
+        "required": [
+          "load"
+        ],
+        "additionalProperties": true,
+        "about": "which load of the page closes"
+      }
     },
     "proposal_get": {
       "method": "GET",

@@ -407,7 +407,7 @@ def start_views(config):
     problem = prepare_run_dir(config)
     if problem:
         return problem
-    from . import levels, limits, views
+    from . import grants, key_grants, levels, limits, nonces, pages, store, views
     mark = run_dir(config) / VIEWS_MARK
     try:
         same = under_gunicorn() and mark.read_text().strip() == str(owner_pid())
@@ -418,6 +418,10 @@ def start_views(config):
         limits.clear(config)        # the counts and the decoy secret belong to one start
         levels.drop_all(config)     # no level outlives the server that gave it
         remove_open_files(config)   # and so do the files that opened a page of an earlier run
+        pages.restarted(config)
+        nonces.start(config)
+        if any(g["status"] == "pending" and g.get("key") for g in store.read(config)["grants"].values()):
+            store.update(config, lambda data: key_grants.restarted(data, grants.clock()))
         mark.write_text(str(owner_pid()))
         os.chmod(mark, 0o600)
         if owner_pid() == os.getpid():
@@ -427,11 +431,12 @@ def start_views(config):
 
 def stop_views(config) -> None:
     """A clean stop: no view stays on disk."""
-    from . import levels, limits, views
+    from . import levels, limits, nonces, views
     views.drop_all(config)
     limits.clear(config)
     levels.drop_all(config)
     remove_open_files(config)
+    nonces.stop(config)
     try:
         os.unlink(run_dir(config) / VIEWS_MARK)
     except OSError:

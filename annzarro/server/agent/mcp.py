@@ -121,6 +121,8 @@ def handle():
         wanted = params.get("protocolVersion")
         reply = _result(rid, {"protocolVersion": wanted if wanted in PROTOCOLS else PROTOCOLS[0], "capabilities": {"tools": {"listChanged": False}},
                              "serverInfo": {"name": "annzarro", "version": __version__}, "instructions": INSTRUCTIONS})
+        if (g.get("agent_grant") or {}).get("key"):
+            return reply                # it proves itself at every request: there is no session
         # a session id the server does not store: ``pair`` binds a grant to its hash, so no token ever has to reach the conversation
         reply.headers["Mcp-Session-Id"] = "azmcp_" + base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
         return reply
@@ -176,8 +178,7 @@ def end_session():
         found = grants.find(data, sid, grants.clock())
         if found is None:
             return None
-        found["status"], found["ended_by"] = "revoked", "session"
-        data["tokens"].pop(found["token_hash"], None)
+        grants.move(data, found, "deny", grants.clock(), why="session")
         return dict(found)
     ended = store.update(current_app.config, run)
     if ended is None:

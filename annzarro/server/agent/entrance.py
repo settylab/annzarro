@@ -8,8 +8,8 @@ it (both from ``run_server``). Only a process that says it will serve (``listene
 
 **Anybody who reaches the port can connect**, so what one connection may cost is bounded here. The handshake runs in the connection's own
 thread, never in the accept loop. Headers must be complete ``HEADER_DEADLINE_S`` after the connection began, whatever arrives meanwhile;
-without a certificate so must the body. ``MAX_CONNECTIONS`` at once, of which ``MAX_STRANGERS`` without a certificate; one more is
-closed at once. One request for each connection: each is its own handshake and its own proof.
+without the key of an allowed agent so must the body. ``MAX_CONNECTIONS`` at once, of which ``MAX_STRANGERS`` without such a key and
+``MAX_OF_ONE_KEY`` of one; one more is closed at once. A certificate alone lifts nothing: an agent the user removed still has one. One request for each connection: each is its own handshake and its own proof.
 
 **What the page's side believes is not believed here.** A proxy's headers, cookies and tokens are taken out of every request, and the
 application is called inside the parts that read them (``core.configure_app``). Two entries of the request's environment say where it
@@ -24,6 +24,7 @@ import socket
 import ssl
 import threading
 import time
+from functools import partial
 from urllib.parse import urlsplit
 
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
@@ -34,7 +35,7 @@ from annzarro.server import admin, listeners
 from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
 
-from . import guard, identity, mcp, owner, reach
+from . import certificates, guard, identity, key_check, mcp, owner, reach
 from .hello import has_hybrid
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,8 @@ EXTENSION = "annzarro_agent_entrance"
 
 HEADER_DEADLINE_S = 10      # from the connection's begin, the handshake included
 MAX_CONNECTIONS = 64
-MAX_STRANGERS = 48          # of these, connections that showed no certificate (none has before its handshake ended)
+MAX_STRANGERS = 48          # of these, connections without the key of an allowed agent (none has shown it before its handshake ended)
+MAX_OF_ONE_KEY = 12         # chosen: of these, connections of one agent
 SILENCE_S = 60              # chosen: how long one read or write may wait after that
 STRANGER_BODY = guard.PROOF_BODY
 MAX_HEAD = 64 * 1024        # chosen: the request line and all headers together; Python alone allows 100 lines of 64 kB
@@ -56,10 +58,10 @@ HYBRID = "X25519MLKEM768"
 CLASSICAL = "secp384r1"
 
 #: every route of the entrance. Their handlers are the application's own and know the listener only through ``guard``.
-#: ``collect`` and ``local/connect`` join with pairing by request code
-ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.MCP_PATH), ("DELETE", wire.MCP_PATH)})
+ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.COLLECT_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH),
+                    ("DELETE", wire.MCP_PATH)})
 #: and, without sign-in, for programs on this computer
-LOCAL_ROUTES = frozenset({("POST", wire.LOCAL_HELLO_PATH), ("POST", wire.LOCAL_UNLOCK_PATH)})
+LOCAL_ROUTES = frozenset({("POST", wire.LOCAL_HELLO_PATH), ("POST", wire.LOCAL_UNLOCK_PATH), ("POST", wire.LOCAL_CONNECT_PATH)})
 
 _NOT_BELIEVED = ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_COOKIE", "HTTP_AUTHORIZATION", "HTTP_X_ANNZARRO_TOKEN")
 
@@ -98,7 +100,8 @@ class _Place:
     def __init__(self, sock):
         self.socket = sock
         self.deadline = time.monotonic() + HEADER_DEADLINE_S
-        self.certified = False
+        self.shown = False              # a certificate came, whoever's
+        self.agent = None               # the key in it, where an allowed agent's
 
 
 class _Places:
@@ -111,11 +114,19 @@ class _Places:
     def take(self, sock):
         """A place for a new connection, or None when there is none."""
         with self._lock:
-            if len(self._held) >= MAX_CONNECTIONS or sum(not p.certified for p in self._held) >= MAX_STRANGERS:
+            if len(self._held) >= MAX_CONNECTIONS or sum(p.agent is None for p in self._held) >= MAX_STRANGERS:
                 return None
             place = _Place(sock)
             self._held.add(place)
             return place
+
+    def is_agent(self, place, key) -> bool:
+        """The place is of an allowed agent's ``key`` from now on; False where that agent has as many as it may."""
+        with self._lock:
+            if sum(p.agent == key for p in self._held) >= MAX_OF_ONE_KEY:
+                return False
+            place.agent = key
+            return True
 
     def leave(self, place) -> None:
         """Before its socket is closed: the number of a closed one may already be another connection's."""
@@ -178,7 +189,7 @@ class _Handler(WSGIRequestHandler):
         if odd:
             self.close_connection = True
             return
-        if self.place.certified:
+        if self.place.agent:
             self.place.deadline = None
         refused = self._read_body()
         if refused == 0:
@@ -201,8 +212,8 @@ class _Handler(WSGIRequestHandler):
         if not (said.isascii() and said.isdigit()) or len(said) > 18:
             return 400
         length = int(said)
-        if length > (mcp.MAX_BODY if self.place.certified else STRANGER_BODY):
-            return 413
+        if length > (mcp.MAX_BODY if self.place.agent else STRANGER_BODY):
+            return None if self.place.shown else 413         # an agent that has ended is told so, without its body being read
         self.body = self.rfile.read(length)
         return None if len(self.body) == length else 0
 
@@ -236,16 +247,22 @@ def _refusal(code, status):
     return Response(f'{{"error": "{code}"}}\n', status=status, mimetype="application/json", headers={"Cache-Control": "no-store"})
 
 
+def _agent_of(config, certificate):
+    """The key in the certificate, where it is an allowed agent's now; else None."""
+    key = certificates.key_in(certificate)
+    return key.digest if key and key_check.live(config, key) else None
+
+
 class _Server(BaseWSGIServer):
     """One address of the entrance."""
     multithread = True
 
-    def __init__(self, listening, app, context, places):
+    def __init__(self, listening, app, context, places, agent_of):
         host, port = listening.getsockname()[:2]
         super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
         listening.close()
         self.ssl_context = context          # not given to the base class, which would shake hands in the accept loop
-        self.places = places
+        self.places, self.agent_of = places, agent_of
 
     def service_actions(self):
         self.places.end_late()              # at every turn of the accept loop, twice a second at least
@@ -267,13 +284,16 @@ class _Server(BaseWSGIServer):
             place.socket = sock = self.ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
             sock.do_handshake()
             if _agreed(sock):
-                place.certified = sock.getpeercert(binary_form=True) is not None
-                _Handler(sock, client_address, self, place)
+                shown = sock.getpeercert(binary_form=True)
+                place.shown = shown is not None
+                key = shown and self.agent_of(shown)
+                if not key or self.places.is_agent(place, key):
+                    _Handler(sock, client_address, self, place)
         except OSError as error:            # a failed handshake too
             logger.debug("Agent entrance: a connection ended: %s", type(error).__name__)
         except Exception:
             # a stranger could write it as often as they like
-            logger.log(logging.ERROR if place.certified else logging.DEBUG, "Agent entrance: a request failed", exc_info=True)
+            logger.log(logging.ERROR if place.agent else logging.DEBUG, "Agent entrance: a request failed", exc_info=True)
         finally:
             self.places.leave(place)
             self.shutdown_request(sock)
@@ -294,7 +314,7 @@ class Entrance:
 
     def start(self, app) -> None:
         places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
-        self._servers = [_Server(sock, filtered, self._context, places) for sock in self._sockets]
+        self._servers = [_Server(sock, filtered, self._context, places, partial(_agent_of, app.config)) for sock in self._sockets]
         for server in self._servers:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 

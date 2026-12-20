@@ -30,7 +30,7 @@ def list_agents():
     data = store.read(current_app.config)
     now = grants.clock()
     rows = [_row(g, bool(data["paused"].get(g["user"]))) for g in sorted(data["grants"].values(), key=lambda g: g["created_ts"])
-            if grants.live(g, now) or now < g["expires_ts"] + 86400]
+            if not grants.is_request(g) and (grants.live(g, now) or now < g["expires_ts"] + 86400)]
     return jsonify({"agents": rows})
 
 
@@ -43,7 +43,7 @@ def revoke_agent(gid):
 
     def run(data):
         grant = data["grants"].get(gid) if isinstance(gid, str) else None
-        if grant is None:
+        if grant is None or grants.is_request(grant):
             raise grants.GrantError("not_found", 404)
         grants.revoke(data, grant["user"], gid)
         return dict(grant)

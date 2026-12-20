@@ -80,10 +80,11 @@ def put(config, user, page, dataset, view, panels, dormant=0) -> bool:
     return True
 
 
-def get(config, user, name_of):
+def get(config, user, name_of, of=None):
     """The newest kept view whose dataset ``name_of(dataset)`` knows (the grant's own name for it, else None), as ``get_view`` answers
-    it: ``{"dataset", "age_s", "view", "panels", "dormant"}``; None when there is none."""
-    for entry in sorted(_read(config, user).values(), key=lambda v: v["at"], reverse=True):
+    it: ``{"dataset", "age_s", "view", "panels", "dormant"}``; None when there is none. ``of``: only the views these page loads sent."""
+    kept = _read(config, user)
+    for entry in sorted((v for load, v in kept.items() if of is None or load in of), key=lambda v: v["at"], reverse=True):
         name = name_of(entry["dataset"])
         if name is not None:
             return {"dataset": name, "age_s": max(0, int(time.time() - entry["at"])), "view": entry["view"],

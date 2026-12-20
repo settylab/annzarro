@@ -234,7 +234,7 @@ def _drawn_for(config, user):
             urls = {f: f"{root}{BASE}/{r['id']}/panels/{p['id']}/{f}" for f in got["images"]}
             panels.append({**renders.titled(p), **render_linkage.of_panel(r, p["id"], got), "urls": urls})
         first = next((x for x in panels if "png" in x["urls"] or x["urls"]), None)
-        out.append({"id": r["id"], "agent": r["agent"], "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),
+        out.append({"id": r["id"], "grant": r["grant"], "agent": r["agent"], "at": grants.iso(r["ended_ts"]), "description": label(r["reason"], 200) or label(r["set_name"]),
                     "dataset": r["dataset"], "status": r["status"],
                     "thumb_url": (first["urls"].get("png") or next(iter(first["urls"].values()))) if first else None, "panels": panels})
     return out

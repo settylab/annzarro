@@ -6,7 +6,7 @@ Every agent rule uses exactly one of them, and no rule uses neither (the route-r
 ``page_guard``   for the routes the user's page calls (and the stage document). The user is the signed-in session, or with login off
                  the owner who holds an owner token. A bearer token is never accepted here.
 ``agent_guard``  for ``/mcp`` and ``pair``. Only ``Authorization: Bearer azagt_...`` (a code for ``pair``); cookies are ignored; a
-                 request a browser made on a page's behalf is refused.
+                 request a browser made on a page's behalf is refused. On the entrance only the key of the client certificate.
 
 The address a request comes from grants nothing. The one place an address is read is the transport rule: a server without sign-in
 takes no token and no pairing over plain HTTP from beyond loopback. A server with sign-in takes them wherever it takes the sign-in
@@ -360,6 +360,29 @@ def _no_cookies():
     dict.clear(session._get_current_object())
 
 
+def way_in_use() -> str:
+    """How this request of an agent came, in the words the page shows (:mod:`.key_check`)."""
+    from . import key_check
+    if listeners.on_entrance(request.environ):
+        return key_check.ENCRYPTED
+    return key_check.SITE_HTTPS if _https() else key_check.HTTP
+
+
+def _by_certificate():
+    """On the entrance the key of the client certificate is the proof, never a token or a session id: the refusal, or None with the key's
+    grant in ``g.agent_grant``."""
+    from . import certificates, key_check
+    shown = request.environ.get(listeners.PEER_CERT)
+    if not shown:
+        return refuse("no_certificate", 401)
+    _no_cookies()
+    g.agent_session, key = None, certificates.key_in(shown)
+    g.agent_grant, refused = key_check.of_key(current_app.config, key, request.remote_addr or "", way_in_use()) if key else (None, None)
+    if g.agent_grant is not None:
+        return None
+    return refuse(refused.code, 401, **({"why": refused.why} if refused.why else {})) if refused else refuse("unknown_agent", 401)
+
+
 def agent_guard(view=None, *, token=True):
     """Guard ``view`` as an agent-side route. ``token=False`` is for ``pair`` (a one-time code in the body instead of a bearer);
     ``token="optional"`` is for ``/mcp``, where a request without one reaches only what needs none, and a bad one is still refused."""
@@ -372,8 +395,8 @@ def agent_guard(view=None, *, token=True):
             if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
                 return refuse("browser_request", 403)
             if listeners.on_entrance(request.environ):
-                # the certificate is the proof there, never a token or a session id; no grant holds an agent's key yet
-                return refuse("unknown_agent" if request.environ.get(listeners.PEER_CERT) else "no_certificate", 401)
+                refused = _by_certificate()
+                return refused if refused is not None else fn(*args, **kwargs)
             if not _host_ok():
                 return refuse("unknown_host", 403)
             if not _transport_ok():

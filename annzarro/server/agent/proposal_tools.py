@@ -81,7 +81,7 @@ def _set_document(ctx, real, wanted):
 
 
 def propose_view(ctx, args):
-    tools._need_allowed(ctx)
+    tools.need_page(ctx)
     real = tools._in_scope(ctx, args)
     try:
         wanted = form.propose_args(args)
@@ -255,7 +255,7 @@ tools.register("propose_view", propose_view,
                         "sha256": "The hash of the document the user will see.", "expires": "When it lapses if nobody decides.",
                         "findings": "The check's warnings and notes (errors refuse the proposal).",
                         "replaces": "The id of the proposal this one superseded, or null.", "next": "What to call next."},
-               errors=("not_in_scope", "set_not_found", "source_refused", "cannot_check", "text_required", "text_too_long", "check_failed",
+               errors=("no_page", "not_in_scope", "set_not_found", "source_refused", "cannot_check", "text_required", "text_too_long", "check_failed",
                        "legacy_panels_refused", "render_mismatch", "being_reviewed", "too_many_pending", "store_full"),
                answers="The new proposal, pending. `findings` holds warnings and notes; `replaces` names the proposal it superseded.")
 tools.register("get_proposal", get_proposal, "What became of a proposal of this agent: pending, accepted, declined or ended, and what "

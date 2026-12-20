@@ -41,7 +41,9 @@ def root() -> str:
 
 def _answer_hello():
     if listeners.on_entrance(request.environ):
-        return hello.answer(current_app.config, app_state().instance)
+        from . import certificates
+        shown = request.environ.get(listeners.PEER_CERT)
+        return hello.answer(current_app.config, app_state().instance, shown and certificates.key_in(shown), request.args.get("invite"))
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
                         "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
@@ -137,11 +139,14 @@ def register(app, config) -> None:
     bp.add_url_rule(wire.HELLO_PATH, "hello", guard.open_route(_answer_hello), methods=["GET"])
     from . import stage
     stage.add_to(bp)
-    from . import mcp, page_routes, pair, proposal_routes, prove, reach, render_routes
+    from . import collect, guide, mcp, page_routes, pair, proposal_routes, prove, reach, render_routes, request_routes
     from . import proposal_tools  # noqa: F401  (registers its tools)
     render_routes.add_to(bp)
     proposal_routes.add_to(bp)
     page_routes.add_to(bp)
+    request_routes.add_to(bp)
+    collect.add_to(bp)
+    guide.add_to(bp)
     pair.add_to(bp)
     mcp.add_to(bp)
     prove.add_to(bp)

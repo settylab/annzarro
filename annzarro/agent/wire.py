@@ -16,6 +16,8 @@ PROVE_PATH = API + "/prove"
 LOCAL_HELLO_PATH = API + "/local/hello"
 LOCAL_UNLOCK_PATH = API + "/local/unlock"
 LOCAL_CONNECT_PATH = API + "/local/connect"
+COLLECT_PATH = API + "/collect"
+GUIDE_PATH = API + "/guide"
 
 # ---- headers ----------------------------------------------------------------------------------------------------------------
 INSTANCE_HEADER = "X-AnnZarro-Instance"
@@ -50,3 +52,8 @@ AGENT_KEY_PREFIX = "AZA1"
 CONNECT_PREFIX = "AZC1"
 #: characters of ``PAIRING_ALPHABET`` that hold the hash, 5 bits each: 200 bits. Two check characters follow them
 FINGERPRINT_LENGTH = 40
+
+# ---- pairing by request code (contract 0.10.0, section 6) -------------------------------------------------------------------------
+#: the listener a request came to, as the agent signs it
+WAY_ENTRANCE = "entrance"
+WAY_PAGE = "page"

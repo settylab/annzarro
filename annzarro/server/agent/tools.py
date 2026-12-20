@@ -16,7 +16,7 @@ from annzarro.agent.describe import label, plain_label
 from annzarro.agent.wait import WAIT_MAX_S
 from annzarro.utils.host_words import hw
 
-from . import activity, datasets, grants, levels, limits, pair as pairing_tool, views
+from . import activity, datasets, grants, levels, limits, pages, pair as pairing_tool, views
 from . import errors as codes
 from .shape import violation
 from .errors import CANNOT_CHECK, CANNOT_READ, NO_SUCH_SET
@@ -57,6 +57,13 @@ def _need_allowed(ctx):
         raise ToolError("not_allowed")
     if ctx.grant["paused"] or ctx.user_paused:
         raise ToolError("paused")
+
+
+def need_page(ctx):
+    """For a call whose answer, or whose question to the user, is in the agent's page: an agent with a key belongs to one page."""
+    _need_allowed(ctx)
+    if ctx.grant.get("key") and not pages.is_open(ctx.config, ctx.user, ctx.grant["page"]):
+        raise ToolError("no_page")
 
 
 _REFUSED = {}          # (grant, dataset name) -> when an out-of-scope call was last written to the activity (this process)
@@ -348,11 +355,13 @@ def plot_spec(ctx, args):
 
 
 def get_view(ctx, args):
-    _need_allowed(ctx)
+    need_page(ctx)
     if not ctx.grant["see_view"]:
         raise ToolError("not_in_scope", "The user did not let this agent see their view.")
     # the newest kept view of a dataset this grant holds, asked again now: what another tab shows is not this agent's
-    found = views.get(ctx.config, ctx.user, lambda path: datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path))
+    page = ctx.grant.get("page") if ctx.grant.get("key") else None
+    found = views.get(ctx.config, ctx.user, lambda path: datasets.named_in_grant(ctx.config, ctx.user_name, ctx.grant, path),
+                      of=page and (page, *pages.loads(ctx.config, ctx.user, page)))
     _log(ctx, "looked at your view", None)
     if found is None:
         return {"dataset": None, "age_s": None, "view": None, "panels": None, "dormant": 0, "note": "The page has not sent its view yet."}
@@ -478,7 +487,7 @@ TOOLS = {
                      {"dataset": "The dataset of the view; null until the page has sent one.", "age_s": "Seconds since the page sent it.",
                       "view": "The view as the page keeps it.", "panels": "What the page reports of each open panel.",
                       "dormant": "How many filter conditions of other datasets are kept and not applied here.", "note": "How to read the answer."},
-                     _SCOPE, "The newest view of a dataset this agent holds; `dataset` is null until the page has sent one."),
+                     (*_SCOPE, "no_page"), "The newest view of a dataset this agent holds; `dataset` is null until the page has sent one."),
 }
 
 
@@ -585,6 +594,7 @@ def _id_of(args):
 
 
 def _render(module, ctx, args):
+    need_page(ctx)
     _in_scope(ctx, args)          # the lane checks it again; the grant's dataset is asked at every call, here and there
     return module.render(ctx.config, ctx.user, ctx.user_name, ctx.grant, args)
 
@@ -640,7 +650,7 @@ RETURNS_RESULT = {**RETURNS_STATE, "results": "Once drawn: for each plot its tit
                   "layout": "The reference of the composed layout image, when one was made."}
 DRAW_ERRORS = ("not_in_scope", "not_found")
 READ_ERRORS = ("images_off", "images_not_offered", "values_scope_needed")
-RENDER_ERRORS = ("dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
+RENDER_ERRORS = ("no_page", "dataset_not_in_grant", "set_not_found", "source_refused", "bad_set", "not_available", "images_not_offered",
                  "values_scope_needed", "too_many_requests", "too_many_plots", "no_plots", "unknown_panel", "bad_panels", "bad_purpose",
                  "bad_formats", "bad_width", "bad_height", "bad_scale")
 

@@ -6,11 +6,12 @@ bearer), and no route of the agent side (``/mcp``) calls them. A grant that is n
 from __future__ import annotations
 
 import json
+import re
 
 from annzarro.agent import wire
 from flask import current_app, g, jsonify, request
 
-from . import activity, datasets, grants, guard, levels, owner, pairing, proposals, state as state_module, store, tokens, views
+from . import activity, datasets, grants, guard, levels, owner, pages, pairing, proposals, state as state_module, store, tokens, views
 from .shape import PAGE_ID, Route, Shape
 from annzarro.server.policy import agents as settings
 
@@ -24,8 +25,8 @@ MAX_DATASET_PATH = 1000
 #: The version of the state the user saw (``grants.version``), sent with what raises. Read leniently: anything but the one now is an old one.
 SEEN = {"version": {}}
 ALLOW_BODY = Shape({"datasets": {"type": "array", "minItems": 1, "maxItems": MAX_DATASETS, "items": {"type": "string"}},
-                    "see_view": {"type": "boolean", "default": False}, **SEEN},
-                   required=("datasets",), closed=False, about="the datasets the user ticked, and whether the agent may see the view")
+                    "see_view": {"type": "boolean", "default": False}, "page": {"type": "string", "pattern": PAGE_ID}, **SEEN},
+                   required=("datasets",), closed=False, about="the datasets the user ticked, whether the agent may see the view, and the page they are in")
 LEVEL_BODY = Shape({"level": {"type": "string", "enum": list(levels.LEVELS)}, "page": {"type": "string", "pattern": PAGE_ID},
                     "renew": {"type": "boolean", "default": False}, **SEEN},
                    required=("level", "page"), about="the level this page lets the agent have, or the page keeping it (renew)")
@@ -53,11 +54,17 @@ def _user():
     return grants.user_key(g.agent_user)
 
 
-def _now(gid, gone=None):
+def _asked(name="page"):
+    """The page (or its ``load``) that a request says it is of, or None. It only says which page of this user is meant."""
+    said = request.args.get(name, "")
+    return said if re.fullmatch(PAGE_ID, said) else None
+
+
+def _now(gid, gone=None, page=None):
     """The grant as the page shows it (its datasets by the names of :func:`_named`), read in one go: its version is never newer than what is
     said of it. ``gone``: the grant as it was decided, where it has left the store since."""
     data = store.read(_config())
-    [row], _ = _named([grants.public(data["grants"].get(gid, gone), data["paused"].get(_user(), False), data, _config())])
+    [row], _ = _named([grants.public(data["grants"].get(gid, gone), data["paused"].get(_user(), False), data, _config(), page or _asked())])
     return row
 
 
@@ -99,15 +106,17 @@ def _no_dataset(code, status, *names):
 
 
 def get_state():
-    token = request.headers.get(owner.HEADER)
-    tag = state_module.etag(_config(), _user(), _instance(), token)
+    token, page, load = request.headers.get(owner.HEADER), _asked(), _asked("load")
+    if page and load:
+        pages.heard(_config(), _user(), page, load)
+    tag = state_module.etag(_config(), _user(), _instance(), token, page)
     headers = {"ETag": tag, "Cache-Control": "no-store"}
     if request.headers.get("If-None-Match") == tag:
         reply = current_app.response_class(status=304)
     else:
-        body = state_module.build(_config(), _user(), _instance(), token)
+        body = state_module.build(_config(), _user(), _instance(), token, page)
         body["dataset_names"] = {}
-        for key in ("grants", "renders", "drawn", "proposals", "activity_tail"):
+        for key in ("grants", "requests", "renders", "drawn", "proposals", "activity_tail"):
             body[key], names = (_records if key == "activity_tail" else _named)(body[key])
             body["dataset_names"].update(names)
         reply = jsonify(body)
@@ -147,6 +156,8 @@ def _decide(gid, action, mutate, text, extra=None):
                 action, text = "scope", 'You changed what "{name}" may receive.'
             _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}), refused=error.code)
         return _error(error, gid)
+    if grants.is_request(grant):          # every page of the user reads the activity, and this was pasted in one of them
+        return jsonify(_now(gid, grant))
     if action == "deny" and grant["status"] == "revoked":          # an Allow was there first
         action, text = "revoke", REVOKED
     _event(grant, activity.phrase(text, name=grant["name"]), f"agent.{action}", **(extra or {}))
@@ -176,13 +187,16 @@ def allow(gid):
     if chosen is None:
         return _no_dataset("bad_datasets", 400, *([] if bad == "datasets" else body["datasets"]))
     if bad is not None:
-        return guard.refuse("bad_see_view", 400)
+        return guard.refuse("bad_page" if bad == "page" else "bad_see_view", 400)
+    page = body.get("page")
     see_view = ALLOW_BODY.clean(body)["see_view"]
     cap = settings.setting(_config(), "agent.images")
     called = datasets.names(_config(), g.agent_user, {"datasets": chosen})
     reply = _decide(gid, "allow", lambda data: grants.allow(data, _user(), gid, chosen, see_view, grants.clock(), images_cap=cap, called=called,
-                                                            seen=body.get("version")),
+                                                            seen=body.get("version"), page=page),
                    'You allowed "{name}".', {"datasets": len(chosen), "see_view": see_view})
+    if reply.status_code == 200 and page:
+        pages.pressed(_config(), _user(), page)
     if reply.status_code == 409 and not see_view:
         views.drop(_config(), _user())              # the tick may have been taken back: the view goes now
     return reply
@@ -328,18 +342,18 @@ def pause_all():
 def _all_now():
     data = store.read(_config())
     return {"paused": bool(data["paused"].get(_user(), False)), "version": grants.user_version(data, _user()),
-            "grants": _named(grants.listed(_config(), data, _user()))[0]}
+            "grants": _named(grants.listed(_config(), data, _user(), page=_asked()))[0]}
 
 
 def revoke_all():
     def run(data):
         grants.user_decided(data, _user())
-        now = grants.clock()
         ended = []
-        for grant in grants.user_grants(data, _user(), now):
-            if grant["status"] in ("pending", "allowed"):
+        for grant in [g for g in data["grants"].values() if g["user"] == _user()]:
+            if grant["status"] in ("awaited", "pending", "allowed"):
                 grants.revoke(data, _user(), grant["id"])
-                ended.append(grant["id"])
+                if not grants.is_request(grant):
+                    ended.append(grant["id"])
         return ended
     ended = store.update(_config(), run)
     for gid in ended:

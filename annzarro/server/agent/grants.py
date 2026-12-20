@@ -9,6 +9,9 @@ the order is kept here: every decision moves a count, the grant's (``grant["deci
 resume all, revoke all, Lock). The page gets both as one opaque ``version`` and sends back the one the user saw (``seen``). What raises what
 an agent may do is refused (``state_moved``) unless ``seen`` is the version now; what lowers it, or changes nothing, always applies. Raise or
 lower is judged against what is in force, under the store's lock. A missing ``seen`` is an old one.
+
+**What becomes of a row** is the state machine's (:mod:`.machine`): :func:`state` names the state a row is in and :func:`move` is the one
+place that changes it. A grant with a ``key`` is of an agent that proves itself by its key (:mod:`.key_grants`); the others have a token.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ from datetime import datetime, timezone
 
 from annzarro.agent.wire import PROOF_MESSAGE  # noqa: F401  (its old home: ``grants.PROOF_MESSAGE``)
 
-from . import levels
+from . import levels, machine, pages
 
 #: At most this many agents per user (amendment 1, limits).
 MAX_AGENTS = 5
@@ -32,7 +35,7 @@ TOUCH_S = 30              # "last used" is written at most this often per grant
 NAME_CHARS = 40
 SEEN_S = 60               # an address recorded this recently is not written again
 MAX_SEEN = 16             # addresses remembered per grant for that (chosen)
-STATUSES = ("pending", "allowed", "denied", "revoked")
+STATUSES = ("awaited", "pending", "allowed", "denied", "revoked")      # awaited: a pasted request whose agent has not come yet
 IMAGE_SCOPES = ("off", "ask", "on")
 OWNER = "owner"
 
@@ -124,12 +127,54 @@ def new_token() -> str:
 
 
 def live(grant, now) -> bool:
-    """Whether the grant's token may still be used: not ended, not past its lifetime, not idle too long."""
-    if grant["status"] not in ("pending", "allowed"):
+    """Whether the grant (its token, its key, its request) still holds: not ended, not past its lifetime, not idle too long."""
+    if grant["status"] not in ("awaited", "pending", "allowed"):
         return False
-    if now >= grant["expires_ts"]:
+    if now >= grant["expires_ts"] or now >= grant.get("request_ends_ts", now + 1):
         return False
     return now < (grant.get("last_used_ts") or grant["created_ts"]) + grant.get("idle_s", IDLE_DAYS * 86400)
+
+
+def is_request(grant) -> bool:
+    """Whether the row is a pasted request that no agent has collected: it has a code and nothing else of an agent."""
+    return bool(grant.get("pasted"))
+
+
+def state(grant, now, page_open=False) -> str:
+    """The state of the machine the row is in."""
+    if not live(grant, now):
+        return "ended"
+    if grant["status"] != "allowed":
+        return grant["status"]
+    return "paused" if grant["paused"] else "attached" if page_open else "detached"
+
+
+#: why a row ended: the reasons an agent can be told. Where an event has two, it is by the state it met
+REASONS = {"deny": {"awaited": "taken_back", "pending": "not_allowed", None: "removed"}, "pause_all": "taken_back", "lock": "taken_back",
+           "page_gone": "page_closed", "request_timeout": {"awaited": "not_collected", None: "not_allowed"}, "restart": "not_allowed",
+           "expire": "expired", "replaced": "replaced", "new_key": "new_key"}
+
+#: every word of ``ended_by``
+WHY_ENDED = tuple(dict.fromkeys([word for said in REASONS.values() for word in (said.values() if isinstance(said, dict) else (said,))]
+                                + ["unused", "session"]))
+
+
+def move(data, grant, event, now, page_open=False, why=None) -> machine.Step:
+    """What ``event`` does to the row, as the machine has it. Returns the step: its state, and the words for the user and the agent."""
+    before = state(grant, now, page_open)
+    if before == "ended" and grant["status"] not in ("denied", "revoked"):
+        before = {"allowed": "detached"}.get(grant["status"], grant["status"])          # its time is over, and this is the event that says so
+    done = machine.step(before, event, page_open)
+    if done.state == "ended" != before:
+        grant["status"] = "revoked" if grant["status"] == "allowed" else "denied"
+        data["tokens"].pop(grant["token_hash"], None)
+        reason = REASONS.get(event)
+        grant["ended_by"], grant["ended_ts"] = why or (reason.get(before, reason[None]) if isinstance(reason, dict) else reason), now
+    elif done.state in machine.ALLOWED:
+        grant["status"], grant["paused"] = "allowed", done.state == "paused"
+    elif done.state != before:
+        raise ValueError(f"{event} cannot lead a row from {before} to {done.state}")       # a new request is a row of its own
+    return done
 
 
 def mark_plain_http(grant, now, max_s, idle_s):
@@ -169,9 +214,12 @@ def same_name_as(data, grant, now):
     return older[0]["id"] if older else None
 
 
-def public(grant, user_paused=False, data=None, config=None) -> dict:
+def public(grant, user_paused=False, data=None, config=None, page=None) -> dict:
     """The grant as the page sees it (M2-CONTRACT section 3a): no token hash, no internal clocks. A pending one also says how the agent
-    came (``via``, ``code_made``) and, with ``data`` (the store), which other agent of the user it is named like (``same_name_as``)."""
+    came (``via``, ``code_made``) and, with ``data`` (the store), which other agent of the user it is named like (``same_name_as``).
+
+    One with a key also says its ``way``, its ``page`` as seen from the page ``page`` that asks (``here``, ``open``: another one, ``closed``,
+    ``none``), what its line reports (``connected``) and, once over, why (``ended``)."""
     out = {"id": grant["id"], "name": grant["name"], "status": grant["status"], "created": iso(grant["created_ts"]),
             "last_used": iso(grant.get("last_used_ts")), "last_address": grant.get("last_address"),
             "datasets": list(grant["datasets"]), **levels.of(config, grant), "see_view": bool(grant["see_view"]),
@@ -182,21 +230,43 @@ def public(grant, user_paused=False, data=None, config=None) -> dict:
     if data is not None and grant["status"] == "pending":       # the page's row; the administrator's list has none of the three
         out["via"], out["code_made"] = grant.get("via"), iso(grant.get("code_made_ts"))
         out["same_name_as"] = same_name_as(data, grant, clock())
+    if grant.get("key"):
+        out["way"] = grant.get("way")
+        if data is not None:
+            out["page"] = page_word(config, grant, page)
+            out["connected"] = {**grant["told"], "at": iso(grant["told"]["at"]), "address": grant["last_address"]} if grant.get("told") else None
+            out["ended"], out["same_name_as"] = grant.get("ended_by"), same_name_as(data, grant, clock())
     if data is not None:
         out["version"] = version(data, grant)
     return out
 
 
-def listed(config, data, user, now=None) -> list:
-    """Every grant of the user as ``GET state`` gives it."""
-    return [public(g, data["paused"].get(user, False), data, config=config) for g in user_grants(data, user, now)]
+def page_word(config, grant, asking=None) -> str:
+    """Where the agent's page is: ``none``, ``here`` (it is the page that asks), ``open`` or ``closed``."""
+    page = grant.get("page")
+    if not page:
+        return "none"
+    return "here" if page == asking else "open" if config is not None and pages.is_open(config, grant["user"], page) else "closed"
+
+
+def listed(config, data, user, now=None, page=None) -> list:
+    """Every grant of the user as ``GET state`` gives it to ``page``."""
+    return [public(g, data["paused"].get(user, False), data, config=config, page=page) for g in user_grants(data, user, now)]
 
 
 def user_grants(data, user, now=None):
-    """The user's grants that are still of interest: live ones, and ended ones for a day (so the panel can say what happened)."""
+    """The user's agents that are still of interest: live ones, and ended ones for a day (so the panel can say what happened). Pasted
+    requests are not among them."""
     now = clock() if now is None else now
-    return sorted((g for g in data["grants"].values() if g["user"] == user and (live(g, now) or now < g["expires_ts"] + 86400)),
+    return sorted((g for g in data["grants"].values() if g["user"] == user and not is_request(g) and (live(g, now) or now < g["expires_ts"] + 86400)),
                   key=lambda g: g["created_ts"])
+
+
+def places(data, user, now, without=()) -> int:
+    """How many of the user's ``MAX_AGENTS`` places are taken. A request that replaces an agent takes none beside it."""
+    held = [g for g in data["grants"].values() if g["user"] == user and live(g, now) and g not in without]
+    replaced = {g["replaces"] for g in held if g["status"] == "awaited" and g.get("replaces")} & {g["id"] for g in held}
+    return len(held) - len(replaced)
 
 
 def create(data, user, name, address, now, *, session=False, secret=None, via=None, code_made=None, account=None, plain_http=None):
@@ -210,21 +280,18 @@ def create(data, user, name, address, now, *, session=False, secret=None, via=No
     if secret is not None and token_hash(secret) in data["tokens"]:
         raise GrantError("already_paired", 409)
     again = [g for g in data["grants"].values() if via is not None and g["user"] == user and g["status"] == "pending"
-             and g["name"] == name and g.get("made_from") == address and g.get("account") == account]     # a later account of the name is another
-    agents = [g for g in data["grants"].values() if g["user"] == user and live(g, now) and g not in again]
-    if len(agents) >= MAX_AGENTS:
+             and not g.get("key") and g["name"] == name and g.get("made_from") == address and g.get("account") == account]     # a later account of the name is another
+    if places(data, user, now, without=again) >= MAX_AGENTS:
         raise GrantError("too_many_agents", 403)
     for older in again:
-        older["status"] = "denied"
-        data["tokens"].pop(older["token_hash"], None)
+        move(data, older, "deny", now)
     token = secret if secret is not None else new_token()
     gid = secrets.token_hex(8)
     lifetime = SESSION_HOURS * 3600 if session else TOKEN_DAYS * 86400
-    data["grants"][gid] = {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None,
-                           "last_address": address, "datasets": [], "see_view": False, "scopes": {}, "paused": False,
-                           "expires_ts": now + lifetime, "token_hash": token_hash(token), "session": bool(session) or secret is not None,
-                           "proof_key": None if secret is not None else proof_key(token), "via": via, "code_made_ts": code_made,
-                           "account": account, "made_from": address, "replaced": len(again)}
+    data["grants"][gid] = {**new_row(gid, user, name, address, now, via=via, account=account), "expires_ts": now + lifetime,
+                           "token_hash": token_hash(token), "session": bool(session) or secret is not None,
+                           "proof_key": None if secret is not None else proof_key(token), "code_made_ts": code_made,
+                           "made_from": address, "replaced": len(again)}
     if plain_http is not None:
         mark_plain_http(data["grants"][gid], now, *plain_http)
     data["tokens"][token_hash(token)] = gid
@@ -232,9 +299,15 @@ def create(data, user, name, address, now, *, session=False, secret=None, via=No
     return data["grants"][gid], (None if secret is not None else token)
 
 
+def new_row(gid, user, name, address, now, via, account) -> dict:
+    """What every row of the store has, asking and with nothing given yet."""
+    return {"id": gid, "user": user, "name": name, "status": "pending", "created_ts": now, "last_used_ts": None, "last_address": address,
+            "datasets": [], "see_view": False, "scopes": {}, "paused": False, "token_hash": None, "session": False, "via": via, "account": account}
+
+
 def _forget_dead(data, now):
     """Drop grants a week past their end, and token index entries of ended grants."""
-    for gid in [g for g, v in data["grants"].items() if now > v["expires_ts"] + 7 * 86400]:
+    for gid in [g for g, v in data["grants"].items() if v["token_hash"] and now > v["expires_ts"] + 7 * 86400]:
         data["tokens"].pop(data["grants"][gid]["token_hash"], None)
         del data["grants"][gid]
     for h in [h for h, gid in data["tokens"].items() if gid not in data["grants"] or data["grants"][gid]["status"] in ("denied", "revoked")]:
@@ -264,40 +337,52 @@ def default_images(images_cap="on"):
     return "ask" if CAP_RANK[images_cap] >= CAP_RANK["ask"] else "off"
 
 
-def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None, seen=None):
-    """``called``: ``{dataset: the name the agent is told}`` at this moment; a dataset the user loses has no name of its own any more."""
+def given(datasets, see_view, images_cap, called) -> dict:
+    """What an allowed agent may have, as its row keeps it."""
+    return {"datasets": list(datasets), "see_view": bool(see_view), "called": dict(called or {}),
+            "scopes": {d: {"images": default_images(images_cap), "values": False} for d in datasets}}
+
+
+def allow(data, user, gid, datasets, see_view, now, images_cap="on", called=None, seen=None, page=None):
+    """``called``: ``{dataset: the name the agent is told}`` at this moment; a dataset the user loses has no name of its own any more.
+    ``page``: the page the user pressed in, to which an agent with a key then belongs."""
     grant = owned(data, user, gid)
+    if is_request(grant):
+        raise GrantError(MOVED, 409)            # it is allowed already, for the agent that comes with its code
     if grant["status"] == "allowed" and grant["see_view"] and not see_view and seen != version(data, grant):
         grant["see_view"] = False         # an earlier Allow was heard first: what the later one leaves out is taken back
         refused(grant, lowered=True)
     current(data, grant, seen)
     if grant["status"] != "pending" or not live(grant, now):
-        raise GrantError("not_pending", 409)
-    grant.update(status="allowed", datasets=list(datasets), see_view=bool(see_view),
-                 scopes={d: {"images": default_images(images_cap), "values": False} for d in datasets}, called=dict(called or {}))
+        raise GrantError(MOVED if grant.get("key") else "not_pending", 409)
+    move(data, grant, "allow", now, page_open=page is not None)
+    grant.update(given(datasets, see_view, images_cap, called))
+    if grant.get("key"):
+        del grant["request_ends_ts"]
+        grant.update(page=page, expires_ts=now + TOKEN_DAYS * 86400, last_used_ts=now, told={"what": "connected", "at": now})
     decided(grant)
     return grant
 
 
 def deny(data, user, gid, now):
-    """No access for this agent. An Allow that was there first is taken back: the grant is revoked."""
+    """No access for this agent, and a pasted request is taken back. An Allow that was there first is taken back: the grant is revoked."""
     grant = owned(data, user, gid)
     if grant["status"] == "allowed":
         return revoke(data, user, gid)
-    if grant["status"] != "pending":
+    if grant["status"] not in ("awaited", "pending"):
         raise GrantError("not_pending", 409)
-    grant["status"] = "denied"
-    data["tokens"].pop(grant["token_hash"], None)
+    move(data, grant, "deny", now)
     decided(grant)
     return grant
 
 
-def revoke(data, user, gid):
+def revoke(data, user, gid, now=None, why=None):
+    """End the grant whatever it was. A grant that asked and was never allowed counts as revoked here too."""
     grant = owned(data, user, gid)
     if grant["status"] in ("denied", "revoked"):
         raise GrantError("already_ended", 409)
+    move(data, grant, "deny", clock() if now is None else now, why=why)
     grant["status"] = "revoked"
-    data["tokens"].pop(grant["token_hash"], None)
     decided(grant)
     return grant
 
@@ -305,19 +390,33 @@ def revoke(data, user, gid):
 def set_paused(data, user, gid, paused, seen=None):
     grant = owned(data, user, gid)
     current(data, grant, seen, raises=grant["paused"] and not paused)
-    if grant["status"] not in ("pending", "allowed"):
+    if grant["status"] not in ("awaited", "pending", "allowed"):
         raise GrantError("already_ended", 409)
-    grant["paused"] = bool(paused)
+    if grant["status"] == "allowed":
+        move(data, grant, "pause" if paused else "resume", clock())
+    elif is_request(grant) or grant.get("key"):
+        raise GrantError("not_allowed", 409)
+    else:
+        grant["paused"] = bool(paused)          # an agent with a token may be paused before it is allowed
     decided(grant)
     return grant
 
 
 def set_all_paused(data, user, paused, seen=None):
-    """Pause all or resume all. An agent's own pause stays."""
+    """Pause all or resume all. An agent's own pause stays. Pause all takes back the requests that wait for their agent."""
     if not paused and data["paused"].get(user) and seen != user_version(data, user):
         raise GrantError(MOVED, 409)
+    if paused:
+        end_requests(data, user, "pause_all", clock())
     data["paused"][user] = paused
     user_decided(data, user)
+
+
+def end_requests(data, user, event, now):
+    """``event`` (Pause all, Lock) for every pasted request of the user that waits."""
+    for grant in data["grants"].values():
+        if grant["user"] == user and grant["status"] == "awaited":
+            move(data, grant, event, now)
 
 
 def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap="on", values_on=False, seen=None):
