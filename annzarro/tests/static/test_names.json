@@ -202,9 +202,14 @@
   "test_the_instructions_are_the_helpers_and_the_guide_is_annzarros"
  ],
  "annzarro/tests/agent/bridge/test_key_next.py": [
+  "test_a_connection_made_anew_with_a_key_of_before_learns_from_the_file",
+  "test_a_file_that_missed_the_change_does_not_bring_the_old_key_back",
+  "test_a_full_disk_at_the_daily_look_ends_nothing_and_is_one_warning",
+  "test_a_key_that_another_process_left_is_not_taken_from_the_file_again",
   "test_a_key_that_changed_after_the_run_file_was_read_is_met_by_connect",
   "test_a_new_connect_forgets_a_next_key_that_is_not_announced",
   "test_a_next_key_that_another_one_replaced_signs_nothing_any_more",
+  "test_a_next_key_that_cannot_be_written_is_one_warning_and_a_record_in_use_is_none",
   "test_a_next_key_too_far_ahead_is_not_taken",
   "test_a_paused_agent_learns_it_too",
   "test_a_request_that_took_longer_does_not_bring_the_old_key_back",
@@ -216,10 +221,12 @@
   "test_collect_is_signed_for_the_key_that_answers_it",
   "test_connect_keeps_the_key_that_is_announced_while_it_runs",
   "test_going_up_to_the_door_on_the_day_keeps_the_key_that_answered_there",
+  "test_the_daily_look_for_the_door_does_not_bring_the_old_key_back",
   "test_the_door_takes_both_keys_before_and_the_old_one_no_more_after",
   "test_the_request_that_waits_learns_what_is_announced_later",
   "test_what_another_process_wrote_before_the_change_does_not_bring_the_old_key_back",
-  "test_what_connect_wrote_meanwhile_is_not_lost"
+  "test_what_connect_wrote_meanwhile_is_not_lost",
+  "test_what_was_learned_outlives_the_writing_of_another_process"
  ],
  "annzarro/tests/agent/bridge/test_key_orders.py": [
   "test_a_door_that_says_nothing_had_no_call",

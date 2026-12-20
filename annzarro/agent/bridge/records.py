@@ -40,6 +40,10 @@ class RecordError(Exception):
     """A sentence for the agent. Nothing of a key is ever in it."""
 
 
+class InUse(RecordError):
+    """Another process holds the files now."""
+
+
 def home_dir(home: Optional[str] = None) -> Path:
     return Path(home or os.environ.get("ANNZARRO_AGENT_HOME") or HOME).expanduser()
 
@@ -119,14 +123,17 @@ class Files:
     # ---- writing: only while :meth:`hold` is held --------------------------------------------------------------------------------------
 
     def _write(self, end: str, data: bytes) -> None:
-        fd, temporary = tempfile.mkstemp(dir=str(self.folder), prefix=".tmp-")         # 0600
         try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(data)
-            os.replace(temporary, self.path(end))
-        except BaseException:
-            _remove(Path(temporary))
-            raise
+            fd, temporary = tempfile.mkstemp(dir=str(self.folder), prefix=".tmp-")         # 0600
+            try:
+                with os.fdopen(fd, "wb") as handle:
+                    handle.write(data)
+                os.replace(temporary, self.path(end))
+            except BaseException:
+                _remove(Path(temporary))
+                raise
+        except OSError as error:
+            raise RecordError(f"{self.path(end)} cannot be written ({type(error).__name__}).") from None
 
     def _write_json(self, end: str, record: dict) -> None:
         self._write(end, (json.dumps(record, indent=2) + "\n").encode("ascii"))
@@ -193,7 +200,7 @@ def _locked(path: Path, timeout: float) -> int:
                 return fd
             except BlockingIOError:
                 if time.monotonic() >= end:
-                    raise RecordError("Another run of this command for the same agent has not ended. Try again in a minute.") from None
+                    raise InUse("Another run of this command for the same agent has not ended. Try again in a minute.") from None
                 time.sleep(0.1)
     except OSError as error:
         os.close(fd)
