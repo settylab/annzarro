@@ -80,11 +80,14 @@ def test_hidden_imports_include_waitress():
     assert "waitress" in names and "waitress.server" in names
 
 
-def test_server_does_not_import_the_excluded_packages():
-    """EXCLUDES drops numba, cryptography, most of scipy ... from the bundle;
+@pytest.mark.parametrize("agents", [False, True])
+def test_server_does_not_import_the_excluded_packages(agents, tmp_path):
+    """EXCLUDES drops numba, most of scipy ... from the bundle;
     that only works while the server never imports them, also lazily while
     serving requests. (numpy.testing and numpy.f2py looked unused but scipy
-    imports them through its array-API shim.)"""
+    imports them through its array-API shim.) ``cryptography`` is in the bundle:
+    the server imports it when agents are on, to make its key, and never when
+    they are off."""
     modules = [n for n in freeze.hiddenimports() if n != "annzarro.server.gunicorn_config"]
     data = os.path.join(ROOT, "annzarro", "tests", "data")
     # zarr 2 cannot read the v3 fixture (the bundle ships zarr 3).
@@ -111,7 +114,8 @@ baseline = loaded()
 for m in {modules!r}:
     importlib.import_module(m)
 from annzarro.server.core import create_app
-client = create_app({{"TESTING": True, "data_dir": {data!r}}}).test_client()
+client = create_app({{"TESTING": True, "data_dir": {data!r}, "state_dir": {str(tmp_path / "state")!r}, "auth_enabled": False,
+                     "_serves_entrance": {agents}, "port": 47000, "agent": {{"connections": {agents}}}}}).test_client()
 for store in {stores!r}:
     q = urllib.parse.quote(os.path.join({data!r}, store), safe="")
     for url in ("/api/v1/datasets", f"/api/v1/data/info?dataset_path={{q}}",
@@ -121,12 +125,13 @@ for store in {stores!r}:
                 f"/api/v1/data/dataset_structure?dataset_path={{q}}"):
         r = client.get(url)
         assert r.status_code == 200, (url, r.status_code, r.get_data()[:300])
-print(json.dumps(sorted(loaded() - baseline)))
+print(json.dumps([sorted(loaded() - baseline), "cryptography" in sys.modules, client.get("/api/v1/agent/hello").status_code]))
 """
+    (tmp_path / "state").mkdir(mode=0o700)
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True,
                          text=True, timeout=300)
     assert out.returncode == 0, out.stderr[-3000:]
-    assert json.loads(out.stdout.strip().splitlines()[-1]) == [], out.stdout
+    assert json.loads(out.stdout.strip().splitlines()[-1]) == [[], agents, 200 if agents else 404], out.stdout
 
 
 def test_app_version_follows_the_python_package():
@@ -194,9 +199,13 @@ def test_server_tags_responses_with_the_desktop_instance(monkeypatch, tmp_path):
 # --- Licences -------------------------------------------------------------
 
 def _notices():
+    return _script("notices")
+
+
+def _script(name):
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "annzarro_desktop_notices", os.path.join(ROOT, "annzarro", "desktop", "scripts", "notices.py"))
+        f"annzarro_desktop_{name}", os.path.join(ROOT, "annzarro", "desktop", "scripts", f"{name}.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -207,6 +216,108 @@ def test_readline_is_excluded_from_the_frozen_server():
     PyInstaller through Python's readline module (only `flask shell` imports
     it). Excluding the modules keeps libreadline and libtinfo out."""
     assert {"readline", "rlcompleter"} <= set(freeze.EXCLUDES)
+
+
+def _build_server():
+    return _script("build_server")
+
+
+@pytest.mark.parametrize("version,text,good", [
+    ((3, 5, 0, 9, 0), "OpenSSL 3.5.9 29 Sep 2026", True), ((4, 0, 0, 1, 0), "OpenSSL 4.0.1", True),
+    ((3, 0, 0, 2, 0), "OpenSSL 3.0.2 15 Mar 2022", False), ((3, 4, 0, 9, 0), "OpenSSL 3.4.9", False), ((4, 0, 0, 0, 0), "LibreSSL 4.0.0", False)])
+def test_the_app_is_built_with_an_openssl_that_has_the_post_quantum_key_exchange(version, text, good):
+    problem = _build_server().openssl_problem(version, text)
+    assert (problem is None) is good and (good or (text in problem and "3.5 or later" in problem))
+
+
+def test_a_build_with_an_old_openssl_stops_before_it_makes_anything(monkeypatch):
+    build = _build_server()
+    monkeypatch.setattr(build.ssl, "OPENSSL_VERSION_INFO", (3, 0, 0, 2, 0))
+    monkeypatch.setattr(build.ssl, "OPENSSL_VERSION", "OpenSSL 3.0.2 15 Mar 2022")
+    monkeypatch.setattr(build, "run", lambda *a, **k: pytest.fail("a command ran"))
+    monkeypatch.setattr(build.shutil, "rmtree", lambda *a, **k: pytest.fail("a folder was removed"))
+    monkeypatch.setattr(build.venv, "create", lambda *a, **k: pytest.fail("an environment was made"))
+    with pytest.raises(SystemExit, match="OpenSSL 3.0.2"):
+        build.main([])
+
+
+def test_only_the_intel_mac_build_holds_the_library_for_keys_back():
+    build = _build_server()
+    plain = [str(build.REPO), "pyinstaller>=6.10"]
+    assert build.requirements("darwin", "x86_64") == plain + ["cryptography>=48,<49"]
+    for system, machine in (("darwin", "arm64"), ("linux", "x86_64"), ("win32", "AMD64")):
+        assert build.requirements(system, machine) == plain
+
+
+def test_the_library_for_keys_is_in_the_bundle_and_berkeley_db_is_not():
+    assert "cryptography" not in freeze.EXCLUDES and {"_dbm", "_gdbm"} <= set(freeze.EXCLUDES)
+    for name in ("_dbm.cpython-313-x86_64-linux-gnu.so", "_gdbm.cpython-313-darwin.so", "libdb-6.0.so"):
+        assert _notices().forbidden(name), name
+
+
+@pytest.mark.parametrize("said,taken", [
+    ("MIT OR Apache-2.0", ["Apache-2.0"]), ("Apache-2.0 OR GPL-2.0-only", ["Apache-2.0"]), ("MIT", ["MIT"]),
+    ("(MIT OR Apache-2.0) AND Unicode-3.0", ["Apache-2.0", "Unicode-3.0"]), ("Apache-2.0 WITH LLVM-exception", ["Apache-2.0 WITH LLVM-exception"]),
+    ("GPL-2.0-only", None), ("MIT AND GPL-3.0-or-later", None), ("", None)])
+def test_of_a_crates_licences_one_that_may_ship_is_taken(said, taken):
+    assert _notices().crate_licence(said) == taken
+
+
+def _bundle(tmp_path, crates):
+    """What a build with one package collected whose binary contains OpenSSL and these crates ``{name: licence}``."""
+    info = tmp_path / "site" / "keys-1.0.dist-info"
+    (info / "sboms").mkdir(parents=True)
+    (info / "METADATA").write_text("Name: keys\nVersion: 1.0\nLicense-Expression: BSD-3-Clause\n")
+    (info / "LICENSE").write_text("keys licence\n")
+    (info / "RECORD").write_text("keys/_rust.so,,\n")
+    parts = [{"name": n, "version": "1.0", "purl": f"pkg:cargo/{n}@1.0", "licenses": [{"expression": x}]} for n, x in crates.items()]
+    (info / "sboms" / "rust.json").write_text(json.dumps({"components": parts}))
+    (info / "sboms" / "sbom.json").write_text(json.dumps({"components": [{"name": "openssl", "version": "4.1.1", "purl": "pkg:generic/openssl@4.1.1?x"}]}))
+    (tmp_path / "site" / "keys").mkdir()
+    (tmp_path / "site" / "keys" / "_rust.so").write_text("")
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "COLLECT-00.toc").write_text(repr(("dist", [("keys/_rust.so", str(tmp_path / "site" / "keys" / "_rust.so"), "EXTENSION")])))
+    (build / "PYZ-00.toc").write_text("('x.pyz', [])")
+    return tmp_path / "server", build, tmp_path / "site", tmp_path / "python"
+
+
+def test_notices_name_what_is_inside_a_packages_binary_and_inside_the_interpreter(tmp_path):
+    notices = _notices()
+    where = _bundle(tmp_path, {"base64": "MIT OR Apache-2.0", "pem": "MIT"})
+    inventory = {e["component"]: e for e in notices.write_notices(*where, built_in=("_ssl", "_sqlite3", "readline", "math"))}
+    notes = where[0] / notices.OUT_NAME
+    assert inventory["2 Rust crates in keys"]["licence"] == "Apache-2.0 AND MIT"
+    assert "Crichton" not in (notes / "native" / "rust-pem-LICENSE.txt").read_text() and (notes / "native" / "apache-2.0.txt").is_file()
+    assert inventory["OpenSSL 4.1.1 in keys"]["licence"] == "Apache-2.0"
+    assert (notes / "python-packages" / "keys-1.0" / "sboms" / "rust.json").is_file()
+    assert {"OpenSSL", "SQLite", "libedit"} <= set(inventory) and "math" not in str(sorted(inventory))
+    check = _script("licence_check")
+    for entry in inventory.values():
+        assert check.classify(entry["licence"]) in ("ok", "exception"), entry
+        for f in entry["notice"].split(", "):
+            assert (notes / f).exists(), f
+
+
+@pytest.mark.parametrize("crates,options,message", [
+    ({"strict": "GPL-3.0-only"}, {}, "no licence that may ship"), ({"new-one": "MIT"}, {}, "no notice known"), ({"silent": ""}, {}, "no licence that may ship"),
+    ({}, {"built_in": ("readline",), "gnu_readline": True}, "GNU Readline")])
+def test_what_nobody_accounts_for_inside_a_binary_stops_the_build(tmp_path, crates, options, message):
+    with pytest.raises(SystemExit, match=message):
+        _notices().write_notices(*_bundle(tmp_path, crates), **options)
+
+
+def test_every_notice_of_the_tables_is_there():
+    notices = _notices()
+    files = {f for entry in notices.BUILT_IN.values() for f in entry[2]} | set(notices.CRATE_NOTICES.values()) | {notices.APACHE}
+    assert not [f for f in files if not (notices.NOTICES_SRC / f).is_file()]
+
+
+def test_the_workflow_builds_with_the_python_that_has_it_and_checks_the_entrance():
+    with open(os.path.join(ROOT, ".github", "workflows", "build.yml"), encoding="utf-8") as f:
+        text = f.read()
+    assert re.search(r"APP_PYTHON: '3\.13\.\d+'", text) and '"$py" annzarro/desktop/scripts/build_server.py' in text
+    assert re.search(r"smoke_server\.py .*--agents", text)
 
 
 def test_gpl_and_unknown_native_libraries_stop_the_build(tmp_path):

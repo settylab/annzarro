@@ -12,9 +12,8 @@ not need Python.
   h5py, scipy.sparse, Flask, the web frontend with every vendored library and
   font, configuration defaults, licenses): 56 MB on macOS, 90 MB on Windows
   and Linux, where numpy brings its own OpenBLAS. `annzarro.desktop.freeze`
-  lists what goes in and what is left out (scipy beyond `scipy.sparse`,
-  cryptography, ...); a test serves requests and fails if the server imports
-  anything left out.
+  lists what goes in and what is left out (scipy beyond `scipy.sparse`, ...); a
+  test serves requests and fails if the server imports anything left out.
 - The app works with no network: nothing is downloaded at first launch or
   later, and no page loads anything from a CDN. `electron/test/offline-session.js`
   checks this on every CI build (see "Testing").
@@ -61,8 +60,10 @@ The error page (shown if the server does not start) names the log file.
 
 ## Building from source
 
-Needs Python 3.11 (the version releases are built with; later versions work), Node.js
-LTS and npm. Each platform must be built on that platform: the frozen server
+Needs a Python whose OpenSSL is 3.5 or later (`python -c "import ssl; print(ssl.OPENSSL_VERSION)"`;
+agents need it for the post-quantum key exchange, and the build stops without it), Node.js
+LTS and npm. Releases are built with the Python that `uv python install` gives, in the version
+`.github/workflows/build.yml` names. Each platform must be built on that platform: the frozen server
 contains native libraries for the system it was built on.
 
 ```bash
@@ -165,7 +166,9 @@ creates a draft release with every file and `SHA256SUMS.txt`;
 (`scripts/notices.py`): CPython's licence and acknowledgements, the licence
 files of every pip distribution PyInstaller froze in (read from PyInstaller's
 TOC files, so exactly what is in the bundle), and the licences of native
-libraries copied from the build machine, from `notices/`. The build stops if
+libraries copied from the build machine, linked into that Python or into the
+binary of a wheel (`cryptography`: OpenSSL and Rust crates, from the wheel's own
+component lists), from `notices/`. The build stops if
 a native library has no known notice, or if GNU Readline or ncurses (GPL) got
 in: `freeze.EXCLUDES` keeps Python's `readline` module out. Electron's and
 Chromium's licences ship as `LICENSE.electron.txt` and
