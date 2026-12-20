@@ -210,6 +210,11 @@ What a restricted user sees, and how the check works:
   "Dataset not available" notice. Where it names the dataset by a short name (`pub/d.zarr`), the notice says that it is not available
   to them, or no longer exists *under this name*: another grant can make a name longer, so the dataset may be in the list under its longer name. A grant revoked while a dataset is open turns the next read into the dataset browser, with a banner saying
   the dataset is not available; what the browser already holds cannot be recalled.
+- **Panel sets.** A set a restricted user saves keeps a dataset of the data directory by its path from
+  there, which every reader opens it by, so the set names the folders above their grant (`team/pub/d.zarr`
+  where their list says `pub/d.zarr`). A dataset of another directory keeps the name they were shown, by
+  which other users may not find it. A path another user typed into a set's text is shortened for them only
+  where it is written in full.
 - **Fail closed.** If `access.json` cannot be read, the server cannot tell who is restricted, so every
   non-admin gets `503 access_unavailable` on the data routes, and their policy falls back to the most
   restrictive values, until an admin repairs or removes the file. Admins keep working, and the
@@ -226,6 +231,9 @@ datasets** card, which says whether it may also read stores from URLs.
 ### Local data directories
 
 By default the server reads from `server.data_dir` and `server.allowed_dirs`, set in the YAML.
+Write both as full paths without links (`/srv/annzarro/data`, not `data`, `../data` or `~/data`): on a
+server with login a relative data directory serves no dataset, and restricted users are shown names that
+open only where the directories are written in full.
 With [`server.admin_data_roots`]{#data-field-parents} (the **allowed parents**, default none) an
 admin can [add more in the browser]{#data-field-add-directory}: the section lists the
 directories the server reads from (where each comes from, whether it is active, how many stores
