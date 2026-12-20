@@ -63,7 +63,8 @@ def test_off_the_url_map_has_no_agent_rule(tmp_path):
     app = make_app(tmp_path)
     assert agent_rules(app) == []
     assert "agent" not in app.blueprints and not [b for b in app.blueprints if "agent" in b.lower() or "mcp" in b.lower()]
-    assert [r.rule for r in app.url_map.iter_rules() if AGENT_WORD.search(r.rule) or r.rule.startswith("/mcp")] == []
+    # one address answers: the fixed text that tells an agent with a prompt that agents are off (test_agent_text.py)
+    assert [r.rule for r in app.url_map.iter_rules() if AGENT_WORD.search(r.rule) or r.rule.startswith("/mcp")] == ["/agent"]
     assert [r.endpoint for r in app.url_map.iter_rules() if AGENT_WORD.search(r.endpoint) or "mcp" in r.endpoint.lower()] == []
 
 

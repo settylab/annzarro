@@ -1036,7 +1036,8 @@ one that is not a dataset `400 unsupported_type`.
 (http-agents)=
 ## Agent routes
 
-These exist only where agent connections are on ({doc}`../agents`); off, every one is `404`. An agent uses `/mcp`, the
+These exist only where agent connections are on ({doc}`../agents`); off, every one is `404` but `GET /agent`, which says that
+agents are off. An agent uses `/mcp`, the
 pairing and local routes; the page routes are the Agents panel's, and they refuse a bearer token.
 
 ### For an agent
@@ -1049,6 +1050,7 @@ does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, 
 
 | Route | What it does |
 |---|---|
+| `GET /agent` | plain text for an agent that was given a prompt: what to run, what to ask the user for, where the guide is; or that agents are off here. The same for everybody, without sign-in |
 | `POST /mcp` | JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/read` ({doc}`mcp-tools`). A token or a paired `Mcp-Session-Id` for everything but the first three and `pair` |
 | `DELETE /mcp` | ends the grant of the `Mcp-Session-Id` sent (`204`) |
 | `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol, transport}` (`https`, `loopback` or `http`; over plain HTTP where it is accepted also `transport_note`, one sentence for the user): which server this is. Open |
