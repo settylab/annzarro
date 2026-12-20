@@ -37,6 +37,8 @@ _DIRS_MAX = 50000
 class StoreEscapeError(PermissionError):
     """A path the server was about to read resolves outside the data folders."""
 
+    own_words = True            # user_error.client_text
+
     def __init__(self):
         super().__init__(REFUSAL)
 

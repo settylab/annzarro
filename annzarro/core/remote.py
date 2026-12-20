@@ -31,6 +31,7 @@ import zarr
 
 from . import zarr_open
 from annzarro.utils.host_words import hw
+from .user_error import own
 
 logger = logging.getLogger(__name__)
 
@@ -77,9 +78,13 @@ DEFAULT_SINGLE_USER_REQUEST_TIMEOUT_S = 600.0
 class RemoteAccessDenied(PermissionError):
     """The server's remote-store policy forbids opening this URL."""
 
+    own_words = True
+
 
 class RemoteDependencyError(ImportError):
     """The optional packages needed to read this URL scheme are not installed."""
+
+    own_words = True
 
 
 class RemoteTimeout(TimeoutError):
@@ -181,19 +186,19 @@ def validate_remote_url(url: str) -> urllib.parse.SplitResult:
     """
     parts = urllib.parse.urlsplit(url)
     if not parts.netloc:
-        raise ValueError(f"Remote dataset URL has no host or bucket: {url!r}")
+        raise own(ValueError(f"Remote dataset URL has no host or bucket: {url!r}"))
     if parts.username is not None or parts.password is not None:
-        raise ValueError(
+        raise own(ValueError(
             "Remote dataset URLs must not embed credentials; configure "
             "remote_credentials: environment and use the standard credential "
-            "environment variables or profile instead")
+            "environment variables or profile instead"))
     if parts.query or parts.fragment:
-        raise ValueError(
+        raise own(ValueError(
             "Remote dataset URLs must not carry a query string or fragment "
-            "(pre-signed URLs are not supported for zarr stores)")
+            "(pre-signed URLs are not supported for zarr stores)"))
     segments = parts.path.split("/")
     if "." in segments or ".." in segments:
-        raise ValueError(f"Remote dataset URL must not contain '.' or '..' segments: {url!r}")
+        raise own(ValueError(f"Remote dataset URL must not contain '.' or '..' segments: {url!r}"))
     return parts
 
 
@@ -816,12 +821,12 @@ def _classify_open_error(exc: Exception, url: str, policy: RemotePolicy,
     if is_timeout(exc):
         return RemoteTimeout(timeout_message(url, policy))
     if _is_missing_group(exc):
-        return FileNotFoundError(missing)
+        return own(FileNotFoundError(missing))
     if isinstance(exc, RemoteAccessDenied):
         return exc
     if isinstance(exc, ValueError):
         if "contains an array" in str(exc).lower():
-            return ValueError(f"URL points at a zarr array, not an AnnData group: {url}")
+            return own(ValueError(f"URL points at a zarr array, not an AnnData group: {url}"))
         return exc
     if isinstance(exc, PermissionError):
         hint = (" The store may require credentials; set remote_credentials: environment."

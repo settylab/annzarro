@@ -18,7 +18,8 @@ import re
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from ...core import zarr_reader
-from ...core.user_error import public_message
+from ...core.user_error import client_text, public_message
+from annzarro.utils.host_words import hw
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
 from ...core import process_file
 from ...core import get_reader
@@ -155,7 +156,7 @@ def _reader_error_response(exc, dataset_path):
     if isinstance(exc, StaleWriteFlagError):
         return _stale_write_flag_response(exc)
     if isinstance(exc, KeyError):
-        return jsonify({"error": exc.args[0] if exc.args else "Key not found",
+        return jsonify({"error": client_text(exc, "Key not found"),
                         "reason": "key_not_found"}), 404
     exceeded = remote.find_deadline_exceeded(exc)
     if exceeded is not None:
@@ -169,20 +170,21 @@ def _reader_error_response(exc, dataset_path):
         }), 504
     if isinstance(exc, PermissionError):
         return jsonify({
-            "error": str(exc),
+            "error": client_text(exc, f"{hw('Actor')} may not read this dataset"),
             "reason": "access_denied",
             "exception": type(exc).__name__,
         }), 403
     if isinstance(exc, ImportError):
         return jsonify({
-            "error": str(exc),
+            "error": client_text(exc, "A package that reading this dataset needs is missing"),
             "reason": "missing_dependency",
             "exception": type(exc).__name__,
         }), 501
     if isinstance(exc, FileNotFoundError):
         return jsonify({
             # A remote miss may also mean "needs credentials"; its text says so.
-            "error": str(exc) if is_remote_path(dataset_path) else f"Dataset not found: {access.spelled(dataset_path)}",
+            "error": (client_text(exc, f"Dataset not found: {dataset_path}") if is_remote_path(dataset_path)
+                      else f"Dataset not found: {access.spelled(dataset_path)}"),
             "reason": "not_found",
             "exception": type(exc).__name__,
         }), 404

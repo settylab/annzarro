@@ -31,6 +31,7 @@ import contextlib
 import errno
 import hashlib
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -343,7 +344,7 @@ class H5Backend:
             self._drop_clone()
             if "lock" in str(exc).lower() and self.lock == "free":
                 raise ps._refuse("in_use") from exc
-            raise ps._refuse("write_failed", why=str(exc)) from exc
+            raise ps._refuse("write_failed", why=ps._why(exc)) from exc
         self._sweep(self.file)
         return self.file
 
@@ -481,14 +482,15 @@ class H5Backend:
                 raise OSError("the panel sets cannot be read back")
         except Exception as exc:
             self._drop_clone()
-            raise ps._refuse("write_failed", why=f"the file could not be read back after the save ({exc})") from exc
+            logging.getLogger(__name__).error("%s could not be read back after a save: %s", self.path, exc)
+            raise ps._refuse("write_failed", why="the file could not be read back after the save") from exc
         if self.cloned:
             clone = self.work
             try:
                 os.replace(clone, os.path.realpath(self.path))
             except OSError as exc:
                 self._drop_clone()
-                raise ps._refuse("write_failed", why=exc.strerror or str(exc)) from exc
+                raise ps._refuse("write_failed", why=ps._why(exc)) from exc
             self.work, self.cloned = self.path, False
             _fsync_dir(os.path.dirname(os.path.realpath(self.path)))
             return

@@ -809,7 +809,7 @@ def _why(exc: OSError) -> str:
     """The reason a write failed that a client may be told: the operating system's wording ("No space left on device"), which
     names no path; the full error goes to the log."""
     logging.getLogger(__name__).error("Writing a panel set failed: %s", exc)
-    return exc.strerror or "the file system refused the write"
+    return os.strerror(exc.errno) if exc.errno else "the file system refused the write"      # strerror may be HDF5's text
 
 
 def _remove(path: str, parts: Tuple[str, ...]) -> bool:

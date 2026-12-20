@@ -207,6 +207,8 @@ FLOAT64_CELLS = 20_000_000
 class ScoreError(Exception):
     """A request the engine refuses, with the HTTP status, reason code and extra fields the route sends."""
 
+    own_words = True            # user_error.client_text
+
     def __init__(self, status: int, reason: str, message: str, **extra):
         super().__init__(message)
         self.status, self.reason, self.message, self.extra = status, reason, message, extra

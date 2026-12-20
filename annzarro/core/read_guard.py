@@ -80,6 +80,8 @@ class ReadTooLargeError(Exception):
     """A read whose estimated memory is over server.max_read_mb. Carries the
     elements and their estimated sizes; answered 413 ``read_too_large``."""
 
+    own_words = True            # user_error.client_text
+
     def __init__(self, message: str, limit_bytes: int, requested_bytes: int,
                  elements: List[Dict[str, Any]], limit_name: str = "max_read_mb"):
         super().__init__(message)
@@ -156,6 +158,8 @@ def check_response_elements(name: str, shape, row_indices, col_indices) -> None:
 class ReadBusyError(Exception):
     """The server is holding as much pairwise-read memory as it may (see
     admit); answered 503 ``read_busy`` with Retry-After."""
+
+    own_words = True            # user_error.client_text
 
     def __init__(self, message: str, retry_after_s: int):
         super().__init__(message)

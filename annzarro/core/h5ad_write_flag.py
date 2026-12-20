@@ -40,6 +40,8 @@ _M = 0xFFFFFFFF
 class StaleWriteFlagError(OSError):
     """The file cannot be opened because its superblock says it is open for writing (``STALE_MESSAGE``)."""
 
+    own_words = True            # user_error.client_text
+
 
 STALE_MESSAGE = ("This file is marked as open for writing. If a program is writing it, wait for it to finish. If that program "
                  "crashed, the mark is stale: run `annzarro store repair --clear-write-flag {file}`.")

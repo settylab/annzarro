@@ -1,9 +1,42 @@
-"""An error whose text was written for the person using the page.
+"""Which words of an error a client is told: those AnnZarro wrote, never a library's.
 
-The routes answer most ``ValueError`` generically (library text can carry sizes and paths); an exception of this class is one
-AnnZarro raised itself with a message meant to be read ("Remote .h5ad files are not supported", a hint to re-save a file), and
-its text is returned as it is.
+A library's error text can carry sizes, full paths and internals. ``client_text`` is the one place that decides: the words of an
+error are returned when AnnZarro wrote them, else the caller's own sentence, and the library's text goes to the log. An error is ours when its
+class says so (``own_words = True``: ``UserFacingError`` and the typed errors of the readers) or when it was raised through ``own``.
 """
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def own(exc: BaseException) -> BaseException:
+    """``exc``, marked as carrying a message AnnZarro wrote: ``raise own(KeyError("No uns key ..."))``. Never for a text that quotes
+    another error."""
+    exc.own_words = True
+    return exc
+
+
+def _words(exc: BaseException) -> str:
+    return str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)      # str() of a KeyError is its repr
+
+
+def rewrap(exc: BaseException, kind: type, message: str = "") -> BaseException:
+    """``exc`` as a ``kind`` for ``raise rewrap(...) from exc``, with ``message`` (``exc``'s own by default, which ``message`` may quote).
+    Whose words they are goes along, so ``client_text`` decides about the new error as it would about ``exc``."""
+    new = kind(message or _words(exc) or type(exc).__name__)
+    new.own_words, new.public = getattr(exc, "own_words", False), getattr(exc, "public", None)
+    return new
+
+
+def client_text(exc: BaseException, otherwise: str) -> str:
+    """What a client is told about ``exc``: its words when they are ours, else ``otherwise`` (with ``exc.public``, the part of a mixed
+    message that is ours, if it has one)."""
+    text = _words(exc)
+    public = getattr(exc, "public", None)
+    if text and (getattr(exc, "own_words", False) or public == text):
+        return text
+    logger.error("%s: %s: %s", otherwise, type(exc).__name__, exc)
+    return public_message(otherwise, exc)
 
 
 def public_message(base: str, exc: BaseException) -> str:
@@ -14,3 +47,5 @@ def public_message(base: str, exc: BaseException) -> str:
 
 class UserFacingError(ValueError):
     """A ``ValueError`` whose message is safe and useful to show."""
+
+    own_words = True

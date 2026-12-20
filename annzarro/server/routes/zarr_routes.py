@@ -17,6 +17,7 @@ from ...core import categories as category_rules
 from ...core import freshness, moments_cache
 from ...core.zarr_reader import consolidated_staleness, consolidated_notice, ZarrFormatError
 from ...core.read_guard import ReadTooLargeError, ReadBusyError
+from ...core.user_error import client_text
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +189,7 @@ def register_zarr_routes(app, api_version):
         except FileNotFoundError:
             return access.not_found(dataset_path)
         except (ValueError, PermissionError, ImportError) as exc:
-            return jsonify({"error": str(exc)}), 400
+            return jsonify({"error": client_text(exc, "The dataset cannot be opened")}), 400
         from .. import refresh_policy
         refused = refresh_policy.refusal_for_request(app.config)
         if refused:
@@ -342,7 +343,7 @@ def register_zarr_routes(app, api_version):
             return jsonify(info)
         except ValueError as e:
             # Handle validation errors with a 400 Bad Request
-            error_message = str(e)
+            error_message = client_text(e, "The dataset cannot be opened")
             logger.warning(f"Invalid dataset path: {dataset_path}: {error_message}")
             return jsonify({
                 "error": "Invalid dataset path", 
@@ -519,7 +520,7 @@ def register_zarr_routes(app, api_version):
                 "data": data
             })
         except KeyError as e:
-            return jsonify({"error": e.args[0], "reason": "key_not_found"}), 404
+            return jsonify({"error": client_text(e, "Key not found"), "reason": "key_not_found"}), 404
         except (ReadTooLargeError, ReadBusyError):
             raise        # the app's handlers answer 413 read_too_large / 503 read_busy
         except Exception as e:
@@ -565,7 +566,7 @@ def register_zarr_routes(app, api_version):
                 "data": data
             })
         except KeyError as e:
-            return jsonify({"error": e.args[0], "reason": "key_not_found"}), 404
+            return jsonify({"error": client_text(e, "Key not found"), "reason": "key_not_found"}), 404
         except (ReadTooLargeError, ReadBusyError):
             raise        # the app's handlers answer 413 read_too_large / 503 read_busy
         except Exception as e:
