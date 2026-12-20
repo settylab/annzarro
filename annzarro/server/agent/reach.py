@@ -2,7 +2,8 @@
 
 Only server-side facts; the page adds its own (the address in the browser, the secure context). Nothing here is a secret.
 ``machine`` is given only where ``/status`` would show it to this user: an administrator where login is on, anyone where login is off
-and the server listens on loopback only.
+and the server listens on loopback only. ``elsewhere`` is the name a prompt gives an agent on another computer (contract 0.10.0, 6.5), where
+the server listens beyond loopback: to the owner of a server without sign-in, and to an administrator.
 """
 from __future__ import annotations
 
@@ -50,6 +51,12 @@ def _machine_shown(config) -> bool:
     return _loopback_only(config)
 
 
+def _elsewhere(config):
+    if _loopback_only(config) or config.get("auth_enabled", False) and not _machine_shown(config):
+        return None
+    return socket.gethostname()
+
+
 def _hints():
     found = []
     if os.environ.get("SLURM_JOB_ID") or os.environ.get("PBS_JOBID") or os.environ.get("LSB_JOBID"):
@@ -70,5 +77,6 @@ def facts(config, *, local_connect: bool) -> dict:
     return {"server_port": int(config.get("port", 8000) or 8000), "prefix": request.script_root or "",
             "https": bool(config.get("https_enabled")), "listen_loopback": _loopback_only(config), "proxy": _proxy(config),
             "cert_sha256": certificate_sha256(config), "machine": socket.gethostname() if _machine_shown(config) else None,
+            "elsewhere": _elsewhere(config),
             "hints": _hints(), "desktop": desktop(), "local_connect": bool(local_connect),
             "host_known": guard.host_known(config, request.host)}

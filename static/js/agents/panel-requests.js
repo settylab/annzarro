@@ -1,0 +1,73 @@
+/**
+ * What the panel says of agents that connect by a request code (contract 0.10.0, 6.3 and 6.7): the codes the user pasted, while they wait
+ * and when they ended; the line that tells who came; and whose page an agent belongs to. What was dismissed is in `ctx.told`.
+ */
+import { h, button, clock } from './dom.js';
+import { agentName } from './frame.js';
+import { isLoopbackHost } from './connect-prompt.js';
+import { fromWords, sameNameAs, otherWords } from './allow-facts.js';
+import { askInCard } from '../ui/card-dialog.js';
+import { WAITING, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, moveQuestion } from './connect-words.js';
+
+const endedLine = (request) => `${request.id} ended`;
+const cameLine = (grant) => `${grant.id} ${grant.connected.at}`;
+
+/** The pasted requests that have something to say here: the ones that wait, and the ended ones until they are dismissed. */
+function openRequests(state, told) {
+    return (state.requests || []).filter((r) => r.ended === null || (REQUEST_ENDED[r.ended] && !told.request.has(endedLine(r))));
+}
+
+/** The agents of this page whose coming, or whose change to a way others can read, the user has not answered. */
+function arrivals(state, told) {
+    return (state.grants || []).filter((g) => g.status === 'allowed' && g.page === 'here' && g.connected && g.way && !told.agent.has(cameLine(g)));
+}
+
+/** How many lines wait for the user's word: the button's badge counts them. */
+export const messageCount = (state, told) => arrivals(state, told).length + openRequests(state, told).filter((r) => r.ended !== null).length;
+
+function requestCard(request, ctx) {
+    const card = (...parts) => h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { grant: request.id } }, ...parts);
+    const code = h('div', { class: 'agents-code small', text: request.request });
+    if (request.ended !== null) {
+        return card(h('div', { class: 'small', text: REQUEST_ENDED[request.ended] }), code,
+            button('Dismiss', () => { ctx.told.request.add(endedLine(request)); ctx.repaint(request.id); }, { focusKey: `dismiss-${request.id}` }));
+    }
+    return card(h('div', { class: 'small', text: WAITING }), code,
+        h('div', { class: 'small text-muted', text: `Until ${clock(request.expires)}${request.here ? '' : ' \u00b7 pasted in another page of yours'}` }),
+        button('Deny', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `deny-r-${request.id}` }));
+}
+
+/** "Codes you pasted": nothing at all while there is none. */
+export function requestsSection(state, ctx) {
+    const shown = openRequests(state, ctx.told);
+    if (!shown.length) return [];
+    return [h('h3', { class: 'agents-heading', text: 'Codes you pasted', attrs: { tabindex: '-1' } }), ...shown.map((r) => requestCard(r, ctx))];
+}
+
+/** One card for each agent of this page that came, until the user says that it is theirs or removes it. */
+export function arrivalCards(state, ctx) {
+    const desktop = !!(state.policy && state.policy.reach && state.policy.reach.desktop);
+    return arrivals(state, ctx.told).map((grant) => {
+        const { what, address } = grant.connected;
+        const from = isLoopbackHost(address) && !desktop ? 'AnnZarro\u2019s own computer' : fromWords(address) || 'an address that was not recorded';
+        const other = sameNameAs(grant, state.grants);
+        const dismiss = () => { ctx.told.agent.add(cameLine(grant)); ctx.repaint(grant.id); };
+        const came = what === 'connected';
+        return h('div', { class: 'agents-card', attrs: { tabindex: '-1' }, data: { grant: grant.id } },
+            h('div', { class: 'small', attrs: { role: 'status' } }, ...(came ? connectedWords(grant.name, from, grant.way) : changedWayWords(grant.name, grant.way))),
+            other ? h('div', { class: 'small fw-semibold' }, 'You already have an agent named ', agentName(other.name || grant.name), `${otherWords(other)}. This is another one.`) : null,
+            h('div', { class: 'd-flex gap-2 mt-1' }, button(came ? 'Yes' : 'OK', dismiss, { kind: 'primary', focusKey: `came-${grant.id}` }),
+                button('Remove', () => ctx.act(grant.id, (api) => api.revoke(grant.id)), { kind: 'danger', focusKey: `remove-${grant.id}` })));
+    });
+}
+
+/** Where the agent's page is, if it is not this one, with the press that moves the agent here. */
+export function pageLine(grant, ctx, card) {
+    if (grant.page === undefined || grant.page === 'here') return null;
+    const other = grant.page === 'open';
+    const press = button(other ? 'Move here' : 'Use here', async () => {
+        if (other && !(await askInCard(card, moveQuestion(grant.name), 'Move'))) return;
+        await ctx.usePage(grant);
+    }, { focusKey: `page-${grant.id}` });
+    return h('div', { class: 'small agents-page-line' }, ...(other ? otherPageWords(grant.name) : closedPageWords(grant.name)), ' ', press);
+}

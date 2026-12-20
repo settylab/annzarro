@@ -9,10 +9,13 @@ import { appUrl } from '../utils/app-url.js';
 import { csrfFetch } from '../utils/csrf.js';
 import { readJson } from '../utils/load-scope.js';
 import { OWNER_HEADER } from './owner.js';
-import { headers, contract } from './contract.js';
+import { headers, contract, routes } from './contract.js';
 
 export const INSTANCE_HEADER = headers.instance; // export-unused-ok: held to the contract by agents-contract-connect.test.mjs
 const ID_SHAPE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Whether this AnnZarro has the route of New key (contract 0.10.0, 5.5). */
+export const canMakeKey = !!routes.new_key;
 
 class AgentApiError extends Error {
     constructor(status, code, message, data = null) {
@@ -28,9 +31,10 @@ class AgentApiError extends Error {
  * @param {object} [env]
  * @param {Function} [env.fetchImpl] - defaults to the page's fetch
  * @param {() => string|null} [env.getOwner] - the owner token, or null
+ * @param {() => string|null} [env.getPage] - the page's id (page-identity.js): what an answer says of an agent's page is as seen from it
  * @param {(path: string) => string} [env.url] - turns `/api/v1/agent/...` into this page's address
  */
-export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, url = appUrl } = {}) {
+export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), getOwner = () => null, getPage = () => null, url = appUrl } = {}) {
     let instance = null;
 
     function headers(extra = {}) {
@@ -58,6 +62,9 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
     }
 
     const post = async (path, body = {}) => json(await call('POST', path, body));
+    const asPage = (path, load = null) => (getPage() ? `${path}?${new URLSearchParams({ page: getPage(), ...(load ? { load } : {}) })}` : path);
+    /** A decision about an agent, or all: the answer shows them as this page sees them. */
+    const decide = (path, body) => post(asPage(path), body);
     const id = (value) => {
         if (!ID_SHAPE.test(String(value))) throw new Error('agent id has an unexpected form');
         return encodeURIComponent(value);
@@ -84,8 +91,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
             return response.ok ? readJson(response) : null;
         },
         /** The state answer, with the ETag sent back; `unchanged` on 304. */
-        async state(etag) {
-            const response = await call('GET', 'state', undefined, etag ? { 'If-None-Match': etag } : {});
+        async state(etag, load = null) {
+            const response = await call('GET', asPage('state', load), undefined, etag ? { 'If-None-Match': etag } : {});
             if (response.status === 304) return { status: 'unchanged' };
             if (response.status === 403) {
                 const data = await readJson(response);
@@ -101,19 +108,30 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         makePairing: () => post('pairing'),
         async voidPairing() { await json(await call('DELETE', 'pairing')); },
         // `version`, where a call takes it: the state the user saw when they chose. The server refuses to widen anything from an older one.
-        allow: (grant, { datasets, seeView, version }) => post(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView, version }),
-        deny: (grant) => post(`grants/${id(grant)}/deny`),
-        revoke: (grant) => post(`grants/${id(grant)}/revoke`),
-        pause: (grant) => post(`grants/${id(grant)}/pause`),
-        resume: (grant, version) => post(`grants/${id(grant)}/resume`, { version }),
+        // `page`: the page an agent with a key belongs to from then on
+        allow: (grant, { datasets, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView, version, ...(page ? { page } : {}) }),
+        /** The connect string of a prompt, with an invitation that lives long enough: asked anew at every Copy. */
+        prompt: () => post('prompt'),
+        /** The request code the user pasted: that is the Allow for the agent that comes with it. */
+        paste: ({ request, page, datasets, seeView, replaces, version }) => post('requests', { request, page, datasets, see_view: !!seeView, replaces: replaces || null, version }),
+        /** Use here and Move here. */
+        usePage: (grant, page, version) => decide(`grants/${id(grant)}/page`, { page, version }),
+        /** This load of the page closes, for the `count`-th time. The request outlives the page. */
+        bye: async (page, load, count) => json(await call('POST', `pages/${id(page)}/bye`, { load, count }, {}, { keepalive: true })),
+        /** A new key for AnnZarro: every agent ends. The route's name is the contract's, once there is one (`canMakeKey`). */
+        newKey: () => post(routes.new_key.path),
+        deny: (grant) => decide(`grants/${id(grant)}/deny`),
+        revoke: (grant) => decide(`grants/${id(grant)}/revoke`),
+        pause: (grant) => decide(`grants/${id(grant)}/pause`),
+        resume: (grant, version) => decide(`grants/${id(grant)}/resume`, { version }),
         /** A level for this page, or keeping the one it holds (`renew`); `keepalive` for the request a closing page sends. */
-        level: async (grant, level, page, { version, renew = false, keepalive = false } = {}) => json(await call('POST', `grants/${id(grant)}/level`,
+        level: async (grant, level, page, { version, renew = false, keepalive = false } = {}) => json(await call('POST', asPage(`grants/${id(grant)}/level`),
             { level, page, version, ...(renew ? { renew: true } : {}) }, {}, keepalive ? { keepalive: true } : {})),
         /** "Add this dataset": the one way a grant gains a dataset. */
-        addDataset: (grant, dataset, version) => post(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
+        addDataset: (grant, dataset, version) => decide(`grants/${id(grant)}/scope`, { dataset, add: true, version }),
         /** The row's tick after Allow: `{see_view}` alone (contract C9). */
-        seeView: (grant, seeView, version) => post(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
-        scope: (grant, { dataset, images, values, version }) => post(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
+        seeView: (grant, seeView, version) => decide(`grants/${id(grant)}/scope`, { see_view: !!seeView, version }),
+        scope: (grant, { dataset, images, values, version }) => decide(`grants/${id(grant)}/scope`, { dataset, images, values, version }),
         consent: (render, { always, version }) => post(`renders/${id(render)}/consent`, { always: !!always, version }),
         cancelRender: (render) => post(`renders/${id(render)}/cancel`),
         decline: (render) => post(`renders/${id(render)}/decline`),
@@ -130,8 +148,8 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         /** Upload the current view while a grant with the tick is active (M2 contract 3a). */
         putView: async (body) => { await json(await call('PUT', 'view', body)); },
         /** `paused: false` is Resume all (contract 3b): resuming each grant leaves the user's switch on. */
-        pauseAll: (paused = true, version = undefined) => post('pause-all', { paused: !!paused, version }),
-        revokeAll: () => post('revoke-all'),
+        pauseAll: (paused = true, version = undefined) => decide('pause-all', { paused: !!paused, version }),
+        revokeAll: () => decide('revoke-all'),
         activity: ({ agent, before } = {}) => {
             const q = new URLSearchParams();
             if (agent) q.set('agent', agent);

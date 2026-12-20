@@ -8,11 +8,11 @@ import os
 import pytest
 
 from annzarro.agent.bridge import command as bridge_command
-from annzarro.server.agent import contract, page_routes, proposal_routes, render_routes
+from annzarro.server.agent import contract, page_routes, proposal_routes, render_routes, request_routes
 from annzarro.server.agent.shape import Shape, WHOLE
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-MODULES = (page_routes, proposal_routes, render_routes)
+MODULES = (page_routes, request_routes, proposal_routes, render_routes)
 VOCABULARY = {"type", "enum", "minLength", "maxLength", "pattern", "minimum", "maximum", "exclusiveMinimum", "minItems", "maxItems", "items",
               "default"}
 

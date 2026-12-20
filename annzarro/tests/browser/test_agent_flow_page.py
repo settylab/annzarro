@@ -59,6 +59,8 @@ def _open_panel(page):
     if page.query_selector("#agents-panel:not([hidden])") is None:
         page.click("#btn-agents")
     page.wait_for_selector("#agents-panel:not([hidden])")
+    # the ways from before the request code are folded: the tests of this file use them
+    page.evaluate("() => { document.querySelector('#agents-panel .agents-older').open = true; }")
 
 
 def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):

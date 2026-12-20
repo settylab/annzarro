@@ -81,7 +81,7 @@ function isPrivateHost(hostname) {
  * The program's path as one word of a shell command: as it stands when it needs no quoting, else quoted for the platform's shell
  * (single quotes; double quotes on Windows). A path that cannot be quoted safely, or none, is the plain command name.
  */
-function shellWord(path, platform) {
+export function shellWord(path, platform) {
     const plain = 'annzarro';
     if (typeof path !== 'string' || !path || path.length > 1000 || /[\p{C}\u2028\u2029`]/u.test(path)) return plain;
     if (platform === 'win32') {
@@ -172,9 +172,9 @@ function serverPortOf(facts) {
  * names 127.0.0.1, so `https` without a well-formed one is refused like any other malformed value.
  */
 function serverSchemeOf(facts) {
-    if (facts.https !== true) return 'http';
+    if (facts.https !== true) return 'http'; // enum-scan-ok: the scheme of an address, not the way of an agent
     checked(facts.certSha256, PIN_SHAPE, 'the certificate fingerprint');
-    return 'https';
+    return 'https'; // enum-scan-ok: the scheme of an address, not the way of an agent
 }
 
 const tunnelHint = (facts) => !!(facts.inJob || (facts.browserPort && facts.serverPort && String(facts.browserPort) !== String(facts.serverPort)));

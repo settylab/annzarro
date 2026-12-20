@@ -196,6 +196,8 @@ def _panel(page):
     _ready(page)
     page.click("#btn-agents")
     page.wait_for_selector("#agents-panel:not([hidden])")
+    # the ways from before the request code are folded: the tests of this file use them
+    page.evaluate("() => { document.querySelector('#agents-panel .agents-older').open = true; }")
 
 
 # ---------------------------------------------------------------------------------------------------------------- off means absent

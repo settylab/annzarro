@@ -1,0 +1,52 @@
+/**
+ * What the page says about an agent that connects by a request code: every sentence of the contract's table for the page (contract 0.10.0,
+ * section 10), in one place. Names are agent text, so a sentence with a name is a list of parts: strings, and the name's frame.
+ */
+import { enums, limits, wordsFor } from './contract.js';
+import { named } from './enum-names.js';
+import { minutes } from './connect-prompt.js';
+import { agentName } from './frame.js';
+
+export const STATE_MOVED = 'Something changed before this choice arrived, so nothing more was allowed. This is how it stands now: choose again if you still want it.';
+
+// ---- the first prompt
+export const UNENCRYPTED_PAGE = 'This page reached you unencrypted. Somebody on the way could have changed it, and this prompt with it.';
+export const WSL = 'An agent inside WSL normally cannot reach this app. Run the agent in Windows.';
+
+// ---- the paste
+export const PASTE_HERE = 'Paste the request code your agent printed. It starts with AZA1-. The agent will belong to this page.';
+export const ONLY_YOUR_OWN = 'Allow only a code that your own agent printed. Whoever holds the key behind this code becomes the agent.';
+
+/** Why a paste was not taken, by the server's word for it. */
+export const PASTE_REFUSED = Object.freeze({
+    not_a_request_code: 'That is not a request code. Paste the code your agent printed: it starts with AZA1-.',
+    copied_wrongly: 'This code was copied wrongly: one of its characters is not right. Ask your agent to print it again.',
+    no_invitation: 'This prompt is too old. Copy the prompt again, give it to your agent, and paste the new code.',
+    too_many_agents: 'Five agents are allowed or waiting, and that is the limit; one of them may be waiting in another page. Remove one, or choose which one this agent replaces.',
+    state_moved: STATE_MOVED,
+});
+
+// ---- a pasted request
+const ENDED = named(enums.ended);
+export const WAITING = `Waiting for the agent with this code. It connects when it asks again, within ${minutes(limits.requestS)}.`;
+/** What is said of a request that ended, by its reason; the other reasons are the user's own decisions and need no word. */
+export const REQUEST_ENDED = Object.freeze({
+    [ENDED.page_closed]: 'The page this code was pasted into was closed, and the request ended. Paste the code once more.',
+    [ENDED.not_collected]: 'No agent came with this code. Ask your agent to run its command again, then paste the code once more.',
+});
+
+// ---- an agent
+/** The way of an agent's most recent request, as its line says it. */
+export const WAY = wordsFor(enums.ways, { encrypted: 'encrypted', http: 'not encrypted (http)', https: 'through this site\u2019s https' }); // enum-scan-ok: the word the user reads, the same as the member's name
+const READ = 'can read what it sends and receives';
+const WAY_AT_LENGTH = wordsFor(enums.ways, { encrypted: WAY.encrypted, http: `${WAY.http}: others on the network ${READ}`, https: `${WAY.https}: the site ${READ}` });
+
+export const connectedWords = (name, from, way) => [agentName(name), ` connected from ${from}, ${WAY_AT_LENGTH[way]}. Does your agent say so?`];
+export const changedWayWords = (name, way) => [agentName(name), ` now connects ${WAY_AT_LENGTH[way]}.`];
+export const closedPageWords = (name) => [agentName(name), ': its page is closed.'];
+export const otherPageWords = (name) => [agentName(name), ' is in another page of yours.'];
+export const moveQuestion = (name) => ['Move ', agentName(name), ' to this page?'];
+export const THIS_PAGE = 'The agent will belong to this page.';
+
+// ---- New key
+export const NEW_KEY = 'Every agent is disconnected and must be connected again, and this page locks. Do this if somebody may have copied AnnZarro\u2019s files.';

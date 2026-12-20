@@ -1,0 +1,145 @@
+/**
+ * "Connect an agent" by a request code (contract 0.10.0, 6.5 and 6.3): first the prompt the user gives to the agent, then the field for the
+ * code the agent prints. On a loopback page one question comes before the prompt: where the agent runs, because that decides the address.
+ *
+ * The prompt holds an invitation that ends, so Copy asks the server for it anew. What is shown is copied at once, inside the press, which is
+ * the only moment some browsers allow it, and again where the server's answer is another one.
+ */
+import { h, button, repaint } from './dom.js';
+import { places, firstPrompt } from './connect-line.js';
+import { PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
+import { reachFacts } from './facts.js';
+import { copyText } from '../utils/clipboard.js';
+import { appRoot } from '../utils/app-url.js';
+import { isDesktop } from '../utils/host-words.js';
+
+const NO_PROMPT = 'AnnZarro did not give a prompt. Try again.';
+const NOT_COPIED = 'Could not copy: select the prompt and copy it.';
+
+/**
+ * @param {{api: object, getState: () => object, instance: () => string, isOpen: () => boolean, paste: (text: string) => Promise<string|null>,
+ *   location?: object, copy?: Function, now?: () => number}} env - `paste` answers what to say where the code was not taken, '' for nothing, null where it was
+ */
+export function createGiveSection(env) {
+    const loc = env.location || globalThis.location;
+    const copy = env.copy || copyText;
+    const now = env.now || Date.now;
+    let place = null;
+    let given = null;           // {connect, expires}: the server's last answer
+    let asking = null;
+    let failed = false;
+    let said = '';
+    let painted = null;
+
+    let program = {};
+    const shell = globalThis.api;
+    if (shell && typeof shell.getAppInfo === 'function') {
+        Promise.resolve(shell.getAppInfo()).then((info) => { program = { cli: info && info.cliPath, platform: shell.platform }; refresh(); }, () => {});
+    }
+
+    const facts = () => reachFacts(loc, appRoot(), (env.getState() || {}).policy, env.instance(), isDesktop(), program);
+    const status = h('span', { class: 'small text-muted', attrs: { role: 'status' } });
+    const top = h('div');
+    const field = h('textarea', { class: 'form-control form-control-sm agents-code-field', attrs: { id: 'agents-paste', rows: 2, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': 'agents-paste-wrong' } });
+    const wrong = h('div', { class: 'small text-danger mt-1', attrs: { id: 'agents-paste-wrong', role: 'alert' } });
+    const go = button('Continue\u2026', () => submit(), { kind: 'primary', focusKey: 'paste-continue' });
+    const pasteStep = h('div', { class: 'agents-step' },
+        h('h4', { class: 'agents-step-title', text: '2. Allow an agent' }),
+        h('label', { class: 'small', text: PASTE_HERE, attrs: { for: 'agents-paste' } }), field, wrong, h('div', { class: 'mt-1' }, go));
+    const el = h('section', { class: 'agents-give', attrs: { 'aria-label': 'Connect an agent' } },
+        h('h3', { class: 'agents-heading', text: 'Connect an agent' }), top, pasteStep);
+
+    field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
+    field.addEventListener('input', () => { wrong.textContent = ''; });
+
+    let sending = false;
+    async function submit() {
+        if (sending) return;
+        sending = true;
+        wrong.textContent = '';
+        const text = field.value;
+        try {
+            const why = await env.paste(text);
+            if (why === null) { if (field.value === text) field.value = ''; } else wrong.textContent = why;
+        } finally { sending = false; }
+    }
+
+    /** The server's prompt, asked once at a time. */
+    function fetchGiven() {
+        asking ||= env.api.prompt().then((got) => { given = { connect: got.connect, expires: Date.parse(got.expires) }; failed = false; }, () => { failed = true; })
+            .then(() => { asking = null; });
+        return asking;
+    }
+    const live = () => !!given && !(given.expires <= now());
+    const compose = () => {
+        try { return firstPrompt({ facts: facts(), place, connect: live() ? given.connect : undefined }); } catch {
+            // a value from AnnZarro has an unexpected form: no prompt is better than a wrong one, since it goes into a command
+            return { kind: 'none', note: 'This AnnZarro sent a value the prompt cannot use safely, so no prompt is shown. Reload the page; if it stays, tell the administrator.' };
+        }
+    };
+
+    async function copyPrompt() {
+        const shown = compose();
+        if (shown.kind !== 'text') { said = 'That prompt was too old. Copy the new one.'; refresh(); return; }
+        const before = given;
+        const early = copy(shown.text);
+        let fresh = shown;
+        if (shown.code) {
+            await fetchGiven();
+            if (failed) { refresh(); return; }
+            fresh = compose();
+        }
+        let done = await early;
+        if (fresh.text !== shown.text) {
+            const newer = await copy(fresh.text);
+            // a browser that copies only inside the press holds the one that was shown, which has not ended: it stays
+            if (!newer && done) given = before;
+            done = newer || done;
+        }
+        said = done ? 'Copied. Paste it into your agent\u2019s chat.' : NOT_COPIED;
+        refresh();
+    }
+
+    function question(choices) {
+        const name = 'agents-place';
+        return h('fieldset', { class: 'agents-question' }, h('legend', { class: 'small fw-semibold mb-1', text: 'Where does your agent run?' }),
+            ...choices.map(([value, label]) => {
+                const id = `${name}-${value}`;
+                return h('div', { class: 'form-check' },
+                    h('input', { class: 'form-check-input', attrs: { type: 'radio', name, id, value, checked: value === place }, data: { focusKey: id }, on: { change: () => { place = value; said = ''; refresh(); } } }),
+                    h('label', { class: 'form-check-label small', text: label, attrs: { for: id } }));
+            }));
+    }
+
+    function promptParts(shown, known) {
+        const note = (text, kind = 'text-muted') => h('p', { class: `small ${kind} mb-1`, text });
+        if (shown.kind === 'question') return [];
+        if (shown.kind === 'none') return [note(shown.note, 'fw-semibold')];
+        const notes = [shown.code !== false && known.plainHttpBeyondLoopback ? note(UNENCRYPTED_PAGE, 'fw-semibold') : null, shown.note ? note(shown.note) : null,
+            shown.code !== false && known.desktop && known.platform === 'win32' ? note(WSL) : null];
+        if (failed) return [...notes, h('p', { class: 'small text-danger mb-1', attrs: { role: 'alert' }, text: NO_PROMPT }), button('Try again', () => { failed = false; refresh(); }, { focusKey: 'give-again' })];
+        if (shown.kind === 'needs_string') return [...notes, note('Asking AnnZarro for the prompt\u2026')];
+        return [...notes, h('pre', { class: 'agents-line', text: shown.text, attrs: { tabindex: '0', 'aria-label': 'Prompt for your agent' } }),
+            h('div', { class: 'd-flex align-items-center gap-2 mt-1' }, button('Copy', copyPrompt, { kind: 'primary', focusKey: 'give-copy' }), status),
+            shown.code ? null : note('It needs no code. Its request then appears here, under Waiting for you.')];
+    }
+
+    function refresh() {
+        const known = facts();
+        const choices = places(known);
+        const shown = compose();
+        if (shown.kind === 'needs_string' && !failed && !asking && env.isOpen()) fetchGiven().then(refresh);
+        pasteStep.hidden = shown.code === false;
+        if (status.textContent !== said) status.textContent = said;
+        const key = JSON.stringify([choices, place, shown, failed, known.platform]);
+        if (key === painted) return;
+        painted = key;
+        repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt' }), choices.length ? question(choices) : null, ...promptParts(shown, known)]);
+    }
+
+    return {
+        el, refresh,
+        /** The panel was closed, or the page locked: the next opening asks for a prompt of its own. */
+        forget() { given = null; failed = false; said = ''; wrong.textContent = ''; },
+    };
+}

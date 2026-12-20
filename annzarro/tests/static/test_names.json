@@ -9774,6 +9774,7 @@
   "an agent's name in the label is agent text: one short plain line",
   "cadence (C8): 2 s while the panel is open, even with no grant; 20 s on an unlocked page with login off",
   "cadence (review L2): a queued drawing no browser has claimed, and one claimed but waiting for an idle moment, are in flight",
+  "cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, 30 s on any other open page",
   "cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, never otherwise",
   "cadence: a live pairing code and a drawing in flight ask every 2 s; an expired code does not",
   "connected: used in the last 5 minutes, a green dot",
@@ -9791,6 +9792,7 @@
   "poller: errors back off from 20 s to a minute and recover",
   "poller: locked stops it for good until kicked again",
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
+  "poller: with no grants it asks every 30 s, so that the server knows the page is open",
   "poller: with no grants it asks once and then never",
   "removing the key from the address keeps everything else",
   "waiting beats connected and drawing",
@@ -9801,6 +9803,13 @@
   "a viewer who is not told the reason is told where it is",
   "server text is text, never markup",
   "the reason and the exact command are shown, the command on its own in a code block"
+ ],
+ "annzarro/tests/js/agents-connect-line.test.mjs": [
+  "a loopback page asks first; under the user\\'s own account no code is needed",
+  "a page at an address of its own asks nothing and gives that address, in exactly two lines",
+  "a value of another form never reaches the command",
+  "each other place has its address",
+  "the app: its own program, under the user\\'s account without a code, under another with one"
  ],
  "annzarro/tests/js/agents-connect-prompt.test.mjs": [
   "(b): 'on this computer' with no tunnel between is the --local line, as on a laptop; with a tunnel it says so (F4)",
@@ -9975,6 +9984,17 @@
   "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
  ],
+ "annzarro/tests/js/agents-page-identity.test.mjs": [
+  "a duplicated tab finds its id in use and makes a new one; the first keeps its own",
+  "a first load makes an id at once and keeps it in the tab; a reload finds it after 300 ms without an answer",
+  "a locked page says nothing to the server",
+  "a page asks at once when it becomes visible or thaws, not when it is hidden or first shown",
+  "a page that is left says goodbye once; one that came back by Back asks at once and says a new goodbye when it is left again",
+  "a tab that slept through the question of its duplicate takes a new id when it wakes, and says which it left",
+  "a tab that wakes beside a duplicate that is just asking keeps its id",
+  "two tabs that ask at once: exactly one keeps the id",
+  "without a channel both keep the id; without a storage the id lasts for the load; a spoiled one is replaced"
+ ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
  ],
@@ -10001,6 +10021,13 @@
   "the remembered entries: the last 10, and a new push drops what it overwrote",
   "the result body the page builds passes the server\\'s own validator (proposal_form.result_body)",
   "the uploader reads only a settled view: in any transition nothing is read or sent"
+ ],
+ "annzarro/tests/js/agents-request-code.test.mjs": [
+  "a code cut short or grown is copied wrongly; another text, also AnnZarro\\'s own key, is no request code",
+  "a code is found in the line the agent printed, whatever its case, hyphens and line breaks",
+  "a connect string goes into a command only in its exact form",
+  "every single changed character, and every two neighbours swapped, is noticed",
+  "the check characters are the ones of the contract\\'s table"
  ],
  "annzarro/tests/js/agents-view-upload.test.mjs": [
   "a card that opens while the view is being read stops the send",

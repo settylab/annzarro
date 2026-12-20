@@ -19,7 +19,7 @@ CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
-REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "hints", "desktop", "local_connect", "host_known"}
+REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "cert_sha256", "machine", "elsewhere", "hints", "desktop", "local_connect", "host_known"}
 
 
 @pytest.fixture(autouse=True)
@@ -72,6 +72,10 @@ def test_state_machine_name_is_shown_only_where_status_would_show_it(tmp_path):
     assert Page(off).get("state").get_json()["policy"]["reach"]["machine"], "no login, loopback"
     wide = make_world(tmp_path / "c", auth=False, host="0.0.0.0")
     assert Page(wide).get("state").get_json()["policy"]["reach"]["machine"] is None, "no login, not loopback only"
+    for world, user, named in ((wide, None, True), (off, None, False), (login, "root", False)):
+        assert bool(Page(world, user).get("state").get_json()["policy"]["reach"]["elsewhere"]) is named, "the name for another computer, where it listens there"
+    hosted = make_world(tmp_path / "hosted", auth=True, host="0.0.0.0")
+    assert [bool(Page(hosted, name).get("state").get_json()["policy"]["reach"]["elsewhere"]) for name in ("alice", "root")] == [False, True]
 
 
 def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):

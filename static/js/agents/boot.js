@@ -23,12 +23,17 @@ import { registerDrawLane } from './draw-boot.js';
 import { SessionManager } from '../session-manager.js';
 import { isDesktop } from '../utils/host-words.js';
 import { createLaneReporter } from './desktop-page.js';
+import { createPageIdentity } from './page-identity.js';
+import { createTold } from './told.js';
 
 /** The stage document (the drawing lane's hidden frame) never runs this interface: it would poll, start a second stage and upload the stage's view. */
 const inStage = (doc) => !!doc.querySelector('meta[name="annzarro-stage"]');
 
 /** Under a mount path other instances may share this origin and its local storage: the token then lives in this tab's own storage (L18). */
 const defaultStorage = (root) => (root ? globalThis.sessionStorage : globalThis.localStorage);
+
+/** A storage of the browser, or null where it refuses. */
+const area = (name) => { try { return globalThis[name]; } catch { return null; } };
 
 async function startAgents({ doc = document, loc = globalThis.location, storage = defaultStorage(appRoot(doc)), fetchImpl } = {}) {
     if (inStage(doc)) return null;
@@ -45,16 +50,22 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     // a key in an address that is plain HTTP beyond loopback is never sent: the connection is open to everyone on the way (L2)
     if (desktop || (key && loc.protocol === 'http:' && !isLoopbackHost(loc.hostname))) key = null;
     let store = null;
-    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), url: appUrl });
+    const areas = { tab: area('sessionStorage'), browser: area('localStorage') };
+    let identity = null;
+    const api = createAgentApi({ fetchImpl, getOwner: () => (store ? store.get() : null), getPage: () => (identity ? identity.id() : null), url: appUrl });
     let hello;
     try { hello = await api.hello(); } catch { return null; }
     if (!hello || !hello.annzarro || typeof hello.instance !== 'string') return null;
     store = desktop ? null : createOwnerStore(storage, hello.instance, appRoot(doc));
+    let controller = null;
+    identity = createPageIdentity({ storage: areas.tab, instance: hello.instance, onChange: (old) => controller && controller.moved(old) });
+    await identity.settle();       // before the first question to the server, which names the page
     registerDrawLane();   // the drawing lane's hooks, before the controller first draws the panel
 
     const button = mountAgentsButton(anchor);
-    const controller = createController({
-        api, button, ownerStore: store, instance: hello.instance, location: loc,
+    controller = createController({
+        api, button, ownerStore: store, instance: hello.instance, location: loc, identity,
+        told: { request: createTold(areas.tab, hello.instance), agent: createTold(areas.browser, hello.instance) },
         desktop, reportLane: createLaneReporter(globalThis.api),
         proposalPage: { createProposals, proposalCard, createProposalNotices, proposalHost, acceptProposal },
         readView: () => SessionManager.captureView(),
