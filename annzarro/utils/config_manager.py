@@ -111,7 +111,8 @@ class ConfigManager:
     )
 
     # Keys that hold whole numbers only: their environment value is never read as a yes or a no ("1" is one hour, not True).
-    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h"), ("agent", "http_max_age_h"), ("agent", "http_idle_h")}
+    INT_ENV_KEYS = {("agent", "owner_max_age_h"), ("agent", "owner_idle_h"), ("agent", "http_max_age_h"), ("agent", "http_idle_h"),
+                    ("agent", "port"), ("agent", "min_version")}
 
     # Keys whose environment value is a comma-separated list.
     LIST_ENV_KEYS = {("server", "allowed_dirs"), ("server", "allowed_hosts"), ("server", "remote_allowlist"), ("server", "metrics_allow")}

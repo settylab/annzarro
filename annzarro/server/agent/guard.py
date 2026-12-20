@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 from flask import abort, current_app, g, jsonify, request, session
 
-from annzarro.server import access, csrf
+from annzarro.server import access, csrf, listeners
 from annzarro.utils.loopback import is_loopback
 from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY, UNDECLARED_PROXY_NOTE
 from . import datasets, owner
@@ -143,6 +143,11 @@ def host_known(config, host) -> bool:
     return name in _own_names(config)      # the one list of the Host rule: the machine's names, the configured host, `agent.public_url`, `server.allowed_hosts`
 
 
+def _host_ok() -> bool:
+    """The Host rule of the agent routes. Not on the entrance: an agent knows AnnZarro by its key there, whatever name it dialled."""
+    return listeners.on_entrance(request.environ) or host_known(current_app.config, request.host)
+
+
 def _proxy_headers() -> bool:
     return any(h in ("forwarded", "x-real-ip", "via") or h.startswith("x-forwarded-")
                for h in (k.lower() for k in request.headers.keys()))
@@ -168,6 +173,8 @@ def _https() -> bool:
     """Whether an agent's request counts as HTTPS: the server terminates TLS itself, or ``server.proxy_count`` declares the proxy
     that says so. Stricter than the session cookie's ``Secure`` flag, which follows ``request.is_secure`` alone: gunicorn also
     believes a scheme header from a forwarder on this machine that nobody declared."""
+    if listeners.on_entrance(request.environ):
+        return True
     if not request.is_secure:
         return False
     if current_app.config.get("proxy_count", 0):
@@ -364,7 +371,10 @@ def agent_guard(view=None, *, token=True):
             # a request a page made (a form, a fetch, DNS rebinding carries Origin or Sec-Fetch-Site in every modern browser)
             if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
                 return refuse("browser_request", 403)
-            if not host_known(current_app.config, request.host):
+            if listeners.on_entrance(request.environ):
+                # the certificate is the proof there, never a token or a session id; no grant holds an agent's key yet
+                return refuse("unknown_agent" if request.environ.get(listeners.PEER_CERT) else "no_certificate", 401)
+            if not _host_ok():
                 return refuse("unknown_host", 403)
             if not _transport_ok():
                 return _insecure_transport()
@@ -445,7 +455,7 @@ def open_route(view, *, proof=False, host=False, browser=True):
             return refuse("bearer_not_accepted", 403)
         if not browser and ("Origin" in request.headers or "Sec-Fetch-Site" in request.headers):
             return refuse("browser_request", 403)
-        if (proof or host) and not host_known(current_app.config, request.host):
+        if (proof or host) and not _host_ok():
             return refuse("unknown_host", 403)
         if proof and browser and not csrf.origin_ok():
             return refuse("browser_request", 403)

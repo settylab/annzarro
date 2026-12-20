@@ -137,6 +137,10 @@ def run_server(
                                                                int(final_config.get("port") or 8000))
     if sockets is None:
         final_config.pop(listeners.KEY, None)
+    # the entrance for agents is opened while the app is made and served below. Werkzeug's reloader (``app.run`` with debug) runs this
+    # twice, and only the process it starts serves
+    reloads = bool(final_config.get("debug")) and sockets is None
+    final_config[listeners.SERVES_ENTRANCE] = with_agents and not detach and (not reloads or os.environ.get("WERKZEUG_RUN_MAIN") == "true")
 
     # Create and configure the Flask app
     app = create_app(final_config)
@@ -241,6 +245,7 @@ def run_server(
                          f"with `kill {proc.pid}`")
             
     else:
+        entrance = app.extensions.get("annzarro_agent_entrance")
         try:
             # Run the server in foreground
             ssl_context = None
@@ -334,6 +339,9 @@ def run_server(
             from annzarro.utils.paths import user_state_dir
             server_record.write(user_state_dir(), use_host, use_port, data_dir, sign_in=app.config.get("auth_enabled", False))
             _exit_with_parent_from_env()
+            if entrance is not None:
+                entrance.start(app)
+                print(entrance.line(), flush=True)
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
                                      threads=final_config.get("threads"),
@@ -351,6 +359,8 @@ def run_server(
                     ssl_context=ssl_context
                 )
         finally:
+            if entrance is not None:
+                entrance.close()
             from annzarro.utils import server_record
             from annzarro.utils.paths import user_state_dir
             server_record.remove(user_state_dir(), only_pid=os.getpid())

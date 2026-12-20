@@ -26,6 +26,9 @@ YAML = "agent.connections"
 
 _GUIDE = "deployment/admin.html"
 
+#: The newest protection version of the entrance: TLS 1.3, its suite, its key exchange and the kind of key (contract 0.10.0, 8.1)
+PROTECTION_VERSION = 1
+
 #: The levels an agent can hold, lowest first: each includes the ones before it (the server's ladder, ``server/agent/levels.py``, and the page read this)
 LEVELS = ("ask", "add", "change")
 
@@ -78,9 +81,19 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
          "One plain-text line shown to users in the text they hand to an agent, for example 'Agents outside the campus network "
          "need the VPN'. Not set by default.")
 
+_declare("agent.entrance", Bool(), True, "Encrypted entrance for agents",
+         "Whether AnnZarro opens an address of its own for agents beside the page: TLS 1.3 with AnnZarro's own key, which agents check. "
+         "Default on. Off, there is no such address and no key is made.")
+_declare("agent.port", Int(min=0, max=65535), 0, "Port of the agents' entrance",
+         "The port agents connect to, on every address the page has. 0, the default: the port used last, else the next free one after "
+         "the page's. With a port set here and in use, agents are off until it is free.")
+_declare("agent.min_version", Int(min=1, max=PROTECTION_VERSION, restrictive="high"), 1, "Oldest protection version for agents",
+         "The oldest protection version agents may use at the entrance. This AnnZarro has version 1 alone.")
+
 SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
             "agent.http_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
-            "agent.render_keep_min", "agent.public_url", "agent.reach_note")
+            "agent.render_keep_min", "agent.public_url", "agent.reach_note", "agent.entrance", "agent.port",
+            "agent.min_version")
 
 
 def enabled(config: Mapping[str, Any]) -> bool:
@@ -143,6 +156,24 @@ def lifetime_problems(config: Mapping[str, Any]) -> list:
                 problems.append(f"{name} must be a whole number of hours from {key.type.min} to {key.type.max}, not {raw!r}")
         if len(values) == 2 and values[1] > values[0]:
             problems.append(f"{idle} ({values[1]}) must not be above {absolute} ({values[0]})")
+    return problems
+
+
+def entrance_problems(config: Mapping[str, Any]) -> list:
+    """What is wrong with the settings of the entrance, one clause each. They keep agents off: a value that was meant to close something
+    must not silently leave it open."""
+    from annzarro.server.policy import REGISTRY, config_lookup
+    expected = {"agent.entrance": "true or false", "agent.port": "a port from 1 to 65535, or 0",
+                "agent.min_version": f"{PROTECTION_VERSION}, the only protection version this AnnZarro has"}
+    problems = []
+    for name, what in expected.items():
+        key = REGISTRY.get(name)
+        found, raw = config_lookup(config, key.config_path)
+        try:
+            if found and raw is not None:
+                key.type.validate(raw)
+        except PolicyValueError:
+            problems.append(f"`{name}` must be {what}, not {raw!r}")
     return problems
 
 

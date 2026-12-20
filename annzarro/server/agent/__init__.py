@@ -13,6 +13,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from annzarro.agent import wire
 from annzarro.server import listeners
+from annzarro.server.policy import agents as agent_settings
 
 from . import guard, owner
 from .instance import instance_id
@@ -39,6 +40,9 @@ def root() -> str:
 
 
 def _answer_hello():
+    if listeners.on_entrance(request.environ):
+        from . import entrance
+        return entrance.hello(current_app.config, app_state().instance)
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
                         "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
@@ -60,7 +64,10 @@ NO_SIGN_IN = ("This AnnZarro has no sign-in. Other users of this machine can ope
 
 
 def _start(app, config, login_off):
-    """Make the run directory and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
+    """Make the run directory, the entrance and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
+    wrong = agent_settings.entrance_problems(config)
+    if wrong:
+        return owner.Problem("; ".join(wrong))
     problem = owner.permission_problem(config)     # the run directory exists whenever agents are on (kept views live there), login on too
     if problem:
         return problem
@@ -79,8 +86,14 @@ def _start(app, config, login_off):
     instance = instance_id(config)
     # asked before anything is emptied or written: the other start's views, tokens and counts are left alone
     problem = owner.another_start(config, instance) if login_off else None
+    opens = config.get(listeners.SERVES_ENTRANCE) and agent_settings.setting(config, "agent.entrance")
+    if opens and not problem:
+        from . import entrance
+        problem = entrance.prepare(app, config, instance)
     problem = problem or owner.start_views(config) or (owner.start_run(config, instance) if login_off else None)
     if problem:
+        if opens and entrance.EXTENSION in app.extensions:
+            app.extensions.pop(entrance.EXTENSION).close()
         return problem
     app.extensions["annzarro_agent"] = AgentState(instance=instance)
     return None
@@ -96,7 +109,6 @@ def register(app, config) -> None:
     With login off the run file is needed (owner proof). Where something keeps agents off (the state directory is not safe, the port is
     another program's, ...) the server logs why, starts with agent features off and lets the page ask why (:mod:`cannot_start`). It
     never changes the mode of the state directory."""
-    from annzarro.server.policy import agents as agent_settings
     problems = agent_settings.lifetime_problems(config)     # a desktop or embedded start has no configuration check before this
     if problems:
         raise ValueError("; ".join(problems))
@@ -147,7 +159,6 @@ def register(app, config) -> None:
     # registered before it), so it goes to the front of the list.
     app.after_request_funcs.setdefault(None, []).insert(0, _finish)
     logger.info("Agent connections are on (instance %s).", instance[:8])
-    from annzarro.server.policy import agents as agent_settings
     if config.get("proxy_count", 0) and not agent_settings.setting(config, "agent.public_url"):
         logger.info("Agents: behind the declared proxy, agents can connect by this machine's name or an IP address only. "
                     "Set agent.public_url to the address agents should use.")

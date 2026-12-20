@@ -696,6 +696,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
              supports_credentials=False)
     
     # A fixed mount point (server.url_prefix), e.g. /explore behind nginx
+    inside = app.wsgi_app
     prefix = normalize_url_prefix(config.get("url_prefix"))
     if prefix:
         app.wsgi_app = PrefixMiddleware(app.wsgi_app, prefix)
@@ -711,6 +712,12 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
             x_host=config.get("proxy_count", 0),
             x_prefix=config.get("proxy_count", 0)
         )
+
+    # Neither is for a request that came to the entrance for agents: no proxy is in front of it and it has no mount point
+    if app.wsgi_app is not inside:
+        from annzarro.server.listeners import on_entrance
+        page_side = app.wsgi_app
+        app.wsgi_app = lambda environ, start_response: (inside if on_entrance(environ) else page_side)(environ, start_response)
 
 #: Folders of the state directory that only AnnZarro writes; closing one closes what an earlier install left in it
 _STATE_FOLDERS = ("logs", "auth", "cache", "panel-sets", "fingerprints", "freshness", "dataset-locks",

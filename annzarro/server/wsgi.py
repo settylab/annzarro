@@ -68,6 +68,7 @@ def load_hosted_config(config_path=None, env=None):
     # what the gunicorn arbiter listens on, for the workers (annzarro/server/listeners.py); never a configuration file's to say
     from annzarro.server import listeners
     flask_config.pop(listeners.KEY, None)
+    flask_config.pop(listeners.SERVES_ENTRANCE, None)
     declared = listeners.from_environment()
     if declared is not None:
         flask_config[listeners.KEY] = declared

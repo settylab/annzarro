@@ -1,0 +1,343 @@
+"""The entrance: the address agents connect to (contract 0.10.0, section 4).
+
+A second listener beside the page's, on the same addresses and a port of its own, with TLS 1.3, AnnZarro's own key (``identity.py``) and
+a client certificate that is asked for and optional. It serves the same application behind a filter that knows a handful of routes.
+
+:func:`prepare` (from ``agent._start``) makes the key and takes the port, :meth:`Entrance.start` serves and :meth:`Entrance.close` ends
+it (both from ``run_server``). Only a process that says it will serve (``listeners.SERVES_ENTRANCE``) opens one.
+
+**Anybody who reaches the port can connect**, so what one connection may cost is bounded here. The handshake runs in the connection's own
+thread, never in the accept loop. Headers must be complete ``HEADER_DEADLINE_S`` after the connection began, whatever arrives meanwhile;
+without a certificate so must the body. ``MAX_CONNECTIONS`` at once, of which ``MAX_STRANGERS`` without a certificate; one more is
+closed at once. One request for each connection: each is its own handshake and its own proof.
+
+**What the page's side believes is not believed here.** A proxy's headers, cookies and tokens are taken out of every request, and the
+application is called inside the parts that read them (``core.configure_app``). Two entries of the request's environment say where it
+came from (``listeners.ENTRANCE``, ``listeners.PEER_CERT``); headers arrive there as ``HTTP_...`` and cannot set them.
+"""
+from __future__ import annotations
+
+import errno
+import io
+import logging
+import socket
+import ssl
+import threading
+import time
+
+from flask import jsonify
+from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
+from werkzeug.wrappers import Response
+
+from annzarro.agent import wire
+from annzarro.server import admin, listeners
+from annzarro.server.policy import agents as settings
+from annzarro.utils.loopback import is_loopback
+
+from . import guard, identity, mcp, owner, reach
+
+logger = logging.getLogger(__name__)
+
+#: ``app.extensions`` key of the :class:`Entrance`
+EXTENSION = "annzarro_agent_entrance"
+VERSIONS = [settings.PROTECTION_VERSION]
+
+HEADER_DEADLINE_S = 10      # from the connection's begin, the handshake included
+MAX_CONNECTIONS = 64
+MAX_STRANGERS = 48          # of these, connections that showed no certificate (none has before its handshake ended)
+SILENCE_S = 60              # chosen: how long one read or write may wait after that
+STRANGER_BODY = guard.PROOF_BODY
+PORTS_TRIED = 16            # after the page's own
+LAST_PORT_FILE = "agent-last-entrance-port"
+
+SUITE = "TLS_AES_256_GCM_SHA384"
+HYBRID = "X25519MLKEM768"
+CLASSICAL = "secp384r1"
+
+#: every route of the entrance. ``collect`` and ``local/connect`` join with pairing by request code
+ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.MCP_PATH), ("DELETE", wire.MCP_PATH)})
+#: and, without sign-in, for programs on this computer
+LOCAL_ROUTES = frozenset({("POST", wire.LOCAL_HELLO_PATH), ("POST", wire.LOCAL_UNLOCK_PATH)})
+
+_NOT_BELIEVED = ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_COOKIE", "HTTP_AUTHORIZATION", "HTTP_X_ANNZARRO_TOKEN")
+
+
+# ---- TLS --------------------------------------------------------------------------------------------------------------------------
+
+def has_hybrid() -> bool:
+    """Whether this Python's OpenSSL has the post-quantum key exchange."""
+    return ssl.OPENSSL_VERSION_INFO >= (3, 5)
+
+
+def _context(found) -> ssl.SSLContext:
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
+    context.num_tickets = 0             # no resumed connection: every one proves both keys
+    _restrict(context)
+    context.load_cert_chain(found.certificate_file, found.key_file)
+    context.load_verify_locations(found.certificate_file)         # the issuer of its agents' certificates, and nobody else
+    context.verify_mode = ssl.CERT_OPTIONAL
+    return context
+
+
+def _restrict(context) -> None:
+    """One cipher suite and the key exchanges of version 1, as far as this Python can say it; :func:`_agreed` looks at the rest."""
+    if hasattr(context, "set_groups"):             # Python 3.15
+        context.set_groups(f"{HYBRID}:{CLASSICAL}" if has_hybrid() else CLASSICAL)
+        context.set_ciphersuites(SUITE)
+    elif not has_hybrid():
+        context.set_ecdh_curve(CLASSICAL)
+
+
+def _agreed(sock) -> bool:
+    if sock.cipher()[0] != SUITE:
+        return False
+    return not hasattr(sock, "group") or str(sock.group()).lower() in (HYBRID.lower(), CLASSICAL)
+
+
+# ---- who is connected --------------------------------------------------------------------------------------------------------------
+
+class _Place:
+    def __init__(self, sock):
+        self.socket = sock
+        self.deadline = time.monotonic() + HEADER_DEADLINE_S
+        self.certified = False
+
+
+class _Places:
+    """The connections of all addresses together."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._held = set()
+
+    def take(self, sock):
+        """A place for a new connection, or None when there is none."""
+        with self._lock:
+            if len(self._held) >= MAX_CONNECTIONS or sum(not p.certified for p in self._held) >= MAX_STRANGERS:
+                return None
+            place = _Place(sock)
+            self._held.add(place)
+            return place
+
+    def leave(self, place) -> None:
+        """Before its socket is closed: the number of a closed one may already be another connection's."""
+        with self._lock:
+            self._held.discard(place)
+
+    def end_late(self) -> None:
+        """Wake every thread whose connection had its time; the thread then closes it."""
+        with self._lock:
+            now = time.monotonic()
+            for place in self._held:
+                if place.deadline is not None and now >= place.deadline:
+                    try:
+                        socket.socket.shutdown(place.socket, socket.SHUT_RDWR)      # not SSLSocket's, which takes the TLS state away
+                    except OSError:
+                        pass
+
+
+# ---- one request -------------------------------------------------------------------------------------------------------------------
+
+class _Handler(WSGIRequestHandler):
+    disable_nagle_algorithm = True
+
+    def __init__(self, request, client_address, server, place):
+        self.place, self.body = place, b""
+        super().__init__(request, client_address, server)
+
+    def version_string(self):
+        return "AnnZarro"
+
+    def log(self, type, message, *args):
+        logger.debug("Agent entrance: " + message.rstrip(), *args)         # strangers write these lines
+
+    def run_wsgi(self):
+        """The headers are complete. The body is read here, whole, so that nothing is read for this connection afterwards."""
+        if self.place.certified:
+            self.place.deadline = None
+        refused = self._read_body()
+        if refused == 0:
+            self.close_connection = True
+            return
+        self.place.deadline = None
+        self.rfile.close()
+        self.rfile = io.BytesIO()
+        if refused:
+            self.send_error(refused)
+            return
+        del self.headers["Expect"]          # answered when the headers were read
+        super().run_wsgi()
+
+    def _read_body(self):
+        """None, the status that refuses the body, or 0 where the client went away in the middle of it."""
+        if "Transfer-Encoding" in self.headers:
+            return 411
+        said = self.headers.get("Content-Length", "0").strip()
+        if not (said.isascii() and said.isdigit()) or len(said) > 18:
+            return 400
+        length = int(said)
+        if length > (mcp.MAX_BODY if self.place.certified else STRANGER_BODY):
+            return 413
+        self.body = self.rfile.read(length)
+        return None if len(self.body) == length else 0
+
+    def make_environ(self):
+        environ = super().make_environ()
+        for name in [n for n in environ if n in _NOT_BELIEVED or n.startswith("HTTP_X_FORWARDED_")]:
+            del environ[name]
+        environ["wsgi.input"] = io.BytesIO(self.body)
+        if "CONTENT_LENGTH" in environ:         # said twice, it could be another number than the one that was read
+            environ["CONTENT_LENGTH"] = str(len(self.body))
+        environ[listeners.ENTRANCE] = True
+        environ[listeners.PEER_CERT] = self.connection.getpeercert(binary_form=True)
+        return environ
+
+
+def _filter(app, sign_in):
+    """``app`` for the routes of the entrance; everything else is answered here."""
+    def answer(environ, start_response):
+        asked = (environ["REQUEST_METHOD"], environ["PATH_INFO"])
+        if "HTTP_ORIGIN" in environ or "HTTP_SEC_FETCH_SITE" in environ:
+            reply = _refusal("browser_request", 403)
+        elif asked in ROUTES or (asked in LOCAL_ROUTES and not sign_in and is_loopback(environ["REMOTE_ADDR"])):
+            reply = app
+        else:
+            reply = _refusal("not_found", 404)
+        return reply(environ, start_response)
+    return answer
+
+
+def _refusal(code, status):
+    return Response(f'{{"error": "{code}"}}\n', status=status, mimetype="application/json", headers={"Cache-Control": "no-store"})
+
+
+class _Server(BaseWSGIServer):
+    """One address of the entrance."""
+    multithread = True
+
+    def __init__(self, listening, app, context, places):
+        host, port = listening.getsockname()[:2]
+        super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
+        listening.close()
+        self.ssl_context = context          # not given to the base class, which would shake hands in the accept loop
+        self.places = places
+
+    def service_actions(self):
+        self.places.end_late()              # at every turn of the accept loop, twice a second at least
+
+    def process_request(self, request, client_address):
+        place = self.places.take(request)
+        if place is None:
+            request.close()
+            return
+        try:
+            threading.Thread(target=self._serve, args=(place, request, client_address), daemon=True, name="agent-connection").start()
+        except RuntimeError:                # no thread to be had
+            self.places.leave(place)
+            request.close()
+
+    def _serve(self, place, sock, client_address):
+        try:
+            sock.settimeout(SILENCE_S)
+            place.socket = sock = self.ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+            sock.do_handshake()
+            if _agreed(sock):
+                place.certified = sock.getpeercert(binary_form=True) is not None
+                _Handler(sock, client_address, self, place)
+        except OSError as error:            # a failed handshake too
+            logger.debug("Agent entrance: a connection ended: %s", type(error).__name__)
+        except Exception:
+            logger.exception("Agent entrance: a request failed")
+        finally:
+            self.places.leave(place)
+            self.shutdown_request(sock)
+
+
+# ---- the listener ------------------------------------------------------------------------------------------------------------------
+
+class Entrance:
+    def __init__(self, sockets, port, found, context):
+        self.port, self.fingerprint = port, found.fingerprint
+        self._sockets, self._context = sockets, context
+        self._servers = []
+        self.addresses = [sock.getsockname()[0] for sock in sockets]
+
+    def line(self) -> str:
+        address = listeners.literal_for({"addresses": self.addresses}) or self.addresses[0]
+        return f"Agents connect to https://{listeners.shown(address, self.port)}  key {self.fingerprint}"
+
+    def start(self, app) -> None:
+        places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
+        self._servers = [_Server(sock, filtered, self._context, places) for sock in self._sockets]
+        for server in self._servers:
+            threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
+
+    def close(self) -> None:
+        for sock in self._sockets:
+            sock.close()
+        for server in self._servers:
+            server.shutdown()               # its loop closes the socket
+        self._servers = []
+
+
+def prepare(app, config, instance):
+    """Make or load the key and take the port; returns the problem that keeps agents off, or None. Every process that serves calls this:
+    ``identity.prepare`` also makes a certificate again that is gone, which ``identity.read`` does not look at."""
+    try:
+        found = identity.prepare(config, instance)
+    except identity.IdentityError as error:
+        return error.problem
+    try:
+        context = _context(found)
+    except (OSError, ValueError) as error:
+        logger.warning("Agents: OpenSSL does not take the key in %s: %s", found.key_file.parent, error)
+        return owner.Problem(f"AnnZarro cannot use its key in {found.key_file.parent}", advice="AnnZarro's log says why")
+    sockets, problem = _listen(config)
+    if problem:
+        return problem
+    port = sockets[0].getsockname()[1]
+    listeners.keep_port(admin.state_dir(config, create=True), LAST_PORT_FILE, port)       # beside the page's
+    app.extensions[EXTENSION] = Entrance(sockets, port, found, context)
+    return None
+
+
+def _listen(config):
+    """``(sockets, None)``: every address the page's side holds, on one port; or ``(None, problem)``."""
+    declared = config.get(listeners.KEY)
+    page = int(declared["port"] if declared else config.get("port") or 8000)
+    chosen = settings.setting(config, "agent.port")
+    if chosen == page:
+        return None, owner.Problem(f"the agent port {page} is the page's own port (`agent.port`)", advice="Set `agent.port` to another one")
+    if chosen:
+        ports = [chosen]
+    else:
+        last = listeners.last_port(admin.state_dir(config), LAST_PORT_FILE)       # agents kept that address
+        after = [0] * PORTS_TRIED if reach.desktop() else range(page + 1, min(page + PORTS_TRIED, 65535) + 1)
+        ports = [port for port in (last, *after) if port is not None and port != page]
+    failure = None
+    try:
+        addresses = declared["addresses"] if declared else listeners.named(config.get("host") or "127.0.0.1")
+        for port in ports:
+            try:
+                return listeners.hold_all(addresses, port), None
+            except OSError as error:
+                failure = error
+    except (OSError, UnicodeError) as error:            # a host that is no name: the page's side says so
+        failure = error
+    logger.warning("Agents: no port for agents: %s", failure)
+    if chosen and getattr(failure, "errno", None) == errno.EADDRINUSE:
+        return None, owner.Problem(f"the agent port {chosen} is in use (`agent.port`)")
+    if chosen:
+        return None, owner.Problem(f"the agent port {chosen} cannot be opened (`agent.port`)", advice="AnnZarro's log says why")
+    return None, owner.Problem("AnnZarro found no free port for agents", advice="Set `agent.port` to one")
+
+
+# ---- hello -------------------------------------------------------------------------------------------------------------------------
+
+def hello(config, instance):
+    """``GET hello`` on the entrance. Nothing secret. ``nonce`` and ``agent`` get their values with pairing by request code."""
+    response = jsonify({"annzarro": True, "instance": instance, "versions": VERSIONS, "min_version": settings.setting(config, "agent.min_version"),
+                        "hybrid": has_hybrid(), "sign_in": bool(config.get("auth_enabled", False)), "next_key": None, "nonce": None, "agent": None})
+    response.headers["Cache-Control"] = "no-store"
+    return response

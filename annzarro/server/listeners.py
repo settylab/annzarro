@@ -22,10 +22,20 @@ logger = logging.getLogger(__name__)
 #: setting: nothing in a configuration file can name it (the serving code writes it, and gunicorn's arbiter hands it to its workers).
 KEY = "_listeners"
 ENVIRONMENT = "ANNZARRO_INTERNAL_LISTENERS"
+#: Not a setting either: set by a process that will serve the entrance for agents (agent/entrance.py) beside the page
+SERVES_ENTRANCE = "_serves_entrance"
+#: What the entrance puts into a request's environment: that it came there, and the client certificate (DER) or None
+ENTRANCE = "annzarro.entrance"
+PEER_CERT = "annzarro.peer_cert"
 LOOPBACKS = ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1"))
 WILDCARD = {socket.AF_INET: "0.0.0.0", socket.AF_INET6: "::"}
 #: errors that mean "this machine has no such address", not "somebody holds it"
 _NO_FAMILY = frozenset({errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT})
+
+
+def on_entrance(environ) -> bool:
+    """Whether a request came to the entrance for agents. No header can say so: those are ``HTTP_...`` in ``environ``."""
+    return environ.get(ENTRANCE) is True
 
 
 def shown(address, port) -> str:
@@ -123,6 +133,35 @@ def hold(host, port):
     return sockets, {"addresses": [address for _, address in held], "port": port, "taken": taken}
 
 
+def named(host) -> list:
+    """The addresses ``host`` names."""
+    return [sockaddr[0] for _, sockaddr in _resolve(str(host), 0)]
+
+
+def hold_all(addresses, port) -> list:
+    """Listening sockets on ``port`` of every one of ``addresses`` (0: a free one, the same for all). ``OSError`` where one cannot be had;
+    an address of a family this machine lacks is left out, as in :func:`hold`."""
+    sockets, missing = [], None
+    try:
+        for address in addresses:
+            try:
+                sock = _listen(socket.AF_INET6 if ":" in address else socket.AF_INET, (address, port))
+            except OSError as error:
+                if error.errno not in _NO_FAMILY:
+                    raise
+                missing = error
+                continue
+            sockets.append(sock)
+            port = sock.getsockname()[1]
+        if not sockets:
+            raise missing or OSError(errno.EADDRNOTAVAIL, "No address to listen on")
+    except BaseException:
+        for sock in sockets:
+            sock.close()
+        raise
+    return sockets
+
+
 def with_loopbacks(host, port):
     """For a server that binds by itself (gunicorn): ``(bind list, taken)``. Each loopback address is tried now and left out when
     somebody holds it, which ``taken`` says."""
@@ -189,20 +228,30 @@ def from_environment():
 PORT_SENTENCE = "Port {last}, used last time, is held by another program. AnnZarro is on {port}. A tunnel to {last} now leads to that program."
 
 
-def note_port(directory, port):
-    """Remember the port of this start under ``directory``; return the sentence to say when the port used last time is another
-    program's now, else None."""
-    path = os.path.join(str(directory), "agent-last-port")
+def last_port(directory, name):
+    """The port :func:`keep_port` kept in the file ``name`` of ``directory``, or None."""
     try:
-        with open(path, encoding="ascii") as handle:
-            last = int(handle.read().strip())
+        with open(os.path.join(str(directory), name), encoding="ascii") as handle:
+            port = int(handle.read().strip())
     except (OSError, ValueError):
-        last = None
+        return None
+    return port if 0 < port < 65536 else None
+
+
+def keep_port(directory, name, port) -> None:
+    path = os.path.join(str(directory), name)
     try:
         with private_files.open_private(path, "w", encoding="ascii") as handle:
             handle.write(str(port))
     except OSError as error:
         logger.warning("Could not remember the port in %s: %s", path, type(error).__name__)
-    if last is not None and last != port and 0 < last < 65536 and held_by_another(last):
+
+
+def note_port(directory, port):
+    """Remember the port of this start under ``directory``; return the sentence to say when the port used last time is another
+    program's now, else None."""
+    last = last_port(directory, "agent-last-port")
+    keep_port(directory, "agent-last-port", port)
+    if last is not None and last != port and held_by_another(last):
         return PORT_SENTENCE.format(last=last, port=port)
     return None
