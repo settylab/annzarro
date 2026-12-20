@@ -278,7 +278,8 @@ def run_server(
             if not final_config.get("debug", False) and ssl_context is None:
                 _serve_with_waitress(app, use_host, use_port, app.config.get("MAX_CONTENT_LENGTH"),
                                      threads=final_config.get("threads"),
-                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)))
+                                     detect_disconnect=bool(app.config.get("abandon_on_disconnect", True)),
+                                     proxy_count=final_config.get("proxy_count"))
             else:
                 app.run(
                     host=use_host,
@@ -348,7 +349,7 @@ class _Sliced:
             close()
 
 
-def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True):
+def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, detect_disconnect=True, proxy_count=0):
     """Serve with waitress, which keeps a browser's connections open (HTTP/1.1 keep-alive).
 
     Werkzeug's development server sends "Connection: close" on every response, so each of
@@ -357,8 +358,10 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     machine's ephemeral ports. Werkzeug still serves --debug (its reloader) and TLS.
 
     X-Forwarded-* and the mount point (server.url_prefix) are handled by the app's own
-    WSGI middleware, so waitress is left at its defaults (it trusts no proxy). It
-    logs the "Serving on http://host:port" line itself.
+    WSGI middleware (core.py: ProxyFix, as many hops as ``proxy_count``). waitress would take
+    the headers away before that, so with ``proxy_count`` (server.proxy_count) of 1 or more it
+    is told to leave them; otherwise it drops them, its default. It logs the
+    "Serving on http://host:port" line itself.
 
     ``threads`` is ``server.threads`` when the operator sets it (the same key sets
     gunicorn's threads per worker); unset, WAITRESS_THREADS.
@@ -373,6 +376,7 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     body_limit = max(int(max_body_bytes or 0) * 2, 1 << 30)
     serve(_SliceLargeBodies(app), host=host, port=port, threads=int(threads or WAITRESS_THREADS),
           channel_timeout=WAITRESS_CHANNEL_TIMEOUT, max_request_body_size=body_limit,
+          clear_untrusted_proxy_headers=int(proxy_count or 0) < 1,
           ident="AnnZarro", **({"channel_request_lookahead": 1} if detect_disconnect else {}))
 
 

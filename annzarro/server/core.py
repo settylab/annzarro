@@ -213,6 +213,20 @@ def normalize_url_prefix(value: Optional[str]) -> str:
     return "/" + prefix
 
 
+class _PlainForwarded:
+    """Bring the X-Forwarded-* values into the form ProxyFix reads."""
+
+    def __init__(self, app):
+        self.app = app
+
+    def __call__(self, environ, start_response):
+        for name in ("FOR", "PROTO", "HOST", "PREFIX"):
+            value = environ.get("HTTP_X_FORWARDED_" + name)
+            if value and '"' in value:
+                environ["HTTP_X_FORWARDED_" + name] = value.replace('"', "")
+        return self.app(environ, start_response)
+
+
 class PrefixMiddleware:
     """Mount the app at a fixed path (``server.url_prefix``).
 
@@ -694,6 +708,7 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
             x_host=config.get("proxy_count", 0),
             x_prefix=config.get("proxy_count", 0)
         )
+        app.wsgi_app = _PlainForwarded(app.wsgi_app)
 
 #: Folders of the state directory that only AnnZarro writes; closing one closes what an earlier install left in it
 _STATE_FOLDERS = ("logs", "auth", "cache", "panel-sets", "fingerprints", "freshness", "dataset-locks",

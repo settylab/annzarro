@@ -69,7 +69,9 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   account's cloud credentials may be read by every user.
 - **`proxy_count` matches the number of proxies** in front (1 for nginx alone). It is 0 by
   default; without it the login cookie is not marked `Secure` behind a TLS proxy. A higher value
-  lets clients forge `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
+  lets clients forge `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`. With a value above 0
+  the server's own port must not be reachable past the proxy, because whoever reaches it can forge them too: keep
+  `server.host` at `127.0.0.1` when the proxy runs on the same computer, otherwise let a firewall admit only the proxy.
 - **Secure login cookie.** Signed in over HTTPS, the browser's `session` cookie shows the
   `Secure`, `HttpOnly` and `SameSite=Lax` flags (developer tools, Application or Storage tab).
   Leave `auth.cookie_secure` at `auto`.
