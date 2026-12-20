@@ -231,9 +231,14 @@ def forget(config, name) -> None:
         _knows(config, {**found, "keys": [k for k in found["keys"] if k != name]})
 
 
-def _see_that_it_is_known(config, name) -> None:
+def is_known(config, name) -> bool:
+    """Whether this start serves the key ``name``. Yes where no start has left its list."""
     known = _known(config)
-    if known and name not in known["keys"]:
+    return not known or name in known["keys"]
+
+
+def _see_that_it_is_known(config, name) -> None:
+    if not is_known(config, name):
         raise IdentityError(owner.Problem(f"{directory(config)} holds another key than the one this AnnZarro serves, and nobody changed it with "
                                           "AnnZarro", advice=f"Restore the folder, or restart AnnZarro to use the key that is there now, or {NEW_KEY}"))
 

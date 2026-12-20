@@ -50,10 +50,11 @@ class Door:
 
     def _context(self):
         made, now = self._made, identity.look(self._config)
-        if made[0] == now:
+        # the key too: a folder of before that was put back says what this context was made for
+        if made[0] == now and identity.is_known(self._config, now.current):
             return made[1]
         with self._lock:
-            if self._made[0] != now:
+            if self._made[0] != now or not identity.is_known(self._config, now.current):
                 made = identity.with_standing(self._config, lambda folder, now: (now, context_of(folder, now)))
                 # before anybody meets the new key: a program on this computer that does reads the run file again, once
                 key_change.settle_or_say(self._config, self._instance)

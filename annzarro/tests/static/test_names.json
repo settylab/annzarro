@@ -17347,6 +17347,12 @@
   "test_what_is_no_request_code_is_refused_by_name",
   "test_without_a_signature_over_every_field_the_answer_is_waiting_and_nothing_is_written"
  ],
+ "annzarro/tests/server/test_agent_key_put_back.py": [
+  "test_a_door_that_met_nobody_in_between_refuses_it_too",
+  "test_after_three_changes_no_folder_of_before_is_served",
+  "test_no_key_of_before_is_served_whatever_follows",
+  "test_workers_that_met_nobody_in_between_refuse_it_too"
+ ],
  "annzarro/tests/server/test_agent_levels.py": [
   "test_a_body_that_is_not_a_level_is_refused",
   "test_a_change_of_level_is_a_new_state",
