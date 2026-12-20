@@ -41,7 +41,10 @@ def waitress_at(app):
     return server.effective_port, server.close
 
 
-def gunicorn_at(tmp_path, workers=3):
+def gunicorn_at(app, tmp_path, workers=3):
+    """The workers are the AnnZarro of this state folder: they write its run file and its secrets, and ``app`` only reads them, as one more
+    worker would."""
+    owner.run_file(app.config, instance.instance_id(app.config)).unlink()
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
@@ -55,6 +58,8 @@ def gunicorn_at(tmp_path, workers=3):
         if child.poll() is not None or (tmp_path / "gunicorn.log").read_text().count("Agent connections are on") >= workers:
             break
         time.sleep(0.2)
+    said = (tmp_path / "gunicorn.log").read_text()
+    assert said.count("Agent connections are on") >= workers and "Agent features are off" not in said, said[-3000:]
 
     def stop():
         child.send_signal(signal.SIGTERM)
@@ -141,10 +146,9 @@ def test_raw_headers_doubled_on_the_way_are_refused_and_others_ignored(served):
 def test_several_workers_do_a_request_once(tmp_path):
     """Forty copies of each request at once, so that every worker has some: one is answered, whichever worker it was."""
     app = made_world(tmp_path)
-    tab = Tab(app, "a")
-    port, stop = gunicorn_at(tmp_path)
+    port, stop = gunicorn_at(app, tmp_path)
     try:
-        nonces.start(app.config)            # one secret for the test's application and the workers, whoever started last
+        tab = Tab(app, "a")
         side, _ = paired(app, port, tab)
         for _ in range(3):
             data, found = written(caught(side)), []
