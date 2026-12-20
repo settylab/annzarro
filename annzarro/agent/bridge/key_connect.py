@@ -274,7 +274,8 @@ def make_request(asked, reached, files):
     key = keys.new_key()
     waiting, record, ended = _known(asked)
     before = list(dict.fromkeys(invite for one in (ended, record, waiting) if one for invite in seen(one)))
-    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": before}), "invite": asked.invite, "made": int(time.time())}
+    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": before}), "invite": asked.invite, "version": agreement.PROMPT,
+               "made": int(time.time())}
     files.save_waiting(request, key)
     return request, key
 
