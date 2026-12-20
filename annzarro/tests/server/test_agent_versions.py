@@ -107,6 +107,16 @@ def test_an_agent_below_the_best_version_of_both_is_told_which(made, stand_in, w
     assert ask(agent, way, "1,9")[0] == 200
 
 
+def test_use_version_has_no_upgrade_header(made, stand_in):
+    """HTTP asks for one with this status; the name of the error says it here (contract 8.2)."""
+    app, _, agent = made
+    stand_in(app)
+    reply = agent.ask("POST", "/mcp", json=CALL, headers={HEADER: "1,9"})
+    agent.side.versions = "1,9"
+    assert reply.status_code == agent.call().status == 426
+    assert "upgrade" not in {name.lower() for name, _ in [*reply.headers, *agent.way.seen[-1][1].headers]}
+
+
 @pytest.mark.parametrize("way", WAYS)
 def test_a_version_retired_here(made, stand_in, way):
     app, _, agent = made
