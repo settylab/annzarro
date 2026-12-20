@@ -2943,6 +2943,10 @@
   "test_the_table_of_ways_has_the_words_of_the_command",
   "test_the_three_texts_are_named_by_the_prefixes_they_have"
  ],
+ "annzarro/tests/agent/test_docs_connect_page.py": [
+  "test_the_prompt_in_the_docs_is_the_one_the_page_gives",
+  "test_the_table_of_ways_has_the_words_of_the_page"
+ ],
  "annzarro/tests/agent/test_error_text.py": [
   "test_a_certificate_that_is_not_trusted_is_named_by_our_word_for_it",
   "test_a_figure_that_cannot_be_saved_says_so_in_our_words",
