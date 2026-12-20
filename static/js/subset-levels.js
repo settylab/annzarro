@@ -6,6 +6,8 @@
 import { DataManager } from './data-manager.js';
 import { VALUE_LIST_MAX } from './utils/categories.js';
 import { dormantOf } from './utils/subset-carry.js';
+import { isNumberType } from './utils/subset.js';
+import { isBooleanColumn, typedDay } from './utils/search-builder.js';
 
 /** A column's levels, or null when they are not listed (more than VALUE_LIST_MAX: a barcode column) or cannot be read. */
 export async function levelsOf(columns, col) {
@@ -46,4 +48,29 @@ export async function findDormant(where, columns) {
         levels[c.col] = all ? new Set(all.map(String)) : null;
     }
     return dormantOf(where, { has: (col) => columns.some(x => x.name === col), levels: (col) => levels[col] || null });
+}
+
+/**
+ * What the loaded values say of the columns a table's filter names and that are not stored as numbers, as the dataset's types do not:
+ * which the table shows as Yes/No (by its own test; such a column may be stored as a category, or have no type), and which hold a value
+ * that is not a day as YYYY-MM-DD. The values are those the table has loaded, by the same request.
+ * @param {Object} config - the table's config (columns, searchBuilderConfig)
+ * @param {{name: string, type: string}[]} columns - the dataset's obs columns
+ * @param {(column: Object) => string} columnKey - getColumnKey from table-data.js
+ * @returns {Promise<{unread: string[], booleans: Set<string>, oddDays: Set<string>}>} `unread`: the columns that could not be read
+ */
+export async function readFiltered(config, columns, columnKey) {
+    const named = new Set();
+    const walk = (c) => (Array.isArray(c?.criteria) ? c.criteria.forEach(walk) : named.add(c?.origData).add(c?.data));
+    walk(config.searchBuilderConfig);
+    const names = (config.columns || []).filter(c => c.type === 'obs' && named.has(columnKey(c))
+        && columns.some(x => x.name === c.key && !isNumberType(x.type))).map(c => c.key);
+    const read = await Promise.all(names.map(name => DataManager.loadObs({ columns: [name] }).then(r => r?.data?.[name], () => null)));
+    const which = (test) => names.filter((_, i) => Array.isArray(read[i]) && test(read[i]));
+    const isDay = (v) => v === null || v === undefined || v === '' || typedDay(v) === v;
+    return {
+        unread: names.filter((_, i) => !Array.isArray(read[i])),
+        booleans: new Set([...columns.filter(c => /bool/i.test(c.type)).map(c => c.name), ...which(isBooleanColumn)]),
+        oddDays: new Set(which(values => !values.every(isDay)))
+    };
 }

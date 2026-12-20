@@ -122,7 +122,8 @@ show the dialog. On a large dataset the steps are the same.
    value where the table keeps them, in text and Yes/No columns, so it is copied as "is not one of ... or is empty". A group copied this way is shown
    in words with a remove button. Anything the subset cannot apply to all cells is reported as not
    copied (a column that is not an obs column, numbers written with a sign such as 5%, a text condition on a
-   Yes/No column, deeper groups); an OR that has such a condition inside it is not copied at all, since
+   Yes/No column, deeper groups, "=" and "≠" on a column of dates that are not all written as YYYY-MM-DD, such as 2024-01-02T08:00 or 2024/1/2:
+   the table compares days there, the subset the text); an OR that has such a condition inside it is not copied at all, since
    leaving that side out would keep fewer cells than the table does. Unlike the table, which only holds
    the cells already loaded, the subset applies the conditions to every cell of the dataset. On a
    categorical column the server tests each category once and then makes one pass over the codes, so

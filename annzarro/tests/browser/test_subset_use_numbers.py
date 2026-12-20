@@ -36,10 +36,13 @@ COLUMNS = {                                                     # None: no value
     "names": [None if i % 8 == 0 else ["B", "NK", "T"][i % 3] for i in range(N_CELLS)],       # a category
     "day": ["" if i % 6 == 2 else f"2024-{1 + i % 3:02d}-{1 + i % 20:02d}" for i in range(N_CELLS)],
     "flag": [None if i % 5 == 1 else "Yes" if i % 2 == 0 else "No" for i in range(N_CELLS)],      # true and false, shown as Yes and No
+    "answer": [None if i % 7 == 3 else "Yes" if i % 3 == 0 else "No" for i in range(N_CELLS)],      # the same, stored as a category
+    "visit": [None if i % 10 == 9 else ["2024-01-02T08:00", "2024/1/2", "2024-01-02", "2024-01-03", "2024-01-02T17:30"][i % 5] for i in range(N_CELLS)],
+    "holiday": [["2024-02-29", "2024-02-30", "2024-03-01"][i % 3] for i in range(N_CELLS)],          # one day that no calendar has
     "counts": [float(i % 7) for i in range(N_CELLS)],
 }
-CATEGORIES = {"clusters", "gaps", "levels", "names"}
-KIND = {"flag": "string", "mixed": "string", "names": "string", "day": "date"}       # the others are numbers to the table
+CATEGORIES = {"clusters", "gaps", "levels", "names", "answer"}
+KIND = {"flag": "string", "answer": "string", "visit": "date", "holiday": "date", "mixed": "string", "names": "string", "day": "date"}       # the others are numbers to the table
 TABLE = "cell-table-T"
 TAB = f'.tile[data-tile-id="{TABLE}"]'
 DT = f"jQuery(document.querySelector('{TAB} .dataTables_scrollBody table')).DataTable()"
@@ -60,7 +63,10 @@ def _make_store(path):
             levels = sorted({v for v in values if v is not None})
             group = _encode(obs.create_group(name), "categorical")
             group.attrs["ordered"] = False
-            _encode(write_strings(group, "categories", levels), "string-array")
+            if name == "answer":
+                _encode(write_array(group, "categories", np.array([v == "Yes" for v in levels])), "array")
+            else:
+                _encode(write_strings(group, "categories", levels), "string-array")
             _encode(write_array(group, "codes", np.array([-1 if v is None else levels.index(v) for v in values], dtype=np.int8)), "array")
         elif name == "flag":
             group = _encode(obs.create_group(name), "nullable-boolean", "0.1.0")
@@ -69,7 +75,7 @@ def _make_store(path):
         elif name == "counts":
             _encode(write_array(obs, name, np.array(values)), "array")
         else:
-            _encode(write_strings(obs, name, values), "string-array")
+            _encode(write_strings(obs, name, [v or "" for v in values]), "string-array")
     var = _encode(open_group(os.path.join(path, "var"), mode="w"), "dataframe")
     var.attrs.update({"_index": "_index", "column-order": []})
     _encode(write_strings(var, "_index", ["g0", "g1"]), "string-array")
@@ -89,11 +95,23 @@ def server(tmp_path_factory):
     proc.wait(10)
 
 
+#: keeps each answer to a count of a filter: the request that holds `where`, and not the count the dialog makes when it opens
+KEEP_COUNTS = """(() => { window.__counts = []; const real = window.fetch;
+    window.fetch = async (...args) => {
+        const reply = await real.apply(window, args), url = String(args[0]?.url ?? args[0]);
+        const spec = url.includes('/api/v1/data/subset?') ? new URL(url, location.href).searchParams.get('subset') : null;
+        if (reply.ok && spec && spec.startsWith('{') && JSON.parse(spec).where) window.__counts.push({ spec, n: (await reply.clone().json()).n_eligible });
+        return reply;
+    }; })()"""
+
+
 @pytest.fixture
 def page(server):
     with playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
-        yield browser.new_context(viewport={"width": 1500, "height": 1200}, accept_downloads=True).new_page()
+        page = browser.new_context(viewport={"width": 1500, "height": 1200}, accept_downloads=True).new_page()
+        page.add_init_script(KEEP_COUNTS)
+        yield page
         browser.close()
 
 
@@ -123,21 +141,16 @@ def _table_and_use(page, server, *criteria, logic="AND"):
     words for one it does not copy."""
     page.evaluate(f"(d) => {{ {DT}.searchBuilder.rebuild(d); {DT}.draw(); }}", {"logic": logic, "criteria": list(criteria)})
     kept = sorted(page.evaluate(f"() => {DT}.rows({{search: 'applied'}}).data().toArray().map(r => r._index)"))
-    replies = []
-    listen = lambda r: replies.append(r) if "/api/v1/data/subset?" in r.url and "where" in r.url else None      # noqa: E731
-    page.on("response", listen)
-    page.evaluate("() => { document.getElementById('subset-preview').textContent = ''; }")
+    page.evaluate("() => { window.__counts = []; document.getElementById('subset-preview').textContent = ''; }")
     page.click("#subset-import")
     said = "() => document.getElementById('subset-preview').textContent"
-    page.wait_for_function(f"() => / of {N_CELLS} cells|No cell|Not copied/.test(({said})())", timeout=20000)
+    page.wait_for_function(f"() => window.__counts.length > 0 || ({said})().includes('Not copied')", timeout=20000)
     words = page.evaluate(said)
-    page.remove_listener("response", listen)
     if "Not copied" in words:
         page.wait_for_function(f"() => !({said})().includes('Not copied')", timeout=20000)      # the dialog says it for four seconds, then counts again
         return kept, None, words
-    assert replies, "the dialog asked for no count"
-    spec = urllib.parse.parse_qs(urllib.parse.urlparse(replies[-1].url).query)["subset"][0]
-    n = replies[-1].json()["n_eligible"]
+    spec, n = page.evaluate("() => [window.__counts.at(-1).spec, window.__counts.at(-1).n]")
+    page.wait_for_function(f"(n) => ({said})().startsWith(`${{n}} of {N_CELLS} cells`)", arg=n, timeout=20000)
     cells = page.evaluate("""async ([dataset_path, subset]) => (await (await fetch('/api/v1/data/cells?'
         + new URLSearchParams({dataset_path, subset}))).json()).cells""", [server[1], spec]) if n else []
     assert len(cells) == n, spec
@@ -188,7 +201,7 @@ def test_a_number_spelled_in_several_ways_is_one_value_of_the_list(page, server)
         assert _table_and_use(page, server, _condition("spelled", "=", pick))[:2] == (want, want)
 
 
-@pytest.mark.parametrize("column, value", [("mixed", "1"), ("mixed", "01"), ("names", "T"), ("flag", "Yes"), ("day", "2024-02-05")])
+@pytest.mark.parametrize("column, value", [("mixed", "1"), ("mixed", "01"), ("names", "T"), ("flag", "Yes"), ("answer", "Yes"), ("day", "2024-02-05")])
 def test_use_sends_what_the_table_keeps_of_text_and_dates(page, server, column, value):
     _open(page, server)
     for condition in ("=", "!="):
@@ -196,6 +209,42 @@ def test_use_sends_what_the_table_keeps_of_text_and_dates(page, server, column, 
         assert 0 < len(want) < N_CELLS
         kept, used, spec = _table_and_use(page, server, _condition(column, condition, value))
         assert (kept, used) == (want, want), (condition, len(want), len(kept), len(used), spec)
+
+
+@pytest.mark.parametrize("column, value, days", [
+    ("visit", "2024-01-02", {"2024-01-02T08:00", "2024/1/2", "2024-01-02", "2024-01-02T17:30"}), ("holiday", "2024-02-29", {"2024-02-29"})])
+def test_dates_written_in_another_way_are_not_copied_and_the_dialog_says_so(page, server, column, value, days):
+    _open(page, server)
+    for condition in ("=", "!="):
+        kept, used, words = _table_and_use(page, server, _condition(column, condition, value))
+        no_day = {"", None, "2024-02-30"}              # passes no comparison in the table
+        assert kept == [c for c, v in zip(CELLS, COLUMNS[column]) if v not in no_day and (v in days) == (condition == "=")]
+        assert used is None, (condition, len(kept), len(used), words)
+        assert f"{column} {condition} (not all its dates are written as YYYY-MM-DD)" in words
+    # Empty compares no day: it is copied
+    want = _truth(column, "!null")
+    assert _table_and_use(page, server, _condition(column, "!null"))[:2] == (want, want)
+
+
+def test_an_or_with_a_group_that_cannot_be_copied_is_not_copied(page, server):
+    _open(page, server)
+    group = {"logic": "AND", "criteria": [_condition("visit", "<", "2024-01-03"), _condition("holiday", ">", "2024-02-29")]}
+    kept, _, words = _table_and_use(page, server, _condition("clusters", "=", "1"), group, logic="OR")
+    assert len(kept) > len(_truth("clusters", "=", "1"))
+    assert "visit <" in words and "holiday >" in words
+    # the one condition left would keep fewer cells than the table
+    assert page.locator("#subset-conditions .subset-condition").count() == 0
+
+
+def test_a_column_that_cannot_be_read_is_not_copied(page, server):
+    _open(page, server)
+    page.evaluate(f"(d) => {{ {DT}.searchBuilder.rebuild(d); {DT}.draw(); }}", {"logic": "AND", "criteria": [_condition("answer", "=", "Yes")]})
+    # the values are dropped from the page's memory, and the server does not answer for them
+    page.evaluate("async () => (await import('/static/js/data-manager.js')).DataManager.clearCache()")
+    page.route("**/api/v1/data/obs?*", lambda route: route.abort())
+    page.click("#subset-import")
+    page.wait_for_function("() => document.getElementById('subset-preview').textContent.includes('Not copied: the values of answer could not be read')", timeout=20000)
+    assert page.locator("#subset-conditions .subset-condition").count() == 0
 
 
 def test_groups_and_the_row_that_is_edited(page, server):

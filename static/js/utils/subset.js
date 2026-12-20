@@ -395,9 +395,10 @@ const STRING_CONDITIONS = {
  * @param {(column: Object) => string} columnKey - getColumnKey from table-data.js
  * @param {Set<string>} [booleanCols] - obs columns holding booleans (shown as Yes/No)
  * @param {Set<string>} [textCols] - obs columns not stored as numbers: the table reads one whose values are all numbers as numbers
+ * @param {Set<string>} [oddDays] - obs columns with a value that is not a day as YYYY-MM-DD: the table compares days, the server their text
  * @returns {{where: Array, unsupported: string[]}}
  */
-export function searchBuilderToWhere(details, columns, columnKey, booleanCols = new Set(), textCols = new Set()) {
+export function searchBuilderToWhere(details, columns, columnKey, booleanCols = new Set(), textCols = new Set(), oddDays = new Set()) {
     const unsupported = [];
     const byKey = new Map((columns || []).map(c => [columnKey(c), c]));
 
@@ -422,6 +423,10 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
         }
         if (!isNum) {
             if ((cond === '=' || cond === '!=') && values.length) {
+                if (crit.type === 'date' && oddDays.has(col)) {
+                    unsupported.push(`${label} ${cond} (not all its dates are written as YYYY-MM-DD)`);
+                    return null;
+                }
                 let v = values[0];
                 if (isBool) v = { yes: 'true', no: 'false' }[String(v).toLowerCase()] ?? v;
                 if (cond === '=') return { col, op: 'in', values: [String(v)] };
@@ -490,8 +495,8 @@ export function searchBuilderToWhere(details, columns, columnKey, booleanCols = 
                 lost = true;
             } else if (one) items.push(one); else lost = true;
         }
-        // a member lost from an OR would narrow it: give the whole OR up
-        if (det && det.logic === 'OR' && lost) return null;
+        // a member lost from an OR would narrow it: give the whole OR up. A group with nothing left is lost itself, for the OR it may be in
+        if (lost && (det.logic === 'OR' || !items.length)) return null;
         return items;
     }
 

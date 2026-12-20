@@ -177,6 +177,31 @@ test("Not keeps a cell without a value where the table does: in text and Yes/No 
   assert.deepEqual(deep.where, [{ any: [one("1"), one("2")] }, one("3")]);
 });
 
+test("a date condition is copied only where every date is written as it is typed", () => {
+  const copy = (condition, odd) => searchBuilderToWhere({ logic: "AND", criteria: [sb(condition, "drug", ["2024-02-05"], "date")] },
+    COLS, KEY, new Set(), new Set(["drug"]), new Set(odd));
+  for (const condition of ["=", "!="]) {
+    const r = copy(condition, ["drug"]);
+    assert.deepEqual(r.where, [], condition);
+    assert.match(r.unsupported[0], /not all its dates are written as YYYY-MM-DD/);
+    assert.deepEqual(copy(condition, ["cluster"]).unsupported, [], "another column's dates do not matter");
+  }
+});
+
+test("a group of which nothing can be copied is lost, and gives up the OR it is in", () => {
+  const lost = { condition: ">", data: "X_umap:0", origData: "obsm_X_umap_0", type: "num", value: ["1"] };
+  const kept = sb("=", "cluster", ["1"]);
+  const copy = (logic, ...criteria) => searchBuilderToWhere({ logic, criteria }, COLS, KEY);
+  const group = (...criteria) => ({ logic: "AND", criteria });
+  assert.deepEqual(copy("OR", kept, group(lost, lost)).where, []);
+  assert.deepEqual(copy("AND", { logic: "OR", criteria: [kept, group(lost)] }).where, []);
+  // in an AND the rest is copied, as a wider filter; so is an OR whose group keeps a member
+  assert.deepEqual(copy("AND", kept, group(lost)).where, [{ col: "cluster", op: "in", values: ["1"] }]);
+  assert.equal(copy("OR", kept, group(lost, sb("=", "drug", ["a"]))).where[0].any.length, 2);
+  // a group with no condition in it filters nothing and loses nothing
+  assert.equal(copy("OR", kept, group()).where.length, 1);
+});
+
 test("OR and nested groups translate, up to two deep", () => {
   const or = searchBuilderToWhere({ logic: "OR", criteria: [sb("contains", "drug", ["a"]), sb("=", "cluster", ["3"])] }, COLS, KEY);
   assert.deepEqual(or, { where: [{ any: [{ col: "drug", op: "contains", value: "a" },

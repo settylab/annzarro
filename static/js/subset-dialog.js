@@ -20,13 +20,12 @@ import {
     presetSizes, partsFor, initialSize, largestRegularSize, DEFAULT_LARGE_PLOT_POINTS, BROWSER_POINT_CEILING, shortCount, estimateLoad, formatSeconds, recordServer, serverSeconds, loadSamples
 } from './utils/subset-presets.js';
 import { escapeHtml } from './utils/session-permissions.js';
-import { isBooleanColumn } from './utils/search-builder.js';
 import { MAX_BALANCE_GROUPS } from './utils/categories.js';
 import { subsetCheck, subsetProbe, maxSubsetCells, headroomText, refusalText, resetLearned, ledger, formatGB, MEMORY_EVENT, threeDGrowth, grantLoad, endLoadGrant } from './utils/memory-guard-ui.js';
 import { roundDownNice } from './utils/memory-guard.js';
 import { DORMANT_CLEARED_NOTE } from './ui/subset-dormant.js';
 import { bindPartBox, showPart } from './ui/part-box.js';
-import { findDormant } from './subset-levels.js';
+import { findDormant, readFiltered } from './subset-levels.js';
 import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines, growthWords } from './utils/growth-guard.js';
 
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
@@ -789,17 +788,6 @@ const SubsetControl = (function() {
         }
     }
 
-    /**
-     * The names of a table's obs columns that it shows as Yes/No. A column that may hold missing values has no type in some stores: its
-     * values, which the table has loaded already, say what it is, by the table's own test.
-     */
-    async function _yesNoColumns(columns) {
-        const untyped = columns.filter(c => c.type === 'obs' && _columns.some(x => x.name === c.key && !x.type)).map(c => c.key);
-        const read = await Promise.all(untyped.map(name => DataManager.loadObs({ columns: [name] }).then(r => r?.data?.[name], () => null)));
-        return new Set([..._columns.filter(c => /bool/i.test(c.type)).map(c => c.name),
-            ...untyped.filter((_, i) => Array.isArray(read[i]) && isBooleanColumn(read[i]))]);
-    }
-
     /** Copy a cell table's SearchBuilder filter into the conditions. */
     async function _importTableFilter() {
         const id = _el.querySelector('#subset-table').value;
@@ -807,9 +795,14 @@ const SubsetControl = (function() {
         const box = _el.querySelector('#subset-preview');
         if (!panel) return;
         const config = panel.getConfig ? panel.getConfig() : {};
-        const booleans = await _yesNoColumns(config.columns || []);
+        const { unread, booleans, oddDays } = await readFiltered(config, _columns, getColumnKey);
+        if (unread.length) {
+            box.className = 'subset-preview small text-warning-emphasis';
+            box.textContent = `Not copied: the values of ${unread.join(', ')} could not be read.`;
+            return;
+        }
         const { where, unsupported } = searchBuilderToWhere(config.searchBuilderConfig || {},
-            config.columns || [], getColumnKey, booleans, new Set(_columns.filter(c => !isNumberType(c.type)).map(c => c.name)));
+            config.columns || [], getColumnKey, booleans, new Set(_columns.filter(c => !isNumberType(c.type)).map(c => c.name)), oddDays);
         if (!where.length && !unsupported.length) {
             box.className = 'subset-preview small text-warning-emphasis';
             box.textContent = 'That table has no filter.';
