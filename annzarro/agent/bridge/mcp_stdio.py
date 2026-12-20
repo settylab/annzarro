@@ -15,7 +15,8 @@ import sys
 from typing import Optional, TextIO
 
 from annzarro.agent.bridge import figures, local, tokens
-from annzarro.agent.bridge.reach import HELLO_PATH, unknown_host_message
+from annzarro.agent.bridge.reach import HELLO_PATH
+from annzarro.agent.bridge.sentences import unknown_host
 from annzarro.agent.bridge.transport import Connection, StepError, error_word, parse_url
 from annzarro.agent.wire import INSTANCE_HEADER, MCP_PATH, PROOF_MESSAGE, PROVE_PATH  # noqa: F401  (old homes of these names)
 from annzarro.core.user_error import UserFacingError
@@ -196,7 +197,7 @@ class Forwarder:
             if said.get("reason") == UNDECLARED_PROXY:  # the token is kept: the server's setting is wrong, not the token
                 return rpc_error(msg_id, UNDECLARED_PROXY_MESSAGE) if needs_answer else None
             if err == "unknown_host":  # the token file is kept: the name is wrong, not the token
-                return rpc_error(msg_id, unknown_host_message(parse_url(self.record["url"]).host)) if needs_answer else None
+                return rpc_error(msg_id, unknown_host(self.record["url"], asked_only=False).text) if needs_answer else None
             return rpc_error(msg_id, f"AnnZarro refused the token ({ans.status}{': ' + err if err else ''}). "
                                   f"It may have been revoked or expired; connect again.") if needs_answer else None
         parsed = ans.json()

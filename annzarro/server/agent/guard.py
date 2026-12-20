@@ -144,10 +144,8 @@ def host_known(config, host) -> bool:
     return name in _own_names(config)      # the one list of the Host rule: the machine's names, the configured host, `agent.public_url`, `server.allowed_hosts`
 
 
-#: ``reason`` and ``message`` of an ``unknown_host`` whose forwarded name is known and whose own is not
+#: ``reason`` of an ``unknown_host`` whose forwarded name is known and whose own is not
 PROXY_HOST = "proxy_host"
-PROXY_HOST_NOTE = ("The proxy in front of AnnZarro sends a name of its own as `Host`, which AnnZarro does not know. The administrator of AnnZarro has to "
-                   "add that name to `server.allowed_hosts`.")
 
 
 def host_refusal(config, environ, host):
@@ -155,10 +153,11 @@ def host_refusal(config, environ, host):
     request's, behind a declared proxy the forwarded one. **Where the server is not shared, the name the request arrived with has to be
     known too**: a web page can send ``X-Forwarded-Host`` itself."""
     from annzarro.server import host_rule, permissions
+    from annzarro.utils.host_words import hw
     if not host_known(config, host):
         return {"error": "unknown_host"}
     if "werkzeug.proxy_fix.orig" in environ and not permissions.is_shared(config) and not host_known(config, host_rule.arrived(environ)):
-        return {"error": "unknown_host", "reason": PROXY_HOST, "message": PROXY_HOST_NOTE}
+        return {"error": "unknown_host", "reason": PROXY_HOST, "message": hw("proxyHostUnknown")}
     return None
 
 

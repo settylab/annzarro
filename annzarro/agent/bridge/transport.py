@@ -383,8 +383,9 @@ def _handshake_failure(target: Target, e: BaseException) -> str:
 
 
 def wrap_version1(sock: socket.socket, target: Target, *held: str, certificate=None) -> ssl.SSLSocket:
-    """TLS of protection version 1, to the AnnZarro whose key has one of the fingerprints ``held``. No name and no authority is looked at, and
-    nothing is written before that. ``annzarro_key`` of the socket: the key that answered. ``certificate``: the agent's files, for the handshake."""
+    """TLS of protection version 1 over ``sock``, to the AnnZarro whose key has one of the fingerprints ``held``. That key is the whole
+    decision: no name and no authority is looked at, and nothing of a request is written before it was compared. The socket's
+    ``annzarro_key`` is the one that answered. ``certificate``: the files of an agent's certificate and its key, which go out in the handshake."""
     shown = f"{target.host}:{target.port}"
     differed = f"`{shown}` did not agree to protection version 1 ({{}}). Nothing was sent."
     context = make_pinned_context()
@@ -520,8 +521,10 @@ class Connection:
     def _open_keyed(self) -> ssl.SSLSocket:
         for pause in (*BUSY_PAUSES_S, None):      # with every place taken the entrance closes a connection at once
             try:
-                tls = wrap_version1(connect_socket(self.target, self.proxy, self._timeout), self.target, *filter(None, (self.key, self.next_key)), certificate=self._certificate)
-                self.key, self.next_key = tls.annzarro_key, self.next_key if tls.annzarro_key == self.key else None
+                tls = wrap_version1(connect_socket(self.target, self.proxy, self._timeout), self.target, *filter(None, (self.key, self.next_key)),
+                                    certificate=self._certificate)
+                if tls.annzarro_key != self.key:
+                    self.key, self.next_key = tls.annzarro_key, None
                 return tls
             except _ClosedAtOnce:
                 if pause is not None:

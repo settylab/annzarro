@@ -72,8 +72,9 @@ class WayOff(SignedWayError):
 
 
 class SomethingAnswered(SignedWayError):
-    """The answer is not signed by AnnZarro, or answers something else."""
+    """The answer is not signed by AnnZarro, or answers something else. ``unknown_host``: as in :class:`WrongKey`."""
     may_have_happened = True
+    unknown_host = False
 
 
 class MayHaveHappened(SignedWayError):
@@ -118,7 +119,7 @@ class SignedWay:
                 "challenge": challenge, "path": path, "status": f"{raw.status:03d}", "body-hash": messages.digest(raw.body)}), signature):
             wrong = WrongKey(raw.status)
             wrong.older = told.get("annzarro") is True and "versions" not in told
-            wrong.unknown_host = raw.status == 403 and told.get("error") == "unknown_host"
+            wrong.unknown_host = _unknown_host(raw)
             raise wrong
         if raw.status != 200:
             raise WayOff(raw.status)
@@ -216,18 +217,20 @@ class SignedWay:
         another thread may have met the next key since."""
         said = {name: _once(raw.headers, header) for name, header in messages.HEADERS[messages.ANSWER].items()}
         signature = _once(raw.headers, wire.SIGNATURE_HEADER)
+        other = SomethingAnswered(raw.status)
+        other.unknown_host = _unknown_host(raw)
         if signature is None or None in said.values():
-            raise SomethingAnswered(raw.status)
+            raise other
         try:
             signed = messages.signed(messages.ANSWER, {**said, "nonce": nonce, "status": f"{raw.status:03d}", "body-hash": messages.digest(raw.body),
                                                        "request-hash": messages.digest(message)})
         except ValueError:
-            raise SomethingAnswered(raw.status) from None
+            raise other from None
         with self._lock:
             known = list({**before, **self._public}.items())
         door = next((door for door, public in known if keys.verified(public, signed, signature)), None)
         if door is None:
-            raise SomethingAnswered(raw.status)
+            raise other
         with self._lock:
             self._met(door)
         self._keep(said["next-nonces"].split(","))
@@ -241,6 +244,12 @@ class SignedWay:
             return (door, keys.from_spki(spki)) if door else (None, None)
         except (ValueError, TypeError):
             return None, None
+
+
+def _unknown_host(raw) -> bool:
+    """Whether an answer without AnnZarro's signature says that it takes no agents under the name that was dialled."""
+    told = _json(raw.body) if raw.status == 403 else None
+    return isinstance(told, dict) and told.get("error") == "unknown_host"
 
 
 def _once(headers, name):

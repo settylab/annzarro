@@ -40,6 +40,7 @@ class Door:
             connection.open()
         except transport.StepError as error:
             raise signed.NotSent() from error
+        self.door, self.next_door = connection.key, connection.next_key       # once the next key has answered, the old one is not taken again
         with connection:
             why = connection.refusal(listen) if listen else None
             if why:
