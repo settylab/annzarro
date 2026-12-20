@@ -6,10 +6,11 @@ import { PanelManager } from '../panel-manager.js';
 import { DataManager } from '../data-manager.js';
 import { createTablePanelStructure, initializeTableUIState, checkDatasetLoadingStatus } from './table-utilities/table-ui-make.js';
 import { loadTableData, initializeDataTable, releaseTable, keptSelection, applyLineToSettings, settleColumnChooser, replaceRowsInPlace, pinPanelFocusPlaceholders, getColumnKey } from './table-utilities/table-data.js';
-import { Coverage, GAP, classifyError } from '../utils/coverage.js';
+import { Coverage, GAP, classifyError, compactCount } from '../utils/coverage.js';
 import { renderCoverageNotice, drawPlaceholder, showCancelled } from '../utils/panel-surface.js';
-import { beginLoad, endLoad, cancelLoads, wasCancelled } from '../utils/load-scope.js';
-import { loadingIndicator } from './plot-utilities/plot-make.js';
+import { beginLoad, endLoad, cancelLoads, wasCancelled, hasLoads } from '../utils/load-scope.js';
+import { wait } from '../utils/wait.js';
+import { VOCABULARY } from '../utils/vocabulary.js';
 import { setupTableEventListeners } from './table-utilities/listeners.js';
 import { syncControlsWithDataset } from '../utils/controls-visibility.js';
 import { assignKnownSettings, configOf } from '../utils/panel-settings.js';
@@ -135,7 +136,7 @@ const CellTablePanel = (function() {
             if (_undo) _undo.dispose();
             _undo = createTableUndo({
                 root: _container, settings: () => _settings, extra: () => ({ methods: Object.keys(_methods).length ? _methods : undefined }),
-                busy: () => !!(_tableContainer && _tableContainer.querySelector('.table-loading')),
+                busy: () => hasLoads(_tableContainer),
                 restore: restoreSettings
             });
             const methods = _methodsUi && _methodsUi.element;
@@ -258,16 +259,11 @@ const CellTablePanel = (function() {
                 }
                 // Other cells of the same table: the rows are swapped into
                 // the table shown, so it does not blank and keeps its state
+                // the rows (or the old table) stay, faded, until the new ones are there
+                wait(_tableContainer, { text: VOCABULARY.wait.rows(compactCount(DataManager.getCells().length)), cancel: () => cancelLoads(_tableContainer, true) }, 'table-data');
                 let preloaded = null;
                 if (inPlace && _dataTable) {
-                    // the rows stay until the new ones are there: say it is working
-                    loadingIndicator.show(_tableContainer, 'table-data');
-                    let tableData;
-                    try {
-                        tableData = preloaded = await loadTableData(_settings, _plotType, signal);
-                    } finally {
-                        loadingIndicator.hide(_tableContainer, 'table-data');
-                    }
+                    const tableData = preloaded = await loadTableData(_settings, _plotType, signal);
                     if (signal.aborted) {
                         throw new DOMException('Table refresh aborted after loading data', 'AbortError');
                     }
@@ -280,17 +276,6 @@ const CellTablePanel = (function() {
                     }
                 }
 
-                // Show loading indicator
-                _tableContainer.innerHTML = `
-                    <div class="d-flex flex-column justify-content-center align-items-center table-loading" style="height: 200px;">
-                        <div class="spinner-border text-primary" role="status">
-                            <span class="visually-hidden">Loading...</span>
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary load-cancel mt-2" title="Stop loading">Cancel</button>
-                    </div>
-                `;
-                _tableContainer.querySelector('.load-cancel').addEventListener('click', () => cancelLoads(_tableContainer, true));
-                
                 // Check if operation is aborted before loading data
                 if (signal.aborted) {
                     throw new DOMException('Table refresh aborted before loading data', 'AbortError');
@@ -377,6 +362,7 @@ const CellTablePanel = (function() {
                     throw error;
                 }
             } finally {
+                wait(_tableContainer, null, 'table-data');
                 endLoad(_tableContainer, signal);
             }
         }

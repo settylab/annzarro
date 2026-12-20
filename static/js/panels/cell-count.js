@@ -61,7 +61,8 @@ import {
 import { GROUPING } from '../utils/group-sources.js';
 import { registerReferences } from '../utils/panel-references.js';
 import { VOCABULARY } from '../utils/vocabulary.js';
-import { createHostBinding, isVisible, PENDING } from '../utils/host-binding.js';
+import { createHostBinding, isVisible } from '../utils/host-binding.js';
+import { wait } from '../utils/wait.js';
 import { actions, chooseLevelsAction } from '../utils/source-actions.js';
 import { isPlanState, describePlan, wayOut, wayAction, gridNotice, levelsNote } from './cell-count/states.js';
 import { saveOffered, savePlan, openSaveDialog } from './cell-count/save-grouping.js';
@@ -739,9 +740,7 @@ function vennFitTag(fit) {
             // what the plot area says for a plan that asks nothing: the sentence (the live region) and its way out beside it
             const state = el('div', { class: 'ccnt-state', role: 'status', aria: { live: 'polite' }, hidden: true }, el('p', { class: 'ccnt-state__text' }));
             const stateBox = el('div', { class: 'ccnt-state-box', hidden: true }, state, el('div', { class: 'ccnt-state__actions' }));
-            // what the plot is doing while it keeps its drawing ("Counting N cells…"): a small overlay in its top-left corner
-            const working = el('div', { class: 'ccnt-working', role: 'status', aria: { live: 'polite' }, hidden: true });
-            const plotArea = el('div', { class: 'ccnt-plot-area' }, working, plot, stateBox);
+            const plotArea = el('div', { class: 'ccnt-plot-area' }, plot, stateBox);
             // the page's painter and action registry find this plot's records and buttons by these
             plot.__azPanelId = _id;
             plot.__azCellCount = true;
@@ -749,7 +748,7 @@ function vennFitTag(fit) {
             root.append(_controls.element, plotArea);
             container.innerHTML = '';
             container.appendChild(root);
-            _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox, working,
+            _dom = { root, controls: _controls.element, plot, plotArea, state, stateBox,
                 noData: root.querySelector(`#loading-screen-${_id}`) };
             _scene = mountSceneHost(plot, {
                 cameraOf: () => _config.camera, tagKey: 'ccnt-3d', words: { ...VOCABULARY.view3d, leftOut: V3.leftOut },
@@ -1076,21 +1075,13 @@ function vennFitTag(fit) {
                         on: { click: () => takeWayOut(action) } }, label));
                 }
             }
-            // a load that keeps its drawing says nothing over it: the strip says it, and the painter's bar after 10 s
+            // a load that keeps its drawing: the loading display says it, over the drawing (utils/host-binding.js)
             const rec = binding.recordsOf(_dom.plot).get(ROLE);
             if (rec) rec.quiet = !!_drawing;
             binding.paint(_dom.plot);
-            const doing = workingText(snap);
-            _dom.working.textContent = doing;
-            _dom.working.hidden = !doing;
-        }
-
-        /** What the plot is doing while it keeps its drawing: Counting… and loading the cell points. Gone once it is ready. */
-        function workingText(snap) {
-            if (!snap || !_drawing) return '';
-            if (PENDING.includes(snap.state) && snap.state !== 'idle') return C.counting(cellsShown());
-            if (snap.state === 'ready' && shown().mode === 'density2d' && drawOptions(shown()).layers.points && _points.state === 'loading') return C.points.loading;
-            return '';
+            // the counting is the painter's; the cell locations of a density's points are read after it
+            const points = !!snap && !!_drawing && snap.state === 'ready' && shown().mode === 'density2d' && drawOptions(shown()).layers.points && _points.state === 'loading';
+            wait(_dom.plot, points ? { text: C.points.loading } : null, 'points');
         }
 
         /**

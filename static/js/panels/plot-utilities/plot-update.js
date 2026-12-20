@@ -1,4 +1,7 @@
 import { duringWork } from '../../utils/settle-bus.js';
+import { wait } from '../../utils/wait.js';
+import { cancelLoads } from '../../utils/load-scope.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { sweepStaleRecords } from '../../utils/host-binding.js';
 import { plotlyColorscale } from '../../utils/color-scales.js';
@@ -18,7 +21,6 @@ import {
   unsortTraces,
   applyLogColor,
   applyLogColorbar,
-  loadingIndicator,
   followDrawnPoints
 } from '../plot-utilities/plot-make.js';
 import { updateColorControlsVisibility, updateColorSliderUI } from './panel-ui-update.js';
@@ -33,7 +35,7 @@ import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
 import { arrayMin, arrayMax } from '../../utils/array-stats.js';
-import { Coverage, classifyFilterStats } from '../../utils/coverage.js';
+import { Coverage, classifyFilterStats, compactCount } from '../../utils/coverage.js';
 import { renderCoverageNotice, setStatusTag, withCoverageAnnotation, showCancelled } from '../../utils/panel-surface.js';
 import { registerPlot, requestUpdate } from './request-update.js';
 import { withPlotlyBatch } from '../../utils/plotly-batch.js';
@@ -964,19 +966,18 @@ const DRAWN_EVENTS = ['plotly_restyle', 'plotly_afterplot', 'plotly_react'];
  * @returns {object} the `plot` argument of registerPlot
  */
 export function plotUpdateHooks({ controlsContainer, plotContainer, settings, data, id, plotType, refreshPlot }) {
-    // The loading overlay of a recolour stays until the colours are drawn, not only while the column loads: on a remote
+    // The loading display of a recolour stays until the colours are drawn, not only while the column loads: on a remote
     // store the category colours (uns.<key>_colors) took seconds more, and the plot sat on the old colours with nothing
     // saying why. Not until the update's tail is done: after the colours are drawn, drawing order, hover labels and the
     // like take another second at 1M points, with the new colours already on screen.
-    let overlays = 0;           // 'recolour' overlays this plot has up
     let owed = false;           // colours have landed in `data` and are not drawn yet
-    let listening = false;      // hideOverlays waits for a drawn event
+    let listening = false;      // hideDisplay waits for a drawn event
     let started = 0;
-    const hideOverlays = () => {
+    const hideDisplay = () => {
         owed = false;
-        while (overlays > 0) { overlays--; loadingIndicator.hide(plotContainer, 'recolour'); }
+        wait(plotContainer, null, 'recolour');
         listening = false;
-        for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, hideOverlays);
+        for (const ev of DRAWN_EVENTS) if (plotContainer.removeListener) plotContainer.removeListener(ev, hideDisplay);
     };
     return {
         needsFull: () => !!(plotContainer && plotContainer.__azRefused) || !data || data.generation == null || !!data.large,
@@ -998,15 +999,14 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
         busy: (role) => {
             if (role !== 'color') return;
             started = performance.now();
-            overlays++;
-            loadingIndicator.show(plotContainer, 'recolour');
+            wait(plotContainer, { text: VOCABULARY.wait.recolor(compactCount(plotContainer._pointCount || 0), plotType === 'genes' ? 'genes' : 'cells'),
+                cancel: () => cancelLoads(plotContainer, true) }, 'recolour');
         },
         idle: (role) => {
-            // colours that landed are drawn by the merged draw, which hides the overlay; a load that ended without any
-            // (aborted, failed, handed to a full load) hides its own
-            if (role !== 'color' || owed || overlays === 0) return;
-            overlays--;
-            loadingIndicator.hide(plotContainer, 'recolour');
+            // colours that landed are drawn by the merged draw, which takes the display away; a load that ended without any
+            // (aborted, failed, handed to a full load) takes its own away
+            if (role !== 'color' || owed) return;
+            wait(plotContainer, null, 'recolour');
         },
         load: (role, signal) => (role === 'color'
             ? loadAxisData(settings.color, data.entities, plotContainer, { role: 'colour', panel: settings, signal, axis: 'color' })
@@ -1045,7 +1045,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
             owed = true;
             if (!listening && typeof plotContainer.on === 'function') {
                 listening = true;
-                for (const ev of DRAWN_EVENTS) plotContainer.on(ev, hideOverlays);
+                for (const ev of DRAWN_EVENTS) plotContainer.on(ev, hideDisplay);
             }
             return { colors: true, colorScale: true, colorRange: true, filter: true, layout: true };
         },
@@ -1062,7 +1062,7 @@ export function plotUpdateHooks({ controlsContainer, plotContainer, settings, da
                     refreshPlot();
                 }
             } finally {
-                hideOverlays();
+                hideDisplay();
             }
         },
         failed: (error, role) => {

@@ -19,7 +19,7 @@ import { plotColour, modebarColours, constantColour, MODEBAR_REMOVE } from '../.
 import { arrayMin, arrayMax, inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
 import {
   Coverage, GAP, classifyColumn, classifyValues, classifyMatrixColumn,
-  classifyError, classifyFilterStats, missingEntity, unreadableCell, classifyFocusRow
+  classifyError, classifyFilterStats, missingEntity, unreadableCell, classifyFocusRow, compactCount
 } from '../../utils/coverage.js';
 import { unsPaletteTag, UNS_PALETTE_TAG } from '../../utils/uns-palette.js';
 import { sortedDistinct } from '../../utils/categorical-colours.js';
@@ -45,6 +45,8 @@ import { releasePlot } from '../../utils/release-plot.js';
 import { clearLarge3dLookTags, aboveTranslucencyCap, opacityTip, large3dOpacity } from '../../utils/large-3d-look.js';
 import { legendUirevision } from '../../utils/legend-entries.js';
 import { legendOptionsIntoLayout, legendTitleFontSize } from '../../utils/legend-options.js';
+import { wait } from '../../utils/wait.js';
+import { VOCABULARY } from '../../utils/vocabulary.js';
 import { abortError, cancelLoads, check, commit as commitWrite, commitOrStop, isAbort, nextTask } from '../../utils/load-scope.js';
 import { takeAt, isList } from '../../utils/take-at.js';
 import { landedAreDrawn } from './request-update.js';
@@ -54,200 +56,6 @@ import {
   takeTurn, bindTurn, releaseTurn, noteOutOfMemory, bindingLabel, otherPlotCount, fittingCells,
   triedFor, grantOf, grantTry, loadGranted, threeDAskAbove, settleTried, noteDrawn
 } from '../../utils/memory-guard-ui.js';
-const escapeHtmlText = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-
-/** What each loading overlay says: the step the panel is on (a status line per panel). */
-const OPERATION_TEXT = {
-  'axis-data': 'Reading coordinates…',
-  'names': 'Reading cell names…',
-  'full-plot': 'Drawing…',
-  'recolour': 'Recolouring…',
-  'refresh': 'Refreshing…',
-  'table-data': 'Reading table…'
-};
-// the loads of a panel that the Cancel button can stop (utils/load-scope.js)
-const CANCELLABLE = new Set(['full-plot', 'axis-data', 'recolour', 'table-data']);
-
-/**
- * Manages loading indicators for plot operations with built-in counter to handle
- * concurrent loading operations properly.
- */
-class LoadingIndicator {
-  constructor() {
-    this._counters = new WeakMap(); // Use WeakMap to avoid memory leaks
-    this._instanceId = Date.now().toString(36); // Unique instance identifier
-  }
-
-  /**
-   * Generate a stable ID for a container
-   * @param {HTMLElement} container - The container element
-   * @returns {string} - A stable identifier
-   */
-  _getContainerId(container) {
-    // If container already has an ID or data-id attribute, use it
-    if (container.id) return container.id;
-    if (container.dataset.id) return container.dataset.id;
-    
-    // If container doesn't have an ID, generate one and store it
-    if (!container.dataset.loadingId) {
-      // Create a stable ID based on DOM position
-      const domPath = [];
-      let node = container;
-      while (node && node !== document.body) {
-        const siblings = Array.from(node.parentNode?.children || []);
-        const index = siblings.indexOf(node);
-        domPath.unshift(index);
-        node = node.parentNode;
-      }
-      
-      // Create a stable ID that persists for this DOM element
-      const stableId = `loading-container-${this._instanceId}-${domPath.join('-')}`;
-      container.dataset.loadingId = stableId;
-    }
-    
-    return container.dataset.loadingId;
-  }
-
-  /**
-   * Shows a loading indicator for the specified container if not already showing
-   * @param {HTMLElement} plotContainer - The container to show loading indicator in
-   * @param {string} operation - Identifier for the loading operation
-   * @returns {void}
-   */
-  show(plotContainer, operation) {
-    if (!plotContainer) return;
-    
-    // Generate a stable container ID
-    const containerId = this._getContainerId(plotContainer);
-    
-    // Initialize counter map for this container if needed
-    if (!this._counters.has(plotContainer)) {
-      this._counters.set(plotContainer, new Map());
-    }
-    
-    const operationCounts = this._counters.get(plotContainer);
-    const currentCount = operationCounts.get(operation) || 0;
-    operationCounts.set(operation, currentCount + 1);
-    
-    // Only modify DOM if this is the first concurrent operation of this type
-    if (currentCount === 0) {
-      const overlayId = `loading-overlay-${containerId}-${operation}`;
-      // Check if overlay already exists and remove it if it does (handles edge cases)
-      const existingOverlay = document.getElementById(overlayId);
-      if (existingOverlay) existingOverlay.remove();
-      
-      // Create new overlay
-      const overlay = document.createElement('div');
-      overlay.id = overlayId;
-      overlay.className = 'loading-overlay';
-      overlay.dataset.operation = operation; // Store operation for fallback cleanup
-      overlay.dataset.containerId = containerId; // Store containerId for fallback cleanup
-      // Cancel appears after a moment (css), so a quick load does not flash it
-      const cancellable = CANCELLABLE.has(operation);
-      overlay.innerHTML = '<div class="spinner"></div> ' + escapeHtmlText(OPERATION_TEXT[operation] || 'Loading…') + (cancellable
-        ? '<button type="button" class="btn btn-sm btn-outline-secondary load-cancel" title="Stop loading and keep what is shown">Cancel</button>' : '');
-      overlay.setAttribute('role', 'status');
-      if (cancellable) {
-        overlay.onclick = (e) => {
-          if (e.target.closest('.load-cancel')) cancelLoads(plotContainer, true);
-        };
-      }
-      
-      // Make sure container has position relative/absolute for proper overlay
-      const containerPosition = window.getComputedStyle(plotContainer).position;
-      if (containerPosition === 'static') {
-        plotContainer.style.position = 'relative';
-      }
-      
-      plotContainer.appendChild(overlay);
-    }
-  }
-
-  /**
-   * Hides the loading indicator for the specified container
-   * @param {HTMLElement} plotContainer - The container to hide loading indicator in
-   * @param {string} operation - Identifier for the loading operation 
-   * @returns {void}
-   */
-  hide(plotContainer, operation) {
-    if (!plotContainer) return;
-    
-    // Get the stable container ID
-    const containerId = this._getContainerId(plotContainer);
-    
-    // Find and remove operation counts
-    if (this._counters.has(plotContainer)) {
-      const operationCounts = this._counters.get(plotContainer);
-      const currentCount = operationCounts.get(operation) || 0;
-      
-      if (currentCount <= 1) {
-        // Last or only operation is complete
-        operationCounts.delete(operation);
-        
-        // Remove any overlay for this operation
-        const overlayId = `loading-overlay-${containerId}-${operation}`;
-        const overlay = document.getElementById(overlayId);
-        if (overlay) {
-          overlay.remove();
-        } else {
-          // Fallback: find by data attributes if ID approach fails
-          const fallbackOverlays = plotContainer.querySelectorAll(
-            `.loading-overlay[data-operation="${operation}"][data-container-id="${containerId}"]`
-          );
-          fallbackOverlays.forEach(el => el.remove());
-        }
-      } else {
-        // Decrement counter for concurrent operations
-        operationCounts.set(operation, currentCount - 1);
-      }
-      
-      // Clean up the container entry if no more operations
-      if (operationCounts.size === 0) {
-        this._counters.delete(plotContainer);
-      }
-    } else {
-      // Fallback: if counter tracking failed, attempt cleanup by data attributes
-      const allOverlays = plotContainer.querySelectorAll(
-        `.loading-overlay[data-operation="${operation}"]`
-      );
-      allOverlays.forEach(el => el.remove());
-    }
-  }
-  
-  /**
-   * Clean up all loading indicators for a container when it's being destroyed
-   * @param {HTMLElement} plotContainer - The container being destroyed
-   */
-  cleanupContainer(plotContainer) {
-    if (!plotContainer) return;
-    
-    // First, delete the counter entry
-    if (this._counters.has(plotContainer)) {
-      this._counters.delete(plotContainer);
-    }
-    
-    // Then remove all loading overlays from the container
-    const overlays = plotContainer.querySelectorAll('.loading-overlay');
-    overlays.forEach(overlay => overlay.remove());
-  }
-}
-
-// Create a singleton instance
-export const loadingIndicator = new LoadingIndicator();
-
-// Make loadingIndicator globally available for cleanup.
-//
-// Guarded because an UNGUARDED touch here is why nothing in this repo has ever
-// executed `loadAxisData`. This is the only module-scope global reference in
-// the file, so without the guard the whole module throws on import under
-// `node --test`, and a test cannot reach the function no matter how it is
-// written. That is not a testing inconvenience -- it is the structural reason a
-// `ReferenceError` in this file's catch block survived four commits and two
-// review rounds while every suite stayed green. See
-// `annzarro/tests/js/axis-coverage.test.mjs`, which imports this module.
-if (typeof window !== 'undefined') {
-  window.loadingIndicator = loadingIndicator;
-}
 
 /** Below this many labels a hover's labels are not worth a guard check (65,536: a few MB). */
 let HOVER_GUARD_MIN = 65536;
@@ -374,10 +182,11 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
   // unclassified, unwrapped, and with the loading indicator still up. Fixing
   // the scope bug by hoisting widened that region from 3 lines to 39 and put
   // two `DataManager` calls inside it. So `expected` is DECLARED here and
-  // ASSIGNED inside the `try`, and `loadingIndicator.show()` has moved in there
+  // ASSIGNED inside the `try`, and the loading display's `wait()` has moved in there
   // too. `unit` and `source` read only the arguments.
   let coverage = null;
   let expected = null;
+  const waiting = {};         // this read's own key in the loading display: two axes read at once are two
   const unit = plotType === 'genes' ? 'genes' : 'cells';
   const source = seriesSource(settings);
 
@@ -419,12 +228,10 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
   try {
     // Inside the try: everything below can throw, and must be classified when
     // it does. The `finally` hides the indicator whether or not it was shown.
-    if (plotContainer) {
-      loadingIndicator.show(plotContainer, 'axis-data');
-    }
     const entities = plotType === 'genes' ? DataManager.getGenes() : DataManager.getCells();
     // (names kept on the server are not an array, but they count the cells)
     expected = entities && typeof entities.length === 'number' ? entities.length : null;
+    wait(plotContainer, { text: VOCABULARY.wait.axis(compactCount(expected || 0), unit), cancel: () => cancelLoads(plotContainer, true) }, waiting);
 
     const { type, key, column } = settings;
     const datasetPath = DataManager.getCurrentDataset();
@@ -826,10 +633,7 @@ export async function loadAxisData(settings, plotType = null, plotContainer = nu
       || classifyError(error, { unit, source, total: expected });
     throw wrapped;
   } finally {
-    // Hide loading indicator if container was provided
-    if (plotContainer) {
-      loadingIndicator.hide(plotContainer, 'axis-data');
-    }
+    wait(plotContainer, null, waiting);
   }
 }
 
@@ -888,11 +692,11 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // came here before the names did and said the dataset had none, for good.
     // Wait for them; only an opened dataset without names gets that sentence.
     if (DataManager.namesPending()) {
-      loadingIndicator.show(plotContainer, 'names');
+      wait(plotContainer, { text: VOCABULARY.wait.names }, 'names');
       try {
         await DataManager.whenNamesLoaded();
       } finally {
-        loadingIndicator.hide(plotContainer, 'names');
+        wait(plotContainer, null, 'names');
       }
       check(signal);
     }
@@ -989,8 +793,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     if (token === null) return;
     reserved = token;
 
-    // Show loading indicator
-    loadingIndicator.show(plotContainer, 'full-plot');
+    wait(plotContainer, { text: VOCABULARY.wait.draw(compactCount(nPoints), isGenePlot ? 'genes' : 'cells'), cancel: () => cancelLoads(plotContainer, true) }, 'full-plot');
     overlay = true;
 
     // Validate each axis (x, y, z, color) in settings.
@@ -1418,7 +1221,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
     // Always hide the loading indicator in the finally block to ensure it happens
     // regardless of success, error or abortion; once, and only if this load
     // showed it: a newer load of the panel may have its own up by now
-    if (overlay) loadingIndicator.hide(plotContainer, 'full-plot');
+    if (overlay) wait(plotContainer, null, 'full-plot');
     if (reserved) {
       // a tried draw keeps its marker a while after its first full frame (memory-guard-ui.js settleTried)
       if (drawn && plotContainer.__azTriedDraw) settleTried(id); else unmark();
