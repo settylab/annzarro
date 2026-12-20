@@ -28,9 +28,9 @@ import {
     hashString, sessionKey, withDefaultSubset, unfinishedReason, openPanelIds, lastSessionFileName, sessionDrawnAgain, unfinishedKeys
 } from './utils/last-sessions.js';
 import { PAGE_ID } from './utils/page-id.js';
-import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone } from './utils/window-slots.js';
+import { windowId, rememberWindowId, createAutosaveSlot, lockedWindowId, windowIsGone, windowIsLive } from './utils/window-slots.js';
 import { autosaveDocument } from './utils/autosave-document.js';
-import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote } from './utils/session-marker.js';
+import { writeHistory as _writeHistory, dropMarkerWhenQuiet, drawingNote, markerStore } from './utils/session-marker.js';
 import { ownNavigation } from './utils/own-navigation.js';
 import { ledger, drawsInFlight, outOfMemoryPanels, crashedLastTime } from './utils/memory-guard-ui.js';
 
@@ -1001,10 +1001,10 @@ const SessionManager = (function() {
         } catch { /* a sandboxed frame */ }
         const crashedHere = await _note.take();
         if (crashedHere) _previousPage = crashedHere.page;
-        const raw = _readJson(RESTORING_KEY);
+        const raw = _stored.read();
         // (one marker for all tabs: where another tab's stands in its place, that one is left alone)
         _deadMarker = crashedHere && (!raw || raw.page !== crashedHere.page) ? crashedHere
-            : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage });
+            : deadMarker(raw, { page: PAGE_ID, previousPage: _previousPage, live: raw && await windowIsLive(raw.wid) });
         const crashed = crashedLastTime();
         const keys = new Set(_deadMarker ? unfinishedKeys(_deadMarker, [loadFromLocalStorage(), ..._readHistory()]) : []);
         if (crashed && crashed.page) keys.add(crashed.page);
@@ -1013,9 +1013,7 @@ const SessionManager = (function() {
                 at: Date.now() };
             _markUnfinished(keys, reason);
         }
-        if (_deadMarker && _deadMarker === raw) {
-            try { convenienceStorage(Config.SERVER_CONFIG).removeItem(RESTORING_KEY); } catch { /* storage blocked */ }
-        }
+        if (_deadMarker && _deadMarker === raw) _stored.clear(raw.page);
     }
 
     /** Mark the sessions with these keys as not finished, where they are kept. @private */
@@ -1116,6 +1114,7 @@ const SessionManager = (function() {
 
     let _hold = 0;           // restores running now (beginRestore .. endRestore)
     let _marker = null;      // this page's marker, as written
+    const _stored = markerStore(window, PAGE_ID, lockedWindowId);
     const _note = drawingNote(window, PAGE_ID, { own: lockedWindowId, isGone: windowIsGone });
     let _beatTimer = null;
     let _settleTimer = null;
@@ -1124,11 +1123,8 @@ const SessionManager = (function() {
 
     function _writeMarker() {
         _note.write(_marker);
-        try {
-            const store = convenienceStorage(Config.SERVER_CONFIG);
-            if (_marker) store.setItem(RESTORING_KEY, JSON.stringify(_marker));
-            else store.removeItem(RESTORING_KEY);
-        } catch { /* private window, quota: no marker */ }
+        if (_marker) _stored.write(_marker);
+        else _stored.clear();
         if (_marker && !_beatTimer) {
             // refreshed while it stands, so other tabs see a page that is still at it
             _beatTimer = setInterval(() => { if (_marker) { _marker.beat = Date.now(); _writeMarker(); } }, BEAT_MS);

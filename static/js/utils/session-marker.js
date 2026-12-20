@@ -3,7 +3,7 @@
  */
 import { Config } from '../config.js';
 import { convenienceStorage } from './convenience-storage.js';
-import { HISTORY_KEY, navigationType } from './last-sessions.js';
+import { HISTORY_KEY, RESTORING_KEY, navigationType } from './last-sessions.js';
 
 /** Write the history; when the browser's storage is full, with fewer sessions. */
 export function writeHistory(history) {
@@ -20,6 +20,36 @@ export function writeHistory(history) {
             list = list.slice(0, -1);
         }
     }
+}
+
+/**
+ * The restore marker in the browser's storage: one for all tabs, so a page takes away its own only. While the page holds its window's Web
+ * Lock the marker names that window (`wid`), and the lock says whether the page lives (last-sessions.js deadMarker). A page that goes
+ * (pagehide) did not crash: it takes the name off a marker it leaves standing, and one back from the back/forward cache, where it may have
+ * lost its lock, writes none again. Such a marker is told by its age, as where there are no Web Locks.
+ * @param {Window} target
+ * @param {string} page - this page's id
+ * @param {() => string|null} own - window-slots.js lockedWindowId
+ * @returns {{read: () => Object|null, write: (marker: Object) => void, clear: (of?: string) => void}} clear: remove the marker if page `of` wrote it
+ */
+export function markerStore(target, page, own) {
+    let left = false;
+    const store = () => convenienceStorage(Config.SERVER_CONFIG);
+    const read = () => { try { return JSON.parse(store().getItem(RESTORING_KEY)); } catch { return null; } };
+    const write = (marker) => {
+        const wid = left ? null : own();
+        try { store().setItem(RESTORING_KEY, JSON.stringify({ ...marker, ...(wid ? { wid } : {}) })); } catch { /* private window, quota: no marker */ }
+    };
+    const clear = (of = page) => {
+        if ((read() || {}).page !== of) return;
+        try { store().removeItem(RESTORING_KEY); } catch { /* storage blocked */ }
+    };
+    target.addEventListener('pagehide', () => {
+        left = true;
+        const { wid, ...marker } = read() || {};
+        if (wid && marker.page === page) write(marker);
+    });
+    return { read, write, clear };
 }
 
 const DRAWING_KEY = 'annzarro_drawing';

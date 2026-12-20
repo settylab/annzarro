@@ -202,15 +202,21 @@ async function heldWindowIds(win = globalThis) {
 }
 
 /**
- * Whether the page that held the lock of window `wid` is surely gone: this page holds that lock now (one page can), or the browser lists
- * this page's lock and not that one. Any other answer (no Web Locks, no lock of our own, no or a wrong answer) is no: the page may be live.
+ * Whether the page that took the lock of window `wid` still lives. True: the browser lists its lock, however long the page has slept.
+ * False: this page holds that lock now (one page can), or the browser lists this page's lock and not that one. Null, not known: no Web
+ * Locks, no lock of our own, no or a wrong answer.
+ * @returns {Promise<boolean|null>}
  */
-export async function windowIsGone(wid, win = globalThis) {
-    if (!wid || !_lockedWid) return false;
-    if (wid === _lockedWid) return true;
+export async function windowIsLive(wid, win = globalThis) {
+    if (!wid) return null;
+    if (wid === _lockedWid) return false;
     const held = await heldWindowIds(win);
-    return !!held && held.has(_lockedWid) && !held.has(wid);
+    if (held && held.has(wid)) return true;
+    return held && _lockedWid && held.has(_lockedWid) ? false : null;
 }
+
+/** Whether the page that held the lock of window `wid` is surely gone; where that is not known it may be live, and the answer is no. */
+export const windowIsGone = async (wid, win = globalThis) => (await windowIsLive(wid, win)) === false;
 
 function allKeys(store) {
     const keys = [];

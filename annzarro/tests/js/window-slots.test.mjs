@@ -226,6 +226,24 @@ test('a window is called gone only on a sure answer; a live one never is', async
     assert.equal(await W.windowIsGone('gone', { navigator: {} }), false, 'no Web Locks');
 });
 
+test('a window lives while its lock is listed; gone and not known are two answers', async () => {
+    const o = origin();
+    const live = o.page(), tab = o.page();
+    W._resetWindowId();
+    const theirs = await W.claimWindowId({ win: live });
+    W._resetWindowId();
+    assert.equal(await W.windowIsLive(theirs, tab), true, 'listed: no lock of our own is needed');
+    assert.equal(await W.windowIsLive('gone', tab), null, 'before this page holds its own lock');
+    const own = await W.claimWindowId({ win: tab });
+    assert.equal(await W.windowIsLive('gone', tab), false);
+    assert.equal(await W.windowIsLive(own, tab), false, 'its lock is ours: the page that had it ended');
+    assert.equal(await W.windowIsLive(undefined, tab), null, 'a marker that names no window');
+    assert.equal(await W.windowIsLive(theirs, { navigator: {} }), null, 'no Web Locks');
+    live.close();
+    assert.equal(await W.windowIsLive(theirs, tab), false);
+    W._resetWindowId();
+});
+
 test('a page whose lock request failed holds no lock', async () => {
     W._resetWindowId();
     const win = { sessionStorage: area(), navigator: { locks: { request: () => Promise.reject(new Error('refused')), query: async () => ({ held: [] }) } } };

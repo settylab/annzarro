@@ -162,6 +162,17 @@ test('a marker is dead when its tab reloaded, or its page stopped refreshing it;
     assert.equal(deadMarker({ at: 1 }, { page: 'p9' }), null);
 });
 
+test('where the lock of its window tells, neither the age of a marker nor the history entry does', () => {
+    const now = 1e12;
+    const young = { page: 'p1', wid: 'w', beat: now - 1000 }, old = { page: 'p1', wid: 'w', beat: now - 60 * 60000 };
+    assert.equal(deadMarker(old, { page: 'p9', live: true, now }), null, 'a tab that slept');
+    assert.equal(deadMarker(young, { page: 'p9', previousPage: 'p1', live: true, now }), null, 'a duplicated tab');
+    assert.equal(deadMarker(young, { page: 'p9', live: false, now }), young, 'a tab that crashed a second ago');
+    assert.equal(deadMarker(young, { page: 'p1', live: false, now }), null, "this page's own");
+    assert.equal(deadMarker(young, { page: 'p9', live: null, now }), null, 'not known: the age');
+    assert.equal(deadMarker(old, { page: 'p9', live: null, now }), old);
+});
+
 test('a page that ended before it saved a session leaves the one it was drawing again unfinished', () => {
     const own = { page: 'p1' };
     assert.equal(sessionDrawnAgain(own, 'p2', 'reload'), 'p1');
