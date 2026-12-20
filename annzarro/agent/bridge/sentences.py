@@ -105,6 +105,10 @@ def door_gone(port) -> Said:
 CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
 
 
+def next_key(coming) -> str:
+    return f"AnnZarro has announced its next key: {coming}. Agents that connect before it takes over go on without a new prompt."
+
+
 def way_off(port) -> Said:
     return Said(f"This AnnZarro takes agents only at its encrypted door, port {port}, and this computer cannot reach it. Its administrator can "
                 f"open that port.", TELL)
