@@ -37,9 +37,9 @@ test("the Allow dialog names the address, how the agent came, when, and the sent
     assert.match(t, /Allow only after your agent says it is waiting for you\./);
 });
 
-test("a --local grant says it came from this computer without a code; a loopback address reads 'this computer'", async () => {
+test("a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads", async () => {
     const t = await dialogText(pending({ via: "local", code_made: null, last_address: "127.0.0.1" }));
-    assert.match(t, /From.*this computer/);
+    assert.match(t, /From.*AnnZarro’s own computer/);
     assert.match(t, /How.*without a pairing code/);
 });
 

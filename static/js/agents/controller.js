@@ -18,7 +18,12 @@ import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
 import { createDormantCounter } from './dormant.js';
 import { h } from './dom.js';
-
+import { closeQuestions } from './modal.js';
+import { createPageLife } from './page-life.js';
+import { createPasting } from './pasting.js';
+import { createTold } from './told.js';
+import { messageCount } from './panel-requests.js';
+import { STATE_MOVED } from './connect-words.js';
 
 /**
  * Proposals need the running page (its session, its panels), so they are passed in (`env.proposalPage`, boot.js) and this module imports
@@ -36,7 +41,7 @@ const NO_PROPOSALS = {
 
 /** What the panel says of a decision that does not stand as the user made it. */
 function notDone(error) {
-    if (error.code === 'state_moved') return 'Something changed before this choice arrived, so nothing more was allowed. This is how it stands now: choose again if you still want it.';
+    if (error.code === 'state_moved') return STATE_MOVED;
     if (error.status === undefined) return 'AnnZarro did not answer, so this choice may or may not have arrived. What is shown here once AnnZarro answers again is what counts.';
     if (error.data && error.data.next) return error.data.next;
     if (error.status === 409 || error.status === 404) return 'This was no longer possible, so nothing was done.';
@@ -52,6 +57,8 @@ function notDone(error) {
  * @param {{hostname: string}} [env.location]
  * @param {() => number} [env.now]
  * @param {string} env.instance
+ * @param {object} [env.identity] - which page this is (page-identity.js); without it the page has only the id of its load
+ * @param {{request: object, agent: object}} [env.told] - what the user dismissed (told.js)
  * @param {boolean} [env.desktop] - the desktop app's page: it has no lock and no unlock dialog (the app holds the owner token)
  * @param {(state: object) => void} [env.reportLane] - the desktop app is told when a drawing window is wanted
  */
@@ -66,7 +73,11 @@ export function createController(env) {
     let stopStage = null;
     let opening = false;       // the user unlocked to reach Agents: the panel opens with the first state
     const countDormant = createDormantCounter({ me: () => api.me(), openDataset: () => env.openDatasets()[0] });
-    const pageId = newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
+    const pageId = env.identity ? env.identity.load : newPageId();       // one per page load: the uploads and a proposal's accept and result carry it
+    const ownPage = () => (env.identity ? env.identity.id() : null);       // the page an agent belongs to: the same after a reload
+    const told = env.told || { request: createTold(null, instance), agent: createTold(null, instance) };
+    let dismissed = 0;
+    const showButton = () => button.show(buttonState(latest, now(), auto.acting(), messageCount(latest, told)));
     const uploader = createViewUploader({
         send: (body) => api.putView(body), readDormant: countDormant, now, isLocked: () => mode === 'locked', page: pageId,
         // what the page has applied, and only while a dataset is open and restored and no card waits for an Open (M2-CONTRACT 3h item 2)
@@ -96,7 +107,7 @@ export function createController(env) {
         // a preview bar, a dialog or a question in a card: the user is being asked something, so nothing changes under it
         blocked: () => !!document.querySelector('.modal.show, .session-card-ask, #agents-preview-bar')
             || (panelOpen && (latest.grants || []).some((g) => g.status === 'pending')) || (latest.renders || []).some((r) => r.consent_needed),
-        changed: () => { if (latest) button.show(buttonState(latest, now(), auto.acting())); poller.kick(); },
+        changed: () => { if (latest) showButton(); poller.kick(); },
     });
     setAgentHook('proposalArrived', (proposal) => auto.arrived(proposal));
     const cards = new Map();
@@ -114,9 +125,9 @@ export function createController(env) {
         // the view changes without the state changing (and a dataset may open after the first answer): every poll, answered or not, offers it
         read: async (etag) => {
             const at = shown;
-            const answer = await api.state(etag);
+            const answer = await api.state(etag, pageId);
             if (at !== shown) return { status: 'old' };
-            if (answer.status === 'unchanged' && latest) uploader.onState(latest);
+            if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); }
             return answer;
         },
         onState: (s) => apply(s),
@@ -137,7 +148,9 @@ export function createController(env) {
             if (told.grants || grants.some((g, i) => g !== latest.grants[i])) apply({ ...latest, grants, ...(told.grants ? { paused: told.paused, version: told.version } : {}) });
         };
         try {
-            show(await call(api));
+            const answer = await call(api);
+            show(answer);
+            return answer;
         } catch (error) {
             if (error.code === 'locked' && at === shown) gotLocked();
             show(error.data);
@@ -163,8 +176,18 @@ export function createController(env) {
         askAllowFor: async (grant) => {
             if (document.querySelector('.agents-dialog')) return;      // one question at a time
             const answer = await askAllow({ grant, datasets: env.openDatasets(), policy: (latest && latest.policy) || {}, grants: (latest && latest.grants) || [] });
-            if (answer) await act(grant.id, (a) => a.allow(grant.id, { ...answer, version: grant.version }));
+            if (answer) await act(grant.id, (a) => a.allow(grant.id, { ...answer, version: grant.version, page: grant.way === undefined ? null : ownPage() }));
         },
+        told, toldKey: () => dismissed,
+        repaint: (about) => {
+            const place = panel.placeOf(about);
+            dismissed += 1;
+            panel.refresh(latest);
+            showButton();
+            panel.focusAfter(place);
+        },
+        usePage: (grant) => act(grant.id, (a) => a.usePage(grant.id, ownPage(), grant.version)),
+        paste: createPasting({ state: () => latest, datasets: () => env.openDatasets(), page: () => ownPage(), ask, look: () => poller.kick(), notDone, shown: (id) => panel.showRequest(id) }),
         draw: (render, always, version) => act(render.id, (a) => a.consent(render.id, { always, version })),
         decline: (render) => act(render.id, (a) => a.decline(render.id)),
         pageId,
@@ -192,7 +215,7 @@ export function createController(env) {
             mode = 'ready';
             startStage();
         }
-        button.show(buttonState(state, now(), auto.acting()));
+        showButton();
         if (opening) { opening = false; later(() => { if (mode === 'ready' && !panel.isOpen()) panel.open(); }, 0); }
         if (env.reportLane) env.reportLane(state);
         uploader.onState(state);
@@ -233,6 +256,7 @@ export function createController(env) {
         shown += 1;                // an answer to what was asked before is not shown any more
         visit += 1;
         if (stopStage) { stopStage(); stopStage = null; }
+        closeQuestions();
         panel.close();
         if (env.desktop) {
             // the app adds the header and replaces a token that ended: nothing for the user to do, so nothing is shown meanwhile
@@ -284,7 +308,12 @@ export function createController(env) {
         if (panel.isOpen()) panel.close(); else panel.open();
     });
 
+    // a locked page has no proof to speak with, and is no open page
+    const life = env.identity && createPageLife({ identity: env.identity, bye: (...a) => api.bye(...a), ask: () => { poller.kick(); return poller.settled(); }, known: () => mode === 'ready', win, doc: document });
+
     return {
+        /** This tab took a new page id: it is another page now, and leaves the one it was (page-identity.js). */
+        moved: (old) => { if (life) life.left(old); },
         start: () => poller.kick(),
         unlock,
         mode: () => mode,

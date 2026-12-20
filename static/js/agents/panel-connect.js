@@ -1,4 +1,6 @@
 /**
+ * The ways to connect from before the request code (`panel-give.js`), until they are removed (contract 0.10.0, section 9).
+ *
  * "Connect an agent" (amendment 1 item 3, amendment 2, amendment 4): the two questions where they change the text, the pairing code
  * with its countdown and Copy, and the text composed by `composePrompt`. The answers are kept in this browser for the next time. The
  * proxy field refuses credentials. Where the case makes no code (`--local`, the app), none is offered; where no agent can connect
@@ -27,7 +29,7 @@ function radio(name, value, label, checked, onPick) {
 }
 
 /**
- * @param {{api: object, getState: () => object, instance: () => string, dataset: () => string, location?: object, storage?: Storage, now?: () => number, onChanged: () => void}} env
+ * @param {{api: object, getState: () => object, instance: () => string, dataset: () => string, location?: object, storage?: Storage, now?: () => number, onChanged: () => void, heading?: boolean}} env
  * @returns {{el: HTMLElement, refresh: () => void}}
  */
 export function createConnectSection(env) {
@@ -62,7 +64,7 @@ export function createConnectSection(env) {
         const q = questionFor(facts);
         if (q === 'where') answers = { ...answers, where: whereAnswer(facts, answers.where) };
         const proxy = validateProxy(answers.proxy);
-        const parts = [h('h3', { class: 'agents-heading', text: 'Connect an agent' })];
+        const parts = env.heading === false ? [] : [h('h3', { class: 'agents-heading', text: 'Connect an agent' })];
         // no answer changes these: one notice, no question, nothing to copy
         const always = q === null && !facts.desktop ? composePrompt({ facts, answers, dataset: env.dataset(), docsUrl: DOCS_URL }) : null;
         if (always && always.kind === 'refused') {

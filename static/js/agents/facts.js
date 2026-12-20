@@ -42,5 +42,7 @@ export function reachFacts(loc, root, policy, instance, desktopFlag, program = {
         hostUnknown: !desktop && !loopbackBrowser && !publicUrl && reach.host_known === false,
         reachNote: (policy && policy.reach_note) || null,
         localConnect: !!reach.local_connect,
+        listensBeyond: reach.listen_loopback === false,
+        hostElsewhere: reach.elsewhere || null,       // the name another computer can use, where AnnZarro listens beyond loopback
     };
 }

@@ -3396,7 +3396,7 @@
   "test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token",
   "test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on",
   "test_pause_all_and_revoke_all_in_the_foot",
-  "test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_are",
+  "test_polling_asks_every_30_s_when_there_are_no_agents_and_every_20_s_when_there_are",
   "test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no_agent",
   "test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all",
   "test_the_always_tick_follows_the_render_record_not_the_page_s_own_guess",
@@ -3417,6 +3417,10 @@
   "test_under_the_administrators_ask_cap_the_consent_card_has_no_always_tick",
   "test_unlocking_removes_the_tokens_of_other_instances",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
+ ],
+ "annzarro/tests/browser/test_agents_prompt_helper.py": [
+  "test_the_copied_prompt_connects_the_real_helper",
+  "test_the_prompt_for_the_users_own_account_needs_no_code"
  ],
  "annzarro/tests/browser/test_agents_proposals.py": [
   "test_a_copy_of_the_app_in_a_frame_of_the_tab_leaves_the_mark_of_the_preview",
@@ -3469,6 +3473,27 @@
  ],
  "annzarro/tests/browser/test_agents_real_routes.py": [
   "test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"
+ ],
+ "annzarro/tests/browser/test_agents_request_code.py": [
+  "test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here",
+  "test_a_code_allowed_again_after_its_agent_came_does_not_wait",
+  "test_a_code_of_another_prompt_waits_and_deny_ends_it",
+  "test_a_copy_made_while_the_first_tab_reloads_is_a_new_page_when_that_tab_answers",
+  "test_a_copy_of_a_tab_is_a_page_of_its_own_whoever_answers",
+  "test_a_denied_code_can_be_pasted_again_after_the_page_said_what_happened",
+  "test_a_duplicated_tab_is_a_new_page_also_after_its_reload",
+  "test_a_lock_in_another_tab_closes_the_open_question",
+  "test_a_new_agent_replaces_the_one_the_user_names",
+  "test_a_page_sends_no_view_for_an_agent_of_another_page",
+  "test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once",
+  "test_a_restart_of_the_server_keeps_the_page_and_its_agent",
+  "test_a_second_window_is_another_page_and_move_here_brings_the_agent",
+  "test_a_tab_whose_storage_comes_back_is_the_same_page_and_one_without_the_mark_is_new",
+  "test_a_text_that_is_no_request_code_is_answered_beside_the_field",
+  "test_an_agent_connects_with_the_prompt_and_the_code_it_prints",
+  "test_copy_asks_for_the_prompt_anew",
+  "test_remove_ends_an_agent_that_is_not_the_users",
+  "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
@@ -4685,7 +4710,8 @@
   "test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells",
   "test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed",
   "test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step",
-  "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings"
+  "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings",
+  "test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands"
  ],
  "annzarro/tests/browser/test_count_sets.py": [
   "test_a_group_set_says_group_changed_once_and_keep_makes_it_follow_silently",
@@ -9946,7 +9972,7 @@
   "the fields are the keys the plots store: every look key Apply to other panels copies is a field"
  ],
  "annzarro/tests/js/agents-3h-page.test.mjs": [
-  "a --local grant says it came from this computer without a code; a loopback address reads 'this computer'",
+  "a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads",
   "a frame's caption and the agent filter carry the name through the helper too (F3)",
   "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
@@ -9976,7 +10002,7 @@
   "an agent's name in the label is agent text: one short plain line",
   "cadence (C8): 2 s while the panel is open, even with no grant; 20 s on an unlocked page with login off",
   "cadence (review L2): a queued drawing no browser has claimed, and one claimed but waiting for an idle moment, are in flight",
-  "cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, never otherwise",
+  "cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, 30 s on any other open page",
   "cadence: a live pairing code and a drawing in flight ask every 2 s; an expired code does not",
   "connected: used in the last 5 minutes, a green dot",
   "drawing: a ring with progress and the words of amendment 3",
@@ -9993,7 +10019,7 @@
   "poller: errors back off from 20 s to a minute and recover",
   "poller: locked stops it for good until kicked again",
   "poller: sends the ETag back, keeps going at the cadence, a 304 keeps the state",
-  "poller: with no grants it asks once and then never",
+  "poller: with no grants it asks every 30 s, so that the server knows the page is open",
   "removing the key from the address keeps everything else",
   "waiting beats connected and drawing",
   "waiting: an agent to allow, or a drawing to consent to, with a count badge"
@@ -10003,6 +10029,13 @@
   "a viewer who is not told the reason is told where it is",
   "server text is text, never markup",
   "the reason and the exact command are shown, the command on its own in a code block"
+ ],
+ "annzarro/tests/js/agents-connect-line.test.mjs": [
+  "a loopback page asks first; under the user\\'s own account no code is needed",
+  "a page at an address of its own asks nothing and gives that address, in exactly two lines",
+  "a value of another form never reaches the command",
+  "each other place has its address",
+  "the app: its own program, under the user\\'s account without a code, under another with one"
  ],
  "annzarro/tests/js/agents-connect-prompt.test.mjs": [
   "(b): 'on this computer' with no tunnel between is the --local line, as on a laptop; with a tunnel it says so (F4)",
@@ -10159,6 +10192,19 @@
   "an activity sentence names the dataset, also where the server cut a long path",
   "which page unlocked is left out of the sentence, and said under Show all"
  ],
+ "annzarro/tests/js/agents-give-paste.test.mjs": [
+  "Copy takes the prompt inside the press and asks for it anew; the same answer is not copied twice",
+  "a browser that copies only inside the press: what is shown stays what the clipboard holds",
+  "a line counts until it is dismissed, in this tab or after a reload, and again when the agent comes another way",
+  "a paste carries the user\\'s version, and the request\\'s own where this code waits already",
+  "a prompt is not asked for over and over where this computer\\'s clock is wrong",
+  "a prompt that stood too long is never copied as it is: the new one is, or the user is asked for one more press",
+  "a server that does not answer is said, and Try again asks",
+  "after a refusal the next press carries the version the refusal told, until the state shown is another",
+  "another answer is copied and shown",
+  "another answer to the question while Copy waits for the server copies nothing more",
+  "each refusal has its sentence, and a locked page says nothing here"
+ ],
  "annzarro/tests/js/agents-levels.test.mjs": [
   "a held level is renewed every 30 seconds with renew, and an answer shown meanwhile does not put the renewal off",
   "a page that goes gives its levels back with keepalive; a level set to ask stops the renewals",
@@ -10167,6 +10213,7 @@
   "a refused accept leaves the card and says nothing",
   "a renewal refused for good ends the holding here; one without an answer does not",
   "a renewal the server answers with another page or ask ends the holding here",
+  "an agent that left for another page is not renewed here, also where the answer comes during the renewals",
   "no agents module saves, deletes or renames, or reaches Settings or the administrator (contract 8.4)",
   "nothing is tried in a hidden tab, on another dataset, under a question, without the holding page, or above the level",
   "one at a time: the second waits for the first",
@@ -10176,6 +10223,31 @@
   "the page holds what the last answer shown says it has, and nothing of another page",
   "the row offers the levels under the cap, the other tab its Stop, and Add this dataset only outside the grant",
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
+ ],
+ "annzarro/tests/js/agents-page-identity.test.mjs": [
+  "a copy of a tab that does not answer is a new page at once; so is a tab after a crash",
+  "a copy with id and mark, made while its first tab reloaded, asks: an answer gives it a new id, silence leaves it the old one",
+  "a duplicated tab finds its id in use and makes a new one; the first keeps its own",
+  "a first load makes an id at once and keeps it in the tab; a reload finds it after 300 ms without an answer",
+  "a load takes the mark away at once, and one that is left before it settled puts it back; a page that came back takes its mark away",
+  "a locked page says nothing to the server",
+  "a page asks at once when it becomes visible or thaws, not when it is hidden or first shown",
+  "a page that is left says goodbye once; one that came back by Back asks at once and says a new goodbye when it is left again",
+  "a tab that slept through the question of another one with its id takes a new id when it wakes, and says which it left",
+  "a tab that wakes beside another one that is just asking for its id keeps it",
+  "the goodbye for the id a page left goes out after the question that still named it",
+  "two tabs that ask at once: exactly one keeps the id",
+  "without a channel two tabs with the mark keep the id; without a storage the id lasts for the load; a spoiled one is replaced"
+ ],
+ "annzarro/tests/js/agents-page-review.test.mjs": [
+  "a lock closes the open question, also one that is still fading in, and leaves the unlock dialog",
+  "a page that came over plain http from another computer says so above the prompt, and no other does",
+  "a text with two different codes is not read as either of them; the same code twice is one",
+  "a waiting code says to tell the agent; a code whose agent came already does not wait",
+  "an agent named like another one is said to be another one",
+  "the tick for the view stands only in the agent\\'s own page",
+  "who came, and the agent\\'s row, name the way of its last request",
+  "without an open dataset step 1 says so, and no longer once one is open; a refused paste marks the field"
  ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
@@ -10204,12 +10276,20 @@
   "the result body the page builds passes the server\\'s own validator (proposal_form.result_body)",
   "the uploader reads only a settled view: in any transition nothing is read or sent"
  ],
+ "annzarro/tests/js/agents-request-code.test.mjs": [
+  "a code cut short or grown is copied wrongly; another text, also AnnZarro\\'s own key, is no request code",
+  "a code is found in the line the agent printed, whatever its case, hyphens and line breaks",
+  "a connect string goes into a command only in its exact form",
+  "every single changed character, and every two neighbours swapped, is noticed",
+  "the check characters are the ones of the contract\\'s table"
+ ],
  "annzarro/tests/js/agents-view-upload.test.mjs": [
   "a card that opens while the view is being read stops the send",
   "a count that cannot be made sends nothing",
   "a failed send does not hide the answer: the same answer may try again",
   "a failed send is not remembered as sent",
   "a locked page sends nothing, even when view_held is false; one that locks during the read does not send either",
+  "a page sends its view only for an agent whose page it is, or one from before pages",
   "a send still in flight blocks another, whatever the answers say",
   "a view the server refused (409: no grant holds its dataset) is not sent again until it changes, whatever the answers say",
   "an unchanged view is sent again before the server forgets it (30 minutes, C5)",

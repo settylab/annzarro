@@ -36,6 +36,9 @@ from annzarro.server.agent import (AgentState, datasets as datasets_module, gran
 INSTANCE = "3f9c21ab6d0e4c57a1b2c3d4e5f60718"
 OWNER_KEY = "0123456789abcdef0123456789abcdef"
 OWNER_TOKEN = owner.TOKEN_PREFIX + "t" * 40
+#: the example of the contract (0.10.0, 5.2): AnnZarro's key, and the connect string of a prompt
+SERVER_KEY = "AZS1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-EV"
+CONNECT = "AZC1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-4Z6Q-Q4KH-L6CY-WH27-D73S-DF"
 ROUTE = re.compile(r".*/api/v1/agent/.*")
 DECISION = re.compile(r"grants/([^/]+)/(allow|deny|revoke|pause|resume|scope|level)|pause-all|revoke-all")
 KEPT = ("status", "datasets", "see_view", "scopes", "paused")      # what the store holds of a row and a decision may change
@@ -89,7 +92,7 @@ class AgentMock:
         self.version = 1
         self.requests = []
         self.reach = {"server_port": 8765, "prefix": "", "https": False, "listen_loopback": True, "proxy": None, "cert_sha256": None,
-                      "machine": "node01", "hints": [], "desktop": False, "local_connect": True, **(reach or {})}
+                      "machine": "node01", "hints": [], "desktop": False, "local_connect": True, "elsewhere": None, **(reach or {})}
         self.policy = {"images": "on", "values": False, "public_url": None, "reach_note": None, **(policy or {})}
 
     # -- owner proof: the server's module -----------------------------------
@@ -219,7 +222,7 @@ class AgentMock:
                 "version": grant_rules.user_version(store.read(self.app.config), grant_rules.OWNER), "grants": [self._shown(g) for g in self.grants], "pairing": ({"live": True, "expires": self.pairing["expires"]} if self.pairing else None), "renders": [{"always_offered": self.policy.get("images") != "ask", **r} for r in self.renders], "drawn": self.drawn,
                 "proposals": [proposal_form.public(p, "card", now=time.time()) for p in self.proposals if p["status"] == "pending"],
                 "activity_tail": self.activity, "paused": self.paused,
-                "dataset_names": self.dataset_names}
+                "dataset_names": self.dataset_names, "requests": []}
 
     def count(self, method, tail):
         return [r for r in self.requests if r["method"] == method and r["path"].endswith(tail)]
@@ -314,6 +317,10 @@ class AgentMock:
             if headers.get("if-none-match") == etag:
                 return 304, None, {"ETag": etag}
             return 200, self.state(headers.get(owner.HEADER.lower())), {"ETag": etag}
+        if path == "prompt" and method == "POST":
+            return 200, {"connect": CONNECT, "expires": "2099-01-01T00:00:00Z", "port": 8051, "server_key": SERVER_KEY}, {}
+        if re.fullmatch(r"pages/[0-9a-f]{16}/bye", path) and method == "POST":
+            return 200, {"bye": True}, {}
         if path == "pairing":
             if method == "POST":
                 self.pairing = {"code": "K7QF-2MXD-9HRT-W4PC", "expires": "2099-01-01T00:00:00Z"}

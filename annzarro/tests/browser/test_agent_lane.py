@@ -129,7 +129,7 @@ def test_the_apps_page_keeps_no_owner_token_and_sends_no_header_of_its_own(brows
     sent = []
     page.on("request", lambda r: sent.append((r.url, r.headers.get("x-annzarro-owner"))) if "/api/v1/agent/" in r.url else None)
     try:
-        with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/state"), timeout=60000):
+        with page.expect_response(lambda r: r.url.partition("?")[0].endswith("/api/v1/agent/state"), timeout=60000):
             page.goto(f"{root}/#owner={key}")
         assert [url for url, header in sent if header] == [] and not [url for url, _ in sent if url.endswith("/api/v1/agent/owner")], sent
         assert page.evaluate("() => Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter((k) => k.includes('agent-owner'))") == []

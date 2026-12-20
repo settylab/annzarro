@@ -18,6 +18,11 @@ test("sharing needs an allowed, unpaused grant with the tick, and agents not pau
     }
 });
 
+test("a page sends its view only for an agent whose page it is, or one from before pages", () => {
+    for (const [page, sends] of [["here", true], [undefined, true], ["open", false], ["closed", false], ["none", false]]) assert.equal(viewSharing({ grants: [g({ page })] }), sends, page);
+    assert.equal(viewSharing({ grants: [g({ page: "open" }), g({ page: "here" })] }), true);
+});
+
 test("the body is the view and one record per panel, null where a panel has none yet", () => {
     const ids = panelIdsOf(view);
     assert.deepEqual(ids, ["cell-plot-1", "cell-count-2"]);

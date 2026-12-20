@@ -4,6 +4,7 @@ afterwards (a real server, its own files) and what the page says. The unlock's c
 Needs Playwright; ANNZARRO_BROWSERS=chromium,webkit runs the real-server cases in both (Chromium alone by default).
 """
 import os
+import re
 
 import pytest
 
@@ -159,7 +160,7 @@ def test_a_choice_the_server_failed_at_is_not_made_later(order, context):
     first = order.must(0, "level", "add")
     order.hear(0, first)
     page.wait_for_selector(f"[data-grant='{order.gid}'] .agents-level[data-level='add']", state="attached", timeout=15000)      # the state says so; the reply is late
-    context.route("**/level", lambda route: route.fulfill(status=500, json={"error": "broken"}), times=1)
+    context.route(re.compile(r"/level(\?|$)"), lambda route: route.fulfill(status=500, json={"error": "broken"}), times=1)
     second = order.must(0, "level", "change")
     order.hear(0, second)
     order.see(0, second)

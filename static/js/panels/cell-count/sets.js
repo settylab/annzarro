@@ -22,6 +22,7 @@
  *
  * Nothing here runs per paint of the plot: the list is drawn again only when what it shows changes.
  */
+import { focusOf, giveBack } from './row-focus.js';
 import { VOCABULARY } from '../../utils/vocabulary.js';
 import { DataManager } from '../../data-manager.js';
 import { makeDom } from '../gene-set-utilities/dom.js';
@@ -687,18 +688,6 @@ function mount(host, ctx) {
     // ---------------------------------------------------------------- paint
 
     /** Which control of an open pop-over has the focus: its field name (or a level's value) and kind. */
-    function focusOf(surface) {
-        const a = document.activeElement;
-        if (!surface || !a || !surface.contains(a)) return null;
-        return { field: a.dataset ? a.dataset.field || a.dataset.axis || '' : '', value: a.value, tag: a.tagName, type: a.type };
-    }
-
-    function refocus(surface, at) {
-        const all = [...surface.querySelectorAll(at.tag.toLowerCase())].filter((e) => e.type === at.type);
-        const hit = all.find((e) => (e.dataset.field || e.dataset.axis || '') === at.field && (at.tag === 'INPUT' && at.type === 'checkbox' ? e.value === at.value : true));
-        if (hit) hit.focus({ preventScroll: true });
-    }
-
     function paint(force = false) {
         if (!alive) return;
         const config = ctx.config();
@@ -749,7 +738,7 @@ function mount(host, ctx) {
             if (!pop) popAt = -1;
             else {
                 pop.open();
-                if (focus && pop.surface) refocus(pop.surface, focus);
+                if (focus && pop.surface) giveBack(pop.surface, focus);
             }
         }
         if (pendingFocus && popAt === -1) {
