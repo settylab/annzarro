@@ -1,0 +1,1 @@
+**Back and Undo give a closed panel its own settings again.** Where a link or a panel set had opened a panel you had closed, with other settings, stepping back closed it again but left it with those settings.

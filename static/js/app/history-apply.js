@@ -124,6 +124,9 @@ export function createHistoryApplier(host) {
                 await Promise.all(diff.keep.filter(id => viewDiffers((live.layout.panelConfigs || {})[id], (layout.panelConfigs || {})[id]))
                     .map(id => PanelManager.applyViewport(id, (layout.panelConfigs || {})[id]).catch(() => false)));
             }
+            // again, now that the layout stands: a panel that was open in the view left and is closed in the entry was passed over above, and
+            // would keep the settings it was closed with
+            host.reconcileClosed(target);
             // Whatever the way here (an animation cut short, a panel that did not come back), the
             // screen must be the entry's view: if it is not, that view is built at once
             const mismatch = viewMismatch(SessionManager.captureView(), target);

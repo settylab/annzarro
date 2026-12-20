@@ -37,6 +37,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.browser.test_memory_guard import STORE, _serve, until  # noqa: E402
+from annzarro.tests.browser.test_view_undo import _paste_link  # noqa: E402
 
 B = '.tile[data-tile-id="cell-plot-B"]'
 A = '.tile[data-tile-id="cell-table-A"]'
@@ -399,6 +400,26 @@ def test_back_and_forward_bring_the_closed_panels_back_without_new_entries(page,
     page.wait_for_timeout(3500)
     assert _history_length(page) == before + 1
     assert _state(page)["filter"] == "none"
+
+
+def test_back_gives_a_closed_panel_its_settings_back_after_a_link_that_opened_it(page, server):
+    """The link opens the closed plot with other settings; the step closes it again, and it must not stay closed with the link's."""
+    mine = {**CLOSED["cell-plot-C"], "pointSize": 3, "autoPointSize": False}
+    plot = _plot_cfg(tableFilter="none", removeNonTableEntries=False)
+    page.goto(_link(server, closed={"cell-plot-C": mine}, plot=plot))
+    _wait_plot(page, notice=False)
+    size = "() => window.PanelManager.getPanel('cell-plot-C').getConfig().pointSize"
+    assert page.evaluate(size) == 3
+    page.wait_for_function("() => location.hash.startsWith('#view=z1.')", timeout=30000)
+    _paste_link(page, _url(server, _view(["cell-plot-B", "cell-plot-C"], {"cell-plot-B": plot, "cell-plot-C": {**mine, "pointSize": 9}})))
+    page.click("#open-link-open")
+    page.wait_for_selector(".tile[data-tile-id='cell-plot-C'] .js-plotly-plot", timeout=30000)
+    until(page, "() => window.PanelManager.getPanel('cell-plot-C').getConfig().pointSize === 9")
+    page.go_back()
+    until(page, "() => !document.querySelector(\".tile[data-tile-id='cell-plot-C']\")")
+    until(page, "() => { const m = window.sessionManager.restoreMarker(); return !(m && m.hold > 0); }")
+    assert _panels(page)["cell-plot-C"]["open"] is False
+    assert page.evaluate(size) == 3
 
 
 def test_back_and_forward_over_a_table_closed_by_the_user(page, server):
