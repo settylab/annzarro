@@ -274,6 +274,34 @@ def test_nothing_of_a_paste_is_in_the_activity_until_it_is_collected(made):
     assert texts() == ['"Agent A" connected with the code you pasted.', *before]
 
 
+def test_a_late_paste_after_the_agent_was_replaced(made):
+    """Pressed once and sent twice: the second copy arrives after the user has replaced that agent by another."""
+    app, clock, tab = made
+    old, invite, seen = Agent(app, "Old"), tab.prompt(), tab.poll()["version"]
+    assert tab.paste(old.code(invite), version=seen).status_code == 200
+    gid = old.collect(invite)["grant"]
+    new = Agent(app, "New")
+    tab.paste(new.code(invite), replaces=gid)
+    assert new.collect(invite)["status"] == "allowed" and old.collect(invite) == {"status": "ended", "why": "replaced"}
+    late = tab.paste(old.code(invite), version=seen)
+    assert old.collect(invite)["status"] == "ended", "the late copy brought it back"
+    refused(late, 409, "state_moved")
+    assert tab.paste(old.code(invite), version=late.get_json()["version"]).status_code == 200, "pasted anew it is the user's word"
+    assert old.collect(invite)["status"] == "allowed"
+
+
+@pytest.mark.parametrize("how", ["revoke", "revoke_all"])
+def test_a_code_pasted_again_after_revoke_is_one_row(made, how):
+    app, clock, tab = made
+    agent, invite = Agent(app), tab.prompt()
+    gid = tab.paste(agent.code(invite)).get_json()["id"]
+    assert tab.post(f"grants/{gid}/revoke" if how == "revoke" else "revoke-all").status_code == 200
+    [row] = tab.poll()["requests"]
+    assert row["status"] == "ended"
+    assert tab.paste(agent.code(invite), version=row["version"]).status_code == 200
+    assert [r["status"] for r in tab.poll()["requests"]] == ["waiting"]
+
+
 # ---- an agent on this computer ---------------------------------------------------------------------------------------------------------
 
 def local(app, agent, **more):

@@ -286,7 +286,7 @@ class Entrance:
         """``key``: what has the ``fingerprint`` of AnnZarro's key, a :class:`.entrance_key.Door` where this process serves."""
         self.port, self._key = port, key
         self._sockets, self._places = sockets, None
-        self._servers = []
+        self._servers, self.closed = [], False
         self.addresses = [sock.getsockname()[0] for sock in sockets]
 
     @property
@@ -310,6 +310,7 @@ class Entrance:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 
     def close(self) -> None:
+        self.closed = True                  # a question held for the user is answered now
         for sock in self._sockets:
             sock.close()
         for server in self._servers:
