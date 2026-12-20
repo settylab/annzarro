@@ -48,7 +48,8 @@ function row(grant, ctx) {
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
         tick.checked = grant.see_view === true;
         tick.addEventListener('change', () => act(grant.id, (api) => api.seeView(grant.id, tick.checked, grant.version)));
-        lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
+        // "my current view" is the view of the agent's own page: there is no tick in another one
+        if (!elsewhere) lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
         if (grant.paused || ctx.allPaused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
         lines.push(...levelLines(grant, ctx, card));
     }

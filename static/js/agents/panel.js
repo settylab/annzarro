@@ -37,7 +37,7 @@ export function createPanel(ctx) {
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
     const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
     const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged, heading: false });
-    const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste });
+    const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste, hasDataset: () => !ctx.openPath || !!ctx.openPath() });
     const older = h('details', { class: 'agents-older' }, h('summary', { class: 'small', text: 'Other ways to connect' }),
         h('p', { class: 'small text-muted mb-1', text: 'For an annzarro program from before 0.10, or a program without it.' }), connect.el);
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
@@ -136,6 +136,9 @@ export function createPanel(ctx) {
         focusAfter(held);       // the card may be gone: a request whose agent came is another card now
     }
 
+    /** The server was asked and nothing changed there; a dataset may have been opened here. */
+    const looked = () => { if (!root.hidden) give.refresh(); };
+
     let opener = null;
     function open() {
         opener = document.activeElement;
@@ -196,5 +199,5 @@ export function createPanel(ctx) {
         card.focus({ preventScroll: true });
         card.scrollIntoView({ block: 'nearest' });
     }
-    return { el: root, showRequest, refresh, say, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
+    return { el: root, showRequest, refresh, looked, say, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
 }

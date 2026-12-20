@@ -10,11 +10,14 @@ import { collectTileIds } from '../utils/deeplink.js';
 import { ms, bodyOf, refusal } from './contract.js';
 import { viewSettled, viewEpoch } from '../app/preview-entry.js';
 
-/** Whether the user has let an agent see the view: an allowed, unpaused grant that has the tick, and agents are not paused. */
+/**
+ * Whether the user has let an agent see the view of this page: an allowed, unpaused grant that has the tick, and agents are not paused. An
+ * agent that belongs to another page sees that one's; one from before pages (no `page`) sees any.
+ */
 // export-unused-ok: the guard is unit-tested on its own (agents-view-upload.test.mjs)
 export function viewSharing(state) {
     if (!state || state.paused) return false;
-    return (state.grants || []).some((g) => g.status === 'allowed' && g.see_view === true && !g.paused);
+    return (state.grants || []).some((g) => g.status === 'allowed' && g.see_view === true && !g.paused && (g.page === undefined || g.page === 'here'));
 }
 
 /**

@@ -7,7 +7,7 @@
  */
 import { h, button, repaint } from './dom.js';
 import { places, firstPrompt } from './connect-line.js';
-import { PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
+import { OPEN_DATASET_FIRST, PASTE_HERE, UNENCRYPTED_PAGE, WSL } from './connect-words.js';
 import { reachFacts } from './facts.js';
 import { copyText } from '../utils/clipboard.js';
 import { appRoot } from '../utils/app-url.js';
@@ -23,6 +23,7 @@ const NOT_COPIED = 'Could not copy: select the prompt and copy it.';
 /**
  * @param {{api: object, getState: () => object, instance: () => string, isOpen: () => boolean, paste: (text: string) => Promise<string|null>,
  *   location?: object, copy?: Function, now?: () => number}} env - `paste` answers what to say where the code was not taken, '' for nothing, null where it was
+ *   `hasDataset`: whether a dataset is open, which the agent could read
  */
 export function createGiveSection(env) {
     const loc = env.location || globalThis.location;
@@ -55,18 +56,19 @@ export function createGiveSection(env) {
         h('h3', { class: 'agents-heading', text: 'Connect an agent' }), top, pasteStep);
 
     field.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
-    field.addEventListener('input', () => { wrong.textContent = ''; });
+    const say = (text) => { wrong.textContent = text; if (text) field.setAttribute('aria-invalid', 'true'); else field.removeAttribute('aria-invalid'); };
+    field.addEventListener('input', () => say(''));
 
     let sending = false;
     async function submit() {
         if (sending) return;
         sending = true;
-        wrong.textContent = '';
+        say('');
         const text = field.value;
         try {
             const why = await env.paste(text);
             if (why === null) { if (field.value === text) field.value = ''; } else {
-                wrong.textContent = why;
+                say(why);
                 if (why && wrong.scrollIntoView) wrong.scrollIntoView({ block: 'nearest' });       // the field may stand at the panel's end
             }
         } finally { sending = false; }
@@ -146,11 +148,13 @@ export function createGiveSection(env) {
         if (shown.kind === 'needs_string' && !failed && !asking && env.isOpen()) fetchGiven().then(refresh);
         pasteStep.hidden = shown.code === false;
         if (status.textContent !== said) status.textContent = said;
-        const key = JSON.stringify([choices, place, shown, failed, known.platform]);
+        const noDataset = !!env.hasDataset && !env.hasDataset();
+        const key = JSON.stringify([noDataset, choices, place, shown, failed, known.platform]);
         if (key === painted) return;
         painted = key;
         const held = top.contains(document.activeElement);
-        repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }), choices.length ? question(choices) : null, ...promptParts(shown, known)]);
+        repaint(top, () => [h('h4', { class: 'agents-step-title', text: '1. Give your agent a prompt', attrs: { tabindex: '-1' } }),
+            noDataset ? h('p', { class: 'small fw-semibold mb-1', text: OPEN_DATASET_FIRST }) : null, choices.length ? question(choices) : null, ...promptParts(shown, known)]);
         const last = toShow && shown.kind !== 'needs_string' && top.lastChild;
         if (last) { toShow = false; if (last.scrollIntoView) last.scrollIntoView({ block: 'nearest' }); }
         // the control that held the focus is gone (Try again): the next one to press, else the heading of the step
@@ -160,6 +164,6 @@ export function createGiveSection(env) {
     return {
         el, refresh,
         /** The panel was closed, or the page locked: the next opening asks for a prompt of its own. */
-        forget() { clearTimeout(renewal); given = null; failed = false; said = ''; wrong.textContent = ''; },
+        forget() { clearTimeout(renewal); given = null; failed = false; said = ''; say(''); },
     };
 }

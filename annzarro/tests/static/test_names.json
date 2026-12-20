@@ -3350,6 +3350,10 @@
   "test_unlocking_removes_the_tokens_of_other_instances",
   "test_wrong_keys_are_not_counted_the_page_says_the_key_did_not_work_and_the_right_one_still_unlocks"
  ],
+ "annzarro/tests/browser/test_agents_prompt_helper.py": [
+  "test_the_copied_prompt_connects_the_real_helper",
+  "test_the_prompt_for_the_users_own_account_needs_no_code"
+ ],
  "annzarro/tests/browser/test_agents_proposals.py": [
   "test_a_copy_of_the_app_in_a_frame_of_the_tab_leaves_the_mark_of_the_preview",
   "test_a_dataset_switch_during_a_preview_is_a_discard",
@@ -3404,10 +3408,13 @@
  ],
  "annzarro/tests/browser/test_agents_request_code.py": [
   "test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here",
+  "test_a_code_allowed_again_after_its_agent_came_does_not_wait",
   "test_a_code_of_another_prompt_waits_and_deny_ends_it",
   "test_a_denied_code_can_be_pasted_again_after_the_page_said_what_happened",
   "test_a_duplicated_tab_is_a_new_page_also_after_its_reload",
+  "test_a_lock_in_another_tab_closes_the_open_question",
   "test_a_new_agent_replaces_the_one_the_user_names",
+  "test_a_page_sends_no_view_for_an_agent_of_another_page",
   "test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once",
   "test_a_restart_of_the_server_keeps_the_page_and_its_agent",
   "test_a_second_window_is_another_page_and_move_here_brings_the_agent",
@@ -4633,7 +4640,8 @@
   "test_a_layer_condition_can_search_every_gene_and_counts_that_genes_cells",
   "test_a_signature_is_a_condition_under_layer_and_a_grouping_is_not_listed",
   "test_changing_the_source_of_a_condition_set_commits_at_once_as_one_undo_step",
-  "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings"
+  "test_the_condition_first_select_has_no_gene_score_or_cell_grouping_and_the_obs_list_no_groupings",
+  "test_what_is_typed_in_the_gene_search_stays_when_the_drawing_before_it_lands"
  ],
  "annzarro/tests/browser/test_count_sets.py": [
   "test_a_group_set_says_group_changed_once_and_keep_makes_it_follow_silently",
@@ -9869,7 +9877,7 @@
   "the fields are the keys the plots store: every look key Apply to other panels copies is a field"
  ],
  "annzarro/tests/js/agents-3h-page.test.mjs": [
-  "a --local grant says it came from this computer without a code; a loopback address reads 'this computer'",
+  "a --local grant says it came from AnnZarro's own computer without a code; that is what a loopback address reads",
   "a frame's caption and the agent filter carry the name through the helper too (F3)",
   "a refused unlock never says wrong keys are counted, whatever status it carries",
   "an agent that bears the name of another is said to be another one (M13)",
@@ -10133,6 +10141,16 @@
   "two tabs that ask at once: exactly one keeps the id",
   "without a channel both keep the id; without a storage the id lasts for the load; a spoiled one is replaced"
  ],
+ "annzarro/tests/js/agents-page-review.test.mjs": [
+  "a lock closes the open question, also one that is still fading in, and leaves the unlock dialog",
+  "a page that came over plain http from another computer says so above the prompt, and no other does",
+  "a text with two different codes is not read as either of them; the same code twice is one",
+  "a waiting code says to tell the agent; a code whose agent came already does not wait",
+  "an agent named like another one is said to be another one",
+  "the tick for the view stands only in the agent\\'s own page",
+  "who came, and the agent\\'s row, name the way of its last request",
+  "without an open dataset step 1 says so, and no longer once one is open; a refused paste marks the field"
+ ],
  "annzarro/tests/js/agents-panel-kinds.test.mjs": [
   "every panel type of the schema has its label in the kind table; anything else reads Panel"
  ],
@@ -10173,6 +10191,7 @@
   "a failed send does not hide the answer: the same answer may try again",
   "a failed send is not remembered as sent",
   "a locked page sends nothing, even when view_held is false; one that locks during the read does not send either",
+  "a page sends its view only for an agent whose page it is, or one from before pages",
   "a send still in flight blocks another, whatever the answers say",
   "a view the server refused (409: no grant holds its dataset) is not sent again until it changes, whatever the answers say",
   "an unchanged view is sent again before the server forgets it (30 minutes, C5)",

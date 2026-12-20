@@ -596,7 +596,7 @@ async function loadWindow(entry) {
 
 /** Agents are on: the bundled command finds this server's encrypted address, checks its key and gets an unlock key there. */
 async function smokeAgents() {
-    const run = await runCommand(['agent', 'unlock', '--state-dir', stateDir()]);
+    const run = await runCommand(['agent', 'unlock', '--state-dir', stateDir()]); // contract-value-ok: a word of the command line, not the contract's `unlock`
     if (run.code !== 0 || !run.stdout.startsWith('Unlock key')) {
         throw new Error(`\`agent unlock\` failed (${run.code}): ${run.stderr.trim()}`);
     }

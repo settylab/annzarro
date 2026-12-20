@@ -28,7 +28,7 @@ export function cadence(state, now, { panelOpen = false, previewing = false } = 
     const grants = ((state && state.grants) || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
     const pairing = state && state.pairing && Date.parse(state.pairing.expires) > now;
     const busy = ((state && state.renders) || []).some((r) => !OVER.has(r.status));
-    const awaited = ((state && state.requests) || []).some((r) => r.status === 'waiting');
+    const awaited = ((state && state.requests) || []).some((r) => r.status === 'waiting' && !r.came);
     if (panelOpen || previewing || pairing || busy || awaited || grants.some((g) => isActive(g, now))) return FAST_MS;
     // login off and unlocked: the page asks even with no grant yet, or an agent that paired with `--local` would never show up (contract C8)
     return grants.length || (state && state.login === false) ? SLOW_MS : OPEN_MS;

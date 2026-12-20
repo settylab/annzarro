@@ -275,6 +275,29 @@ def test_a_second_window_is_another_page_and_move_here_brings_the_agent(world):
     expect(first.locator(f"{ROWS} .agents-page-line")).to_contain_text("is in another page of yours.", timeout=30000)
 
 
+def _is_upload(request):
+    return request.method == "PUT" and request.url.split("?")[0].endswith("/agent/view")
+
+
+def _uploads(page):
+    """The views this page sends from now on."""
+    sent = []
+    page.on("request", lambda request: sent.append(request.url) if _is_upload(request) else None)
+    return sent
+
+
+def _see_view(page, agent):
+    with page.expect_response(lambda r: _is_upload(r.request) and r.ok, timeout=30000):
+        page.check(f"#agents-view-{agent.grant}")
+
+
+def _view(agent):
+    """The view the agent is given, without its age."""
+    told = agent.tool("get_view")["structuredContent"]
+    assert told["view"], told
+    return {k: v for k, v in told.items() if k != "age_s"}
+
+
 def _duplicate(page):
     """A tab the browser opens from this one: it starts with a copy of the tab's storage, as a duplicated tab does."""
     with page.expect_popup() as opened:
@@ -308,6 +331,61 @@ def test_without_a_channel_a_duplicated_tab_is_the_same_page(engine, agents, tmp
         expect_stays(lambda: world.seen(agent.grant, "f" * 16)["page"] == "open", "a closed duplicate must not close its original", page=first, seconds=2.0)
     finally:
         world.context.close()
+
+
+def test_a_page_sends_no_view_for_an_agent_of_another_page(world):
+    """T15, PG9."""
+    first = world.page()
+    agent = world.connected(first)
+    tick = f"#agents-view-{agent.grant}"
+    _see_view(first, agent)
+    second = world.context.new_page()
+    sent = _uploads(second)
+    second.goto(f"{world.root}/{OPEN}")
+    world.panel(world.ready(second))
+    line = second.locator(f"{ROWS} .agents-page-line")
+    expect(line).to_contain_text("is in another page of yours.")
+    expect(second.locator(tick)).to_have_count(0)
+    expect_stays(lambda: not sent, "the view of this page is not the agent's to see", page=second, seconds=5.0)
+    line.locator("button:text-is('Move here')").click()
+    with second.expect_request(_is_upload, timeout=30000):
+        second.click(".session-card-ask button:text-is('Move')")
+    expect(second.locator(tick)).to_be_checked()
+    expect(first.locator(tick)).to_have_count(0, timeout=30000)
+
+
+def test_a_lock_in_another_tab_closes_the_open_question(world):
+    first, second = world.page(), world.page()
+    agent = StandIn(world.prompt(first), world.folder)
+    world.paste(first, agent.code)
+    first.wait_for_selector(".agents-dialog.show")
+    world.panel(second).click("#agents-panel button:text-is('Lock')")
+    expect(first.locator(".agents-dialog")).to_have_count(0)
+    expect(first.locator("#agents-panel")).to_be_hidden()
+    assert agent.collect()["status"] == "waiting"
+
+
+def test_a_code_allowed_again_after_its_agent_came_does_not_wait(world):
+    first, second = world.page(), world.page()
+    agent = StandIn(world.prompt(first), world.folder)
+    for page in (first, second):
+        world.panel(page)
+        world.paste(page, agent.code)
+        page.wait_for_selector(".agents-dialog.show")
+    world.allow(first)
+    expect(first.locator("#agents-panel")).to_contain_text(WAITING)
+    assert agent.collect()["status"] == "allowed"
+    # the second tab pressed with what it saw before: it is told, and presses once more
+    world.allow(second)
+    expect(second.locator("#agents-paste-wrong")).to_contain_text("Something changed before this choice arrived")
+    second.press("#agents-paste", "Enter")
+    world.allow(second)
+    card = second.locator("#agents-panel .agents-card", has_text="The agent with this code came already")
+    expect(card).to_have_count(1)
+    expect(second.locator("#agents-panel")).not_to_contain_text(WAITING)
+    card.locator("button:text-is('Dismiss')").click()
+    expect(card).to_have_count(0)
+    assert world.seen(agent.grant)["status"] == "allowed"
 
 
 def _start(home, port):

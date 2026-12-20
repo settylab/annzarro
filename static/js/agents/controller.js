@@ -18,6 +18,7 @@ import { askInCard } from '../ui/card-dialog.js';
 import { createViewUploader, newPageId } from './view-upload.js';
 import { createDormantCounter } from './dormant.js';
 import { h } from './dom.js';
+import { closeQuestions } from './modal.js';
 import { createPageLife } from './page-life.js';
 import { createPasting } from './pasting.js';
 import { createTold } from './told.js';
@@ -126,7 +127,7 @@ export function createController(env) {
             const at = shown;
             const answer = await api.state(etag, pageId);
             if (at !== shown) return { status: 'old' };
-            if (answer.status === 'unchanged' && latest) uploader.onState(latest);
+            if (answer.status === 'unchanged' && latest) { uploader.onState(latest); panel.looked(); }
             return answer;
         },
         onState: (s) => apply(s),
@@ -255,6 +256,7 @@ export function createController(env) {
         shown += 1;                // an answer to what was asked before is not shown any more
         visit += 1;
         if (stopStage) { stopStage(); stopStage = null; }
+        closeQuestions();
         panel.close();
         if (env.desktop) {
             // the app adds the header and replaces a token that ended: nothing for the user to do, so nothing is shown meanwhile

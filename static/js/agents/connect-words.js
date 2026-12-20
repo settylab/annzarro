@@ -12,6 +12,8 @@ export const STATE_MOVED = 'Something changed before this choice arrived, so not
 export const UNENCRYPTED_PAGE = 'This page reached you unencrypted. Somebody on the way could have changed it, and this prompt with it.';
 export const WSL = 'An agent inside WSL normally cannot reach this app. Run the agent in Windows.';
 
+export const OPEN_DATASET_FIRST = 'Open a dataset first: an agent can only read datasets that are open here when you allow it.';
+
 // ---- the paste
 export const PASTE_HERE = 'Paste the request code your agent printed. It starts with AZA1-. The agent will belong to this page.';
 export const ONLY_YOUR_OWN = 'Allow only a code that your own agent printed. Whoever holds the key behind this code becomes the agent.';
@@ -27,7 +29,8 @@ export const PASTE_REFUSED = Object.freeze({
 });
 
 // ---- a pasted request
-export const WAITING = `Waiting for the agent with this code. It connects when it asks again, within ${minutes(limits.requestS)}.`;
+export const WAITING = `Waiting for the agent with this code. It connects when it asks again, within ${minutes(limits.requestS)}. Tell your agent that you allowed it.`;
+export const CAME_ALREADY = 'The agent with this code came already, so nothing more was allowed.';
 /** What is said of a request that ended, by its reason; the other reasons are the user's own decisions and need no word. */
 export const REQUEST_ENDED = Object.freeze({
     page_closed: 'The page this code was pasted into was closed, and the request ended. Paste the code once more.',

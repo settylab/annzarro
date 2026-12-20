@@ -4,10 +4,9 @@
  */
 import { h, button, clock } from './dom.js';
 import { agentName } from './frame.js';
-import { isLoopbackHost } from './connect-prompt.js';
 import { fromWords, sameNameAs, otherWords } from './allow-facts.js';
 import { askInCard } from '../ui/card-dialog.js';
-import { WAITING, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, moveQuestion } from './connect-words.js';
+import { WAITING, CAME_ALREADY, REQUEST_ENDED, connectedWords, changedWayWords, closedPageWords, otherPageWords, moveQuestion } from './connect-words.js';
 
 const endedLine = (request) => `${request.id} ended`;
 const cameLine = (grant) => `${grant.id} ${grant.connected.at}`;
@@ -32,6 +31,9 @@ function requestCard(request, ctx) {
         return card(h('div', { class: 'small', text: REQUEST_ENDED[request.ended] }), code,
             button('Dismiss', () => { ctx.told.request.add(endedLine(request)); ctx.repaint(request.id); }, { focusKey: `dismiss-${request.id}` }));
     }
+    if (request.came) {        // the same code once more, from another tab: its agent is in its row
+        return card(h('div', { class: 'small', text: CAME_ALREADY }), code, button('Dismiss', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `dismiss-${request.id}` }));
+    }
     return card(h('div', { class: 'small', text: WAITING }), code,
         h('div', { class: 'small text-muted', text: `Until ${clock(request.expires)}${request.here ? '' : ' \u00b7 pasted in another page of yours'}` }),
         button('Deny', () => ctx.act(request.id, (api) => api.deny(request.id)), { focusKey: `deny-r-${request.id}` }));
@@ -46,10 +48,9 @@ export function requestsSection(state, ctx) {
 
 /** One card for each agent of this page that came, until the user says that it is theirs or removes it. */
 export function arrivalCards(state, ctx) {
-    const desktop = !!(state.policy && state.policy.reach && state.policy.reach.desktop);
     return arrivals(state, ctx.told).map((grant) => {
         const { what, address } = grant.connected;
-        const from = isLoopbackHost(address) && !desktop ? 'AnnZarro\u2019s own computer' : fromWords(address) || 'an address that was not recorded';
+        const from = fromWords(address) || 'an address that was not recorded';
         const other = sameNameAs(grant, state.grants);
         const dismiss = () => { ctx.told.agent.add(cameLine(grant)); ctx.repaint(grant.id); };
         const came = what === 'connected';

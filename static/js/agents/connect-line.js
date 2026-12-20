@@ -12,6 +12,7 @@ import { isConnectString } from './request-code.js';
 
 const ADDRESS = /^https?:\/\/[A-Za-z0-9.\-:[\]]+(?:\/[A-Za-z0-9._~-]+)*$/;
 const INSTANCE = pattern('instance');
+const MACHINE = /^[A-Za-z0-9][A-Za-z0-9.-]*$/;        // it goes into a command that is shown
 
 /** Where the agent runs, as the answers of the question. */
 // export-unused-ok: the answers by name, for agents-connect-line.test.mjs
@@ -42,7 +43,9 @@ function addressFor(facts, place) {
     if (facts.publicUrl) return { address: facts.publicUrl, note: null };
     if (facts.listensBeyond && facts.hostElsewhere) return { address: ownAddress(facts, facts.hostElsewhere), note: null };
     if (facts.listensBeyond) return { address: null, note: 'Open AnnZarro at the address other computers use for it, and copy the prompt there.' };
-    return { address: loopback, note: `AnnZarro answers only on its own computer${facts.machine ? ` (${facts.machine})` : ''}. Your agent needs a forward of its own: from port ${facts.serverPort} of its computer to port ${facts.serverPort} there.` };
+    const machine = MACHINE.test(facts.machine || '') ? facts.machine : null;
+    return { address: loopback, note: `AnnZarro answers only on its own computer${machine ? ` (${machine})` : ''}. To reach it from another one, run this on your agent\u2019s computer first and leave it open: `
+        + `ssh -L ${facts.serverPort}:127.0.0.1:${facts.serverPort} ${machine || '<AnnZarro\u2019s computer>'}` };
 }
 
 function checked(value, good, what) {

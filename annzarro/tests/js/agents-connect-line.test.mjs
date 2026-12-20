@@ -37,7 +37,8 @@ test('each other place has its address', () => {
     assert.match(unnamed.note, /Open AnnZarro at the address other computers use/);
     const forward = line(PLACE.elsewhere, { machine: 'node01' });
     assert.equal(at(forward), 'http://127.0.0.1:8050');
-    assert.match(forward.note, /only on its own computer \(node01\).*forward of its own/);
+    assert.match(forward.note, /only on its own computer \(node01\).*run this on your agent’s computer first and leave it open: ssh -L 8050:127\.0\.0\.1:8050 node01$/);
+    assert.match(line(PLACE.elsewhere, { machine: 'node01; rm' }).note, /8050 <AnnZarro’s computer>$/, 'a name of another form goes into no command');
 });
 
 test('the app: its own program, under the user\'s account without a code, under another with one', () => {
