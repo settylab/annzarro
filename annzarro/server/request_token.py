@@ -111,7 +111,7 @@ def install(app) -> bool:
         return False
     expected = token.encode("utf-8")
     desktop = _desktop()
-    from .agent_text import ROUTE as agent_text
+    from .agent_text import SPELLINGS as agent_text
     # for desktop_owner: whether a request carries the header token (the cookie is not offered, on purpose)
     app.extensions[EXTENSION] = {"desktop": desktop, "header_ok": lambda value: _equal(value, expected)}
     cookie_secret = secrets.token_urlsafe(32).encode("utf-8")
@@ -139,7 +139,7 @@ def install(app) -> bool:
             return refuse(request)
         if desktop and request.path == ENTER_ROUTE:
             return None               # trades a ticket, not a secret, for the cookie (below)
-        if desktop and request.path == agent_text and request.method in ("GET", "HEAD"):
+        if desktop and request.path in agent_text and request.method in ("GET", "HEAD"):
             return None               # the same few lines for everybody; an agent has no token to read them with
         if _equal(request.headers.get(HEADER, ""), expected):
             return None
