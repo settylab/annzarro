@@ -28,7 +28,7 @@ MORE = {
     NESTED: {"id": NESTED, "title": "Nested", "version": 1, "partitionings": [{"source": {"type": "cell-group", "key": GROUPING}}]},
     SHOWS: {"id": SHOWS, "title": "Shows", "columns": [{"type": "cell-group", "key": GROUPING, "column": ""}]},
     IN_TABLE: {"id": IN_TABLE, "version": 1, "partitionings": [{"source": {"type": "table", "key": TABLE}}]},
-    VENN: {"id": VENN, "version": 1, "mode": "venn", "sets": [{"source": {"type": "cell-group", "key": IN_TABLE}, "member": {"group": ["@in"]}},
+    VENN: {"id": VENN, "version": 1, "mode": "venn", "sets": [{"source": {"type": "cell-group", "key": IN_TABLE}, "member": {"group": ["@in"], "groupWas": ["in Cell Table"]}},
                                                              {"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:Endothelial"]}}]},
     OF_NESTED: {"id": OF_NESTED, "version": 1, "mode": "bar", "x": {"source": {"type": "cell-group", "key": NESTED}}},
 }
