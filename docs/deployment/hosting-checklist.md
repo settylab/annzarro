@@ -69,8 +69,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   address, the page shows no Agents button, and nothing is stored for agents. It is read at start, so check the
   running server's configuration, not the file you meant to deploy. Keep it off on a public site. If you turn it on:
   keep login on (without it only a page unlocked by the owner works, and every user of the machine can still open the
-  server and see its data); serve HTTPS where you can (agents then keep their normal lifetimes, see
-  {ref}`Agents over plain HTTP <agents-plain-http>`); set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
+  server and see its data); let the agents' computers reach the encrypted port (set `agent.port` and open it; what the way without it leaves readable is under
+  {ref}`the two ways <checklist-agent-ways>`); serve HTTPS where you can; set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; have a declared proxy (`server.proxy_count`) send `X-Forwarded-For`, because a
   request without it is not taken as coming from this machine, and declare any proxy that speaks plain HTTP (one that
   adds no header at all cannot be seen, and every client behind it looks local); set `server.proxy_count` behind any proxy, also one
@@ -83,7 +83,8 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   base64-encoded, about 1.4 times its size (43 MB for the default 8 MB image when it is four times over), so `agent.render_max_mb` must stay
   well inside `server.max_request_mb` (64 by default) and the proxy's own body limit.
 (agents-plain-http)=
-- **Agents over plain HTTP.** With sign-in, an agent may pair and work over plain HTTP, as your users' browsers already sign
+- **Agents over plain HTTP, the old way.** This item is about agents with a one-time code and a token ({ref}`the old way <agents-old-way>`); an agent that
+  connects with a prompt has a key, which nobody can read on the way ({ref}`the two ways <checklist-agent-ways>`). With sign-in, an agent may pair and work over plain HTTP, as your users' browsers already sign
   in over it. Campus networks often cannot get a trusted certificate, and the login protects against other users. It does not
   protect against someone who can read the network traffic: they could read an agent's token, as they can already read passwords
   and session cookies, and the session cookie reaches further than the token. Over plain HTTP, someone on the path can also change
@@ -105,7 +106,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
 - **Agent limits and workers.** Limits on agents (calls a minute, waits, drawings, and how often a pairing code may be tried) hold
   for the whole server, whatever the number of workers. A code can be tried 10 times a minute, only by someone who already holds its
   first half; a code has 2^80 values and lives ten minutes.
-- **Pairing codes and shared agent computers.** An agent with a file-writing tool hands its code over in a private file
+- **Pairing codes and shared agent computers (the old way).** An agent with a file-writing tool hands its code over in a private file
   (`annzarro agent connect --code-file`). An agent whose only tool is a shell cannot keep it out of the process list: another
   user of the agent's computer who watches that list can spend the code first, and the owner then sees the request they expect
   while their own agent reports that the code was not accepted. A file tool that itself runs a shell line is the same case.
@@ -166,6 +167,49 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   32 KB). The bundled gunicorn configuration sets no limit of its own (`server.limit_request_line:
   0`); do not add `--limit-request-line` to the command, as a value of 8190 or less refuses the
   long URLs the web client builds ({doc}`lab-server`).
+
+(checklist-agent-ways)=
+## Agents: the two ways, and what each leaves readable
+
+An agent reaches AnnZarro in one of two ways. It takes the encrypted one wherever it can, so the decision here is whether it can.
+
+- **Encrypted.** AnnZarro opens a second port for agents, with TLS 1.3 and a key of its own. The prompt tells the agent which key to
+  expect, so no certificate is needed, and a program that answers in AnnZarro's place is recognised before anything is sent. To have it,
+  the agent's computer must reach that port: set `agent.port`, and open it in the firewall ({ref}`admin-agent-connections`).
+- **Signed, over the page's port.** The agent signs each request with its key, and AnnZarro signs each answer. Signing does not hide
+  anything. Over plain HTTP, **everybody who can read the network traffic reads the whole conversation**: which datasets the agent asks about, its
+  questions and proposals, and every answer with its data. `agent.plain_http: false` closes this way over plain HTTP.
+
+| What travels over plain HTTP | Somebody who only reads it gets | Somebody who changes it gets |
+|---|---|---|
+| The page itself, between the browser and AnnZarro | everything the page shows, the sign-in cookie, and the password itself if the user signs in while they read. They can then allow an agent of their own, and that agent outlives the cookie: up to 30 days, until the user removes it | everything. They are the page: they press Allow, paste a code, read and change what the user sees. Nothing AnnZarro signs changes that |
+| The prompt, as the page shows it | an address, a fingerprint and an invitation: nothing by reading alone | the agent trusts their program in place of AnnZarro, and what it sends goes to them. They get nothing from AnnZarro by that alone |
+| A request of the agent | its content: which dataset, which question, what it proposes | nothing: a changed request is refused. They can drop or delay it |
+| An answer | its content: the data the agent was allowed to read | nothing: the agent uses nothing of a changed answer. They can drop or delay it |
+| The same request, sent again | nothing more | nothing: a call is done once. The agent may be left unsure whether it happened, and is told so |
+
+Somebody on the way can also block the encrypted port, so that an agent with a new prompt takes the readable way. An agent that is already
+connected encrypted never changes to it by itself, and the Agents panel names the way of each agent.
+
+So over plain HTTP the page is the weaker part: an encrypted agent does not help a user whose password was read. Serve HTTPS, or use an SSH
+tunnel, where others can read the network. Behind a site's HTTPS an agent that cannot reach the encrypted port is signed as well. The
+proxy that ends TLS reads everything that passes it. It cannot act as the agent.
+
+**What neither way protects against:**
+
+- **A program that runs as the user.** It reads the run file, the agent's key file and AnnZarro's key, can unlock a page and allow
+  itself. The operating system does not separate a user from their programs.
+- **The first prompt is a command the agent runs.** Whoever can change it can make the agent run something else.
+- **A page or a first prompt changed on a plain-HTTP way:** the first two rows of the table.
+- **A copied state folder.** It holds AnnZarro's key, and, if it was copied while a server without sign-in ran, the secret that makes
+  its holder the owner until that server stops. With the key they can pose as this AnnZarro to its agents and read what the agents send. The cure for both is
+  `annzarro agent new-key --now` ({ref}`AnnZarro's key <agents-new-key>`).
+- **A copied agent folder** (`~/.annzarro-agent/` on the agent's computer) is those agents, at every AnnZarro they are connected to, until
+  **Revoke** or the end of the 30 days. The folder lies outside the state folder, so a copy of one is not a copy of the other; a copy of the
+  whole home folder is both.
+- **A request code changed on its way to the user**, by somebody who reads the chat as it happens and rewrites the answer, or by a model
+  that was misled into another command.
+- **The machine's administrator**, and somebody who keeps a port busy. A stranger who reaches the encrypted port can do that and nothing else.
 
 ## Sign-in cookies on a shared host without HTTPS
 

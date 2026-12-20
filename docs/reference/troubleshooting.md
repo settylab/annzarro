@@ -61,7 +61,23 @@ tunnel); with sign-in, only to an administrator.
 | "… `run` belongs to another user", "… holds something another user made" | Somebody else could once write into the state directory | Remove `run` (`sudo rm -rf DIRECTORY/run`). AnnZarro makes a new one. Do not `chown` it: that would make their files yours |
 | "… is a link to a directory …" | `run` is a link | `rm DIRECTORY/run` removes the link alone |
 | "… is held by another program" | Another program has the port on a loopback address | Stop it, or start AnnZarro on another port |
+| "the agent port … is in use (`agent.port`)" | Another program has the port you set | Stop it, or set `agent.port` to another one; `0` lets AnnZarro choose |
 | No button at all, and nothing in the log about agents | Agent connections are not on: `annzarro config show` prints `agent.connections` | Start with `--agents`, or set `agent: {connections: true}` |
+
+### My agent cannot connect
+
+The agent's command prints one sentence and then a line that starts with `Next:`. What the sentence means for you:
+
+| The agent says | Cause | What to do |
+|---|---|---|
+| "The prompt you used is too old: its invitation has ended." | A prompt works for an hour at most | Copy a new one in **Agents** |
+| "Nothing answers at …" | AnnZarro stopped or moved, or the address works only on another computer | Open AnnZarro at the address the agent's computer can reach, and copy the prompt there |
+| "Another program answers at port … of …, not AnnZarro's encrypted door." | The number of the agents' port leads to another program, often through a tunnel | Nothing has to be done: the agent goes on over the page's port. Forward the right port if it should be encrypted |
+| "The program at … is not the AnnZarro of this prompt: its key is another one." | A tunnel ends at another AnnZarro, or AnnZarro was given a new key | Make the tunnel again, then copy a new prompt |
+| "The program at … takes no agents under that name." | AnnZarro does not know the host name in the address | Use an IP address, or have the administrator add the name to `agent.public_url` or `server.allowed_hosts` |
+| "This agent uses AnnZarro's encrypted door at port …, and AnnZarro does not answer there now." | The port is blocked, AnnZarro is stopped, or it was given a new key | Start AnnZarro or open the port. Otherwise give the agent a new prompt |
+| "This AnnZarro takes agents only at its encrypted door, port …" | `agent.plain_http` is `false` and the agent cannot reach the port | Open that port for the agent's computer |
+| "This string was copied wrongly" | A character was lost or changed in the chat | Copy the prompt again, whole |
 
 ## Building views
 
