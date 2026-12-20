@@ -25,7 +25,6 @@ import ssl
 import threading
 import time
 
-from flask import jsonify
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.wrappers import Response
 
@@ -35,12 +34,12 @@ from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
 
 from . import guard, identity, mcp, owner, reach
+from .hello import has_hybrid
 
 logger = logging.getLogger(__name__)
 
 #: ``app.extensions`` key of the :class:`Entrance`
 EXTENSION = "annzarro_agent_entrance"
-VERSIONS = [settings.PROTECTION_VERSION]
 
 HEADER_DEADLINE_S = 10      # from the connection's begin, the handshake included
 MAX_CONNECTIONS = 64
@@ -54,7 +53,8 @@ SUITE = "TLS_AES_256_GCM_SHA384"
 HYBRID = "X25519MLKEM768"
 CLASSICAL = "secp384r1"
 
-#: every route of the entrance. ``collect`` and ``local/connect`` join with pairing by request code
+#: every route of the entrance. Their handlers are the application's own and know the listener only through ``guard``.
+#: ``collect`` and ``local/connect`` join with pairing by request code
 ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.MCP_PATH), ("DELETE", wire.MCP_PATH)})
 #: and, without sign-in, for programs on this computer
 LOCAL_ROUTES = frozenset({("POST", wire.LOCAL_HELLO_PATH), ("POST", wire.LOCAL_UNLOCK_PATH)})
@@ -63,11 +63,6 @@ _NOT_BELIEVED = ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_COOKIE", "HTTP_AUTHOR
 
 
 # ---- TLS --------------------------------------------------------------------------------------------------------------------------
-
-def has_hybrid() -> bool:
-    """Whether this Python's OpenSSL has the post-quantum key exchange."""
-    return ssl.OPENSSL_VERSION_INFO >= (3, 5)
-
 
 def _context(found) -> ssl.SSLContext:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -331,13 +326,3 @@ def _listen(config):
     if chosen:
         return None, owner.Problem(f"the agent port {chosen} cannot be opened (`agent.port`)", advice="AnnZarro's log says why")
     return None, owner.Problem("AnnZarro found no free port for agents", advice="Set `agent.port` to one")
-
-
-# ---- hello -------------------------------------------------------------------------------------------------------------------------
-
-def hello(config, instance):
-    """``GET hello`` on the entrance. Nothing secret. ``nonce`` and ``agent`` get their values with pairing by request code."""
-    response = jsonify({"annzarro": True, "instance": instance, "versions": VERSIONS, "min_version": settings.setting(config, "agent.min_version"),
-                        "hybrid": has_hybrid(), "sign_in": bool(config.get("auth_enabled", False)), "next_key": None, "nonce": None, "agent": None})
-    response.headers["Cache-Control"] = "no-store"
-    return response

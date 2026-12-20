@@ -15,7 +15,7 @@ from annzarro.agent import wire
 from annzarro.server import listeners
 from annzarro.server.policy import agents as agent_settings
 
-from . import guard, owner
+from . import guard, hello, owner
 from .instance import instance_id
 
 logger = logging.getLogger(__name__)
@@ -41,8 +41,7 @@ def root() -> str:
 
 def _answer_hello():
     if listeners.on_entrance(request.environ):
-        from . import entrance
-        return entrance.hello(current_app.config, app_state().instance)
+        return hello.answer(current_app.config, app_state().instance)
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
                         "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came
