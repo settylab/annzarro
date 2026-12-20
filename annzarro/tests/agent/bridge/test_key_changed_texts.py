@@ -153,14 +153,16 @@ def test_the_prompt_of_a_site_with_the_same_instance_id_leaves_the_connection_as
     here, there = twins
     here.connected(port=port)
     before, got = here.files(), Got(there)
-    code = there.code(there.prompt(port=port))
+    text = there.prompt(port=port)
+    code = there.code(text)
+    assert "has not allowed this request yet" in there.connect(text)[0] and ("POST", wire.COLLECT_PATH) in got.asked()
     now = here.files()
     assert {name: now[name] for name in before} == before and sorted(set(now) - set(before))[0].endswith(".waiting.json")
     assert here.row()["status"] == "allowed" and here.whoami()["datasets"] == ["a.zarr"]
     _no_secret_in(got, here)
     here.prompt()
     here.paste(code)                                # even the code it can name here is of no use to it
-    _of_no_use_at(here, got)
+    assert _of_no_use_at(here, got) >= 1
     assert [g["name"] for g in here.tab.poll()["grants"]] == ["Agent A"]
 
 

@@ -43,8 +43,7 @@ def way(monkeypatch):
 
 
 def _added(of_the_message):
-    """The names to add. The host is the address that was dialled, so it is not one to add beside it."""
-    return [(name, value_for(name)) for name in names(of_the_message.values()) if name.lower() != "host"]
+    return [(name, value_for(name)) for name in names(of_the_message.values())]
 
 
 # ---- headers of somebody else --------------------------------------------------------------------------------------------------------
@@ -280,15 +279,15 @@ def test_an_agent_whose_row_is_gone_is_told_so_by_the_helper_on_the_signed_way(s
     assert site.files() == files
 
 
-@pytest.mark.parametrize("where", ["every question", "the collect alone"])
-@pytest.mark.parametrize("by", ["connect", "mcp"])
+@pytest.mark.parametrize("where, by", [("every question", "mcp"), ("the collect alone", "mcp"), ("the collect alone", "connect")])
 def test_a_name_that_is_not_known_leaves_a_request_waiting_and_the_next_call_is_answered(site, way, by, where):      # noqa: F811
+    """``connect`` at ``hello`` is in ``test_key_ways.py``. The refusal is not signed, so somebody on the way can give it as well."""
     text = site.prompt(port=0)
     code, before = site.code(text), site.files()
     way.change = lambda method, path, headers, body, send: UNKNOWN_HOST if where == "every question" or path == wire.COLLECT_PATH else send(method, path, headers, body)
     said = site.connect(text)[0] if by == "connect" else site.whoami()
-    want = sentences.unknown_host(site.address) if where == "every question" else sentences.something_answered(403)
-    assert said.startswith(want.text) and "MARKER" not in said, said
+    assert said.startswith(sentences.unknown_host(site.address, asked_only=where == "every question").text) and "MARKER" not in said, said
+    assert ("Nothing was sent." in said) == (where == "every question"), "a question for the request was sent"
     assert site.files() == before
     way.change = None
     site.paste(code)
