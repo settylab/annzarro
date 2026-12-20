@@ -20923,6 +20923,7 @@
   "test_static_lgpl_is_accepted_only_in_the_electron_executable",
   "test_the_app_is_built_with_an_openssl_that_has_the_post_quantum_key_exchange",
   "test_the_library_for_keys_is_in_the_bundle_and_berkeley_db_is_not",
+  "test_the_library_for_keys_without_lists_of_its_components_stops_the_build",
   "test_the_start_and_error_screens_do_not_say_server",
   "test_the_workflow_builds_with_the_python_that_has_it_and_checks_the_entrance",
   "test_third_party_licenses_and_license_are_bundled",
