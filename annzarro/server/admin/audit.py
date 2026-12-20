@@ -266,7 +266,7 @@ def verify_cached(directory):
     if cached and cached[0] == stamps:
         return cached[1]
     result = verify(directory)
-    _verified[directory] = (_stamps(directory), result)
+    _verified[directory] = (stamps, result)         # those from before the check: a change during it is checked next time
     return result
 
 

@@ -243,6 +243,23 @@ def test_verify_cached_follows_changes(tmp_path):
     assert audit.verify_cached(d)["first_bad_seq"] == 2
 
 
+def test_verify_cached_checks_again_after_a_change_during_the_check(tmp_path, monkeypatch):
+    d = str(tmp_path)
+    _append(d, 3)
+    check = audit.verify
+
+    def changed_after_the_read(directory):
+        result = check(directory)
+        lines = _lines(d)
+        lines[1] = lines[1].replace(b"alice", b"mallory")       # another length: seen whatever the file clock's step
+        _write_lines(d, lines)
+        return result
+    with monkeypatch.context() as patch:
+        patch.setattr(audit, "verify", changed_after_the_read)
+        assert audit.verify_cached(d)["ok"]                     # what was read was in order
+    assert audit.verify_cached(d)["first_bad_seq"] == 2
+
+
 def test_a_request_id_is_part_of_the_chain_and_old_records_still_verify(tmp_path):
     d = str(tmp_path)
     _append(d, 2)                                       # a log written before request ids
