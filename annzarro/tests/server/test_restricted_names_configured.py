@@ -51,3 +51,10 @@ def test_what_is_beside_the_grant_is_named_from_the_data_directory_down(configur
     with configured.test_request_context():
         for text, shown in (("{}/team/other/d.zarr", "team/other/d.zarr"), ("{}/in.zarr", "in.zarr"), ("{}/team/pub2/d.zarr", "team/pub2/d.zarr")):
             assert path_display.hide(text.format(configured.spelled), "bob") == shown
+
+
+@pytest.mark.parametrize("folder", ["nope", "in.zarr/nope", "../nope", "/nope"])
+def test_a_folder_that_is_not_there_reads_alike_in_every_listing(configured, folder):
+    bob = login(configured, "bob")
+    replies = [bob.get(API + f"datasets/{route}", query_string={"q": "in", "folder": folder}) for route in ("folder", "search", "text-search")]
+    assert [(reply.status_code, reply.get_json()) for reply in replies] == [(404, {"error": "Folder not found", "reason": "not_found"})] * 3
