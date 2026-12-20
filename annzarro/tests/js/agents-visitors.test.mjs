@@ -25,7 +25,7 @@ class Kept {
     removeItem(k) { this.map.delete(k); }
 }
 
-beforeEach(() => { install(); globalThis.window = new EventTarget(); document.visibilityState = 'visible'; });
+beforeEach(() => { install(); globalThis.window = new EventTarget(); globalThis.document.visibilityState = 'visible'; });
 afterEach(() => { if (open) open.poller.stop(); open = null; for (const name of ['window', 'document', 'bootstrap', 'location']) delete globalThis[name]; });
 
 /** A page on a server that knows the proofs in `known`: 'visitor' or 'owner' for each. It answers 304 where the tag fits, as the real one does. */
@@ -60,7 +60,7 @@ async function page({ loc = LOOPBACK, visitors = true, kept = new Kept(), known 
     await w.c.start();
     w.owner = owner;
     w.visitor = visitor;
-    w.dialog = () => { for (const old of document.body.querySelectorAll('.agents-dialog')) old.remove(); w.button.open(); return document.querySelector('.agents-dialog'); };
+    w.dialog = () => { for (const old of globalThis.document.body.querySelectorAll('.agents-dialog')) old.remove(); w.button.open(); return globalThis.document.querySelector('.agents-dialog'); };
     w.labels = (el) => el.all().filter((n) => n.tagName === 'BUTTON' && !n.hidden).map((n) => n.textContent);
     w.press = async (el, label) => { el.all().find((n) => n.tagName === 'BUTTON' && n.textContent === label).click(); await settle(); };
     return w;
