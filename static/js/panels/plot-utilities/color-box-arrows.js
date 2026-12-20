@@ -47,6 +47,8 @@ export function bindColorBoxArrows({ which, $input, $slider, settings, id, apply
   // a limit nobody set shows the end drawn (panel-ui-update.js showColorRange): going in and out of its box sets nothing
   const shown = () => colorBoundText(settings, settings[key] ?? ($input.data('drawn') || [])[which === 'min' ? 0 : 1], sliderScale($slider));
   const commit = () => { if (input.value !== shown()) $input.trigger('change'); };
+  // Enter sets the number shown, also the end drawn of a limit nobody set (no change event fires for it)
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && settings[key] == null && input.value !== '' && input.value === shown()) $input.trigger('change'); });
   const step = (dir, count) => {
     const scale = sliderScale($slider);
     if (!scale) return;
@@ -55,7 +57,7 @@ export function bindColorBoxArrows({ which, $input, $slider, settings, id, apply
     if (!next) return;
     $slider.val(next.t);                        // the thumb stands on the notch, so a redraw leaves it there (thumbHolds)
     apply(which, next.value);
-    $input.val(colorBoundText(settings, next.value, scale));
+    $input.val(shown());
     logHint('');
     notePlotChange(id);
   };

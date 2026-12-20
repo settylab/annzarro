@@ -1073,7 +1073,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     if (lo > hi) lo = hi = 0;                       // no value at all (an obsp row of a cell with no entries)
     // the range of the points drawn; the colour range sliders move over percentiles of a sample of v
     const [cmin, cmax] = colourRange(settings, [lo, hi]);
-    if (container && id !== null) updateColorSliderUI(container, { color: v }, settings, id, [cmin, cmax]);
+    if (container && id !== null) updateColorSliderUI(container, null, settings, id, { colours: v, range: [cmin, cmax] });
     const width = (cmax - cmin) / COLOR_BINS || 1;
     // draw order: the colour bar's top end last (|value| on a centred or
     // diverging map, else position on the bar: utils/color-scales.js strongOnTopKey)

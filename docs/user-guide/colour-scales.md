@@ -46,8 +46,9 @@ Numerical colour controls of the fold-change panel.
    The number boxes and the saved settings keep values, not percentiles; a typed value outside
    the data puts the slider at its end. A column with a single value has nothing to slide over:
    its sliders are disabled, the boxes still work.
-4. **Center at 0** makes the range symmetric: Min = −m and Max = m, where m is the larger of the two
-   ends: a limit you set, or the data's own end. Turned off, the range is Min to Max again.
+4. **Center at 0** makes the range symmetric: Min = −m and Max = m, where m is the larger absolute
+   value of the two ends: a limit you set, or the data's own end. A value typed or dragged while it is
+   on sets both: Min = −|v| and Max = |v|. Turned off, the range is Min to Max again.
 5. **Reverse** flips the map end for end.
 6. **Lock Range** holds the range drawn, also when another colour is picked.
 7. **Hide Outliers** removes points whose value lies outside Min to Max. The axes keep their range.
@@ -144,7 +145,8 @@ scale at the floor, a Max at or below 0 is refused, and a notice says so. The co
 labelled in data units, at 1, 2, 5 (or 1, 3, or whole decades over a wide range) times each power
 of ten. Panel sets and share links store data values too; a link saved with AnnZarro 0.3 or
 earlier, which stored the logarithms under Log, opens with the range it had. Switching Log on or off keeps a
-limit you set at the same data value; one with no logarithm follows the data, and a notice says so.
+limit you set at the same data value. One with no logarithm, such as a Min of 0, no longer holds, also
+with Lock Range on: it follows the data from then on, and the notice under the boxes says so.
 
 ```{figure} ../_static/screens/user-guide/colour-log.png
 :class: screenshot

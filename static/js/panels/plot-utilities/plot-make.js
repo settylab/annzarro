@@ -1296,7 +1296,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       if (superseded()) return;
       await applyHoverInfo(plotContainer, data, settings);
       if (superseded()) return;
-      await applyLogColorbar(plotContainer, data, settings);
+      await applyLogColorbar(plotContainer, data);
       if (superseded()) return;
       await sortTracesByColor(plotContainer, settings);
       if (superseded()) return;
@@ -1637,7 +1637,8 @@ export function refusalActions(isGenePlot = false) {
  * 
  * @param {Object} data - Data object containing all data values
  * @param {Object} settings - Plot settings
- * @returns {Object} - Object containing indexMask and filter statistics
+ * @returns {Object} - indexMask, filter statistics, and for a number colour the colours of the cells drawn but for Hide Outliers
+ *   (`colours`) and the range drawn over them (`range`)
  */
 /**
  * The coverage of a colour the dataset's structure says is not there, or null.
@@ -2028,7 +2029,7 @@ export function applyLogColor(data, settings) {
   data.colorLog = { floor };
 }
 
-export async function applyLogColorbar(gd, data, settings) {
+export async function applyLogColorbar(gd, data) {
   if (!gd || !Array.isArray(gd.data) || typeof Plotly === 'undefined') return;
   // a typed array too (a gene score's float32 values): the log ticks were left off a score recoloured into the plot
   const idx = gd.data.findIndex(t => t && t.marker && (Array.isArray(t.marker.color) || ArrayBuffer.isView(t.marker.color))
@@ -2036,9 +2037,9 @@ export async function applyLogColorbar(gd, data, settings) {
   if (idx < 0) return;
   const update = {};
   if (data.colorLog) {
-    // over the drawn range: the set Min/Max, else the data's
-    const [lo, hi] = colourRange(settings, data.color);
-    const ticks = logColorbarTicks(lo, hi);
+    // over the range drawn
+    const { cmin, cmax } = gd.data[idx].marker;
+    const ticks = logColorbarTicks(cmin, cmax);
     update['marker.colorbar.tickvals'] = [ticks ? ticks.tickvals : null];
     update['marker.colorbar.ticktext'] = [ticks ? ticks.ticktext : null];
   } else {
@@ -2083,7 +2084,7 @@ export function createFilterMask(data, settings) {
   };
 
   const totalPts = data.x.values.length;
-  if (totalPts === 0) return { indexMask: null, filterStats };
+  if (totalPts === 0) return { indexMask: null, filterStats, colours: [], range: colourRange(settings, []) };
 
   // 1. Build per-axis masks & NaN-counts (loops: at 1M points the
   // map/filter/every closures were 50 ms of a recolour)
@@ -2140,11 +2141,11 @@ export function createFilterMask(data, settings) {
   // 4. Build color masks & stats (for numerical coloring)
   let colorValidMask = null;
   let colorRangeMask = null;
+  const numerical = data.colorType === 'numerical' && isList(data.color);
+  // If table filtering is active, we only apply NaN and outlier filtering to table entities
+  const applyToAll = !hasTableFilter || !tableEntities;
 
-  if (data.colorType === 'numerical' && isList(data.color)) {
-    // If table filtering is active, we only apply outlier filtering to table entities
-    const applyToAll = !hasTableFilter || !tableEntities;
-    
+  if (numerical) {
     // a) "valid number" mask - count NaNs for statistics
     if (settings.hideNaN) {
       if (applyToAll) {
@@ -2170,43 +2171,12 @@ export function createFilterMask(data, settings) {
       // (settylab/annzarro#37).
       filterStats.colorNaN = colorValidMask.filter(keep => !keep).length;
     }
-
-    // b) "in-range" mask for outliers
-    if (settings.hideOutliers) {
-      const [cmin, cmax] = colourRange(settings, data.color);
-
-      if (applyToAll) {
-        // Apply to all data points
-        colorRangeMask = Array.from(data.color, v =>
-          v == null        // always keep null
-          || !isFinite(v)  // always keep NaN and the infinities: no value
-          || (v >= cmin && v <= cmax)
-        );
-      } else {
-        // Apply only to table entities
-        colorRangeMask = Array(totalPts).fill(true);
-        
-        // Mark outliers within table entities as false
-        data[data.entities].forEach((entity, i) => {
-          if (tableEntities.has(entity)) {
-            const v = data.color[i];
-            if (v != null && isFinite(v) && (v < cmin || v > cmax)) {
-              colorRangeMask[i] = false;
-            }
-          }
-        });
-      }
-      
-      // Count what the mask removes; see colorNaN above.
-      filterStats.colorOutliers = colorRangeMask.filter(keep => !keep).length;
-    }
   }
 
   // Categorical colour: Hide NaN hides points with no category. It used to
   // act on numerical colours only, so on a categorical colour it did nothing.
   // Without Hide NaN those points are drawn under NA (processCategories).
   if (data.colorType === 'categorical' && isList(data.color) && settings.hideNaN) {
-    const applyToAll = !hasTableFilter || !tableEntities;
     colorValidMask = Array.from(data.color, (v, i) =>
       !isMissingCategory(v) || (!applyToAll && !tableEntities.has(data[data.entities][i])));
     // What the mask removes, as for numerical colours (settylab/annzarro#37).
@@ -2232,8 +2202,40 @@ export function createFilterMask(data, settings) {
   
   // Only apply these filters if the corresponding settings are enabled
   if (colorValidMask && settings.hideNaN) masks.push(colorValidMask);
-  if (colorRangeMask && settings.hideOutliers) masks.push(colorRangeMask);
   if (tableFilterMask && removesOthers) masks.push(tableFilterMask);
+
+  // The colours of the cells drawn, Hide Outliers aside: the range is theirs (colourRange), for the boxes, the trace and the bar
+  // alike, and Hide Outliers hides what lies outside it
+  const colours = numerical ? data.color.filter((_, i) => masks.every(m => m[i])) : null;
+  const range = numerical ? colourRange(settings, colours) : null;
+  if (numerical && settings.hideOutliers) {
+    const [cmin, cmax] = range;
+    if (applyToAll) {
+      // Apply to all data points
+      colorRangeMask = Array.from(data.color, v =>
+        v == null        // always keep null
+        || !isFinite(v)  // always keep NaN and the infinities: no value
+        || (v >= cmin && v <= cmax)
+      );
+    } else {
+      // Apply only to table entities
+      colorRangeMask = Array(totalPts).fill(true);
+      
+      // Mark outliers within table entities as false
+      data[data.entities].forEach((entity, i) => {
+        if (tableEntities.has(entity)) {
+          const v = data.color[i];
+          if (v != null && isFinite(v) && (v < cmin || v > cmax)) {
+            colorRangeMask[i] = false;
+          }
+        }
+      });
+    }
+    
+    // Count what the mask removes; see colorNaN above.
+    filterStats.colorOutliers = colorRangeMask.filter(keep => !keep).length;
+    masks.push(colorRangeMask);
+  }
 
   // 6. Build the final indexMask
   // (a point passes when every mask has it)
@@ -2270,7 +2272,7 @@ export function createFilterMask(data, settings) {
   }
   filterStats.exclusive = only;
 
-  return { indexMask, filterStats };
+  return { indexMask, filterStats, colours, range };
 }
 
 /**
@@ -3003,7 +3005,8 @@ export async function createPlot(container, plotContainer, settings, data, id) {
   }
 
   // Create filter mask to gather statistics and handle filtering
-  const { indexMask, filterStats } = createFilterMask(data, settings);
+  const masked = createFilterMask(data, settings);
+  const { indexMask, filterStats } = masked;
   // automatic size and opacity follow the points that are left to draw
   followDrawnPoints(plotContainer, settings, filterStats.shown, id);
 
@@ -3185,8 +3188,8 @@ export async function createPlot(container, plotContainer, settings, data, id) {
         }
       });
       
-      updateColorSliderUI(container, filteredData, settings, id);
-      const [cmin, cmax] = colourRange(settings, filteredData.color);
+      updateColorSliderUI(container, data, settings, id, masked);
+      const [cmin, cmax] = masked.range;
       
       // Common colorbar settings for table entities
       const colorbarSettings = colourBar(settings, colourTitle(settings.color));
@@ -3305,8 +3308,8 @@ export async function createPlot(container, plotContainer, settings, data, id) {
       baseTrace.marker.reversescale = settings.colorReversed;
       baseTrace.marker.showscale = settings.showLegend !== false;     // Show Legend off hides the colour bar too
       
-      updateColorSliderUI(container, filteredData, settings, id);
-      const [cmin, cmax] = colourRange(settings, filteredData.color);
+      updateColorSliderUI(container, data, settings, id, masked);
+      const [cmin, cmax] = masked.range;
       
       baseTrace.marker.cmin = cmin;
       baseTrace.marker.cauto = false;   // as a restyle of cmin leaves it: an equal min and max drew otherwise

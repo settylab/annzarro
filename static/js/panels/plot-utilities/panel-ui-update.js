@@ -1,8 +1,8 @@
 import { DataManager } from '../../data-manager.js';
 import * as $ from '../../utils/jquery-helpers.js';
 import { SLIDER_STEPS, pointSizeScale, opacityScale, quantileScale, mirroredScale, trackValue, thumbHolds } from '../../utils/slider-scales.js';
-import { colorBoundText, colourRange } from './color-bound.js';
-import { hasAxisValue } from './plot-make.js';
+import { colorBoundText } from './color-bound.js';
+import { createFilterMask } from './plot-make.js';
 export { colorBoundText, sliderScale, colorSliderValue } from './color-bound.js';
 import { layerKeys, keyExistsInStructure, sortColumnNames } from '../../utils/structure-keys.js';
 import { noteDatasetLayers } from '../../utils/score-source.js';
@@ -1160,21 +1160,21 @@ function showColorRange($container, id, scales, settings, range) {
 /**
  * The colour sliders and the Min and Max boxes, for the values coloured. The sliders move over percentiles of them (an Array or a
  * typed array; slider-scales.js samples a long one), mirrored with Center at 0. The boxes show the range drawn (colourRange): a limit
- * nobody set shows the data's end and stays null in settings, so it follows the data. Only points with a place on every axis count.
+ * nobody set shows the data's end and stays null in settings, so it follows the data. The cells are those drawn (createFilterMask),
+ * the trace's and the colour bar's.
  * @param {HTMLElement} container - The container element that holds the color controls.
- * @param {Object} data - data.color: the coloured values; data.x, y and z: their places, when known.
+ * @param {Object} data - the plot's data (data.large: its own draw gives `shown`)
  * @param {Object} settings - The plot settings object.
  * @param {string|number} id - Unique identifier used to construct element selectors.
- * @param {number[]} [range] - the range drawn, when the caller has it (a large plot)
+ * @param {{colours: ArrayLike<number>, range: number[]}} [shown] - the colours of the cells drawn and the range drawn, when the caller has them
  */
-export function updateColorSliderUI(container, data, settings, id, range = null) {
+export function updateColorSliderUI(container, data, settings, id, shown = null) {
   const $container = jQuery(container);
   showCenterButton($container, id, settings);
-  if (!data || !data.color || typeof data.color === 'string') return;
-  const axes = [data.x, data.y, settings.z ? data.z : null].map(a => a && a.values).filter(a => a && a.length === data.color.length);
-  const color = axes.length ? data.color.filter((_, i) => axes.every(a => hasAxisValue(a[i]))) : data.color;
-  const scales = colorSliderScales(color, !!settings.centeringActive);
-  if (scales) showColorRange($container, id, scales, settings, range || colourRange(settings, color));
+  if (!shown && (!data || data.large || data.colorType !== 'numerical' || !data.x)) return;
+  const { colours, range } = shown || createFilterMask(data, settings);
+  const scales = colours && colorSliderScales(colours, !!settings.centeringActive);
+  if (scales) showColorRange($container, id, scales, settings, range);
 }
 
 /**
