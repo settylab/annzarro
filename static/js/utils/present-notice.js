@@ -18,13 +18,14 @@ const PROVIDER = 'present-state';
 const SAID_AFTER_MS = 1000;      // chosen: shorter and a notice flickers at every edit
 const LOOK_MS = 60;              // chosen: a burst of changes is looked at once
 
-/** host -> {id, since, said, pressed, timer, now}: what the last look found */
+/** host -> {line, since, said, pressed, timer, now}: what the last look found */
 const HOSTS = new WeakMap();
 
-/** The element of a tile that the painter writes on: its plot, or its table. */
-const hostOf = (tile) => tile.querySelector('.js-plotly-plot') || tile.querySelector('[id^="table-container-"]');
+/** The element of a tile that the painter writes on: its plot, its table, or the status line of a panel that draws neither. */
+const LINES = '.cgrp-status, .gs-bar';
+const hostOf = (tile) => tile.querySelector('.js-plotly-plot') || tile.querySelector('[id^="table-container-"]') || tile.querySelector(LINES);
 
-/** What a panel says, or null. */
+/** What a panel says. */
 function noticeOf(now) {
     const text = now.kind === 'working' ? `Showing the previous numbers. '${now.title}' is being updated.`
         : now.kind === 'checking' ? `Showing the previous numbers. A change in '${now.title}' is being checked.`
@@ -33,12 +34,29 @@ function noticeOf(now) {
         actions: now.update ? [['score-update', 'Update']] : [], blocksAxis: false, tagOnly: now.kind !== 'held' };
 }
 
+/** A panel without a plot has no cover and no strip: the sentence and its button stand in a line of their own under its status. */
+function sayUnder(host, st) {
+    if (st.under) st.under.remove();
+    st.under = null;
+    if (!st.now) return;
+    const button = document.createElement('button');
+    Object.assign(button, { type: 'button', className: 'btn btn-sm btn-outline-secondary', textContent: 'Update' });
+    button.addEventListener('click', () => press(st));
+    st.under = document.createElement('div');
+    st.under.className = 'present-line';
+    st.under.setAttribute('role', 'status');
+    st.under.append(noticeOf(st.now).headline, ' ', button);
+    host.after(st.under);
+}
+
+const press = (st) => { st.pressed = true; if (st.now) st.now.update(); };
+
 function look(host, id) {
     const was = HOSTS.get(host);
     let now = panelStanding(id);
     if (!now) setStatusTag(host, SAVE_TAG, null);          // what was refused would be saved now
     if (!now && !was) return;
-    const st = was || { id, since: 0, said: '', pressed: false, timer: null, now: null };
+    const st = was || { line: host.matches(LINES), since: 0, said: '', pressed: false, timer: null, now: null, under: null };
     HOSTS.set(host, st);
     clearTimeout(st.timer);
     if (!now) { st.since = 0; st.pressed = false; }
@@ -49,11 +67,13 @@ function look(host, id) {
     if (wait > 0) st.timer = setTimeout(() => look(host, id), wait + 5);
     // a table the plot is masked by has a notice of its own there while it waits for its score
     const masked = now && now.kind === 'working' && !!host.querySelector(':scope > .filter-notice:not(.score-notice)');
-    st.now = now && !now.own && !masked && wait <= 0 ? now : null;
+    // a status line tells of work under way by itself
+    const told = now && st.line && !now.update;
+    st.now = now && !now.own && !masked && !told && wait <= 0 ? now : null;
     const said = st.now ? JSON.stringify(noticeOf(st.now)) : '';
     if (said === st.said) return;
     st.said = said;
-    painter.paint(host);
+    if (st.line) sayUnder(host, st); else painter.paint(host);
 }
 
 let due = null;
@@ -79,7 +99,7 @@ actions.register({
     id: PROVIDER,
     owns: (host) => !!shown(host),
     actions: { 'score-update': { target: (host) => { const st = shown(host); return st && st.now.update ? st : null; },
-        run: (st) => { st.pressed = true; st.now.update(); } } }
+        run: press } }
 });
 
 /** Start looking (main.js, once). */

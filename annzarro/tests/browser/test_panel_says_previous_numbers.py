@@ -153,3 +153,16 @@ def test_opening_a_link_and_an_ordinary_edit_show_no_notice_of_earlier_numbers(o
         page.wait_for_function(f"""([id, right]) => {{ const got = ({BARS})(id); const k = Object.keys(right);
             return k.length === Object.keys(got).length && k.every((x) => got[x] === right[x]); }}""", arg=[COUNT, right], timeout=30000)
     assert page.evaluate("() => window.__said") == []
+
+
+def test_a_grouping_made_of_a_grouping_behind_a_held_edit_says_so_under_its_status(opened):
+    page, _ = opened(OF_NESTED, estimates="long")
+    line = f'.tile[data-tile-id="{NESTED}"] .present-line'
+    assert page.locator(line).count() == 0
+    page.evaluate(FILTER, [TABLE, "Endothelial"])
+    page.wait_for_selector(line, timeout=20000)
+    assert page.inner_text(line).startswith("Showing the previous numbers. A change in "), page.inner_text(line)
+    page.click(f"{line} button")
+    page.wait_for_selector(line, state="detached", timeout=30000)
+    page.wait_for_function(SILENT, arg=[OF_NESTED], timeout=30000)
+    assert 79 in _numbers(page, OF_NESTED).values() and any("Endothelial" in k and n == 79 for k, n in _numbers(page, OF_NESTED).items())
