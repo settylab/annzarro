@@ -23,14 +23,16 @@ from annzarro.tests.browser.test_headless_work_under_way import BARS, CONFIGS, C
 from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
 
 EDITED = {"in Cell Table | Endothelial": 79, "not in Cell Table | Hepatocyte": 55, "not in Cell Table | Kupffer": 66}
-NESTED, OF_NESTED, SHOWS = "cell-grouping-n", "cell-count-n", "cell-table-s"
+NESTED, OF_NESTED, SHOWS, VENN = "cell-grouping-n", "cell-count-n", "cell-table-s", "cell-count-v"
 MORE = {
     NESTED: {"id": NESTED, "title": "Nested", "version": 1, "partitionings": [{"source": {"type": "cell-group", "key": GROUPING}}]},
     SHOWS: {"id": SHOWS, "title": "Shows", "columns": [{"type": "cell-group", "key": GROUPING, "column": ""}]},
+    VENN: {"id": VENN, "version": 1, "mode": "venn", "sets": [{"source": {"type": "cell-group", "key": GROUPING}, "member": {"group": ["@in", "c:Kupffer"]}},
+                                                             {"source": {"type": "obs", "key": "cell_type"}, "member": {"levels": ["c:Endothelial"]}}]},
     OF_NESTED: {"id": OF_NESTED, "version": 1, "mode": "bar", "x": {"source": {"type": "cell-group", "key": NESTED}}},
 }
 GD = "document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)"
-DRAWN = f"(ids) => ids.every((id) => {{ const gd = {GD}; return !!(gd && gd._fullLayout && gd.data && gd.data.some((t) => (t.y || []).length)); }})"
+DRAWN = f"(ids) => ids.every((id) => {{ const gd = {GD}; return !!(gd && gd._fullLayout && gd.data && (gd.data.some((t) => (t.y || []).length) || (gd.layout.shapes || []).length)); }})"
 FILTER = """([id, value]) => { const dt = $(`#table-container-${id} .dataTables_scrollBody table`).DataTable();
     dt.searchBuilder.rebuild({ logic: 'AND', criteria: [{ condition: '=', data: 'cell_type', origData: 'obs_cell_type_main', type: 'string', value: [value] }] });
     dt.draw(); }"""
@@ -143,6 +145,18 @@ def test_a_plot_behind_a_held_edit_says_so_is_not_saved_and_one_press_makes_it_r
     made = page.evaluate(SAVE, plot)
     assert made["saved"] == 1 and made["copied"] == 1, made
     assert not any(t.startswith("Not ") for t in made["tags"]), f"the refusal of before is still said: {made}"
+
+
+def test_a_venn_that_reads_a_grouping_only_for_one_set_says_it_too(opened):
+    """It reads the grouping beside its own counts, so no notice of its own speaks of the grouping's change."""
+    page, _ = opened(VENN, estimates="long")
+    page.evaluate(FILTER, [TABLE, "Endothelial"])
+    page.wait_for_function(f"(id) => ({SAYS_SO})(id) && ({SAYS})(id).update", arg=VENN, timeout=20000)
+    refused = page.evaluate(SAVE, VENN)
+    assert (refused["saved"], refused["copied"]) == (0, 0), refused
+    page.click(f'.tile[data-tile-id="{VENN}"] .score-notice [data-ps-action="score-update"]')
+    page.wait_for_function(SILENT, arg=[VENN], timeout=30000)
+    page.wait_for_function("""async (id) => { const { saveRefusal } = await import('/static/js/utils/present-state.js'); return saveRefusal(id) === ''; }""", arg=VENN, timeout=30000)
 
 
 def test_a_check_of_the_cost_that_never_ends_is_said_and_update_does_not_need_it(opened):

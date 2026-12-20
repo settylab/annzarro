@@ -70,7 +70,10 @@ function look(host, id) {
     const masked = now && now.kind === 'working' && !!host.querySelector(':scope > .filter-notice:not(.score-notice)');
     // a status line tells of work under way by itself
     const told = now && st.line && !now.update;
-    st.now = now && !now.own && !masked && !told && wait <= 0 ? now : null;
+    // of work under way the panel speaks itself when it is its own; a change that waits is said here in any case: not every panel that
+    // reads one says so (a Venn of a grouping's groups), and where one does, its words win (`installPresentNotice`)
+    const own = now && now.own && (st.line || now.kind !== 'held');
+    st.now = now && !own && !masked && !told && wait <= 0 ? now : null;
     const said = st.now ? JSON.stringify(noticeOf(st.now)) : '';
     if (said === st.said) return;
     st.said = said;
@@ -91,11 +94,6 @@ function lookSoon() {
 
 const shown = (host) => { const st = HOSTS.get(host); return st && st.now ? st : null; };
 
-painter.register({
-    id: PROVIDER,
-    entries: (host) => { const st = shown(host); return st ? [{ role: 'panel', snap: { state: 'held' }, notice: noticeOf(st.now) }] : []; }
-});
-
 actions.register({
     id: PROVIDER,
     owns: (host) => !!shown(host),
@@ -103,8 +101,12 @@ actions.register({
         run: press } }
 });
 
-/** Start looking (main.js, once). */
+/** Start looking (main.js, once). Registered after every other source of notices: of two that say `held` the painter shows the first. */
 export function installPresentNotice() {
+    painter.register({
+        id: PROVIDER,
+        entries: (host) => { const st = shown(host); return st ? [{ role: 'panel', snap: { state: 'held' }, notice: noticeOf(st.now) }] : []; }
+    });
     onSettleChange(lookSoon);
     document.addEventListener('annzarro:table-filtered', lookSoon);
 }
