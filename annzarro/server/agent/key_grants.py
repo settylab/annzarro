@@ -181,6 +181,11 @@ def collectable(data, key, invite, now):
                  and grants.live(g, now)), None)
 
 
+def pasted(data, key, invite, now):
+    """A pasted request of this key that waits, or None."""
+    return next((g for g in rows_of(data, key, invite) if g["status"] == "awaited" and not g["dead"] and grants.live(g, now)), None)
+
+
 def collect(data, row, key, name, way, address, nonce, now, page_open):
     """The pasted request becomes the agent's grant. Returns ``(grant, the grant it replaced or None)``."""
     grants.move(data, row, "collect", now, page_open=page_open)

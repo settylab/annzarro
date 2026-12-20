@@ -24,6 +24,7 @@ SHARED = [
     ("LOCAL_CONNECT_PATH", "/api/v1/agent/local/connect", []),
     ("INSTANCE_HEADER", "X-AnnZarro-Instance", [("annzarro.server.agent.instance", "HEADER")]),
     ("OWNER_HEADER", "X-AnnZarro-Owner", [("annzarro.server.agent.owner", "HEADER")]),
+    ("SIGNATURE_HEADER", "X-AnnZarro-Signature", []),
     ("PAIRING_ALPHABET", "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", [("annzarro.server.agent.pairing", "ALPHABET")]),
     ("PAIRING_LENGTH", 16, [("annzarro.server.agent.pairing", "LENGTH")]),
     ("PAIRING_TTL_S", 600, [("annzarro.server.agent.pairing", "TTL_S"), ("annzarro.agent.bridge.code_file", "CODE_LIFE_S")]),
@@ -52,7 +53,7 @@ ALLOWED = {}
 # The four handshake words are short and common (``via="server"``, a ``connect`` sub-command), so they are checked as call arguments
 # below, not as bare constants. Nothing else is allow-listed: a docstring is not scanned, and no other occurrence stays.
 SCANNED = ["PROOF_MESSAGE", "MCP_PATH", "PROVE_PATH", "HELLO_PATH", "PAIR_PATH", "LOCAL_HELLO_PATH", "LOCAL_UNLOCK_PATH",
-           "LOCAL_CONNECT_PATH", "INSTANCE_HEADER", "OWNER_HEADER", "PAIRING_ALPHABET", "HEX32_PATTERN", "HEX64_PATTERN", "SERVER_KEY_PREFIX", "AGENT_KEY_PREFIX",
+           "LOCAL_CONNECT_PATH", "INSTANCE_HEADER", "OWNER_HEADER", "SIGNATURE_HEADER", "PAIRING_ALPHABET", "HEX32_PATTERN", "HEX64_PATTERN", "SERVER_KEY_PREFIX", "AGENT_KEY_PREFIX",
            "CONNECT_PREFIX"]
 
 

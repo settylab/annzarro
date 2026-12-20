@@ -19,7 +19,7 @@ import re
 
 from flask import jsonify, request
 
-from .listeners import on_entrance
+from .listeners import by_key
 from .permissions import is_shared
 
 logger = logging.getLogger(__name__)
@@ -79,7 +79,7 @@ def _check():
     from flask import current_app
     config = current_app.config
     environ = request.environ
-    if on_entrance(environ):
+    if by_key(environ):
         return None            # a browser is refused there, and an agent knows AnnZarro by its key, whatever name it dialled
     header = environ.get("HTTP_HOST")      # behind a declared proxy, ProxyFix has put the forwarded host here
     if not is_shared(config):

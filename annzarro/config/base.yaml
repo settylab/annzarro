@@ -569,6 +569,7 @@ agent:
   public_url: null       # the address agents should use when it differs from the browser's; its host is a name the server answers to
   reach_note: null       # one line for the text a user hands to an agent
   entrance: true         # an address of its own for agents beside the page, with TLS 1.3 and AnnZarro's own key
+  plain_http: true       # whether agents that cannot reach that address may use the page's port over plain HTTP, every request and answer signed
   port: 0                # its port; 0 means the one used last, else the next free one after the page's. A port set here and in use leaves agents off
   min_version: 1         # the oldest protection version agents may use there; this AnnZarro has version 1 alone
 

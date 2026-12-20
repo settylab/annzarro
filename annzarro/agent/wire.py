@@ -22,6 +22,8 @@ GUIDE_PATH = API + "/guide"
 # ---- headers ----------------------------------------------------------------------------------------------------------------
 INSTANCE_HEADER = "X-AnnZarro-Instance"
 OWNER_HEADER = "X-AnnZarro-Owner"
+#: the signature of a request or an answer on the page's port; the headers it covers are named in ``messages.SIGNED``
+SIGNATURE_HEADER = "X-AnnZarro-Signature"
 
 # ---- ids ----------------------------------------------------------------------------------------------------------------------
 #: an instance id or a handshake nonce: 128 bits, 32 lowercase hex characters
