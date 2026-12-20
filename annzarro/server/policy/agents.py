@@ -41,7 +41,7 @@ def _declare(name, type_, default, label, description):
 _declare(KEY, Bool(), False, "Agent connections",
          "Whether AI agents may connect to this server. Off by default: the server then has no agent address at all, the page shows "
          "no Agents button and no agent script, and nothing is stored for agents. It is read when the server starts, so a change needs a restart. "
-         "Agents can only act for a signed-in user or, where login is off, from a page its owner unlocked.")
+         "Agents can only act for a signed-in user or, where login is off, from a page its owner unlocked, or for visitors where agent.visitors is on.")
 _declare("agent.images", Enum(["on", "ask", "off"], off=("off",), aliases={True: "on", False: "off"}), "on", "Images for agents",
          "Whether a user may let an agent receive drawings of a dataset. on: the user may choose, per agent and dataset, to be asked "
          "each time or to allow them; ask: every drawing asks the user and 'always' is not offered; off: no drawing is sent to an "
@@ -93,11 +93,19 @@ _declare("agent.port", Int(min=0, max=65535), 0, "Port of the agents' entrance",
          "the page's. With a port set here and in use, agents are off until it is free.")
 _declare("agent.min_version", Int(min=1, max=PROTECTION_VERSION, restrictive="high"), 1, "Oldest protection version for agents",
          "The oldest protection version agents may use at the entrance. This AnnZarro has version 1 alone.")
+_declare("agent.visitors", Bool(), False, "Agents of visitors",
+         "Without sign-in: whether everybody who can open this AnnZarro may connect agents of their own, and not only the person who started it. "
+         "You allow people nobody identified to use this computer's processor and memory through their agents, within the limits each agent has. "
+         "Such an agent reads what any page of this AnnZarro shows, and nothing of the agents of others. Off by default. With sign-in it does "
+         "nothing: each user has agents of their own there.")
+_declare("agent.max_visitors", Int(min=1, max=1000, restrictive="low"), 32, "Most visitors with agents",
+         "With agent.visitors: how many visitors are kept at one time, each with up to five agents. A visitor without an agent makes room for "
+         "a new one; where all have agents, a new one is refused. A visitor and their agents end 12 hours after their last page was closed. Default 32.")
 
 SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
             "agent.http_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
             "agent.render_keep_min", "agent.public_url", "agent.reach_note", "agent.entrance", "agent.plain_http", "agent.port",
-            "agent.min_version")
+            "agent.min_version", "agent.visitors", "agent.max_visitors")
 
 
 def enabled(config: Mapping[str, Any]) -> bool:
@@ -179,6 +187,11 @@ def entrance_problems(config: Mapping[str, Any]) -> list:
         except PolicyValueError:
             problems.append(f"`{name}` must be {what}, not {raw!r}")
     return problems
+
+
+def visitors_on(config: Mapping[str, Any]) -> bool:
+    """Whether visitors may connect agents: the switch, on a server without sign-in."""
+    return not config.get("auth_enabled", False) and setting(config, "agent.visitors")
 
 
 def http_lifetimes(config: Mapping[str, Any]) -> tuple:

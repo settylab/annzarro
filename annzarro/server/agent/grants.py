@@ -1,7 +1,7 @@
 """Grants and tokens (amendment 1 "Who is who", amendment 3 scopes). Pure operations on the store's dict, so that a route can compose
 several in one locked update; ``store.update`` is where they run.
 
-A grant ties one agent to one user. The user key is ``user:<name>`` where login is on and ``owner`` where it is off (one agent user).
+A grant ties one agent to one user. The user key is ``user:<name>`` where login is on and, where it is off, ``owner`` or ``visitor:<id>``.
 Only the SHA-256 of a token is stored. A token opens ``/mcp`` only; the user's decisions are made by page routes only.
 
 **The order of the user's decisions** (M3 contract section 8.6). Requests may be late, lost or overtaken, and the user may have two tabs, so
@@ -25,6 +25,8 @@ from datetime import datetime, timezone
 from annzarro.agent.messages import NAME_CHARS, clean_name  # noqa: F401  (their old home)
 from annzarro.agent.wire import PROOF_MESSAGE  # noqa: F401  (its old home: ``grants.PROOF_MESSAGE``)
 
+from annzarro.server.policy import agents as settings
+
 from . import levels, machine, pages
 
 #: At most this many agents per user (amendment 1, limits).
@@ -38,6 +40,8 @@ MAX_SEEN = 16             # addresses remembered per grant for that (chosen)
 STATUSES = ("awaited", "pending", "allowed", "denied", "revoked")      # awaited: a pasted request whose agent has not come yet
 IMAGE_SCOPES = ("off", "ask", "on")
 OWNER = "owner"
+VISITOR = "visitor:"         # and 16 hex characters (:mod:`.visitors`)
+VISITOR_LEFT = "visitor_left"
 
 clock = time.time          # tests move the clock here
 
@@ -90,9 +94,16 @@ def user_key(name) -> str:
     return OWNER if name is None else f"user:{name}"
 
 
+def is_visitor(user) -> bool:
+    return user.startswith(VISITOR)
+
+
 def fits_mode(config, user) -> bool:
-    """Whether a grant or code of ``user`` belongs to this server's login mode: a signed-in user's with sign-in, the owner's without.
+    """Whether a grant or code of ``user`` belongs to this server's login mode: a signed-in user's with sign-in, the owner's without, and
+    a visitor's where they may have agents.
     One made under the other mode is refused, and only listed for revoking (M2-CONTRACT 3h, L4)."""
+    if is_visitor(user):
+        return settings.visitors_on(config)
     return user.startswith("user:") if config.get("auth_enabled", False) else user == OWNER
 
 
@@ -146,7 +157,7 @@ REASONS = {"deny": {"awaited": "taken_back", "pending": "not_allowed", None: "re
 
 #: every word of ``ended_by``
 WHY_ENDED = tuple(dict.fromkeys([word for said in REASONS.values() for word in (said.values() if isinstance(said, dict) else (said,))]
-                                + ["unused", "session"]))
+                                + ["unused", "session", VISITOR_LEFT]))
 
 
 def move(data, grant, event, now, page_open=False, why=None) -> machine.Step:

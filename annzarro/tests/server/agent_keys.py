@@ -3,6 +3,7 @@
 Requests come as the entrance hands them to the application (``listeners.ENTRANCE``, ``listeners.PEER_CERT``); its sockets have their own
 tests in ``test_agent_entrance.py``."""
 import base64
+import hashlib
 import ssl
 
 import pytest
@@ -124,3 +125,20 @@ def connected(app, tab, name="Agent A", **more):
     told = agent.collect(invite)
     assert told["status"] == "allowed", told
     return agent, told["grant"], invite
+
+
+class Visitor(Tab):
+    """A page of a visitor (``agent.visitors``): its proof is the secret it asked for, or ``secret``, another page's of the same browser."""
+
+    def __init__(self, app, page, secret=None, load=None):
+        self.app, self.user, self.client = app, None, app.test_client()
+        self.page, self.load = page * 16, (load or page) * 16
+        if secret is None:
+            reply = self.client.post(f"{API}visitor")
+            assert reply.status_code == 200, reply.get_data()
+            secret = reply.get_json()["visitor"]
+        self.secret, self.headers = secret, {wire.VISITOR_HEADER: secret}
+
+    @property
+    def key(self):
+        return grants.VISITOR + hashlib.sha256(self.secret.encode()).hexdigest()[:16]

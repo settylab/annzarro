@@ -572,6 +572,8 @@ agent:
   plain_http: true       # whether agents that cannot reach that address may use the page's port over plain HTTP, every request and answer signed
   port: 0                # its port; 0 means the one used last, else the next free one after the page's. A port set here and in use leaves agents off
   min_version: 1         # the oldest protection version agents may use there; this AnnZarro has version 1 alone
+  visitors: false        # without sign-in: true lets everybody who can open this AnnZarro connect agents of their own, and so use this computer through them, though nobody identified them
+  max_visitors: 32       # with visitors: how many of them are kept at one time
 
 # Cost limits (docs/deployment/resource-limits.md, "Cost limits"). When a computation (a gene score, a grouping, a
 # Cell-Gene or Cell Count Plot) asks before it runs and when it is refused, by its estimated seconds; how large a

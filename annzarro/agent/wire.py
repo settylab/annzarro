@@ -22,6 +22,7 @@ GUIDE_PATH = API + "/guide"
 # ---- headers ----------------------------------------------------------------------------------------------------------------
 INSTANCE_HEADER = "X-AnnZarro-Instance"
 OWNER_HEADER = "X-AnnZarro-Owner"
+VISITOR_HEADER = "X-AnnZarro-Visitor"
 #: the signature of a request or an answer on the page's port; the headers it covers are named in ``messages.SIGNED``
 SIGNATURE_HEADER = "X-AnnZarro-Signature"
 

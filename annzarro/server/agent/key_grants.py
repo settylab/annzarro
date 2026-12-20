@@ -10,8 +10,7 @@ by no ``collect``, and a caller who was not allowed makes the server write nothi
 A row with a key keeps its ``key`` (SHA-384 of the public key, what every request is looked up by), the public key itself (``spki``), its
 ``page``, the ``way`` of its last request and the ``request`` code it came by. An ended row stays for its reason (:func:`settle`).
 
-**A third kind of user**, the visitor of a server without sign-in, would join ``account`` and ``owner`` as ``visitor:<id>``: nothing here asks
-which kind a user is; ``grants.fits_mode`` and ``tokens.account_current`` do.
+A user is an account, the owner or a visitor (:mod:`.visitors`). Here only the clock asks which: a visitor's agents end when the visitor left.
 """
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ from typing import NamedTuple
 
 from annzarro.agent import messages, wire
 
-from . import grants, machine, pages
+from . import grants, machine, pages, visitors
 
 MAX_INVITATIONS = 5         # live ones of a user
 INVITATION_S = 3600
@@ -166,7 +165,7 @@ def _seen_by(config, row, user, page) -> bool:
     one page, the first that opened since."""
     if row.get("ended_by") == "page_closed":
         return not row.get("told") and page is not None and pages.first_since(config, user, row["ended_ts"]) == page
-    return user != grants.OWNER or row["page"] == page or row["status"] == "awaited" and not pages.is_open(config, user, row["page"])
+    return user.startswith("user:") or row["page"] == page or row["status"] == "awaited" and not pages.is_open(config, user, row["page"])
 
 
 def requests_for(config, data, user, page) -> list:
@@ -297,7 +296,7 @@ def restarted(data, now) -> None:
             grants.move(data, grant, "restart", now)
 
 
-def _due(config, grant, now):
+def _due(config, data, grant, now):
     """``(event, when, why)`` that has come for the row without anybody writing it, or None."""
     if grant["status"] == "awaited":
         gone = pages.gone_at(config, grant["user"], grant["page"])
@@ -305,6 +304,9 @@ def _due(config, grant, now):
             return "page_gone", gone, None
     if grant["status"] in ("awaited", "pending"):
         return ("request_timeout", grant["request_ends_ts"], None) if now >= grant["request_ends_ts"] else None
+    left = visitors.leaves_at(data, grant["user"])
+    if grant["status"] == "allowed" and left is not None and now >= left and grants.live(grant, left):
+        return "expire", left, grants.VISITOR_LEFT
     if grant["status"] == "allowed" and not grants.live(grant, now):
         unused = (grant["last_used_ts"] or grant["created_ts"]) + grants.IDLE_DAYS * 86400
         return ("expire", unused, "unused") if unused < grant["expires_ts"] else ("expire", grant["expires_ts"], None)
@@ -326,12 +328,14 @@ def settle(config, data, now, rows=None) -> dict:
         grant = data["grants"][gid]
         if not (grant.get("key") or grants.is_request(grant)):
             continue
-        due = _due(config, grant, now)
+        due = _due(config, data, grant, now)
         if due:
             event, when, why = due
             grants.move(data, grant, event, when, why=why)
         if _forgotten(data, grant, now):
             del data["grants"][gid]
+    if rows is None:
+        visitors.leave(data, now)
     return data
 
 
@@ -339,7 +343,7 @@ def settled(config, data, now) -> dict:
     """:func:`settle` for a reader (:func:`.store.read`): ``data`` itself where nothing is due. ``data`` is shared by all readers and what
     is due stays so until somebody writes, so the rows that are due are copied, and nothing else. They are picked once: a page that goes
     a moment later is the next read's."""
-    due = [gid for gid, g in data["grants"].items() if (g.get("key") or grants.is_request(g)) and (_due(config, g, now) or _forgotten(data, g, now))]
+    due = [gid for gid, g in data["grants"].items() if (g.get("key") or grants.is_request(g)) and (_due(config, data, g, now) or _forgotten(data, g, now))]
     if not due:
         return data
     rows = {**data["grants"], **{gid: dict(data["grants"][gid]) for gid in due}}

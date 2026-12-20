@@ -38,7 +38,7 @@ def _config():
 
 
 def _user():
-    return grants.user_key(g.agent_user)
+    return g.agent_key
 
 
 def _body(limit=MAX_BODY):
@@ -254,7 +254,7 @@ ROUTES = (
 
 
 def add_to(bp):
-    page = guard.page_guard
+    page = guard.page_guard(visitors=True)
     for route in ROUTES:
         bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, page(route.view), methods=[route.method])
 

@@ -21,4 +21,4 @@ def _stage():
 
 
 def add_to(bp) -> None:
-    bp.add_url_rule(ROUTE, "stage", guard.page_guard(_stage), methods=["GET"])
+    bp.add_url_rule(ROUTE, "stage", guard.page_guard(_stage, visitors=True), methods=["GET"])

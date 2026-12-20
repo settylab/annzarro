@@ -4,7 +4,7 @@ Every agent rule uses exactly one of them, and no rule uses neither (the route-r
 
 ``open_route``   for ``hello`` and the proof-in-the-body routes: no sign-in, cookies ignored, they grant nothing by themselves.
 ``page_guard``   for the routes the user's page calls (and the stage document). The user is the signed-in session, or with login off
-                 the owner who holds an owner token. A bearer token is never accepted here.
+                 the owner who holds an owner token, or where ``agent.visitors`` is on a visitor (:mod:`.visitor_routes`). A bearer token is never accepted here.
 ``agent_guard``  for ``/mcp`` and ``pair``. Only ``Authorization: Bearer azagt_...`` (a code for ``pair``); cookies are ignored; a
                  request a browser made on a page's behalf is refused. On the entrance only the key of the client certificate, and for
                  a request that :mod:`.signed_way` built from a signed message only the key that signed it.
@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from flask import abort, current_app, g, jsonify, request, session
 
 from annzarro.server import access, csrf, listeners
+from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
 from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY, UNDECLARED_PROXY_NOTE
 from . import datasets, owner
@@ -468,8 +469,12 @@ def agent_guard(view=None, *, token=True):
     return decorate(view) if view is not None else decorate
 
 
-def page_guard(view):
-    """Guard ``view`` as a route of the user's page. See the module docstring; the user is ``g.agent_user`` (None for the owner)."""
+def page_guard(view=None, *, visitors=False):
+    """Guard ``view`` as a route of the user's page. See the module docstring. ``g.agent_key`` is the user key, ``g.agent_user`` the login name
+    (None without sign-in). ``visitors``: whether it is a visitor's route too; a route that does not say so is not."""
+    if view is None:
+        return lambda fn: page_guard(fn, visitors=visitors)
+
     @wraps(view)
     def guarded(*args, **kwargs):
         if not _transport_ok():
@@ -485,17 +490,24 @@ def page_guard(view):
                 return csrf.refuse()
             g.agent_user = session.get("user_id")
             from . import accounts, grants
-            accounts.purge_strangers(current_app.config, grants.user_key(g.agent_user))
+            g.agent_key = grants.user_key(g.agent_user)
+            accounts.purge_strangers(current_app.config, g.agent_key)
+        elif not request.headers.get(owner.HEADER) and settings.visitors_on(current_app.config):     # an owner token, good or not, wins
+            from . import visitor_routes
+            refused = visitor_routes.admit(visitors)
+            if refused is not None:
+                return refused
         else:
             # a cookie never substitutes: only the header a page set itself from a key it was given
             if not _transport_ok():
                 return _insecure_transport()     # the owner token is stronger than an agent token
             if not owner.token_valid(current_app.config, request.headers.get(owner.HEADER)):
                 return refuse("locked", 403)
-            g.agent_user = None
+            g.agent_user, g.agent_key = None, "owner"           # grants.OWNER
             g.agent_page = owner.page_name(request.headers[owner.HEADER])       # the activity says which page decided
         with datasets.showing(g.agent_user):
             return view(*args, **kwargs)
+    guarded._annzarro_visitors = visitors
     return _mark(guarded, "page")
 
 

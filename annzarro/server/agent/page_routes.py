@@ -51,7 +51,7 @@ def _config():
 
 
 def _user():
-    return grants.user_key(g.agent_user)
+    return g.agent_key
 
 
 def _asked(name="page"):
@@ -436,7 +436,11 @@ ROUTES = (
 )
 
 
+#: no visitor's: a visitor's agent connects by a request code alone
+OWNERS = ("pairing_make", "pairing_void")
+
+
 def add_to(bp):
-    page = guard.page_guard
     for route in ROUTES:
-        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, page(route.view), methods=[route.method])
+        bp.add_url_rule(f"{BASE}/{route.path}", route.endpoint, guard.page_guard(route.view, visitors=route.endpoint not in OWNERS),
+                        methods=[route.method])
