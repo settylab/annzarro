@@ -44,7 +44,8 @@ export function boundHelpers({ settings, data, $hint }) {
 export function bindColorBoxArrows({ which, $input, $slider, settings, id, apply, logHint }) {
   const key = which === 'min' ? 'colorMin' : 'colorMax';
   const input = $input[0];
-  const shown = () => colorBoundText(settings, settings[key], sliderScale($slider));
+  // a limit nobody set shows the end drawn (panel-ui-update.js showColorRange): going in and out of its box sets nothing
+  const shown = () => colorBoundText(settings, settings[key] ?? ($input.data('drawn') || [])[which === 'min' ? 0 : 1], sliderScale($slider));
   const commit = () => { if (input.value !== shown()) $input.trigger('change'); };
   const step = (dir, count) => {
     const scale = sliderScale($slider);

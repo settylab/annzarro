@@ -55,3 +55,19 @@ test('the axes are fitted between the bounds of ALL points, hiding or not', () =
     }
     assert.equal(stableAxisRanges(d, { hideNaN: true, z: { type: 'obsm' } }), null, '3D plots keep their camera');
 });
+
+test('an infinite value is no value: Hide NaN hides it, Hide Outliers does not', () => {
+    const d = { ...base(), colorType: 'numerical', color: [1, Infinity, -Infinity, 2], cells: ['a', 'b', 'c', 'd'] };
+    const hidden = createFilterMask(d, { hideNaN: true, tableFilter: 'none', z: null });
+    assert.deepEqual(hidden.indexMask, [true, false, false, true]);
+    assert.equal(hidden.filterStats.colorNaN, 2);
+    for (const limits of [{}, { colorMin: 1, colorMax: 2 }]) {
+        const { indexMask } = createFilterMask(d, { hideOutliers: true, tableFilter: 'none', z: null, ...limits });
+        assert.deepEqual(indexMask, [true, true, true, true]);
+    }
+});
+
+test('an infinite value has no logarithm', async () => {
+    const { logColorValues } = await import('../../../static/js/utils/array-stats.js');
+    assert.deepEqual(logColorValues([1, Infinity, -Infinity, 100]).values, [0, NaN, NaN, 2]);
+});

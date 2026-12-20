@@ -2,8 +2,8 @@
  * The colour min/max NUMBER BOXES must show the range the plot is drawn with
  * after a restore (deep link / session), not the panel template's defaults.
  *
- * On first load `updateColorSliderUI` deliberately keeps the provided range,
- * but it only wrote the SLIDERS. The boxes kept the template's
+ * `updateColorSliderUI` never writes the range into settings: a limit nobody set
+ * is null there and follows the data (colourRange). It once wrote only the SLIDERS. The boxes kept the template's
  * `value="${settings.colorMin ?? 0}"` / `?? 100`, so a deep link without an
  * explicit range showed "0" and "100" next to a plot coloured over the data's
  * real range.
@@ -44,23 +44,23 @@ globalThis.jQuery = (container) => ({ find: (sel) => wrap(container[sel]) });
 const { DataManager } = await import('../../../static/js/data-manager.js');
 void DataManager;
 const { updateColorSliderUI, colorSliderValue, colorBoundText } = await import('../../../static/js/panels/plot-utilities/panel-ui-update.js');
+const { colourRange } = await import('../../../static/js/panels/plot-utilities/color-bound.js');
 
 const data = { color: [-2.5, 0, 1.25, 7.75, NaN] };
 
-test('first load with no stored range shows the data range in the boxes', () => {
+test('with no limit set the boxes show the data range, and the settings stay empty', () => {
     const controls = makeControls('p');
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
-    updateColorSliderUI(controls, data, settings, 'p', true);
+    updateColorSliderUI(controls, data, settings, 'p');
     assert.equal(controls['#color-min-p'].value, '-2.5');
     assert.equal(controls['#color-max-p'].value, '7.75');
-    assert.equal(settings.colorMin, -2.5);
-    assert.equal(settings.colorMax, 7.75);
+    assert.deepEqual([settings.colorMin, settings.colorMax], [null, null], 'nobody set them: they follow the data');
 });
 
 test('first load with a restored range shows THAT range', () => {
     const controls = makeControls('q', { min: '0', max: '100' });
     const settings = { colorMin: -1, colorMax: 3.14159, lockColorRange: false };
-    updateColorSliderUI(controls, data, settings, 'q', true);
+    updateColorSliderUI(controls, data, settings, 'q');
     assert.equal(controls['#color-min-q'].value, '-1');
     // the box shows the value at the track's decimals: a ten-thousandth of the span 10.25 is 0.001, so 3.142 (it was 3.14)
     assert.equal(controls['#color-max-q'].value, '3.142');
@@ -73,27 +73,28 @@ test('first load with a restored range shows THAT range', () => {
 test('a locked range is kept and shown when new data arrives', () => {
     const controls = makeControls('r', { min: '', max: '' });
     const settings = { colorMin: 0.5, colorMax: 2, lockColorRange: true };
-    updateColorSliderUI(controls, data, settings, 'r', false);
+    updateColorSliderUI(controls, data, settings, 'r');
     assert.equal(controls['#color-min-r'].value, '0.5');
     assert.equal(controls['#color-max-r'].value, '2');
 });
 
-test('an unlocked later load still follows the data', () => {
+test('a limit the user set holds when new data arrives, unlocked too; the other follows the data', () => {
     const controls = makeControls('s');
-    const settings = { colorMin: -1, colorMax: 3, lockColorRange: false };
-    updateColorSliderUI(controls, data, settings, 's', false);
+    const settings = { colorMin: null, colorMax: 3, lockColorRange: false };
+    updateColorSliderUI(controls, data, settings, 's');
     assert.equal(controls['#color-min-s'].value, '-2.5');
-    assert.equal(controls['#color-max-s'].value, '7.75');
+    assert.equal(controls['#color-max-s'].value, '3');
+    assert.deepEqual([settings.colorMin, settings.colorMax], [null, 3]);
 });
 
 test('a small range is shown with its significant digits, not rounded to 0.01', () => {
     // A diffusion-walk row: the colour bar ends at 0.012; toFixed(2) showed "0.01"
     const controls = makeControls('t');
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
-    updateColorSliderUI(controls, { color: [0, 0.00042, 0.012345] }, settings, 't', true);
+    updateColorSliderUI(controls, { color: [0, 0.00042, 0.012345] }, settings, 't');
     assert.equal(controls['#color-min-t'].value, '0');
     assert.equal(controls['#color-max-t'].value, '0.0123');
-    assert.equal(settings.colorMax, 0.012345, 'the range itself keeps full precision');
+    assert.deepEqual(colourRange(settings, [0, 0.00042, 0.012345]), [0, 0.012345], 'the range itself keeps full precision');
 });
 
 test('the sliders are percentile tracks, the boxes and settings keep values', () => {
@@ -101,8 +102,8 @@ test('the sliders are percentile tracks, the boxes and settings keep values', ()
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
     // skewed: one huge value; a linear track would put everything else in its first 1%
     const values = [...Array(99).keys()].map((i) => i / 10).concat([1000]);
-    updateColorSliderUI(controls, { color: values }, settings, 'u', false);
-    assert.equal(settings.colorMax, 1000);
+    updateColorSliderUI(controls, { color: values }, settings, 'u');
+    assert.equal(controls['#color-max-u'].value, '1000');
     assert.equal(controls['#color-max-slider-u'].value, '1000');
     assert.equal(controls['#color-min-slider-u'].value, '0');
     const scale = controls['#color-max-slider-u'].data.scale;
@@ -113,15 +114,15 @@ test('the sliders are percentile tracks, the boxes and settings keep values', ()
 test('typed arrays (large-plot mode) feed the sliders as well', () => {
     const controls = makeControls('w');
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
-    updateColorSliderUI(controls, { color: new Float32Array([NaN, 1, 2, 3, 40]) }, settings, 'w', false);
-    assert.equal(settings.colorMin, 1);
-    assert.equal(settings.colorMax, 40);
+    updateColorSliderUI(controls, { color: new Float32Array([NaN, 1, 2, 3, 40]) }, settings, 'w');
+    assert.equal(controls['#color-min-w'].value, '1');
+    assert.equal(controls['#color-max-w'].value, '40');
 });
 
 test('a constant column disables the sliders but keeps the boxes', () => {
     const controls = makeControls('c');
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
-    updateColorSliderUI(controls, { color: [4, 4, 4] }, settings, 'c', false);
+    updateColorSliderUI(controls, { color: [4, 4, 4] }, settings, 'c');
     assert.equal(controls['#color-min-slider-c'].props.disabled, true);
     assert.equal(controls['#color-max-slider-c'].props.disabled, true);
     assert.equal(controls['#color-min-c'].value, '4');
@@ -130,9 +131,10 @@ test('a constant column disables the sliders but keeps the boxes', () => {
 test('centred at 0: symmetric range, min thumb mirrors the max thumb', () => {
     const controls = makeControls('z');
     const settings = { colorMin: null, colorMax: null, lockColorRange: false, centeringActive: true };
-    updateColorSliderUI(controls, { color: [-3, -1, 0.5, 2, 8] }, settings, 'z', false);
-    assert.equal(settings.colorMin, -8);
-    assert.equal(settings.colorMax, 8);
+    updateColorSliderUI(controls, { color: [-3, -1, 0.5, 2, 8] }, settings, 'z');
+    assert.equal(controls['#color-min-z'].value, '-8');
+    assert.equal(controls['#color-max-z'].value, '8');
+    assert.deepEqual([settings.colorMin, settings.colorMax], [null, null]);
     assert.equal(controls['#color-min-slider-z'].value, '0');
     assert.equal(controls['#color-max-slider-z'].value, '1000');
     const lo = controls['#color-min-slider-z'].data.scale, hi = controls['#color-max-slider-z'].data.scale;
@@ -144,78 +146,51 @@ test('under Log the boxes show data values, the settings log10', () => {
     // (typing 82 used to mean 10^82)
     const controls = makeControls('l');
     const settings = { color: { type: 'obs', key: 'n', log: true }, colorMin: null, colorMax: null, lockColorRange: false };
-    updateColorSliderUI(controls, { color: [0, 0.5, 1, Math.log10(82)] }, settings, 'l', false);
-    assert.equal(settings.colorMin, 0);
-    assert.equal(settings.colorMax, Math.log10(82));
+    updateColorSliderUI(controls, { color: [0, 0.5, 1, Math.log10(82)] }, settings, 'l');
     assert.equal(controls['#color-min-l'].value, '1');
     assert.equal(controls['#color-max-l'].value, '82');
 });
 
-const { lockedColorRange } = await import('../../../static/js/utils/array-stats.js');
 const SIGNED = [-3.9, -1, 0.5, 2, 2.4];
 
-test('lockedColorRange: centred, [-m, m] with m the larger |limit|, whatever the signs', () => {
-    const o = { log: false, centred: true, floor: -3.9, top: 2.4 };
-    assert.deepEqual(lockedColorRange([-1, 2], o), { min: -2, max: 2, exact: false });
-    assert.deepEqual(lockedColorRange([0.5, 2], o), { min: -2, max: 2, exact: false });
-    assert.deepEqual(lockedColorRange([-3, -1], o), { min: -3, max: 3, exact: false });
-    // nothing to centre: the limits as they are
-    assert.deepEqual(lockedColorRange([0, 0], o), { min: 0, max: 0, exact: true });
-    // not centred, not Log: drawn as typed
-    assert.deepEqual(lockedColorRange([0.5, 2], { ...o, centred: false }), { min: 0.5, max: 2, exact: true });
+test('colourRange: a limit set, else the finite end; centred, [-m, m] for the larger end', () => {
+    const values = [-3.9, -1, NaN, Infinity, null, 2.4];
+    assert.deepEqual(colourRange({ colorMin: null, colorMax: null }, values), [-3.9, 2.4], 'an infinite value is no value');
+    assert.deepEqual(colourRange({ colorMin: -1, colorMax: null }, values), [-1, 2.4]);
+    assert.deepEqual(colourRange({ colorMin: null, colorMax: null, centeringActive: true }, values), [-3.9, 3.9]);
+    assert.deepEqual(colourRange({ colorMin: 0.5, colorMax: 2, centeringActive: true }, values), [-2, 2]);
+    assert.deepEqual(colourRange({ colorMin: 0, colorMax: 0, centeringActive: true }, values), [0, 0], 'nothing to centre');
+    assert.ok(colourRange({ colorMin: null, colorMax: null }, [NaN, null]).every(Number.isNaN), 'no value: Plotly takes its own range');
 });
 
-test('lockedColorRange: under Log a Min at or below 0 starts at the floor, a Max there at the top', () => {
-    const o = { log: true, centred: false, floor: 2, top: 4 };
-    const r = lockedColorRange([500, 5000], o);
-    assert.ok(Math.abs(r.min - Math.log10(500)) < 1e-12 && Math.abs(r.max - Math.log10(5000)) < 1e-12 && r.exact);
-    assert.deepEqual(lockedColorRange([0, 5000], o), { min: 2, max: Math.log10(5000), exact: false });
-    assert.deepEqual(lockedColorRange([-5, 5000], o), { min: 2, max: Math.log10(5000), exact: false });
-    assert.deepEqual(lockedColorRange([-5, -1], o), { min: 2, max: 4, exact: false });
-});
-
-test('Center at 0 on a locked range draws [-m, m] and keeps the limits; off, they come back', () => {
+test('Center at 0 draws [-m, m] and leaves the limits as set; off, they are drawn again', () => {
     for (const [lo, hi, m] of [[-1, 2, 2], [0.5, 2, 2], [-3, -1, 3]]) {
         const controls = makeControls('k');
         const settings = { colorMin: lo, colorMax: hi, lockColorRange: true, centeringActive: true };
-        updateColorSliderUI(controls, { color: SIGNED }, settings, 'k', false);
-        assert.deepEqual([settings.colorMin, settings.colorMax], [-m, m]);
-        assert.deepEqual(settings.colorLockedLimits, [lo, hi]);
+        updateColorSliderUI(controls, { color: SIGNED }, settings, 'k');
+        assert.deepEqual([settings.colorMin, settings.colorMax], [lo, hi]);
         assert.equal(controls['#color-min-k'].value, String(-m));
         assert.equal(controls['#color-max-k'].value, String(m));
-        assert.match(controls['#color-max-k'].attrs.title, new RegExp(`locked limits ${lo} to ${hi} come back when Center at 0 is off`));
-        // again (a recolour): the same, not centred on the centred range
-        updateColorSliderUI(controls, { color: SIGNED }, settings, 'k', false);
-        assert.deepEqual([settings.colorMin, settings.colorMax], [-m, m]);
         settings.centeringActive = false;
-        updateColorSliderUI(controls, { color: SIGNED }, settings, 'k', false);
-        assert.deepEqual([settings.colorMin, settings.colorMax], [lo, hi]);
-        assert.equal(settings.colorLockedLimits, undefined);
-        assert.equal(controls['#color-max-k'].attrs.title, '');
+        updateColorSliderUI(controls, { color: SIGNED }, settings, 'k');
+        assert.equal(controls['#color-min-k'].value, String(lo));
+        assert.equal(controls['#color-max-k'].value, String(hi));
     }
 });
 
-test('a locked range under Log keeps a Min at or below 0 for when Log goes off', () => {
-    const controls = makeControls('g');
-    const logged = [2, 2.5, 3, 4];   // log10 values, the floor 100
-    const settings = { color: { type: 'obs', key: 'n', log: true }, colorMin: 0, colorMax: 5000,
-                       lockColorRange: true, colorLockedLimits: [-5, 5000] };
-    updateColorSliderUI(controls, { color: logged }, settings, 'g', false);
-    assert.deepEqual([settings.colorMin, settings.colorMax], [2, Math.log10(5000)]);
-    assert.equal(controls['#color-min-g'].value, '100');
-    assert.deepEqual(settings.colorLockedLimits, [-5, 5000]);
-    assert.match(controls['#color-min-g'].attrs.title, /locked limits -5 to 5000 come back when Log is off/);
-    settings.color.log = false;
-    updateColorSliderUI(controls, { color: [100, 316, 1000, 10000] }, settings, 'g', false);
-    assert.deepEqual([settings.colorMin, settings.colorMax], [-5, 5000]);
-    assert.equal(settings.colorLockedLimits, undefined);
+test('the range covers the points that have a place on every axis', () => {
+    const controls = makeControls('x');
+    const settings = { colorMin: null, colorMax: null };
+    updateColorSliderUI(controls, { color: [1, 50, 2, 3], x: { values: [0, null, 1, 2] }, y: { values: [0, 1, 1, NaN] } }, settings, 'x');
+    assert.equal(controls['#color-min-x'].value, '1');
+    assert.equal(controls['#color-max-x'].value, '2');
 });
 
 test('after a slider input the box text is the committed value, and a redraw leaves it alone', () => {
     const controls = makeControls('b');
     const settings = { colorMin: null, colorMax: null, lockColorRange: false };
     const values = Array.from({ length: 1000 }, (_, i) => 10000 + Math.sin(i) * 250 + i / 10);
-    updateColorSliderUI(controls, { color: values }, settings, 'b', false);
+    updateColorSliderUI(controls, { color: values }, settings, 'b');
     const slider = controls['#color-min-slider-b'];
     const scale = slider.data.scale;
     for (const t of ['37', '250', '640']) {
@@ -228,7 +203,7 @@ test('after a slider input the box text is the committed value, and a redraw lea
         controls['#color-min-b'].value = colorBoundText(settings, v, scale);
         assert.equal(controls['#color-min-b'].value, String(settings.colorMin), `track ${t}`);
         const text = controls['#color-min-b'].value;
-        updateColorSliderUI(controls, { color: values }, { ...settings, lockColorRange: true }, 'b', false);
+        updateColorSliderUI(controls, { color: values }, { ...settings, lockColorRange: true }, 'b');
         assert.equal(controls['#color-min-b'].value, text, `a redraw at ${t}`);
     }
 });
@@ -237,7 +212,7 @@ test('under Log the box holds 10^colorMin in three significant digits', () => {
     const controls = makeControls('m');
     const logged = Array.from({ length: 500 }, (_, i) => 1 + i / 250);       // log10 values 1 .. 3
     const settings = { color: { type: 'obs', key: 'n', log: true }, colorMin: 1.23456, colorMax: null, lockColorRange: true };
-    updateColorSliderUI(controls, { color: logged }, settings, 'm', false);
+    updateColorSliderUI(controls, { color: logged }, settings, 'm');
     const scale = controls['#color-min-slider-m'].data.scale;
     assert.equal(controls['#color-min-m'].value, String(Number((10 ** 1.23456).toPrecision(3))));
     assert.equal(controls['#color-min-m'].value, colorBoundText(settings, 1.23456, scale));

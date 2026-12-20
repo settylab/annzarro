@@ -1,8 +1,8 @@
 import { DataManager } from '../../data-manager.js';
 import * as $ from '../../utils/jquery-helpers.js';
-import { formatRangeValue, colorBoundToData, lockedColorRange } from '../../utils/array-stats.js';
 import { SLIDER_STEPS, pointSizeScale, opacityScale, quantileScale, mirroredScale, trackValue, thumbHolds } from '../../utils/slider-scales.js';
-import { colorBoundText } from './color-bound.js';
+import { colorBoundText, colourRange } from './color-bound.js';
+import { hasAxisValue } from './plot-make.js';
 export { colorBoundText, sliderScale, colorSliderValue } from './color-bound.js';
 import { layerKeys, keyExistsInStructure, sortColumnNames } from '../../utils/structure-keys.js';
 import { noteDatasetLayers } from '../../utils/score-source.js';
@@ -1135,11 +1135,11 @@ export function showColorBound($slider, value, side) {
 }
 
 /**
- * Give the colour sliders their scales and show settings.colorMin/colorMax
- * on them and in the number boxes. A constant column has nothing to slide
+ * Give the colour sliders their scales and show the range drawn (`range`)
+ * on them and in the number boxes; the Lock Range button takes it from there. A constant column has nothing to slide
  * over: the sliders are disabled, the boxes still take a typed range.
  */
-function showColorRange($container, id, scales, settings) {
+function showColorRange($container, id, scales, settings, range) {
   const $colorMinSlider = $container.find(`#color-min-slider-${id}`);
   const $colorMaxSlider = $container.find(`#color-max-slider-${id}`);
   const $colorMinInput = $container.find(`#color-min-${id}`);
@@ -1150,143 +1150,49 @@ function showColorRange($container, id, scales, settings) {
     $colorMinSlider.attr({ min: 0, max: SLIDER_STEPS, step: 1 }).prop('disabled', !!scales.max.constant);
     $colorMaxSlider.attr({ min: 0, max: SLIDER_STEPS, step: 1 }).prop('disabled', !!scales.max.constant);
     // a thumb the user is moving stays where it is: the redraw of an earlier step must not take it back
-    if (!isBeingMoved($colorMinSlider)) showColorBound($colorMinSlider, settings.colorMin, 'low');
-    if (!isBeingMoved($colorMaxSlider)) showColorBound($colorMaxSlider, settings.colorMax, 'high');
+    if (!isBeingMoved($colorMinSlider)) showColorBound($colorMinSlider, range[0], 'low');
+    if (!isBeingMoved($colorMaxSlider)) showColorBound($colorMaxSlider, range[1], 'high');
   }
-  if ($colorMinInput.length) $colorMinInput.val(colorBoundText(settings, settings.colorMin, scales.min));
-  if ($colorMaxInput.length) $colorMaxInput.val(colorBoundText(settings, settings.colorMax, scales.max));
+  if ($colorMinInput.length) $colorMinInput.val(colorBoundText(settings, range[0], scales.min)).data('drawn', range);
+  if ($colorMaxInput.length) $colorMaxInput.val(colorBoundText(settings, range[1], scales.max)).data('drawn', range);
 }
 
 /**
- * Updates the color slider UI controls based on current settings.
- *
- * For numerical data the sliders move over percentiles of data.color (an
- * Array or a typed array; slider-scales.js samples a long one), while
- * settings and the number boxes keep colour values:
- *   - If settings.lockColorRange is false, resets the range to the data's
- *     min and max.
- *   - During first load (a restored link or session) or with a locked range,
- *     keeps the provided colorMin/colorMax and fills a missing one from the data.
- *
+ * The colour sliders and the Min and Max boxes, for the values coloured. The sliders move over percentiles of them (an Array or a
+ * typed array; slider-scales.js samples a long one), mirrored with Center at 0. The boxes show the range drawn (colourRange): a limit
+ * nobody set shows the data's end and stays null in settings, so it follows the data. Only points with a place on every axis count.
  * @param {HTMLElement} container - The container element that holds the color controls.
- * @param {Object} data - The data object (data.color: the coloured values).
- * @param {Object} settings - The plot settings object. Should include centeringActive, lockColorRange, colorMin, colorMax.
+ * @param {Object} data - data.color: the coloured values; data.x, y and z: their places, when known.
+ * @param {Object} settings - The plot settings object.
  * @param {string|number} id - Unique identifier used to construct element selectors.
- * @param {boolean} isFirstLoad - Flag indicating if this is the first load of the panel.
+ * @param {number[]} [range] - the range drawn, when the caller has it (a large plot)
  */
-export function updateColorSliderUI(container, data, settings, id, isFirstLoad = false) {
+export function updateColorSliderUI(container, data, settings, id, range = null) {
   const $container = jQuery(container);
-
-  // If centering is active, apply it; the button says what is drawn
-  if (settings.centeringActive) {
-    applyCentering(container, data, settings, id);
-    showCenterButton($container, id, settings);
-    return;
-  }
-  if (!data || !data.color || typeof data.color === 'string') return;
-  const scales = colorSliderScales(data.color, false);
-  if (!scales) return;
-  const dataMin = scales.max.min, dataMax = scales.max.max;
-
-  if (!settings.lockColorRange && !isFirstLoad) {
-    settings.colorMin = dataMin;
-    settings.colorMax = dataMax;
-  } else {
-    // First load (e.g. a restored deep link or session) or a locked
-    // range: keep the provided values, but fill a missing one from the
-    // data -- that is what the plot itself does for cmin/cmax
-    // (plot-make.js), so the settings now say what is drawn.
-    if (settings.colorMin == null) settings.colorMin = dataMin;
-    if (settings.colorMax == null) settings.colorMax = dataMax;
-    if (settings.lockColorRange) drawLockedRange(settings, dataMin, dataMax);
-  }
   showCenterButton($container, id, settings);
-  // Show them in the boxes too, not only on the sliders: the boxes would
-  // otherwise keep the template's "0" and "100" after a restore whose
-  // config had no colorMin/colorMax, while the plot is coloured over the
-  // data range.
-  showColorRange($container, id, scales, settings);
-}
-
-/**
- * Applies centering to the color scale.
- *
- * If centering is active, finds the absolute maximum among the valid color
- * values and, unless the range is locked, sets colorMin to -absMax and
- * colorMax to absMax. The sliders then move over percentiles of |value|,
- * the min slider mirrored (colorSliderScales).
- *
- * @param {HTMLElement} container - The container element holding the color controls.
- * @param {Object} data - The data object (data.color: the coloured values).
- * @param {Object} settings - The settings object (must include settings.centeringActive).
- * @param {string|number} id - Unique identifier used for element selectors.
- */
-export function applyCentering(container, data, settings, id) {
   if (!data || !data.color || typeof data.color === 'string') return;
-  if (!settings.centeringActive) return;
-  const scales = colorSliderScales(data.color, true);
-  if (!scales) return;
-  const absMax = scales.max.max;
-
-  // Not locked: the data's symmetric range. Locked: the locked limits'
-  // (drawLockedRange), the limits kept for when Center goes off.
-  if (!settings.lockColorRange) {
-    settings.colorMin = -absMax;
-    settings.colorMax = absMax;
-  } else {
-    const plain = colorSliderScales(data.color, false).max;
-    drawLockedRange(settings, plain.min, plain.max);
-  }
-  showColorRange(jQuery(container), id, scales, settings);
-}
-
-/**
- * Draw a locked range under Log and Center at 0 (array-stats.js
- * lockedColorRange). The limits as typed are kept in
- * settings.colorLockedLimits (data units, so Log does not change them; saved
- * with the panel) while the drawn range differs from them, and dropped once
- * it is them again. Center at 0 keeps them as it starts; Log as it is
- * clicked (listeners.js).
- * @param {number} dataMin - the data's low end, drawn units
- * @param {number} dataMax - the data's high end, drawn units
- */
-export function drawLockedRange(settings, dataMin, dataMax) {
-  const log = !!(settings.color && settings.color.log);
-  if (!settings.colorLockedLimits) {
-    if (!settings.centeringActive) return;
-    settings.colorLockedLimits = [colorBoundToData(settings.colorMin, log), colorBoundToData(settings.colorMax, log)];
-  }
-  const { min, max, exact } = lockedColorRange(settings.colorLockedLimits,
-    { log, centred: !!settings.centeringActive, floor: dataMin, top: dataMax });
-  settings.colorMin = min;
-  settings.colorMax = max;
-  if (exact) delete settings.colorLockedLimits;
+  const axes = [data.x, data.y, settings.z ? data.z : null].map(a => a && a.values).filter(a => a && a.length === data.color.length);
+  const color = axes.length ? data.color.filter((_, i) => axes.every(a => hasAxisValue(a[i]))) : data.color;
+  const scales = colorSliderScales(color, !!settings.centeringActive);
+  if (scales) showColorRange($container, id, scales, settings, range || colourRange(settings, color));
 }
 
 /**
  * The Center at 0 button's state and tooltip. On a locked range it says the
- * range drawn and the limits kept; a locked range of 0 to 0 has nothing to
- * centre and disables it (while off). Under Log it centres log10 values.
+ * range; a locked range of 0 to 0 has nothing to centre and disables it
+ * (while off). Under Log it centres log10 values.
  */
 export function showCenterButton($container, id, settings) {
   const on = !!settings.centeringActive, locked = !!settings.lockColorRange;
   const log = !!(settings.color && settings.color.log);
   const text = v => colorBoundText(settings, v);
   const range = `${text(settings.colorMin)} to ${text(settings.colorMax)}`;
-  const kept = settings.colorLockedLimits;
-  const keptText = kept ? `locked limits ${formatRangeValue(kept[0])} to ${formatRangeValue(kept[1])}` : '';
-  // the boxes show what is drawn; their tooltip, the limits kept
-  for (const which of ['min', 'max']) {
-    $container.find(`#color-${which}-${id}`).attr('title', kept
-      ? `Drawn ${range}; ${keptText} come back when ${on ? 'Center at 0' : 'Log'} is off` : '');
-  }
   const $button = $container.find(`#center-colormap-${id}`);
   if (!$button.length) return;
   const nothing = locked && !on && settings.colorMin === 0 && settings.colorMax === 0;
   let title;
   if (nothing) title = `Nothing to centre: the locked range is ${range}. Change Min/Max or unlock the range`;
-  else if (on && locked) title = `Centred on the locked range: ${range}`
-    + (kept ? ` (${keptText} come back when Center at 0 is off)` : '') + ' - click to disable';
+  else if (on && locked) title = `Centred on the locked range: ${range} - click to disable`;
   else if (on) title = 'Centering active - click to disable';
   else title = 'Center color scale at 0';
   if (log) title += '. Under Log: log10 0, i.e. symmetric in decades around 1';

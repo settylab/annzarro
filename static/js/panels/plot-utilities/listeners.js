@@ -484,15 +484,13 @@ export function setupPlotControlListeners(
     $lockRangeButton.on('click', () => {
       settings.lockColorRange = !settings.lockColorRange;
       $.updateButtonState($lockRangeButton, settings.lockColorRange);
-      // unlocked: no limits to keep; centred, the data's symmetric range at
-      // once (colorRange alone restyles nothing on the regular path)
-      const recentre = !settings.lockColorRange && settings.centeringActive;
-      if (!settings.lockColorRange) delete settings.colorLockedLimits;
-      if (recentre) updateColorSliderUI(controlsContainer, data, settings, id);
+      // locked: a limit nobody set holds the end drawn, as if typed; unlocked, the limits stay as they are
+      const drawn = $controlsContainer.find(`#color-min-${id}`).data('drawn') || [];
+      if (settings.lockColorRange) ['colorMin', 'colorMax'].forEach((k, i) => { if (settings[k] == null && Number.isFinite(drawn[i])) settings[k] = drawn[i]; });
       showCenterButton($controlsContainer, id, settings);
       
       // Optionally trigger a plot update if needed:
-      updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { colorRange: true, colors: recentre })
+      updatePlotElements(plotContainer, data, settings, loadDataAndCreatePlot, { colorRange: true })
         .catch(error => {
           console.error("Error updating color range:", error);
           loadDataAndCreatePlot();
@@ -548,7 +546,7 @@ export function setupColorControls(
             _updatePlotElements({
                 styling: true,
                 colors: false,
-                colorRange: settings.colorMin !== null || settings.colorMax !== null,
+                colorRange: true,
             });
         }
     }
@@ -580,16 +578,13 @@ export function setupColorControls(
     // Ensure centeringActive is defined.
     settings.centeringActive = settings.centeringActive || false;
 
-    // A bound set by hand is the range now: limits kept for Log or Center
-    // at 0 (panel-ui-update.js drawLockedRange) no longer come back.
+    // A bound set by hand: the button's tooltip names the range
     function _boundSet() {
-        delete settings.colorLockedLimits;
         showCenterButton($container, id, settings);
     }
 
     // Helper to update color range values without affecting slider UI
     function _updateColorRange(min, max, updateSliders = true, triggerPlotUpdate = true) {
-        delete settings.colorLockedLimits;
         settings.colorMin = min !== '' && min !== null ? parseFloat(min) : null;
         settings.colorMax = max !== '' && max !== null ? parseFloat(max) : null;
         $colorMinInput.val(settings.colorMin !== null ? colorBoundText(settings, settings.colorMin, sliderScale($colorMinSlider)) : '');
@@ -605,8 +600,9 @@ export function setupColorControls(
 
         if (triggerPlotUpdate) {
             _updatePlot(false); // false indicates "visual update only"
-            // a cleared bound is the data's now (updateColorSliderUI): the trace takes it, as a typed one does
-            for (const [w, v] of [['min', settings.colorMin], ['max', settings.colorMax]]) if (v !== null) updateColorRangeDirect(w, v);
+            // the range drawn, an emptied limit's from the data (updateColorSliderUI): a range-only update restyles nothing else
+            const drawn = $colorMinInput.data('drawn') || [settings.colorMin, settings.colorMax];
+            ['min', 'max'].forEach((w, k) => { if (Number.isFinite(drawn[k])) updateColorRangeDirect(w, drawn[k]); });
         }
     }
 
@@ -755,11 +751,8 @@ export function setupColorControls(
     const _reapplyLog = () => {
         if (data.colorRaw && data.colorLog) data.color = data.colorRaw;   // back to linear values
         applyLogColor(data, settings);
-        if (!settings.lockColorRange) { settings.colorMin = null; settings.colorMax = null; }
         // The range, the Min/Max boxes and the slider scales in the new units
-        // now, as a Refresh would set them: the incremental restyle below
-        // writes cmin/cmax only when they are set, so the trace kept the old
-        // units' range (103..9950 against log10 colours) until a Refresh.
+        // now, as a Refresh would set them
         updateColorSliderUI(controlsContainer, data, settings, id);
         _updatePlotElements({ colors: true, colorRange: true });
         _scoreLogHint();
@@ -783,22 +776,15 @@ export function setupColorControls(
     $logColorButton.on('click', () => {
         if (!settings.color) return;
         _logHint('');
-        if (settings.lockColorRange) {
-            // a locked range stays the same data values in the new units; the
-            // limits are kept as typed (panel-ui-update.js drawLockedRange),
-            // so a Min of 0 drawn from the floor is 0 again when Log goes off
-            const was = !!settings.color.log;
-            if (!settings.colorLockedLimits) {
-                settings.colorLockedLimits = [colorBoundToData(settings.colorMin, was), colorBoundToData(settings.colorMax, was)];
-            }
-            if (!was) {
-                const [min, max] = settings.colorLockedLimits;
-                const lo = colorBoundFromData(min, true, 'min', settings.color.logFloor ?? null);
-                const hi = colorBoundFromData(max, true, 'max');
-                const said = [hi.refused, lo.note].filter(Boolean);
-                if (said.length) _logHint(`${said.join(' ')} The locked limits come back when Log is off.`, true);
-            }
+        // a limit that is set stays the same data value in the new units; one with no log10 follows the data, and the hint says so
+        const was = !!settings.color.log, said = [];
+        for (const [key, which] of [['colorMin', 'min'], ['colorMax', 'max']]) {
+            if (settings[key] === null || settings[key] === undefined) continue;
+            const { value, refused, note } = colorBoundFromData(colorBoundToData(settings[key], was), !was, which);
+            settings[key] = value;
+            if (refused || note) said.push(refused || note);
         }
+        if (said.length) _logHint(said.join(' '), true);
         settings.color.log = !settings.color.log;
         $.updateButtonState($logColorButton, settings.color.log);
         _reapplyLog();
@@ -1107,6 +1093,7 @@ function setupAxisSelectorListeners(
     // `grouping` is a menu word: the row stores the provider's own type (a Cell Plot's grouping is `cell-group`), never this word
     const onGrouping = newType === GROUPING_ENTRY;
     if (onGrouping ? isGroupingSetting(settings[axis]) : settings[axis].type === newType) return;
+    colourPicked(axis);
     
     // Store the current values in history before changing them
     const oldType = settings[axis].type;
@@ -1214,6 +1201,7 @@ function setupAxisSelectorListeners(
   $container.find('.axis-key-select').on('change', async function() {
     const axis = jQuery(this).data('axis');
     let newKey = jQuery(this).val();
+    colourPicked(axis);
     const $columnSelect = $container.find(`.axis-column-select[data-axis="${axis}"]`);
 
     // a set is read on the layer this select lists: another layer is another reading of the same set
@@ -1283,6 +1271,7 @@ function setupAxisSelectorListeners(
   // Column selectors
   $container.find('.axis-column-select').on('change', function() {
     const axis = jQuery(this).data('axis');
+    colourPicked(axis);
     delete settings[axis].auto;
     if (this.__aggregate && this.__row && this.__row.use.grouping && isGroupingSetting(settings[axis])) {
       // the item select of the `grouping` entry: a grouping, or "New grouping…" (it opens beside this plot and the row takes it)
@@ -1369,6 +1358,9 @@ function setupAxisSelectorListeners(
     }
   };
   document.addEventListener('annzarro:panels-changed', settleHandler);
+
+  /** Another colour: the limits set for the old one go, unless the range is locked; those set from now on are the new one's. */
+  function colourPicked(axis) { if (axis === 'color' && !settings.lockColorRange) settings.colorMin = settings.colorMax = null; }
 
   /** The row of an axis built again from its setting (the item picker, the layer list, the aggregation button). */
   async function refillRow(axis) {

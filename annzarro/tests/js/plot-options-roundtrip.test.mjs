@@ -134,7 +134,7 @@ const NOT_A_PLOT_OPTION = {
     tableFilter: 'link to a table', removeNonTableEntries: 'table filter behaviour, with the table panel',
     subsettedCells: 'subset', hideNonSubset: 'subset', title: 'panel title (listed)',
     colorMax: 'pair of colorMin', colourModel: 'format marker, checked by every route',
-    colorLockedLimits: 'derived', centeringActive: 'derived by the Center at 0 button', colorRangeUnits: 'format marker of the colour range',
+    centeringActive: 'derived by the Center at 0 button', colorRangeUnits: 'format marker of the colour range',
     hideOutliers: 'data filter button, the same route as Hide NaN', sortByColor: 'data button', highlightFocusedGene: 'gene plots: same route as highlightFocusedCell',
     hoverOff: 'derived', tickDensity: 'default only, no control', controlsVisible: 'layout state',
     margins: 'listed', pointColor: 'colour of a plot without colour data', autoPointColor: 'derived', logColor: 'colour scale button',

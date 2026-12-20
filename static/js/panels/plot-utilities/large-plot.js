@@ -58,6 +58,7 @@ import { focusMarker } from '../../utils/focus-style.js';
 import { large3dOpacity as look3dOpacity, large3dPointSize as look3dPointSize, opaqueColour, large3dLookTags, clearLarge3dLookTags } from '../../utils/large-3d-look.js';
 import { runDiscCanary, discCanaryLimit } from '../../utils/disc-canary.js';
 import { logColorbarTicks } from '../../utils/array-stats.js';
+import { colourRange } from './color-bound.js';
 import { LEGEND_PROXY, LEGEND_POINTS, COLOUR_BAR, attachViewportTracking, isSceneFlipped } from './plot-make-helper.js';
 import { applySceneFlat } from './axis-fit.js';
 import { drawPlot, drawPlaceholder, clearForDraw, fitToContainer, setStatusTag, resolveColorscale, Coverage, GAP } from '../../utils/panel-surface.js';
@@ -1064,23 +1065,15 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
       let floor = settings.color.logFloor;
       if (!(floor > 0)) { floor = Infinity; for (let i = 0; i < n; i++) if (v[i] > 0 && v[i] < floor) floor = v[i]; }
       const lv = pre && pre.logged && pre.logged.length === n ? pre.logged : new Float32Array(n), lf = Math.log10(floor);
-      for (let i = 0; i < n; i++) lv[i] = v[i] !== v[i] ? NaN : (v[i] > floor ? Math.log10(v[i]) : lf);
+      for (let i = 0; i < n; i++) lv[i] = !Number.isFinite(v[i]) ? NaN : (v[i] > floor ? Math.log10(v[i]) : lf);
       v = lv;
     }
     let lo = Infinity, hi = -Infinity;
-    for (let i = 0; i < n; i++) { const c = v[i]; if (c < lo) lo = c; if (c > hi) hi = c; }
+    for (let i = 0; i < n; i++) { const c = v[i]; if (!noPlace(i) && Number.isFinite(c)) { if (c < lo) lo = c; if (c > hi) hi = c; } }
     if (lo > hi) lo = hi = 0;                       // no value at all (an obsp row of a cell with no entries)
-    // Every change redraws here, a colour slider's too, so the range follows
-    // the data (unless locked) only when the coloured values changed; on any
-    // other redraw it is the range the user set. It used to be reset on every
-    // redraw, after cmin/cmax were read: a dragged bound was drawn once, then
-    // the boxes and settings went back to the data range.
-    const source = JSON.stringify([generation, settings.color]);
-    const keepRange = plotContainer._largeColorSource === undefined || plotContainer._largeColorSource === source;
-    plotContainer._largeColorSource = source;
-    // the colour range sliders move over percentiles of a sample of v
-    if (container && id !== null) updateColorSliderUI(container, { color: v }, settings, id, keepRange);
-    const cmin = settings.colorMin ?? lo, cmax = settings.colorMax ?? hi;
+    // the range of the points drawn; the colour range sliders move over percentiles of a sample of v
+    const [cmin, cmax] = colourRange(settings, [lo, hi]);
+    if (container && id !== null) updateColorSliderUI(container, { color: v }, settings, id, [cmin, cmax]);
     const width = (cmax - cmin) / COLOR_BINS || 1;
     // draw order: the colour bar's top end last (|value| on a centred or
     // diverging map, else position on the bar: utils/color-scales.js strongOnTopKey)
@@ -1095,7 +1088,7 @@ async function _drawLargePlot(plotContainer, settings, data, container, id, sign
     for (let i = 0; i < n; i++) {
       const c = v[i];
       if (noPlace(i)) { key[i] = DROP; only.coords++; continue; }
-      if (c !== c) { key[i] = settings.hideNaN ? DROP : 0; if (settings.hideNaN) only.nan++; continue; }
+      if (!Number.isFinite(c)) { key[i] = settings.hideNaN ? DROP : 0; if (settings.hideNaN) only.nan++; continue; }
       if (settings.hideOutliers && (c < cmin || c > cmax)) { key[i] = DROP; only.outliers++; continue; }
       const bin = Math.min(COLOR_BINS - 1, Math.max(0, Math.floor((c - cmin) / width)));
       key[i] = rank[bin];

@@ -16,7 +16,8 @@ import { getPositioningByLocation, initializeAestheticsSettings } from './plot-a
 import { tickKeys, axisPaths } from './plot-options.js';
 import { colourBar } from './colour-bar.js';
 import { plotColour, modebarColours, constantColour, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
-import { arrayMin, arrayMax, inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
+import { inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
+import { colourRange } from './color-bound.js';
 import {
   Coverage, GAP, classifyColumn, classifyValues, classifyMatrixColumn,
   classifyError, classifyFilterStats, missingEntity, unreadableCell, classifyFocusRow
@@ -862,12 +863,11 @@ export function followDrawnPoints(plotContainer, settings, drawn, id = plotConta
  * @param {Object} settings - The settings object for the plot (e.g., axes settings for x, y, z, color).
  * @param {Object} data - A mutable data cache object (e.g., { x, y, z, color, cells, ... }).
  * @param {string|number} id - A unique identifier used to build element selectors.
- * @param {boolean} isFirstLoad - Flag indicating if this is the first load of the panel.
  * @param {AbortSignal} [signal] - Optional abort signal to allow cancellation.
  *
  * @returns {Promise<void>}
  */
-export async function loadDataAndCreatePlot(container, plotContainer, settings, data, id, isFirstLoad = false, signal = null) {
+export async function loadDataAndCreatePlot(container, plotContainer, settings, data, id, signal = null) {
   // the subset dialog's load-time estimate learns from these draws
   const started = performance.now();
   // the browser memory guard's ledger: reserved before the draw, committed
@@ -1290,7 +1290,7 @@ export async function loadDataAndCreatePlot(container, plotContainer, settings, 
       const superseded = () => commitWrite(signal, () => data.generation !== generation) !== false;
       const hoverExtra = await loadHoverColumns(settings, isGenePlot ? 'genes' : 'cells', plotContainer, signal);
       commitOrStop(signal, () => { data.hoverExtra = hoverExtra; });
-      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id, isFirstLoad);   // F8: a task turn first, so queued edits replace this draw
+      await nextTask(signal); await createPlot(container, plotContainer, settings, data, id);   // F8: a task turn first, so queued edits replace this draw
       drawn = true;
       commitWrite(signal, () => { plotContainer.__azDrawnDataset = DataManager.getCurrentDataset(); });
       if (superseded()) return;
@@ -1629,7 +1629,6 @@ export function refusalActions(isGenePlot = false) {
  * @param {Object} settings - Object with plot configuration (axes, colors, palettes, etc).
  * @param {Object} data - Data object containing x, y (and optionally z), cells/genes, color, etc.
  * @param {string|number} id - An identifier used to connect the plot to UI controls.
- * @param {boolean} isFirstLoad - Flag indicating if this is the first load of the panel.
  *
  * @returns {Promise<void>}
  */
@@ -1960,13 +1959,7 @@ function _comparisonSortOrder(colors, key) {
  * Min/Max, else the values' own.
  */
 export function colorSortKey(colors, settings, trace = null) {
-  let min = settings.colorMin, max = settings.colorMax;
-  if (min == null || max == null) {
-    let lo = Infinity, hi = -Infinity;
-    for (const v of colors) if (typeof v === 'number' && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
-    if (min == null) min = lo;
-    if (max == null) max = hi;
-  }
+  const [min, max] = colourRange(settings, colors);
   // the map as the trace draws it, else as the settings name it
   const m = (trace && trace.marker) || {};
   const scale = typeof m.colorscale === 'string' ? m.colorscale : settings.colorScale;
@@ -2044,12 +2037,7 @@ export async function applyLogColorbar(gd, data, settings) {
   const update = {};
   if (data.colorLog) {
     // over the drawn range: the set Min/Max, else the data's
-    let lo = settings.colorMin, hi = settings.colorMax;
-    if (lo == null || hi == null) {
-      const finite = data.color.filter(v => Number.isFinite(v));
-      if (lo == null) lo = finite.length ? arrayMin(finite) : NaN;
-      if (hi == null) hi = finite.length ? arrayMax(finite) : NaN;
-    }
+    const [lo, hi] = colourRange(settings, data.color);
     const ticks = logColorbarTicks(lo, hi);
     update['marker.colorbar.tickvals'] = [ticks ? ticks.tickvals : null];
     update['marker.colorbar.ticktext'] = [ticks ? ticks.ticktext : null];
@@ -2161,7 +2149,7 @@ export function createFilterMask(data, settings) {
     if (settings.hideNaN) {
       if (applyToAll) {
         // Apply to all data points
-        colorValidMask = Array.from(data.color, v => v != null && !isNaN(v));
+        colorValidMask = Array.from(data.color, v => v != null && isFinite(v));
       } else {
         // Apply only to table entities
         colorValidMask = Array(totalPts).fill(true);
@@ -2169,7 +2157,7 @@ export function createFilterMask(data, settings) {
         // Mark NaN values within table entities as false
         data[data.entities].forEach((entity, i) => {
           if (tableEntities.has(entity)) {
-            if (data.color[i] == null || isNaN(data.color[i])) {
+            if (data.color[i] == null || !isFinite(data.color[i])) {
               colorValidMask[i] = false;
             }
           }
@@ -2185,15 +2173,13 @@ export function createFilterMask(data, settings) {
 
     // b) "in-range" mask for outliers
     if (settings.hideOutliers) {
-      const numericVals = Array.from(data.color).filter(v => !isNaN(v));
-      const cmin = settings.colorMin ?? arrayMin(numericVals);
-      const cmax = settings.colorMax ?? arrayMax(numericVals);
+      const [cmin, cmax] = colourRange(settings, data.color);
 
       if (applyToAll) {
         // Apply to all data points
         colorRangeMask = Array.from(data.color, v =>
           v == null        // always keep null
-          || isNaN(v)      // always keep NaN
+          || !isFinite(v)  // always keep NaN and the infinities: no value
           || (v >= cmin && v <= cmax)
         );
       } else {
@@ -2204,7 +2190,7 @@ export function createFilterMask(data, settings) {
         data[data.entities].forEach((entity, i) => {
           if (tableEntities.has(entity)) {
             const v = data.color[i];
-            if (v != null && !isNaN(v) && (v < cmin || v > cmax)) {
+            if (v != null && isFinite(v) && (v < cmin || v > cmax)) {
               colorRangeMask[i] = false;
             }
           }
@@ -2958,7 +2944,7 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   return layout;
 }
 
-export async function createPlot(container, plotContainer, settings, data, id, isFirstLoad = false) {
+export async function createPlot(container, plotContainer, settings, data, id) {
   
   
   // Determine if this is a gene plot or cell plot
@@ -3199,23 +3185,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
         }
       });
       
-      // Update color sliders with the loaded data while preserving saved settings
-      updateColorSliderUI(container, filteredData, settings, id, isFirstLoad);
-      
-      let cmin = settings.colorMin;
-      let cmax = settings.colorMax;
-      
-      // If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one.
-      if (cmin == null || cmax == null) {
-        const validValues = filteredData.color.filter(v => !isNaN(v));
-      
-        if (cmin == null) {
-          cmin = arrayMin(validValues);
-        }
-        if (cmax == null) {
-          cmax = arrayMax(validValues);
-        }
-      }
+      updateColorSliderUI(container, filteredData, settings, id);
+      const [cmin, cmax] = colourRange(settings, filteredData.color);
       
       // Common colorbar settings for table entities
       const colorbarSettings = colourBar(settings, colourTitle(settings.color));
@@ -3258,16 +3229,14 @@ export async function createPlot(container, plotContainer, settings, data, id, i
           let keepPoint = true;
           
           // Apply color NaN filtering if enabled
-          if (settings.hideNaN && (filteredData.color[idx] === null || isNaN(filteredData.color[idx]))) {
+          if (settings.hideNaN && (filteredData.color[idx] === null || !isFinite(filteredData.color[idx]))) {
             keepPoint = false;
           }
           
           // Apply outlier filtering if enabled
           if (keepPoint && settings.hideOutliers) {
             const colorVal = filteredData.color[idx];
-            if (colorVal !== null && !isNaN(colorVal)) {
-              const cmin = settings.colorMin ?? arrayMin(filteredData.color.filter(v => !isNaN(v)));
-              const cmax = settings.colorMax ?? arrayMax(filteredData.color.filter(v => !isNaN(v)));
+            if (colorVal !== null && isFinite(colorVal)) {
               if (colorVal < cmin || colorVal > cmax) {
                 keepPoint = false;
               }
@@ -3336,23 +3305,8 @@ export async function createPlot(container, plotContainer, settings, data, id, i
       baseTrace.marker.reversescale = settings.colorReversed;
       baseTrace.marker.showscale = settings.showLegend !== false;     // Show Legend off hides the colour bar too
       
-      // Update color sliders with the loaded data while preserving saved settings
-      updateColorSliderUI(container, filteredData, settings, id, isFirstLoad);
-      
-      let cmin = settings.colorMin;
-      let cmax = settings.colorMax;
-      
-      // If either setting is not defined (i.e. null or undefined), compute valid values and update only the missing one.
-      if (cmin == null || cmax == null) {
-        const validValues = filteredData.color.filter(v => !isNaN(v));
-      
-        if (cmin == null) {
-          cmin = arrayMin(validValues);
-        }
-        if (cmax == null) {
-          cmax = arrayMax(validValues);
-        }
-      }
+      updateColorSliderUI(container, filteredData, settings, id);
+      const [cmin, cmax] = colourRange(settings, filteredData.color);
       
       baseTrace.marker.cmin = cmin;
       baseTrace.marker.cauto = false;   // as a restyle of cmin leaves it: an equal min and max drew otherwise
