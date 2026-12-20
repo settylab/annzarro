@@ -95,6 +95,17 @@ def test_an_agent_of_before_goes_over_and_the_old_key_is_refused_from_then_on(si
 
 
 @WAYS
+def test_a_next_key_that_is_known_is_not_written_again(site, way):      # noqa: F811
+    _connected(site, way)
+    fw, (old, new) = site.mcp(), _announce(site)
+    _works(site, fw)
+    files = site.files()
+    for one in (fw, fw, site.mcp()):
+        _works(site, one)
+    assert _keys(site) == (old, new) and site.files() == files, "also not the same bytes: the times are compared too"
+
+
+@WAYS
 def test_a_paused_agent_learns_it_too(site, way):      # noqa: F811
     _connected(site, way)
     assert site.tab.post(f"grants/{site.row()['id']}/pause", {"paused": True}).status_code == 200
