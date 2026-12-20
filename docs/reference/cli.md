@@ -194,6 +194,9 @@ Exit status 0, or 2 when the set or dataset cannot be used or the write is refus
 ```{cli-usage} agent unlock
 ```
 
+```{cli-usage} agent fingerprint
+```
+
 ```{cli-usage} agent new-key
 ```
 
@@ -211,7 +214,9 @@ names (`--name`), and `mcp --connect URL --name NAME` is the MCP server of one o
 needed: the person presses **Allow**. Another AnnZarro with the same instance id but a key of its own gets files beside these. It
 takes their place only at the same address, and `connect` says so.
 
-With `--instance` instead of the string, and where AnnZarro has no encrypted port for agents, a connection has a token. `check` then
+`fingerprint` prints how agents recognise the AnnZarro you run (`AZS1-...`, not secret).
+
+With `--instance` instead of the string a connection is made {ref}`the old way <agents-old-way>` and has a token. `check` then
 says which hop to a server fails and sends no code and no secret. `connect` pairs and saves a token (mode 0600) in
 `~/.annzarro/agents/`; the person then presses **Allow** in AnnZarro. `--local` pairs with an AnnZarro you started on
 this computer without a code, after the server and you have proved to each other that you share the run file.

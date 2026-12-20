@@ -103,7 +103,8 @@ and `SameSite=Lax`; with `auth.cookie_secure: auto` (the default) it is also mar
 whenever the request arrived over HTTPS, directly or as reported by `X-Forwarded-Proto` from the
 `server.proxy_count` trusted proxies. `true` forces the flag (login over plain `http://` then
 stops working, and agents are refused over it), `false` never sets it. Where sign-in works over
-plain HTTP, so do agent connections ({ref}`Agents over plain HTTP <agents-plain-http>`).
+plain HTTP, so do agent connections. Others on the network can then read the password, the cookie and what agents send
+({ref}`what each way leaves readable <checklist-agent-ways>`).
 
 ## Restricting a user to chosen datasets
 

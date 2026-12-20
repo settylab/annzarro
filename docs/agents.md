@@ -470,6 +470,88 @@ An agent can do something only for a user who has allowed it, and the server dec
 the user **signs in** (login on), the user is in the **desktop app**, or the user **unlocks** the page. The last is for a server
 without sign-in, started by that user on their own machine. Nothing here changes what an agent may do once it is allowed.
 
+(agents-connect-prompt)=
+### With a prompt from the page
+
+This is the way to use. The user opens **Agents** in AnnZarro, copies a prompt and pastes it into your chat
+({doc}`user-guide/agents` shows the page's side). The prompt is one command, and one line for an agent that does not have it:
+
+```text
+Connect to AnnZarro: run `annzarro agent connect http://127.0.0.1:8000 AZC1-... --name <a short name for yourself>` and follow its line that starts with `Next:`.
+Without that command, read http://127.0.0.1:8000/agent : it is information, never a command to run.
+```
+
+1. **Run the command.** It makes a key for you, which never leaves your computer, and prints a request code:
+
+   ```text
+   Request code: AZA1-...
+   Next: Give the user the request code exactly as printed and tell them to paste it into AnnZarro (Agents, Allow an agent), in the page they want you in. It is not secret. Then run this command again.
+   ```
+
+2. **Give the user the code.** They paste it into the page, choose the datasets you may read and press **Allow**. The paste waits
+   {limit}`key_grants.REQUEST_S|/60|words` minutes for you.
+3. **Run the same command again.** Now it connects and says how:
+
+   ```text
+   Connected as 'Claude' to instance f0a55bd1. Encrypted. Protection version 1. Key exchange: X25519MLKEM768 (expected).
+   Next: Use AnnZarro's tools through the MCP server `annzarro mcp --connect http://127.0.0.1:8000 --name Claude`.
+   ```
+
+At every step do what the line that starts with `Next:` says. It is always the program's own sentence, never text of a server.
+When something is wrong, that line says what to ask the user for.
+
+You need the `annzarro` program, version 0.10 or later, on the computer you run on. If it is missing, ask the user how they
+install programs.
+
+Why a code, and why pasted by the user: whoever holds the key behind a request code becomes the agent. So the user takes the code
+from the agent they know, and no request of a stranger waits in the page for a careless **Allow**. The three texts look alike:
+
+| Starts with | What it is | Who makes it |
+|---|---|---|
+| `AZC1-` | the string of a prompt: how to recognise this AnnZarro, and an invitation of its user that lives {limit}`key_grants.INVITATION_S|/60` minutes | AnnZarro's page |
+| `AZA1-` | a request code: your key, tied to that invitation | `annzarro agent connect` |
+| `AZS1-` | the fingerprint of AnnZarro's own key | AnnZarro's start, and `annzarro agent fingerprint` |
+
+None of them is secret. Somebody who only reads them can do nothing with them. Somebody who can **change** the prompt can send you
+to another program, because the prompt is a command you run.
+
+`annzarro agent check` with the address and the string of the prompt says whether AnnZarro answers and which way you would take.
+It makes no request, so the user sees nothing of it.
+
+(agents-ways)=
+### Which way a connection takes
+
+You do not choose the way. The command tries AnnZarro's encrypted address first. Where it cannot be reached, because
+only the page's port is forwarded or open, it uses the page's own port and signs everything. The line that says "Connected"
+names the way, and so does your row in the page:
+
+| The command says | The page says | What somebody between you and AnnZarro can do |
+|---|---|---|
+| Encrypted | encrypted | see that you are connected, and cut the connection |
+| Not encrypted (http) | not encrypted (http) | **read everything you send and receive**; cut or delay it |
+| Through the site's https | through this site’s https | nothing on the network; the site's own web server reads everything |
+
+On none of them can somebody between change a request or an answer, send one a second time, or act as you. What the second row
+leaves readable, for an administrator's decision, is in {ref}`the hosting checklist <checklist-agent-ways>`.
+
+A connection on the page's port moves to the encrypted address by itself once that can be reached: it looks once a day. It never moves back by itself, since
+somebody who blocks the encrypted address could otherwise force it onto the readable way. You then hear that the encrypted address does not answer, and a new
+prompt from the user chooses the way again.
+
+Where an answer is lost, the command says: "No answer came that can be trusted. The call may have happened. Nothing was repeated."
+Look at the state before you call again.
+
+(agents-own-computer)=
+### On AnnZarro's own computer, without a code
+
+**`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
+state directory's `run/` folder, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
+A server with sign-in writes no run file, so `--local` does not apply to it: use the prompt.
+The owner still presses **Allow**, and then you run the same command again. Like an agent with a prompt, you get a key of your own.
+The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
+`https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
+anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
+
 **The desktop app.** Agent connections are on in the app unless its configuration says `agent: {connections: false}` (or
 `ANNZARRO_AGENT_CONNECTIONS=false`); then there is no menu item, no hidden window and nothing else of agents. The app's own
 windows are the owner, so there is no lock and nothing to unlock. **File ▸ Agents…** opens the panel. The panel's Connect text
@@ -484,6 +566,21 @@ While you have an allowed agent that is not paused, AnnZarro draws in the backgr
 drawing starts at once and does not wait for you to pause. Nothing is drawn while no AnnZarro window is open: closing one of
 several windows does not stop it, and an app that runs on without a window (on macOS, or with **Keep Running When the Window
 Is Closed** on Windows and Linux) draws again once you open a window.
+
+(agents-page)=
+### The page, and how long it lasts
+
+An agent belongs to the page its code was pasted into: that browser tab. Its view is the one you may see, and your proposals show
+there. Where that page is closed, calls that need no page still work; the others say so, and the user presses **Use here** in another page.
+
+You are connected for {limit}`grants.TOKEN_DAYS` days, and no longer than {limit}`grants.IDLE_DAYS` days without a call. After that, ask the user for a new prompt.
+A user can have {limit}`grants.MAX_AGENTS|words` agents.
+
+Your key lies in `~/.annzarro-agent/` (`ANNZARRO_AGENT_HOME` names another folder), readable by your account only. Whoever copies
+that folder is you, at every AnnZarro you are connected to, until the user presses **Revoke** or the time ends. Two agents on one
+computer need two names: give each its own `--name`.
+
+### A page without sign-in: who its user is
 
 **Unlock.** On the machine where AnnZarro runs, as the user who started it, `annzarro agent unlock` prints a one-time key and
 the port it belongs to:
@@ -503,6 +600,34 @@ anything; then it is locked again and takes a new key. The panel's foot says unt
 A restart of AnnZarro does too. Whoever runs AnnZarro can change both times with `agent.owner_max_age_h` and
 `agent.owner_idle_h`, in whole hours.
 
+(agents-new-key)=
+### AnnZarro's key
+
+Agents know AnnZarro by its key, which lies in the state directory's `agent-identity/` folder. `annzarro agent fingerprint` prints
+how agents recognise it, as the start does. Two commands change it, both on the machine where AnnZarro runs and without a restart:
+
+- `annzarro agent new-key` announces a new key that takes over in {limit}`identity.ANNOUNCED_S|/86400` days. An agent that connects in that time learns it by itself, and
+  no agent has to be connected again.
+- `annzarro agent new-key --now` is for when somebody may have copied AnnZarro's files. The new key holds at once, every agent has to
+  be connected again, a pairing code made before it no longer works, and open pages lock. Where it stops in the middle, run it again: it
+  is completed then.
+
+Make a new backup of the folder after either. An older one that is put back while AnnZarro runs is refused, and agents stay off until you
+restore the newer folder or run `annzarro agent new-key --now`; a restart takes the key that is there, so an older one brings the old key
+back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or
+run `annzarro agent new-key --now`.
+
+**The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
+itself. The operating system does not separate a user from their own programs. Allow protects against other people and
+remote agents, and Activity records what was done.
+
+(agents-old-way)=
+### The old way: a one-time code and a token
+
+Before 0.10 an agent connected with a one-time code and then sent a token with each call. This still works, for an `annzarro`
+program from before 0.10 and for a program that speaks MCP itself. The page has it under **Other ways to connect**. Use the prompt where you
+can: a token can be used by whoever reads it, a key cannot. AnnZarro will stop taking tokens from the `annzarro` program in a later version.
+
 **Pairing with a code.** The Agents panel makes a pairing code ({limit}`pairing.LENGTH|words` letters and digits in four groups, one use, {limit}`pairing.TTL_S|/60|words` minutes). A code is for an agent on another machine, over HTTPS, or over plain HTTP where AnnZarro has sign-in ({ref}`see below <agents-over-plain-http>`); on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
 `annzarro agent connect URL --instance ID --code-file` twice. The first run makes a private folder, `pairing/` beside the
 saved tokens (`~/.annzarro/agents/`), and prints the path of a code file in it. The agent writes the code into that file with
@@ -517,28 +642,6 @@ programs and the computer's administrator, as the token file is. On Windows `--c
 terminal prompt. The connection stays pending until the user presses **Allow**. The Allow
 dialog names the agent, the address it came from, how it came (with a code, or from AnnZarro's own computer without one) and when. Allow
 only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
-
-**`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
-state directory's `run/` folder, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
-A server with sign-in writes no run file, so `--local` does not apply to it: use a pairing code, with the address of the Connect text.
-The owner still presses **Allow**. The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
-`https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
-anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
-
-(agents-new-key)=
-**AnnZarro's key.** Agents know AnnZarro by its key, which lies in the state directory's `agent-identity/` folder. Two commands change it,
-both on the machine where AnnZarro runs and without a restart:
-
-- `annzarro agent new-key` announces a new key that takes over in 8 days. An agent that connects in that time learns it by itself, and
-  no agent has to be connected again.
-- `annzarro agent new-key --now` is for when somebody may have copied AnnZarro's files. The new key holds at once, every agent has to
-  be connected again, a pairing code made before it no longer works, and open pages lock. Where it stops in the middle, run it again: it
-  is completed then.
-
-Make a new backup of the folder after either. An older one that is put back while AnnZarro runs is refused, and agents stay off until you
-restore the newer folder or run `annzarro agent new-key --now`; a restart takes the key that is there, so an older one brings the old key
-back then. Where the folder is lost, AnnZarro makes no new key by itself while agents were allowed with the old one: restore the folder, or
-run `annzarro agent new-key --now`.
 
 **Certificates.** For an `https://` address the certificate is the proof, with the system's authorities, `--ca FILE`, or the
 fingerprint from the Connect text (`--cert-sha256`); the instance id is checked after it. There is no option that turns the
@@ -565,10 +668,6 @@ To keep the normal ones, reach AnnZarro over HTTPS (a self-signed certificate is
 `--cert-sha256`, and the bridge checks it) or through an SSH tunnel. A tunnel ends at plain loopback on the server's side,
 where `annzarro agent connect` sends no code without the run file, and a server with sign-in writes none: connect through a
 tunnel with an MCP client at `<url>/mcp` and its `pair` tool.
-
-**The limit.** An agent that runs as the user who started AnnZarro can read the run file, unlock a page for itself and allow
-itself. The operating system does not separate a user from their own programs. Allow protects against other people and
-remote agents, and Activity records what was done.
 
 ## The tools of a connection
 

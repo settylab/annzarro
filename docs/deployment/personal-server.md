@@ -20,6 +20,16 @@ unlocked with `annzarro agent unlock`, which only the user who started the serve
 keeps other users from being allowed an agent; it does not keep them from the data. An agent that
 runs as you can unlock a page and allow itself.
 
+**An agent on your laptop, AnnZarro at the other end of an SSH tunnel.** The agent uses the tunnel you already have for the page: it signs what it
+sends, and the tunnel hides it on the network. To let it use AnnZarro's encrypted port as well, forward that one too, with the same number at both ends. The start
+prints it (`Agents connect to https://127.0.0.1:8766 ...` for a page on port 8765):
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 -L 8766:127.0.0.1:8766 you@workstation
+```
+
+Then copy the prompt in the **Agents** panel ({doc}`../user-guide/agents`) and answer that the agent runs where your browser is.
+
 ## On a workstation
 
 1. Log in to the workstation and install AnnZarro there ({doc}`../getting-started/installation`).
