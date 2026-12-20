@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import ssl
 
+#: its place in ``versions.KNOWN``
+NUMBER = 1
 SUITE = "TLS_AES_256_GCM_SHA384"
 HYBRID = "X25519MLKEM768"
 CLASSICAL = "secp384r1"

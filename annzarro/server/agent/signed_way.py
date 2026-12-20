@@ -31,10 +31,11 @@ from werkzeug.wrappers import Response
 from werkzeug.wsgi import get_input_stream
 
 from annzarro.agent import keys, messages, wire
+from annzarro.agent.versions import HEADER, written
 from annzarro.server import host_rule, jsonlog, listeners
 from annzarro.server.policy import agents as settings
 
-from . import guard, hello, identity, key_change, key_check, key_grants, mcp, nonces, store
+from . import guard, hello, identity, key_change, key_check, key_grants, mcp, nonces, store, versions
 
 logger = logging.getLogger(__name__)
 
@@ -167,9 +168,8 @@ class SignedWay:
         clean.update({"REQUEST_METHOD": environ["REQUEST_METHOD"], "SCRIPT_NAME": "", "PATH_INFO": environ["PATH_INFO"],
                       "QUERY_STRING": environ.get("QUERY_STRING", ""), "CONTENT_TYPE": said["content-type"], "CONTENT_LENGTH": str(len(body)),
                       "wsgi.input": _whole(body), listeners.SIGNED: signed})
-        versions = messages.HEADERS[messages.REQUEST]["versions"]
         if said.get("versions"):
-            clean[_header(versions)] = said["versions"]
+            clean[_header(HEADER)] = said["versions"]
         reply = Response.from_app(self.inner, clean, buffered=True)
         if jsonlog.ROUTE_GROUP_KEY in clean:
             environ[jsonlog.ROUTE_GROUP_KEY] = clean[jsonlog.ROUTE_GROUP_KEY]        # the server's own count of its requests
@@ -180,7 +180,7 @@ class SignedWay:
         body, coming = reply.get_data(), key_change.announced(config)
         values = {"nonce": nonce, "status": f"{reply.status_code:03d}", "content-type": reply.headers.get("Content-Type", ""),
                   "next-nonces": ",".join(filter(None, (nonces.make(config), nonces.make(config)))), "next-key": coming.text() if coming else "",
-                  "versions": ",".join(map(str, hello.VERSIONS)), "body-hash": messages.digest(body), "request-hash": messages.digest(message)}
+                  "versions": written(versions.offered(config)), "body-hash": messages.digest(body), "request-hash": messages.digest(message)}
         signature = keys.sign(key, messages.signed(messages.ANSWER, values))
         headers = {header: values[name] for name, header in messages.HEADERS[messages.ANSWER].items()}
         return _reply(reply.status_code, body, {**headers, wire.SIGNATURE_HEADER: signature})
