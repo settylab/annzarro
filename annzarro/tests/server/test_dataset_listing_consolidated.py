@@ -196,6 +196,8 @@ def _rewrite_in_place(store):
         f.seek(0)
         f.write(json.dumps({"metadata": {k: meta[k] for k in order}, "zarr_consolidated_format": 1}))
         f.truncate()
+    # two writes within one tick of the file clock bear one time, and the length may be the same: give this one a later time
+    os.utime(path, ns=(os.stat(path).st_atime_ns, os.stat(path).st_mtime_ns + 1_000_000_000))
     st = os.stat(path)
     assert st.st_ino == ino and os.stat(store).st_mtime_ns == dir_mtime, "the rewrite must leave the inode and the directory alone"
 
