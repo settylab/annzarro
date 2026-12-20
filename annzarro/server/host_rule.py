@@ -75,16 +75,23 @@ def allowed_host(config, host_header) -> bool:
     return is_shared(config) and name in _own_names(config)
 
 
+def arrived(environ):
+    """The ``Host`` a request arrived with, before ``ProxyFix`` put the forwarded one in its place; None when it had none."""
+    return environ.get("werkzeug.proxy_fix.orig", {}).get("HTTP_HOST", environ.get("HTTP_HOST"))
+
+
+def answered(config, environ) -> bool:
+    """Whether the request of ``environ`` came under a name this server answers to: the one judgement of the rule, for every route
+    (:func:`_check`) and for the signed requests of agents, which are taken before the application (``agent/signed_way.py``)."""
+    # behind a declared proxy, ProxyFix has put the forwarded host into the environment
+    return allowed_host(config, environ.get("HTTP_HOST") if is_shared(config) else arrived(environ))
+
+
 def _check():
     from flask import current_app
-    config = current_app.config
-    environ = request.environ
-    if by_key(environ):
-        return None            # a browser is refused there, and an agent knows AnnZarro by its key, whatever name it dialled
-    header = environ.get("HTTP_HOST")      # behind a declared proxy, ProxyFix has put the forwarded host here
-    if not is_shared(config):
-        header = environ.get("werkzeug.proxy_fix.orig", {}).get("HTTP_HOST", header)
-    if allowed_host(config, header):
+    if by_key(request.environ):
+        return None            # the entrance, where no browser gets in, or a signed request, whose name was judged before it came here
+    if answered(current_app.config, request.environ):
         return None
     if "annzarro_agent" in current_app.extensions:
         from annzarro.server.agent.guard import spend_exposed

@@ -107,6 +107,8 @@ BUILT_IN = {
 #: Licences a library inside a wheel's binary may have, the preferred one first: where a crate offers a choice, the first one it offers.
 CRATE_LICENCES = ("Apache-2.0", "Apache-2.0 WITH LLVM-exception", "MIT", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Zlib", "Unicode-3.0")
 APACHE = "apache-2.0.txt"
+#: Packages whose binary is known to contain other software: without lists that name it, nothing could say what ships.
+MUST_LIST = ("cryptography",)
 #: The notice of every crate that does not come under Apache-2.0 alone: those licences ask for the author's own lines.
 CRATE_NOTICES = {
     "asn1": "rust-asn1-LICENSE.txt", "asn1_derive": "rust-asn1-LICENSE.txt", "openssl-sys": "rust-openssl-sys-LICENSE.txt",
@@ -325,6 +327,8 @@ def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=No
     for key in used_dists:
         contained[key], wrong = inside(dists.sboms(key))
         problems += [f"{key}: {why}" for why in wrong]
+        if key in MUST_LIST and not contained[key] and not wrong:
+            problems.append(f"{key}: its wheel has no component lists (*.dist-info/sboms) that name what its binary contains")
     if problems:
         raise SystemExit("third-party notices:\n  " + "\n  ".join(problems))
 

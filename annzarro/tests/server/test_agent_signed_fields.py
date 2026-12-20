@@ -23,6 +23,8 @@ CHANGES = ("changed", "emptied", "removed", "doubled", "doubled with another", "
 
 #: they say where a body ends and nothing of it, so they are no part of a message (7.3)
 FRAMING = {"content-length", "transfer-encoding", "content-encoding"}
+#: read, and only to refuse: a name this server does not know (test_agent_signed_way.py has its tests)
+TO_REFUSE = {"host"}
 REGISTERED = """Accept Accept-Charset Accept-Encoding Accept-Language Accept-Datetime Accept-Patch Accept-Ranges Access-Control-Allow-Credentials
 Access-Control-Allow-Headers Access-Control-Allow-Methods Access-Control-Allow-Origin Access-Control-Expose-Headers Access-Control-Max-Age
 Access-Control-Request-Headers Access-Control-Request-Method Age Allow Alt-Svc Alt-Used Authentication-Info Authorization Cache-Control
@@ -58,8 +60,8 @@ def read_by_the_code():
 
 
 def names(of_the_message):
-    """The header names to add: each once, without those the message holds and those that delimit a body."""
-    held = {name.lower() for name in of_the_message} | FRAMING
+    """The header names to add: each once, without those the message holds, those that delimit a body and ``Host``."""
+    held = {name.lower() for name in of_the_message} | FRAMING | TO_REFUSE
     every = {name.lower(): name for name in [*REGISTERED, *OURS, *read_by_the_code(), *REQUEST_HEADERS.values(), *ANSWER_HEADERS.values()]}
     return [name for low, name in sorted(every.items()) if low not in held]
 
@@ -241,7 +243,7 @@ def test_the_body_of_an_answer_is_signed(made, body):
 def test_a_header_added_to_an_answer_is_not_seen(made):
     app, tab, agent, calls, _ = made
     expected = None
-    for name in [None, *names(ANSWER_HEADERS.values())]:
+    for name in [None, "Host", *names(ANSWER_HEADERS.values())]:
         agent.way.back = lambda raw: raw._replace(headers=[*raw.headers, *([(name, value_for(name))] if name else [])])
         answer = agent.side.request("GET", wire.GUIDE_PATH)
         found = (answer, agent.side.door, agent.side.instance, len(agent.side._nonces), sorted(agent.side._public), agent.side._doors)

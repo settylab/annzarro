@@ -1056,11 +1056,31 @@ does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, 
 | `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol, transport}` (`https`, `loopback` or `http`; over plain HTTP where it is accepted also `transport_note`, one sentence for the user): which server this is. Open |
 | `POST /api/v1/agent/prove` | the server proves it holds its secret to a client that reads the run file or the fingerprint |
 | `POST /api/v1/agent/pair` | `{"code", "name"}`: spends a pairing code for a token of a grant that still needs **Allow**; the answer says `transport` (and `transport_note`) as `hello` does |
-| `POST /api/v1/agent/collect` | an agent with a key of its own, at the address for agents: a signed question whether the user has pasted its request code; the answer is `waiting`, `allowed` with its certificate, or `ended` with the reason |
-| `GET /api/v1/agent/guide` | at the address for agents, for an allowed agent: how to use the tools, and what to do next |
+| `POST /api/v1/agent/collect` | an agent with a key of its own, at the address for agents or signed at the page's port: a signed question whether the user has pasted its request code; the answer is `waiting`, `allowed` with its certificate, or `ended` with the reason |
+| `GET /api/v1/agent/guide` | at the address for agents or signed at the page's port, for an allowed agent: how to use the tools, and what to do next |
 | `POST /api/v1/agent/local/hello` | without sign-in only: the handshake of a program that can read the run file |
 | `POST /api/v1/agent/local/connect` | without sign-in only: `agent connect --local`, a pending grant without a code |
 | `POST /api/v1/agent/local/unlock` | without sign-in only: `agent unlock`, a one-time key for a page |
+
+(http-agents-signed)=
+#### Signed requests at the page's port
+
+An agent that cannot reach the address for agents may use the page's port, where each request carries its signature in
+`X-AnnZarro-Signature` and each answer AnnZarro's (the setting [`agent.plain_http`](../deployment/admin.md#policy-agent-plain-http) closes this over
+plain HTTP). It covers `GET hello`, `GET guide`, `POST /mcp`, `DELETE /mcp` and `POST collect`. `GET hello?challenge=<32 hex>` has
+AnnZarro sign its answer for anybody who asks.
+
+A request signs the method, the path, the body, its `Content-Type`, `X-AnnZarro-Grant`, `X-AnnZarro-Nonce` and
+`X-AnnZarro-Versions`. Every other header is ignored, except that a `Host` with a name AnnZarro does not know is refused first
+(`403` `unknown_host`, not signed), with sign-in too. The names are those of the other agent routes: an IP address always works, and
+[`agent.public_url`](../deployment/admin.md#policy-agent-public-url) or `server.allowed_hosts` adds a name. Behind a
+declared proxy the name in `X-Forwarded-Host` is the one looked at, and on a server that is not shared the `Host` as it arrived has to
+be known too. If only the second is not, the answer of every agent route has `reason: "proxy_host"` and a `message`: the proxy sends a name of
+its own, which belongs in `server.allowed_hosts`. Without sign-in such a server takes only an IP address or a loopback name there
+([`allowed_hosts`](configuration.md)). A nonce is good for one request and for 60 seconds, so a request sent
+again is refused (`401` `nonce_refused`). A signed header that occurs twice is refused. One exception: gunicorn
+(`annzarro serve`) passes on only the last of two `Content-Type` headers, so AnnZarro cannot see that there were two; it still
+accepts only the value the agent signed.
 
 ### For the user's page
 
@@ -1077,6 +1097,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/requests` | the user pastes an agent's request code, with the datasets: allows the agent that comes with its key |
 | `POST /api/v1/agent/grants/{gid}/page` | **Use here** and **Move here**: the agent belongs to this page |
 | `POST /api/v1/agent/pages/{page}/bye` | the page says that it is closed |
+| `POST /api/v1/agent/new-key` | **New key**, without sign-in: AnnZarro has a new key at once, every agent ends and every page locks; the answer is `{server_key, ended, locked}`. With sign-in `403` `admin_only`. `503` `new_key_unfinished` where a file could not be written: asked again, it is completed |
 | `POST /api/v1/agent/grants/{gid}/allow` | **Allow**, with the datasets |
 | `POST /api/v1/agent/grants/{gid}/deny` | **Deny** |
 | `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
@@ -1110,6 +1131,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | Route | What it does |
 |---|---|
 | `GET /api/v1/admin/agents` | every user's agents |
+| `POST /api/v1/admin/agents/new-key` | a new key for AnnZarro at once: every agent of every user ends and has to be connected again. The answer is `{server_key, ended, locked}` |
 | `POST /api/v1/admin/agents/{gid}/revoke` | ends one. An administrator cannot allow an agent or read what it saw |
 
 (http-site)=

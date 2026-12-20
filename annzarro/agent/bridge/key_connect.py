@@ -69,7 +69,8 @@ def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optiona
 def failed(error: signed.SignedWayError, address: str) -> Said:
     """The sentence for a request that brought nothing that can be used."""
     if isinstance(error, signed.SomethingAnswered):
-        return sentences.something_answered(error.status)
+        # the request was sent, and what became of it is not known
+        return sentences.unknown_host(address, asked_only=False) if error.unknown_host else sentences.something_answered(error.status)
     if isinstance(error, signed.WrongKey):
         return sentences.wrong_key(error, address)
     return sentences.LOST if error.may_have_happened else sentences.nothing_answers(address)

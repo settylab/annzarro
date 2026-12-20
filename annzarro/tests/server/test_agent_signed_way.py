@@ -1,5 +1,6 @@
 """The signed way on the page's port (contract 0.10.0: 7.3, 4.4): what it answers, in what order, and what a nonce is good for."""
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -8,8 +9,9 @@ import time
 import pytest
 
 from annzarro.agent import signed, wire
-from annzarro.server import atomic_store
+from annzarro.server import atomic_store, request_token
 from annzarro.server.agent import collect, guard, identity, key_check, limits, nonces, owner, signed_way, store, tools
+from annzarro.tests.server.agent_helpers import make_agent_app
 from annzarro.tests.server.signed_helpers import CALL, ELSEWHERE, Signer, Tab, foreign_signature, joined, world
 
 
@@ -293,6 +295,25 @@ def test_a_call_that_waits_is_answered_though_its_nonce_is_old_by_then(made, mon
 
 # ---- collect ------------------------------------------------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("what", ["a nonce that is not ASCII", "a path with a NUL"])
+def test_what_cannot_be_part_of_a_signed_message_is_refused_without_an_error(made, what):
+    """Anybody can send these, with a key of their own or none."""
+    app, _, _ = made
+    stranger, before = Signer(app, "Nobody"), files(app)
+    try:
+        if what == "a path with a NUL":
+            reply = app.test_client().get(wire.HELLO_PATH, environ_overrides={"QUERY_STRING": f"challenge={'0' * 32}&invite=\0"})
+            got, expected = (reply.status_code, reply.get_json()), (400, {"error": "bad_request"})
+        else:
+            body = stranger.body("", nonce="\u00e9" * 4, way="page", signed_way="page")
+            raw = stranger.way.carry("POST", wire.COLLECT_PATH, [], json.dumps(body).encode())
+            assert wire.SIGNATURE_HEADER not in dict(raw.headers)
+            got, expected = (raw.status, json.loads(raw.body)), (200, {"status": "waiting"})
+    except ValueError as error:
+        pytest.fail(f"the caller gets a server error and the log a traceback: {error}")
+    assert got == expected and files(app) == before
+
+
 @pytest.mark.parametrize("signed_for,handed_in", [("entrance", "page"), ("page", "entrance")])
 def test_a_collect_for_one_way_is_none_on_the_other(made, signed_for, handed_in):
     app, _, tab = made
@@ -338,14 +359,112 @@ def test_on_the_pages_port_only_a_pasted_key_waits_and_within_the_room(made, mon
 
 # ---- what it does not depend on ----------------------------------------------------------------------------------------------------
 
-def test_the_apps_token_check_and_the_host_rule_let_a_signed_request_pass(tmp_path, monkeypatch):
+def test_the_apps_token_is_not_asked_for_and_an_unknown_host_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("ANNZARRO_REQUIRE_TOKEN", "t" * 20)
     app, _ = world(tmp_path, monkeypatch)
     agent = Signer(app)
-    plain = agent.way.carry
-    agent.way.carry = lambda method, path, headers, body: plain(method, path, [*headers, ("Host", "other.example")], body)
     assert agent.side.hello()["annzarro"] is True
     assert agent.way.carry("GET", "/", [], None).status == 403 and agent.way.carry("POST", "/mcp", [], b"{}").status == 403
+    raw = agent.way.carry("GET", f"{wire.HELLO_PATH}?challenge={'0' * 32}", [("Host", "other.example")], None)
+    assert (raw.status, json.loads(raw.body)) == (403, {"error": "unknown_host"})
+
+
+def behind_a_proxy(tmp_path, monkeypatch, **config):
+    """``(app, tab)`` of a server on a loopback address without sign-in and with one declared proxy."""
+    app, _ = world(tmp_path, monkeypatch, proxy_count=1, **config)
+    tab = Tab(app, "a")
+    tab.headers = {**tab.headers, "X-Forwarded-Proto": "https", "X-Forwarded-For": ELSEWHERE}
+    return app, tab
+
+
+FORGED = (("Host", "evil.test"), ("X-Forwarded-Host", "localhost"))        # a page can set the second itself
+
+
+@pytest.mark.parametrize("config,false_name", [({}, (("Host", "other.example:8000"),)), ({"proxy_count": 1}, FORGED)], ids=["no proxy", "a name said to be forwarded"])
+@pytest.mark.parametrize("method,path", [*sorted(signed_way.ROUTES), ("POST", wire.COLLECT_PATH), ("GET", f"{wire.HELLO_PATH}?challenge={'0' * 32}")])
+def test_a_host_this_server_does_not_know_is_refused_before_anything_else(tmp_path, monkeypatch, ran, method, path, config, false_name):
+    """A page whose name was rebound to this computer has that name in ``Host``. The request is whole and signed: only the name is wrong."""
+    app, tab = behind_a_proxy(tmp_path, monkeypatch) if config else (world(tmp_path, monkeypatch)[0], None)
+    tab = tab or Tab(app, "a")
+    agent = joined(app, tab)
+    agent.side.hello()
+
+    def ask(*more):
+        agent.way.out = lambda method, path, headers, body: (method, path, [*headers, *more], body)
+        if path == wire.COLLECT_PATH:
+            agent.ask_to_collect("")
+        elif "challenge" in path:
+            agent.way(method, path, {}, None)
+        else:
+            agent.side.request(method, path, *([json.dumps(CALL).encode(), "application/json"] if method == "POST" else []))
+    before = files(app)
+    try:
+        ask(*false_name)
+    except signed.SignedWayError:
+        pass                                  # what the library makes of it is the client's matter
+    raw = agent.way.seen[-1][1]
+    assert (raw.status, json.loads(raw.body)) == (403, {"error": "unknown_host"})
+    assert wire.SIGNATURE_HEADER not in dict(raw.headers) and files(app) == before and ran == [], "nothing was signed, spent or done"
+    ask()
+    raw = agent.way.seen[-1][1]
+    assert raw.status != 403 and wire.SIGNATURE_HEADER in dict(raw.headers), "the same question under a name it knows has a signed answer"
+
+
+def test_a_shared_server_behind_a_proxy_judges_the_forwarded_name_as_on_every_route(tmp_path, monkeypatch):
+    app, _ = behind_a_proxy(tmp_path, monkeypatch, hosted=True)
+    way = Signer(app).way
+    for path in (f"{wire.HELLO_PATH}?challenge={'0' * 32}", wire.HELLO_PATH, "/api/v1/config"):
+        assert way.carry("GET", path, FORGED, None).status == 200, path
+        raw = way.carry("GET", path, [("Host", "localhost"), ("X-Forwarded-Host", "evil.test")], None)
+        assert (raw.status, json.loads(raw.body)) == (403, {"error": "unknown_host"}), path
+
+
+@pytest.mark.parametrize("config,arrived", [({}, "127.0.0.1:8000"), ({"hosted": True}, "127.0.0.1:8000"), ({"hosted": True}, "lab.example.org")])
+def test_behind_a_proxy_with_a_name_in_public_url_an_agent_works(tmp_path, monkeypatch, config, arrived):
+    app, tab = behind_a_proxy(tmp_path, monkeypatch, agent={"connections": True, "public_url": "https://lab.example.org"}, **config)
+    agent, invite = Signer(app), tab.prompt()
+    agent.way.out = lambda method, path, headers, body: (method, path, [
+        *headers, ("Host", arrived), ("X-Forwarded-Host", "lab.example.org"), ("X-Forwarded-Proto", "https"), ("X-Forwarded-For", ELSEWHERE)], body)
+    assert tab.paste(agent.code(invite)).status_code == 200
+    assert agent.ask_to_collect(invite)["status"] == "allowed" and agent.call().status == 200
+
+
+def test_in_the_desktop_app_a_signature_opens_the_signed_ways_own_routes_and_no_other(tmp_path, monkeypatch, ran):
+    """Every route and method the app's server has, without the app's token: with a signature header of no meaning, and signed by an agent the
+    user allowed. And nothing of what does answer may be read by a page of another origin."""
+    first, _ = world(tmp_path, monkeypatch)
+    agent = joined(first, Tab(first, "a"))
+    monkeypatch.setenv("ANNZARRO_REQUIRE_TOKEN", "t" * 20)
+    monkeypatch.setenv("ANNZARRO_ELECTRON_MODE", "1")
+    monkeypatch.setenv("HOME", str(tmp_path))                  # the endpoint file is written under the home folder
+    app = agent.way.app = make_agent_app(tmp_path)             # the same AnnZarro, started again by the desktop app
+    assert app.extensions[request_token.EXTENSION]["desktop"]
+    agent.side._nonces = []
+    other = [("Origin", "https://other.example"), ("Sec-Fetch-Site", "cross-site")]
+    tried, way = 0, agent.way
+    assert agent.call().status == 200 and len(ran) == 1, "the agent itself works without the app's token"
+    for rule in app.url_map.iter_rules():
+        path = re.sub(r"<[^>]*>", "1", rule.rule)
+        for method in sorted(rule.methods | {"OPTIONS", "HEAD", "GET", "POST", "DELETE"}):
+            own = (method, path) in signed_way.ROUTES
+            if (method, path) == ("POST", wire.COLLECT_PATH):
+                assert json.loads(way.carry(method, path, other, b"{}").body) == {"status": "waiting"}
+                continue
+            raw = way.carry(method, path, [("X-AnnZarro-Grant", agent.side.grant), (wire.SIGNATURE_HEADER, "AAAA"), *other], None)
+            if own:
+                assert (raw.status, json.loads(raw.body)) == (401, {"error": "unknown_agent"}), (method, path)
+            else:
+                assert raw.status == 403, (method, path)
+                with pytest.raises(signed.SomethingAnswered) as raised:
+                    agent.side.request(method, path)
+                assert raised.value.status == 403, (method, path)
+            tried += 1
+    assert tried > 400 and len(ran) == 1
+    hello = way.carry("GET", f"{wire.HELLO_PATH}?challenge={'0' * 32}", other, None)
+    assert set(json.loads(hello.body)) == {"annzarro", "instance", "versions", "min_version", "hybrid", "sign_in", "next_key", "nonce", "agent", "public_key"}
+    for _, raw in way.seen:
+        assert not [name for name, _ in raw.headers if name.lower().startswith("access-control-")]
+    assert not [name for name, _ in hello.headers if name.lower().startswith("access-control-")]
 
 
 def test_without_a_key_nothing_is_signed_and_nothing_believed(made):

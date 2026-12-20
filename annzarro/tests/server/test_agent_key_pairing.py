@@ -5,7 +5,7 @@ import ssl
 import pytest
 
 from annzarro.agent import fingerprint, keys, messages, wire
-from annzarro.server.agent import activity, certificates, collect, grants, identity, key_grants, levels, machine, nonces, owner, store
+from annzarro.server.agent import activity, certificates, collect, grants, identity, instance, key_grants, levels, machine, nonces, owner, store
 from annzarro.tests.server.agent_helpers import Page, make_world
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 
@@ -309,8 +309,9 @@ def test_a_code_pasted_again_after_revoke_is_one_row(made, how):
 
 def local(app, agent, **more):
     """``local/connect`` past the proof of the run secret, which ``test_agent_owner`` tests."""
+    proven = owner.read_run(app.config, instance.instance_id(app.config))
     with app.test_request_context(wire.LOCAL_CONNECT_PATH, method="POST", environ_overrides={"REMOTE_ADDR": "127.0.0.1"}):
-        reply = app.make_response(collect.local_connect({"key": base64.b64encode(agent.spki).decode(), "name": agent.name, **more}))
+        reply = app.make_response(collect.local_connect({"key": base64.b64encode(agent.spki).decode(), "name": agent.name, **more}, proven))
     return reply.status_code, reply.get_json()
 
 

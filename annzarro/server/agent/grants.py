@@ -44,9 +44,10 @@ clock = time.time          # tests move the clock here
 
 class GrantError(Exception):
     """A refusal with a code (an ``error`` string of the API) and an HTTP status. ``keeps``: what was changed before it stands
-    (``store.update`` writes it), for a choice whose lowering part applies and whose raising part does not."""
+    (``store.update`` writes it), for a choice whose lowering part applies and whose raising part does not. ``lowered``: the grant with
+    that part applied, or None."""
 
-    def __init__(self, code, status=400, keeps=False, lowered=False):
+    def __init__(self, code, status=400, keeps=False, lowered=None):
         super().__init__(code)
         self.code, self.status, self.keeps, self.lowered = code, status, keeps, lowered
 
@@ -78,7 +79,7 @@ def refused(grant, lowered=False):
     """A raise on an older state. It is the user's last word all the same: the version moves, so that an older and wider one still on its way
     is refused too. ``lowered``: a part of it took something back, which stands."""
     decided(grant)
-    raise GrantError(MOVED, 409, keeps=True, lowered=lowered)
+    raise GrantError(MOVED, 409, keeps=True, lowered=grant if lowered else None)
 
 
 def user_decided(data, user):
@@ -440,7 +441,7 @@ def set_scope(data, user, gid, dataset, images=None, values=None, *, images_cap=
         scope.update(kept)
         if kept:
             decided(grant)
-        raise GrantError(barred, 403, keeps=bool(kept), lowered=bool(kept))
+        raise GrantError(barred, 403, keeps=bool(kept), lowered=grant if kept else None)
     scope.update({key: value for key, value in asked.items() if key not in moved})
     if moved:
         refused(grant, lowered=True)
