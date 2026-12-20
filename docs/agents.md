@@ -515,7 +515,7 @@ you then see the request you expect while your agent reports that the code was n
 shell line is the same case. The file is as private as the home directory's file system makes it, and readable by your own
 programs and the computer's administrator, as the token file is. On Windows `--code-file` is not available yet: use the
 terminal prompt. The connection stays pending until the user presses **Allow**. The Allow
-dialog names the agent, the address it came from, how it came (with a code, or from this computer without one) and when. Allow
+dialog names the agent, the address it came from, how it came (with a code, or from AnnZarro's own computer without one) and when. Allow
 only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
 
 **`--local`.** On the machine where AnnZarro runs, `annzarro agent connect --local` needs no code. It reads the run file in the
