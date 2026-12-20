@@ -157,6 +157,15 @@
  "annzarro/tests/agent/bridge/test_handshake_vectors.py": [
   "test_client_and_server_give_the_vector"
  ],
+ "annzarro/tests/agent/bridge/test_key_beside.py": [
+  "test_a_known_site_that_comes_to_the_address_of_another_one_needs_a_paste",
+  "test_a_name_that_is_taken_by_another_key_is_made_longer",
+  "test_a_new_key_at_the_same_address_replaces_the_record_once_it_is_allowed",
+  "test_a_site_that_announces_our_key_as_its_next_one_is_not_taken_for_ours",
+  "test_another_key_at_another_address_lies_beside_the_first",
+  "test_on_annzarros_computer_its_own_agent_is_taken",
+  "test_the_same_key_again_and_an_announced_one_replace_nothing"
+ ],
  "annzarro/tests/agent/bridge/test_key_connect.py": [
   "test_a_connection_works_until_the_new_one_is_allowed",
   "test_a_key_that_others_can_read_is_not_used",
@@ -210,6 +219,7 @@
   "test_a_new_connect_forgets_a_next_key_that_is_not_announced",
   "test_a_next_key_that_another_one_replaced_signs_nothing_any_more",
   "test_a_next_key_that_cannot_be_written_is_one_warning_and_a_record_in_use_is_none",
+  "test_a_next_key_that_is_known_is_not_written_again",
   "test_a_next_key_too_far_ahead_is_not_taken",
   "test_a_paused_agent_learns_it_too",
   "test_a_request_that_took_longer_does_not_bring_the_old_key_back",
@@ -282,6 +292,7 @@
   "test_a_request_made_at_the_door_is_not_collected_elsewhere",
   "test_an_agent_of_the_door_stays_there_until_the_user_gives_a_new_prompt",
   "test_an_agent_on_the_pages_port_goes_up_once_the_door_opens",
+  "test_an_agent_on_the_pages_port_is_told_when_that_way_was_closed",
   "test_an_annzarro_before_this_one_is_named_and_gets_nothing",
   "test_an_answer_that_is_not_annzarros_is_never_used_and_nothing_is_repeated",
   "test_an_answer_that_was_cut_short_is_not_an_answer",
@@ -313,6 +324,7 @@
   "test_cli_unlock_and_connect_local_take_the_prefix",
   "test_cli_without_a_run_file_fails_with_the_message_and_sends_nothing",
   "test_connect_local_saves_a_pending_token",
+  "test_each_failure_of_the_first_question_has_its_own_sentence",
   "test_no_client_proof_without_a_verified_server",
   "test_the_client_proof_is_single_use_by_the_client_too",
   "test_the_full_id_and_an_eight_character_prefix_pick_the_second_of_two_live_servers",
@@ -18588,6 +18600,7 @@
   "test_a_door_with_another_key_gets_no_byte_of_a_request",
   "test_a_door_with_another_suite_gets_nothing",
   "test_a_door_without_tls_1_3_gets_nothing",
+  "test_a_refusal_at_the_entrance_is_said_as_one",
   "test_a_relay_that_passes_the_bytes_on_reads_nothing",
   "test_a_run_file_with_a_damaged_entrance_is_refused_and_the_page_is_not_asked",
   "test_an_annzarro_without_an_entrance_is_asked_as_before",

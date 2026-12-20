@@ -103,6 +103,21 @@ def test_where_plain_http_is_closed_the_door_is_named(make, monkeypatch):      #
     assert failed and said.startswith(f"This AnnZarro takes agents only at its encrypted door, port {closed}, and this computer cannot reach it."), said
 
 
+def test_an_agent_on_the_pages_port_is_told_when_that_way_was_closed(site):      # noqa: F811
+    """AnnZarro answers, signed, that it takes agents only at its door: a helper that starts anew hears it at the first question."""
+    site.connected(port=0)
+    files = site.found().files
+    with files.hold():
+        files.save_record({**site.found().record, "port": site.door.port, "tried_entrance": int(time.time())})
+    running = site.mcp()
+    assert site.whoami(fw=running)["datasets"] == ["a.zarr"]
+    site.app.config["agent"] = {**site.app.config["agent"], "plain_http": False}
+    told = f"This AnnZarro takes agents only at its encrypted door, port {site.door.port}, and this computer cannot reach it."
+    for fw in (site.mcp(), running):
+        said = site.whoami(fw=fw)
+        assert isinstance(said, str) and said.startswith(told), said
+
+
 # ---- up by itself -----------------------------------------------------------------------------------------------------------------------
 
 def test_an_agent_on_the_pages_port_goes_up_once_the_door_opens(site, blocked, monkeypatch, caplog):      # noqa: F811

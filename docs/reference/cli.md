@@ -211,7 +211,8 @@ encrypted port where it can reach it, else the page's port with every message si
 which. An agent on the encrypted port does not go back to the page's port until it is given a new prompt. Its key stays in
 `~/.annzarro-agent/agents/` (mode 0600; `ANNZARRO_AGENT_HOME` names another folder). Two agents on one computer need two
 names (`--name`), and `mcp --connect URL --name NAME` is the MCP server of one of them. With `--local` or `--app` no code is
-needed: the person presses **Allow**.
+needed: the person presses **Allow**. Another AnnZarro with the same instance id but a key of its own gets files beside these. It
+takes their place only at the same address, and `connect` says so.
 
 `fingerprint` prints how agents recognise the AnnZarro you run (`AZS1-...`, not secret).
 

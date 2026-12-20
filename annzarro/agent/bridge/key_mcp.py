@@ -29,12 +29,20 @@ STEPS = {"use_tools": "", "ask_resume": sentences.PAUSED.text,
                          "no page still work."}
 
 
-def find(url: Optional[str], name: Optional[str] = None, instance: Optional[str] = None, home: Optional[str] = None) -> Optional[records.Found]:
+def find(url: Optional[str], name: Optional[str] = None, instance: Optional[str] = None, home: Optional[str] = None,
+         run: Optional[local.RunFile] = None) -> Optional[records.Found]:
     """The agent of this folder for the address (None: for the instance), or None where there is none with a key. CannotConnect where the
-    command does not say which."""
+    command does not say which. ``run``: of the AnnZarro on this computer that is meant; another one with its instance id is not."""
     want = url and transport.parse_url(url).url
     found = [f for f in records.known(home) if (not want or want in {r["url"] for r in (f.record, f.waiting) if r})
              and (not instance or f.files.instance.startswith(instance.strip().lower())) and (not name or f.files.slug == records.slug(name))]
+    if run and run.server_key:
+        key = fingerprint.read(run.server_key)
+        now, later = ([f for f in found if any(records.holds(r, key, announced) for r in (f.record, f.waiting))] for announced in (False, True))
+        found = now or later or [f for f in found if (f.record or f.waiting)["url"] == run.url]
+    if want:                                # a request for an address takes the place of no connection there before it is allowed
+        there = {(f.files.instance, f.files.slug) for f in found if f.record and f.record["url"] == want}
+        found = [f for f in found if f.record and f.record["url"] == want or (f.files.instance, f.files.slug) not in there]
     if len({f.files.slug for f in found}) > 1:
         raise CannotConnect(sentences.several(sorted(f.name for f in found)))
     # one name at two AnnZarros that had this address: the one connected last
@@ -315,7 +323,7 @@ class Forwarder:
     def _failed(self, error) -> sentences.Said:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
             return sentences.BUSY if isinstance(error.__cause__, transport.DoorBusy) else self._or_start_again(sentences.door_gone(self.record.get("port")))
-        return key_connect.failed(error, self._address)
+        return key_connect.failed(error, self._address, (self.record or {}).get("port"))
 
     def _or_start_again(self, said) -> sentences.Said:
         """A connection that this process must not go over to by itself is named instead of a new prompt."""

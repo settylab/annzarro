@@ -4,6 +4,10 @@ In ``<agent home>/agents/`` (0700), each file 0600: ``<instance>.<name>.json`` i
 ``.crt``. A request the user has not allowed yet has ``.waiting.json`` and ``.waiting.key``, and never touches the connection's files before it
 was allowed. ``.seen.json`` keeps the invitations of a request that ended, and the best version it was offered. ``.lock`` is held while ``connect`` runs. ``<name>`` is :func:`slug` of the agent's name, so two agents never share a key.
 
+A connection belongs to the instance, the name **and AnnZarro's key**: another key with the same instance id, at another address, has files of
+its own beside the first ones, ``<instance>.<name>.<the first characters of that key>.…`` (:meth:`Files.of`). That part is only a name and
+decides nothing: whose a file is, the whole key in its record says. The lock is one for all of them.
+
 The agent home is ``~/.annzarro-agent``, outside AnnZarro's state folder: that folder is the thing people copy. Connections with a token stay
 where they are (``tokens.py``)."""
 from __future__ import annotations
@@ -32,7 +36,8 @@ except ImportError:                 # Windows
 HOME = "~/.annzarro-agent"
 LOCK_S = 120                        # chosen: another run may hold it for a ``collect`` that waits, and its questions before that
 MAX_INVITES = 64                    # chosen: the invitations an agent remembers; each lives an hour
-_NAMED = re.compile(r"^([0-9a-f]{32})\.([^.]+)\.json$")
+_NAMED = re.compile(r"^([0-9a-f]{32})\.([^.]+)(?:\.([A-Z2-9]{8,40}))?\.json$")
+TAGS = (8, 16, 40)                  # how much of a key is in the name of its files: more, where another key has the same beginning
 _TEXTS = ("url", "instance", "server_key", "way")
 
 
@@ -62,15 +67,34 @@ def slug(name: str) -> str:
 
 
 class Files:
-    """The files of one agent at one AnnZarro."""
+    """The files of one agent at one AnnZarro. ``tag``: in their names, where they lie beside those of another key."""
 
-    def __init__(self, instance: str, name: str, home: Optional[str] = None):
+    def __init__(self, instance: str, name: str, home: Optional[str] = None, tag: Optional[str] = None):
         if not re.match(wire.HEX32_PATTERN, instance):
             raise RecordError("Not an instance id.")
-        self.instance, self.slug, self.folder = instance, slug(name), agents_dir(home)
+        self.instance, self.slug, self.home, self.tag, self.folder = instance, slug(name), home, tag, agents_dir(home)
 
     def path(self, end: str) -> Path:
-        return self.folder / f"{self.instance}.{self.slug}.{end}"
+        tag = f"{self.tag}." if self.tag and end != "lock" else ""
+        return self.folder / f"{self.instance}.{self.slug}.{tag}{end}"
+
+    def of(self, server_key: str, url: str) -> "Files":
+        """Those for AnnZarro's key ``server_key`` at ``url``, while :meth:`hold` is held: where a connection with this key is, else the one at
+        this very address (which a new one replaces once it is allowed), else a request alone that is either's, else files nobody has."""
+        mine = [f for f in known(self.home, broken=True) if (f.files.instance, f.files.slug) == (self.instance, self.slug)]
+        mine.sort(key=lambda f: not holds(f.record or f.waiting, server_key, announced=False))       # any site can announce any key as its next
+        alone = [f for f in mine if f.waiting and not f.record]
+        for found in (*(f for f in mine if holds(f.record, server_key)), *(f for f in mine if f.record and f.record["url"] == url),
+                      *(f for f in alone if holds(f.waiting, server_key)), *(f for f in alone if f.waiting["url"] == url),
+                      *(f for f in mine if not f.record and not f.waiting)):         # one that cannot be read: reading it says so
+            return found.files
+        taken, letters = {f.files.tag for f in mine}, server_key.replace("-", "")[len(wire.SERVER_KEY_PREFIX):]
+        return Files(self.instance, self.slug, self.home, next(tag for tag in (None, *(letters[:n] for n in TAGS)) if tag not in taken))
+
+    def others_at(self, url: str) -> list:
+        """The files of this agent's other connections at this address."""
+        return [f.files for f in known(self.home) if (f.files.instance, f.files.slug) == (self.instance, self.slug) and f.files.tag != self.tag
+                and f.record and f.record["url"] == url]
 
     @property
     def certificate(self):
@@ -151,14 +175,17 @@ class Files:
         self._write("crt", pem.encode("ascii"))
 
     def allowed(self, record: dict, key, certificate: Optional[str]) -> None:
-        """The request became the connection. Where this stops half-way the waiting files are still there, and the next ``connect`` is told
-        ``allowed`` again and does it again."""
+        """The request became the connection, the only one of this agent at its address. Where this stops half-way the waiting files are still
+        there, and the next ``connect`` is told ``allowed`` again and does it again."""
         if certificate:
             self.save_certificate(certificate)
         else:
             _remove(self.path("crt"))
         self._write("key", keys.to_pem(key))
         self.save_record(record)
+        for other in self.others_at(record["url"]):
+            for end in ("json", "key", "crt"):
+                _remove(other.path(end))
         self.drop_waiting()
 
     def drop_waiting(self, ended: Optional[dict] = None) -> None:
@@ -229,13 +256,15 @@ class Found(NamedTuple):
         return str((self.record or self.waiting).get("name") or self.files.slug)
 
 
-def known(home: Optional[str] = None) -> list:
-    """Every agent of this folder that has a connection or a request, by the records alone: no key is read."""
+def known(home: Optional[str] = None, broken: bool = False) -> list:
+    """Every agent of this folder that has a connection or a request, by the records alone: no key is read. ``broken``: with those whose
+    records are none."""
     folder, found = agents_dir(home), {}
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else ():
         match = _NAMED.match(path.name.replace(".waiting.json", ".json"))
         if match:
-            found[match.groups()] = Files(*match.groups(), home)         # the slug of a slug is itself
+            instance, name, tag = match.groups()
+            found[match.groups()] = Files(instance, name, home, tag)         # the slug of a slug is itself
     out = []
     for files in found.values():
         read = []
@@ -246,7 +275,7 @@ def known(home: Optional[str] = None) -> list:
                 read.append(record if isinstance(record, dict) and all(isinstance(record.get(f), str) for f in _TEXTS) else None)
             except ValueError:
                 read.append(None)
-        if any(read):
+        if any(read) or broken:
             out.append(Found(files, *read))
     return out
 
@@ -255,10 +284,10 @@ def ended_request(home: Optional[str], name: str, server_key: str) -> Optional[d
     """What is still known of this agent's last request at this AnnZarro that became no connection."""
     folder = agents_dir(home)
     for path in sorted(folder.glob("*.seen.json")) if folder.is_dir() else ():
-        instance, _, rest = path.name.partition(".")
-        if rest == f"{slug(name)}.seen.json" and re.fullmatch(wire.HEX32_PATTERN, instance):
+        match = _NAMED.match(path.name.replace(".seen.json", ".json"))
+        if match and match[2] == slug(name):
             try:
-                record = json.loads(Files(instance, name, home)._read("seen.json") or b"null")
+                record = json.loads(Files(match[1], name, home, match[3])._read("seen.json") or b"null")
             except ValueError:
                 continue
             if isinstance(record, dict) and holds(record, server_key):
@@ -266,9 +295,9 @@ def ended_request(home: Optional[str], name: str, server_key: str) -> Optional[d
     return None
 
 
-def holds(record: Optional[dict], server_key: str) -> bool:
-    """Whether the record is of the AnnZarro with this key, its current or its announced next one."""
-    for field in ("server_key", "next_server_key"):
+def holds(record: Optional[dict], server_key: str, announced: bool = True) -> bool:
+    """Whether the record is of the AnnZarro with this key, its current or (``announced``) its announced next one."""
+    for field in ("server_key", "next_server_key") if announced else ("server_key",):
         try:
             if record and record.get(field) and fingerprint.read(record[field]) == server_key:
                 return True
