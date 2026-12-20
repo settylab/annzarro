@@ -1070,8 +1070,10 @@ AnnZarro sign its answer for anybody who asks.
 
 A request signs the method, the path, the body, its `Content-Type`, `X-AnnZarro-Grant`, `X-AnnZarro-Nonce` and
 `X-AnnZarro-Versions`. Every other header is ignored, except that a `Host` with a name AnnZarro does not know is refused first
-(`403` `unknown_host`, not signed): an IP address always works, and [`agent.public_url`](../deployment/admin.md#policy-agent-public-url)
-or `server.allowed_hosts` adds a name. This holds with sign-in too. A nonce is good for one request and for 60 seconds, so a request sent
+(`403` `unknown_host`, not signed), with sign-in too. The names are those of the other agent routes: an IP address always works, and
+[`agent.public_url`](../deployment/admin.md#policy-agent-public-url) or `server.allowed_hosts` adds a name. A server without sign-in
+that is not shared also looks at the `Host` as it arrived, where only an IP address or a loopback name counts
+([`allowed_hosts`](configuration.md)). A nonce is good for one request and for 60 seconds, so a request sent
 again is refused (`401` `nonce_refused`). A signed header that occurs twice is refused. One exception: gunicorn
 (`annzarro serve`) passes on only the last of two `Content-Type` headers, so AnnZarro cannot see that there were two; it still
 accepts only the value the agent signed.
