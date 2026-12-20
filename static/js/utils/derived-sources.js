@@ -29,7 +29,7 @@
  */
 import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, usageOf } from './consumer-kinds.js';
-import { limit } from './limits.js';
+import { editCost } from './edit-cost.js';
 import { isUnattended, notifySettle, reportSources, reportWork } from './settle-bus.js';
 import { isPressed, pressChain } from './update-press.js';
 
@@ -373,16 +373,12 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     function costKnown(id, mine, replies) {
         const now = pending.get(id);
         if (!now || now.token !== mine) return;
-        let reply = null;
-        for (const r of replies || []) if (r && r.estimate && (!reply || r.estimate.seconds > reply.estimate.seconds)) reply = r;
-        const estimate = reply && reply.estimate;
-        // seconds the estimate may be to apply an edit at once: the reply's, else the server's limits.live_update_s
-        const live = estimate && typeof estimate.live_max_s === 'number' ? estimate.live_max_s : limit('live_update_s');
-        if (isUnattended() || (replies && (!estimate || estimate.seconds < live))) {
+        const { atOnce, seconds } = editCost(replies);
+        if (isUnattended() || atOnce) {
             apply(id);
         } else {
             now.held = true;
-            now.seconds = estimate ? estimate.seconds : null;
+            now.seconds = seconds;
             notifySource(id);
         }
     }
