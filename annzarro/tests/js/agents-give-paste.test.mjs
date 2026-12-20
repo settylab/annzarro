@@ -33,7 +33,7 @@ const newer = () => { const body = NEWER.slice(5).replace(/-/g, ''); return `${N
 /** The section on a server that answers each question for the prompt with the next of `answers` (an Error: it refuses). */
 async function give(answers, copies, env = {}) {
     const w = { asked: 0, copied: [], clock: 0 };
-    const api = { prompt: async () => { const next = answers[Math.min(w.asked, answers.length - 1)]; w.asked += 1; if (next instanceof Error) throw next; return { connect: next, expires: '2099-01-01T00:00:00Z' }; } };
+    const api = { makePrompt: async () => { const next = answers[Math.min(w.asked, answers.length - 1)]; w.asked += 1; if (next instanceof Error) throw next; return { connect: next, expires: '2099-01-01T00:00:00Z' }; } };
     w.section = createGiveSection({ api, getState: () => ({ policy: { reach: {} } }), instance: () => 'x', isOpen: () => true, paste: async () => null, location: LOC,
         copy: async (text) => { w.copied.push(text); return copies ? copies.shift() : true; }, now: () => w.clock, ...env });
     document.body.append(w.section.el);
@@ -72,7 +72,7 @@ test('a browser that copies only inside the press: what is shown stays what the 
 
 test('a prompt is not asked for over and over where this computer\'s clock is wrong', async () => {
     let asked = 0;
-    const section = createGiveSection({ api: { prompt: async () => { asked += 1; return { connect: CONNECT, expires: '2000-01-01T00:00:00Z' }; } }, getState: () => ({ policy: { reach: {} } }),
+    const section = createGiveSection({ api: { makePrompt: async () => { asked += 1; return { connect: CONNECT, expires: '2000-01-01T00:00:00Z' }; } }, getState: () => ({ policy: { reach: {} } }),
         instance: () => 'x', isOpen: () => asked < 50, paste: async () => null, location: LOC, copy: async () => true });
     section.refresh();
     await settle();

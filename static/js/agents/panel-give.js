@@ -76,7 +76,7 @@ export function createGiveSection(env) {
     }
     /** The server's prompt, asked once at a time. */
     function fetchGiven() {
-        asking ||= env.api.prompt().then((got) => { given = { connect: got.connect, at: now() }; failed = false; renewLater(); }, () => { failed = true; })
+        asking ||= env.api.makePrompt().then((got) => { given = { connect: got.connect, at: now() }; failed = false; renewLater(); }, () => { failed = true; })
             .then(() => { asking = null; });
         return asking;
     }

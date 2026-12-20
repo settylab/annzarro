@@ -3219,7 +3219,7 @@
   "test_owner_proof_is_a_header_never_a_cookie_and_never_a_bearer_token",
   "test_owner_warning_is_in_the_panel_where_login_is_off_and_not_where_it_is_on",
   "test_pause_all_and_revoke_all_in_the_foot",
-  "test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_are",
+  "test_polling_asks_every_30_s_when_there_are_no_agents_and_every_20_s_when_there_are",
   "test_polling_on_an_unlocked_page_with_login_off_asks_every_20_s_even_with_no_agent",
   "test_records_that_fall_out_of_the_tail_stay_in_the_list_after_show_all",
   "test_the_always_tick_follows_the_render_record_not_the_page_s_own_guess",

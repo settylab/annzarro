@@ -13,8 +13,8 @@ GATE = """(() => {
   const real = window.fetch, calls = [], gate = window.__gate = { on: false, state: 0, calls };
   const wait = (call, name) => new Promise((go, lose) => { call[name] = go; call.lose = () => lose(new TypeError('Failed to fetch')); });
   window.fetch = async (...a) => {
-    const url = String(a[0] && a[0].url || a[0]), init = a[1] || {}, method = init.method || 'GET', at = url.split('/api/v1/agent/')[1];
-    if (!gate.on || at === undefined) return real(...a);
+    const url = String(a[0] && a[0].url || a[0]), init = a[1] || {}, method = init.method || 'GET', at = (url.split('/api/v1/agent/')[1] || '').split('?')[0];
+    if (!gate.on || !at) return real(...a);
     const body = init.body ? JSON.parse(init.body) : null, asks = method === 'GET' && at === 'state' && gate.state > 0;
     if (asks) gate.state -= 1;
     if (!asks && (method === 'GET' || (body && body.renew) || !/^(grants\\/|pause-all|revoke-all|owner$)/.test(at))) return real(...a);

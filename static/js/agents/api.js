@@ -111,7 +111,7 @@ export function createAgentApi({ fetchImpl = (...a) => globalThis.fetch(...a), g
         // `page`: the page an agent with a key belongs to from then on
         allow: (grant, { datasets, seeView, version, page }) => decide(`grants/${id(grant)}/allow`, { datasets, see_view: !!seeView, version, ...(page ? { page } : {}) }),
         /** The connect string of a prompt, with an invitation that lives long enough: asked anew at every Copy. */
-        prompt: () => post('prompt'),
+        makePrompt: () => post('prompt'),
         /** The request code the user pasted: that is the Allow for the agent that comes with it. */
         paste: ({ request, page, datasets, seeView, replaces, version }) => post('requests', { request, page, datasets, see_view: !!seeView, replaces: replaces || null, version }),
         /** Use here and Move here. */

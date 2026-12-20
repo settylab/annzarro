@@ -673,16 +673,19 @@ def _clocked(browser, mock):
     return ctx, page
 
 
-def test_polling_asks_once_when_there_are_no_agents_and_every_20_s_when_there_are(on_server, browser):
-    """With login on and no grant the page asks once (C8 gives login off its own 20 s, next test)."""
+def test_polling_asks_every_30_s_when_there_are_no_agents_and_every_20_s_when_there_are(on_server, browser):
+    """With login on and no grant an open page asks every 30 s (contract 0.10.0, 3.3; C8 gives login off its own 20 s, next test)."""
     root, _ = on_server
     mock = AgentMock(login=True)
     ctx, page = _clocked(browser, mock)
     page.goto(root)
     _ready(page)
-    for _ in range(4):                       # 84 s of the page's clock, a step at a time so each answer lands before the next timer
+    _until_count(page, mock, "GET", "state", 1)
+    for i in range(1, 4):                    # a step at a time so each answer lands before the next timer
         page.clock.run_for(21000)
-        expect_stays(lambda: len(mock.count("GET", "state")) == 1, "no agents: the page must not ask again, so there is no event to wait for", page=page, seconds=0.3)
+        expect_stays(lambda: len(mock.count("GET", "state")) == i, "no agents: nothing is asked before 30 s, so there is no event to wait for", page=page, seconds=0.3)
+        page.clock.run_for(10000)
+        _until_count(page, mock, "GET", "state", 1 + i)
     ctx.close()
     mock = AgentMock()
     mock.grants = [grant("g1")]
@@ -732,8 +735,8 @@ def test_connect_on_a_loopback_page_asks_where_the_agent_runs_and_makes_no_code_
     ctx, page = _open(browser, root, mock)
     _panel(page)
     assert "Where does your agent run?" in page.inner_text(".agents-connect")
-    assert "SSH tunnel" in page.inner_text(".agents-question .text-muted")
-    labels = page.eval_on_selector_all(".agents-question .form-check-label", "l => l.map(x => x.textContent)")
+    assert "SSH tunnel" in page.inner_text(".agents-connect .agents-question .text-muted")
+    labels = page.eval_on_selector_all(".agents-connect .agents-question .form-check-label", "l => l.map(x => x.textContent)")
     assert labels == ["On this computer, as me", "On this computer, as another user", "On another computer or in the cloud"]
     assert page.query_selector("#agents-make-code") is None, "no code to make before the question is answered"
     for where, sentence in (("server_other_user", "An agent under another account cannot connect over this address yet. Run it under your account, or reach AnnZarro over HTTPS."),
