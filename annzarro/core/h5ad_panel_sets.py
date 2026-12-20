@@ -563,11 +563,19 @@ _LOST = {"sets": "The panel sets of this file were lost; the data and the rest o
 
 
 def _copy_around(src: str, dst: str, bad: Tuple[str, ...]) -> None:
-    """Write a copy of the file ``src`` at ``dst`` in which the group at ``bad`` (path parts) is an empty group."""
+    """Write a copy of the file ``src`` at ``dst`` in which the group at ``bad`` (path parts) is an empty group. As with ``cp``, the
+    copy has the mode of ``src``, less the umask, from the moment it exists."""
     from . import dataset_panel_sets as ps
-    if os.path.exists(dst):
-        raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.")
-    with h5py.File(src, "r", locking=False) as s, h5py.File(dst, "w") as d:
+    with h5py.File(src, "r", locking=False) as s:
+        try:
+            os.close(os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, os.stat(src).st_mode & 0o777 | 0o600))
+        except FileExistsError:
+            raise ps.PanelSetError("repair_failed", f"{dst} exists already; give a new file name.") from None
+        _copy_members(s, dst, bad)
+
+
+def _copy_members(s, dst: str, bad: Tuple[str, ...]) -> None:
+    with h5py.File(dst, "w") as d:                      # keeps the file made for it, and its mode
         for key, value in s.attrs.items():
             d.attrs[key] = value
 
