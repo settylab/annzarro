@@ -308,6 +308,24 @@ def test_what_nobody_accounts_for_inside_a_binary_stops_the_build(tmp_path, crat
         _notices().write_notices(*_bundle(tmp_path, crates), **options)
 
 
+@pytest.mark.parametrize("left", ["no folder", "an empty folder", "lists that name nothing"])
+def test_the_library_for_keys_without_lists_of_its_components_stops_the_build(tmp_path, left):
+    """Its binary contains OpenSSL and Rust crates, which would ship unnamed."""
+    where = _bundle(tmp_path, {"base64": "MIT OR Apache-2.0"})
+    info = tmp_path / "site" / "keys-1.0.dist-info"
+    (info / "METADATA").write_text("Name: cryptography\nVersion: 1.0\nLicense-Expression: BSD-3-Clause\n")
+    assert "OpenSSL 4.1.1 in cryptography" in {e["component"] for e in _notices().write_notices(*where)}
+    for path in (info / "sboms").glob("*.json"):
+        if left == "lists that name nothing":
+            path.write_text('{"components": []}')
+        else:
+            path.unlink()
+    if left == "no folder":
+        (info / "sboms").rmdir()
+    with pytest.raises(SystemExit, match="cryptography: its wheel has no component lists"):
+        _notices().write_notices(*where)
+
+
 def test_every_notice_of_the_tables_is_there():
     notices = _notices()
     files = {f for entry in notices.BUILT_IN.values() for f in entry[2]} | set(notices.CRATE_NOTICES.values()) | {notices.APACHE}
