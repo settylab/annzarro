@@ -793,7 +793,7 @@ const SessionManager = (function() {
      * @returns {Promise<Object>} - Save result
      */
     async function saveToLocalStorage() {
-        if (_autosaveHeld) return { status: 'skipped', message: 'Autosave is held' };
+        if (_autosaveHeld || (_hold > 0 && PanelManager.getActivePanels().length === 0)) return { status: 'skipped', message: 'Autosave is held' };     // a view on its way, none of its panels there yet: the empty page is not the user's
         try {
             // Only autosave if we have panels to save
             const allPanels = PanelManager.getAllPanels ? PanelManager.getAllPanels() : PanelManager.getActivePanels();
@@ -1159,6 +1159,7 @@ const SessionManager = (function() {
         _writeMarker();
     }
 
+    function makeRoom(incoming = []) { const held = _autosaveHeld; _autosaveHeld = true; try { PanelManager.getActivePanels().forEach(p => PanelManager.closePanel(p.getId())); incoming.forEach(id => PanelManager.removePanel(id)); } finally { _autosaveHeld = held; } }     // for a view that comes, with the ids it brings anew: not the user's closing, so no autosave follows it (there is one at each close)
     /** The restore begun last ended (its panels may still be drawing). */
     function endRestore() {
         _hold = Math.max(0, _hold - 1);
@@ -1269,7 +1270,7 @@ const SessionManager = (function() {
         loadSessionDocument,
         getCurrentSession,
         hasSession,
-        saveToLocalStorage,
+        saveToLocalStorage, makeRoom,
         loadFromLocalStorage,
         startAutosave,
         stopAutosave,

@@ -450,22 +450,21 @@ export function createViewHistory(host) {
     }
 
     /**
-     * Back or Forward landed on an entry this page wrote: show that view. A
-     * second step while one is applied is taken after it, from the address
-     * then. Nothing is recorded while it runs (_syncUrlNow); afterwards the
-     * view on screen is the one the address holds.
+     * Back or Forward landed on an entry this page wrote: show that view. A second step while one is applied is taken after it, from the address
+     * then. Nothing is recorded while it runs (_syncUrlNow); afterwards the view on screen is the one the address holds, or one to record.
      * @private
      */
     async function _onHistoryStep() {
         if (_historyBusy) { _historyAgain = true; return; }
         _historyBusy = true;
+        let left = null;        // the entry, when the user opened something else before its view stood
         try {
             // a load in flight is the user's to leave: it is aborted, and the entry is opened as a link opens it
             const marker = SessionManager.restoreMarker();
             if (host.isLoadingDataset() || (marker && marker.hold > 0)) host.supersedeLoads('History step');
             do {
                 _historyAgain = false;
-                await applier.apply();
+                left = await applier.apply();
             } while (_historyAgain);
         } catch (error) {
             console.error('Applying the history entry failed:', error);
@@ -473,12 +472,12 @@ export function createViewHistory(host) {
         } finally {
             try {
                 // what is on screen is the entry's view now: later settling is no change to push
-                const path = _liveViewKey().split('\n')[0];
-                _urlSyncView = _liveViewKey();
+                _urlSyncView = left ? `${left.datasetPath}\n${left.view ? viewJson(left.view) : ''}` : _liveViewKey();
                 _landedAt = Date.now();
-                _historyPolicy.landed({ now: _landedAt, path });
+                _historyPolicy[left ? 'written' : 'landed']({ now: _landedAt, path: _urlSyncView.split('\n')[0] });
             } catch { /* bookkeeping only: the next sync takes what is on screen */ }
             _historyBusy = false;
+            if (left) _syncUrlSoon();      // what was opened instead is an entry of its own
             const said = _said;
             _said = null;
             _emit({ said });

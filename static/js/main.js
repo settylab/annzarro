@@ -730,8 +730,7 @@ const App = (function() {
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
-        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-        incoming.forEach(id => PanelManager.removePanel(id));
+        SessionManager.makeRoom(incoming);
         if (!view) _requestKeptSize();
         const applied = await _applyView({ datasetPath, view: plan.view }, { located, closedPanels: plan.closedPanels });
         if (applied && applied.status === 'cancelled') return;
@@ -879,16 +878,16 @@ const App = (function() {
      * @param {{datasetPath: string, view: Object|null}} deepLink
      * @private
      */
-    async function _applyDeepLink(deepLink) {
+    async function _applyDeepLink(deepLink, options = {}) {
         // a link without a view (the address of a tab with no panel open, say)
         // opens on the tab's subset size, as the startup open does
         if (!deepLink.view) _requestKeptSize();
-        await _applyView(deepLink);
+        return _applyView(deepLink, options);
     }
 
     /** The address follows the view, and Back and Forward step through the views it recorded (app/view-history.js, app/history-apply.js). @private */
     const _history = createViewHistory({
-        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: _applyDeepLink, adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
+        labelOf: _labelOf, parseLink: _parseDeepLink, applyLink: (link) => _applyDeepLink(link, { returning: true }), adoptStyle: _adoptViewStyle, reconcileClosed: _reconcileClosedPanels,
         applyConstants: _applyConstants, notify: _showNotification, isLoadingDataset: () => _isLoadingDataset, noDataView: () => !!_noDataView,
         openPath: () => _lastLoadedDatasetPath || DataManager.getCurrentDataset(),
         endDatasetLoad: _endDatasetLoad,
@@ -901,7 +900,7 @@ const App = (function() {
      * layout tree (or the legacy flat panel list). Shared by deep links and
      * loaded panel sets, so both restore exactly the same way.
      * @param {{datasetPath: string, view: Object|null}} target
-     * @param {{exact?: boolean, located?: Object, trust?: boolean}} [opts] - trust:
+     * @param {{exact?: boolean, located?: Object, trust?: boolean, returning?: boolean}} [opts] - returning: a step of the history shows it (_returning); trust:
      *   the user chose this store (a Load button): cells or genes that differ
      *   are said in a notice, not asked about first
      * @private
@@ -911,11 +910,30 @@ const App = (function() {
         SessionManager.beginRestore('view');
         // a newer view, or the user choosing a dataset, ends this one (see _viewSuperseded)
         const epoch = _supersedeViews();
+        _returning = options.returning ? target : null;
         try {
             return await _applyViewNow(target, { ...options, epoch });
         } finally {
+            if (_returning === target) _returning = null;
             SessionManager.endRestore();
         }
+    }
+    // The view Back, Undo or Forward is putting on screen, until it stands. Its panels are the user's own and closed meanwhile: a dataset
+    // chosen before they are back opens with them, as it does with the panels on screen. (A link's panels are dropped: they never were the user's.)
+    let _returning = null;
+
+    /** Open the view a history step was bringing back on the dataset the user chose instead; its cells and its store are those of the dataset left. @private */
+    function _openReturning(datasetPath, carried) {
+        let view = _returning.view;
+        if (_labelOf(datasetPath) !== _labelOf(_returning.datasetPath)) {
+            view = { ...view };
+            delete view.store;
+            delete view.subset;
+        }
+        _endDatasetLoad();      // before the cells are asked for: the load of the step must not take them
+        if (carried) DataManager.setSubsetRequest(carried.request);
+        else _requestKeptSize();
+        return _applyView({ datasetPath, view }, { exact: true, returning: true });
     }
     /**
      * A view opened with its panels sets the session's default plot style (utils/session-style.js
@@ -1273,7 +1291,7 @@ const App = (function() {
                 ? `This view's dataset, ${missing}, ${notAvailableWords(located.missing || (saved && saved.path))}. Its settings are kept.`
                 : `This view's dataset, ${missing}, is not ${hw.onHere}. Its settings are kept.`;
         if (layout) {
-            PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
+            SessionManager.makeRoom();
             await PanelManager.restoreLayout(layout, {
                 placeholder: { message, onChangeDataset: () => _showChangeDataset() }
             });
@@ -1608,8 +1626,7 @@ const App = (function() {
             ...(plan.view && plan.view.layout ? collectTileIds(plan.view.layout.hierarchy) : []),
             ...plan.closedPanels.map(p => p.id).filter(Boolean)
         ]);
-        PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-        incoming.forEach(id => PanelManager.removePanel(id));
+        SessionManager.makeRoom(incoming);
 
         // keep the open store's own path when the set names it differently
         if (current && located.path && sameDatasetPath(located.path, current, listing)) located.path = current;
@@ -2713,7 +2730,7 @@ const App = (function() {
         const seq = _supersedeOpen();
         if (_growthHandle) { _growthHandle.cancel(); _growthHandle = null; }      // a newer switch withdraws the question of the older
         // the dataset's default panel set: asked BEFORE anything is loaded, by the table of design 4.4; an open it cannot apply to goes on as it always did
-        if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length, navigation: _bootNavigation.type, ticks: _offerTicks,
+        if (!offerWanted({ source, panelsOpen: PanelManager.getActivePanels().length || (_returning ? 1 : 0), navigation: _bootNavigation.type, ticks: _offerTicks,
             offerEnabled: Policy.get('dataset.panel_sets.offer_default', true) !== false, datasetPath, current: DataManager.getCurrentDataset() })) {
             return _openDatasetPlanned(datasetPath, source, seq);
         }
@@ -2916,6 +2933,7 @@ const App = (function() {
     function _openDatasetMarked(datasetPath, source, carried) {
         const chosen = isUserSource(source);
         if (chosen) { _markUserChoice(datasetPath); _supersedeViews(); }
+        if (chosen && _returning && _returning.view) return _openReturning(datasetPath, carried);
         // a view open without data opens on the chosen dataset
         if (chosen && _noDataView) {
             return _applyView({ datasetPath, view: _noDataView.view }, { exact: true })

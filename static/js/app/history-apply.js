@@ -37,7 +37,7 @@ export function createHistoryApplier(host) {
      */
     async function _applyHistoryEntry() {
         let link = await host.parseLink();
-        if (!link) return;      // no dataset in the address: not a view of ours
+        if (!link) return null;      // no dataset in the address: not a view of ours
         // From here the entry decides which cells are shown. What still loads is the view left: were it to go on, its cells would come in place
         // while the entry's store is looked for, and an entry that names no cells would keep them
         host.endDatasetLoad();
@@ -61,11 +61,11 @@ export function createHistoryApplier(host) {
             : { kind: 'reload' };
 
         if (diff.kind === 'reload') {
-            PanelManager.getActivePanels().map(p => p.getId()).forEach(id => PanelManager.closePanel(id));
-            await host.applyLink(link);
+            SessionManager.makeRoom();
+            const applied = await host.applyLink(link);
             PanelManager.updateSourcePanelSelection();
             PanelManager.ensureWelcomeFallback();
-            return;
+            return applied && applied.status === 'cancelled' ? link : null;
         }
         SessionManager.beginRestore('history');
         try {
@@ -139,6 +139,7 @@ export function createHistoryApplier(host) {
         } finally {
             SessionManager.endRestore();
         }
+        return null;
     }
 
     /** The focused gene, cell and species of a view, set where they differ from `from`. @private */
@@ -155,10 +156,11 @@ export function createHistoryApplier(host) {
         }
     }
 
-    /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry. */
+    /** The restore marker is the step's from the moment the address is the entry's: a reload at any point of it opens that entry.
+     *  Resolves to the entry's link when the user opened something else before its view stood, else to null. */
     async function apply() {
         SessionManager.beginRestore('history', { known: true });
-        try { await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }
+        try { return await _applyHistoryEntry(); } finally { SessionManager.endRestore(); }
     }
 
     return { apply };
