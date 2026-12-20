@@ -15,6 +15,7 @@ from flask import request, jsonify, current_app as app
 
 from .. import access
 from . import dataset_folders
+from ..forwarded import came_through_proxy
 from ...data.manager import data_manager
 from ...data.scan import DEFAULT_MAX_ENTRIES as DEFAULT_SCAN_ENTRIES, count_stores
 
@@ -186,7 +187,7 @@ def register_core_routes(app, api_version):
             local = ipaddress.ip_address(request.remote_addr or "").is_loopback
         except ValueError:
             local = False
-        if not local or request.headers.get("X-Forwarded-For") or request.headers.get("Forwarded"):
+        if not local or came_through_proxy(request):
             return None
         try:
             return int(psutil.virtual_memory().total)

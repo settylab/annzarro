@@ -47,7 +47,8 @@ cannot sign in; the address list is the whole control.
 
 A request that came through a reverse proxy is refused too, from whatever address, unless
 `server.proxy_count` says you trust the proxy: a proxy on the same host reaches the server from
-`127.0.0.1`, and without this rule everyone on the internet would look like loopback. So `/metrics` is
+`127.0.0.1`, and without this rule everyone on the internet would look like loopback. The rule needs a proxy that
+sends `X-Forwarded-For`, as the nginx examples of {doc}`lab-server` do. So `/metrics` is
 not reachable through the nginx of {doc}`lab-server` (which sends `X-Forwarded-For`), by design. Two ways to scrape:
 
 - Run the scraper on the server's host and point it at the application port (`127.0.0.1:8000`), for

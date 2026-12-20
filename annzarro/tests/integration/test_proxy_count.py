@@ -1,5 +1,6 @@
 """``server.proxy_count`` under ``annzarro start``: a real server behind a real reverse proxy that ends TLS. The server sees the visitor's own
 address and https, for as many proxies as the setting says, and nothing a visitor claims about itself."""
+import json
 import os
 import shutil
 import subprocess
@@ -24,14 +25,14 @@ PASSWORD = "the-right-password-1"
 
 
 @contextmanager
-def annzarro_start(folder, proxy_count):
-    """``annzarro start`` with login on and one user, alice; yields (port, the server's log)."""
+def annzarro_start(folder, proxy_count, server=""):
+    """``annzarro start`` with login on and one user, alice, and more lines of the ``server`` section; yields (port, the server's log)."""
     for name in ("home", "data"):
         (folder / name).mkdir()
     users, log, port = folder / "users.json", folder / "server.log", free_port()
     assert AuthManager(str(users)).create_user("alice", PASSWORD)
     site = folder / "site.yaml"
-    site.write_text(f"server:\n  data_dir: \"{folder / 'data'}\"\n  log_file: \"{log}\"\n  proxy_count: {proxy_count}\n"
+    site.write_text(f"server:\n  data_dir: \"{folder / 'data'}\"\n  log_file: \"{log}\"\n  proxy_count: {proxy_count}\n{server}"
                     f"auth:\n  enabled: true\n  user_file: \"{users}\"\n")
     env = {k: v for k, v in os.environ.items() if not k.startswith("ANNZARRO_")}
     env.update(ANNZARRO_HOME=str(folder / "home"), ANNZARRO_HEADLESS="1", ANNZARRO_EXIT_WITH_PARENT=str(os.getpid()),
@@ -105,7 +106,38 @@ def test_without_the_setting_nobody_is_believed(tmp_path):
 
 
 @pytest.mark.parametrize("configured, dropped", [(None, True), (0, True), (1, False), (2, False)])
-def test_the_web_server_drops_the_headers_unless_a_proxy_is_trusted(configured, dropped):
+def test_the_headers_reach_the_app_only_where_a_proxy_is_trusted(configured, dropped):
+    seen = {}
+
+    def app(environ, start_response):
+        seen.update(environ)
+        return []
+
+    claims = {"HTTP_" + name: "x" for name in ("X_FORWARDED_FOR", "X_FORWARDED_HOST", "X_FORWARDED_PROTO", "X_FORWARDED_PORT", "X_FORWARDED_BY",
+                                               "FORWARDED")}
     with patch("waitress.serve") as serve:
-        server_module._serve_with_waitress(object(), "127.0.0.1", 0, proxy_count=configured)
-    assert serve.call_args.kwargs.get("clear_untrusted_proxy_headers", True) is dropped
+        server_module._serve_with_waitress(app, "127.0.0.1", 0, proxy_count=configured)
+    assert serve.call_args.kwargs["clear_untrusted_proxy_headers"] is False, "waitress would drop them without a word"
+    list(serve.call_args.args[0]({**claims, "HTTP_HOST": "here"}, None))
+    assert {name: seen.get(name) for name in claims} == ({name: None for name in claims} if dropped else claims)
+    assert seen["HTTP_HOST"] == "here"
+
+
+def test_a_visitor_behind_an_unknown_proxy_is_not_local(tmp_path):
+    """What is meant for this computer is given to a caller on it, and not to a visitor of the proxy."""
+    with annzarro_start(tmp_path, 0, "  metrics_enabled: true\n") as (port, _), proxy(port) as front:
+        assert "annzarro_process_resident_memory_bytes" in Visitor(port).ask("GET", "/metrics")[2]
+        assert "annzarro_process" not in Visitor(front.port).ask("GET", "/metrics")[2]
+
+
+def test_the_memory_of_this_computer_is_not_told_to_a_visitor_behind_a_proxy(tmp_path):
+    """The page plans with that number: it is right for a browser on this computer only."""
+    with annzarro_start(tmp_path, 0) as (port, _), proxy(port) as front:
+        told = {}
+        for name, door in (("here", port), ("through the proxy", front.port)):
+            visitor = Visitor(door)
+            assert visitor.sign_in(PASSWORD)[0] == 302
+            status, _, text = visitor.ask("GET", "/api/v1/config")
+            assert status == 200
+            told[name] = "host_memory_bytes" in ((json.loads(text).get("ui") or {}).get("memory") or {})
+        assert told == {"here": True, "through the proxy": False}
