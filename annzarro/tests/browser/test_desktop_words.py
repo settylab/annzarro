@@ -106,3 +106,20 @@ def test_the_walk_does_see_the_words_on_the_web(plain, browser):
         assert any("On this server" in f for f in found), found
     finally:
         page.ctx.close()
+
+
+@pytest.mark.parametrize("desktop", [True, False], ids=["desktop", "web"])
+def test_the_welcome_list_names_its_place_before_the_server_has_said_who_asks(plain, browser, desktop):
+    """The list is drawn once and stays: its heading is right even where the answer on the user comes after it, here never."""
+    root, _ = plain
+    page = _page(browser, desktop=desktop)
+    held = []
+    try:
+        page.route("**/api/v1/auth/me", lambda route: held.append(route))
+        page.goto(f"{root}/")
+        heading = page.locator(".welcome-place-heading").last
+        heading.wait_for(timeout=30000)
+        assert held, "the page has asked, and has no answer"
+        assert heading.text_content() == ("On this computer" if desktop else "On this server")
+    finally:
+        page.ctx.close()
