@@ -63,13 +63,28 @@ function questions() {
 const sentence = (q) => [q.title, q.message].filter(Boolean).join(': ');
 
 /**
+ * A plot that says in its own place, not in a placeholder, why it draws nothing: a Count Plot without an axis or with a setting it cannot
+ * draw, a Cell-Gene Plot that asks for its groups, its genes or fewer levels. No work will draw it, so nothing is waited for.
+ */
+function asksFor(tile) {
+    const count = tile && tile.querySelector('.ccnt-state:not([hidden])');
+    if (count && text(count)) return { state: noticeEnd(count.dataset.state) || 'nodata', message: text(count) };
+    const empty = tile && tile.querySelector('.cgene-area--empty');
+    if (!empty) return null;
+    const steps = [...empty.querySelectorAll('.cgene-checklist li[data-done="false"] .cgene-checklist__text')].map(text);
+    const levels = text(empty.querySelector('.cgene-inactive:not([hidden]) .cgene-inactive__text'));
+    if (!steps.length && !levels) return null;
+    return { state: 'nodata', message: steps.length ? `${empty.querySelector('.cgene-checklist').getAttribute('aria-label')}: ${steps.join(', ')}.` : levels };
+}
+
+/**
  * A panel that shows a placeholder instead of a graph: `{state, message}` when it stays (utils/headless-ready.js noticeEnd, by the
  * notice's kind: a source's state on the placeholder or its notice card, else the placeholder's own `data-kind`), or `{pending}` while
  * work that will draw it is queued or under way ("Counting 200 cells…").
  */
 function placeholderOf(tile) {
     const el = tile && tile.querySelector('.coverage-placeholder');
-    if (!el) return null;
+    if (!el) return asksFor(tile);
     const card = el.closest('.filter-notice');
     const kind = el.dataset.scoreState || (card && card.dataset.work === 'building' ? 'building' : card && card.dataset.work === 'waiting' ? 'waiting' : card && card.dataset.state) || el.dataset.kind || '';
     const lines = [...el.querySelectorAll('li, .filter-notice__text')].map(text).filter(Boolean);

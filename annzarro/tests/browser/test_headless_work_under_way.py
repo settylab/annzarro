@@ -100,6 +100,29 @@ def test_a_plot_that_waits_for_its_final_groups_is_not_final_and_is_not_exported
         assert dict(page.evaluate(NAMES, PLOT)) == RIGHT
 
 
+@pytest.mark.parametrize("has,says", [({}, "To draw this plot: Choose groups, Add genes."),
+                                      ({"cellAxis": {"type": "obs", "key": "cell_type"}}, "To draw this plot: Add genes.")], ids=["empty", "no-genes"])
+def test_a_plot_that_asks_for_its_groups_or_genes_ends_the_wait_with_what_it_asks(page, has, says):  # noqa: F811
+    plot = "cell-gene-a"
+    config = {"id": plot, "title": "Cell-Gene Plot 1", "version": 1, "mode": "dots", "sections": [], **has}
+    layout = {"v": 1, "hierarchy": [{"type": "tile", "id": plot}], "controlState": {}, "panelConfigs": {plot: config}}
+    doc = {"name": "asks", "dataset": STORE, "view": {"v": 1, "subset": None, "layout": layout}}
+    assert page.evaluate(OPEN, [doc, {"dataset": STORE, "timeoutMs": 60000}])["status"] == "success"
+    done = page.evaluate(SETTLED, [[plot], {"timeoutMs": 15000}])
+    assert done["ok"] is True, f"waited for a plot that nothing will draw: {done}"
+    assert done["panels"][plot] == {"state": "nodata", "message": says}, done
+
+
+@pytest.mark.parametrize("has,says", [({"mode": "bar"}, "Choose X to count cells."),
+                                      ({"mode": "density", "x": {"source": {"type": "obs", "key": "cell_type"}}}, "needs a numeric X")], ids=["no-axis", "needs-a-number"])
+def test_a_count_plot_that_draws_nothing_ends_the_wait_with_what_it_says(page, has, says):  # noqa: F811
+    layout = {"v": 1, "hierarchy": [{"type": "tile", "id": COUNT}], "controlState": {}, "panelConfigs": {COUNT: {"id": COUNT, "version": 1, **has}}}
+    doc = {"name": "asks", "dataset": STORE, "view": {"v": 1, "subset": None, "layout": layout}}
+    assert page.evaluate(OPEN, [doc, {"dataset": STORE, "timeoutMs": 60000}])["status"] == "success"
+    done = page.evaluate(SETTLED, [[COUNT], {"timeoutMs": 15000}])
+    assert done["ok"] is True and done["panels"][COUNT]["state"] == "nodata" and says in done["panels"][COUNT]["message"], done
+
+
 def test_a_failed_answer_ends_the_wait_and_the_plot_says_so(page):  # noqa: F811
     def fail(route):
         if _is_final(route) and not _estimates_only(route):
