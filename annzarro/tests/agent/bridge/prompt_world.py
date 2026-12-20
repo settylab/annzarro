@@ -27,9 +27,10 @@ def free_port():
 class Started:
     """``annzarro start`` with one dataset, and its page: unlocked as the user does it, by ``annzarro agent unlock``."""
 
-    def __init__(self, folder, page="a" * 16, **env):
+    def __init__(self, folder, page="a" * 16, python=sys.executable, **env):
+        """``python``: what runs AnnZarro and the helper."""
         from annzarro.tests.server.rich_store import make_rich_store
-        self.folder, self.page = folder, page
+        self.folder, self.page, self.python = folder, page, python
         self.state, self.port, self.log = folder / "state", free_port(), folder / "start.log"
         self.state.mkdir(mode=0o700, parents=True)
         (folder / "data").mkdir()
@@ -47,7 +48,7 @@ class Started:
 
     def start(self):
         with open(self.log, "a") as log:
-            self.process = subprocess.Popen([sys.executable, "-m", "annzarro.cli", "start", "--no-browser"], env={**self.env, **self.settings},
+            self.process = subprocess.Popen([self.python, "-m", "annzarro.cli", "start", "--no-browser"], env={**self.env, **self.settings},
                                             stdout=log, stderr=subprocess.STDOUT, cwd=self.folder)
         end = time.monotonic() + 60
         while not self._answers():
@@ -105,7 +106,7 @@ class Started:
     # ---- the agent's computer ------------------------------------------------------------------------------------------------------------
 
     def helper(self, *args, stdin="", **env):
-        return subprocess.run([sys.executable, "-m", "annzarro.cli", *args], input=stdin, capture_output=True, text=True, timeout=100,
+        return subprocess.run([self.python, "-m", "annzarro.cli", *args], input=stdin, capture_output=True, text=True, timeout=100,
                               env={**self.env, **env}, cwd=self.folder / "home")
 
     def connect(self, text, name="Agent A", *more):

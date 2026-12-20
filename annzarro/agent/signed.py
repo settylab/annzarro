@@ -18,7 +18,7 @@ import threading
 import time
 from typing import NamedTuple, Optional
 
-from annzarro.agent import fingerprint, keys, messages, wire
+from annzarro.agent import fingerprint, keys, messages, versions as protection, wire
 
 MAX_NONCES = 8
 NONCE_S = 50                # chosen: a nonce lives 60 s from when it was made, and the answer that brought it was on its way for some of them
@@ -84,10 +84,12 @@ class MayHaveHappened(SignedWayError):
 
 class SignedWay:
     """``door`` and ``next_door``: the fingerprints (``AZS1-...``) of AnnZarro's key and, where one was announced, its next key. ``key`` and
-    ``grant``: the agent's private key and, once it is allowed, the id of its grant. Threads may share one object."""
+    ``grant``: the agent's private key and, once it is allowed, the id of its grant. ``versions``: the list the agent says with each request,
+    this release's own where None. Threads may share one object."""
 
-    def __init__(self, send, door, next_door=None, key=None, grant=None, versions="1", clock=time.monotonic):
-        self._send, self.key, self.grant, self.versions, self._clock = send, key, grant, versions, clock
+    def __init__(self, send, door, next_door=None, key=None, grant=None, versions=None, clock=time.monotonic):
+        self._send, self.key, self.grant, self._clock = send, key, grant, clock
+        self.versions = protection.written(protection.KNOWN) if versions is None else versions
         self._doors = list(dict.fromkeys(fingerprint.read(text) for text in (door, next_door) if text))
         self._public = {}               # fingerprint -> the public key, learned from a ``hello``
         self._nonces = []               # (until, nonce), the oldest first
