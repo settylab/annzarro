@@ -211,6 +211,18 @@ test('an unrecorded change is a setting, a panel, a share or a focus that differ
     assert.equal(unrecordedChange(base({ id: 'cell-plot-1', pointSize: 7 }), base({ id: 'cell-plot-1', pointSize: 3 })), false);
 });
 
+test('a row height that was dragged is an unrecorded change', () => {
+    const at = (...heights) => ({ constants: {}, layout: { panelConfigs: {}, controlState: {},
+        hierarchy: heights.map((height, i) => ({ ...tile(`cell-plot-${i}`), ...(height === null ? {} : { height }) })) } });
+    assert.equal(unrecordedChange(at(890, 400), at(890, 400)), false);
+    assert.equal(unrecordedChange(at(740, 400), at(890, 400)), true);
+    assert.equal(unrecordedChange(at(890, 300), at(890, 400)), true);
+    assert.equal(unrecordedChange(at(890, 402), at(890, 400)), false);      // rounding
+    // a view kept without heights (an older link) says nothing about them; the row beside it still counts
+    assert.equal(unrecordedChange(at(890, 400), at(null, null)), false);
+    assert.equal(unrecordedChange(at(890, 300), at(null, 400)), true);
+});
+
 test('what an axis remembers of its earlier picks is not a change of the view', () => {
     const base = (x) => ({ constants: {}, layout: { hierarchy: [tile('cell-plot-1')], panelConfigs: { 'cell-plot-1': { id: 'cell-plot-1', x } }, controlState: {} } });
     const pick = { type: 'obs', key: 'total_counts', column: '' };

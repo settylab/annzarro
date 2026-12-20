@@ -244,3 +244,73 @@ def test_back_while_the_address_takes_a_control_s_memory_is_one_step(page_on):
     assert page.evaluate("() => history.state.azIdx || 0") == before - 1
     R.idle(page)
     assert page.evaluate(R.CONFIG, A)["x"]["key"] != "total_counts"
+
+
+#: every write of the address waits from `hold = true` until `release()`; `writes` holds the row height in each that waits
+HOLD_WRITES = """(() => { const Real = window.CompressionStream, waiting = [];
+  window.writes = []; window.steps = [];
+  window.release = () => { window.hold = false; waiting.splice(0).forEach((go) => go()); };
+  window.CompressionStream = function (format) {
+    const gate = new TransformStream({ async transform(chunk, out) {
+      if (window.hold) { window.writes.push(JSON.parse(new TextDecoder().decode(chunk)).layout.hierarchy.find((n) => n.type !== 'selector').height); await new Promise((go) => waiting.push(go)); }
+      out.enqueue(chunk); } });
+    return { writable: gate.writable, readable: gate.readable.pipeThrough(new Real(format)) }; };
+  addEventListener('popstate', (e) => window.steps.push((e.state && e.state.azIdx) || 0)); })()"""
+INDEX = "() => (history.state && history.state.azIdx) || 0"
+HEIGHT = "() => window.sessionManager.captureView().layout.hierarchy.find((n) => n.type !== 'selector').height"
+
+
+@pytest.mark.parametrize("engine", ["chromium", "webkit"])
+def test_back_while_the_address_takes_a_dragged_height_keeps_the_height(server, engine):
+    """A height just dragged is a change of the user's that no entry holds yet: a Back pressed during its write keeps it, as an
+    entry of its own. The next Back shows the height before, and Forward the dragged one again."""
+    root, data = server
+    with playwright.sync_playwright() as p:
+        try:
+            browser = getattr(p, engine).launch()
+        except Exception as exc:                     # pragma: no cover - the engine is not installed here
+            pytest.skip(f"{engine} is not installed: {exc}")
+        try:
+            page = browser.new_context(viewport={"width": 1600, "height": 1000}).new_page()
+            page.set_default_timeout(20000)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            R.Holder(page, series_only=True)
+            page.add_init_script(HOLD_WRITES)
+            page.goto(make_link(root, data / FIRST, ids=(A,)))
+            page.wait_for_selector(f'.tile[data-tile-id="{A}"] .js-plotly-plot', timeout=60000)
+            R.idle(page)
+            settled_address(page)
+            for axis, column in (("x", "pca0"), ("y", "pca1")):
+                R.choose(page, A, axis, R.AXES[column])
+                R.idle(page)
+                settled_address(page)
+            at, before = page.evaluate(INDEX), page.evaluate(HEIGHT)
+            page.evaluate("() => { window.hold = true; window.steps.length = 0; }")
+            handle = page.locator(".split-handle[data-panel-handle='true']").first
+            handle.scroll_into_view_if_needed()
+            box = handle.bounding_box()
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x, y - 150, steps=6)
+            page.mouse.up()
+            dragged = page.evaluate(HEIGHT)
+            assert dragged < before - 100, (before, dragged)
+            page.wait_for_function("(h) => window.writes.includes(h)", arg=dragged, timeout=15000)
+            page.evaluate("() => history.back()")
+            page.wait_for_function("() => window.steps.length > 0", timeout=15000)
+            page.evaluate("() => window.release()")
+            R.idle(page)
+            settled_address(page)
+            assert page.evaluate(HEIGHT) == dragged, "the height is kept"
+            assert page.evaluate(INDEX) == at + 1, "as an entry of its own"
+            # a step asked for while the one before still moves is shown after it: each is waited for by what it shows
+            for forward, index, height in ((False, at, before), (True, at + 1, dragged)):
+                step(page, forward=forward)
+                page.wait_for_function(f"(want) => JSON.stringify([({INDEX})(), ({HEIGHT})()]) === JSON.stringify(want)", arg=[index, height], timeout=15000)
+                settled_address(page)
+                assert [page.evaluate(INDEX), page.evaluate(HEIGHT)] == [index, height]
+            assert not errors, errors
+        finally:
+            browser.close()
