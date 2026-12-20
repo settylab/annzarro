@@ -81,7 +81,7 @@ function isPrivateHost(hostname) {
  * The program's path as one word of a shell command: as it stands when it needs no quoting, else quoted for the platform's shell
  * (single quotes; double quotes on Windows). A path that cannot be quoted safely, or none, is the plain command name.
  */
-function shellWord(path, platform) {
+export function shellWord(path, platform) {
     const plain = 'annzarro';
     if (typeof path !== 'string' || !path || path.length > 1000 || /[\p{C}\u2028\u2029`]/u.test(path)) return plain;
     if (platform === 'win32') {

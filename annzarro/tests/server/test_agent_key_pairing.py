@@ -44,6 +44,9 @@ def test_collect_waits_until_the_paste_and_is_allowed_once(made):
     assert told["status"] == "allowed" and told["grant"] == row["id"] and told["page"] == "open" and told["user"] is None
     assert tab.poll()["requests"] == []
     shown = tab.row(told["grant"])
+    late = tab.paste(agent.code(invite)).get_json()
+    assert (row["came"], late["came"], late["status"]) == (False, True, "waiting"), "the same code once more waits for nobody, and the page is told"
+    assert tab.post(f"grants/{late['id']}/deny").status_code == 200
     assert (shown["status"], shown["name"], shown["way"], shown["page"], shown["datasets"]) == ("allowed", "Agent A", "encrypted", "here", ["a.zarr"])
     assert agent.tool("whoami") == (200, None)
     # a lost answer, two hours later, when the invitation has long ended

@@ -8,6 +8,8 @@ import { levelLines } from './panel-levels.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
 import { fromWords, transportWords } from './allow-facts.js';
+import { WAY } from './connect-words.js';
+import { pageLine } from './panel-requests.js';
 
 const IMAGE_CHOICES = { off: 'Off', ask: 'Ask each time', on: 'Always' };
 
@@ -39,12 +41,15 @@ function row(grant, ctx) {
         const used = grant.last_used ? ` · last active ${clock(grant.last_used)}${grant.last_address ? ` from ${fromWords(grant.last_address)}` : ''}` : ' · not used yet';
         const over = transportWords(grant) ? ` · ${transportWords(grant)}` : '';
         lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}${over}`));
+        const elsewhere = pageLine(grant, ctx, card);
+        if (elsewhere) lines.push(elsewhere);
         for (const d of grant.datasets || []) lines.push(scopeRow(grant, d, policy, act, names));
         // the row's tick after Allow: a scope of its own, `{see_view}` alone (contract C9)
         const tick = h('input', { class: 'form-check-input', attrs: { type: 'checkbox', id: `agents-view-${grant.id}` }, data: { focusKey: `view-${grant.id}` } });
         tick.checked = grant.see_view === true;
         tick.addEventListener('change', () => act(grant.id, (api) => api.seeView(grant.id, tick.checked, grant.version)));
-        lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
+        // "my current view" is the view of the agent's own page: there is no tick in another one
+        if (!elsewhere) lines.push(h('div', { class: 'form-check small' }, tick, h('label', { class: 'form-check-label', text: 'Can see my current view', attrs: { for: `agents-view-${grant.id}` } })));
         if (grant.paused || ctx.allPaused) lines.push(h('div', { class: 'small fw-semibold', text: 'Paused: its requests are refused.' }));
         lines.push(...levelLines(grant, ctx, card));
     }
@@ -56,7 +61,7 @@ function row(grant, ctx) {
         const yes = await askInCard(card, ['Revoke access for ', framed(grant.name), '? It is disconnected at once.'], 'Revoke');
         if (yes) act(grant.id, (api) => api.revoke(grant.id));
     }, { kind: 'danger', focusKey: `revoke-${grant.id}` }));
-    card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name)), ...lines, h('div', { class: 'd-flex gap-2 mt-1' }, ...actions));
+    card.append(h('div', { class: 'agents-row-head' }, agentName(grant.name), grant.way ? h('span', { class: `agents-way agents-way-${grant.way}`, text: ` \u00b7 ${WAY[grant.way]}` }) : null), ...lines, h('div', { class: 'd-flex gap-2 mt-1' }, ...actions));
     return card;
 }
 

@@ -30,9 +30,10 @@ export function isActive(grant, now) {
  * @param {{grants?: object[], renders?: object[], proposals?: object[], paused?: boolean}} state - the server's state answer
  * @param {number} now - ms since the epoch
  * @param {string|null} [acted] - the agent whose change was just applied without asking
+ * @param {number} [messages] - lines of the panel that wait for the user's word (panel-requests.js `messageCount`)
  * @returns {{state: string, label: string, badge: number|null, dot: 'none'|'grey'|'green'|'bar', ring: number|null, announce: string}}
  */
-export function buttonState(state, now, acted = null) {
+export function buttonState(state, now, acted = null, messages = 0) {
     const grants = ((state && state.grants) || []).filter(live);
     const allowed = grants.filter((g) => g.status === 'allowed');
     const pending = grants.filter((g) => g.status === 'pending');
@@ -43,15 +44,15 @@ export function buttonState(state, now, acted = null) {
     const result = (kind, label, extra = {}) => ({ state: kind, label: `Agents: ${label}`, badge: null, dot: 'none', ring: null, announce: `Agents: ${label}`, ...extra });
 
     if (acted) return result('acting', `${agentLabel(acted)} changed this view`, { dot: 'green' });
-    // a pause keeps the pending cards (M3 contract 4.2): they still wait for the user
-    if (!proposals.length) {
+    // a pause keeps the pending cards (M3 contract 4.2), and what the panel has to say: they still wait for the user
+    if (!proposals.length && !messages) {
         if (state && state.paused && grants.length) return result('paused', 'paused', { dot: 'bar' });
         if (allowed.length && allowed.every((g) => g.paused) && !pending.length) return result('paused', 'paused', { dot: 'bar' });
     }
 
-    const waiting = pending.length + consent.length + proposals.length;
+    const waiting = pending.length + consent.length + proposals.length + messages;
     if (waiting) {
-        const word = proposals.length === waiting ? 'proposal' : 'request';
+        const word = proposals.length === waiting ? 'proposal' : messages === waiting ? 'message' : 'request';
         return result('waiting', waiting === 1 ? `1 ${word} is waiting` : `${waiting} ${word}s are waiting`, { badge: waiting });
     }
     if (drawing.length) {

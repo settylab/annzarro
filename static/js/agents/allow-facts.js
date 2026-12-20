@@ -6,14 +6,15 @@
  */
 import { isLoopbackHost, oneLine } from './connect-prompt.js';
 import { clock } from './dom.js';
+import { isDesktop } from '../utils/host-words.js';
 
 /** The sentence that stops a leaked code (amendment 5): the agent that pairs with it says it is waiting. */
 export const ALLOW_ONLY_AFTER = 'Allow only after your agent says it is waiting for you.';
 
-/** "this computer" for a loopback address, else the address as the server saw it (cut, one line); '' when none is known. */
+/** The computer AnnZarro runs on, for a loopback address: through a tunnel "this computer" would be another one, in the app it is this. Else the address as the server saw it (cut, one line); '' when none is known. */
 export function fromWords(address) {
     if (!address) return '';
-    return isLoopbackHost(address) ? 'this computer' : oneLine(address, 60);
+    return isLoopbackHost(address) ? (isDesktop() ? 'this computer' : 'AnnZarro\u2019s own computer') : oneLine(address, 60);
 }
 
 /** "with the pairing code you made at 14:02" or "without a pairing code" (said after where it came from); '' for a grant that says nothing. */
