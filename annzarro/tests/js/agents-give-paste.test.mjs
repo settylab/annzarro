@@ -36,7 +36,7 @@ async function give(answers, copies, env = {}) {
     const api = { makePrompt: async () => { const next = answers[Math.min(w.asked, answers.length - 1)]; w.asked += 1; if (next instanceof Error) throw next; return { connect: next, expires: '2099-01-01T00:00:00Z' }; } };
     w.section = createGiveSection({ api, getState: () => ({ policy: { reach: {} } }), instance: () => 'x', isOpen: () => true, paste: async () => null, location: LOC,
         copy: async (text) => { w.copied.push(text); return copies ? copies.shift() : true; }, now: () => w.clock, ...env });
-    document.body.append(w.section.el);
+    globalThis.document.body.append(w.section.el);
     w.section.refresh();
     await settle();
     w.text = () => w.section.el.textContent;
@@ -124,7 +124,7 @@ function pasting(state, answer) {
     const press = async (code) => {
         const said = paste(code);
         await settle();
-        const dialog = document.body.all().find((n) => String(n.className).includes('agents-dialog'));
+        const dialog = globalThis.document.body.all().find((n) => String(n.className).includes('agents-dialog'));
         dialog.all().find((n) => n.tagName === 'BUTTON' && n.textContent === 'Allow').click();
         return said;
     };

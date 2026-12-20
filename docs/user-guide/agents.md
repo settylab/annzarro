@@ -34,7 +34,7 @@ and paste the key into the page. **Lock** in the panel ends that again. **Escape
 Open the dataset the agent may read, then the panel. Under **Connect an agent**:
 
 1. **Give your agent a prompt.** Press **Copy** and paste the text into your agent's chat. If your page
-   is at an address that works only on one computer (`localhost`), the panel first asks where the agent
+   is at an address that works only on one computer (localhost), the panel first asks where the agent
    runs, because that decides the address in the prompt.
 2. **Allow an agent.** The agent prints a request code that starts with `AZA1-`. Paste it into the
    field, press **Continue…**, select the datasets the agent may read and press **Allow**.
