@@ -205,7 +205,7 @@ def test_enter_on_the_number_a_box_shows_sets_that_limit(page, served, which):
     sel = f"#color-{which}-{CP}"
     shown = page.input_value(sel)
     page.click(sel)
-    page.keyboard.press("Control+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type(shown)
     page.keyboard.press("Enter")
     key = f"color{which.title()}"

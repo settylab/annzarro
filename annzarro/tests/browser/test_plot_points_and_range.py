@@ -514,7 +514,7 @@ def test_a_limit_typed_after_another_colour_was_picked_holds_at_the_first_draw(p
     typed = round(float(np.median(score)), 3)
     assert score.min() < typed < score.max()
     box.click()
-    page.keyboard.press("Control+A")
+    page.keyboard.press("ControlOrMeta+A")
     page.keyboard.type(str(typed))
     page.keyboard.press("Enter")
     until(page, "([id, v]) => window.PanelManager.getPanel(id).getConfig().colorMax === v", [CP, typed])
