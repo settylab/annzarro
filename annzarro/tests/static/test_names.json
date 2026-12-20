@@ -238,6 +238,28 @@
   "test_the_authority_file_is_kept_whole_and_the_proxy_is_in_the_command",
   "test_the_run_file_wins_for_an_agent_that_connected_by_a_prompt"
  ],
+ "annzarro/tests/agent/bridge/test_key_versions.py": [
+  "test_a_connected_agent_goes_up_without_a_new_prompt",
+  "test_a_connection_of_a_later_annzarro_is_not_taken_down",
+  "test_a_door_that_offers_less_is_not_moved_up_to",
+  "test_a_lowered_hello_on_the_way_is_not_annzarros",
+  "test_a_new_agent_has_the_best_version_of_both",
+  "test_a_request_that_ended_keeps_what_was_offered",
+  "test_a_running_agent_of_the_version_that_is_gone",
+  "test_a_running_agent_on_the_pages_port_notices_it_at_the_next_answer",
+  "test_a_side_that_offers_p_384_alone_is_named",
+  "test_a_side_with_an_older_openssl_is_named",
+  "test_a_version_only_one_side_has_changes_nothing_but_is_remembered",
+  "test_a_version_retired_at_annzarro",
+  "test_a_version_retired_here_is_not_even_dialled",
+  "test_an_annzarro_that_offers_less_than_before_is_asked_nothing",
+  "test_connect_again_takes_a_connection_up",
+  "test_on_annzarros_computer_the_same_rule_holds",
+  "test_only_the_users_word_takes_an_agent_down",
+  "test_the_rule_for_every_meeting",
+  "test_this_release_has_version_1_and_has_retired_none",
+  "test_what_is_no_list_of_versions_is_not_gone_on_with"
+ ],
  "annzarro/tests/agent/bridge/test_key_ways.py": [
   "test_a_certificate_of_another_annzarro_is_not_known",
   "test_a_certificate_that_ended_is_told_from_a_lost_answer",
@@ -3104,6 +3126,12 @@
   "test_a_story_draws_every_panel",
   "test_check_render_passes_each_story",
   "test_the_tool_writes_the_figures_and_a_manifest"
+ ],
+ "annzarro/tests/agent/test_versions.py": [
+  "test_a_better_version_is_one_both_have_and_never_a_lower_one",
+  "test_a_list_is_read_as_it_was_written",
+  "test_anything_else_is_no_list",
+  "test_this_release_has_version_1_alone"
  ],
  "annzarro/tests/agent/test_wire_shared.py": [
   "test_both_sides_hold_the_wire_value",
@@ -17251,6 +17279,7 @@
   "test_the_pages_own_port_is_not_taken",
   "test_the_port_after_the_pages_is_tried_first_and_then_the_next",
   "test_the_port_and_the_version_are_numbers_in_the_environment",
+  "test_the_port_is_free_when_the_stop_returns_however_late_the_loops_thread_is",
   "test_the_port_is_given_back_at_the_stop_and_when_agents_stay_off",
   "test_the_port_must_be_free_on_loopback_too",
   "test_the_port_used_last_comes_first_and_is_not_taken_from_the_page",
@@ -18503,6 +18532,30 @@
  "annzarro/tests/server/test_agent_values_off.py": [
   "test_render_checks_with_the_same_scope",
   "test_the_check_tool_looks_a_cell_up_only_with_the_values_scope"
+ ],
+ "annzarro/tests/server/test_agent_versions.py": [
+  "test_a_damaged_list_is_refused",
+  "test_a_hello_with_a_lowered_list_is_not_annzarros",
+  "test_a_list_changed_on_the_way_back_is_not_annzarros",
+  "test_a_list_changed_on_the_way_to_annzarro_never_counts",
+  "test_a_newer_openssl_connects_to_an_older_one_by_p_384_alone",
+  "test_a_refused_request_counts_for_nothing_and_runs_nothing",
+  "test_a_refused_version_is_no_use_of_the_grant",
+  "test_a_version_only_one_side_has_changes_nothing",
+  "test_a_version_retired_here",
+  "test_a_version_the_agent_retired",
+  "test_an_agent_below_the_best_version_of_both_is_told_which",
+  "test_an_agent_that_has_ended_hears_that_and_not_its_version",
+  "test_an_older_openssl_connects_to_the_entrance",
+  "test_hello_and_the_signed_answers_say_the_versions_and_the_next_key",
+  "test_hello_names_the_side_with_the_older_openssl",
+  "test_hello_says_what_is_offered_to_everybody",
+  "test_lists_at_the_real_entrance",
+  "test_nobody_connects_with_a_version_that_is_not_the_one_to_use",
+  "test_the_rule_for_every_meeting_of_two_lists",
+  "test_the_run_file_says_what_is_offered",
+  "test_use_version_made_up_on_the_way_is_not_annzarros",
+  "test_without_a_list_an_agent_has_the_version_it_uses"
  ],
  "annzarro/tests/server/test_agent_view_form.py": [
   "test_a_list_given_as_one_value_of_a_filter_is_cut_and_labelled_too",

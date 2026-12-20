@@ -752,6 +752,22 @@ def test_the_port_is_given_back_at_the_stop_and_when_agents_stay_off(serve, monk
     assert refused.problem == "no run file." and entrance.EXTENSION not in refused.app.extensions and not listeners.held_by_another(port)
 
 
+def test_the_port_is_free_when_the_stop_returns_however_late_the_loops_thread_is(serve, monkeypatch):
+    stopped, close = threading.Event(), entrance._Server.server_close
+
+    def late(server):
+        if threading.current_thread().name == "agent-entrance":
+            stopped.wait(20)
+        close(server)
+    monkeypatch.setattr(entrance._Server, "server_close", late)
+    served = serve()
+    try:
+        served.entrance.close()
+        assert not listeners.held_by_another(served.port)
+    finally:
+        stopped.set()
+
+
 # ---- settings ----------------------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name,value", [("entrance", "no"), ("entrance", 0), ("port", "8001"), ("port", 65536), ("port", -1), ("port", True),

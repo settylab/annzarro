@@ -16,6 +16,7 @@ import logging
 import os
 from typing import Any, Mapping
 
+from annzarro.agent import versions
 from annzarro.server.policy.registry import Key, declare, policy_guide
 from annzarro.server.policy.types import Bool, Enum, Int, PolicyValueError, Text
 
@@ -27,7 +28,7 @@ YAML = "agent.connections"
 _GUIDE = "deployment/admin.html"
 
 #: The newest protection version of the entrance: TLS 1.3, its suite, its key exchange and the kind of key (contract 0.10.0, 8.1)
-PROTECTION_VERSION = 1
+PROTECTION_VERSION = versions.KNOWN[-1]
 
 #: The levels an agent can hold, lowest first: each includes the ones before it (the server's ladder, ``server/agent/levels.py``, and the page read this)
 LEVELS = ("ask", "add", "change")

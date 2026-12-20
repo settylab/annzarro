@@ -31,6 +31,7 @@ from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.wrappers import Response
 
 from annzarro.agent import version1, wire
+from annzarro.agent.versions import HEADER
 from annzarro.server import admin, listeners
 from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
@@ -200,6 +201,9 @@ class _Handler(WSGIRequestHandler):
         for name in [n for n in environ if n in _NOT_BELIEVED or n.startswith("HTTP_X_FORWARDED_")]:
             del environ[name]
         environ["wsgi.url_scheme"] = "https"            # werkzeug goes by a context of the server's own, and here each connection has one
+        said = self.headers.get_all(HEADER, [])
+        if len(said) > 1:                       # werkzeug makes one list of two
+            environ["HTTP_" + HEADER.upper().replace("-", "_")] = " ".join(said)
         environ["wsgi.input"] = io.BytesIO(self.body)
         if "CONTENT_LENGTH" in environ:         # said twice, it could be another number than the one that was read
             environ["CONTENT_LENGTH"] = str(len(self.body))
@@ -314,7 +318,8 @@ class Entrance:
         for sock in self._sockets:
             sock.close()
         for server in self._servers:
-            server.shutdown()               # its loop closes the socket
+            server.shutdown()               # returns when its loop has ended; the loop's thread closes the socket only after that
+            server.server_close()           # so that the port is free when this returns
         self._servers = []
 
     def finish(self, until) -> None:

@@ -42,6 +42,7 @@ from annzarro.server import atomic_store, request_token
 from annzarro.server.policy import agents as settings
 from annzarro.utils import process
 from annzarro.utils.loopback import is_loopback
+from . import versions
 from .files import cached
 from .instance import state_dir
 from annzarro.utils import private_files
@@ -387,7 +388,7 @@ def start_run(config, instance, entrance=None):
             record["request_token"] = token
         door = entrance and entrance.local_url()
         if door:
-            record.update(entrance=door, server_key=entrance.fingerprint, versions=[settings.PROTECTION_VERSION])
+            record.update(entrance=door, server_key=entrance.fingerprint, versions=versions.offered(config))
         if url.startswith("https:"):
             from .reach import certificate_sha256
             record["cert_sha256"] = certificate_sha256(config)

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from annzarro import __version__
 from annzarro.agent import version1, wire
 
 
@@ -150,14 +151,43 @@ def readable(way, scheme) -> list:
             "This connection is not encrypted: what you send and receive can be read on the way."]
 
 
-def protection(way, server_hybrid) -> str:
+# ---- protection versions (8.4) -----------------------------------------------------------------------------------------------------------
+
+def offers_less(best, newest, sent=False) -> Said:
+    """``sent``: a request of the agent had left before this was known, so the sentence does not say that nothing did."""
+    return Said(f"This AnnZarro used protection version {best} before and offers only {newest} now. That should not happen. Tell the user; connect again only "
+                f"if they confirm AnnZarro was changed on purpose.{'' if sent else ' Nothing was sent.'}",
+                "Tell the user. Only if they confirm it, run `annzarro agent connect` with a new prompt and `--again`.")
+
+
+def no_longer_accepted(newest) -> Said:
+    return Said(f"This AnnZarro no longer accepts protection version {newest}, the newest this annzarro ({__version__}) knows. Update annzarro on the "
+                f"agent's computer.", TELL)
+
+
+def retired_prompt(version) -> Said:
+    return Said(f"This prompt offers only protection version {version}, which this annzarro no longer uses because it is no longer safe. Update AnnZarro "
+                f"where it runs. Nothing was sent.", TELL)
+
+
+def retired_connection(version) -> Said:
+    return Said(f"This connection uses protection version {version}, which this annzarro no longer uses because it is no longer safe. Connect again with a "
+                f"new prompt. Nothing was sent.", ASK_PROMPT)
+
+
+def unknown_version(version) -> Said:
+    return Said(f"This connection uses protection version {version}, which this annzarro ({__version__}) does not know. Update annzarro on the agent's "
+                f"computer. Nothing was sent.", TELL)
+
+
+def protection(way, server_hybrid, version=1) -> str:
     """The version, and at the encrypted door the key exchange: from both sides' OpenSSL, since this Python may not name it."""
     if way != wire.WAY_ENTRANCE:
-        return "Protection version 1."
+        return f"Protection version {version}."
     if version1.has_hybrid() and server_hybrid:
-        return f"Protection version 1. Key exchange: {version1.HYBRID} (expected)."
+        return f"Protection version {version}. Key exchange: {version1.HYBRID} (expected)."
     where = "AnnZarro's computer" if version1.has_hybrid() else "this computer"
-    return (f"Protection version 1. Key exchange: P-384, not post-quantum, because the Python on {where} has an OpenSSL older than 3.5 "
+    return (f"Protection version {version}. Key exchange: P-384, not post-quantum, because the Python on {where} has an OpenSSL older than 3.5 "
             f"(expected).")
 
 
