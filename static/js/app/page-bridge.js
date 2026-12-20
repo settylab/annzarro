@@ -64,7 +64,7 @@ export const LEAVE_MS = 1000;
  * @param {function(): void} p.shortcuts - opens Keyboard Shortcuts
  * @param {Object} p.panels - PanelManager (createPanelInLayout)
  * @param {Object} p.policy - Policy (panelEnabled)
- * @param {Object} p.sessions - SessionManager (saveToLocalStorage)
+ * @param {Object} p.sessions - SessionManager (saveToLocalStorage, leaveOnPurpose)
  * @param {{ENABLED: boolean}} p.autosave - Config.AUTOSAVE
  * @param {function(): Promise<string>} p.shareUrl - the link Copy Share Link would copy (no local path)
  * @param {function(): {writeNow: function(): void}} p.history - the address that follows the view
@@ -78,6 +78,8 @@ export function pageEntries({ shortcuts, panels, policy, sessions, autosave, his
     return {
         run: createRunBridge({ doc, shortcuts, addPanel: (type) => policy.panelEnabled(type) && panels.createPanelInLayout(type) }),
         leave: async () => {
+            // first, as the shell waits no longer than the save: a window it destroys sends no pagehide, and did not crash
+            if (sessions.leaveOnPurpose) sessions.leaveOnPurpose();
             let timer;
             try {
                 const saved = Promise.resolve(autosave.ENABLED ? sessions.saveToLocalStorage() : null).catch(() => {});

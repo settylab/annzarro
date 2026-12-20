@@ -193,3 +193,66 @@ def test_a_crashed_tab_is_told_by_another_tab_at_once(tabs, server):
     other, got = _opened(tabs, link_to(server))
     assert got["status"] != "open", "the view that crashed a tab is not drawn by itself"
     assert crashed in got["took"] and other.evaluate(MARKER_PAGE) is None, "the marker is spent"
+
+
+NOTICE = ".notification:has-text('View not opened')"
+
+
+def test_a_link_held_back_in_another_tab_says_why_and_is_opened_from_the_list(tabs, server):
+    """The crashed tab had saved nothing yet, so without the link itself the welcome page would be empty."""
+    _kill(drawing(tabs, server))
+    other, got = _opened(tabs, link_to(server))
+    assert got["status"] != "open"
+    assert other.locator("#tile-container").get_by_text("Link not opened").count() == 1, "the link is in the list"
+    assert "load it from the list on this page" in other.locator(NOTICE).inner_text()
+    other.locator("#tile-container button:visible", has_text="Load").last.click()
+    other.wait_for_selector(f'.tile[data-tile-id="{A}"] .js-plotly-plot .main-svg')
+
+
+def test_a_link_held_back_where_nothing_is_kept_says_to_open_it_again(tabs, server):
+    """With the autosave off there is no list: the notice must not name one, and what it says works."""
+    def autosave_off(route):
+        reply = route.fetch()
+        config = reply.json()
+        config["ui"]["autosave"]["enabled"] = False
+        route.fulfill(response=reply, json=config)
+    tabs.route("**/api/v1/config", autosave_off)
+    _kill(drawing(tabs, server))
+    other, got = _opened(tabs, link_to(server))
+    assert got["status"] != "open"
+    assert other.locator(NOTICE).count() == 1, "the page says why it is empty"
+    assert "open the link again" in other.locator(NOTICE).inner_text()
+    assert _opened(tabs, link_to(server))[1]["status"] == "open"
+
+
+@pytest.mark.parametrize("ends", ["window.annzarro.leave()", "window.quitting()"], ids=["window closed", "app quit"])
+def test_a_window_the_desktop_app_ends_did_not_crash(tabs, server, ends):
+    """The app asks the page to save, then destroys the window or exits: the page is sent no pagehide. The killed renderer stands in for that."""
+    tabs.add_init_script("window.api = { onWillQuit: (last) => { window.quitting = last; } }")
+    page = drawing(tabs, server)
+    page.evaluate(f"() => {ends}")
+    _kill(page)
+    _, got = _opened(tabs, link_to(server))
+    assert got["status"] == "open", "the next window opens the view"
+
+
+#: init script: the browser is asked about a marker's window (its second question; the first is the sweep's), and answers when the test says so
+ANSWER_LATER = """(() => { const query = LockManager.prototype.query, later = window.setTimeout.bind(window); let asked = 0;
+  window.setTimeout = (fn, ms, ...more) => (more[0] instanceof Error ? 0 : later(fn, ms, ...more));
+  LockManager.prototype.query = async function () {
+    if (++asked === 2) { window.asking = true; await new Promise((answer) => { window.answer = answer; }); }
+    return query.call(this); }; })()"""
+
+
+def test_a_page_left_while_another_tab_asks_about_it_did_not_crash(tabs, server):
+    page = drawing(tabs, server)
+    window_id = page.evaluate(MARKER)["wid"]
+    other = tabs.new_page()
+    other.add_init_script(ANSWER_LATER)
+    other.goto(link_to(server))
+    other.wait_for_function("() => window.asking")
+    page.goto(server[0] + "/static/css/styles.css")
+    # the answer is "free": the browser has let go of the lock of the page that was left
+    page.wait_for_function("async (id) => !(await navigator.locks.query()).held.some((lock) => lock.name.endsWith(id))", arg=window_id)
+    other.evaluate("() => window.answer()")
+    assert _started(other)["status"] == "open"

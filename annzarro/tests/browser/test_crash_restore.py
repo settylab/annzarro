@@ -486,6 +486,15 @@ def test_a_crash_marker_of_a_draw_also_stops_the_restore(always_server, page):
     assert item.locator(".last-session-restore-default").count() == 1
 
 
+def test_auto_restore_always_does_not_open_a_link_that_was_not_opened(always_server, page):
+    """A link held back or cancelled is offered in the list, and waits there for the user: it may be what crashed a tab."""
+    _seed(page, always_server, {"annzarro_last_sessions": [{**_autosave("link-1", ids=("cell-plot-a",)), "fromLink": True}]})
+    page.goto(always_server + "/")
+    page.wait_for_function("() => window.annzarro && window.annzarro.ready")
+    assert page.evaluate("async () => { await window.annzarro.ready; return window.annzarro.getDataset().status; }") != "open"
+    page.locator("#tile-container").get_by_text("Link not opened").wait_for(timeout=30000)
+
+
 def test_a_live_tab_s_marker_is_not_taken_for_a_crash(server, browser):
     """Another tab still restoring (its marker refreshed) does not mark its session unfinished."""
     ctx = browser.new_context(viewport={"width": 1400, "height": 1000})

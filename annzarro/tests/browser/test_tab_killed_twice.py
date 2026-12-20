@@ -54,7 +54,7 @@ def test_a_session_the_crashed_page_was_not_drawing_keeps_its_good_name(ctx, ser
     assert page.evaluate(SAVED_BY) == first
     tab = _killed_a_while_ago(ctx, server, page)
     held_back(tab.reload())
-    assert tab.value(UNFINISHED) == [False]
+    assert tab.value(UNFINISHED) == [False, False], "the link that was not opened, and the earlier session"
 
 
 def test_a_link_pasted_over_the_view_that_crashes_the_tab_leaves_the_session_its_good_name(ctx, server):
@@ -68,7 +68,7 @@ def test_a_link_pasted_over_the_view_that_crashes_the_tab_leaves_the_session_its
     assert page.evaluate(SAVED_BY) == first
     tab = _killed_a_while_ago(ctx, server, page)
     held_back(tab.reload())
-    assert tab.value(UNFINISHED) == [False]
+    assert tab.value(UNFINISHED) == [False, False], "the link that was not opened, and the earlier session"
 
 
 def test_a_session_drawn_whole_again_is_not_named_by_a_later_draw(ctx, server):

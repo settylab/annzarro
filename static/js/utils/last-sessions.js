@@ -279,6 +279,20 @@ export function unfinishedKeys(marker, kept) {
     return [marker.page, marker.session, saved ? null : marker.again].filter(Boolean);
 }
 
+/**
+ * A link that was not opened, as a session of the list: Restore opens it as the link would have. It is never restored by itself.
+ * @param {{view: Object, datasetPath: string, name?: string}} link
+ * @param {(id: string) => string} typeOfTile - the panel type of a tile id
+ */
+export function linkSession({ view, datasetPath, name = '' }, typeOfTile) {
+    const panelConfigs = {};
+    for (const [id, config] of Object.entries((view.layout || {}).panelConfigs || {})) {
+        panelConfigs[id] = { id, type: typeOfTile(id), title: (config && config.title) || id, config: config || {} };
+    }
+    return { page: `link-${Date.now().toString(36)}`, name: name || 'Link', fromLink: true, timestamp: new Date().toISOString(),
+        dataset: datasetPath || null, datasetName: name || (datasetPath ? String(datasetPath).split('/').pop() : ''), view, panelConfigs };
+}
+
 /** The session with its saved subset dropped: it opens on the dataset's default subset. */
 export function withDefaultSubset(session) {
     const copy = JSON.parse(JSON.stringify(session || {}));
