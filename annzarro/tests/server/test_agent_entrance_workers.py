@@ -1,4 +1,5 @@
 """The entrance for agents under ``annzarro serve`` (contract 0.10.0: 4.5, T9): real gunicorn, three workers, one port."""
+import http.client
 import json
 import os
 import re
@@ -18,7 +19,8 @@ pytest.importorskip("gunicorn")
 from annzarro.agent import fingerprint, keys
 from annzarro.agent.bridge import connect, transport
 from annzarro.server import listeners
-from annzarro.server.agent import entrance, workers
+from annzarro.server.agent import entrance, grants, key_grants, store, workers
+from annzarro.tests.server.agent_keys import Agent
 from annzarro.tests.server.test_agent_entrance import HELLO, REPO, Served, allowed_agent, free_port, removed, serve      # noqa: F401  (a fixture)
 
 LINE = re.compile(r"Agents connect to https://127\.0\.0\.1:(\d+)  key (AZS1-\S+)")
@@ -210,6 +212,21 @@ def test_a_silent_stranger_holds_a_stop_no_longer_than_its_time(site):
     with socket.create_connection(("127.0.0.1", served.port)):
         time.sleep(0.5)
         assert served.stop() < entrance.HEADER_DEADLINE_S + 8
+
+
+def test_a_question_held_for_the_user_is_answered_when_its_worker_stops(site):
+    served = site()
+    here = types.SimpleNamespace(config={"state_dir": str(served.state), "auth_enabled": False})
+    invite = store.update(here.config, lambda data: key_grants.invitation(data, grants.OWNER, None, grants.clock())["invite"])
+    body = json.dumps(Agent(here).body(invite, nonce=served.ask("GET", HELLO).json["nonce"])).encode()
+    with served.connect(timeout=2) as sock:
+        sock.sendall(b"POST /api/v1/agent/collect HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+        with pytest.raises(TimeoutError):
+            sock.recv(1)            # it is held
+        assert served.stop() < 10, "the question kept the worker"
+        reply = http.client.HTTPResponse(sock, method="POST")
+        reply.begin()
+        assert (reply.status, json.loads(reply.read())) == (200, {"status": "waiting"})
 
 
 def test_with_sign_in_it_is_there_and_local_routes_are_not(site):
