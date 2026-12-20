@@ -468,7 +468,8 @@ same value on both.
 
 An agent can do something only for a user who has allowed it, and the server decides who that user is in one of three ways:
 the user **signs in** (login on), the user is in the **desktop app**, or the user **unlocks** the page. The last is for a server
-without sign-in, started by that user on their own machine. Nothing here changes what an agent may do once it is allowed.
+without sign-in, started by that user on their own machine.
+Where an administrator turned {ref}`agent.visitors <policy-agent-visitors>` on, everybody who opens such a server can have agents of their own. Nothing here changes what an agent may do once it is allowed.
 
 **The desktop app.** Agent connections are on in the app unless its configuration says `agent: {connections: false}` (or
 `ANNZARRO_AGENT_CONNECTIONS=false`); then there is no menu item, no hidden window and nothing else of agents. The app's own

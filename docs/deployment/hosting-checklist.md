@@ -68,7 +68,7 @@ setting or command that checks it. Background is in {doc}`lab-server` and {doc}`
   ({ref}`admin-agent-connections`; `agent.connections` in the YAML) is `false` by default: the server has no agent
   address, the page shows no Agents button, and nothing is stored for agents. It is read at start, so check the
   running server's configuration, not the file you meant to deploy. Keep it off on a public site. If you turn it on:
-  keep login on (without it only a page unlocked by the owner works, and every user of the machine can still open the
+  keep login on (without it only a page unlocked by the owner works, or every visitor's where `agent.visitors` is on, and every user of the machine can still open the
   server and see its data); serve HTTPS where you can (agents then keep their normal lifetimes, see
   {ref}`Agents over plain HTTP <agents-plain-http>`); set `agent.public_url` when the proxy serves AnnZarro under a name that is not the machine's own (agents are refused as `unknown_host` under any other name); the proxy passes the client's `Host` on (as `Host` or `X-Forwarded-Host`) and itself answers only for its own server names (a proxy that sends its upstream address as `Host` and no `X-Forwarded-Host` hides the browser's name from AnnZarro, and then its own server-name check is the only one); let `<prefix>/mcp` and `<prefix>/api/v1/agent/`
   through any sign-in wall in front; have a declared proxy (`server.proxy_count`) send `X-Forwarded-For`, because a

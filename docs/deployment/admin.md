@@ -581,7 +581,7 @@ so there is nothing to refuse), the page carries no Agents button, lock icon or 
 the state directory. The switch is read when the server starts, so a change needs a restart, and the Settings page shows it
 read-only. Leave it off on a public site.
 
-On, an agent can do something only for a user who has allowed it in AnnZarro. The server checks who that user is in one of three
+On, an agent can do something only for a user who has allowed it in AnnZarro. The server checks who that user is in one of four
 ways, and the address a request comes from never counts, loopback included:
 
 - **Login on:** the signed-in user, with the same forgery check as every other change.
@@ -594,8 +594,8 @@ ways, and the address a request comes from never counts, loopback included:
   and the command that fixes it (to an administrator, or to a page opened on the same machine). An unlocked page stays unlocked for 7 days at most, and 24 hours unused
   ({ref}`agent.owner_max_age_h <policy-agent-owner-max-age-h>`, {ref}`agent.owner_idle_h <policy-agent-owner-idle-h>`).
 - **Login off, and `agent.visitors` on:** also every visitor. A visitor is one browser: it gets a secret of its own when the person
-  chooses **Go on as a visitor**, and keeps it. Over plain HTTP others on the network can read that secret, and so use that visitor's
-  agents. A visitor cannot unlock or lock a page and cannot make a new key. The setting is off by default.
+  chooses **Go on as a visitor**, and keeps it. Over plain HTTP others on the network can read that secret
+  and then act as that visitor: see their agents, remove them and allow others in their name. A visitor cannot unlock or lock a page and cannot make a new key. The setting is off by default.
 - **The desktop app:** its own window.
 
 **Plain HTTP.** Without login, tokens and pairing codes are refused over plain HTTP from another machine. With login they are
@@ -627,7 +627,7 @@ The settings below are read at start, like the switch.
 | [`agent.port`]{#policy-agent-port} | The port of that address, from 1 to 65535. AnnZarro opens it on every address the page has, and always on `127.0.0.1` and `::1` as well. `0`, the default: the port used last, else the next free one of the 16 after the page's. A port set here and in use leaves agents off, and the log says so. |
 | [`agent.min_version`]{#policy-agent-min-version} | The oldest protection version agents may use at that address. This AnnZarro has version 1 alone, so `1` is the only value; any other leaves agents off. |
 | [`agent.visitors`]{#policy-agent-visitors} | Without sign-in: `true` or `false` (default `false`): whether everybody who can open this AnnZarro may connect agents of their own, and not only the person who started it. With `true` you allow people nobody identified to use this computer's processor, memory and disk through their agents, within the limits each agent has. Such an agent reads what any page of this AnnZarro shows. One visitor cannot see or end another's agents, nor yours. A visitor and their agents end 12 hours after their last page was closed. With sign-in it does nothing: each user has agents of their own there. |
-| [`agent.max_visitors`]{#policy-agent-max-visitors} | With `agent.visitors`: how many visitors are kept at one time, from 1 to 1000 (default 32), each with up to five agents. A visitor without an agent makes room for a new one; where all have agents, a new one is refused until a place is free. Somebody who keeps that many pages with agents open can so keep other visitors from connecting theirs; **New key** on your own page ends every agent and frees the places. Each visitor can fill up to 144 MB of the state directory with drawings and proposals. |
+| [`agent.max_visitors`]{#policy-agent-max-visitors} | With `agent.visitors`: how many visitors are kept at one time, from 1 to 1000 (default 32), each with up to five agents. A visitor without an agent makes room for a new one; where all have agents, a new one is refused until a place is free. One person can take all the places, by keeping that many pages with agents open; other visitors then cannot connect theirs. **New key** on your own page ends every agent and frees the places. Each visitor can fill up to 144 MB of the state directory with drawings and proposals. |
 
 A proxy in front that asks for its own sign-in must let `<prefix>/mcp` and `<prefix>/api/v1/agent/` through: these authenticate
 themselves. (A proxy that sends HTTP Basic credentials is fine: the Agents page ignores a scheme other than `Bearer`.) Behind a proxy, set

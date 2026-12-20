@@ -135,8 +135,8 @@ described above.
   see them in their own Agents panel, and you do not see theirs.
 - They end {limit}`visitors.STAY_S|/3600` hours after you close AnnZarro. Open it again before that and they go on.
 - If the page says that too many visitors have agents, try again later.
-- Over plain HTTP, somebody who can read your network's traffic could use your agents and see what you
-  allowed them.
+- Over plain HTTP, somebody who can read your network's traffic could act as you here: see your
+  agents, remove them and allow others in your name.
 
 If you started this AnnZarro yourself, unlock the page instead: **Unlock** in the same dialog, or
 **Unlock…** at the top of the panel.
