@@ -1,8 +1,10 @@
 """Pages: which are open, the goodbye, whose agent shows where, and Use here (contract 0.10.0: 3.3, 6.3, 6.7, 15 rule 8; the server's half
 of T15 (c), (e) and of its goodbye rows). Every row runs with a moved clock."""
+import json
+
 import pytest
 
-from annzarro.server.agent import activity, grants, pages, store
+from annzarro.server.agent import activity, grants, key_grants, pages, store
 from annzarro.tests.server.agent_helpers import upload
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 from annzarro.tests.server.test_agent_proposals import document
@@ -341,11 +343,39 @@ def test_proposals_show_in_the_agents_page(made):
     assert tab.poll()["proposals"] == [] and len(other.poll()["proposals"]) == 1
 
 
+def test_a_decision_stands_where_the_list_of_pages_cannot_be_written(made, monkeypatch):
+    app, clock, tab = made
+    agent, invite, version = Agent(app), tab.prompt(), tab.poll()["version"]
+
+    def full(*args, **kw):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setitem(app.config, "PROPAGATE_EXCEPTIONS", False)
+    monkeypatch.setattr(pages, "_change", full)
+    reply = tab.paste(agent.code(invite), version=version)
+    assert reply.status_code == 200, "stored, so it is no error"
+    told = agent.collect(invite)
+    assert told["status"] == "allowed" and tab.use_here(told["grant"]).status_code == 200
+
+
 def test_lock_closes_the_owners_pages(made):
     app, clock, tab = made
     tab.poll()
     tab.delete("owner")
     assert not pages.is_open(app.config, grants.OWNER, tab.page)
+
+
+def test_what_is_due_is_read_without_a_copy_of_the_store_and_without_a_change_to_what_is_shared(made):
+    app, clock, tab = made
+    agent, gid, _ = connected(app, tab)
+    waiting, invite = Agent(app), tab.prompt()
+    due = tab.paste(waiting.code(invite)).get_json()["id"]
+    data = store.read(app.config)
+    was = json.dumps(data, sort_keys=True)
+    clock.on(key_grants.REQUEST_S)
+    read = key_grants.settled(app.config, data, clock())
+    assert (read["grants"][due]["status"], read["grants"][due]["ended_by"]) == ("denied", "not_collected")
+    assert json.dumps(data, sort_keys=True) == was, "what all readers share is as it was"
+    assert read["grants"][gid] is data["grants"][gid], "a row that is not due is not copied"
 
 
 def test_the_file_is_written_at_most_every_thirty_seconds_for_a_load(made):

@@ -190,7 +190,8 @@ def _place_on_the_page_side(config, key, invite):
 
 
 def _view():
-    """A signed question that gets ``waiting`` is held a while: the user may be pasting."""
+    """A signed question that gets ``waiting`` is held a while: the user may be pasting. Not by a worker that stops: the agent asks again,
+    and the next one answers."""
     signed = request.environ.get(listeners.SIGNED)
     if signed is None and not listeners.on_entrance(request.environ):
         return guard.refuse("not_found", 404)
@@ -204,9 +205,10 @@ def _view():
         return _reply(found)
     key, invite, _ = _signed(config, instance, body, way)
     with place(config, key, invite) as given:
+        opened = current_app.extensions.get("annzarro_agent_entrance")
         gone = client_gone.probe_of(request.environ) if client_gone.enabled(config) else None
         end = time.monotonic() + HOLD_S
-        while given and time.monotonic() < end and not (gone and gone()):
+        while given and time.monotonic() < end and not (gone and gone()) and not getattr(opened, "closed", False):
             time.sleep(HOLD_POLL_S)
             data, now = store.read(config), grants.clock()
             if (key_check.live(config, key) or _collectable(config, data, key, invite, now)

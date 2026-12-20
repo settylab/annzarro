@@ -293,7 +293,7 @@ class Entrance:
     def __init__(self, sockets, port, found, context):
         self.port, self.fingerprint = port, found.fingerprint
         self._sockets, self._context, self._places = sockets, context, None
-        self._servers = []
+        self._servers, self.closed = [], False
         self.addresses = [sock.getsockname()[0] for sock in sockets]
 
     def local_url(self):
@@ -312,6 +312,7 @@ class Entrance:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 
     def close(self) -> None:
+        self.closed = True                  # a question held for the user is answered now
         for sock in self._sockets:
             sock.close()
         for server in self._servers:
