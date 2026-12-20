@@ -1,10 +1,12 @@
 """The entrance for agents (annzarro/server/agent/entrance.py; contract 0.10.0: 4.1 to 4.3, 4.6, 8.1; T3 for the entrance, T4, T13).
 
 The server is real: sockets, TLS and threads, in this process. Clients are plain ``ssl``, not AnnZarro's own helper."""
+import contextlib
 import datetime
 import http.client
 import io
 import json
+import logging
 import os
 import shutil
 import socket
@@ -787,3 +789,87 @@ def test_one_process_of_a_start_opens_it(tmp_path, monkeypatch, config, child, s
 def test_an_app_nobody_serves_opens_none(tmp_path):
     app = make_agent_app(tmp_path)
     assert entrance.EXTENSION not in app.extensions and not (state_dir_of(tmp_path) / "agent-identity").exists()
+
+
+def test_a_second_start_leaves_agents_off_and_the_page_up(serve, monkeypatch):
+    """Another AnnZarro of this state folder runs: nothing of the entrance was opened yet when the start learns it."""
+    monkeypatch.setattr(owner, "another_start", lambda config, instance: owner.Problem("another AnnZarro is running"))
+    refused = serve()
+    assert refused.entrance is None and refused.problem == "another AnnZarro is running."
+    assert refused.app.test_client().get("/api/v1/config").status_code == 200
+
+
+@contextlib.contextmanager
+def _said():
+    """What the entrance logs meanwhile. caplog does not see it: AnnZarro's loggers do not hand their lines on."""
+    said, handler = [], logging.Handler(logging.INFO)
+    handler.emit = lambda record: said.append(logging.Formatter().format(record))
+    entrance.logger.addHandler(handler)
+    try:
+        yield said
+    finally:
+        entrance.logger.removeHandler(handler)
+
+
+def _send_odd(served, sock, line):
+    sock.sendall(line.encode() + b"\r\nHost: x\r\n\r\n")
+    ended(sock, 10)
+    deadline = time.monotonic() + 10
+    while not served_empty(served) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert served.ask("GET", HELLO).status == 200
+
+
+@pytest.mark.parametrize("line", [f"GET {HELLO}", "GET http://[ HTTP/1.1", "GET http://[x]y/ HTTP/1.1", "GET /%ff%00 HTTP/1.1", "GET * HTTP/1.1"])
+def test_no_request_of_a_stranger_writes_a_traceback(serve, line):
+    """The log is a file on the user's disk, and anybody who reaches the port could fill it."""
+    served = serve()
+    with _said() as said, served.connect() as sock:
+        _send_odd(served, sock, line)
+    assert said == [], sum(map(len, said))
+
+
+@pytest.mark.parametrize("line", [f"GET {HELLO}", "GET http://[ HTTP/1.1"])
+def test_nor_does_such_a_request_with_a_certificate(serve, tmp_path, line):
+    served = serve()
+    with _said() as said, served.connect(issued(served, tmp_path)) as sock:
+        _send_odd(served, sock, line)
+    assert said == []
+
+
+@pytest.mark.parametrize("agent", [False, True])
+def test_a_failure_nobody_foresaw_is_in_the_log_only_for_an_agent(serve, monkeypatch, tmp_path, agent):
+    served, real = serve(), entrance._Handler._read_body
+    monkeypatch.setattr(entrance._Handler, "_read_body", lambda self: 1 / 0 if self.path == "/odd" else real(self))
+    with _said() as said, served.connect(issued(served, tmp_path) if agent else None) as sock:
+        _send_odd(served, sock, "GET /odd HTTP/1.1")
+    assert len(said) == agent and all("ZeroDivisionError" in text for text in said)
+
+
+def test_the_headers_have_a_size_together(serve):
+    served = serve()
+    assert served.ask("GET", HELLO, headers={f"X-{n}": "a" * 6000 for n in range(10)}).status == 200
+    answer = b""
+    with _said() as said, served.connect() as sock:
+        try:
+            sock.sendall(f"GET {HELLO} HTTP/1.1\r\n".encode() + b"".join(b"X-%d: %s\r\n" % (n, b"a" * 60000) for n in range(3)) + b"\r\n")
+            answer = sock.recv(100)
+        except OSError:
+            pass            # ended while it was still sending
+    assert answer == b"", "each line alone is short enough for Python"
+    assert said == [] and served.ask("GET", HELLO).status == 200
+
+
+def test_a_start_says_when_the_port_for_agents_has_changed(serve):
+    first = serve()
+    port = first.entrance.port
+    first.entrance.close()
+    with _said() as said:
+        again = serve()
+        assert again.entrance.port == port and said == []
+        again.entrance.close()
+        with _taken(port):
+            moved = serve()
+    assert moved.entrance.port != port
+    assert said == [f"The port for agents was {port} at the last start and is {moved.entrance.port} now. "
+                    "Agents that connect by its address need the new one."]

@@ -24,6 +24,7 @@ import socket
 import ssl
 import threading
 import time
+from urllib.parse import urlsplit
 
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.wrappers import Response
@@ -46,6 +47,7 @@ MAX_CONNECTIONS = 64
 MAX_STRANGERS = 48          # of these, connections that showed no certificate (none has before its handshake ended)
 SILENCE_S = 60              # chosen: how long one read or write may wait after that
 STRANGER_BODY = guard.PROOF_BODY
+MAX_HEAD = 64 * 1024        # chosen: the request line and all headers together; Python alone allows 100 lines of 64 kB
 PORTS_TRIED = 16            # after the page's own
 LAST_PORT_FILE = "agent-last-entrance-port"
 
@@ -134,12 +136,31 @@ class _Places:
 
 # ---- one request -------------------------------------------------------------------------------------------------------------------
 
+class _Head:
+    """The connection's reader, which ends a request whose lines before the body are longer than ``MAX_HEAD`` together."""
+
+    def __init__(self, file):
+        self._file, self._left = file, MAX_HEAD
+        self.read, self.close = file.read, file.close
+
+    def readline(self, size):
+        line = self._file.readline(min(size, self._left + 1))
+        self._left -= len(line)
+        if self._left < 0:
+            raise ConnectionAbortedError("The headers are too large.")
+        return line
+
+
 class _Handler(WSGIRequestHandler):
     disable_nagle_algorithm = True
 
     def __init__(self, request, client_address, server, place):
         self.place, self.body = place, b""
         super().__init__(request, client_address, server)
+
+    def setup(self):
+        super().setup()
+        self.rfile = _Head(self.rfile)
 
     def version_string(self):
         return "AnnZarro"
@@ -149,6 +170,14 @@ class _Handler(WSGIRequestHandler):
 
     def run_wsgi(self):
         """The headers are complete. The body is read here, whole, so that nothing is read for this connection afterwards."""
+        try:
+            urlsplit(self.path)
+            odd = self.request_version == "HTTP/0.9"       # no headers, and no answer with a status
+        except ValueError:                                 # werkzeug would raise it, and the log would hold a traceback for each
+            odd = True
+        if odd:
+            self.close_connection = True
+            return
         if self.place.certified:
             self.place.deadline = None
         refused = self._read_body()
@@ -243,7 +272,8 @@ class _Server(BaseWSGIServer):
         except OSError as error:            # a failed handshake too
             logger.debug("Agent entrance: a connection ended: %s", type(error).__name__)
         except Exception:
-            logger.exception("Agent entrance: a request failed")
+            # a stranger could write it as often as they like
+            logger.log(logging.ERROR if place.certified else logging.DEBUG, "Agent entrance: a request failed", exc_info=True)
         finally:
             self.places.leave(place)
             self.shutdown_request(sock)
@@ -292,7 +322,11 @@ def prepare(app, config, instance):
     if problem:
         return problem
     port = sockets[0].getsockname()[1]
-    listeners.keep_port(admin.state_dir(config, create=True), LAST_PORT_FILE, port)       # beside the page's
+    folder = admin.state_dir(config, create=True)
+    last = listeners.last_port(folder, LAST_PORT_FILE)
+    if last not in (None, port):
+        logger.warning("The port for agents was %d at the last start and is %d now. Agents that connect by its address need the new one.", last, port)
+    listeners.keep_port(folder, LAST_PORT_FILE, port)       # beside the page's
     app.extensions[EXTENSION] = Entrance(sockets, port, found, context)
     return None
 
