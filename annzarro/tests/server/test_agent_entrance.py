@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.agent import fingerprint, keys, messages
+from annzarro.agent import fingerprint, keys, messages, version1
 from annzarro.server import listeners, request_token
 from annzarro.server.agent import PROBLEM, certificates, entrance, identity, owner
 from annzarro.server.policy import agents as settings
@@ -242,15 +242,15 @@ class _Context:
 def test_the_key_exchange_is_the_one_of_version_1_as_far_as_this_python_can_say_it(monkeypatch, openssl, can, asked):
     monkeypatch.setattr(ssl, "OPENSSL_VERSION_INFO", openssl)
     context = _Context(*can)
-    entrance._restrict(context)
-    assert context.asked == asked
+    version1.restrict(context)
+    assert context.asked == asked and context.minimum_version == context.maximum_version == ssl.TLSVersion.TLSv1_3
 
 
 @pytest.mark.parametrize("suite,group,good", [("TLS_AES_256_GCM_SHA384", "X25519MLKEM768", True), ("TLS_AES_256_GCM_SHA384", "secp384r1", True),
                                               ("TLS_AES_256_GCM_SHA384", "x25519", False), ("TLS_CHACHA20_POLY1305_SHA256", "secp384r1", False)])
 def test_what_was_agreed_is_looked_at(suite, group, good):
     sock = type("Sock", (), {"cipher": lambda self: (suite, "TLSv1.3", 256), "group": lambda self: group})()
-    assert entrance._agreed(sock) is good
+    assert version1.agreed(sock) is good
 
 
 # ---- T4: the route list ------------------------------------------------------------------------------------------------------------
@@ -649,6 +649,39 @@ def test_it_holds_the_addresses_of_the_page_on_one_port(serve):
             sock.close()
 
 
+@pytest.mark.parametrize("held,opened", [
+    (["10.1.2.3"], ["10.1.2.3", "127.0.0.1", "::1"]), (["127.0.0.1"], ["127.0.0.1", "::1"]), (["127.0.0.1", "::1"], ["127.0.0.1", "::1"]),
+    (["0.0.0.0"], ["0.0.0.0", "::1"]), (["::"], ["::", "127.0.0.1"]), (["0.0.0.0", "::"], ["0.0.0.0", "::"])])
+def test_the_loopback_addresses_are_always_among_them(monkeypatch, held, opened):
+    monkeypatch.setattr(listeners, "_wildcard_covers_loopback", lambda: True)
+    assert listeners.and_loopbacks(held) == opened
+
+
+def test_where_a_wildcard_does_not_keep_others_off_loopback_both_are_opened(monkeypatch):
+    monkeypatch.setattr(listeners, "_wildcard_covers_loopback", lambda: False)         # not Linux
+    assert listeners.and_loopbacks(["0.0.0.0", "::"]) == ["0.0.0.0", "::", "127.0.0.1", "::1"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="other systems have 127.0.0.1 alone of 127/8")
+def test_a_page_that_is_not_on_loopback_has_an_entrance_there(serve):
+    """As with ``--host`` and the machine's own address: 127.0.0.2 stands for it. Programs on this computer find the door."""
+    port = free_port(2)
+    served = serve(port=port, auth=True, **{listeners.KEY: {"addresses": ["127.0.0.2"], "port": port, "taken": []}})
+    assert served.entrance.addresses[:2] == ["127.0.0.2", "127.0.0.1"] and served.entrance.local_url() == f"https://127.0.0.1:{served.port}"
+    for address in ("127.0.0.2", "127.0.0.1"):
+        assert served.ask("GET", HELLO, address=address).status == 200
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="other systems have 127.0.0.1 alone of 127/8")
+def test_the_port_must_be_free_on_loopback_too(serve):
+    port = free_port(2)
+    page = {listeners.KEY: {"addresses": ["127.0.0.2"], "port": port, "taken": []}}
+    with _taken(port + 1):
+        refused = serve(port=port, auth=True, agent={"connections": True, "port": port + 1}, **page)
+        assert refused.entrance is None and f"the agent port {port + 1} is in use" in refused.problem
+        assert serve(port=port, auth=True, **page).port == port + 2, "with no port set the next free one is taken"
+
+
 def _taken(port):
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -776,13 +809,15 @@ def _start(tmp_path, agent):
 
 
 def test_off_there_is_no_socket_no_key_and_no_cryptography(tmp_path):
+    """Agents off: nothing. The entrance alone off: no address, but the key, which agents that sign need."""
     on, said, files = _start(tmp_path / "on", {"connections": True})
     off, said_off, files_off = _start(tmp_path / "off", {"connections": True, "entrance": False})
     none, said_none, files_none = _start(tmp_path / "none", {"connections": False})
     assert on["cryptography"] and on["entrance"] and "agent-identity" in files and said.count("Agents connect to https://127.0.0.1:") == 1
     for found, text, names in ((off, said_off, files_off), (none, said_none, files_none)):
-        assert not found["cryptography"] and not found["entrance"] and "Agents connect" not in text
-        assert "agent-identity" not in names and entrance.LAST_PORT_FILE not in names
+        assert not found["entrance"] and "Agents connect" not in text and entrance.LAST_PORT_FILE not in names
+    assert off["cryptography"] and "agent-identity" in files_off
+    assert not none["cryptography"] and "agent-identity" not in files_none
     if sys.platform.startswith("linux"):
         assert on["sockets"] == 2 * off["sockets"] > 0 and none["sockets"] == 0
 
@@ -839,9 +874,21 @@ def test_one_process_of_a_start_opens_it(tmp_path, monkeypatch, config, child, s
         assert made.value.args == (serves and not detach,)
 
 
-def test_an_app_nobody_serves_opens_none(tmp_path):
-    app = make_agent_app(tmp_path)
-    assert entrance.EXTENSION not in app.extensions and not (state_dir_of(tmp_path) / "agent-identity").exists()
+@pytest.mark.parametrize("config", [{}, {"agent": {"connections": True, "entrance": False}}, {"auth": True, "agent": {"connections": True, "entrance": False}}])
+def test_an_app_nobody_serves_opens_none(tmp_path, config):
+    """No entrance where the app is only made, or where it is off; AnnZarro's key in both cases."""
+    app = make_agent_app(tmp_path, **config)
+    assert entrance.EXTENSION not in app.extensions and "annzarro_agent" in app.extensions
+    assert identity.read({"state_dir": str(state_dir_of(tmp_path))}).fingerprint.startswith("AZS1-")
+
+
+def test_without_an_entrance_a_key_that_cannot_be_had_keeps_agents_off_and_the_page_up(tmp_path, monkeypatch):
+    def none(config, instance):
+        raise identity.IdentityError(owner.Problem("no key"))
+    monkeypatch.setattr(identity, "prepare", none)
+    app = make_agent_app(tmp_path, agent={"connections": True, "entrance": False})
+    assert "annzarro_agent" not in app.extensions and str(app.extensions["annzarro_agent_problem"]).startswith("no key")
+    assert app.test_client().get("/api/v1/config").status_code == 200
 
 
 def test_a_second_start_leaves_agents_off_and_the_page_up(serve, monkeypatch):

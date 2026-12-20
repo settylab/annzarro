@@ -2,21 +2,14 @@
 depends on the listener, so the page's side can give the same one."""
 from __future__ import annotations
 
-import ssl
-
 from flask import jsonify
 
-from annzarro.agent import messages
+from annzarro.agent import messages, version1
 from annzarro.server.policy import agents as settings
 
 from . import grants, key_check, key_grants, nonces, store
 
 VERSIONS = [settings.PROTECTION_VERSION]
-
-
-def has_hybrid() -> bool:
-    """Whether this Python's OpenSSL has the post-quantum key exchange."""
-    return ssl.OPENSSL_VERSION_INFO >= (3, 5)
 
 
 def about(config, key, invite=None):
@@ -38,6 +31,6 @@ def about(config, key, invite=None):
 def answer(config, instance, key=None, invite=None):
     """Nothing secret. ``key``: the key the caller has proven, if any."""
     response = jsonify({"annzarro": True, "instance": instance, "versions": VERSIONS, "min_version": settings.setting(config, "agent.min_version"),
-                        "hybrid": has_hybrid(), "sign_in": bool(config.get("auth_enabled", False)), "next_key": None, "nonce": nonces.make(config), "agent": about(config, key, invite)})
+                        "hybrid": version1.has_hybrid(), "sign_in": bool(config.get("auth_enabled", False)), "next_key": None, "nonce": nonces.make(config), "agent": about(config, key, invite)})
     response.headers["Cache-Control"] = "no-store"
     return response

@@ -1,0 +1,1 @@
+**`annzarro agent unlock` and `connect --local` work where the state folder is on a shared disk.** New folders there often carry a group bit that lets nobody in. The commands took it for an open folder and said that AnnZarro was started by another user.

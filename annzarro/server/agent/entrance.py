@@ -30,13 +30,12 @@ from urllib.parse import urlsplit
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.wrappers import Response
 
-from annzarro.agent import wire
+from annzarro.agent import version1, wire
 from annzarro.server import admin, listeners
 from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
 
 from . import certificates, guard, identity, key_check, mcp, owner, reach
-from .hello import has_hybrid
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +52,6 @@ MAX_HEAD = 64 * 1024        # chosen: the request line and all headers together;
 PORTS_TRIED = 16            # after the page's own
 LAST_PORT_FILE = "agent-last-entrance-port"
 
-SUITE = "TLS_AES_256_GCM_SHA384"
-HYBRID = "X25519MLKEM768"
-CLASSICAL = "secp384r1"
-
 #: every route of the entrance. Their handlers are the application's own and know the listener only through ``guard``.
 ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.COLLECT_PATH), ("GET", wire.GUIDE_PATH), ("POST", wire.MCP_PATH),
                     ("DELETE", wire.MCP_PATH)})
@@ -70,28 +65,12 @@ _NOT_BELIEVED = ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_COOKIE", "HTTP_AUTHOR
 
 def _context(found) -> ssl.SSLContext:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
     context.num_tickets = 0             # no resumed connection: every one proves both keys
-    _restrict(context)
+    version1.restrict(context)
     context.load_cert_chain(found.certificate_file, found.key_file)
     context.load_verify_locations(found.certificate_file)         # the issuer of its agents' certificates, and nobody else
     context.verify_mode = ssl.CERT_OPTIONAL
     return context
-
-
-def _restrict(context) -> None:
-    """One cipher suite and the key exchanges of version 1, as far as this Python can say it; :func:`_agreed` looks at the rest."""
-    if hasattr(context, "set_groups"):             # Python 3.15
-        context.set_groups(f"{HYBRID}:{CLASSICAL}" if has_hybrid() else CLASSICAL)
-        context.set_ciphersuites(SUITE)
-    elif not has_hybrid():
-        context.set_ecdh_curve(CLASSICAL)
-
-
-def _agreed(sock) -> bool:
-    if sock.cipher()[0] != SUITE:
-        return False
-    return not hasattr(sock, "group") or str(sock.group()).lower() in (HYBRID.lower(), CLASSICAL)
 
 
 # ---- who is connected --------------------------------------------------------------------------------------------------------------
@@ -132,6 +111,10 @@ class _Places:
         """Before its socket is closed: the number of a closed one may already be another connection's."""
         with self._lock:
             self._held.discard(place)
+
+    def any(self) -> bool:
+        with self._lock:
+            return bool(self._held)
 
     def end_late(self) -> None:
         """Wake every thread whose connection had its time; the thread then closes it."""
@@ -261,6 +244,7 @@ class _Server(BaseWSGIServer):
         host, port = listening.getsockname()[:2]
         super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
         listening.close()
+        self.socket.setblocking(False)      # workers share it: where another one was faster, accept() must not wait for the next connection
         self.ssl_context = context          # not given to the base class, which would shake hands in the accept loop
         self.places, self.agent_of = places, agent_of
 
@@ -283,7 +267,7 @@ class _Server(BaseWSGIServer):
             sock.settimeout(SILENCE_S)
             place.socket = sock = self.ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
             sock.do_handshake()
-            if _agreed(sock):
+            if version1.agreed(sock):
                 shown = sock.getpeercert(binary_form=True)
                 place.shown = shown is not None
                 key = shown and self.agent_of(shown)
@@ -304,17 +288,22 @@ class _Server(BaseWSGIServer):
 class Entrance:
     def __init__(self, sockets, port, found, context):
         self.port, self.fingerprint = port, found.fingerprint
-        self._sockets, self._context = sockets, context
+        self._sockets, self._context, self._places = sockets, context, None
         self._servers = []
         self.addresses = [sock.getsockname()[0] for sock in sockets]
+
+    def local_url(self):
+        """The address for programs on this computer. None only where the computer has no loopback address: ``local/*`` answers nobody else."""
+        address = listeners.literal_for({"addresses": self.addresses})
+        return address and f"https://{listeners.shown(address, self.port)}"
 
     def line(self) -> str:
         address = listeners.literal_for({"addresses": self.addresses}) or self.addresses[0]
         return f"Agents connect to https://{listeners.shown(address, self.port)}  key {self.fingerprint}"
 
     def start(self, app) -> None:
-        places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
-        self._servers = [_Server(sock, filtered, self._context, places, partial(_agent_of, app.config)) for sock in self._sockets]
+        self._places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
+        self._servers = [_Server(sock, filtered, self._context, self._places, partial(_agent_of, app.config)) for sock in self._sockets]
         for server in self._servers:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 
@@ -324,6 +313,12 @@ class Entrance:
         for server in self._servers:
             server.shutdown()               # its loop closes the socket
         self._servers = []
+
+    def finish(self, until) -> None:
+        """After :meth:`close`: wait for the connections there are, each for its own time and all of them up to ``until`` (monotonic)."""
+        while self._places and self._places.any() and time.monotonic() < until:
+            self._places.end_late()
+            time.sleep(0.05)
 
 
 def prepare(app, config, instance):
@@ -338,21 +333,46 @@ def prepare(app, config, instance):
     except (OSError, ValueError) as error:
         logger.warning("Agents: OpenSSL does not take the key in %s: %s", found.key_file.parent, error)
         return owner.Problem(f"AnnZarro cannot use its key in {found.key_file.parent}", advice="AnnZarro's log says why")
-    sockets, problem = _listen(config)
+    if listeners.handed_over:
+        sockets, problem = listeners.handed_over
+        sockets = [sock.dup() for sock in sockets]
+    else:
+        sockets, problem = _open(config)
     if problem:
         return problem
+    app.extensions[EXTENSION] = Entrance(sockets, sockets[0].getsockname()[1], found, context)
+    return None
+
+
+def open_for_workers(config, instance):
+    """``(sockets, problem, line)`` for a process that serves nothing itself: its children call :func:`prepare`. The key is made here, once."""
+    try:
+        found = identity.prepare(config, instance)
+    except identity.IdentityError as error:
+        return [], error.problem, None
+    sockets, problem = _open(config)
+    if problem:
+        return [], problem, None
+    return sockets, None, Entrance(sockets, sockets[0].getsockname()[1], found, None).line()
+
+
+def _open(config):
+    """:func:`_listen`, and the port is remembered."""
+    sockets, problem = _listen(config)
+    if problem:
+        return None, problem
     port = sockets[0].getsockname()[1]
     folder = admin.state_dir(config, create=True)
     last = listeners.last_port(folder, LAST_PORT_FILE)
     if last not in (None, port):
         logger.warning("The port for agents was %d at the last start and is %d now. Agents that connect by its address need the new one.", last, port)
     listeners.keep_port(folder, LAST_PORT_FILE, port)       # beside the page's
-    app.extensions[EXTENSION] = Entrance(sockets, port, found, context)
-    return None
+    return sockets, None
 
 
 def _listen(config):
-    """``(sockets, None)``: every address the page's side holds, on one port; or ``(None, problem)``."""
+    """``(sockets, None)``: every address the page's side holds and both loopback ones, on one port; or ``(None, problem)``. Programs on this
+    computer come by a loopback address, whatever ``--host`` names."""
     declared = config.get(listeners.KEY)
     page = int(declared["port"] if declared else config.get("port") or 8000)
     chosen = settings.setting(config, "agent.port")
@@ -366,7 +386,7 @@ def _listen(config):
         ports = [port for port in (last, *after) if port is not None and port != page]
     failure = None
     try:
-        addresses = declared["addresses"] if declared else listeners.named(config.get("host") or "127.0.0.1")
+        addresses = listeners.and_loopbacks(declared["addresses"] if declared else listeners.named(config.get("host") or "127.0.0.1"))
         for port in ports:
             try:
                 return listeners.hold_all(addresses, port), None

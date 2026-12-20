@@ -17,10 +17,12 @@ import re
 import select
 import socket
 import ssl
+import time
 import urllib.parse
 from dataclasses import dataclass
 from typing import Optional
 
+from annzarro.agent import fingerprint as fingerprints, keys, version1, wire
 from annzarro.agent.wait import REPLY_TIMEOUT_S
 from annzarro.core.user_error import UserFacingError
 from annzarro.utils.loopback import is_loopback
@@ -29,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 TIMEOUT_S = 15.0
 MAX_BODY = 8 * 1024 * 1024
+BUSY_PAUSES_S = (0.5, 1.0)        # chosen: before the second and the third try where the entrance closed at once
 
 SOCKS_MISSING = ("The proxy {proxy} is a SOCKS proxy, and SOCKS support is not installed. Install the optional extra "
                  "annzarro[socks] (it adds PySocks), then run the command again.")
@@ -65,6 +68,18 @@ class TlsFailed(StepError):
 
 class PinChanged(TlsFailed):
     """The certificate is not the pinned one (the token file's pin, or ``--cert-sha256``)."""
+
+
+class AnotherKey(TlsFailed):
+    """The far end does not hold the key this connection was asked for."""
+
+
+class DoorBusy(ConnectionFailed):
+    """The entrance closed every try at once: all its places are taken."""
+
+
+class _ClosedAtOnce(Exception):
+    """The far end closed the connection in the handshake."""
 
 
 @dataclass(frozen=True)
@@ -362,6 +377,39 @@ def _handshake_failure(target: Target, e: BaseException) -> str:
             f"is https:// only where the server speaks TLS.")
 
 
+def wrap_version1(sock: socket.socket, target: Target, key: str) -> ssl.SSLSocket:
+    """TLS of protection version 1 over ``sock``, to the AnnZarro whose key has the fingerprint ``key``. That key is the whole decision:
+    no name and no authority is looked at, and nothing of a request is written before it was compared."""
+    shown = f"{target.host}:{target.port}"
+    differed = f"`{shown}` did not agree to protection version 1 ({{}}). Nothing was sent."
+    context = make_pinned_context()
+    version1.restrict(context)
+    try:
+        tls = context.wrap_socket(sock)
+    except (ssl.SSLEOFError, ssl.SSLZeroReturnError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        sock.close()
+        raise _ClosedAtOnce from None
+    except (ssl.SSLError, OSError) as e:
+        sock.close()
+        raise TlsFailed(differed.format(_reason(e))) from None
+    try:
+        if not version1.agreed(tls):
+            raise TlsFailed(differed.format("the cipher suite or the key exchange"))
+        try:
+            same = fingerprints.matches(key, keys.spki_of(tls.getpeercert(binary_form=True) or b""), wire.SERVER_KEY_PREFIX)
+        except ValueError:
+            same = False
+        except ImportError as e:
+            logger.warning("The library cryptography cannot be loaded: %s", e)
+            raise TlsFailed("The Python library `cryptography` cannot be loaded here, so AnnZarro's key cannot be checked. Nothing was sent.") from None
+        if not same:
+            raise AnotherKey(f"The program at `{shown}` holds another key than the AnnZarro that was asked for. Nothing was sent.")
+    except BaseException:
+        tls.close()
+        raise
+    return tls
+
+
 def _wrap_pinned(sock: socket.socket, target: Target, pin: str) -> ssl.SSLSocket:
     try:
         tls = make_pinned_context().wrap_socket(sock, server_hostname=target.host)
@@ -419,8 +467,11 @@ class Connection:
     """
 
     def __init__(self, url: str, proxy: Optional[str] = None, ca_file: Optional[str] = None,
-                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None):
+                 pin: Optional[str] = None, env=None, headers: Optional[dict] = None, key: Optional[str] = None):
         self.target = parse_url(url)
+        self.key = key                           # AnnZarro's fingerprint: the connection is to its entrance for agents, whoever certifies it
+        if key and self.target.scheme != "https":
+            raise UserFacingError("AnnZarro's key belongs to an https:// address.")
         self._headers = dict(headers or {})      # sent with every request on this connection; never shown
         if self.target.scheme == "http" and (ca_file or pin):
             raise UserFacingError("A certificate pin (--cert-sha256) or authority file (--ca) belongs to an https:// address; "
@@ -432,14 +483,23 @@ class Connection:
 
     def open(self) -> "Connection":
         t = self.target
-        sock = connect_socket(t, self.proxy)
-        if t.scheme == "https":
+        sock = self._open_keyed() if self.key else connect_socket(t, self.proxy)
+        if t.scheme == "https" and not self.key:
             sock = wrap_tls(sock, t, self.ca_file, self.pin)
         conn = http.client.HTTPSConnection(t.host, t.port) if t.scheme == "https" else http.client.HTTPConnection(t.host, t.port)
         conn.sock = sock
         sock.settimeout(REPLY_TIMEOUT_S)          # an answer may be a wait that runs its full length
         self._conn = conn
         return self
+
+    def _open_keyed(self) -> ssl.SSLSocket:
+        for pause in (*BUSY_PAUSES_S, None):      # with every place taken the entrance closes a connection at once
+            try:
+                return wrap_version1(connect_socket(self.target, self.proxy), self.target, self.key)
+            except _ClosedAtOnce:
+                if pause is not None:
+                    time.sleep(pause)
+        raise DoorBusy("AnnZarro's agent door is busy. Try again in a minute.")
 
     @property
     def is_open(self) -> bool:

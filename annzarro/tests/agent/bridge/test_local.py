@@ -135,6 +135,17 @@ def test_a_run_file_open_to_group_or_others_is_refused(stub, state):
     assert stub.requests == []
 
 
+def test_a_run_folder_with_the_group_bit_of_a_shared_disk_is_private(stub, state):
+    """New folders there take the setgid bit from the one above them. It lets nobody in."""
+    write_run(state, stub)
+    (state / "run").chmod(0o2700)
+    assert (state / "run").stat().st_mode & 0o7777 == 0o2700
+    assert connect.unlock(str(state))["key"] == "K" * 32
+    (state / "run").chmod(0o2750)
+    with pytest.raises(local.LocalError, match="cannot be read"):
+        connect.unlock(str(state))
+
+
 def test_a_run_file_owned_by_someone_else_is_refused(stub, state, monkeypatch):
     write_run(state, stub)
     monkeypatch.setattr(os, "getuid", lambda: os.stat(state).st_uid + 1)
