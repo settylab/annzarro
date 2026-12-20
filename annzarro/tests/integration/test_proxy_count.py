@@ -141,3 +141,13 @@ def test_the_memory_of_this_computer_is_not_told_to_a_visitor_behind_a_proxy(tmp
             assert status == 200
             told[name] = "host_memory_bytes" in ((json.loads(text).get("ui") or {}).get("memory") or {})
         assert told == {"here": True, "through the proxy": False}
+
+
+@needs_addresses
+def test_the_visitors_address_is_read_whatever_the_header_holds(tmp_path):
+    """Behind one proxy the server sees the visitor's address."""
+    with annzarro_start(tmp_path, 1, "  metrics_enabled: true\n  metrics_allow: [\"127.0.0.1/32\"]\n") as (port, _), proxy(port) as front:
+        assert "annzarro_process" in Visitor(port).ask("GET", "/metrics")[2]
+        visitor = Visitor(front.port, address="127.0.0.2")
+        for claimed in ('"1.1.1.1', '1.1.1.1"', '"'):
+            assert "annzarro_process" not in visitor.ask("GET", "/metrics", headers={"X-Forwarded-For": claimed})[2], claimed
