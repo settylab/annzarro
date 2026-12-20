@@ -60,7 +60,7 @@
   ]
  },
  "annzarro/server/core.py": {
-  "reason": "start-up diagnostics, shared-server messages and the password check (login is off in the desktop app); the API's 404 for a typed address",
+  "reason": "start-up diagnostics, shared-server messages and the password check (login is off in the desktop app); the API's 404 for a typed address; the names of the X-Forwarded-* headers, which are header names and no message",
   "texts": [
    "Dataset not found. The dataset in this address is relative t",
    "Serving as a shared server (",
@@ -68,7 +68,8 @@
    "host",
    "hosted",
    "server.hosted is set",
-   "server.url_prefix must be a path such as /explore, not"
+   "server.url_prefix must be a path such as /explore, not",
+   "HOST"
   ]
  },
  "annzarro/server/dataset_sets_policy.py": {
