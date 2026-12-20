@@ -535,12 +535,11 @@ integrations:
 # Cell-Gene or Cell Count Plot) asks before it runs and when it is refused, by its estimated seconds; how large a
 # grouping, matrix or grid may get; and what the browser draws or exports at most. An admin can change each on the
 # Settings page without a restart; a value set here is a ceiling there (the admin can lower it, not raise it).
-# live_update_s <= ask_first_s <= refuse_s, or the server does not start.
+# ask_first_s <= refuse_s, or the server does not start.
 limits:
   ask_first_s: 60
   refuse_s: 600
   try_max_s: 1800
-  live_update_s: 5
   progress_bar_s: 10
   refresh_min_interval_large_s: 60
   refresh_large_cells: 10000000

@@ -666,7 +666,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
     entries = sum(p.entries for p in parts if p.nested is None) + sum(p.entries for p in swept)
     layouts = sorted({p.layout for p in parts if p.entries})
     tier = gs.tier_of(seconds)
-    lane = "light" if seconds <= gs.live_max_s() and not any(p.whole_matrix for p in parts) else "heavy"
+    lane = "light" if seconds <= gs.LIGHT_LANE_S and not any(p.whole_matrix for p in parts) else "heavy"
     # the group limit decides whether a grouping is refused, so a grouping resolved under another is another entry
     key = json.dumps({"v": ALGORITHM_VERSION, "shape": request.shape, "grouping": top.describe(request),
                       "subset": request.subset, "limits": grouping_limits()}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

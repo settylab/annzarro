@@ -27,8 +27,12 @@ def tightens_up() -> tuple:
     return tuple(n for n, c in COST_LIMITS.items() if c.tighten == "up")
 
 
-#: The time tiers, in the order they must keep: ``live_update_s <= ask_first_s <= refuse_s``.
-TIME_ORDER = ("live_update_s", "ask_first_s", "refuse_s")
+#: The time tiers, in the order they must keep: ``ask_first_s <= refuse_s``.
+TIME_ORDER = ("ask_first_s", "refuse_s")
+
+#: Limits that are gone, and why: a configuration that still sets one is accepted, its value ignored, and the server
+#: logs one warning (server/limits.py ``removed_cost_limits``, from ``annzarro config validate`` and at the start)
+REMOVED = {"live_update_s": "every edit is computed, and the light lane is a fixed 5 seconds"}
 
 
 @dataclass(frozen=True)
@@ -74,10 +78,6 @@ COST_LIMITS: Dict[str, CostLimit] = {c.name: c for c in (
            label="Longest tried run (s)",
            help="Seconds one run that was started with Try anyway, above refuse_s, may hold a compute slot before the "
                 "server stops it. 0 turns Try anyway off. An estimate above ten times this is not tried."),
-    _limit("live_update_s", 5.0, 50.0, minimum=0, integer=False, enforced="both", group="time",
-           label="Live update below (s)",
-           help="Estimated seconds below which a computation updates live while it is edited and runs in the light "
-                "lane; above it, edits wait for Update. Never above ask_first_s."),
     _limit("progress_bar_s", 10.0, 100.0, minimum=0, integer=False, enforced="browser", kind="ux", group="time",
            label="Progress bar after (s)",
            help="Seconds (estimated, or waited so far) after which a computation shows a progress bar."),
@@ -200,12 +200,10 @@ def defaults() -> Dict[str, Any]:
 
 
 def ordered(values: Mapping[str, Any]) -> Dict[str, Any]:
-    """``values`` with the time tiers in order: a live limit above ask_first is ask_first, an ask_first above
-    refuse is refuse (the stricter value wins)."""
+    """``values`` with the time tiers in order: an ask_first above refuse is refuse (the stricter value wins)."""
     out = dict(values)
     refuse = out["refuse_s"]
     out["ask_first_s"] = min(out["ask_first_s"], refuse)
-    out["live_update_s"] = min(out["live_update_s"], out["ask_first_s"])
     out["partitionings"] = min(out["partitionings"], out["request_partitionings"])
     if "moments_cache_mb" in out and "moments_cache_total_mb" in out:
         out["moments_cache_mb"] = min(out["moments_cache_mb"], out["moments_cache_total_mb"])
@@ -248,7 +246,8 @@ def check(values: Mapping[str, Any], where: str = "limits") -> List[str]:
     """Messages for every value of ``values`` (``{name: value}``, absent names are fine) that is not a number within
     its bounds, and for time tiers out of order (the defaults fill the tiers ``values`` does not set)."""
     errors = []
-    for name, value in (values or {}).items():
+    values = {n: v for n, v in (values or {}).items() if n not in REMOVED}
+    for name, value in values.items():
         limit = COST_LIMITS.get(name)
         if limit is None:
             errors.append(f"Unknown setting {where}.{name}")
@@ -262,11 +261,11 @@ def check(values: Mapping[str, Any], where: str = "limits") -> List[str]:
                           f"{limit.maximum:g})")
     if errors:
         return errors
-    merged = {**defaults(), **dict(values or {})}
+    merged = {**defaults(), **values}
     for low, high in zip(TIME_ORDER, TIME_ORDER[1:]):
         if merged[low] > merged[high]:
             errors.append(f"Invalid {where}.{low}: {merged[low]:g} is above {where}.{high} ({merged[high]:g}); "
-                          f"live_update_s <= ask_first_s <= refuse_s")
+                          f"ask_first_s <= refuse_s")
     if merged["moments_cache_mb"] > merged["moments_cache_total_mb"]:
         errors.append(f"Invalid {where}.moments_cache_mb: {merged['moments_cache_mb']} is above "
                       f"{where}.moments_cache_total_mb ({merged['moments_cache_total_mb']})")

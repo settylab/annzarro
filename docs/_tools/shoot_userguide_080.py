@@ -353,7 +353,7 @@ def shoot_count(sh, data_dir):
 
 # The limits are lowered for the long-computations pictures, so the notices appear on a store of 8,090 cells: a scratch server
 # configuration (limits.* of docs/deployment/resource-limits.md), never a setting of the product. The page says so.
-LOWERED = "limits:\n  live_update_s: 0.1\n  ask_first_s: 0.4\n  refuse_s: 0.9\n  try_max_s: 120\n"
+LOWERED = "limits:\n  ask_first_s: 0.4\n  refuse_s: 0.9\n  try_max_s: 120\n"
 
 
 def shoot_longcomp(sh, data_dir):

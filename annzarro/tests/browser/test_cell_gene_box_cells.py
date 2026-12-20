@@ -165,7 +165,7 @@ def _serve_limits(tmp_path_factory, config):
 @pytest.fixture
 def served_refuse(tmp_path_factory):
     """A server that refuses every computation by its estimate (``refuse_s`` just above 0) and lets Try anyway through."""
-    proc, root, store = _serve_limits(tmp_path_factory, "limits:\n  ask_first_s: 0\n  live_update_s: 0\n  refuse_s: 0.000001\n  try_max_s: 600\n")
+    proc, root, store = _serve_limits(tmp_path_factory, "limits:\n  ask_first_s: 0\n  refuse_s: 0.000001\n  try_max_s: 600\n")
     yield root, store
     proc.terminate()
     proc.wait(10)
@@ -180,7 +180,7 @@ def served_ask(tmp_path_factory):
     original = focus._make_store
     focus._make_store = _make_store
     try:
-        proc, root, store = _serve(tmp_path_factory, config="limits:\n  ask_first_s: 0\n  live_update_s: 0\n")
+        proc, root, store = _serve(tmp_path_factory, config="limits:\n  ask_first_s: 0\n")
     finally:
         focus._make_store = original
     yield root, store

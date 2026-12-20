@@ -315,8 +315,8 @@ def test_the_tiers_follow_the_limits_in_force(cost_limit):
     plan = gm.Plan(None, "", None, None, 200, 20, "csc", 40_000_000, False)
     est = gm.estimate(plan, {"entries": 20_000_000, "layer_entries": 40_000_000, "fraction": 0.5, "known": True, "n_group": 10})
     assert (est["auto_max_s"], est["max_s"]) == (0.5, 1.0) and est["tier"] == "confirm", "the estimate reports the limits in force"
-    cost_limit(live_update_s=0.0)
-    assert gm.estimate(plan, {"entries": 1, "layer_entries": 40_000_000, "fraction": 0.001, "known": True, "n_group": 1})["lane"] == "heavy"
+    assert gm.estimate(plan, {"entries": 1, "layer_entries": 40_000_000, "fraction": 0.001, "known": True, "n_group": 1})["lane"] == "light"
+    assert gm.estimate(plan, {"entries": 40_000_000, "layer_entries": 40_000_000, "fraction": 1.0, "known": True, "n_group": 10})["lane"] == "heavy"
 
 
 def test_the_thresholds_limit_is_the_registrys(cost_limit):

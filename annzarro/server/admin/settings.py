@@ -320,7 +320,7 @@ def _problems(config):
 
 
 def _order_refusals(eng, stored, changes) -> Dict[str, str]:
-    """``{key: message}`` for the cost limits a write sets out of order (live_update_s <= ask_first_s <= refuse_s,
+    """``{key: message}`` for the cost limits a write sets out of order (ask_first_s <= refuse_s,
     partitionings <= request_partitionings), as the overlay would resolve them. Only the keys the write sets count:
     a reset is never refused, nor a write of other keys while a value of the YAML is out of order."""
     from annzarro.server import limits

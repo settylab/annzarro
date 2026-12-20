@@ -282,7 +282,7 @@ class _Job:
         self.lane = plan.lane if self.grid else plan.groups.lane
         if cached is not None:                         # it reads its features and measures only (SHR-41)
             work = plan.work
-            live = gene_score.BASE_SECONDS + work.seconds <= gene_score.live_max_s()
+            live = gene_score.BASE_SECONDS + work.seconds <= gene_score.LIGHT_LANE_S
             self.lane = "light" if live and not work.whole_matrix else "heavy"
         self.tier = plan.tier if self.grid else plan.groups.tier
         self.n_cells = plan.n_cells if self.grid else plan.groups.n_cells

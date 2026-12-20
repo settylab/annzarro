@@ -148,7 +148,7 @@ def test_the_estimate_of_a_group_not_yet_resolved_is_the_whole_layer(client, lay
     cover = est["coverage"]
     assert cover["known"] is False and cover["entries"] == cover["layer_entries"] and cover["fraction"] == 1.0
     assert est["entries"] == cover["entries"] and est["layout"] == "csr" and est["n_var"] == gstore.N_VAR
-    assert {"seconds", "tier", "live_max_s", "auto_max_s", "max_s", "lane", "n_cells"} <= set(est)
+    assert {"seconds", "tier", "auto_max_s", "max_s", "lane", "n_cells"} <= set(est)
 
 
 def test_the_estimate_of_a_cached_grouping_is_exact(client, layout, data):

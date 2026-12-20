@@ -718,8 +718,9 @@ class ConfigManager:
 
         from ..server.limits import deprecated_settings, validate_limits
         errors.extend(validate_limits(server_section))
-        from ..server.limits import validate_cost_limits
+        from ..server.limits import removed_cost_limits, validate_cost_limits
         errors.extend(validate_cost_limits(self.config.get("limits")))
+        warnings.extend(removed_cost_limits(self.config.get("limits")))
         warnings.extend(deprecated_settings(server_section))
 
         port = self.config.get("server", {}).get("port") if isinstance(self.config.get("server"), dict) else None

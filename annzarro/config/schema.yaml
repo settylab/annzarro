@@ -935,13 +935,6 @@ limits:
       description: >-
         Seconds one run that was started with Try anyway, above refuse_s, may hold a compute slot before the server stops it. 0 turns Try anyway off. An estimate above ten times this is not tried.
       default: 1800
-    live_update_s:
-      type: number
-      minimum: 0
-      maximum: 50
-      description: >-
-        Estimated seconds below which a computation updates live while it is edited and runs in the light lane; above it, edits wait for Update. Never above ask_first_s.
-      default: 5
     progress_bar_s:
       type: number
       minimum: 0

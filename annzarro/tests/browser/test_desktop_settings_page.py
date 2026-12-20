@@ -265,7 +265,7 @@ def test_a_limit_out_of_order_shows_the_servers_sentence_and_raising_works(setti
     page.wait_for_selector('.policy-row[data-key="limits.refuse_s"] [role=alert]:not([hidden])')
     said = _row(page, "limits.refuse_s").locator("[role=alert]").inner_text()
     assert said == ("Refuse above (s) is 30, below ask_first_s (60); lower ask_first_s first "
-                    "(live_update_s <= ask_first_s <= refuse_s)."), said
+                    "(ask_first_s <= refuse_s)."), said
     assert "limits.refuse_s" not in owner.stored()
     assert _row(page, "limits.refuse_s").locator("input[type=number]").input_value() == "600"
     # raising a limit above its default is allowed here: nobody above the owner to hold it

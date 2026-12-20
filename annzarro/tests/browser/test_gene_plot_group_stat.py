@@ -669,7 +669,7 @@ def served_csr_ask(tmp_path_factory):
     original = focus._make_store
     focus._make_store = lambda path: (gstore.make_store(str(path), "csr", "zarr", data=DATA), str(path))[1]
     try:
-        proc, root, store = _serve(tmp_path_factory, config="limits:\n  ask_first_s: 0\n  live_update_s: 0\n")
+        proc, root, store = _serve(tmp_path_factory, config="limits:\n  ask_first_s: 0\n")
     finally:
         focus._make_store = original
     settle(store)

@@ -72,7 +72,7 @@ def test_the_defaults_keep_the_order_and_the_grid_defaults_are_the_engines():
     assert cl.check(cl.defaults()) == []
     assert cell_grid.grid_limits() == cell_grid.GRID_LIMITS
     assert cell_groups.grouping_limits() == cell_groups.GROUPING_LIMITS
-    assert gene_score.tier_limits() == {"live_max_s": 5.0, "auto_max_s": 60.0, "max_s": 600.0}
+    assert gene_score.tier_limits() == {"auto_max_s": 60.0, "max_s": 600.0} and gene_score.LIGHT_LANE_S == 5.0
     assert group_features.grid_cells() == group_features.MAX_GRID_MEASURE_CELLS == 512 * 512 * 8
     assert group_features.feature_cells() == 400_000
 
@@ -89,7 +89,6 @@ def test_a_value_outside_the_bounds_or_of_the_wrong_kind_is_refused(name):
 
 @pytest.mark.parametrize("values", [
     {"ask_first_s": 30, "refuse_s": 20},
-    {"live_update_s": 10, "ask_first_s": 8},
     {"refuse_s": 40},                                            # below the default ask_first_s (60)
     {"partitionings": 9, "request_partitionings": 8},
 ])
@@ -104,10 +103,10 @@ def test_an_unknown_limit_is_refused():
 
 def test_ordered_lowers_the_looser_tier_to_the_stricter():
     out = cl.ordered({**cl.defaults(), "refuse_s": 20, "partitionings": 30, "request_partitionings": 4})
-    assert (out["refuse_s"], out["ask_first_s"], out["live_update_s"]) == (20, 20, 5)
+    assert (out["refuse_s"], out["ask_first_s"]) == (20, 20)
     assert out["partitionings"] == 4
     out = cl.ordered({**cl.defaults(), "ask_first_s": 2})
-    assert (out["live_update_s"], out["ask_first_s"], out["refuse_s"]) == (2, 2, 600)
+    assert (out["ask_first_s"], out["refuse_s"]) == (2, 600)
 
 
 @pytest.mark.parametrize("limits, word", [
@@ -126,11 +125,43 @@ def test_config_validate_reports_a_limit_out_of_order(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(ConfigManager, "SYSTEM_CONFIG_PATH", str(tmp_path / "none.yaml"))
     path = tmp_path / "site.yaml"
-    path.write_text("limits:\n  live_update_s: 90\n")
+    path.write_text("limits:\n  ask_first_s: 120\n  refuse_s: 90\n")
     mgr = ConfigManager()
     mgr.load_config(env="production", config_path=str(path))
     ok, errors = mgr.validate_config()
-    assert not ok and any("limits.live_update_s" in e for e in errors), errors
+    assert not ok and any("limits.ask_first_s" in e for e in errors), errors
+
+
+def test_a_removed_limit_in_the_config_file_is_ignored_with_one_warning(tmp_path, monkeypatch, caplog):
+    """limits.live_update_s is gone (every edit is computed; the light lane is a fixed 5 s). A file that still sets it
+    passes `annzarro config validate` with one warning that says so, and the server starts on it."""
+    import logging
+    from annzarro.utils.config_manager import ConfigManager
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ConfigManager, "SYSTEM_CONFIG_PATH", str(tmp_path / "none.yaml"))
+    path = tmp_path / "site.yaml"
+    path.write_text("limits:\n  live_update_s: 0\n  groups: 300\n")
+    mgr = ConfigManager()
+    mgr.load_config(env="production", config_path=str(path))
+    with caplog.at_level(logging.WARNING):
+        ok, errors = mgr.validate_config()
+    assert ok and errors == [], errors
+    said = [r.getMessage() for r in caplog.records if "live_update_s" in r.getMessage()]
+    assert len(said) == 1 and "has no effect any more" in said[0], said
+    app = make_app(tmp_path, config_tree=mgr.config)
+    values = login(app, USER).get("/api/v1/policy/effective").get_json()["values"]
+    assert "limits.live_update_s" not in values and values["limits.groups"] == 300
+
+
+def test_the_environment_variable_of_a_removed_limit_is_ignored(tmp_path, monkeypatch):
+    from annzarro.utils.config_manager import ConfigManager
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ConfigManager, "SYSTEM_CONFIG_PATH", str(tmp_path / "none.yaml"))
+    monkeypatch.setenv("ANNZARRO_LIMITS_LIVE_UPDATE_S", "0")
+    mgr = ConfigManager()
+    mgr.load_config(env="production")
+    assert mgr.validate_config() == (True, [])
+    assert "live_update_s" not in mgr.config["limits"]
 
 
 def test_a_file_with_only_a_limits_section_is_read_as_one(tmp_path, monkeypatch):
@@ -249,14 +280,14 @@ def test_a_lowered_limit_is_refused_with_the_new_value_in_the_refusal(layout, tm
 def test_the_estimate_reports_the_tiers_in_force_and_the_server_keeps_to_them(layout, tmp_path):
     body = grouping([GENE1])
     est = post(client_with(layout, tmp_path), layout, {**body, "estimate_only": True}).get_json()["estimate"]
-    assert (est["live_max_s"], est["auto_max_s"], est["max_s"], est["tier"]) == (5, 60, 600, "auto")
-    client = client_with(layout, tmp_path, live_update_s=0, ask_first_s=0)
+    assert (est["auto_max_s"], est["max_s"], est["tier"]) == (60, 600, "auto")
+    client = client_with(layout, tmp_path, ask_first_s=0)
     est = post(client, layout, {**body, "estimate_only": True}).get_json()["estimate"]
-    assert (est["live_max_s"], est["auto_max_s"], est["tier"], est["lane"]) == (0, 0, "confirm", "heavy")
+    assert (est["auto_max_s"], est["tier"], est["lane"]) == (0, "confirm", "light"), "the lane follows no limit"
     resp = post(client, layout, body)
     assert resp.status_code == 409 and resp.get_json()["reason"] == "confirmation_required"
     assert post(client, layout, {**body, "confirm": True}).status_code == 200
-    client = client_with(layout, tmp_path, live_update_s=0, ask_first_s=0, refuse_s=0)
+    client = client_with(layout, tmp_path, ask_first_s=0, refuse_s=0)
     for extra in ({}, {"confirm": True}):
         resp = post(client, layout, {**body, **extra})
         assert resp.status_code == 413 and resp.get_json()["reason"] == "groups_too_expensive"
@@ -317,7 +348,6 @@ def test_an_admin_lowers_a_limit_the_server_refuses_at_it_and_a_reset_restores_t
 @pytest.mark.parametrize("change, name", [
     ({"limits.ask_first_s": 30, "limits.refuse_s": 20}, "limits.ask_first_s"),
     ({"limits.refuse_s": 30}, "limits.refuse_s"),                    # below the default ask_first_s
-    ({"limits.live_update_s": 50, "limits.ask_first_s": 40}, "limits.live_update_s"),
     ({"limits.partitionings": 10, "limits.request_partitionings": 9}, "limits.partitionings"),
 ])
 def test_an_admin_change_out_of_order_is_refused_and_nothing_is_written(admin_app, change, name):
@@ -326,16 +356,16 @@ def test_an_admin_change_out_of_order_is_refused_and_nothing_is_written(admin_ap
     assert reply.status_code == 400, reply.get_json()
     out = reply.get_json()
     assert out["errors"] == {name: "out_of_order"} and name in out["error"]
-    assert "live_update_s <= ask_first_s <= refuse_s" in out["error"] or "partitionings" in name
+    assert "ask_first_s <= refuse_s" in out["error"] or "partitionings" in name
     keys = keys_of(admin.get(POLICY))
     assert all(keys[n]["source"] == "default" for n in change)
 
 
 def test_an_admin_change_in_order_with_its_partner_lowered_too_is_taken(admin_app):
     admin = login(admin_app, ADMIN)
-    assert put(admin, {"limits.ask_first_s": 10, "limits.refuse_s": 20, "limits.live_update_s": 1}).status_code == 200
+    assert put(admin, {"limits.ask_first_s": 10, "limits.refuse_s": 20}).status_code == 200
     values = login(admin_app, USER).get("/api/v1/policy/effective").get_json()["values"]
-    assert (values["limits.live_update_s"], values["limits.ask_first_s"], values["limits.refuse_s"]) == (1, 10, 20)
+    assert (values["limits.ask_first_s"], values["limits.refuse_s"]) == (10, 20)
 
 
 def test_a_value_of_the_config_file_is_a_ceiling_the_admin_can_lower(tmp_path):
@@ -391,10 +421,9 @@ def test_tiers_out_of_order_in_the_stored_layers_resolve_to_the_stricter():
     got = eng.resolve_all(None)
     assert (got["limits.ask_first_s"].value, got["limits.ask_first_s"].source) == (300, "forced")
     assert (got["limits.partitionings"].value, got["limits.partitionings"].source) == (3, "forced")
-    eng.overlay_store["limits.live_update_s"] = 40
-    eng.overlay_store["limits.ask_first_s"] = 20
+    eng.overlay_store["limits.live_update_s"] = 40          # stored before the limit was removed: ignored
     got = eng.resolve_all(None)
-    assert (got["limits.live_update_s"].value, got["limits.live_update_s"].source) == (20, "forced")
+    assert "limits.live_update_s" not in got and got["limits.ask_first_s"].source == "forced"
 
 
 def test_a_live_server_limit_changes_without_a_restart_and_a_start_one_stays_read_only(admin_app):
@@ -485,7 +514,6 @@ def test_the_browser_reads_every_limit_through_limits_js_and_keeps_no_copy():
         "utils/count-plot-model.js": ("GRID_CELLS_MAX", "512 * 512 * 8", "bins: 2000", "levels: 200,"),
         "utils/set-plot-model.js": ("SETS_MAX = 16",),
         "panels/cell-grouping/cell-export.js": ("CELL_EXPORT_LIMIT",),
-        "utils/derived-sources.js": ("LIVE_MAX_S = ",),
         "utils/bars-3d.js": ("BARS_3D_MAX = 40000",),
         "utils/source-notices.js": ("BAR_AFTER_S = 10",),
         "panels/cell-count/density-points.js": ("1_000_000", "25_000_000"),

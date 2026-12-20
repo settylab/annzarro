@@ -275,7 +275,7 @@ def test_estimate_only_reads_nothing(client, layout, monkeypatch):
     assert resp.status_code == 200 and resp.mimetype == "application/json"
     est = out["estimate"]
     assert (est["tier"], est["lane"], est["n_cells"]) == ("auto", "light", N)
-    assert (est["live_max_s"], est["auto_max_s"], est["max_s"]) == (5.0, 60.0, 600.0)
+    assert (est["auto_max_s"], est["max_s"]) == (60.0, 600.0) and "live_max_s" not in est
     assert out["missing"] == {"genes": ["NOPE"]}
     grid = post(client, layout, {"shape": "grid", "mode": "1d", "partitionings": [{"source": CELL_TYPE}],
                                  "estimate_only": True}).get_json()

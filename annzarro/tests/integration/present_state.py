@@ -54,7 +54,7 @@ RUN_1 = (OBS["batch"] == "run_1").to_numpy()
 IN_V = (VAR["set"] == "low").to_numpy()                     # the genes gene table V keeps
 
 
-#: columns of the wide embedding: the server charges a column of an embedding the whole matrix, so this one is estimated at more than 5 s (the heavy lane)
+#: columns of the wide embedding: the server charges a column of an embedding the whole matrix, so this one is over the light lane's 5 s (gene_score.LIGHT_LANE_S)
 WIDE = 600_000
 
 

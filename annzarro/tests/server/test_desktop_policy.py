@@ -1,4 +1,4 @@
-"""The desktop view of the policy (server/desktop_policy.py): the 73 shown keys, the choices, the words, the refusals.
+"""The desktop view of the policy (server/desktop_policy.py): the 72 shown keys, the choices, the words, the refusals.
 
 The admin page of a login server is untouched (``test_admin_settings.py`` runs unedited)."""
 import json
@@ -69,17 +69,17 @@ def test_the_shown_keys_are_exactly_the_decided_ones():
     shown = {k.name for k in REGISTRY if desktop_policy.decision(k) == "shown"}
     limits = {n for n in shown if n.startswith("limits.")}
     assert shown - limits == SHOWN_OUTSIDE_LIMITS
-    assert Counter(k.area for k in REGISTRY if k.name in limits) == {"limits": 58}
+    assert Counter(k.area for k in REGISTRY if k.name in limits) == {"limits": 57}
     assert not limits & HIDDEN_LIMITS and MEMORY_BUDGETS <= limits
     assert {k.name for k in REGISTRY if k.area == "limits"} - limits == HIDDEN_LIMITS
-    assert len(shown) == 73 and len(list(REGISTRY)) == 103
+    assert len(shown) == 72 and len(list(REGISTRY)) == 102
     assert set(desktop_policy.HIDDEN_NAMES) == HIDDEN_LIMITS | {"feature.remote_stores"}
 
 
 def test_the_desktop_policy_view_holds_exactly_the_shown_keys(owner):
     names = [k["name"] for k in view(owner)["keys"]]
     assert sorted(names) == sorted(k.name for k in REGISTRY if desktop_policy.decision(k) == "shown")
-    assert len(names) == 73
+    assert len(names) == 72
     assert not [n for n in names if n.startswith("panel.") and n.endswith(".enabled")]
 
 
@@ -90,7 +90,7 @@ def test_the_login_server_view_is_the_whole_registry(tmp_path):
     assert not desktop_owner.is_owner_mode(app)
     client = login(app, ADMIN)
     body = client.get("/api/v1/admin/policy").get_json()
-    assert len(body["keys"]) == len(list(REGISTRY)) == 103
+    assert len(body["keys"]) == len(list(REGISTRY)) == 102
     refresh = next(k for k in body["keys"] if k["name"] == "dataset.refresh")
     assert refresh["type"]["choices"] == ["all", "admins", "off"]
 

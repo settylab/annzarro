@@ -413,7 +413,7 @@ def plan(reader, dataset_path: str, request: cg.Request) -> Plan:
         return Plan(groups, work)
     seconds = groups.seconds + work.seconds
     layouts = sorted({p.layout for p in groups.top.all_parts() if p.entries} | set(work.layouts))
-    light = groups.lane == "light" and not work.whole_matrix and seconds <= gs.live_max_s()
+    light = groups.lane == "light" and not work.whole_matrix and seconds <= gs.LIGHT_LANE_S
     merged = dataclasses.replace(groups, seconds=seconds, entries=groups.entries + work.entries,
                                  tier=gs.tier_of(seconds), lane="light" if light else "heavy",
                                  layout=layouts[0] if len(layouts) == 1 else ("mixed" if layouts else "column"))

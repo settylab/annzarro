@@ -419,13 +419,13 @@ column of zeros), and the reply says why.
 store's index before any data is read:
 
 ```json
-{"estimate": {"entries": 1810234, "seconds": 0.24, "tier": "auto", "live_max_s": 5.0, "auto_max_s": 60.0, "max_s": 600.0,
+{"estimate": {"entries": 1810234, "seconds": 0.24, "tier": "auto", "auto_max_s": 60.0, "max_s": 600.0,
               "layout": "csc", "n_cells": 100000, "genes": 50, "genes_requested": 50, "genes_missing": 0},
  "missing": [], "duplicated": [], "recipe": {"method": "zscore_mean", "input": "X", "clip": 10.0,
                                                 "version": 1, "genes": 50}}
 ```
 
-`live_max_s` (5 s) is where a client stops updating an open signature live and collects edits behind a button; the estimate is cheap (it reads the store's index, never a gene), so a client may ask on each edit. The `tier` follows `seconds`. `auto` (up to 60 s): compute without asking. `confirm` (60 s to 10 minutes):
+The estimate is cheap (it reads the store's index, never a gene), so a client may ask on each edit. The `tier` follows `seconds`. `auto` (up to 60 s): compute without asking. `confirm` (60 s to 10 minutes):
 the request must carry `confirm: true`, else it is `409 confirmation_required`. `refused` (over 10 minutes):
 `413 score_too_expensive`, whatever `confirm` says, unless the request carries `force: true` (see below); the message says what would help (fewer genes, or for a
 matrix stored by cell, a copy stored by gene). The estimate is a bound from the entries to read and a
@@ -565,7 +565,7 @@ a source, a binning, a member or `small`.
 `estimate_only: true` reads no data and answers `200`:
 
 ```json
-{"estimate": {"auto_max_s": 60.0, "entries": 675, "lane": "light", "layout": "csc", "live_max_s": 5.0, "max_s": 600.0,
+{"estimate": {"auto_max_s": 60.0, "entries": 675, "lane": "light", "layout": "csc", "max_s": 600.0,
               "n_cells": 1200, "seconds": 0.2, "tier": "auto",
               "parts": [{"entries": 0, "layout": "column", "seconds": 0.0, "type": "obs"},
                         {"entries": 0, "layout": "column", "seconds": 0.0, "type": "obs"}]},
@@ -1087,7 +1087,7 @@ logs one `SECURITY` line and owner mode stays off; with a relative users file it
 | Route | Owner mode |
 |---|---|
 | `GET /desktop/settings` | the Settings page (this route exists only in owner mode) |
-| `GET`, `PUT /api/v1/admin/policy` | the 73 settings the desktop shows (areas `display`, `outbound`, `features`, `data` and `limits` without the hidden keys) |
+| `GET`, `PUT /api/v1/admin/policy` | the 72 settings the desktop shows (areas `display`, `outbound`, `features`, `data` and `limits` without the hidden keys) |
 | `GET /api/v1/admin/health` | the health report, with the one process |
 | `POST /api/v1/admin/cache/clear` | clears the cache |
 | `POST /api/v1/admin/text-index/rebuild` | rebuilds the description index |

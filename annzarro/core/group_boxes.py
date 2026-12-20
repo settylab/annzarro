@@ -207,7 +207,7 @@ def plan(reader, dataset_path: str, request: Request) -> Plan:
         box_values += boxes * int(per_gene)
     box_values += len(work.vectors) * n_cells
     seconds = gs.BASE_SECONDS + work.seconds + box_values / PASS_RATE
-    light = seconds <= gs.live_max_s() and not work.whole_matrix
+    light = seconds <= gs.LIGHT_LANE_S and not work.whole_matrix
     return Plan(reader=reader, dataset_path=dataset_path, request=request, work=work, n_cells=n_cells,
                 box_values=box_values, seconds=seconds, tier=gs.tier_of(seconds), lane="light" if light else "heavy")
 
