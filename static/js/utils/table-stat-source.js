@@ -19,9 +19,8 @@
  * of the provider follows utils/group-stat-source.js.
  */
 import { hw } from './host-words.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
-import { describeSource, paintProgress, sentenceOf, coverageKindOf } from './source-notices.js';
+import { describeSource, sentenceOf, coverageKindOf, drawSourcePlaceholder } from './source-notices.js';
 import { actions } from './source-actions.js';
 import { createHostBinding, isVisible, panelIdOf } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
@@ -165,19 +164,7 @@ function refreshPanel(host) {
 }
 
 function drawTablePlaceholder(host, notice) {
-    if (!host) return;
-    const unit = 'genes';
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: 'table statistic', unit, total: null, kind: coverageKindOf(notice) });
-    drawPlaceholder(host, cov, unit, {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
-    });
-    const box = host.querySelector('.coverage-placeholder');
-    if (box) {
-        box.dataset.scoreState = notice.state;
-        paintProgress(box, notice.progress || null, sentenceOf(notice));
-    }
-    host.__sourcePlaceholder = true;
+    drawSourcePlaceholder(host, notice, { unit: 'genes', source: 'table statistic' });
 }
 
 const PROVIDER = 'plot-table-stat';

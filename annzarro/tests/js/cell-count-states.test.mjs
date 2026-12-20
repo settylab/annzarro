@@ -328,16 +328,12 @@ test('levels that failed to come say why, with Retry; a refusal without figures 
     assert.equal(S.levelsNote(null, { field: 'x', name: 'barcode' }), null);
 });
 
-// --- the strip's bar of a count that keeps its drawing (decision 21), with this provider's words ----------------------
+// --- the loading display of a count that keeps its drawing, with this provider's words ----------------------
 
-test('a count that keeps its drawing shows a determinate strip bar from its progress frames after 10 s, saying the cells counted', async () => {
+test('a count that keeps its drawing says the cells counted, with its count from the progress frames, and goes with the job', async () => {
     const HB = await import('../../../static/js/utils/host-binding.js');
-    const SN = await import('../../../static/js/utils/source-notices.js');
-    let t = 0;
-    const timers = [];
-    const strips = [];
-    const painter = HB.createPainter({ now: () => t, setTimer: (fn, ms) => { timers.push({ fn, at: t + ms }); return timers.length; }, clearTimer: () => {},
-        paint: () => {}, strip: (host, bar, notice) => strips.push({ bar, sentence: notice ? SN.sentenceOf(notice) : null }) });
+    const says = [];
+    const painter = HB.createPainter({ paint: () => {}, say: (host, say) => says.push(say) });
     let onChange = null;
     const handle = { snap: { state: 'computing', title: 'Count 1', key: 'k1', progress: { entries_done: 0, entries_total: 100, running_s: 0 } },
         read() { return this.snap; }, release() {}, sharers: () => 1 };
@@ -347,20 +343,19 @@ test('a count that keeps its drawing shows a determinate strip bar from its prog
         matches: (rec, setting) => rec.id === setting.id, describe: (snap, ctx) => S.gridNotice(snap, ctx, 1200) });
     const host = { isConnected: true, id: 'ccnt-plot-x' };
     const rec = b.recordFor(host, 'grid', { id: 'cell-count-x' });
-    rec.quiet = true;                       // a drawing is kept: nothing is said over it
+    rec.quiet = true;                       // a drawing is kept: the display lies over it
     b.paint(host);
-    assert.equal(strips.length, 0, 'a short wait: no bar');
-    t = 12000;
+    assert.equal(says.at(-1).text, 'Counting 1,200 cells…');
+    assert.equal(says.at(-1).total, 100, 'the count from the first frame: the fill stays at nothing, not a band');
     handle.snap = { ...handle.snap, progress: { entries_done: 30, entries_total: 100, running_s: 12 } };
     onChange(handle.snap);
     b.paint(host);
-    const last = strips[strips.length - 1];
-    assert.deepEqual(last.bar, { determinate: true, value: 30, max: 100 });
-    assert.equal(last.sentence, 'Counting 1,200 cells…');
+    assert.deepEqual([says.at(-1).done, says.at(-1).total], [30, 100]);
     handle.snap = { ...handle.snap, state: 'ready', progress: null };
     b.paint(host);
-    assert.equal(strips[strips.length - 1].bar, null, 'done: the bar goes');
+    assert.equal(says.at(-1), null, 'done: the display goes');
 });
+
 
 // --- T-CAP: the ways out of a size cap (utils/count-plot-model.js waysOut), as buttons -----------------------------
 

@@ -1,7 +1,8 @@
 import { hw } from './host-words.js';
-import { setStatusTag, setScoreNotice, setStatusProgress } from './panel-surface.js';
+import { setStatusTag, setScoreNotice, drawPlaceholder } from './panel-surface.js';
+import { Coverage, GAP } from './coverage.js';
 import { VOCABULARY } from './vocabulary.js';
-import { limit, limitDefault } from './limits.js';
+import { limit } from './limits.js';
 import { askPolicy, panelOfHost } from './ask-policy.js';
 import { LEVEL_LIMIT_WORDS } from './level-limit-words.js';
 
@@ -16,8 +17,8 @@ import { LEVEL_LIMIT_WORDS } from './level-limit-words.js';
  * utils/source-actions.js runs them.
  *
  * Painting exists once (`paintNotice`), and so does deciding what a host shows: utils/host-binding.js's painter
- * gathers the notices of every provider on a host and paints the worst of them here, with its progress bar
- * (`progressBar`, operator decision 21).
+ * gathers the notices of every provider on a host and paints the worst of them here. A notice of work on its way or of a
+ * question carries `wait` (its words for the loading display, utils/wait.js), which the painter says instead of a card.
  */
 
 /**
@@ -335,8 +336,9 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
         }
         case 'awaiting': {
             const seconds = snap.estimate && snap.estimate.seconds;
-            return out('awaiting', 'notice', tagOf('awaiting', `${Result} not computed`),
-                `${t} will take ${durationText(seconds)}.${none}`, '', [['score-compute', 'Compute'], choose]);
+            return { ...out('awaiting', 'notice', tagOf('awaiting', `${Result} not computed`),
+                `${t} will take ${durationText(seconds)}.${none}`, '', [['score-compute', 'Compute'], choose]),
+            wait: { text: `${t} will take ${durationText(seconds)}.` } };
         }
         case 'stopped': {
             const limit = limitText(snap.limitS || (snap.estimate && snap.estimate.try && snap.estimate.try.max_s));
@@ -350,49 +352,48 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
         case 'noscore':
             return out('noscore', 'warning', tagOf('noscore', `No ${result}`), snap.message || `${t} has no ${result}.`, '', [open, choose]);
         case 'queued':
-            return out('queued', 'notice', tagOf('queued', `${Result} queued`), `${t} is waiting for another ${result} to finish.${none}`, '',
-                [['score-cancel', cancelLabel]]);
+            return { ...out('queued', 'notice', tagOf('queued', `${Result} queued`), `${t} is waiting for another ${result} to finish.${none}`, '',
+                [['score-cancel', cancelLabel]]), wait: { text: `${t} is waiting for another ${result} to finish…` } };
         case 'estimating':
         case 'computing': {
             // not started: nothing of it is on screen yet, so nothing is running and there is nothing to cancel
             if (snap.notStarted) {
-                return out(snap.state, 'notice', tagOf('idle', `${Result} not started`),
-                    `${t} starts when it is on screen.${none}`, '', []);
+                return { ...out(snap.state, 'notice', tagOf('idle', `${Result} not started`),
+                    `${t} starts when it is on screen.${none}`, '', []), wait: { text: `${t} starts when it is on screen.`, rest: true } };
             }
             const queue = queueOf(snap.progress);
             const note = vocabulary.waitingNote || '';
             // waiting in the server's lane (SHR-47): the place in line, not a count that is not moving
             if (queue && queue.ahead > 0) {
-                return out('queued', 'notice', tagOf('queued', `${Result} queued`), `${VOCABULARY.progress.ahead(queue.ahead)}${none}`, note,
-                    [['score-cancel', cancelLabel]]);
+                return { ...out('queued', 'notice', tagOf('queued', `${Result} queued`), `${VOCABULARY.progress.ahead(queue.ahead)}${none}`, note,
+                    [['score-cancel', cancelLabel]]), wait: { text: VOCABULARY.wait.server, detail: VOCABULARY.wait.ahead(queue.ahead) } };
             }
             const prog = progressText(snap.progress, vocabulary.progressUnit || 'genes');
             const left = timeLeftText(snap.progress);
             const sharing = queue && queue.sharing > 0 ? VOCABULARY.progress.sharing(queue.sharing) : '';
-            return out(snap.state, 'notice', tagOf('computing', `${Result} computing`),
+            return { ...out(snap.state, 'notice', tagOf('computing', `${Result} computing`),
                 `${Computing} ${t}${prog ? `: ${prog}` : ''}${left ? ` · ${left}` : ''}.${none}`,
                 [sharing ? `${sharing}${note ? ` ${note}` : ''}` : '', triedNote(snap)].filter(Boolean).join(' '),
-                [['score-cancel', cancelLabel]]);
+                [['score-cancel', cancelLabel]]), wait: { text: `${Computing} ${t}…`, detail: [prog, left].filter(Boolean).join(' · ') } };
         }
         case 'building': {
             // the table it reads must be built (or opened) first: a gate of the source's own table or a table upstream
             const opening = snap.gate && snap.gate.reason === 'opening';
             const U = upstream();
-            return out('building', 'notice', opening ? 'Opening table' : 'Building filter',
-                opening ? `Waiting for ${U} to open, to ${act.to} its ${found}.${none}`
-                    : `Building ${U} to find its ${found}, then ${act.ing} them.${none}`, '',
-                snap.gate && snap.gate.frozen ? [open] : [['score-cancel', cancelLabel], open]);
+            const said = opening ? `Waiting for ${U} to open, to ${act.to} its ${found}.` : `Building ${U} to find its ${found}, then ${act.ing} them.`;
+            return { ...out('building', 'notice', opening ? 'Opening table' : 'Building filter', `${said}${none}`, '',
+                snap.gate && snap.gate.frozen ? [open] : [['score-cancel', cancelLabel], open]), wait: { text: said } };
         }
         case 'nofactors':
             // a grouping with no factor yet: nothing was asked (group-sources.js gates it)
             return out('nofactors', 'notice', `No ${VOCABULARY.plural.factor}`, `${VOCABULARY.phrase.noFactors(t)}${none}`, '', [open, choose]);
-        case 'ask':
-            return out('ask', 'notice', 'Filter not built',
-                `Building ${upstream()} to find its ${found} will pause the page for a few seconds.${none}`, '',
-                [['score-compute', 'Build filter'], open, choose]);
+        case 'ask': {
+            const said = `Building ${upstream()} to find its ${found} will pause the page for a few seconds.`;
+            return { ...out('ask', 'notice', 'Filter not built', `${said}${none}`, '', [['score-compute', 'Build filter'], open, choose]), wait: { text: said } };
+        }
         case 'updating':
-            return out('updating', 'notice', tagOf('updating', `${Result} updating`), `Showing the previous ${t}. Updating.`, '',
-                [['score-cancel', cancelLabel]]);
+            return { ...out('updating', 'notice', tagOf('updating', `${Result} updating`), `Showing the previous ${t}. Updating.`, '',
+                [['score-cancel', cancelLabel]]), wait: { text: `Updating ${t}…` } };
         case 'ready':
             return null;
         default:
@@ -421,116 +422,60 @@ export function worstNotice(notices) {
     return best;
 }
 
-/** A wait longer than this shows a progress bar (operator decision 21), by default: by the server's estimate, or by the
- *  clock. The value in force is limits.progress_bar_s (`barAfterS`). */
-// export-unused-ok: the default, for tests and the docs of the clock
-export const BAR_AFTER_S = limitDefault('progress_bar_s');
-
-/** Seconds of waiting after which a progress bar is shown: the server's limits.progress_bar_s (utils/limits.js). */
-export function barAfterS() {
-    return limit('progress_bar_s');
-}
-
-/** The notice states of a computation on its way, which may show a bar. */
-const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);
-
 /**
- * The progress bar of a dependant's state (operator decision 21), or null for none.
- *
- * A bar is shown once the wait is long: the server's estimate is over 10 s, or the job has run 10 s (by the page's
- * clock, `elapsed`, or the server's `running_s`), whichever comes first; a shorter job keeps its text line. It is
- * DETERMINATE from the stored entries done and in all (SHR-48), or from the frame's count when it carries no entries;
- * a job waiting for the server or the page, and a phase that counts nothing, show an INDETERMINATE bar. There is never
- * a percentage that is not measured.
- * A load that keeps its drawing (a quiet one, shown in the strip) takes the clock only, `byEstimate: false`: it shows a
- * bar once the job has actually run 10 s, never on the estimate alone.
+ * The count of a dependant's work on its way: {done, total} for the loading display's bar, or null where nothing is counted
+ * (it waits for the server or the page, or the phase counts nothing): the display then moves a band, and there is never a
+ * percentage that was not measured. From the stored entries done and in all (SHR-48), or from the frame's count when it
+ * carries no entries.
  * @param {Object} snap - a handle's snapshot
- * @param {number} elapsed - seconds since the page saw this job start waiting or computing
- * @param {{byEstimate?: boolean}} [opts]
- * @returns {null|{determinate: boolean, value?: number, max?: number}}
+ * @returns {null|{done: number, total: number}}
  */
-export function progressBar(snap, elapsed, { byEstimate = true } = {}) {
-    if (!snap || !ON_ITS_WAY.includes(snap.state)) return null;
+export function progressBar(snap) {
+    if (!snap || (snap.state !== 'computing' && snap.state !== 'updating')) return null;
     const p = snap.progress || null;
-    const estimate = snap.estimate ? Number(snap.estimate.seconds) : NaN;
-    const ran = p ? Number(p.running_s) : NaN;
-    const after = barAfterS();
-    // a run nobody was asked about (the panel's tick) or a tried one always shows its bar
-    const long = snap.unasked || snap.forced || (byEstimate && Number.isFinite(estimate) && estimate > after) || elapsed >= after || (Number.isFinite(ran) && ran >= after);
-    if (!long) return null;
+    if (!p) return null;
     const queue = queueOf(p);
-    if (snap.state !== 'computing' && snap.state !== 'updating') return { determinate: false };
-    if (!p || (queue && queue.ahead > 0)) return { determinate: false };
-    const counted = Number(p.entries_total) > 0 ? [Number(p.entries_done), Number(p.entries_total)] : [Number(p.done), Number(p.total)];
-    const [done, total] = counted;
-    if (!(total > 0) || !Number.isFinite(done)) return { determinate: false };
-    return { determinate: true, value: Math.min(total, Math.max(0, done)), max: total };
+    if (queue && queue.ahead > 0) return null;
+    const [done, total] = Number(p.entries_total) > 0 ? [Number(p.entries_done), Number(p.entries_total)] : [Number(p.done), Number(p.total)];
+    if (!(total > 0) || !Number.isFinite(done)) return null;
+    return { done: Math.min(total, Math.max(0, done)), total };
 }
 
+/** The notice states that are work on its way (the loading display, with Cancel) and those that ask a question (its buttons). */
+const WORKING = Object.freeze(['estimating', 'queued', 'computing', 'updating', 'building']);
+const QUESTION = Object.freeze(['awaiting', 'ask']);
+
+/** Whether a notice is work on its way, or a question: the loading display says it (utils/host-binding.js), not a card. */
+export const isWork = (notice) => !!notice && WORKING.includes(notice.state) && !notice.tagOnly;
+export const isQuestion = (notice) => !!notice && QUESTION.includes(notice.state);
+
 /**
- * Put a progress bar in `box` (a notice's card or an axis placeholder), under the sentence and above the buttons, or
- * take it away. One element per box, kept across repaints of the card's text. `role="progressbar"`, 0 to 100, with no `aria-valuenow` while indeterminate,
- * and the notice's sentence as `aria-valuetext`.
- * @param {HTMLElement|null} box
- * @param {null|{determinate: boolean, value?: number, max?: number}} bar
- * @param {string} sentence
+ * The placeholder an axis shows while its source cannot be drawn: the notice's sentence and its way out, in the place of the plot.
+ * Work and a question are the loading display's, over what the host holds, so nothing is drawn; the flag lets the painter draw
+ * the card the moment the state ends in one.
+ * @param {HTMLElement} host
+ * @param {Object} notice
+ * @param {{unit: string, source: string, kind?: string}} what - the coverage gap: what is missing, in what unit (`kind`: its coverage kind)
  */
-export function paintProgress(box, bar, sentence) {
-    if (!box || typeof box.querySelector !== 'function') return;
-    let el = box.querySelector(':scope > .source-progress');
-    if (!bar) {
-        if (el) el.remove();
-        return;
-    }
-    if (!el) {
-        el = document.createElement('div');
-        el.className = 'source-progress';
-        el.setAttribute('role', 'progressbar');
-        el.setAttribute('aria-valuemin', '0');
-        el.setAttribute('aria-valuemax', '100');
-        const fill = document.createElement('div');
-        fill.className = 'source-progress__fill';
-        el.appendChild(fill);
-    }
-    // under the sentence, above the buttons; a repaint of the card's text put a new row of buttons in
-    const buttons = box.querySelector(':scope > .coverage-placeholder__do');
-    if (buttons ? el.nextElementSibling !== buttons : el.parentNode !== box) box.insertBefore(el, buttons);
-    el.dataset.mode = bar.determinate ? 'determinate' : 'indeterminate';
-    el.setAttribute('aria-valuetext', sentence);
-    const fill = el.firstElementChild;
-    if (bar.determinate) {
-        const pct = Math.round((100 * bar.value) / bar.max);
-        el.setAttribute('aria-valuenow', String(pct));
-        fill.style.width = `${pct}%`;
-    } else {
-        el.removeAttribute('aria-valuenow');
-        fill.style.width = '';
-    }
+export function drawSourcePlaceholder(host, notice, { unit, source, kind = coverageKindOf(notice) }) {
+    if (!host) return;
+    host.__sourcePlaceholder = true;
+    if (isWork(notice) || isQuestion(notice)) return;
+    drawPlaceholder(host, Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source, unit, total: null, kind }), unit, {
+        actions: notice.actions,
+        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
+    });
+    const box = host.querySelector('.coverage-placeholder');
+    if (box) box.dataset.scoreState = notice.state;
 }
 
 /** A notice's whole sentence: its headline and its text. */
 export const sentenceOf = (notice) => `${notice.headline}${notice.text ? ` ${notice.text}` : ''}`;
 
 /**
- * The slim bar in a plot's status strip for a load that keeps its drawing (the overlay would cover it): the notice's
- * sentence as its aria-valuetext, and beside it the time left, or the notice's tag until the time left is known. Null
- * takes it away.
- * @param {HTMLElement} host
- * @param {null|{determinate: boolean, value?: number, max?: number}} bar - progressBar's
- * @param {Object} [notice] - the notice held back
- * @param {Object} [snap] - its snapshot, for the time left
- */
-export function paintStripProgress(host, bar, notice = null, snap = null) {
-    setStatusProgress(host, bar && notice ? {
-        determinate: bar.determinate, pct: bar.determinate ? Math.round((100 * bar.value) / bar.max) : undefined,
-        sentence: sentenceOf(notice), text: timeLeftText(snap && snap.progress) || notice.tag.text
-    } : null);
-}
-
-/**
  * Say a notice on a host (a plot's or a table's container): a strip tag and an overlay inside the host, so nothing
  * moves or resizes. Null clears both. The state is mirrored into `data-state` of the overlay and `data-source-state`
- * of the host, which is what a test or a style reads. A notice's `progress` (progressBar's) is drawn in its card.
+ * of the host, which is what a test or a style reads.
  * Call it through utils/host-binding.js's painter, which knows every provider on the host.
  * @param {HTMLElement} host
  * @param {Object|null} notice - from describeSource, with `progress` when the painter gives it one
@@ -542,9 +487,6 @@ export function paintNotice(host, notice, { overlay = true } = {}) {
         title: notice.tag.title, pop: { text: sentenceOf(notice), actions: notice.actions, tick: notice.tick, ticked } });
     setScoreNotice(host, notice && overlay ? { state: notice.state, headline: notice.headline, text: notice.text, actions: notice.actions,
         tick: notice.tick, ticked } : null);
-    if (notice && overlay && host && typeof host.querySelector === 'function') {
-        paintProgress(host.querySelector(':scope > .score-notice .filter-notice__card'), notice.progress || null, sentenceOf(notice));
-    }
     if (host && host.dataset) {
         if (notice) host.dataset.sourceState = notice.state; else delete host.dataset.sourceState;
     }

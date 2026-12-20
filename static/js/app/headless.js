@@ -82,6 +82,12 @@ function asksFor(tile) {
  * work that will draw it is queued or under way ("Counting 200 cells…").
  */
 function placeholderOf(tile) {
+    // the loading display (utils/wait.js): work on its way, or a question the page asks (--yes does not start a computation)
+    const display = tile && tile.querySelector('.az-wait');
+    if (display) {
+        const message = text(display.querySelector('.az-wait__text'));
+        return display.dataset.state === 'ask' ? { state: noticeEnd('awaiting'), message, noYes: true } : { pending: message };
+    }
     const el = tile && tile.querySelector('.coverage-placeholder');
     if (!el) return asksFor(tile);
     const card = el.closest('.filter-notice');

@@ -29,10 +29,9 @@
  * declaration is defined before either module runs, so the type is readable whichever the page loads first.
  */
 import { hw } from './host-words.js';
-import { drawPlaceholder } from './panel-surface.js';
 import { Coverage, GAP } from './coverage.js';
 import { needsFromRefusal } from './factor-limit.js';
-import { describeSource, paintProgress, sentenceOf, coverageKindOf, sizeRefusalText } from './source-notices.js';
+import { describeSource, sentenceOf, coverageKindOf, drawSourcePlaceholder, sizeRefusalText } from './source-notices.js';
 import { actions, chooseLevelsAction } from './source-actions.js';
 import { createHostBinding, isHover, isVisible, panelIdOf, PENDING } from './host-binding.js';
 import { registerSource, SourceUnavailable } from './source-registry.js';
@@ -433,19 +432,7 @@ function refreshPanel(host) {
  * repaint: it replaces itself.
  */
 function drawGroupPlaceholder(host, notice) {
-    if (!host) return;
-    const unit = 'cells';
-    const cov = Coverage.missing(GAP.UNAVAILABLE, notice.headline, { source: W.grouping, unit, total: null, kind: coverageKindOf(notice) });
-    drawPlaceholder(host, cov, unit, {
-        actions: notice.actions,
-        say: { severity: notice.severity === 'error' ? 'error' : 'notice', headline: notice.headline, lines: notice.text ? [notice.text] : [] }
-    });
-    const box = host.querySelector('.coverage-placeholder');
-    if (box) {
-        box.dataset.scoreState = notice.state;
-        paintProgress(box, notice.progress || null, sentenceOf(notice));
-    }
-    host.__sourcePlaceholder = true;
+    drawSourcePlaceholder(host, notice, { unit: 'cells', source: W.grouping });
 }
 
 /** The id of the plots' grouping provider: its notices on the painter, its actions in the registry. */

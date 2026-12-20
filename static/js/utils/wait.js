@@ -50,7 +50,7 @@ function paintButtons(box, ways, el) {
 }
 
 export function wait(host, say, key = '') {
-    if (!host) return;
+    if (!host || !host.children) return;      // not an element (a panel that is gone, a test's stand-in)
     let said = SAID.get(host);
     if (!said) SAID.set(host, said = new Map());
     said.delete(key);
