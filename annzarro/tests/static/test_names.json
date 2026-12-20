@@ -18076,6 +18076,15 @@
   "test_the_style_sheet_is_the_export_s_font_and_nothing_else",
   "test_the_ways_out_are_refused"
  ],
+ "annzarro/tests/server/test_agent_text.py": [
+  "test_everybody_reads_the_same_text",
+  "test_the_app_answers_it_without_its_token_and_nothing_else_with_it",
+  "test_the_commands_it_names_are_the_helpers",
+  "test_the_server_of_an_export_goes_on_answering_nobody_without_its_token",
+  "test_the_text_is_short_and_holds_no_address_no_source_and_no_whole_command",
+  "test_where_agents_are_off_it_says_so_and_names_nothing_to_run",
+  "test_where_agents_could_not_start_it_says_that_they_are_off_and_not_why"
+ ],
  "annzarro/tests/server/test_agent_tool_answers.py": [
   "test_a_call_of_a_grant_that_is_not_allowed_is_refused_as_pinned",
   "test_the_listing_is_as_pinned",

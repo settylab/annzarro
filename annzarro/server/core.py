@@ -842,6 +842,8 @@ def register_routes(app: Flask) -> None:
     if agent_switch.enabled(app.config):
         from annzarro.server import agent
         agent.register(app, app.config)
+    from annzarro.server import agent_text
+    agent_text.add_to(app)          # on or off: it says which
 
     logger.info(f"Registered all routes for API version {api_version}")
     
