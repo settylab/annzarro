@@ -359,13 +359,11 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const wanted = optionsUsed(id).map((o) => variantOf(edited, o)).filter((v) => !v.none).map((v) => ({ recipe: v.recipe, hash: hashOfVariant(v, () => hash) }));
         // a failure shows when the edit is applied and computed
         const asked = Promise.all(wanted.map((v) => store.estimateFor(v.recipe, ctx.dataset, v.hash).catch(() => null)));
+        p.forget = () => { for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash); };      // the next ask is a new question
         let patience = null;
         const replies = await Promise.race([asked, new Promise((resolve) => { patience = setTimer(() => resolve(null), CHECK_MS); })]);
         clearTimer(patience);
-        if (!replies) {
-            for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash);
-            asked.then((late) => costKnown(id, mine, late));
-        }
+        if (!replies) { p.forget(); asked.then((late) => costKnown(id, mine, late)); }
         costKnown(id, mine, replies);
     }
 
@@ -442,6 +440,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         let moved = false;         // whether a source above was edited: the edit it makes of those below is part of this press
         for (const one of chain) {
             const edited = pending.has(one);
+            if (checking(one) && pending.get(one).forget) pending.get(one).forget();      // it may never be answered
             if (edited || one === id) apply(one);
             if (moved && bySource.has(one)) pressed.add(one);
             moved = moved || edited;

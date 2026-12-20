@@ -68,6 +68,7 @@ def test_one_press_goes_through_a_table_to_the_grouping_made_of_it(opened, monke
     button = GROUPING_UPDATE.format(IN_TABLE) if pressed == "the first grouping" else f'.tile[data-tile-id="{OF_OVER}"] .score-notice [data-ps-action="score-update"]'
     page.wait_for_selector(button, timeout=30000)
     assert _bars(page, OF_OVER) == _counts("Kupffer"), "the edit waits"
+    answers.mode = "long"          # the server answers again: the press asks anew, and what it changes further down takes long too
     page.click(button)
     page.wait_for_function(same, arg=[OF_OVER, _counts("Endothelial")], timeout=30000)
     page.wait_for_function(SILENT, arg=[OF_OVER], timeout=30000)
@@ -82,6 +83,7 @@ def test_one_press_on_a_gene_plot_updates_the_group_whose_mean_it_shows(opened, 
     answers.mode = estimates
     page.evaluate(FILTER, [TABLE, "Endothelial"])
     page.wait_for_function(f"(id) => ({SAYS})(id).update", arg=GENES, timeout=30000)
+    answers.mode = "long"
     page.click(f'.tile[data-tile-id="{GENES}"] .score-notice [data-ps-action="score-update"]')
     page.wait_for_function(same, arg=[GENES, _gene_means("Endothelial").tolist()], timeout=30000)
     page.wait_for_function(f"() => ({UPDATES})().length === 0", timeout=15000)
@@ -92,6 +94,7 @@ def test_a_venn_whose_check_never_ends_offers_the_press_itself(opened):  # noqa:
     answers.mode = "never"
     page.evaluate(FILTER, [TABLE, "Endothelial"])
     page.wait_for_function(f"(id) => ({SAYS})(id).update", arg=VENN, timeout=30000)
+    answers.mode = "long"
     page.click(f'.tile[data-tile-id="{VENN}"] .score-notice [data-ps-action="score-update"]')
     page.wait_for_function(SILENT, arg=[VENN], timeout=30000)
     page.wait_for_function(f"() => ({UPDATES})().length === 0", timeout=15000)

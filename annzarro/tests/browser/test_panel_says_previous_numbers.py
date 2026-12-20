@@ -107,6 +107,8 @@ def opened(browser, server):  # noqa: F811
 
     yield open_link
     for context in contexts:
+        for page in context.pages:
+            page.unroute_all(behavior="ignoreErrors")          # an answer still being made is for nobody
         context.close()
 
 

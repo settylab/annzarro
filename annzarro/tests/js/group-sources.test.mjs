@@ -1176,3 +1176,22 @@ test('an edit of a grouping whose cost nobody tells is held after a while, and o
     assert.deepEqual([h.read().state, h.read().held], ['ready', null]);
     assert.deepEqual(w.calls.compute.at(-1).recipe.partitionings, [{ source: { type: 'obs', key: 'condition' } }]);
 });
+
+test('a press while the cost is still asked for does not wait for that answer, which may never come', async () => {
+    let silent = false;
+    const w = world({ seconds: () => (silent ? new Promise(() => {}) : 1) });
+    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+    const h = w.watch('g1');
+    await w.drain();
+    silent = true;
+    g.raw = { version: 1, partitionings: [obs('condition')] };
+    w.sources.sourceChanged('g1');
+    w.fire();
+    await settle();
+    assert.equal(w.sources.status('g1').checking, true);
+    silent = false;
+    w.sources.update('g1');
+    await w.drain();
+    assert.equal(h.read().state, 'ready');
+    assert.deepEqual(w.calls.compute.at(-1).recipe.partitionings, [{ source: { type: 'obs', key: 'condition' } }]);
+});
