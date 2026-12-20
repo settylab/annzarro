@@ -240,6 +240,9 @@ def test_verify_cached_follows_changes(tmp_path):
     lines = _lines(d)
     lines[1] = lines[1].replace(b"alice", b"mallo")
     _write_lines(d, lines)
+    # two writes within one tick of the file clock bear one time, and the edit keeps the length: give it a later one
+    path = os.path.join(d, "audit.jsonl")
+    os.utime(path, ns=(os.stat(path).st_atime_ns, os.stat(path).st_mtime_ns + 1_000_000_000))
     assert audit.verify_cached(d)["first_bad_seq"] == 2
 
 
