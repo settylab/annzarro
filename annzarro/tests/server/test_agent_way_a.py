@@ -10,7 +10,7 @@ import threading
 import pytest
 
 from annzarro.agent import fingerprint, keys
-from annzarro.agent.bridge import connect, local, tokens, transport
+from annzarro.agent.bridge import connect, local, mcp_stdio, tokens, transport
 from annzarro.server import listeners
 from annzarro.server.agent import entrance, owner
 from annzarro.tests.agent.bridge.stub import INSTANCE, SECRET, StubAnnZarro, write_run
@@ -295,6 +295,19 @@ def test_connect_local_is_still_at_the_page_until_pairing_goes_there(tmp_path):
         state = _run_to(tmp_path, stub.port, 9, KEY)
         assert connect.connect_local(state, "Claude", home=str(tmp_path / "home"))["status"] == "pending"
         assert tokens.load(INSTANCE, str(tmp_path / "home"))["url"] == f"http://127.0.0.1:{stub.port}"
+    finally:
+        stub.stop()
+
+
+def test_the_bridge_is_still_at_the_page_until_mcp_goes_to_the_entrance(tmp_path):
+    """Its token is for the page's side, and it goes on using the connection on which the server proved itself."""
+    stub = StubAnnZarro()
+    try:
+        state = _run_to(tmp_path, stub.port, 9, KEY)
+        record = {"url": f"http://127.0.0.1:{stub.port}", "instance": INSTANCE, "token": stub.token, "grant": "g1"}
+        bridge = mcp_stdio.Forwarder(record, env={}, state_dir=state)
+        assert bridge.forward({"jsonrpc": "2.0", "id": 1, "method": "ping"})["result"] == {"echo": "ping"}
+        assert stub.paths() == ["/api/v1/agent/local/hello", "/mcp"]
     finally:
         stub.stop()
 
