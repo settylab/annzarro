@@ -33,7 +33,7 @@ import secrets
 import sys
 from urllib.parse import quote
 
-from flask import current_app, g, has_request_context
+from flask import current_app, g, has_app_context, has_request_context
 
 TEXT_TYPES = ("application/json", "text/")
 #: Hint keys of a stored panel set (the server that saved it): never given to, or taken from, a restricted user.
@@ -166,11 +166,31 @@ def _whole_names(name):
     return {(slash + form, form) for form in _forms(name) for slash in ("/", "%2F")}
 
 
+def _written_roots():
+    """``(as it is written, its real path)`` for each data directory that the configuration or an admin writes in another way."""
+    from .admin import overlay
+    if not has_app_context():                   # nothing is configured
+        return set()
+    config = current_app.config
+    extra = config.get("allowed_dirs") or []
+    written = [config.get("data_dir") or "", *([extra] if isinstance(extra, str) else extra)]
+    try:
+        written += [root["path"] for root in overlay.resolve_roots(config) if root["active"]]
+    except Exception:                           # confinement.allowed_roots, which does without them too, has logged it
+        pass
+    found = set()
+    for root in filter(None, written):
+        expanded = os.path.expanduser(str(root))
+        found |= {(text.rstrip("/\\"), os.path.realpath(expanded)) for text in (expanded, os.path.abspath(expanded))}
+    return {(text, real) for text, real in found if text and text != real}
+
+
 def _grant_rules(user):
     """``(a spelling of the part above a grant, the regex that cuts it from an absolute path under the grant)``
     (``/srv/d/pub/p1.zarr`` to ``pub/p1.zarr``)."""
     from . import access
     kept = anchors_of(access.grants_of(user))
+    written = _written_roots()
     rules = []
     for real in kept:
         lead_text = above(real, kept[real])
@@ -184,7 +204,8 @@ def _grant_rules(user):
                       for form, end in _whole_names(name)]
             continue
         names = "|".join(re.escape(n) for n in sorted(_forms(name), key=len, reverse=True))
-        for lead in _forms(lead_text) | _forms(os.path.realpath(lead_text)):
+        leads = {lead_text, os.path.realpath(lead_text)} | {text + lead_text[len(root):] for text, root in written if access._inside(lead_text, root)}
+        for lead in set().union(*map(_forms, leads)):
             # the separator, then the grant's own name: the part above the grant is what goes
             rules.append((lead, re.compile(_BEHIND + re.escape(lead) + r"(?:[\\/]|%2F|%5C)+(?=(?:" + names + ")" + _AFTER + ")")))
     return rules
@@ -209,6 +230,7 @@ def _roots():
         if root:
             expanded = os.path.expanduser(str(root))
             found.update({expanded, os.path.abspath(expanded), os.path.realpath(expanded)})
+    found.update(text for text, _ in _written_roots())
     return sorted((r.rstrip("/\\") for r in found if r.strip("/\\")), key=len, reverse=True)
 
 
