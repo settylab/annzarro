@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from annzarro.tests.browser.test_dark_theme import browser, server  # noqa: F401  (fixtures)
-from annzarro.tests.browser.test_headless_work_under_way import BARS, TABLE
+from annzarro.tests.browser.test_headless_work_under_way import BARS, GROUPING, TABLE
 from annzarro.tests.browser.test_memory_guard import STORE
 from annzarro.tests.browser.test_panel_says_previous_numbers import (  # noqa: F401  (opened: a fixture)
     FILTER, IN_TABLE, MORE, SAYS, SILENT, VENN, opened)
@@ -35,7 +35,8 @@ PANELS = {
 }
 MEANS = """(id) => { const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
     const t = gd.data.find((d) => d.x && d.x.length === N); return t ? [...t.x] : []; }""".replace("N", str(DATA.n_vars))
-UPDATES = "() => [...document.querySelectorAll('[data-ps-action=\"score-update\"], .cgrp-action[data-action=\"update\"], .present-line button')].filter((b) => b.offsetParent).map((b) => b.closest('.tile').dataset.tileId)"
+#: the panels that still offer Update. The fixture's grouping of the same table is beside the chain, not in it: it keeps its own button
+UPDATES = "() => [...document.querySelectorAll('[data-ps-action=\"score-update\"], .cgrp-action[data-action=\"update\"], .present-line button')].filter((b) => b.offsetParent).map((b) => b.closest('.tile').dataset.tileId).filter((id) => id !== 'BESIDE')".replace("BESIDE", GROUPING)
 GROUPING_UPDATE = '.tile[data-tile-id="{}"] .cgrp-action[data-action="update"]'
 
 

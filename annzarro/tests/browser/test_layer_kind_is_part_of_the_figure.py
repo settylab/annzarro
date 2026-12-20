@@ -17,8 +17,8 @@ from annzarro.tests.browser.test_headless_api import OPEN, SETTLED
 
 SHOWN = GENES[:3]
 DOTS = """(id) => { const gd = document.querySelector(`.tile[data-tile-id="${id}"] .js-plotly-plot`);
-    const dots = gd.data.filter((t) => t.marker && Array.isArray(t.marker.color) && t.marker.color.length > 1);
-    return { sizes: [...new Set(dots.flatMap((t) => (Array.isArray(t.marker.size) ? t.marker.size : [t.marker.size])).map((s) => s.toFixed(3)))],
+    const dots = gd.data.filter((t) => t.marker && Array.isArray(t.marker.color) && Array.isArray(t.marker.size) && t.marker.color.length > 1);
+    return { sizes: [...new Set(dots.flatMap((t) => [...t.marker.size]).map((s) => s.toFixed(3)))],
              colours: dots.flatMap((t) => [...t.marker.color]) }; }"""
 EXPORT = "([id, wait]) => window.annzarroHeadless.exportPanel(id, {formats: ['svg'], waitMs: wait})"
 
