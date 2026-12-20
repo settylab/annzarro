@@ -4977,35 +4977,37 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 .filter-notice__card { pointer-events: auto; max-width: min(34em, 90%); margin: 0; text-align: left; }
 .filter-notice__text { margin-top: 2px; overflow-wrap: anywhere; }
 
-/* The progress bar of a long wait (operator decision 21), in a notice's card or an axis placeholder, under its
-   sentence (utils/source-notices.js paintProgress). Determinate: the fill is the share of stored entries done.
-   Indeterminate (a queue, a phase that counts nothing): a band that moves, or a still, half-strong track when the
-   user asks for less motion. Never a percentage that is not measured. */
-.source-progress {
-    position: relative; height: 6px; margin-top: 8px; border-radius: 3px; overflow: hidden;
-    background: var(--az-border-strong);
+/* The one loading display (static/js/utils/wait.js): a sentence, the amount, the button that stops the work and a thin bar over
+   the full width. Over a plot, a table or a section it lies along the top and everything else in the host is faded and
+   blurred, so no number of the old state can be read; in the flow (`line`) it is a line. Band and fading come after a quarter
+   of a second (a css delay, no timer), so quick work shows nothing. */
+.az-wait {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px;
+    font-size: 0.8125rem; line-height: 1.4; color: var(--az-text);
 }
-.source-progress__fill {
-    position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px;
-    background: var(--az-link); transition: width 0.4s ease-out;
+.az-wait__text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.az-wait__detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--az-muted); font-variant-numeric: tabular-nums; }
+.az-wait__detail:empty, .az-wait__do:empty { display: none; }
+.az-wait__do { display: inline-flex; gap: 4px; }
+.az-wait__bar { flex: 0 0 100%; position: relative; height: 6px; border-radius: 3px; overflow: hidden; background: var(--az-border); }
+.az-wait__bar > i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: var(--az-link); transition: width 0.4s ease-out; }
+/* a count is not known: a band that moves, never a width that was not measured */
+.az-wait__bar:not([aria-valuenow]) > i { width: 30%; animation: az-wait-band 1.6s ease-in-out infinite; }
+/* the question before a long computation, or a wait for the page: the same line, the track at rest */
+.az-wait[data-state="ask"] .az-wait__bar > i { display: none; }
+.az-wait--over { position: absolute; inset: 0 0 auto 0; z-index: 1000; background: var(--az-surface); }
+:where([data-wait="over"]) { position: relative; }
+[data-wait="over"] > :not(.az-wait) {
+    opacity: 0.18; filter: blur(4px); pointer-events: none; transition: opacity 0s 0.25s, filter 0s 0.25s;
 }
-.source-progress[data-mode="indeterminate"] .source-progress__fill {
-    width: 30%; animation: source-progress-band 1.6s ease-in-out infinite;
-}
-/* the slim form in a plot's status strip, for a load that keeps its drawing (setStatusProgress): never over the plot */
-.ps-progress { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; vertical-align: middle; }
-.source-progress--strip { display: inline-block; width: 96px; height: 4px; margin-top: 0; border-radius: 2px; }
-.ps-progress-text { font-size: 0.75rem; color: var(--az-muted); white-space: nowrap; }
-@keyframes source-progress-band {
-    from { left: -30%; }
-    to { left: 100%; }
-}
+.az-wait--over, .az-wait__bar { visibility: hidden; animation: az-wait-in 0s linear 0.25s forwards; }
+@keyframes az-wait-in { to { visibility: visible; } }
+@keyframes az-wait-band { from { left: -30%; } to { left: 100%; } }
 @media (prefers-reduced-motion: reduce) {
-    .source-progress__fill { transition: none; }
-    .source-progress[data-mode="indeterminate"] .source-progress__fill {
-        animation: none; left: 0; width: 100%; opacity: 0.45;
-    }
+    .az-wait__bar > i { transition: none; }
+    .az-wait__bar:not([aria-valuenow]) > i { animation: none; left: 0; width: 100%; opacity: 0.45; }
 }
+@media print { .az-wait { display: none; } }
 
 /* Paste or upload genes, and its preview (static/js/utils/gene-paste-preview.js) */
 .gene-paste { font-size: 0.875rem; color: var(--az-text); }
