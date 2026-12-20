@@ -1054,11 +1054,25 @@ does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, 
 | `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol, transport}` (`https`, `loopback` or `http`; over plain HTTP where it is accepted also `transport_note`, one sentence for the user): which server this is. Open |
 | `POST /api/v1/agent/prove` | the server proves it holds its secret to a client that reads the run file or the fingerprint |
 | `POST /api/v1/agent/pair` | `{"code", "name"}`: spends a pairing code for a token of a grant that still needs **Allow**; the answer says `transport` (and `transport_note`) as `hello` does |
-| `POST /api/v1/agent/collect` | an agent with a key of its own, at the address for agents: a signed question whether the user has pasted its request code; the answer is `waiting`, `allowed` with its certificate, or `ended` with the reason |
-| `GET /api/v1/agent/guide` | at the address for agents, for an allowed agent: how to use the tools, and what to do next |
+| `POST /api/v1/agent/collect` | an agent with a key of its own, at the address for agents or signed at the page's port: a signed question whether the user has pasted its request code; the answer is `waiting`, `allowed` with its certificate, or `ended` with the reason |
+| `GET /api/v1/agent/guide` | at the address for agents or signed at the page's port, for an allowed agent: how to use the tools, and what to do next |
 | `POST /api/v1/agent/local/hello` | without sign-in only: the handshake of a program that can read the run file |
 | `POST /api/v1/agent/local/connect` | without sign-in only: `agent connect --local`, a pending grant without a code |
 | `POST /api/v1/agent/local/unlock` | without sign-in only: `agent unlock`, a one-time key for a page |
+
+(http-agents-signed)=
+#### Signed requests at the page's port
+
+An agent that cannot reach the address for agents may use the page's port, where each request carries its signature in
+`X-AnnZarro-Signature` and each answer AnnZarro's (the setting [`agent.plain_http`](../deployment/admin.md#policy-agent-plain-http) closes this over
+plain HTTP). It covers `GET hello`, `GET guide`, `POST /mcp`, `DELETE /mcp` and `POST collect`. `GET hello?challenge=<32 hex>` has
+AnnZarro sign its answer for anybody who asks.
+
+A request signs the method, the path, the body, its `Content-Type`, `X-AnnZarro-Grant`, `X-AnnZarro-Nonce` and
+`X-AnnZarro-Versions`. Every other header is ignored. A nonce is good for one request and for 60 seconds, so a request sent
+again is refused (`401` `nonce_refused`). A signed header that occurs twice is refused. One exception: gunicorn
+(`annzarro serve`) passes on only the last of two `Content-Type` headers, so AnnZarro cannot see that there were two; it still
+accepts only the value the agent signed.
 
 ### For the user's page
 
