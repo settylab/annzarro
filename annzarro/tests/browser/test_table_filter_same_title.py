@@ -173,6 +173,31 @@ def test_a_condition_moved_into_a_group_stays_on_its_column(page, server):
     assert _rows(page) == ["c07"]
 
 
+@pytest.mark.parametrize("title, key, value, keep", [
+    ("Cell ID", "obs_Cell_ID_main", "S1", lambda i: CELL_ID[i] == "S1"),
+    ("orig.ident", "obs_orig\u241e2e\u241eident_main", "a", lambda i: IDENT[i] == "a")])
+def test_a_condition_of_a_link_moves_into_a_group_and_out_again(page, server, title, key, value, keep):
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    want = _names(keep)
+    page.goto(_url(*server, _view([_condition(title, key, value), {**_condition(title, key, ""), "condition": "!null", "value": []}])))
+    _wait_table(page)
+    assert _rows(page) == want
+    first = f"() => {DT}.searchBuilder.getDetails().criteria.map(c => c.criteria ? c.criteria.map(d => [d.origData, d.condition, d.value[0]]) : c.condition)"
+    for button, shape in ((".dtsb-right", [[[key, "=", value]], "!null"]), (".dtsb-left", ["=", "!null"]), (".dtsb-right", [[[key, "=", value]], "!null"])):
+        page.click(f"{TAB} {button} >> nth=0")
+        try:
+            page.wait_for_function(f"(want) => JSON.stringify(({first})().map(c => JSON.stringify(c)).sort()) === JSON.stringify(want)",
+                                   arg=sorted(json.dumps(c, separators=(",", ":"), ensure_ascii=False) for c in shape), timeout=5000)
+        except playwright.TimeoutError:
+            pass                                        # the assertion says what is there instead
+        got = page.evaluate(first)
+        assert sorted(got, key=str) == sorted(shape, key=str), got
+        assert not errors, errors
+        page.evaluate(f"() => {DT}.draw()")
+        assert _rows(page) == want
+
+
 def test_a_key_the_table_does_not_have_is_still_found_by_its_title(page, server):
     # a key as releases wrote it before they encoded the dot of a column's name
     page.goto(_url(*server, _view([_condition("orig.ident", "obs_orig.ident_main", "a")])))

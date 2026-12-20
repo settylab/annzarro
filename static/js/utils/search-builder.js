@@ -316,6 +316,7 @@ export function installRebuildByKey(Criteria) {
         // a String object reads and is saved as the title, but is === to no column's title, so only the key can match
         theirs.call(this, { ...saved, data: new String(saved.data) });
         if (this.s.data instanceof String) this.s.data = saved.data;
+        this.s.dataIdx = Number(this.s.dataIdx);       // it is the option's text here, and moving a condition compares it with ===
     };
     rebuild.azByKey = true;
     Criteria.prototype.rebuild = rebuild;

@@ -7,13 +7,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // SearchBuilder's way from a saved condition to a column (Criteria.rebuild and _populateValue, 1.4.2): the first option of
-// the saved title or key, then the last column of that title
+// the saved title or key, held as the option's .val(), a TEXT, then the last column of that title, as a number
 function criteriaOver(columns) {
     function Criteria() { this.s = { data: undefined, origData: undefined, dataIdx: -1, dt: { settings: () => [{ aoColumns: columns }] } }; }
     Criteria.prototype.rebuild = function (t) {
         const at = columns.findIndex((c) => c.sTitle === t.data || (t.origData && c.data === t.origData));
         if (t.data === undefined || at < 0) return;
-        Object.assign(this.s, { data: t.data, origData: t.origData, dataIdx: at });
+        Object.assign(this.s, { data: t.data, origData: t.origData, dataIdx: String(at) });
         this.during = JSON.stringify(this.s.data);
         columns.forEach((c, i) => { if (c.sTitle === t.data) this.s.dataIdx = i; });
     };
@@ -33,7 +33,7 @@ test('a saved condition finds its column by key, also where two columns have one
     const open = (saved) => { const c = new Criteria(); c.rebuild(saved); return c; };
     for (const [i, { sTitle, data }] of columns.entries()) {
         const c = open({ data: sTitle, origData: data });
-        assert.equal(c.s.dataIdx, i, `${data} is column ${i}`);
+        assert.ok(c.s.dataIdx === i, `${data} is column ${i}, a number: ${JSON.stringify(c.s.dataIdx)}`);   // _populateData compares with ===
         assert.equal(c.s.data, sTitle, 'it keeps the title it was saved with, as plain text');
         assert.equal(c.during, JSON.stringify(sTitle), 'and reads as that title while it is built');
     }
