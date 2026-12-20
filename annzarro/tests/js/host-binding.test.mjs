@@ -510,3 +510,31 @@ test('a figure made from other values than its source has now is an earlier one,
     rec.figureKey = 'G1:1';
     is(true, 'a plot that draws its record by itself says what it drew');
 });
+
+test('a plot is said to be off screen only once its observer has reported that', (t) => {
+    const saved = globalThis.IntersectionObserver;
+    let report = null;
+    globalThis.IntersectionObserver = class {
+        constructor(fn) { report = (isIntersecting) => fn([{ isIntersecting }]); }
+        observe() {}
+        disconnect() {}
+    };
+    t.after(() => { globalThis.IntersectionObserver = saved; });
+    const { p, last, time } = recordedPainter();
+    const snap = { state: 'queued', title: 'Sig', key: 'k1' };
+    const b = HB.createHostBinding({ id: 'plot-score', painter: p, setTimer: time.setTimer, matches: () => true,
+        open: () => ({ handle: { read: () => snap, release() {}, sharers: () => 1 } }),
+        describe: (now, ctx) => SN.describeSource(now, ctx, SCORE) });
+    const h = host();
+    b.recordFor(h, 'color', {});
+    const tag = () => { const { notice } = last(); return notice && notice.tag && notice.tag.text; };
+    p.paint(h);
+    assert.ok(last().notice, 'the wait is said');
+    assert.notEqual(tag(), 'Not on screen', 'nothing is known yet');
+    report(false);
+    time.advance(500);
+    assert.equal(tag(), 'Not on screen', 'the first report says so, and the plot is painted again');
+    report(true);
+    time.advance(500);
+    assert.notEqual(tag(), 'Not on screen');
+});

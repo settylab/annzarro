@@ -242,13 +242,15 @@ export function isVisible(host) {
 export function watchVisibility(host, listener) {
     let seen = SEEN.get(host);
     if (!seen) {
-        seen = { visible: typeof IntersectionObserver === 'undefined', observer: null, listeners: new Set() };
+        seen = { visible: typeof IntersectionObserver === 'undefined', observer: null, listeners: new Set(), unsaid: new Set() };
         SEEN.set(host, seen);
         WATCHED.add(host);
         if (typeof IntersectionObserver !== 'undefined') {
             seen.observer = new IntersectionObserver((entries) => {
                 const now = !!entries[entries.length - 1].isIntersecting;
-                if (now === seen.visible) return;
+                const first = seen.unsaid;
+                seen.unsaid = null;
+                if (now === seen.visible) { for (const fn of first || []) fn(); return; }
                 seen.visible = now;
                 for (const fn of [...seen.listeners]) fn();
             });
@@ -258,10 +260,20 @@ export function watchVisibility(host, listener) {
     seen.listeners.add(listener);
 }
 
+/** Whether a host is known to be off screen; before its observer's first report nothing is known, and `listener` hears when it is. */
+function offScreen(host, listener) {
+    const seen = SEEN.get(host);
+    if (isVisible(host)) return false;
+    if (!seen || !seen.unsaid) return true;
+    seen.unsaid.add(listener);
+    return false;
+}
+
 function unwatchVisibility(host, listener) {
     const seen = SEEN.get(host);
     if (!seen) return;
     seen.listeners.delete(listener);
+    if (seen.unsaid) seen.unsaid.delete(listener);
     if (seen.listeners.size) return;
     if (seen.observer) seen.observer.disconnect();
     SEEN.delete(host);
@@ -361,7 +373,7 @@ export function createHostBinding({ id, open, matches, describe, stillUsed = () 
 
     function noticeOf(rec, host) {
         const snap = rec.handle.read();
-        if (host && snap && ['idle', 'estimating', 'queued'].includes(snap.state) && !isVisible(host)) {
+        if (host && snap && ['idle', 'estimating', 'queued'].includes(snap.state) && offScreen(host, onSeen(host))) {
             return { role: rec.role, snap, notice: rec.quiet ? null : offScreenNotice(), rec, ...(rec.quiet ? { quiet: offScreenNotice() } : {}) };
         }
         // while a load waits for a value that is only pending, nothing is said over the plot: it keeps what it shows and
