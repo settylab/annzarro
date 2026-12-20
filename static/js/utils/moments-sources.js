@@ -4,9 +4,7 @@
  * Expressed above, so an edit that moves the groups or the threshold is an edit here, and an edit of a name or a colour is none.
  *
  * The moments wait for the groups: an edit of the grouping is asked for its groups first, so a group the edit took away
- * is found gone before anything is asked of it (the consumer keeps what it shows meanwhile, as behind any gate).
- * So the moments never run ahead: while an edit waits for the groups' estimate or for "Update groups", their recipe is the
- * one the groups show, whichever of the two estimates answers first.
+ * is found gone before anything is asked of it (`first`, then the gate: the consumer keeps what it shows meanwhile).
  */
 import { createDerivedSources } from './derived-sources.js';
 import { serverRequest } from './cell-grouping.js';
@@ -34,13 +32,13 @@ export function createMomentsSources({ store, groupStore, groups, readers, ctxOf
             if (!src) return null;
             // a table's cells need no grouping resolved: the bitset is the group
             if (tableOfCells(id)) return src;
-            return { ...src, recipe: () => groups.shownWhileWaiting(id) || src.recipe(), gate: (dependant) => src.gate(dependant) || (groups.isReady(id, {})
+            return { ...src, gate: (dependant) => src.gate(dependant) || (groups.isReady(id, {})
                 ? null : { state: 'computing', progress: null, estimate: null, message: null, reason: null }) };
         },
         off: readers.off
     };
     const moments = createDerivedSources({
-        store,
+        store, first: groups.decided,
         sources: behindGroups,
         context, liveDelayMs, setTimer, clearTimer, press,
         variantOf(resolved, option) {

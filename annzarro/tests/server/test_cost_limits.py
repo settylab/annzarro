@@ -485,7 +485,7 @@ def test_the_browser_reads_every_limit_through_limits_js_and_keeps_no_copy():
         "utils/count-plot-model.js": ("GRID_CELLS_MAX", "512 * 512 * 8", "bins: 2000", "levels: 200,"),
         "utils/set-plot-model.js": ("SETS_MAX = 16",),
         "panels/cell-grouping/cell-export.js": ("CELL_EXPORT_LIMIT",),
-        "utils/edit-cost.js": ("LIVE_MAX_S = ",),
+        "utils/derived-sources.js": ("LIVE_MAX_S = ",),
         "utils/bars-3d.js": ("BARS_3D_MAX = 40000",),
         "utils/source-notices.js": ("BAR_AFTER_S = 10",),
         "panels/cell-count/density-points.js": ("1_000_000", "25_000_000"),
@@ -498,9 +498,6 @@ def test_the_browser_reads_every_limit_through_limits_js_and_keeps_no_copy():
         assert "limits.js" in text, f"{path} does not read utils/limits.js"
         for word in words:
             assert word not in text, f"{path} still holds {word!r}"
-    with open(os.path.join(js, "utils/derived-sources.js"), encoding="utf-8") as fh:      # it asks edit-cost.js
-        text = fh.read()
-    assert "edit-cost.js" in text and "LIVE_MAX_S = " not in text and "live_update_s" not in text
 
 
 def test_the_reference_file_limit_is_never_above_the_limit_of_all_files():

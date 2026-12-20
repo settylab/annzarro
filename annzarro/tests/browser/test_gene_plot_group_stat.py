@@ -372,31 +372,29 @@ def test_a_group_removed_live_from_the_grouping_says_it_is_no_longer_a_group(pag
     waits.expect_stays(lambda: len(_genes(page)) == asked, "a group that is gone asks for nothing", page=page, seconds=1.0)
 
 
-def test_a_group_the_edit_takes_away_is_asked_nothing_while_the_cost_of_the_groups_is_not_known(page, served):
-    """The plot asked what the edit costs at the same moment as the grouping. With the plot's answer first, it asked for a group that was gone.
-    Now it asks nothing, not even the cost, before the groups of the edit are there."""
+def test_a_group_the_edit_takes_away_is_not_asked_for_when_its_cost_is_known_before_that_of_the_groups(page, served):
+    """The plot and the grouping ask what the edit costs at the same moment. With the plot's answer first, it asked for a group that was gone."""
     _open(page, served, {G: _plot(color=_stat()), GA: _grouping()})
     _wait_colours(page, 40)
     asked = len(_genes(page))
     page.click(f"{TG} .az-card[data-index='0'] .az-card__edit")
     page.wait_for_selector(LEVELS, state="visible")
-    held, holding, costs = [], [True], []
+    held, holding = [], [True]
 
     def cost(request, genes):
         body = json.loads(request.post_data or "{}")
         return request.method == "POST" and bool(body.get("estimate_only")) and (body.get("shape") == "genes") is genes
 
-    page.on("request", lambda r: costs.append(r) if "/data/cell_groups" in r.url and cost(r, True) else None)
     page.route("**/data/cell_groups*", lambda route: held.append(route) if holding[0] and cost(route.request, False) else route.continue_())
-    with page.expect_request(lambda r: "/data/cell_groups" in r.url and cost(r, False)):
+    with page.expect_response(lambda r: "/data/cell_groups" in r.url and cost(r.request, True)):
         page.uncheck(f"{LEVELS} .cgrp-level[data-id='c:B cell'] input[type=checkbox]")
-    waits.expect_stays(lambda: len(_genes(page)) == asked and not costs, "the groups of the edit are not known yet", page=page, seconds=0.5)
+    waits.expect_stays(lambda: len(_genes(page)) == asked, "the groups of the edit are not known yet", page=page, seconds=0.5)
     assert held, "the grouping asked what the edit costs"
     holding[0] = False
     for route in held:
         route.continue_()
     until(page, "(t) => { const n = document.querySelector(t + ' .score-notice'); return !!n && n.dataset.state === 'gone'; }", C, timeout=60)
-    assert len(_genes(page)) == asked and not costs, "a group that is gone asks for nothing"
+    assert len(_genes(page)) == asked, "a group that is gone asks for nothing"
 
 
 COLUMN = 'select.axis-column-select[data-axis="color"]'
