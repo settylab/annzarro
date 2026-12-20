@@ -192,10 +192,11 @@ def drop_all(config) -> None:
         pass
 
 
-def stamp(config):
-    """For ``GET state``'s tag: a level that lapsed is swept first, so that its end is a change."""
+def stamp(config, user):
+    """For ``GET state``'s tag, the user's own levels: one that lapsed is swept first, so that its end is a change."""
     sweep(config)
-    return atomic_store.stamp(path(config))
+    held = store.read(config)["grants"]
+    return {gid: row for gid, row in _rows(config).items() if held.get(gid, {}).get("user") == user}
 
 
 def renew(config, user, gid, level, page) -> None:

@@ -32,10 +32,6 @@ def path(config) -> str:
     return str(state_dir(config) / FILE)
 
 
-def stamp(config):
-    return atomic_store.stamp(path(config))
-
-
 def phrase(template: str, **values) -> str:
     """AnnZarro's fixed phrase with each inserted value cleaned and cut at 100 characters. A dataset is put in by :func:`about`."""
     return label(template.format(**{k: label(v, 100) for k, v in values.items()}), TEXT_CHARS)

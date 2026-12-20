@@ -2,7 +2,7 @@
 of T15 (c), (e) and of its goodbye rows). Every row runs with a moved clock."""
 import pytest
 
-from annzarro.server.agent import grants, pages, store
+from annzarro.server.agent import activity, grants, pages, store
 from annzarro.tests.server.agent_helpers import upload
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 from annzarro.tests.server.test_agent_proposals import document
@@ -238,6 +238,34 @@ def test_with_sign_in_every_page_of_the_account_shows_the_request_and_no_other_a
     assert [(r["id"], r["here"]) for r in two.poll()["requests"]] == [(gid, False)]
     assert bob.state().data == before.data and bob.post(f"grants/{gid}/deny").status_code == 404
     assert two.post(f"grants/{gid}/deny").status_code == 200
+
+
+def test_with_sign_in_what_one_users_agent_does_changes_no_byte_of_another_users_state(tmp_path, monkeypatch):
+    """Rule 8, the tag included: the stores are files of all users, so a tag made of their stamps would tell."""
+    app, clock = world(tmp_path, monkeypatch, auth=True, agent={"connections": True, "max_level": "change"})
+    alice, bob = Tab(app, "a", "alice"), Tab(app, "c", "bob")
+    first, mine = bob.state(), alice.state().headers["ETag"]
+
+    def changed(what):
+        nonlocal mine
+        before, mine = mine, alice.state().headers["ETag"]
+        assert mine != before, f"{what}: the user's own page is told"
+        now = bob.state()
+        assert (now.data, now.headers["ETag"]) == (first.data, first.headers["ETag"]), what
+        assert bob.state(headers={"If-None-Match": first.headers["ETag"]}).status_code == 304, what
+    agent, gid, invite = connected(app, alice)
+    changed("collect")
+    activity.record(app.config, user="user:alice", text="Something was read.", action="agent.read", grant=gid, agent="Agent A")
+    changed("a record")
+    sent = {"level": "add", "page": alice.page, "version": alice.row(gid)["version"]}
+    assert alice.post(f"grants/{gid}/level", sent).status_code == 200
+    changed("a level")
+    assert agent.tool("propose_view", dataset="a.zarr", set=document(), mode="replace", description="d", reason="r") == (200, None)
+    assert len(alice.poll()["proposals"]) == 1
+    changed("a proposal")
+    status, error = agent.tool("render", dataset="a.zarr", set=document())
+    assert (status, error) == (200, None) and len(alice.poll()["renders"]) == 1
+    changed("a drawing")
 
 
 # ---- the page an agent belongs to ------------------------------------------------------------------------------------------------------
