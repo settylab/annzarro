@@ -1063,7 +1063,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             if (!key || key === _lastKey) return;
             if (!_made.has(key)) {
                 const st = groupSources().sources.status(_id);
-                _made.set(key, (st.held || st.checking) && _lastKey && _made.has(_lastKey) ? _made.get(_lastKey) : _recipe);
+                _made.set(key, st.checking && _lastKey && _made.has(_lastKey) ? _made.get(_lastKey) : _recipe);
                 if (_made.size > 20) _made.delete(_made.keys().next().value);
             }
             _lastKey = key;
@@ -1358,7 +1358,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
          */
         function trackWait() {
             const snap = _snap;
-            const waiting = !!snap && ON_ITS_WAY.includes(snap.state) && !snap.held && !snap.gate;
+            const waiting = !!snap && ON_ITS_WAY.includes(snap.state) && !snap.gate;
             clearTimeout(_waitTimer);
             _waitTimer = null;
             if (!waiting) { _wait = { since: 0, key: null }; _busy = false; return 0; }
@@ -1441,8 +1441,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
 
         function onAction(action) {
             const h = _handle;
-            if (action === 'update') groupSources().sources.update(_id);
-            else if (action === 'compute') { if (h) h.compute(); }
+            if (action === 'compute') { if (h) h.compute(); }
             else if (action === 'cancel') { if (h) h.cancel(); }
             else if (action === 'retry') { if (h) h.retry(); }
             else if (action === 'undo') undo();

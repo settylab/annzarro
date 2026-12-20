@@ -198,9 +198,7 @@ genes in this dataset, and "Signature 'T cell score' was deleted" (with **Choose
 
 Plots and tables that use it follow your edits. A quick score updates a moment after you stop editing, and
 the plot shows the previous score ("Showing the previous 'T cell score'. Updating.") until the new one is
-there. When the new score would take 5 seconds or more, edits collect instead: the plot keeps the previous
-score and says "3 changes are not applied. About 40 seconds." The signature's panel says so as well, with
-**Update score** to apply them.
+there, however long it takes. An edit made meanwhile replaces the one being computed.
 
 (gene-signature-scoring)=
 ### Methods: the settings of each method
@@ -243,9 +241,8 @@ The pop-over says which methods and layers plots and tables read ("Used by 2 plo
 X, counts"), so you can see what an edit recomputes. **Reset to defaults** puts every parameter back; it never
 changes a method or a layer a plot uses, and it asks first only when a score a plot or table shows would change.
 
-A change to a parameter is an edit of the signature, like a tick: a quick score updates after a short pause, and one
-that would take 5 seconds or more waits behind **Update score**. A clip edit asks the server for nothing when no
-plot shows a z-score mean, and a seed edit recomputes only control-adjusted scores. Links and panel sets keep every
+A change to a parameter is an edit of the signature, like a tick: the score updates after a short pause. A clip edit asks the server for
+nothing when no plot shows a z-score mean, and a seed edit recomputes only control-adjusted scores. Links and panel sets keep every
 parameter.
 
 ```{figure} ../_static/screens/user-guide/signature-methods.png
@@ -331,15 +328,14 @@ mean · X").
 A **Gene Table** is a source of a gene score exactly as a signature is. The one difference is how the genes
 are chosen: a signature's are ticked by hand, a table's are the rows that pass its filter. Everything else is
 the same: the score, the cost estimate and its three tiers, the methods and layers, the notices over a plot,
-**Update score**, and **Distribution**.
+and **Distribution**.
 
 Pick a gene table (in a plot's item list under a layer, or on a Cell Table's **Gene score** tab) from the **Gene tables**
 section, then an aggregation and a layer, as for a signature. The label names the table ("Gene Table 1 · mean").
 
 **What the genes are.** The rows that pass the table's filter now: its conditions and its search box, the same
 rows that a Gene Plot filtered by the table or a Gene Set Analysis panel reads. Change the filter and the
-score follows, as it does when a signature is edited: a quick score updates a moment after you stop, and one
-that would take 5 seconds or more collects behind **Update score**. A filter that passes the same genes as
+score follows, as it does when a signature is edited: it updates a moment after you stop. A filter that passes the same genes as
 before asks the server for nothing, and a score computed for a set of genes is kept, so going back to a filter you
 had used is instant.
 
@@ -371,7 +367,7 @@ and tables use it.
 The table appears at once. A score that is not there yet shows as `T cell score (computing)`, with
 `computing…` in its cells, and the column fills in where it is when the score arrives: the table is not
 built again, so your sort order, page, search and scroll stay as they were. Every state says what it is,
-in the words a plot uses and with the same buttons (**Compute**, **Cancel**, **Retry**, **Update score**,
+in the words a plot uses and with the same buttons (**Compute**, **Cancel**, **Retry**,
 **Open signature**), over the table and as a tag in its status strip:
 
 | The score is | The column says | Sort | Filter | Export |

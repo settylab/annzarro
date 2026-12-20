@@ -398,8 +398,6 @@ const cellGene = Object.freeze({
         reading: (genes, done, total) => `Reading ${genes}${total > 0 ? `: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}` : ''}`,
         waiting: hw.waiting,
         waitingFor: (title) => `Waiting for ${title} to finish.`,
-        held: (edits, duration) => `Showing the previous plot. ${edits === 1 ? '1 change' : `${edits.toLocaleString('en-US')} changes`} not applied.` +
-            `${duration ? ` ${duration.charAt(0).toUpperCase()}${duration.slice(1)}.` : ''}`,
         ask: (genes, cells, duration, values) => `Reading ${genes} over ${cells} cells: up to ${duration} (${values} stored values).`,
         refusedCost: (duration, limit = '') => `Not run: it is estimated at ${duration}${limit}.`,
         costWayOut: 'Use fewer genes, a smaller subset, or a layer stored by gene (CSC).',
@@ -417,13 +415,13 @@ const cellGene = Object.freeze({
         matrix: (groups, rows) => `${groups} × ${rows}`,
         noValue: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'cell of the matrix has' : 'cells of the matrix have'} ${word.noValue}`,
         buttons: Object.freeze({
-            compute: 'Compute', fewer: 'Fewer genes', update: 'Update', retry: 'Retry', heatmap: 'Show as Heatmap',
+            compute: 'Compute', fewer: 'Fewer genes', retry: 'Retry', heatmap: 'Show as Heatmap',
             oneRow: (title) => `Show ${title} as one row`, removeSection: (title) => `Remove ${title}`, openGrouping: 'Open grouping',
             cancel: (sharers) => (sharers > 1 ? `Cancel for ${sharers} plots` : 'Cancel')
         }),
         tags: Object.freeze({
             computing: 'Computing…', queued: 'Plot queued', awaiting: 'Not computed', refused: 'Plot refused', tooLarge: 'Too large',
-            failed: 'Plot failed', held: 'Out of date', noSize: 'No size', notDrawn: 'Not drawn'
+            failed: 'Plot failed', noSize: 'No size', notDrawn: 'Not drawn'
         }),
         /** Plotly threw while drawing: the figure is cleared and the next change draws it afresh. */
         notDrawn: (why) => `The plot could not be drawn (${why}). Change a setting to draw it again.`

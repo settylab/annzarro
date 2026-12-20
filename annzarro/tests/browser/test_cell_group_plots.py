@@ -370,22 +370,17 @@ def test_a_grouping_that_asks_first_says_so_and_compute_colours_the_plot(page, s
     _wait_legend(page, TYPES)
 
 
-def test_an_edit_is_followed_at_once_or_held_behind_update_grouping(page, served):
+def test_an_edit_is_followed_whether_it_is_quick_or_slow(page, served):
     _open(page, served, {P: _plot(color=by(GA)), GA: _grouping()}, open_ids=(P, GA))
     _wait_legend(page, TYPES)
-    # a cheap edit: the plot follows by itself
     page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'condition'}})", GA)
     _wait_legend(page, ["B cell | ctrl", "B cell | treated"])
     assert len(_traces(page)) == 12
-    # a slow one waits for Update grouping, and the plot keeps the groups it shows
+    # one estimated at 40 s is computed all the same
     _rewrite_estimate(page, 40)
     page.evaluate("(id) => window.PanelManager.getPanel(id).addFactor({source: {type: 'obs', key: 'is_doublet'}})", GA)
-    note = _wait_notice(page, "held")
-    assert note["text"].startswith("Showing the previous 'Grouping 1'. 1 change is not applied. About 40 seconds.")
-    assert note["actions"] == ["score-update|Update grouping"]
-    assert len(_traces(page)) == 12, "the previous groups stay drawn (SHR-36)"
-    page.click(f"{C} [data-ps-action='score-update']")
     _wait_legend(page, ["B cell | ctrl | is_doublet", "B cell | ctrl | not is_doublet"])
+    assert page.locator(f"{C} [data-ps-action='score-update']").count() == 0
 
 
 def test_a_grouping_refused_for_its_size_says_why_with_open_grouping(page, served):

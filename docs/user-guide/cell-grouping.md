@@ -489,9 +489,9 @@ cannot filter on it.
 
 ## Computing, waiting and limits
 
-Edits follow the cost tiers of scores. Under 5 seconds they apply as you make them. Longer, they are collected:
-"2 changes not applied. About 40 s. **Update groups**", and plots using the grouping keep the previous groups until
-you update. Past a minute the panel asks first ("Grouping 95.6M cells will take about 2 minutes."), and past 10
+Edits follow the cost tiers of scores. Each edit is applied a moment after you stop editing, and plots using the
+grouping show that they are updating until the new groups are there; an edit made meanwhile replaces the one being
+computed. Past a minute the panel asks first ("Grouping 95.6M cells will take about 2 minutes."), and past 10
 minutes it refuses, saying why, with **Try anyway** where the server allows a longer run (a tried run stops by itself
 at the server's limit, 30 minutes by default). What each notice says, and every way out, is on
 {doc}`long-computations`. While the grouping computes, its factors stay editable and the plots keep their

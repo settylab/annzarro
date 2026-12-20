@@ -199,7 +199,7 @@ test('a plot\'s colour by a table: the score is asked for the passing genes, onc
     assert.equal(w.calls.compute.length, 1);
 });
 
-test('a filter change is an edit: applied at once when cheap, held behind Update score when the estimate is 5 s or more', async () => {
+test('a filter change is an edit: applied after the pause, whether its estimate is 1 s or 12 s', async () => {
     const cheap = world({ seconds: 1 });
     const h = cheap.sources.watch(cheap.t.id, { kind: 'plot', onChange: () => {}, dependant: 'p' });
     h.read();                 // a dependant reads when it is told or draws: that asks for the score
@@ -221,12 +221,6 @@ test('a filter change is an edit: applied at once when cheap, held behind Update
     slow.t.cfg.currentEntries = [0, 1, 2];
     slow.sources.recipeChanged(slow.t.id);
     await slow.fire();
-    await until(() => hs.read().held, 'the held edit');
-    const snap = hs.read();
-    assert.equal(snap.state, 'ready');
-    assert.ok(snap.held && snap.held.edits === 1 && snap.held.seconds === 12, 'held behind Update score');
-    assert.equal(slow.calls.compute.length, 1);
-    slow.sources.update(slow.t.id);
     await until(() => slow.calls.compute.length === 2, 'the second request');
     assert.deepEqual(slow.calls.compute[1].recipe.genes, ['A1', 'B2', 'C3']);
 });

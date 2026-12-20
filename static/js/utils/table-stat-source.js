@@ -332,7 +332,6 @@ actions.register({
         'score-compute': { target: (host) => (binding().recordsOf(host).size ? host : null), run: (host) => { for (const r of binding().recordsOf(host).values()) r.handle.compute(); } },
         'score-cancel': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { groupSources().sources.update(M.tableCellsId(rec.tableId)); } },
         'score-open': { target: (host) => { const rec = binding().shownRecord(host); return rec && tablePanel(rec.tableId) ? rec : null; },
             run: (rec, host) => { openTable(rec.tableId, panelIdOf(host)); } },
         'score-choose': { target: (host) => { const rec = binding().shownRecord(host); return rec ? chooser(host, rec.role) : null; }, run: (place) => { place.focus(); } }

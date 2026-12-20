@@ -196,8 +196,7 @@ with the table's own **Expressed above** (its **Methods ▾**) as the threshold 
 No group select follows: the table is the group of cells. The aggregation button is the same as a grouping's.
 
 The axis follows the table. A change of its filter, or a row added or removed, asks once for the new cells (cells that are the
-same as before are asked for no more), and the plot keeps what it shows until they come; an edit that would take long asks to be
-applied (**Update**), as a grouping's does. A table with no rows says so over the plot, and a table that was deleted says so and the
+same as before are asked for no more), and the plot keeps what it shows, marked as updating, until they come. A table with no rows says so over the plot, and a table that was deleted says so and the
 plot keeps its setting, with **Choose another**.
 
 The group is kept by its key, so renaming a level or changing the separator changes only what is displayed. When the

@@ -1,8 +1,8 @@
 /**
  * Dependants of a signature's score and what an edit does to them
  * (static/js/utils/score-sources.js, score-notices.js): the applied recipe,
- * live updates under `live_max_s`, edits held behind Update score from it, the
- * previous score kept meanwhile, deletion, a new subset, and every sentence of
+ * an edit applied after a short pause whatever it costs, the previous score kept
+ * meanwhile, the ask above ask_first_s, deletion, a new subset, and every sentence of
  * the notices.
  *
  * Run:  node --test annzarro/tests/js/score-sources.test.mjs
@@ -109,8 +109,8 @@ test('renaming changes nothing the score depends on: no request, the new title s
     assert.equal(w.calls.compute.length, 1);
 });
 
-test('an edit under live_max_s updates the dependants after a short pause, keeping the previous score meanwhile', async () => {
-    const w = world({ estimateSeconds: () => 2 });
+test('an edit updates the dependants after a short pause, whatever its estimate, keeping the previous score meanwhile', async () => {
+    const w = world({ estimateSeconds: (r) => (r.genes.length > 1 ? 40 : 2) });
     const sig = w.add('S1', 'T', ['A']);
     const { handle, states } = watch(w, 'S1');
     handle.read();
@@ -119,14 +119,17 @@ test('an edit under live_max_s updates the dependants after a short pause, keepi
     await settle();
     sig.genes = ['A', 'B'];
     w.sources.recipeChanged('S1');
+    sig.genes = ['A', 'B', 'C'];
+    w.sources.recipeChanged('S1');
     assert.equal(handle.read().state, 'ready', 'still the previous recipe until the pause ends');
-    assert.equal(handle.read().held, null, 'a live edit is not held');
-    await w.fire();                                  // pause ends, estimate 2 s < 5 s
+    await w.fire();                                  // pause ends: the estimate of 40 s decides nothing
     const mid = handle.read();
     assert.equal(mid.state, 'updating');
     assert.equal(mid.previous, true);
     assert.equal(mid.values[0], 1, 'the previous values');
     await settle();
+    assert.equal(w.calls.compute.length, 2, 'one request for the two edits');
+    assert.deepEqual(w.calls.compute[1].recipe.genes, ['A', 'B', 'C']);
     w.finish(1);
     await settle();
     const done = handle.read();
@@ -135,37 +138,7 @@ test('an edit under live_max_s updates the dependants after a short pause, keepi
     assert.ok(states.length > 0, 'the dependant was told');
 });
 
-test('an edit at live_max_s or more is held behind Update score; the dependants keep the previous score', async () => {
-    const w = world({ estimateSeconds: (r) => (r.genes.length > 1 ? 40 : 2) });
-    const sig = w.add('S1', 'T', ['A']);
-    const { handle } = watch(w, 'S1');
-    handle.read();
-    await settle();
-    w.finish(0);
-    await settle();
-    sig.genes = ['A', 'B'];
-    w.sources.recipeChanged('S1');
-    sig.genes = ['A', 'B', 'C'];
-    w.sources.recipeChanged('S1');
-    sig.genes = ['A', 'B', 'C', 'D'];
-    w.sources.recipeChanged('S1');
-    await w.fire();
-    const snap = handle.read();
-    assert.equal(snap.state, 'ready');
-    assert.deepEqual(snap.held, { edits: 3, seconds: 40 }, '3 changes not applied, about 40 s');
-    assert.equal(snap.values[0], 1, 'the previous score is still shown');
-    assert.equal(w.calls.compute.length, 1, 'nothing was computed for the edits');
-    assert.deepEqual(w.sources.status('S1').held, { edits: 3, seconds: 40 });
-    // Update score
-    assert.equal(w.sources.update('S1'), true);
-    assert.equal(handle.read().held, null);
-    assert.equal(handle.read().state, 'updating');
-    await settle();
-    assert.equal(w.calls.compute.length, 2);
-    assert.deepEqual(w.calls.compute[1].recipe.genes, ['A', 'B', 'C', 'D']);
-});
-
-test('an edit undone before the pause ends costs nothing, and one undone while held clears the hold', async () => {
+test('an edit undone before the pause ends costs nothing', async () => {
     const w = world({ estimateSeconds: () => 40 });
     const sig = w.add('S1', 'T', ['A']);
     const { handle } = watch(w, 'S1');
@@ -175,16 +148,16 @@ test('an edit undone before the pause ends costs nothing, and one undone while h
     await settle();
     sig.genes = ['A', 'B'];
     w.sources.recipeChanged('S1');
-    await w.fire();
-    assert.ok(handle.read().held);
+    assert.equal(w.sources.status('S1').checking, true);
     sig.genes = ['A'];                       // Undo
     w.sources.recipeChanged('S1');
-    assert.equal(handle.read().held, null);
+    assert.equal(w.sources.status('S1').checking, false, 'nothing is pending');
     await w.fire();
+    assert.equal(handle.read().state, 'ready');
     assert.equal(w.calls.compute.length, 1);
 });
 
-test('a held edit that lands in the 60 s to 10 minute tier asks for one click after Update score', async () => {
+test('an edit that lands in the 60 s to 10 minute tier asks for one click', async () => {
     const w = world({ estimateSeconds: (r) => (r.genes.length > 1 ? 120 : 2), tierOf: (s) => (s > 60 ? 'confirm' : 'auto') });
     const sig = w.add('S1', 'T', ['A']);
     const { handle } = watch(w, 'S1');
@@ -195,7 +168,6 @@ test('a held edit that lands in the 60 s to 10 minute tier asks for one click af
     sig.genes = ['A', 'B'];
     w.sources.recipeChanged('S1');
     await w.fire();
-    w.sources.update('S1');
     handle.read();
     await settle();
     const snap = handle.read();
@@ -311,10 +283,6 @@ test('each state has its sentence, tag and actions (design 7.3)', () => {
     assert.equal(t('noscore', { reason: 'no_gene_present' }).headline, "None of the genes of 'T cell score' are in this dataset.");
     assert.equal(t('off').headline, 'Gene signatures are turned off on this server.');
     assert.equal(t('updating').headline, "Showing the previous 'T cell score'. Updating.");
-    const held = t('ready', { held: { edits: 3, seconds: 40 } });
-    assert.equal(held.headline, "Showing the previous 'T cell score'. 3 changes are not applied. About 40 seconds.");
-    assert.deepEqual(held.actions, [['score-update', 'Update score']]);
-    assert.equal(held.blocksAxis, false, 'a held edit never hides a plot');
     assert.equal(t('ready'), null, 'a ready score says nothing');
     for (const state of ['computing', 'queued', 'awaiting', 'cancelled', 'refused', 'failed', 'deleted', 'nogenes', 'noscore', 'updating', 'off']) {
         assert.ok(t(state).tag.text.length <= 20, `${state}: the strip tag is short`);

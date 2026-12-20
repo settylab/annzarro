@@ -159,14 +159,8 @@ test('time left from entries_done over running_s, only after 10% of the entries 
 
 // ------------------------------------------------------------------ tiers (SHR-32, CXG-19)
 
-test('Stale, Update tier: the previous plot, the changes not applied, how long, and Update', () => {
-    const n = say({ state: 'ready', values: {}, held: { edits: 2, seconds: 40 } });
-    assert.equal(n.headline, 'Showing the previous plot. 2 changes not applied. About 40 seconds.');
-    assert.deepEqual(labels(n), ['Update']);
-    assert.deepEqual(ids(n), ['score-update']);
-    assert.equal(say({ state: 'ready', values: {}, held: { edits: 1 } }).headline, 'Showing the previous plot. 1 change not applied.');
+test('a ready plot says nothing', () => {
     assert.equal(say({ state: 'ready', values: {} }), null);
-    assert.equal(plotState({ state: 'ready', held: { edits: 2 } }, { drawn: true }), 'held');
 });
 
 test('Asks first: an upper bound from the estimate, the stored values, Compute and Fewer genes', () => {

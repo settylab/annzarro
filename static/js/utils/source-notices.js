@@ -186,7 +186,7 @@ export function coverageKindOf(snap) {
 
 /** Notice states, most urgent first: a plot with two sources states the worst. A state not listed is the least urgent. */
 export const PRIORITY = ['nolayer', 'nodown', 'notcells', 'unset', 'deleted', 'off', 'cycle', 'failed', 'refused', 'stopped', 'ask', 'awaiting', 'cancelled', 'noscore',
-    'nogenes', 'nofactors', 'building', 'estimating', 'queued', 'computing', 'updating', 'held', 'previous'];
+    'nogenes', 'nofactors', 'building', 'estimating', 'queued', 'computing', 'updating'];
 
 const RANK = new Map(PRIORITY.map((state, i) => [state, i]));
 
@@ -245,7 +245,7 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
     const cancelLabel = sharers > 1 ? `Cancel for ${sharers} plots` : 'Cancel';
     const out = (state, severity, tagText, headline, text, actions) => ({
         state, severity, tag: { text: tagText, title: text ? `${headline} ${text}` : headline }, headline, text: text || '',
-        actions, blocksAxis: !['updating', 'held'].includes(state)
+        actions, blocksAxis: state !== 'updating'
     });
     const choose = ['score-choose', 'Choose another'];
     const open = ['score-open', `Open ${thing}`];
@@ -394,13 +394,6 @@ export function describeSource(snap, { role = 'colour', sharers = 1 } = {}, voca
             return out('updating', 'notice', tagOf('updating', `${Result} updating`), `Showing the previous ${t}. Updating.`, '',
                 [['score-cancel', cancelLabel]]);
         case 'ready':
-            if (snap.held) {
-                const n = snap.held.edits;
-                const when = Number.isFinite(snap.held.seconds) ? ` ${durationText(snap.held.seconds).replace(/^about/, 'About')}.` : '';
-                return out('held', 'notice', tagOf('held', `${Result} out of date`),
-                    `Showing the previous ${t}. ${n === 1 ? '1 change is' : `${n} changes are`} not applied.${when}`, '',
-                    [['score-update', `Update ${result}`]]);
-            }
             return null;
         default:
             return null;

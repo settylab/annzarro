@@ -182,7 +182,7 @@ test('settled() rejects with what it was waiting for when its deadline passes', 
 });
 
 test('a notice is work to wait for or an end, by its kind', () => {
-    for (const kind of ['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'held', 'drawing']) {
+    for (const kind of ['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'drawing']) {
         assert.equal(noticeEnd(kind), null, kind);
     }
     assert.equal(noticeEnd('cancelled'), 'cancelled');

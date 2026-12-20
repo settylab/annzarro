@@ -30,7 +30,6 @@
  * binning), with the renames and the separator as they are now: groups still shown while an edit computes keep their
  * names. `namesOf` and `labelsOf` make them once per reply and recipe.
  */
-import { chainOf } from './source-chain.js';
 import { createDerivedSources } from './derived-sources.js';
 import { VOCABULARY } from './vocabulary.js';
 import { normalizeGrouping, groupingHasher, groupNames, generatedGroupNames, serverRequest, MAX_NESTING } from './cell-grouping.js';
@@ -353,7 +352,7 @@ export function createGroupSources({ store, host, context, genesStore = null, li
     const inner = createDerivedSources({
         store,
         sources: readers,
-        context, liveDelayMs, setTimer, clearTimer, press: update,
+        context, liveDelayMs, setTimer, clearTimer,
         // a resolved recipe is made afresh by every read of the source and never edited, and each variant has its hash
         variantOf,
         editHashOf: (resolved) => keyOf(resolved),
@@ -364,9 +363,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
 
     // the moments of every gene over one group (utils/moments-sources.js): the same sources, behind their groups
     const genesInner = !genesStore ? null : createMomentsSources({ store: genesStore, groupStore: store, groups: inner, readers, ctxOf, keyOf,
-        context, liveDelayMs, setTimer, clearTimer, press: update });
+        context, liveDelayMs, setTimer, clearTimer });
 
-    function update(id) { const chain = chainOf(id, holds); if (genesInner) genesInner.update(id, chain); return inner.update(id, chain); }
     /** A source or an upstream grouping was edited: both derived sources hear it. */
     function changed(id) {
         inner.sourceChanged(id);
@@ -591,15 +589,12 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         recheck: () => { inner.recheck(); if (genesInner) genesInner.recheck(); },
         isReady: inner.isReady,
         estimate: inner.estimate,
-        /** "Update groups": apply the held edits now, along the whole chain: one press, and no plot of it keeps earlier numbers. */
-        update,
         contextChanged: () => { inner.contextChanged(); if (genesInner) genesInner.contextChanged(); },
         visibilityChanged: () => { inner.visibilityChanged(); if (genesInner) genesInner.visibilityChanged(); },
         status: inner.status,
         onSource: inner.onSource,
         handlesOf: inner.handlesOf,
         consumersOf: inner.consumersOf,
-        heldOf: inner.heldOf,
 
         /**
          * A reply with the names of its parts that are groupings (`names`: level id -> name, on each of its

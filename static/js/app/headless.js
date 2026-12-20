@@ -33,7 +33,6 @@ import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
-import { panelStanding, saveRefusal } from '../utils/present-state.js';
 import { seeEverything } from '../utils/host-binding.js';
 
 const FORMATS = ['png', 'svg', 'jpeg', 'webp'];
@@ -163,15 +162,14 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             // a large plot that still shows its open preview (every 4th point) or holds the full picture for an edit is not final
             const lod = gd && gd.dataset ? gd.dataset.azLod : '';
             const thinned = lod === 'preview' || lod === 'stale';
-            const old = panelStanding(id);             // a panel it reads, at any distance, is not up to date
-            const pending = styling || thinned || !!(old && old.kind !== 'failed');
+            const pending = styling || thinned;
             let terminal = null;
             const panel = PanelManager.getPanel(id);
             const missing = drawn && panel && panel.missingInFigure ? panel.missingInFigure() : '';     // a part of the figure that failed to load
-            if (missing || (drawn && old && old.kind === 'failed')) terminal = { state: 'error', message: missing || saveRefusal(id) };
+            if (missing) terminal = { state: 'error', message: missing };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
-            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : old ? { why: `it shows the numbers from before a change in '${old.title}'` } : {}) };
+            panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }
         return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
             work: workUnderWay(), asking: asking.length, fonts, panels };
@@ -198,7 +196,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         fonts = false;
         observeQuestions();
         seeEverything(true);       // every panel of the set computes, inside the window or not
-        setUnattended(true);       // and nobody is there to press Update
+        setUnattended(true);       // and nobody looks: a table filter computes off screen too
         // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);
@@ -344,11 +342,11 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         // something began since the plot was final (a resized window paints its notices again): it ends first
         const due = workUnderWay().length ? (await settled([id], { timeoutMs: waitMs })).waiting : [];
         if (due.length) return { refused: notYet(due.map((w) => w.why).join(', ')) };
-        const old = saveRefusal(id);
-        if (old) return { refused: `The plot does not show the present state, so nothing was exported. ${old}` };
         const gd = plotOf(id);
         if (!gd || !gd._fullLayout) return { error: `Panel ${id} has no plot` };
         const panel = PanelManager.getPanel(id);
+        const missing = panel && panel.missingInFigure ? panel.missingInFigure(true) : '';     // a part of the figure that is not there
+        if (missing) return { refused: `A part of the plot is missing, so nothing was exported. ${missing}` };
         const settings = (panel && panel.getConfig && panel.getConfig()) || {};
         const own = typeof gd.__exportOptions === 'function' ? gd.__exportOptions() : null;
         const options = exportOptions(settings);

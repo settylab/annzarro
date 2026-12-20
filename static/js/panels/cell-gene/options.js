@@ -33,7 +33,7 @@ import { VOCABULARY } from '../../utils/vocabulary.js';
 import { Config } from '../../config.js';
 import { view3dFields } from '../plot-utilities/option-groups.js';
 import { scaleOptionLabel, plotlyColorscale, DIVERGING_SCALES, scaleStops, trackGradient } from '../../utils/color-scales.js';
-import { refuseSave } from '../../utils/save-guard.js';
+import { refuseSave } from '../plot-utilities/plot-aesthetics-menu.js';
 import { sourceName } from '../../utils/cell-grouping.js';
 import { GAP_COLOUR } from '../../utils/plot-theme.js';
 import { limit } from '../../utils/limits.js';

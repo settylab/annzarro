@@ -16,7 +16,7 @@
 export const PANEL_STATES = Object.freeze(['ready', 'error', 'refused', 'question', 'cancelled', 'nodata']); // export-unused-ok: the vocabulary annzarro/export.py reads
 
 /** What a notice's kind (a source's state, or a placeholder's kind) means: work that is queued or under way, which is waited for. */
-const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'held', 'drawing']);
+const WORKING = Object.freeze(['idle', 'estimating', 'queued', 'computing', 'updating', 'building', 'awaiting', 'drawing']);
 const ENDS = Object.freeze({ failed: 'error', error: 'error', ask: 'question', refused: 'refused', stopped: 'refused', warning: 'refused', cancelled: 'cancelled' });
 
 /**

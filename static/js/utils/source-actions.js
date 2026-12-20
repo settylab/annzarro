@@ -16,7 +16,7 @@ import { askPolicy, panelOfHost } from './ask-policy.js';
 import { pastAvailable, runPast } from './colour-entries-action.js';
 
 /** Every action a notice may offer. A provider may declare only some of them. */
-const ACTIONS = Object.freeze(['score-compute', 'score-cancel', 'score-retry', 'score-update', 'score-open', 'score-choose',
+const ACTIONS = Object.freeze(['score-compute', 'score-cancel', 'score-retry', 'score-open', 'score-choose',
     'score-remove', 'score-unfilter', 'fewer-genes', 'group-keep',
     'count-way-picker', 'count-way-mode', 'count-way-bins', 'count-way-bin', 'count-way-levels', 'count-way-remove', 'venn-equal-circles', 'count-open-grouping',
     'cgene-way-one-row',

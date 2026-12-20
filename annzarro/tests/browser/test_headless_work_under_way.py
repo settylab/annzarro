@@ -136,8 +136,8 @@ def test_a_failed_answer_ends_the_wait_and_the_plot_says_so(page):  # noqa: F811
     assert done["ok"] is True and done["panels"][COUNT]["state"] == "error", done
 
 
-def test_an_edit_that_would_wait_for_update_is_applied_where_nobody_can_press_it(page):  # noqa: F811
-    """On a large dataset the second answer takes long enough for the page to wait for a press of Update. A headless run has nobody to press it."""
+def test_an_edit_estimated_to_take_long_is_applied_and_exported_right(page):  # noqa: F811
+    """On a large dataset the second answer is estimated at 1,000 s. It is computed all the same, and the export waits for it."""
     slowed = []
 
     def slow(route):
@@ -146,7 +146,7 @@ def test_an_edit_that_would_wait_for_update_is_applied_where_nobody_can_press_it
             return
         answer = route.fetch()
         body = answer.json()
-        body["estimate"].update(seconds=1000.0, live_max_s=5.0)
+        body["estimate"].update(seconds=1000.0)
         slowed.append(body["estimate"].get("tier"))
         route.fulfill(response=answer, json=body)
 

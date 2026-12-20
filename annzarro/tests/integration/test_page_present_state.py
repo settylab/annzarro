@@ -4,7 +4,7 @@ The rules, for each kind of plot, opened by a link and edited afterwards, with a
 
 - at rest the plot shows the numbers of the store (the same numpy checks as for the exported figures, present_state.py), and while it does not, its OWN panel says so;
 - an answer that never comes is no reason to be silent;
-- a change that waits for a press of Update is said in the plot's panel, and pressing what is offered ends with the right numbers;
+- a change estimated to take long is computed all the same, and ends with the right numbers;
 - what is saved or copied then is right, or nothing is saved and the user is told;
 - opening a link never counts the cells of a table that has not been read.
 
@@ -98,10 +98,6 @@ EDIT = """([tile, value]) => {
     } else { field.value = value; window.$(field).trigger('input').trigger('change'); }
     return true;
 }"""
-#: press an Update, the one in the plot's own panel first
-UPDATE = """(plot) => { const b = [...document.querySelectorAll('.tile button')].filter((x) => /^Update\\b/.test(x.textContent.trim()) && x.offsetParent && !x.disabled);
-    const own = (x) => x.closest('.tile').dataset.tileId === plot; b.sort((x, y) => own(y) - own(x));
-    if (!b.length) return null; const name = `${b[0].closest('.tile').dataset.tileId}: ${b[0].textContent.trim()}`; b[0].click(); return name; }"""
 OPTIONS = {ps.COUNT: f'.tile[data-tile-id="{ps.COUNT}"] .ccnt-options-btn', ps.DOTS: f'.tile[data-tile-id="{ps.DOTS}"] .cgene-options-btn',
            ps.CELLS: f"#aesthetics-menu-btn-{ps.CELLS}", ps.GENE: f"#aesthetics-menu-btn-{ps.GENE}"}
 
@@ -175,9 +171,9 @@ class NoBrowser(Exception):
 class Visit:
     """One page: a panel set opened by a link, maybe edited, watched until it is at rest. Everything a test asks about is kept as plain values."""
 
-    def __init__(self, server, store, name, case, rules, edit=False, press=False, save=False, twice=False, rest_most=40, hangs=False):
+    def __init__(self, server, store, name, case, rules, edit=False, save=False, twice=False, rest_most=40, hangs=False):
         document, self.panel, self.check = {**ps.CASES, **ps.SLOW}[case]
-        self.name, self.watched, self.pressed, self.saved, self.released = name, [], [], {}, None
+        self.name, self.watched, self.saved, self.released = name, [], {}, None
         hold, change, self.older = server.hold, None, None
         if edit:
             document, *change = before_the_edit(document)
@@ -218,14 +214,10 @@ class Visit:
             self.rest = self.watched[-1]
             if save:
                 self.saved = {"export": self._export(), "copy": self._copy()}
-            if press:
-                self._press(rest_most)
             if hangs:
                 (hold / f"{name}.released").touch()
                 self.last = time.monotonic()
                 self.released = self._watch(rest_most, False)[-1]
-                if self.released[1]:
-                    self._press(rest_most)
             chromium.close()
         log = hold / f"{name}.jsonl"
         self.requests = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -298,15 +290,6 @@ class Visit:
                     raise RuntimeError("at rest the plot is not on screen, so the page does not compute it: the window of this test is too small")
                 return seen
             self.page.wait_for_timeout(150)
-
-    def _press(self, most):
-        """Every Update the page offers, one after the other, and how the plot is at rest after each."""
-        for _ in range(8):
-            pressed = self.page.evaluate(UPDATE, self.panel)
-            if pressed is None:
-                return
-            self.last = time.monotonic()
-            self.pressed.append((pressed, self._watch(most, False)[-1]))
 
     def _menu(self):
         if not self.page.locator("[data-popover='plot-options'] .az-pop-export-btn").count():
@@ -439,7 +422,7 @@ def all_at_once(request, visit):
 
 
 #: what every run makes; the rest is marked slow
-SHORT = re.compile("^open-.*-table-late-alone$|^edit-.*-(older-last|no-answer|held)$")
+SHORT = re.compile("^open-.*-table-late-alone$|^edit-.*-(older-last|no-answer)$|-slow-default-limit$")
 
 
 def plans(*those):
@@ -472,8 +455,6 @@ EDITABLE = [case for case in ps.CASES if before_the_edit(ps.CASES[case][0])]
 #: one of each kind of plot that reads a table, directly or through a grouping or a score
 KINDS = ["count-bar", "count-density2d", "venn", "venn-of-a-group", "upset", "cell-grouping", "cell-mask", "chain-gene-table-score-table-mask", "gene-group-stat", "gene-table-stat",
          "cellgene-heatmap", "cellgene-dots", "chain-two-tables-count"]
-#: every change counts as too dear to follow at once, as on a large dataset
-HELD = "limits:\n  live_update_s: 0\n"
 
 
 def opened(*orders):
@@ -522,32 +503,17 @@ def test_an_answer_that_never_comes_is_said_and_nothing_old_is_saved(visit, plan
     not_silent(page.watched, "while an answer is missing")
     nothing_old_was_saved(page)
     _, wrong, said = page.released
-    assert wrong is not None, f"the answer came in the end, and there is no plot; its panel says {said}"
-    assert bool(wrong) == bool(said), f"the answer came in the end; what is wrong with the plot: {wrong or 'nothing'}; its panel says {said}"
-    if wrong:
-        assert page.pressed, f"the plot is wrong, its panel says {said}, and there is no Update to press"
-        pressed, (_, still, says) = page.pressed[0]
-        assert pressed.startswith(page.panel + ":"), f"the plot's own panel has no Update, only {pressed}"
-        assert still == "", f"one press of Update in the plot's own panel does not make it right: {still}"
-        assert not says, f"after Update the plot is right and its panel still says {says}"
+    assert wrong == "", f"the answer came in the end, and the plot is not right by itself: {wrong}; its panel says {said}"
+    assert not said, f"the answer came in the end, the plot is right, and its panel still says {said}"
 
 
-@plans(*[(f"{how}-{case}-held", case, FAST, {"edit": how == "edit", "config": HELD, "press": True, "save": True}) for how in ("open", "edit") for case in KINDS],
-       *[(f"{how}-count-bar-slow-default-limit", "count-bar-slow", FAST, {"edit": how == "edit", "press": True, "save": True}) for how in ("open", "edit")])
-def test_a_change_that_waits_for_update_is_said_in_the_plots_own_panel(visit, plan):
+@plans(*[(f"{how}-count-bar-slow-default-limit", "count-bar-slow", FAST, {"edit": how == "edit", "save": True}) for how in ("open", "edit")])
+def test_a_change_estimated_to_take_long_is_computed_all_the_same(visit, plan):
     page = visit(*plan[:3], **plan[3]).result()
-    not_silent(page.watched, "while a change waits for Update")
+    assert page.rest[1] == "", f"at rest the plot is wrong, and its panel says {page.rest[2]}: {page.rest[1]}"
+    assert not page.rest[2], f"the plot is right and its panel still says {page.rest[2]}"
+    not_silent(page.watched, "while the change was computed")
     nothing_old_was_saved(page)
-    right_after_update(page, page.rest)
-
-
-def right_after_update(page, before):
-    """Every press of Update leaves a plot that is right or says that it is not, and after the last one it is right."""
-    for pressed, (_, wrong, said) in page.pressed:
-        assert not wrong or said, f"after {pressed} the plot is wrong and its panel says nothing: {wrong}"
-    last = page.pressed[-1][1] if page.pressed else before
-    assert last[1] == "", f"nothing is left to press ({[p for p, _ in page.pressed]}) and the plot is wrong, its panel says {last[2]}: {last[1]}"
-    assert not last[2], f"the plot is right and its panel still says {last[2]}"
 
 
 def nothing_old_was_saved(page):

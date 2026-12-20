@@ -26,8 +26,6 @@ import { NOTIFY_EVENT } from './utils/notify.js';
 import { installHoverCopy } from './utils/hover-copy.js';
 import { createShortcutHelp } from './app/shortcut-help.js';
 import { installCopyControls } from './app/copy-controls.js';
-import { installPresentNotice } from './utils/present-notice.js';
-import { refuseSave } from './utils/save-guard.js';
 import { readView, trackPointerPanel } from './utils/view-copy.js';
 import { planView, viewMessage, describeTarget, applyPlan } from './utils/view-descriptor.js';
 import { installPanelTarget } from './utils/panel-target.js';
@@ -122,7 +120,7 @@ import './utils/dialog-close.js';
 import {
     loadSessionStylesFrom, replaceSessionStyles, saveSessionStylesTo, viewStyleChange, styleSummary, isStyleOnly
 } from './utils/session-style.js';
-import { restyleDefaultPlots } from './panels/plot-utilities/plot-aesthetics-menu.js';
+import { refuseSave, restyleDefaultPlots } from './panels/plot-utilities/plot-aesthetics-menu.js';
 
 const App = (function() {
     // Private variables
@@ -4805,7 +4803,6 @@ const App = (function() {
     function _initKeyboardShortcuts() {
         // Helper function to trigger an action on the panel the shortcut is aimed at (utils/panel-target.js)
         const _targetTile = installPanelTarget();
-        installPresentNotice();              // a panel that shows numbers from before a change says so (utils/present-state.js)
         installCopyControls({ targetTile: _targetTile, mac: /Mac|iPod|iPhone|iPad/.test(navigator.platform) });   // Ctrl/Cmd+C copies the plot (app/copy-controls.js)
         // Close is never aimed by a guess: with the pointer and the focus on no panel it does nothing
         function _triggerActionOnFocusedPanel(buttonClass) {

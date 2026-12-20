@@ -31,13 +31,6 @@ function listText(items) {
     return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** A short duration for the status line: "40 s", "3 min". */
-function shortDuration(seconds) {
-    const s = Number(seconds);
-    if (!Number.isFinite(s) || s < 0) return 'a while';
-    return s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
-}
-
 /** The totals of a computed grouping (UX 2.3): "28 groups · 8,012 of 8,090 cells in a group", and the cells in none. */
 function totalsLine(reply) {
     const groups = Array.isArray(reply.groups) ? reply.groups.length : 0;
@@ -91,17 +84,6 @@ export function describeStatus(input) {
     if (snap.state === 'off') return out('off', `Cell Grouping is turned off${hw.offSuffix}.`);
     if (snap.state === 'cycle') return cycleStatus(input);
 
-    const held = snap.held && (snap.state === 'ready' || snap.state === 'updating') ? snap.held : null;
-    if (held) {
-        const wide = recipe.partitionings.findIndex((p) => p.source.type === 'obsm' && input.obsmWidth && input.obsmWidth(p.source.key) > 1);
-        if (wide >= 0) {
-            const key = recipe.partitionings[wide].source.key;
-            return out('held', `${nameOf(wide)} reads all ${fmt(input.obsmWidth(key))} columns of ${key}${Number.isFinite(held.seconds) ? `: about ${shortDuration(held.seconds)}` : ''}.`,
-                [action('update', 'Update groups')]);
-        }
-        const n = held.edits || 1;
-        return out('held', `${n} ${plural(n, 'change', 'changes')} not applied.${Number.isFinite(held.seconds) ? ` About ${shortDuration(held.seconds)}.` : ''}`, [action('update', 'Update groups')]);
-    }
     switch (snap.state) {
         case 'ready': {
             const reply = snap.values && snap.values.reply;

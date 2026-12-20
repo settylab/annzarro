@@ -131,7 +131,7 @@ export function describePlot(snap, ctx, plot, words) {
     const sharers = (ctx && ctx.sharers) || 1;
     const say = (state, severity, tag, headline, text, actions) => ({
         state, severity, tag: { text: tag, title: text ? `${headline} ${text}` : headline }, headline, text: text || '',
-        actions, blocksAxis: !['updating', 'held'].includes(state)
+        actions, blocksAxis: state !== 'updating'
     });
     const cancel = ['score-cancel', S.buttons.cancel(sharers)];
     const est = snap.estimate || {};
@@ -177,11 +177,6 @@ export function describePlot(snap, ctx, plot, words) {
             if (Object.hasOwn(VOCABULARY.reasons, snap.reason)) break;
             return say('failed', 'error', S.tags.failed, S.failed(String(snap.message || S.noAnswer).replace(/[.\s]+$/, '')), '',
                 [['score-retry', S.buttons.retry]]);
-        case 'ready':
-            if (!snap.held) return null;
-            return say('held', 'notice', S.tags.held,
-                S.held(snap.held.edits, Number.isFinite(snap.held.seconds) ? durationText(snap.held.seconds) : ''), '',
-                [['score-update', S.buttons.update]]);
         case 'queued': {
             // waiting for one of the page's own slots: its own computations are ahead
             const own = plot && typeof plot.ownJobAhead === 'function' ? plot.ownJobAhead() : null;
@@ -225,12 +220,12 @@ export function describePlot(snap, ctx, plot, words) {
  * The panel's state in one word (`data-state`).
  * @param {Object|null} snap - the cell axis's snapshot, null with no request
  * @param {{tooLarge?: boolean, drawn?: boolean}} opts - `drawn`: the drawing shows the snapshot's values
- * @returns {string} empty, toolarge, drawing, ready, held, updating, queued, computing, awaiting, refused, failed, ...
+ * @returns {string} empty, toolarge, drawing, ready, updating, queued, computing, awaiting, refused, failed, ...
  */
 export function plotState(snap, { tooLarge = false, drawn = false } = {}) {
     if (tooLarge) return 'toolarge';
     if (!snap) return 'empty';
-    if (snap.state === 'ready') return !drawn ? 'drawing' : (snap.held ? 'held' : 'ready');
+    if (snap.state === 'ready') return !drawn ? 'drawing' : 'ready';
     const queue = framed(snap.progress) ? queueOf(snap.progress) : null;
     if (['estimating', 'computing'].includes(snap.state) && queue && queue.ahead > 0) return 'queued';
     return snap.state;

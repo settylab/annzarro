@@ -443,8 +443,8 @@ test('H1: a factor added while the old groups are shown: they are named by the r
     assert.deepEqual(w.sources.namesOf('g1', updating.values.reply), ['B cell', 'T cell']);
 });
 
-test('H1: a column swapped behind Update groups: the groups shown keep their names until the new ones come', async () => {
-    const w = world({ seconds: (r) => (r.partitionings[0].source.key === 'is_doublet' ? 100 : 1) });
+test('H1: a column swapped: the groups shown keep their names until the new ones come', async () => {
+    const w = world();
     const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
     const h = w.watch('g1', { codes: true });
     await settle();
@@ -452,11 +452,10 @@ test('H1: a column swapped behind Update groups: the groups shown keep their nam
     g.raw = { version: 1, partitionings: [obs('is_doublet', { labels: { 'c:T cell': 'doublet' } })] };
     w.sources.sourceChanged('g1');
     await w.fire();
-    const held = h.read();
-    assert.equal(held.state, 'ready');
-    assert.ok(held.held, 'the edit waits for Update groups');
-    assert.deepEqual(w.sources.namesOf('g1', held.values.reply), ['B cell', 'T cell']);
-    assert.deepEqual(w.sources.labelsOf('g1', held.values.reply).byKey.get(JSON.stringify(['c:T cell'])), ['T cell']);
+    const updating = h.read();
+    assert.equal(updating.state, 'updating', 'the new groups are on their way');
+    assert.deepEqual(w.sources.namesOf('g1', updating.values.reply), ['B cell', 'T cell']);
+    assert.deepEqual(w.sources.labelsOf('g1', updating.values.reply).byKey.get(JSON.stringify(['c:T cell'])), ['T cell']);
 });
 
 test('H1: a rename made with a structural edit applies to the groups shown where the factor is the same', async () => {
@@ -698,22 +697,17 @@ test('M6: an edit made while a gate stood is applied when the gate lifts', async
     assert.equal(w.calls.compute.length, 2);
 });
 
-test('M8: a consumer changes its option and keeps what it shows, and the held edits stay held', async () => {
-    const w = world({ seconds: (r) => (r.partitionings.length > 1 ? 100 : 1) });
-    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
+test('M8: a consumer changes its option and keeps what it shows', async () => {
+    const w = world();
+    w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
     const h = w.watch('g1', { features: [geneWire('Cd3e')] });
     await settle();
     await w.finish(0);
     const shown = h.read().values;
-    g.raw = { version: 1, partitionings: [obs('cell_type'), obs('condition')] };
-    w.sources.sourceChanged('g1');
-    await w.fire();
-    assert.ok(w.sources.heldOf('g1'));
     h.setOption({ features: [geneWire('Cd3e'), geneWire('Lyz')] });
     const snap = h.read();
     assert.equal(snap.state, 'updating', 'the previous matrix stays until the new one comes');
     assert.equal(snap.values, shown);
-    assert.ok(w.sources.heldOf('g1'), 'the edits behind Update groups are still held');
     await settle();
     const last = w.calls.compute[w.calls.compute.length - 1].recipe;
     assert.deepEqual(last.features.map((f) => f.name), ['Lyz'], 'only the new gene, for the groups shown');
@@ -1113,20 +1107,7 @@ test('an edit that keeps the group asks for its moments once, after the groups',
     assert.equal(w.draw().state, 'ready');
 });
 
-test('while an edit waits for "Update groups" the moments stay those of the groups shown', async () => {
-    const w = await genesWorld();
-    w.edit(obs('cell_type', { levels: ['c:B cell'] }));
-    await finishAll(w, 30);
-    assert.ok(w.sources.heldOf('g1'), 'the edit is held');
-    assert.equal(w.draw().state, 'ready');
-    assert.equal(w.computed.genes.length, 1);
-    w.sources.update('g1');
-    await finishAll(w);
-    assert.equal(w.computed.genes.length, 2);
-    assert.equal(w.draw().state, 'ready');
-});
-
-test('an edit taken back while it waits leaves everything as it was', async () => {
+test('an edit taken back within the pause leaves everything as it was', async () => {
     const w = await genesWorld();
     w.edit(obs('cell_type', { levels: [LEFT] }));
     w.edit(obs('cell_type'));
@@ -1134,9 +1115,8 @@ test('an edit taken back while it waits leaves everything as it was', async () =
     assert.deepEqual([w.computed.groups.length, w.computed.genes.length, w.draw().state], [1, 1, 'ready']);
 });
 
-/** Three groupings in a chain, g3 of g2 of g1, each with a plot; every edit is over the limit and waits for Update. */
-async function chainOfThree() {
-    const w = world({ seconds: () => 100 });
+test('an edit of the first of three groupings in a chain brings the whole chain up to date after the pause, each computed once', async () => {
+    const w = world();
     const g1 = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
     w.grouping('g2', 'Grouping 2', [{ source: { type: 'cell-group', key: 'g1' } }]);
     w.grouping('g3', 'Grouping 3', [{ source: { type: 'cell-group', key: 'g2' } }]);
@@ -1148,75 +1128,12 @@ async function chainOfThree() {
     const before = w.calls.compute.length;
     g1.raw = { version: 1, partitionings: [obs('cell_type'), obs('condition')] };
     w.sources.sourceChanged('g1');
-    await w.fire();
-    assert.ok(w.sources.heldOf('g1'), 'the edit waits for Update');
-    assert.equal(w.calls.compute.length, before, 'and nothing is computed');
-    return { w, plots, before };
-}
-
-for (const pressed of ['g1', 'g2', 'g3']) {
-    test(`one press of Update on ${pressed} brings the whole chain up to date`, async () => {
-        const { w, plots, before } = await chainOfThree();
-        w.sources.update(pressed);
-        for (let n = 0; n < 6; n++) { await w.fire(); for (const h of plots) h.read(); await w.drain(); }
-        assert.deepEqual(plots.map((h) => [h.read().state, h.read().held]), [['ready', null], ['ready', null], ['ready', null]]);
-        const asked = w.calls.compute.slice(before).map((c) => JSON.stringify(c.recipe));
-        assert.equal(asked.length, 3, 'each computed once');
-        assert.ok(asked.every((r) => r.includes('condition')), 'each from the edited grouping');
-        for (const id of ['g1', 'g2', 'g3']) assert.equal(w.sources.status(id).checking, false);
-    });
-}
-
-test('an Update pressed for one edit does not apply the next one', async () => {
-    const { w, plots } = await chainOfThree();
-    w.sources.update('g3');
     for (let n = 0; n < 6; n++) { await w.fire(); for (const h of plots) h.read(); await w.drain(); }
-    w.panels.get('g1').raw = { version: 1, partitionings: [obs('condition')] };
-    w.sources.sourceChanged('g1');
-    await w.fire();
-    assert.ok(w.sources.heldOf('g1'), 'it waits for its own press');
-});
-
-test('an edit of a grouping whose cost nobody tells is held after a while, and one press applies it', async () => {
-    let silent = false;
-    const w = world({ seconds: () => (silent ? new Promise(() => {}) : 1) });
-    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
-    const h = w.watch('g1');
-    await w.drain();
-    silent = true;
-    g.raw = { version: 1, partitionings: [obs('condition')] };
-    w.sources.sourceChanged('g1');
-    w.fire();                                        // the pause after an edit is over: the cost is asked for
-    await settle();
-    assert.equal(w.sources.status('g1').checking, true);
-    w.fire();                                        // and so is the time the answer may take
-    await settle();
-    assert.equal(w.sources.status('g1').checking, false);
-    assert.deepEqual(h.read().held, { edits: 1, seconds: null });
-    silent = false;
-    w.sources.update('g1');
-    await w.drain();
-    assert.deepEqual([h.read().state, h.read().held], ['ready', null]);
-    assert.deepEqual(w.calls.compute.at(-1).recipe.partitionings, [{ source: { type: 'obs', key: 'condition' } }]);
-});
-
-test('a press while the cost is still asked for does not wait for that answer, which may never come', async () => {
-    let silent = false;
-    const w = world({ seconds: () => (silent ? new Promise(() => {}) : 1) });
-    const g = w.grouping('g1', 'Grouping 1', [obs('cell_type')]);
-    const h = w.watch('g1');
-    await w.drain();
-    silent = true;
-    g.raw = { version: 1, partitionings: [obs('condition')] };
-    w.sources.sourceChanged('g1');
-    w.fire();
-    await settle();
-    assert.equal(w.sources.status('g1').checking, true);
-    silent = false;
-    w.sources.update('g1');
-    await w.drain();
-    assert.equal(h.read().state, 'ready');
-    assert.deepEqual(w.calls.compute.at(-1).recipe.partitionings, [{ source: { type: 'obs', key: 'condition' } }]);
+    assert.deepEqual(plots.map((h) => h.read().state), ['ready', 'ready', 'ready']);
+    const asked = w.calls.compute.slice(before).map((c) => JSON.stringify(c.recipe));
+    assert.equal(asked.length, 3, 'each computed once');
+    assert.ok(asked.every((r) => r.includes('condition')), 'each from the edited grouping');
+    for (const id of ['g1', 'g2', 'g3']) assert.equal(w.sources.status(id).checking, false);
 });
 
 test('the moments of a group are asked for only after the groups of an edit are there, whichever cost is known first', async () => {

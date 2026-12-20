@@ -366,7 +366,7 @@ export function loadScoreSeries(setting, { host, role, expected, unit = 'cells',
  * every state of a host against every action; the page registers its own below.
  * @param {Object} deps
  */
-export function createPlotActions({ shownRecord: shown, recordsOf: records, sourcePanel: panelOf, update, openSource,
+export function createPlotActions({ shownRecord: shown, recordsOf: records, sourcePanel: panelOf, openSource,
     chooser, panelIdOf: hostPanelId }) {
     const ofShown = (host) => shown(host) || null;
     const record = (run) => ({ target: ofShown, run });
@@ -377,7 +377,6 @@ export function createPlotActions({ shownRecord: shown, recordsOf: records, sour
             'score-compute': { target: (host) => (records(host).size ? host : null), run: (host) => { for (const r of records(host).values()) r.handle.compute(); } },
             'score-cancel': record((rec) => { rec.handle.cancel(); }),
             'score-retry': record((rec) => { rec.handle.retry(); }),
-            'score-update': record((rec) => { update(rec.sigId); }),
             'score-open': { target: (host) => { const rec = shown(host); return rec && panelOf(rec.sigId) ? rec : null; },
                 run: (rec, host) => { openSource(rec.sigId, hostPanelId(host)); } },
             'score-choose': { target: (host) => { const rec = shown(host); return rec ? chooser(host, rec) : null; }, run: (place) => { place.focus(); } }
@@ -397,7 +396,7 @@ function sourceChooser(host, rec) {
 actions.register(createPlotActions({
     shownRecord: (host) => binding().shownRecord(host), recordsOf: (host) => binding().recordsOf(host), sourcePanel,
     openSource: openSignature,
-    update: (id) => scores().sources.update(id), chooser: sourceChooser, panelIdOf
+    chooser: sourceChooser, panelIdOf
 }));
 
 /**
@@ -436,10 +435,9 @@ export function sourceChanged(id, keys = []) {
     if (keys.some(key => MENU_KEYS.includes(key))) sourceRenamed(id);
 }
 
-/** A command from the signature's own panel: compute, cancel, retry, update (the notices' actions, from the panel). */
+/** A command from the signature's own panel: compute, cancel, retry (the notices' actions, from the panel). */
 export function scoreCommand(id, command) {
     const { sources } = scores();
-    if (command === 'update') return sources.update(id);
     const handle = sources.handlesOf(id)[0];
     if (!handle) return false;
     if (command === 'compute') return handle.compute();
@@ -669,7 +667,6 @@ const scoreTable = {
         kind: 'table', sub: scoreSub(column), layer: column.layer || '', host, role: 'column', visible, onChange
     }),
     visibilityChanged: () => scores().sources.visibilityChanged(),
-    update: (column) => scores().sources.update(column.key),
     label: (column) => scoreLabel(column),
     fullLabel: (column) => scoreFullLabel(column),
     open: (column, hostId) => openSignature(column.key, hostId),

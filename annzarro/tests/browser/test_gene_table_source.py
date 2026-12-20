@@ -9,8 +9,7 @@ The store is the one of test_gene_score_plots.py: 60 cells and 3,000 genes (ACTB
 and GENE0000 to GENE2992), whose `var.mean` is the gene's position, so "mean < 5" passes the first five genes.
 
 1.  A plot coloured by an open table's score asks for exactly the genes that pass its filter.
-2.  A filter change moves the plot as a signature edit does: at once when the score is cheap, behind Update score when
-    it is slow; an unchanged filter asks for nothing.
+2.  A filter change moves the plot as a signature edit does, however slow the score; an unchanged filter asks for nothing.
 3.  A closed table restored from a link builds in the background, then scores; the table stays closed.
 4.  A cycle (a table filtered by a table that reads its score) shows the cycle state and asks for nothing.
 5.  Score methods ▾ and Distribution on the table: the parameters stored as configuration only (never `offered` or
@@ -158,24 +157,17 @@ def test_an_unchanged_filter_asks_for_nothing_and_a_table_that_passes_the_same_g
     assert _asked(page)[0] == FIRST_FIVE
 
 
-def test_a_slow_filter_edit_collects_behind_update_score(page, served):
+def test_a_slow_filter_edit_is_computed_by_itself(page, served):
     _open_table_link(page, served)
     _wait_coloured(page)
-    shown = _numbers(page)
     page.evaluate("() => window.__slow('auto', 12)")
     _filter(page, 8)
-    page.wait_for_selector(f"{C} .score-notice[data-state='held']", timeout=20000)
-    notice = _notice(page)
-    assert "Update score" in " ".join(notice["actions"]) and "not applied" in notice["text"]
-    assert len(_calls(page, "compute")) == 1, "nothing computed while the edit is held"
-    assert _numbers(page) == shown, "the plot keeps the previous score"
-    before = notice["text"]
-    _filter(page, 9)                        # a second edit joins the first
-    page.wait_for_function("(t) => { const n = document.querySelector('%s .score-notice'); return !!n && n.dataset.state === 'held' && n.textContent !== t; }" % C, arg=before, timeout=20000)
-    _action(page, "score-update")
     until(page, "() => window.__ctls.length === 1")
-    assert sorted(_calls(page, "compute")[1]["genes"]) == sorted(FIRST_FIVE + ["GAPDH", "KLF1", "GENE0000", "GENE0001"])
-    _finish(page, 0)
+    page.wait_for_selector(f"{C} .score-notice[data-state='updating']", timeout=20000)
+    _filter(page, 9)                        # a second edit replaces the first
+    until(page, "() => window.__ctls.length === 2")
+    assert sorted(_calls(page, "compute")[2]["genes"]) == sorted(FIRST_FIVE + ["GAPDH", "KLF1", "GENE0000", "GENE0001"])
+    _finish(page, 1)
     _wait_coloured(page)
 
 

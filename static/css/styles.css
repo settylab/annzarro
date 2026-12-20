@@ -4976,18 +4976,6 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
 }
 .filter-notice__card { pointer-events: auto; max-width: min(34em, 90%); margin: 0; text-align: left; }
 .filter-notice__text { margin-top: 2px; overflow-wrap: anywhere; }
-/* Over a drawing that stays readable, a small plot's notice is a strip along the top, not a card over its middle (sizes chosen) */
-.score-notice[data-state="previous"], .score-notice[data-state="held"] { container: notice / size; }
-@container notice (max-height: 320px) or (max-width: 320px) {
-    .filter-notice__card { align-self: flex-start; max-width: 100%; padding: 3px 8px; font-size: 12px; line-height: 1.35; }
-    .filter-notice__card :is(.coverage-placeholder__headline, .coverage-placeholder__do) { display: inline; margin: 0; }
-    .filter-notice__card .ps-action { margin: 0 0 0 4px; }
-}
-/* the same notice of a panel without a plot (utils/present-notice.js): a line under its status */
-.present-line {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 8px; font-size: 0.8125rem;
-    border-bottom: 1px solid var(--az-border); border-left: 3px solid var(--az-info-accent); background: var(--az-info-bg); color: var(--az-info-text);
-}
 
 /* The progress bar of a long wait (operator decision 21), in a notice's card or an axis placeholder, under its
    sentence (utils/source-notices.js paintProgress). Determinate: the fill is the share of stored entries done.

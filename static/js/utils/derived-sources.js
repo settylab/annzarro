@@ -7,7 +7,7 @@
  * A CONSUMER (a plot's x, y, colour or hover, a table's column, a grouping's factor; utils/consumer-kinds.js) holds a
  * HANDLE on one source, in one OPTION (for a score: its method and layer). `handle.read()` says where it stands:
  *
- *   ready      values are in the snapshot (`held` may say edits wait)
+ *   ready      values are in the snapshot
  *   updating   the key changed (an edit, a new option; a new subset is the exception: it drops the old values), or
  *              a gate in a working state stands (an upstream computing): the previous values are kept
  *   estimating, queued, computing, awaiting, refused, failed, noscore, cancelled   the store's states, no values
@@ -15,10 +15,10 @@
  *   a gate's state (the source's input is not known yet), a state of the provider's own when the option asks
  *   nothing of the server (`none` of variantOf), or one it names for a store failure (`failureStates`)
  *
- * EDITS. Each source has an APPLIED recipe: the one its consumers show. When the source is edited, the applied recipe
- * follows after a short pause if the slowest estimate of the options in use is under `live_max_s` (from the estimate
- * reply), and otherwise the edits collect (`held`; never with nobody at the page) until `update(id)`. Consumers keep the previous values
- * meanwhile: of an earlier state, which the sources say in the page's one list of work (utils/settle-bus.js), and an export waits for it.
+ * EDITS. Each source has an APPLIED recipe: the one its consumers show. When the source is edited, the applied recipe follows after a
+ * short pause (`liveDelayMs`), whatever it costs: the store asks first where an estimate is above the server's ask_first_s. A newer edit
+ * replaces the older one, and the store stops a computation nobody reads any more. From the edit until the new values are drawn the
+ * sources say so in the page's one list of work (utils/settle-bus.js): Export, Copy and the CSV files wait for it, and so does an export.
  *
  * A store that can (`store.keep`) is told which values a handle still shows after it left their key, so what holds memory outside the
  * heap stays counted until it is replaced; if the store drops them (`keeper.dropped()`), the handle stops showing them.
@@ -29,13 +29,10 @@
  */
 import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, usageOf } from './consumer-kinds.js';
-import { limit } from './limits.js';
-import { isUnattended, notifySettle, reportSources, reportWork } from './settle-bus.js';
-import { isPressed, pressChain } from './update-press.js';
+import { notifySettle, reportWork } from './settle-bus.js';
 
 /** Store states in which a consumer keeps the values it showed for the same cells. */
 const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
-const CHECK_MS = 10000;      // chosen: how long the check of what an edit would cost may take
 /** What a consumer reads while its value is on its way: those, the old values kept meanwhile, and a table being built for it. */
 const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']);
 
@@ -67,12 +64,10 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
  * @param {(parts: {hash: string, dataset: string, subset: (string|null)}) => string} options.keyOf - the store key
  * @param {(recipe: Object) => Object} [options.copyOf] - a copy no later edit of the source can change (default: the recipe itself)
  * @param {(option: Object) => boolean} [options.isOption] - false for an option left over of another source type: nothing is asked for it
- * @param {(id: string) => *} [options.press] - what Update does in a notice that only names the source (default: `update` below)
  * @param {Record<string, string>} [options.failureStates] - a store failure reason stated as a state of its own
  * @param {(values: *) => number} [options.countOf] - the cells a value covers, checked against `context().cells`
  * @param {string} [options.kind] - a source's kind when it does not say
  * @param {string} [options.thing] - what a value is called, in the cells-mismatch message
- * @param {(id: string) => (Promise|null)} [options.first] - the `decided` of sources that decide on the same edits before these do
  * @param {number} [options.liveDelayMs] - the pause after the last edit
  * @param {Function} [options.setTimer]
  * @param {Function} [options.clearTimer]
@@ -80,7 +75,7 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
 export function createDerivedSources({ store, sources, context, variantOf, hashOf = () => null, editHashOf, keyOf,
     copyOf = (recipe) => recipe,
     isOption = () => true, failureStates = {}, countOf = (values) => values.length,
-    kind: defaultKind = null, thing = 'value', first = () => null, liveDelayMs = 350, press = null,
+    kind: defaultKind = null, thing = 'value', liveDelayMs = 350,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
     /** @type {Set<Object>} every handle, in the order consumers came */
     const handles = new Set();
@@ -90,14 +85,12 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
     const byKey = new Map();
     /** @type {Map<string, Object>} id -> the recipe the consumers show */
     const applied = new Map();
-    /** @type {Map<string, {edits: number, seconds: (number|null), held: boolean, timer: any, token: number, lastHash: (string|null)}>} */
+    /** @type {Map<string, {timer: any, token: number, lastHash: (string|null)}>} edits in their pause */
     const pending = new Map();
     /** @type {Map<string, Set<Function>>} */
     const sourceListeners = new Map();
     /** @type {Set<string>} sources told of an edit while a gate stood: compared again once it lifts */
     const missed = new Set();
-    /** @type {Set<string>} sources whose next edit is part of an Update pressed already: it is applied, not asked about again */
-    const pressed = new Set();
     let token = 0;
 
     /** @type {WeakMap<Object, Map<string, *>>} applied recipe -> what follows from it */
@@ -166,11 +159,6 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
     const ctxKeyOf = (ctx) => `${ctx.dataset}\u0001${ctx.subset || ''}`;
 
-    function heldOf(id) {
-        const p = pending.get(id);
-        return p && p.held ? { edits: p.edits, seconds: p.seconds } : null;
-    }
-
     function notifyHandle(handle) {
         if (handle.released) return;
         const snap = handle.read();
@@ -229,21 +217,19 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         return Object.assign(handle, { state: snap.state, onItsWay }) && snap;
     }
 
-    // the work under way for consumers on screen: an edit being checked, or a value on its way (as last read: every change is told)
-    const checking = (id) => pending.has(id) && !pending.get(id).held;
-    reportWork(() => [...handles].filter((h) => (h.onItsWay || checking(h.id)) && h.visible())
+    // the work under way for consumers on screen: an edit in its pause, or a value on its way (as last read: every change is told)
+    reportWork(() => [...handles].filter((h) => (h.onItsWay || pending.has(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
-    reportSources({ handles: () => handles, heldOf: (id) => heldOf(id), checking, update: (id) => (press || update)(id) });
 
     function readOne(handle) {
         const id = handle.id;
         if (!handle.known) {
             dropKey(handle);
-            return { id, title: '', held: null, key: null, state: 'estimating' };
+            return { id, title: '', key: null, state: 'estimating' };
         }
         const ctx = context();
         const src = sources.get(id);
-        const base = { id, title: src ? src.title : handle.lastTitle || '', held: null, key: null, kind: handle.lastKind || defaultKind };
+        const base = { id, title: src ? src.title : handle.lastTitle || '', key: null, kind: handle.lastKind || defaultKind };
         if (!src) {
             dropKey(handle);
             return { ...base, state: sources.off && sources.off(id) ? 'off' : 'deleted' };
@@ -257,17 +243,16 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             // an upstream still computing: the previous values stay, as for an edit
             const previous = handle.shown && handle.shown.ctx === ctxKeyOf(ctx) ? handle.shown : null;
             if (previous && PASSING.includes(state)) {
-                return { ...base, ...rest, held: heldOf(id), state: 'updating', previous: true, values: previous.values,
+                return { ...base, ...rest, state: 'updating', previous: true, values: previous.values,
                     header: previous.header, shownKey: previous.key };
             }
             return { ...base, state, ...rest };
         }
         if (missed.has(id)) queueMicrotask(() => { if (missed.has(id)) sourceChanged(id); });      // the gate is gone: what was edited behind it counts
-        const held = heldOf(id);
         const v = variantFor(appliedOf(id, src), handle.option, handle.optionKey);
         if (v.none) {
             dropKey(handle);
-            return { ...base, held, ...v.none };
+            return { ...base, ...v.none };
         }
         const key = keyOf({ hash: v.hash, dataset: ctx.dataset, subset: ctx.subset });
         if (key !== handle.key) setKey(handle, key, { recipe: v.recipe, dataset: ctx.dataset, subset: ctx.subset || null, hash: v.hash });
@@ -276,7 +261,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         if (v.fields) Object.assign(base, v.fields);
         if (snap.state === 'failed' && Object.hasOwn(failureStates, snap.reason)) {
             setShown(handle, null);
-            return { ...base, held, state: failureStates[snap.reason], message: snap.message };
+            return { ...base, state: failureStates[snap.reason], message: snap.message };
         }
         // A value covers the cells shown. One of another size is for other cells (a subset changed while it was on its way, or a stale
         // entry): it is asked for again once, and then stated as failed with Retry, never shown and never waited on in silence.
@@ -285,9 +270,9 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             if (handle.mismatchKey !== key) {
                 handle.mismatchKey = key;
                 store.discard(key);
-                return { ...base, held, state: 'estimating', progress: null, owners: snap.owners };
+                return { ...base, state: 'estimating', progress: null, owners: snap.owners };
             }
-            return { ...base, held, state: 'failed', reason: 'cells_mismatch', owners: snap.owners,
+            return { ...base, state: 'failed', reason: 'cells_mismatch', owners: snap.owners,
                 message: `the ${thing} has ${got.toLocaleString('en-US')} values for ${ctx.cells.toLocaleString('en-US')} cells`,
                 mismatch: true };
         }
@@ -295,19 +280,19 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             if (!handle.shown || handle.shown.values !== snap.values || handle.shown.key !== key) {
                 setShown(handle, { key, ctx: ctxKeyOf(ctx), values: snap.values, header: snap.header });
             }
-            return { ...base, held, state: 'ready', values: snap.values, header: snap.header, shownKey: key };
+            return { ...base, state: 'ready', values: snap.values, header: snap.header, shownKey: key };
         }
         const previous = handle.shown && handle.shown.ctx === ctxKeyOf(ctx) ? handle.shown : null;
         const working = PASSING.includes(snap.state);
         if (previous && working) {
-            return { ...base, held, state: 'updating', previous: true, values: previous.values, header: previous.header,
+            return { ...base, state: 'updating', previous: true, values: previous.values, header: previous.header,
                 shownKey: previous.key, progress: snap.progress, estimate: snap.estimate, owners: snap.owners,
                 forced: snap.forced, unasked: snap.unasked };
         }
         if (!working) setShown(handle, null);
         // a refusal for its size keeps the route's figures (header.refused: count, limit), which its notice names
         // an idle job has no request out (nothing that reads it is on screen yet): its notice says so, not "Computing"
-        return { ...base, held, state: snap.state === 'idle' ? 'estimating' : snap.state, ...(snap.state === 'idle' ? { notStarted: true } : {}), progress: snap.progress,
+        return { ...base, state: snap.state === 'idle' ? 'estimating' : snap.state, ...(snap.state === 'idle' ? { notStarted: true } : {}), progress: snap.progress,
             estimate: snap.estimate, message: snap.message, reason: snap.reason, owners: snap.owners,
             forced: snap.forced, unasked: snap.unasked, limitS: snap.limitS,
             ...(snap.state === 'refused' && snap.header ? { header: snap.header } : {}) };
@@ -329,7 +314,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const probe = mine[0] ? read(mine[0]) : null;
         return {
             id, exists: !!src, kind: src ? src.kind || defaultKind : null, dependants: mine.length,
-            held: heldOf(id), checking: !!(p && !p.held),
+            checking: !!p,
             state: probe ? probe.state : null, progress: probe ? probe.progress || null : null,
             header: probe ? probe.header || null : null, sharers: mine.length ? mine[0].sharers() : 0,
             estimate: probe ? probe.estimate || null : null, message: probe ? probe.message || null : null,
@@ -342,48 +327,8 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const p = pending.get(id);
         if (p && p.timer) clearTimer(p.timer);
         pending.delete(id);
-        pressed.delete(id);
         if (src) applied.set(id, copyOf(src.recipe()));
         notifySource(id);
-    }
-
-    async function decide(id, mine) {
-        const src = sources.get(id);
-        const p = pending.get(id);
-        if (!src || !p || p.token !== mine) return;
-        p.timer = null;
-        if (gateOf(src, null)) { pending.delete(id); missed.add(id); notifySource(id); return; }
-        const edited = copyOf(src.recipe());
-        const ctx = context();
-        const hash = hashOf(edited);
-        // the slowest of the values the consumers read decides whether the edit is applied at once
-        const wanted = optionsUsed(id).map((o) => variantOf(edited, o)).filter((v) => !v.none).map((v) => ({ recipe: v.recipe, hash: hashOfVariant(v, () => hash) }));
-        // a failure shows when the edit is applied and computed
-        const asked = Promise.all(wanted.map((v) => store.estimateFor(v.recipe, ctx.dataset, v.hash).catch(() => null)));
-        p.forget = () => { for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash); };      // the next ask is a new question
-        let patience = null;
-        const replies = await Promise.race([asked, new Promise((resolve) => { patience = setTimer(() => resolve(null), CHECK_MS); })]);
-        clearTimer(patience); await first(id);
-        if (!replies) { p.forget(); asked.then((late) => costKnown(id, mine, late)); }
-        costKnown(id, mine, replies);
-    }
-
-    /** What an edit costs, or null when no answer came in time: it is held then, which its consumers say, until the answer or Update. */
-    function costKnown(id, mine, replies) {
-        const now = pending.get(id);
-        if (!now || now.token !== mine) return;
-        let reply = null;
-        for (const r of replies || []) if (r && r.estimate && (!reply || r.estimate.seconds > reply.estimate.seconds)) reply = r;
-        const estimate = reply && reply.estimate;
-        // seconds the estimate may be to apply an edit at once: the reply's, else the server's limits.live_update_s
-        const live = estimate && typeof estimate.live_max_s === 'number' ? estimate.live_max_s : limit('live_update_s');
-        if (isUnattended() || (replies && (!estimate || estimate.seconds < live))) {
-            apply(id);
-        } else {
-            now.held = true;
-            now.seconds = estimate ? estimate.seconds : null;
-            notifySource(id);
-        }
     }
 
     /** A source was edited (or restored by Back and Forward): decide what its consumers do. */
@@ -407,13 +352,12 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             // edited back to what is shown, or changed only what no consumer reads: the settings are kept, nothing is asked for
             if (p && p.timer) clearTimer(p.timer);
             pending.delete(id);
-            pressed.delete(id);
             if (editHashOf(live, hash) !== appliedEditHash(was)) applied.set(id, copyOf(live));
             notifySource(id);
             return;
         }
         // nothing is shown for the recipe applied (no input yet, one a mode cannot use): with no drawing to keep the edit is applied at once
-        if (pressed.has(id) || isPressed(id) || showsNothing(id, was)) {
+        if (showsNothing(id, was)) {
             if (p && p.timer) clearTimer(p.timer);
             apply(id);
             return;
@@ -421,32 +365,24 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         // told again of a recipe it already knows (the page rechecks after panels change): not another edit
         const liveHash = editHashOf(live, hash);
         if (p && p.lastHash === liveHash) { notifySource(id); return; }
-        const next = p || { edits: 0, seconds: null, held: false, timer: null, token: 0, lastHash: null };
+        const next = p || { timer: null, token: 0, lastHash: null };
         next.lastHash = liveHash;
-        next.edits++;
         next.token = ++token;
-        next.held = false;
-        next.seconds = null;
         if (next.timer) clearTimer(next.timer);
         const mine = next.token;
-        next.timer = setTimer(() => { next.decided = decide(id, mine); }, liveDelayMs);
+        next.timer = setTimer(() => applyAfterPause(id, mine), liveDelayMs);
         pending.set(id, next);
         notifySource(id);
     }
 
-    /** "Update": apply the held edits now, of `id` and of the sources it reads and that read it (`chain`, the first read first). */
-    function update(id, chain = [id]) {
-        if (!sources.get(id)) return false;
-        pressChain(id);
-        let moved = false;         // whether a source above was edited: the edit it makes of those below is part of this press
-        for (const one of chain) {
-            const edited = pending.has(one);
-            if (checking(one) && pending.get(one).forget) pending.get(one).forget();      // it may never be answered
-            if (edited || one === id) apply(one);
-            if (moved && bySource.has(one)) pressed.add(one);
-            moved = moved || edited;
-        }
-        return true;
+    /** The pause after the last edit of a source is over: its consumers read the edited recipe, unless its input is not known yet. */
+    function applyAfterPause(id, mine) {
+        const src = sources.get(id);
+        const p = pending.get(id);
+        if (!src || !p || p.token !== mine) return;
+        p.timer = null;
+        if (gateOf(src, null)) { pending.delete(id); missed.add(id); notifySource(id); return; }
+        apply(id);
     }
 
     return {
@@ -477,7 +413,6 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
                         bySource.delete(id);
                         applied.delete(id);
                         missed.delete(id);
-                        pressed.delete(id);
                         const p = pending.get(id);
                         if (p && p.timer) clearTimer(p.timer);
                         pending.delete(id);
@@ -486,7 +421,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
                 },
                 /**
                  * Read another option of the same source (a Cell-Gene Plot's genes): what it shows stays until the new
-                 * values come, and the source's applied recipe and held edits are untouched.
+                 * values come, and the source's applied recipe and pending edits are untouched.
                  */
                 setOption(next = {}) {
                     if (handle.released) return;
@@ -554,7 +489,6 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
             return v ? store.estimateFor(v.recipe, context().dataset, v.hash) : null;
         },
 
-        update,
         /**
          * The dataset or the cells shown changed: every handle moves to its new key. A gate the change lifts (a table
          * factor's cells under its limit again) lets the edits made under it count: each source is compared again.
@@ -590,9 +524,6 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
 
         /** Who uses a source, counted by a value of the option its consumers read (utils/consumer-kinds.js `usageOf`). */
         usage: (id, by) => usageOf(bySource.get(id) || [], by),
-
-        heldOf,
-        decided: (id) => (pending.get(id) || {}).decided || null,      // settles when the edit being checked is applied or held
 
         /** For tests. */
         appliedOf(id) { return applied.get(id) || null; }

@@ -314,7 +314,7 @@ export const KEPT_STATES = Object.freeze({
     },
     // the reply found the layer changed on disk and brought the reference up to date: said in the strip, not over the plot
     ready(snap, f) {
-        const ref = snap.held ? null : snap.header && snap.header.reference;
+        const ref = snap.header && snap.header.reference;
         if (!ref || ref.state !== 'updated') return restNotice(snap, f);
         const layer = snap.layer || 'X';
         const made = f.out('refreshed', 'notice', VOCABULARY.reference.tags.updated, VOCABULARY.reference.updated(layer), '', []);
@@ -646,7 +646,6 @@ actions.register({
         'score-compute': { target: (host) => (binding().recordsOf(host).size ? host : null), run: (host) => { for (const r of binding().recordsOf(host).values()) r.handle.compute(); } },
         'score-cancel': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding().shownRecord(host) || null, run: (rec) => { groupSources().sources.update(rec.groupId); } },
         'score-open': { target: (host) => { const rec = binding().shownRecord(host); return rec && groupingPanel(rec.groupId) ? rec : null; },
             run: (rec, host) => { openGrouping(rec.groupId, panelIdOf(host)); } },
         'score-choose': { target: (host) => { const rec = binding().shownRecord(host); return rec ? chooser(host, rec.role) : null; }, run: (place) => { place.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding().shownRecord(host); return rec ? rec.groupId : null; }, panelOf: groupingPanel, open: (id, host) => { openGrouping(id, panelIdOf(host)); } }),
@@ -871,7 +870,6 @@ const groupTable = {
         };
     },
     visibilityChanged: () => groupSources().sources.visibilityChanged(),
-    update: (column) => { groupSources().sources.update(column.key); return true; },
     label: columnLabel,
     fullLabel: (column) => `${groupingTitle(column)} \u203a ${columnLabel(column)}`,
     // the notice of a column that is not ready: the plot's own, but a table has no other grouping to choose

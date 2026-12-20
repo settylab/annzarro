@@ -184,7 +184,6 @@ actions.register({
         'score-compute': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.compute(); } },
         'score-cancel': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.axisId); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec && typeOf(panelOf(rec.axisId)) === GROUPING_TYPE ? rec : null; },
             run: (rec, host) => { openPanel(rec.axisId, host.__azPanelId); } },
         'score-choose': { target: (host) => (host.__azChooser ? host.__azChooser : null), run: (select) => { select.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = binding.shownRecord(host); return rec ? rec.axisId : null; }, panelOf, open: (id, host) => { openPanel(id, host.__azPanelId); } }),
@@ -686,13 +685,13 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
         }
 
         /**
-         * What the cell axis's groups are of now: the recipe its consumers show (the stored one, unless edits wait for
-         * Update or for their estimate, when it is the one last applied) and the cells shown. A count is good while
+         * What the cell axis's groups are of now: the recipe its consumers show (the stored one, unless an edit is in its
+         * pause, when it is the one last applied) and the cells shown. A count is good while
          * this stays the same.
          */
         function groupsIdentity(id) {
             const st = groupSources().sources.status(id);
-            if (!_applied || _applied.id !== id || (!st.held && !st.checking)) {
+            if (!_applied || _applied.id !== id || !st.checking) {
                 const g = axisGrouping();
                 _applied = { id, recipe: g ? g.getRecipe() : axisRecipe(_config.cellAxis, limitState().levels) };
             }

@@ -115,7 +115,7 @@ def all_at_once(request, export):
 
 
 #: what every run makes; the rest is marked slow
-SHORT = ("near-0-table-late", "-500-table-late", "-800-table-late", "-1100-table-late", "-table-late-alone", "-held", "-answered", "-checked", "answer-fails", "answer-refused")
+SHORT = ("near-0-table-late", "-500-table-late", "-800-table-late", "-1100-table-late", "-table-late-alone", "-answered", "-checked", "answer-fails", "answer-refused")
 def late(case, order):
     """The rules of this case in this order, or [] where it would be no test of its own: nothing to hold, or (without a question) the same run as table-late."""
     if (order == "first-answer-late" and case in ps.NO_QUESTION) or (case.startswith("count-heatmap-near") and order != "table-late"):
@@ -158,13 +158,3 @@ def test_an_export_that_cannot_know_the_present_numbers_fails_and_writes_no_file
     assert run.files == [], f"a figure was written (exit {run.rc}) though the present numbers never came"
     assert run.rc != 0 and run.said.strip(), "no error was said"
 
-
-#: every edit counts as too dear to follow at once, as it does on a large dataset: what a person would be asked to update by a button
-HELD = "limits:\n  live_update_s: 0\n"
-
-
-@plans(*[(f"{case}-held", case, LATE, {"config": HELD, "timeout": 25}) for case in ("count-bar", "venn", "cell-grouping", "chain-two-tables-count")])
-def test_an_update_that_waits_for_a_person_is_not_exported_as_it_was(export, plan):
-    run = export(*plan[:3], **plan[3]).result()
-    ps.CASES[plan[1]][2](Figure(run.svg))
-    ps.was_held(run.requests(), plan[2])

@@ -108,7 +108,7 @@ def test_a_cell_plot_of_the_cells_of_a_table_that_waited_for_its_score(page, cel
 
 OUT_OF_VIEW = """(id) => { const r = document.querySelector(`.tile[data-tile-id="${id}"]`).getBoundingClientRect();
     return r.top >= window.innerHeight || r.bottom <= 0; }"""
-LOOK = "async () => { window.refusal = (await import('/static/js/utils/present-state.js')).saveRefusal; }"      # what Export and Copy ask
+LOOK = "async () => { const { notFinal } = await import('/static/js/utils/load-scope.js'); window.refusal = (id) => notFinal(document.querySelector(`.tile[data-tile-id=\"${id}\"] .js-plotly-plot`)); }"      # what Export and Copy ask
 
 
 def test_an_export_waits_for_the_score_of_a_table_out_of_view(page, cells):  # noqa: F811
@@ -138,7 +138,7 @@ def test_a_person_with_the_table_out_of_view_saves_nothing_before_its_score_and_
         page.wait_for_selector(f'.tile[data-tile-id="{TABLE}"] .az-score-held-note', state="attached", timeout=60000)
         assert page.evaluate(OUT_OF_VIEW, TABLE), "the test needs the table out of the window"
         page.evaluate(LOOK)
-        assert "'Set 1' is being updated" in page.evaluate("(id) => window.refusal(id)", COUNT), "a plot whose table waits for the score may not be saved"
+        assert page.evaluate("(id) => window.refusal(id)", COUNT), "a plot whose table waits for the score may not be saved"
         released.append(True)
         for route in held:
             route.continue_()

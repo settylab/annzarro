@@ -16,7 +16,9 @@ import assert from 'node:assert/strict';
 
 const HB = await import('../../../static/js/utils/host-binding.js');
 const SN = await import('../../../static/js/utils/source-notices.js');
-const { workOn } = await import('../../../static/js/utils/settle-bus.js');
+const { workUnderWay } = await import('../../../static/js/utils/settle-bus.js');
+/** Whether the page counts a plot as being drawn again (the work list of utils/settle-bus.js). */
+const drawing = () => workUnderWay().includes('a plot to draw again');
 const A = await import('../../../static/js/utils/source-actions.js');
 
 const GROUPING = { thing: 'grouping', source: 'grouping', result: 'grouping', Computing: 'Computing', found: 'cells',
@@ -324,11 +326,11 @@ test('a plot whose values changed counts as being worked on until it is drawn ag
     const { b, src, time, refreshed } = binding();
     const h = host();
     b.recordFor(h, 'color', { key: 'G1' }).drawnKey = 'G1:0';
-    assert.equal(workOn(h), false);
+    assert.equal(drawing(), false);
     src.handles[0].set({ state: 'ready', title: 'G1', key: 'G1:1', values: [1] });
-    assert.deepEqual([workOn(h), refreshed], [true, []], 'the values are there and the figure is still the earlier one');
+    assert.deepEqual([drawing(), refreshed], [true, []], 'the values are there and the figure is still the earlier one');
     time.advance(50);
-    assert.deepEqual([workOn(h), refreshed], [false, [h]]);
+    assert.deepEqual([drawing(), refreshed], [false, [h]]);
 });
 
 test('a plot drawn without a value is drawn again when what its strip says changes, and only then', () => {
@@ -493,7 +495,7 @@ test('a figure made from other values than its source has now is an earlier one,
     const { b, src } = binding();
     const h = { ...host(), id: 'plot-container-P' };
     const rec = b.recordFor(h, 'color', { key: 'G1' });
-    const is = (want, why) => assert.equal(HB.drawnFromEarlier('P'), want, why);
+    const is = (want, why) => assert.equal(b.drawnFromEarlier(h), want, why);
     const value = (n) => ({ state: 'ready', title: 'G1', key: `G1:${n}`, values: [n] });
     src.handles[0].snap = value(1);
     is(false, 'nothing is drawn of it yet');
@@ -501,7 +503,7 @@ test('a figure made from other values than its source has now is an earlier one,
     is(false);
     src.handles[0].snap = value(2);
     is(true, 'the source has a newer version');
-    assert.equal(HB.drawnFromEarlier('Q'), false, 'another panel');
+    assert.equal(b.drawnFromEarlier({ ...host(), id: 'plot-container-Q' }), false, 'another panel');
     src.handles[0].snap = { ...value(1), state: 'updating', key: 'G1:2', shownKey: 'G1:1' };
     is(false, 'on its way: the source says so itself');
     src.handles[0].snap = value(2);

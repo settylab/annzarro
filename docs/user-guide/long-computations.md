@@ -18,15 +18,15 @@ store's index gives them), and the panel follows the estimate:
 
 | Estimated time | What happens |
 |---|---|
-| Up to **5 seconds** | Edits are applied as you make them, and the plot updates live |
-| Up to **1 minute** | The panel computes without asking. Edits that would take 5 seconds or more are collected behind an **Update** button |
+| Up to **1 minute** | The panel computes without asking: an edit is applied a moment after you stop editing, and an edit made meanwhile replaces the one being computed |
 | **1 to 10 minutes** | The panel asks first, with **Compute** |
 | Above **10 minutes** | The panel refuses, and says why. Where the server allows it, the notice has **Try anyway** |
 | A progress bar | Shown for a computation that is estimated, or has waited, longer than **10 seconds** |
 
-The limits are the server's (`ask_first_s`, `refuse_s`, `live_update_s`, `progress_bar_s` and `try_max_s`, see
+The limits are the server's (`ask_first_s`, `refuse_s`, `progress_bar_s` and `try_max_s`, see
 {doc}`../deployment/resource-limits`); an administrator can set them lower. While a new computation waits or runs, the
-previous drawing stays: the plot keeps showing what it showed.
+previous drawing stays under the plot's updating state, and nothing is exported, copied or saved as a CSV file from it
+until the new numbers are drawn.
 
 The estimate counts the stored values to read, so it is an upper bound: measured on a 95.6-million-cell dataset stored by
 gene, 200 well-expressed genes read 10.5 billion stored values in about 3 minutes, against an estimate of about 6. Time
@@ -42,7 +42,6 @@ an axis, where nothing can be drawn without the value, the plot area shows the s
 |---|---|---|
 | Computing | "Reading 200 genes: 120 of 200" (a grouping: "Grouping 95.6M cells…"; a count: "Counting 8,090 cells…"). After 10% of the work and 5 seconds, the time left ("about 3 minutes left") | **Cancel** (for every plot that shares it: "Cancel for 3 plots") |
 | Queued | "Waiting for Cell-Gene Plot 2 to finish." when the job ahead is one of this page's, else "Waiting for the server: 1 computation ahead.", or "Sharing the server with 1 other computation." while two long jobs take turns | **Cancel** |
-| Out of date | "Showing the previous plot. 2 changes not applied." | **Update** (a signature: **Update score**; a grouping: **Update groups**) |
 | Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes**, and the box **Don't ask again for this panel** |
 | Refused for time | "Not run: it is estimated at about 25 minutes (runs over 10 minutes are not started by themselves)." and the way out | **Try anyway** where the server allows it |
 | Stopped | "'T cell score' was stopped after 30 minutes, the server's limit for a tried run." | **Try again** |
@@ -210,7 +209,6 @@ them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, 
 
 | Limit | Value | Where it is set |
 |---|---|---|
-| Live update | 5 s | `live_update_s` |
 | Asks first above | 60 s | `ask_first_s` |
 | Refused above | 600 s | `refuse_s` |
 | A tried run stops at | 1,800 s | `try_max_s` |

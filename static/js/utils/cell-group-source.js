@@ -596,7 +596,7 @@ function loadLargeForPlot(setting, { host, role, expected, unit = 'cells', signa
  * The plots' provider of a grouping's notice actions (utils/source-actions.js), over the page's records of groupings.
  * @param {Object} deps
  */
-function createPlotGroupActions({ shownRecord: shown, recordsOf: records, groupingPanel: panelOf, update, openGrouping: open, chooser,
+function createPlotGroupActions({ shownRecord: shown, recordsOf: records, groupingPanel: panelOf, openGrouping: open, chooser,
     panelIdOf: hostPanelId }) {
     const record = (run) => ({ target: (host) => shown(host) || null, run });
     return {
@@ -606,7 +606,6 @@ function createPlotGroupActions({ shownRecord: shown, recordsOf: records, groupi
             'score-compute': { target: (host) => (records(host).size ? host : null), run: (host) => { for (const r of records(host).values()) r.handle.compute(); } },
             'score-cancel': record((rec) => { rec.handle.cancel(); }),
             'score-retry': record((rec) => { rec.handle.retry(); }),
-            'score-update': record((rec) => { update(rec.groupId); }),
             'score-open': { target: (host) => { const rec = shown(host); return rec && panelOf(rec.groupId) ? rec : null; },
                 run: (rec, host) => { open(rec.groupId, hostPanelId(host)); } },
             'score-choose': { target: (host) => { const rec = shown(host); return rec ? chooser(host, rec) : null; }, run: (place) => { place.focus(); } }, 'group-choose-levels': chooseLevelsAction({ idOf: (host) => { const rec = shown(host); return rec ? rec.groupId : null; }, panelOf, open: (id, host) => { open(id, hostPanelId(host)); } })
@@ -642,7 +641,7 @@ function openGrouping(id, nextTo = null) {
 
 actions.register(createPlotGroupActions({
     shownRecord: (host) => binding().shownRecord(host), recordsOf: (host) => binding().recordsOf(host), groupingPanel,
-    update: (id) => groupSources().sources.update(id), openGrouping, chooser: groupChooser, panelIdOf
+    openGrouping, chooser: groupChooser, panelIdOf
 }));
 
 // ---------------------------------------------------------------------------------------------- events from the page

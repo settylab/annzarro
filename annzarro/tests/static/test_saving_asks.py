@@ -1,14 +1,14 @@
 """Guard: whatever saves or copies what a panel shows first asks whether the panel shows the present state.
 
-``refuseSave`` and ``refuseFile`` (static/js/utils/save-guard.js) refuse a figure or a file made of numbers from before a change, and
-say why. A button that makes its file without them saves old numbers without a word. So every ``static/js`` file that names one of the
+``refuseSave`` (static/js/panels/plot-utilities/plot-aesthetics-menu.js) and ``refuseFile`` (static/js/utils/load-scope.js) refuse a
+figure or a file while a value or a drawing is still on its way (``notFinal``, the list of work under way), and say why. A button that makes its file without them saves old numbers without a word. So every ``static/js`` file that names one of the
 ways to make a download or a copy (``MAKERS``) stands in one of two lists here, each with how many lines name one:
 
 * ``ASKS``: it saves what a panel shows, so it must call one of the questions (``QUESTION``);
 * ``OTHER``: it saves something else, or it is a helper whose callers are counted; the reason is given.
 
 The number makes a new button in a file that already asks for its other buttons fail too. What this cannot see: whether the question
-comes before the file is made (test_panel_says_previous_numbers.py presses the buttons), and a file made in a way ``MAKERS`` does not name.
+comes before the file is made (test_computed_from_the_present_state.py presses the buttons), and a file made in a way ``MAKERS`` does not name.
 """
 import functools
 import pathlib
@@ -23,7 +23,7 @@ MAKERS = re.compile(r"\b(?:createObjectURL|saveBlob|saveTextFile|exportImage|exp
                     r"|\bdownload\(|\bdownload\s+as\b|\bdownload-file\.js"                            # a panel's own helper, also under a new name
                     r"|\.download\s*=(?!=)|\bhref\b.*\bdownload:|setAttribute\(\s*['\"]download"         # a link that saves
                     r"|\bbuttons-csv\b|\bextend:\s*['\"](?:csv|excel|copy|pdf)")                         # the buttons of DataTables
-QUESTION = re.compile(r"\b(?:refuseSave|refuseFile|saveRefusal)\(")
+QUESTION = re.compile(r"\b(?:refuseSave|refuseFile|notFinal|workUnderWay)\(")
 COMMENT = re.compile(r"^\s*(?://|/?\*)")
 
 ASKS = {
@@ -67,7 +67,7 @@ def problems(files):
         listed = ASKS.get(rel, OTHER.get(rel, (0,))[0])
         if n != listed:
             out.append(f"{rel}: {n} lines make a download or a copy, {listed} are listed. If it saves what a panel shows, ask "
-                       "refuseSave or refuseFile first (utils/save-guard.js); then correct the number in test_saving_asks.py.")
+                       "refuseSave or refuseFile first (utils/load-scope.js notFinal); then correct the number in test_saving_asks.py.")
         if rel in ASKS and not QUESTION.search(text):
             out.append(f"{rel}: saves what a panel shows and asks neither refuseSave nor refuseFile.")
     return out

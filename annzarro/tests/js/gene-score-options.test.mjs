@@ -120,7 +120,7 @@ test('a clip edit costs a plain mean nothing: no estimate, no request, the same 
     assert.equal(w.calls.compute.length, computes);
     assert.equal(w.calls.estimate.length, estimates, 'nothing it shows can change, so nothing is estimated');
     assert.equal(w.sources.appliedOf('S1').clip, 3, 'a later z-score consumer reads the new clip');
-    assert.equal(w.sources.pendingOf('S1'), null);
+    assert.equal(w.sources.status('S1').checking, false, 'no edit waits');
 });
 
 test('a clip edit recomputes a z-score mean, with the new clip', async () => {
@@ -162,31 +162,16 @@ test('an input edit recomputes every aggregation', async () => {
     assert.deepEqual(w.calls.compute.slice(3).map(x => x.input), ['logged_counts', 'logged_counts', 'logged_counts']);
 });
 
-test('an edit of 5 seconds or more is held behind Update score, and applying it asks for the new score once', async () => {
+test('an edit estimated at 12 seconds is applied after the pause, and asks for the new score once', async () => {
     const w = world({ estimateSeconds: (r) => (r.clip === 3 ? 12 : 1) });
     const z = await ready(w, 'zscore_mean');
     const key = z.read().key;
     await w.edit({ clip: 3 });
-    assert.ok(w.sources.pendingOf('S1'), 'held');
-    assert.equal(w.sources.pendingOf('S1').edits, 1);
-    assert.equal(z.read().key, key, 'the dependant keeps the previous score');
-    assert.equal(w.calls.compute.length, 1);
-    w.sources.update('S1');
     await settle();
-    assert.equal(w.sources.pendingOf('S1'), null);
+    assert.equal(w.sources.status('S1').checking, false, 'no edit waits');
     assert.notEqual(z.read().key, key);
     assert.equal(w.calls.compute.length, 2);
     assert.equal(w.calls.compute[1].clip, 3);
-});
-
-test('a slow control-adjusted score holds an edit even when the z-score mean beside it is quick', async () => {
-    const w = world({ estimateSeconds: (r) => (r.method === 'control_adjusted' ? 30 : 1) });
-    const z = await ready(w, 'zscore_mean');
-    await ready(w, 'control_adjusted');
-    await w.edit({ input: 'logged_counts' });
-    assert.ok(w.sources.pendingOf('S1'), 'the slowest score decides');
-    assert.equal(w.calls.compute.length, 2);
-    assert.equal(z.read().state, 'ready');
 });
 
 // ---------------------------------------------------------------- what an input looks like

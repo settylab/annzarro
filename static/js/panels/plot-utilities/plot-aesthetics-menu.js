@@ -1,6 +1,7 @@
 import { previewEdits } from './gesture-lod-host.js';
 import { DEFAULT_FONT } from '../../utils/fonts.js';
 import { registerCameraExport, setStatusTag, nudgeStatusTag, exportWithCoverage } from '../../utils/panel-surface.js';
+import { notFinal } from '../../utils/load-scope.js';
 import { axisTitle, refreshScaleBar, flipRelayout } from './plot-make-helper.js';
 import { hasLegendEntries } from '../../utils/legend-entries.js';
 import { applyLegendOptions, legendOrientation, legendTitleText, legendTitleFontSize, legendTitleKeys } from '../../utils/legend-options.js';
@@ -29,8 +30,6 @@ import { createSettingsAdapter } from './plot-aesthetics-adapter.js';
 import { holdUndo } from './plot-undo.js';
 import { Config } from '../../config.js';
 import { notify } from '../../utils/notify.js';
-import { failInStatus, refuseSave } from '../../utils/save-guard.js';
-export { refuseSave };
 import { markBusy, flashLabel } from '../../utils/button-state.js';
 import { drawnColourEntries } from '../../utils/colour-entries-action.js';
 import { largeThreshold, normalMax, drawPathFor } from './large-plot-controls.js';
@@ -1162,6 +1161,16 @@ export function getPositioningByLocation(position) {
 
 // module‑scope flag
 let _exportInProgress = false;
+
+/** A failed export or copy: a tag in the status strip that stays until the next export succeeds. */
+const failInStatus = (gd, text, why) => { setStatusTag(gd, 'export', { text, severity: 'error', title: why, pop: { text: why } }); nudgeStatusTag(gd, 'export'); };
+
+/** Nothing is saved while anything on the page is computed or drawn (load-scope.js `notFinal`); true when refused. */
+export function refuseSave(gd, verb) {
+  const why = notFinal(gd);
+  if (why) failInStatus(gd, `Not ${verb}`, `${why} Save it again when it is drawn.`);
+  return !!why;
+}
 
 /**
  * Export the plot as an image

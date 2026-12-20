@@ -1,3 +1,0 @@
-**A plot counts as up to date only when its figure is made from what its sources have now.** After a change of a table, a grouping or a gene score the new values could be there while the plot was still being drawn. In that moment the panel did not say that it showed the previous numbers. A plot limited to the rows of a table could also be exported with the rows from before the change. The page now compares the version each figure was made from with the one its source has, and counts the drawing itself.
-
-**A late answer to how long a change will take is used when it comes.** After 10 seconds without an answer the change waits for **Update**, as before. If the answer then comes, the change is applied as if it had come in time.

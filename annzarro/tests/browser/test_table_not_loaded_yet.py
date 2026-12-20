@@ -39,13 +39,13 @@ def open_link(page, server, plot=COUNT):  # noqa: F811
 
 
 def slow_estimates(route):
-    """Every answer about the cost says that it takes long, as on a large dataset: an edit then waits for a press of Update."""
+    """Every answer about the cost says that it takes long, as on a large dataset."""
     if not _estimates_only(route):
         route.continue_()
         return
     answer = route.fetch()
     body = answer.json()
-    body["estimate"].update(seconds=1000.0, live_max_s=5.0)
+    body["estimate"].update(seconds=1000.0)
     route.fulfill(response=answer, json=body)
 
 

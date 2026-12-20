@@ -187,7 +187,8 @@ function update(entry, snap, silent = false) {
     entry.reader.hold(fits ? series : null, snap);
     entry.reader.view = columnView(fits || !series ? snap
         : { ...snap, state: 'failed', values: null, codes: null, message: 'the score is for other cells' }, entry.title);
-    const sig = [snap && snap.state, fits ? 1 : 0, snap && snap.held ? snap.held.edits : '', entry.title].join('|');
+    // the full label is the header's export name: a renamed grouping changes it, and nothing else of the column
+    const sig = [snap && snap.state, fits ? 1 : 0, entry.title, tableHalfOf(entry.column).fullLabel(entry.column)].join('|');
     const changed = sig !== entry.sig || previous !== (entry.reader.codes || entry.reader.vec);
     entry.sig = sig;
     if (silent) return;
@@ -336,14 +337,6 @@ export const TableScores = {
     compute(tableId) { return this.entries(tableId).some(e => e.handle.compute()); },
     retry(tableId) { return this.entries(tableId).some(e => e.handle.retry()); },
     cancel(tableId) { return this.entries(tableId).some(e => e.handle.cancel()); },
-    update(tableId) {
-        let any = false;
-        for (const entry of this.entries(tableId)) {
-            const half = tableHalfOf(entry.column);
-            any = (half.update ? half.update(entry.column) : false) || any;
-        }
-        return any;
-    },
 
     /** The notice of a column, from its provider (the score's own words when it has none): null when it has nothing to say. */
     noticeOf(entry) {

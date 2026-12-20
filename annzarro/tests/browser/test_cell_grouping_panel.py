@@ -631,42 +631,27 @@ def _rewrite_estimate(page, seconds, tier="live"):
         if not body.get("estimate_only"):
             return route.continue_()
         reply = route.fetch().json()
-        reply["estimate"] = {**reply.get("estimate", {}), "seconds": seconds, "tier": tier, "live_max_s": 5}
+        reply["estimate"] = {**reply.get("estimate", {}), "seconds": seconds, "tier": tier}
         route.fulfill(status=200, body=json.dumps(reply), headers={"Content-Type": "application/json"})
     page.route("**/api/v1/data/cell_groups*", handler)
 
 
-def test_a_slow_edit_waits_for_update_groups_and_asks_first_when_large(page, served):
+def test_a_slow_edit_is_applied_by_itself_and_one_past_a_minute_asks_first(page, served):
     _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
     _ready(page)
     _rewrite_estimate(page, 40)
     _add(page, "column", type_="obs", key="condition")
-    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'held'", A)
-    st = _status(page)
-    assert st["text"] == "1 change not applied. About 40 s." and st["actions"] == ["Update groups"]
-    page.click(f"{A} .cgrp-action[data-action='update']")
     _ready(page, text=f"{_groups_of('cell_type', 'condition')} groups · {N:,} of {N:,} cells in a group")
+    assert page.locator(f"{A} .cgrp-action[data-action='update']").count() == 0
     # an estimate in the confirm tier asks first
     page.unroute("**/api/v1/data/cell_groups*")
     _rewrite_estimate(page, 120, tier="confirm")
     page.evaluate("() => window.PanelManager.getPanel('%s').addFactor({source: {type: 'obs', key: 'is_doublet'}})" % GA)
-    until(page, "(s) => ['held', 'awaiting'].includes(document.querySelector(s + ' .cgrp-status').dataset.state)", A)
-    if _status(page)["state"] == "held":
-        page.click(f"{A} .cgrp-action[data-action='update']")
     until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'awaiting'", A)
     st = _status(page)
     assert st["text"] == f"Grouping {N:,} cells will take about 2 minutes." and st["actions"] == ["Compute", "Not now"]
     page.click(f"{A} .cgrp-action[data-action='compute']")
     _ready(page)
-
-
-def test_an_obsm_factor_in_the_update_tier_says_it_reads_the_whole_matrix(page, served):
-    _open(page, served, {GA: _grouping(partitionings=[CELL_TYPE])})
-    _ready(page)
-    _rewrite_estimate(page, 20)
-    _add(page, "column", type_="obsm", key="X_wide", column="3")
-    until(page, "(s) => document.querySelector(s + ' .cgrp-status').dataset.state === 'held'", A)
-    assert _status(page)["text"] == "X_wide 3 reads all 50 columns of X_wide: about 20 s."
 
 
 def test_too_many_groups_is_refused_with_the_count_and_the_way_out(page, served):

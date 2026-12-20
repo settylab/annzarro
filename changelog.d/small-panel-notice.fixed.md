@@ -1,1 +1,0 @@
-**In a small panel the notice of earlier numbers leaves the plot to be seen.** It lay over the middle of the bars; now it is a strip along the top. The same notice under the status of a Cell Grouping no longer touches the panel's edge.

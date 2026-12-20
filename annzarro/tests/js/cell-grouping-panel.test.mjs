@@ -302,19 +302,6 @@ test('every state of UX 2.6, worded as the design says', () => {
     assert.equal(computing.text, 'Grouping 8,090 cells…');
     assert.deepEqual(actions(computing), [['cancel', 'Cancel']]);
 
-    const held = describeStatus({ ...base, recipe: recipe3, snap: { state: 'ready', held: { edits: 2, seconds: 40 } } });
-    assert.equal(held.state, 'held');
-    assert.equal(held.text, '2 changes not applied. About 40 s.');
-    assert.deepEqual(actions(held), [['update', 'Update groups']]);
-    assert.equal(describeStatus({ ...base, recipe: recipe3, snap: { state: 'ready', held: { edits: 1, seconds: 150 } } }).text,
-        '1 change not applied. About 3 min.');
-
-    const wide = normalizeGrouping({ partitionings: [{ source: { type: 'obsm', key: 'X_pca', column: '3' }, binning: { method: 'equal_count' } }] }).recipe;
-    const obsm = describeStatus({ ...base, recipe: wide, nameOf: nameOf(['X_pca 3']), obsmWidth: () => 50,
-        snap: { state: 'ready', held: { edits: 1, seconds: 20 } } });
-    assert.equal(obsm.text, 'X_pca 3 reads all 50 columns of X_pca: about 20 s.');
-    assert.deepEqual(actions(obsm), [['update', 'Update groups']]);
-
     const asks = describeStatus({ ...base, cells: 95.6e6, recipe: recipe3, snap: { state: 'awaiting', estimate: { seconds: 120, tier: 'confirm' } } });
     assert.equal(asks.text, 'Grouping 95.6M cells will take about 2 minutes.');
     assert.deepEqual(actions(asks), [['compute', 'Compute'], ['cancel', 'Not now']]);

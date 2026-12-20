@@ -1,6 +1,6 @@
 /**
  * Derived sources (static/js/utils/derived-sources.js): handles, the applied
- * recipe, held edits and usage, independent of what a source is. These tests
+ * recipe, edits and usage, independent of what a source is. These tests
  * use a fake source that is not a gene score: a recipe of items read in two
  * VARIANTS ('a' and 'b'), whose values are mixed typed arrays (a grouping's
  * codes and counts), through the derived store of utils/derived-store.js.
@@ -115,52 +115,30 @@ test('two variants of one source are two keys; one variant is shared; values are
     assert.equal(b.handle.sharers(), 1);
 });
 
-test('live: an edit under live_max_s is applied after the pause; the previous values are kept meanwhile', async () => {
-    const w = world();
+test('an edit is applied after the pause, whatever its estimate; the previous values are kept meanwhile', async () => {
+    const w = world({ estimateSeconds: (r) => (r.items.length > 1 ? 30 : 1) });
     const src = w.add('G1', 'Groups', ['x']);
     const { handle, states } = w.watch('G1', 'a');
     await ready(w, handle, 0);
     src.items = ['x', 'y'];
     w.sources.sourceChanged('G1');
-    assert.equal(w.sources.status('G1').checking, true, 'the estimate decides');
+    assert.equal(w.sources.status('G1').checking, true, 'the edit is in its pause');
     assert.equal(handle.read().state, 'ready', 'the applied recipe until the pause ends');
+    src.items = ['x', 'y', 'z'];
+    w.sources.sourceChanged('G1');                    // a newer edit replaces the older one
+    w.sources.sourceChanged('G1');                    // told again of a recipe it knows: not another edit
     await w.fire();
+    assert.equal(w.sources.status('G1').checking, false, 'the pause is over');
     const mid = handle.read();
     assert.equal(mid.state, 'updating');
     assert.equal(mid.values.codes[0], 1, 'the previous values');
+    assert.equal(w.calls.compute.length, 2, 'one request for the two edits');
     w.finish(1);
     await settle();
     assert.equal(handle.read().state, 'ready');
     assert.equal(handle.read().values.codes[0], 2);
-    assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y']);
-    assert.ok(states.length > 0, 'the consumer was told');
-});
-
-test('held: an edit at live_max_s or more waits for Update; edits are counted, nothing is computed', async () => {
-    const w = world({ estimateSeconds: (r) => (r.items.length > 1 ? 30 : 1) });
-    const src = w.add('G1', 'Groups', ['x']);
-    const { handle } = w.watch('G1', 'a');
-    await ready(w, handle, 0);
-    src.items = ['x', 'y'];
-    w.sources.sourceChanged('G1');
-    src.items = ['x', 'y', 'z'];
-    w.sources.sourceChanged('G1');
-    w.sources.sourceChanged('G1');                    // told again of a recipe it knows: not another edit
-    await w.fire();
-    const snap = handle.read();
-    assert.equal(snap.state, 'ready');
-    assert.deepEqual(snap.held, { edits: 2, seconds: 30 });
-    assert.equal(snap.values.codes[0], 1);
-    assert.deepEqual(w.sources.heldOf('G1'), { edits: 2, seconds: 30 });
-    assert.equal(w.calls.compute.length, 1);
-    // Update
-    assert.equal(w.sources.update('G1'), true);
-    assert.equal(handle.read().held, null);
-    assert.equal(handle.read().state, 'updating');
-    await settle();
-    assert.equal(w.calls.compute.length, 2);
     assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y', 'z']);
-    assert.equal(w.sources.update('nothing'), false, 'no source: nothing to update');
+    assert.ok(states.length > 0, 'the consumer was told');
 });
 
 test('an edit only one variant reads asks for that variant alone; one no consumer reads asks for nothing', async () => {
@@ -360,12 +338,8 @@ test('reads never hash: 0 hasher calls over 100 reads in each state, and over st
     hundredReads('ready');
     src.items = ['x', 'y'];
     w.sources.sourceChanged('G1');
-    hundredReads('checking an edit');
+    hundredReads('an edit in its pause');
     await w.fire();
-    assert.ok(a.handle.read().held, 'held');
-    hundredReads('held');
-    w.sources.update('G1');
-    await settle();
     hundredReads('updating');
     // 100 progress frames tell the consumers, which read again (their onChange is given a read): still no hashing
     const job = w.waiting.at(-1);
@@ -444,9 +418,9 @@ test('an edit is work under way from the moment it is made until its values are 
     assert.equal(underWay('Under way 1'), false);
 });
 
-test('a failed or cancelled answer, a held edit, a consumer off screen and a released one are no work under way', async () => {
-    const w = world({ estimateSeconds: (r) => (r.items.length > 1 ? 30 : 1) });
-    const src = w.add('G1', 'Under way 2', ['x']);
+test('a failed or cancelled answer, a consumer off screen and a released one are no work under way', async () => {
+    const w = world();
+    w.add('G1', 'Under way 2', ['x']);
     const { handle } = w.watch('G1', 'a');
     handle.read();
     await settle();
@@ -461,12 +435,6 @@ test('a failed or cancelled answer, a held edit, a consumer off screen and a rel
     handle.cancel();
     await settle();
     assert.equal(underWay('Under way 2'), false, 'cancelled');
-    await ready(w, handle, (handle.retry(), await settle(), w.waiting.length - 1));
-    src.items = ['x', 'y'];
-    w.sources.sourceChanged('G1');
-    await w.fire();
-    assert.ok(handle.read().held);
-    assert.equal(underWay('Under way 2'), false, 'held for Update: it waits for a person');
     w.add('G2', 'Under way 3', ['z']);
     const hidden = w.sources.watch('G2', { consumer: { kind: 'plot', role: 'color' }, option: { variant: 'a' }, visible: () => false, onChange: () => {} });
     hidden.read();
@@ -478,92 +446,6 @@ test('a failed or cancelled answer, a held edit, a consumer off screen and a rel
     assert.equal(underWay('Under way 3'), true);
     shown.handle.release();
     assert.equal(underWay('Under way 3'), false, 'released');
-});
-
-test('with nobody at the page an edit over live_max_s is applied, not held', async () => {
-    const w = world({ estimateSeconds: (r) => (r.items.length > 1 ? 30 : 1) });
-    const src = w.add('G1', 'Under way 4', ['x']);
-    const { handle } = w.watch('G1', 'a');
-    await ready(w, handle, 0);
-    BUS.setUnattended(true);
-    try {
-        src.items = ['x', 'y'];
-        w.sources.sourceChanged('G1');
-        await w.fire();
-        assert.equal(handle.read().state, 'updating');
-        assert.equal(handle.read().held, null);
-        assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y']);
-    } finally {
-        BUS.setUnattended(false);
-    }
-});
-
-test('a check of the cost that gets no answer leaves the edit held, and Update applies it', async () => {
-    let answers = true;
-    const w = world({ estimateSeconds: () => 1, beforeEstimate: () => (answers ? null : new Promise(() => {})) });
-    const src = w.add('G1', 'Unanswered', ['x']);
-    const { handle } = w.watch('G1', 'a');
-    await ready(w, handle, 0);
-    answers = false;
-    src.items = ['x', 'y'];
-    w.sources.sourceChanged('G1');
-    w.fire();                                        // the pause after the edit ends: the cost is asked for, and nobody answers
-    await settle();
-    assert.equal(w.sources.status('G1').checking, true);
-    assert.equal(underWay('Unanswered'), true, 'it is waited for');
-    w.fire();                                        // the time the check may take is over
-    await settle();
-    assert.deepEqual(handle.read().held, { edits: 1, seconds: null }, 'the consumers say that a change is not applied');
-    answers = true;
-    w.sources.update('G1');
-    await settle();
-    assert.deepEqual(w.calls.compute[1].recipe.items, ['x', 'y']);
-});
-
-test('an answer about the cost that comes after its time is used as if it had come in time', async () => {
-    for (const [seconds, expected] of [[1, 'applied'], [30, 'held']]) {
-        let answer = null;
-        let late = false;
-        const w = world({ estimateSeconds: () => seconds, beforeEstimate: () => (late ? new Promise((resolve) => { answer = resolve; }) : null) });
-        const src = w.add('G1', 'Late', ['x']);
-        const { handle } = w.watch('G1', 'a');
-        await ready(w, handle, 0);
-        late = true;
-        src.items = ['x', 'y'];
-        w.sources.sourceChanged('G1');
-        w.fire();
-        await settle();
-        w.fire();                                    // the time the check may take is over
-        await settle();
-        assert.deepEqual(handle.read().held, { edits: 1, seconds: null });
-        answer();
-        await settle();
-        assert.deepEqual(handle.read().held, expected === 'held' ? { edits: 1, seconds: 30 } : null);
-        assert.equal(handle.read().state, expected === 'held' ? 'ready' : 'updating');
-    }
-});
-
-test('a late answer about an edit that was pressed, or edited again, changes nothing', async () => {
-    let answer = null;
-    let late = false;
-    const w = world({ beforeEstimate: () => (late ? new Promise((resolve) => { answer = resolve; }) : null) });
-    const src = w.add('G1', 'Late', ['x']);
-    const { handle } = w.watch('G1', 'a');
-    await ready(w, handle, 0);
-    late = true;
-    src.items = ['x', 'y'];
-    w.sources.sourceChanged('G1');
-    w.fire();
-    await settle();
-    w.fire();
-    await settle();
-    const first = answer;
-    src.items = ['x', 'y', 'z'];
-    w.sources.sourceChanged('G1');
-    first();
-    await settle();
-    assert.equal(w.sources.status('G1').checking, true, 'the answer was about the edit before this one');
-    assert.equal(w.calls.compute.length, 1);
 });
 
 test('what was edited while its input was not known counts as soon as the input is, also when nobody tells the source', async () => {

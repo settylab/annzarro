@@ -97,8 +97,6 @@ export function createScoreSources({ store, signatures, context, liveDelayMs = 3
         recheck: sources.recheck,
         isReady: sources.isReady,
         estimate: sources.estimate,
-        /** "Update score": apply the held edits now. */
-        update: sources.update,
         contextChanged: sources.contextChanged,
         visibilityChanged: sources.visibilityChanged,
         status: sources.status,
@@ -107,7 +105,6 @@ export function createScoreSources({ store, signatures, context, liveDelayMs = 3
         consumersOf: sources.consumersOf,
         /** Who uses a source, by the method or by the layer its consumers read. */
         usage(id, by) { return sources.usage(id, USAGE_BY[by]); },
-        pendingOf: sources.heldOf,
         appliedOf: sources.appliedOf
     };
 }

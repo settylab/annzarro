@@ -22,7 +22,7 @@ and the stream are then the test's, and the plot cannot tell.
 4.  The cost tiers are read from the estimate: auto, confirm, refused (with the
     server's explanation).
 5.  Every dependant state: computing, queued, cancelled, failed, retry,
-    refused, deleted, out of date and held behind Update score, no genes, no
+    refused, deleted, updating, no genes, no
     gene in the dataset. A notice never changes the plot's size.
 6.  The x and y axes and the titles name the signature (a score is no hover line: decision 32).
 7.  Large-plot mode: colour, axes and tooltip.
@@ -709,41 +709,23 @@ def test_a_quick_edit_updates_the_plot_by_itself_after_a_short_pause(page, serve
     assert _notice(page) is None, "a live update ends without a notice"
 
 
-def test_edits_of_a_slow_score_are_held_behind_update_score_and_the_plot_keeps_the_previous_one(page, served):
-    # estimates: the first recipes are quick; with a fifth gene the score takes 40 s
-    page.add_init_script("""window.__scoreFake = (kind, body, real) => {
-        if (kind !== 'estimate') return undefined;
-        const seconds = body.recipe.genes.length > 3 ? 40 : 1;
-        return new Response(JSON.stringify({ estimate: { seconds, tier: 'auto', auto_max_s: 60, max_s: 600, live_max_s: 5, layout: 'csc', entries: 1 },
-            missing: [], duplicated: [], recipe: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    };""")
+def test_edits_of_a_slow_score_are_computed_by_themselves_and_the_older_one_is_cancelled(page, served):
     _open(page, served, sig_open=True)
     _wait_coloured(page)
     before = _numbers(page)
-    box = _box(page)
+    _slow(page, "auto", 40)
     _edit(page, ["GENE0100"])
+    until(page, "() => window.__ctls.length === 1")
+    page.wait_for_selector(f"{C} .score-notice[data-state='updating']")
+    assert page.locator("[data-ps-action='score-update'], [data-score-command='update']").count() == 0, "there is nothing to press"
     _edit(page, ["GENE0200"])
-    _edit(page, ["GENE0300"])
-    page.wait_for_selector(f"{C} .score-notice[data-state='held']")
-    note = _notice(page)
-    assert "Showing the previous 'T cell score'. 3 changes are not applied. About 40 seconds." in note["text"]
-    assert [a.split("|")[0] for a in note["actions"]] == ["score-update"]
-    assert _tag(page) == "Score out of date"
-    assert _numbers(page) == before, "the plot keeps the previous score"
-    assert _box(page) == box
-    assert len(_calls(page, "compute")) == 1, "the edits cost nothing until they are applied"
-    assert "3 changes are not applied" in page.inner_text(f"{S} .gsig-score"), "the panel says so too"
-    _action(page, "score-update")
-    until(page, "() => window.__scoreCalls.filter(c => c.kind === 'compute').length === 2")
-    assert _calls(page, "compute")[1]["genes"] == ["GENE0001", "GENE0002", "GENE0100", "GENE0200", "GENE0300"]
-    _changed_from(page, before)
+    until(page, "() => window.__ctls.length === 2")
+    assert _calls(page, "compute")[2]["genes"] == ["GENE0001", "GENE0002", "GENE0100", "GENE0200"]
+    until(page, "() => (window.__aborted || 0) >= 1")          # the older computation is cancelled
+    _finish(page, 1, [float(v) * 2 for v in RAMP])
+    until(page, "(t) => { const g = document.querySelector(t + ' .js-plotly-plot'); const x = g.data.find(d => d.marker && d.marker.colorscale); return !!x && Array.from(x.marker.color)[3] === 6; }", C)
+    assert _numbers(page) != before
     assert _notice(page) is None
-    # the same button in the panel
-    _edit(page, ["GENE0400"])
-    _edit(page, ["GENE0500"])
-    page.wait_for_selector(f"{S} .gsig-score [data-score-command='update']")
-    page.click(f"{S} .gsig-score [data-score-command='update']")
-    until(page, "() => window.__scoreCalls.filter(c => c.kind === 'compute').length === 3")
 
 
 def test_while_an_update_computes_the_plot_shows_the_previous_score_and_says_so(page, served):

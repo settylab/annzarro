@@ -167,7 +167,7 @@ export function describeColumn(snap, { sharers = 1 } = {}) {
 
 /**
  * What stands between a table's filter and its rows: the worst state among the score columns
- * the filter has a condition on. Null when every one of them can be read (ready or updating).
+ * the filter has a condition on. Null when every one of them is ready: a score being updated is waited for, never filtered by its earlier values.
  * The status has the shape of a resolver status (utils/table-resolver.js) with reason 'score',
  * so a plot, a Gene Set Analysis panel and the resolver pass it down unchanged.
  * @param {Array<{title: string, view: Object, snap: Object, describe?: (snap: Object) => Object|null}>} items - `describe`
@@ -178,7 +178,7 @@ export function describeColumn(snap, { sharers = 1 } = {}) {
 export function filterGate(items) {
     let worst = null;
     let rank = -1;
-    const order = { updating: -1, ready: -1, pending: 1, none: 2 };
+    const order = { ready: -1, updating: 1, pending: 1, none: 2 };
     for (const item of items || []) {
         const r = order[item.view.kind] === undefined ? 2 : order[item.view.kind];
         if (r > rank) {
@@ -191,7 +191,7 @@ export function filterGate(items) {
     const notice = worst.describe ? worst.describe({ ...(snap || {}), title }) : describeScore({ ...(snap || {}), title }, { role: 'column' });
     const detail = notice ? `${notice.headline}${notice.text ? ` ${notice.text}` : ''}` : '';
     const words = wordsOf(snap);
-    if (view.kind === 'pending') {
+    if (view.kind === 'pending' || view.kind === 'updating') {
         return { state: 'waiting', reason: 'score', title, scoreState: view.state, detail, columns: items.length, words };
     }
     const refused = view.state === 'refused';

@@ -25,7 +25,7 @@ import { worstNotice, paintNotice, paintStripProgress, progressBar, barAfterS, w
 import { askPolicy } from './ask-policy.js';
 import { VOCABULARY } from './vocabulary.js';
 import { actions } from './source-actions.js';
-import { beginWork } from './settle-bus.js';
+import { beginWork, reportWork } from './settle-bus.js';
 
 /** The axes a source can be an x, y or z of; their notice may block the plot (a placeholder instead of a drawing). */
 const AXIS_ROLES = Object.freeze(['x', 'y', 'z']);
@@ -294,16 +294,8 @@ export function sweepStaleRecords(host) {
     for (const binding of BINDINGS) binding.sweep(host);
 }
 
-/**
- * Whether the figure of a panel was made from values that are not the ones its sources have now: the key each drawing was made from is
- * compared with the key its source shows. Values that are still on their way are the source's to say.
- * @param {string} id - the panel
- * @returns {boolean}
- */
-export function drawnFromEarlier(id) {
-    for (const binding of BINDINGS) for (const host of binding.hosts()) if (panelIdOf(host) === id && binding.drawnFromEarlier(host)) return true;
-    return false;
-}
+// a plot on screen drawn from values its source no longer has is drawn again: work under way until it is
+reportWork(() => ([...BINDINGS].some((b) => b.hosts().some((host) => isVisible(host) && b.drawnFromEarlier(host))) ? ['a plot to draw from new values'] : []));
 
 /**
  * One provider's records on the page's hosts, registered with the painter.

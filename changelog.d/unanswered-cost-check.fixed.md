@@ -1,1 +1,0 @@
-**A plot no longer stays silent when the server does not answer how long a change will take.** The page asks that before it updates the plots that read a changed panel. Without an answer the plots kept their earlier numbers and said nothing. After 10 seconds the change now counts as not applied, the plots say so, and **Update** applies it.

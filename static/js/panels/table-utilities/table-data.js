@@ -2,7 +2,7 @@
  * Utilities for loading and processing table data
  */
 import { notify } from '../../utils/notify.js';
-import { refuseFile } from '../../utils/save-guard.js';
+import { refuseFile } from '../../utils/load-scope.js';
 import { removedColumnsNotice } from '../../utils/notice-rules.js';
 import { isBooleanColumn, renderBoolean, searchBuilderPreDefined, TEXT_ONLY_TYPE, TEXT_ONLY_NUM_TYPE, manyValuesType, impossibleDayType, textOnlyConditions, textOnlyNumConditions, failedFilterNotice, rebuildWithoutFilter, retryWith, markLogicButtons, fastSelectConditions, installCriteriaChanges } from '../../utils/search-builder.js';
 import { VALUE_LIST_MAX } from '../../utils/categories.js';
@@ -1735,7 +1735,7 @@ export async function exportTableToCsv(dataTable) {
             notify('CSV export is not available', blocked.reader.view.exportNote, 'warning');
             return;
         }
-        const old = () => !!(owner && owner.id) && refuseFile(owner.id, document.getElementById(`table-container-${owner.id}`));
+        const old = () => refuseFile(owner && owner.id ? document.getElementById(`table-container-${owner.id}`) : null);
         if (old()) return;
         // the file names every row: names of cells fetched when needed are loaded for it
         let table = dataTable;

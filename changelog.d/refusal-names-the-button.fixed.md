@@ -1,1 +1,0 @@
-**The message that a panel is not saved names the button that is there.** It said "Press Update on this panel" where the button is called **Update score** or **Update groups**, and "the button in this panel's notice" where it is **Retry**.

@@ -66,21 +66,7 @@ export function workUnderWay() {
     return [...all];
 }
 
-/** Whether this plot is about to be drawn again, or is being drawn: its values have come and are not in it yet. @param {HTMLElement} host */
-export const workOn = (host) => [..._work].some((w) => w.host === host);
-
-const _books = new Set();
-
-/**
- * A module of derived values lets utils/present-state.js see who reads what, and which changes are not applied. Unlike `reportWork`
- * this includes a change that waits for a person.
- * @param {{handles: () => Iterable<Object>, heldOf: (id: string) => (Object|null), checking: (id: string) => boolean, update: (id: string) => *}} book
- *   a handle has `id`, `kind`, `role`, `panelId`, and as last read `state` and `onItsWay`; the module calls `notifySettle()` at a change
- */
-export function reportSources(book) { _books.add(book); }
-export const sourceBooks = () => [..._books];
-
-/** Nobody is at the page (a headless export): what would wait for a press of Update is done at once. */
+/** Nobody is at the page (a headless export): a table's filter computes its score off screen too. */
 export function setUnattended(on) { _unattended = !!on; }
 export const isUnattended = () => _unattended;
 

@@ -4,7 +4,7 @@
  * Expressed above, so an edit that moves the groups or the threshold is an edit here, and an edit of a name or a colour is none.
  *
  * The moments wait for the groups: an edit of the grouping is asked for its groups first, so a group the edit took away
- * is found gone before anything is asked of it (`first`, then the gate: the consumer keeps what it shows meanwhile).
+ * is found gone before anything is asked of it (the gate: the consumer keeps what it shows meanwhile).
  */
 import { createDerivedSources } from './derived-sources.js';
 import { serverRequest } from './cell-grouping.js';
@@ -23,9 +23,8 @@ import { clipOf } from './group-statistics.js';
  * @param {number} options.liveDelayMs
  * @param {Function} options.setTimer
  * @param {Function} options.clearTimer
- * @param {(id: string) => *} options.press - what Update does (utils/derived-sources.js)
  */
-export function createMomentsSources({ store, groupStore, groups, readers, ctxOf, keyOf, context, liveDelayMs, setTimer, clearTimer, press }) {
+export function createMomentsSources({ store, groupStore, groups, readers, ctxOf, keyOf, context, liveDelayMs, setTimer, clearTimer }) {
     const behindGroups = {
         get(id) {
             const src = readers.get(id);
@@ -38,9 +37,9 @@ export function createMomentsSources({ store, groupStore, groups, readers, ctxOf
         off: readers.off
     };
     const moments = createDerivedSources({
-        store, first: groups.decided,
+        store,
         sources: behindGroups,
-        context, liveDelayMs, setTimer, clearTimer, press,
+        context, liveDelayMs, setTimer, clearTimer,
         variantOf(resolved, option) {
             const threshold = thresholdOf(resolved.recipe);
             const clip = clipOf(resolved.recipe);

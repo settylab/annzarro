@@ -20,7 +20,7 @@ one except where a test needs a slow estimate.
     link with `offered` and `layers` keeps every consumer on the layer it drew.
 6.  The score key changes only when it should: a clip edit recomputes only a z-score mean consumer; the seed, bins and
     controls only the control-adjusted one; a clip edit costs a plain mean no request at all.
-7.  Edits of 5 seconds or more collect behind **Update score**, whatever the setting.
+7.  Edits of 5 seconds or more are computed by themselves, as every edit is.
 8.  Every layer's kind is asked once, without alternatives, for grading the consumers' choices.
 9.  Distribution opens a Count Plot of the score (z-score mean of X) beside the panel.
 
@@ -412,18 +412,17 @@ def test_a_clip_edit_changes_nothing_a_plain_mean_shows_and_asks_the_server_noth
     page.wait_for_timeout(1000)
     assert len(_recipes(page)) == n_compute and len(_recipes(page, "estimate")) == n_estimate
     assert page.evaluate("() => window.__scoreCalls.length") == n_compute + n_estimate
-    assert "not applied" not in page.inner_text(f"{S} .gsig-score"), "nothing was held back either"
 
 
 # ------------------------------------------------------------------ cost
 
-def test_edits_of_five_seconds_or_more_collect_behind_update_score_whatever_the_setting(rec, served):
+def test_edits_of_five_seconds_or_more_are_computed_by_themselves(rec, served):
     page = rec
     page.add_init_script("""window.__scoreFake = (kind, body, real) => {
         if (kind !== 'estimate') return undefined;
         const r = body.recipe;
         const seconds = (r.clip === 3 || r.seed === 4) ? 40 : 1;
-        return new Response(JSON.stringify({ estimate: { seconds, tier: 'auto', auto_max_s: 60, max_s: 600, live_max_s: 5, layout: 'csc', entries: 1 },
+        return new Response(JSON.stringify({ estimate: { seconds, tier: 'auto', auto_max_s: 60, max_s: 600, layout: 'csc', entries: 1 },
             missing: [], duplicated: [], recipe: {} }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     };""")
     _open(page, served, plots=(("cell-plot-C", None), ("cell-plot-D", _cell("cell-plot-D", color=MEAN)),
@@ -432,24 +431,12 @@ def test_edits_of_five_seconds_or_more_collect_behind_update_score_whatever_the_
         _wait_coloured(page, tile)
     _wait_computes(page, 3)
     _methods(page)
-    before = _numbers(page, C)
     _enter(page, _sel("clip"), "3")
-    page.wait_for_selector(f"{S} .gsig-score [data-score-command='update']")
-    assert "1 change is not applied" in page.inner_text(f"{S} .gsig-score")
-    assert "About 40 seconds" in page.inner_text(f"{S} .gsig-score")
     _enter(page, _sel("seed"), "4")
-    until(page, "(s) => /2 changes are not applied/.test(document.querySelector(s + ' .gsig-score').textContent)", S)
-    # time for a request, were one going to; nothing is asked until the edits are applied
-    page.wait_for_timeout(600)
-    assert len(_recipes(page)) == 3, "nothing is asked until the edits are applied"
-    assert _numbers(page, C) == before, "the plots keep the previous scores"
-    page.keyboard.press("Escape")
-    page.click(f"{S} .gsig-score [data-score-command='update']")
-    _wait_computes(page, 5)
-    new = _recipes(page)[3:]
-    assert sorted(r["method"] for r in new) == ["control_adjusted", "zscore_mean"], "the plain mean was not asked again"
-    assert {(r["clip"], r["seed"]) for r in new} == {(3, 4)}, "both edits were applied together"
-    page.wait_for_selector(f"{S} .gsig-score [data-score-command='update']", state="detached")
+    until(page, """() => { const r = window.__recipes.filter((x) => x.for === 'compute');
+        return r.some((x) => x.method === 'zscore_mean' && x.clip === 3) && r.some((x) => x.method === 'control_adjusted' && x.clip === 3 && x.seed === 4); }""")
+    assert all(r["method"] != "mean" for r in _recipes(page)[3:]), "the plain mean was not asked again"
+    assert page.locator("[data-score-command='update']").count() == 0, "there is nothing to press"
 
 
 # ------------------------------------------------------------------ what each layer looks like

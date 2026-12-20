@@ -189,7 +189,6 @@ actions.register({
         'score-compute': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.compute(); } },
         'score-cancel': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.cancel(); } },
         'score-retry': { target: (host) => binding.shownRecord(host), run: (rec) => { rec.handle.retry(); } },
-        'score-update': { target: (host) => binding.shownRecord(host), run: (rec) => { groupSources().sources.update(rec.id); } },
         'score-open': { target: (host) => { const rec = binding.shownRecord(host); return rec ? openTarget(rec) : null; },
             run: (id, host) => { openPanel(id, host.__azPanelId); } },
         'count-open-grouping': { target: (host) => { const p = panelOfHost(host); return p && p.getConfig ? groupingInputOf(p.getConfig()) : null; }, run: (id, host) => { openPanel(id, host.__azPanelId); } },
@@ -556,7 +555,7 @@ function vennFitTag(fit) {
             const key = snap && (snap.shownKey || snap.key);
             if (!key) return;
             const st = groupSources().sources.status(_id);
-            const current = snap.state === 'ready' && !snap.held && !(st && (st.held || st.checking));
+            const current = snap.state === 'ready' && !(st && st.checking);
             if (current || !_made.has(key)) _made.set(key, shown());
             if (_made.size > 20) _made.delete(_made.keys().next().value);
         }
@@ -1044,7 +1043,7 @@ function vennFitTag(fit) {
         function sameGrid(a, b) {
             if (!inputsOf(a) || !inputsOf(b) || _requests.get(a) !== _requests.get(b)) return false;
             const st = groupSources().sources.status(_id);
-            return !!_snap && _snap.state === 'ready' && !_snap.held && !(st && (st.held || st.checking));
+            return !!_snap && _snap.state === 'ready' && !(st && st.checking);
         }
 
         /**

@@ -789,13 +789,7 @@ const GeneSignaturePanel = (function() {
                 data: { scoreCommand: command }, on: { click: () => scoreCommand(_id, command) } }, label);
             let text = '';
             let action = null;
-            if (st.held) {
-                const n = st.held.edits;
-                text = `${n === 1 ? '1 change is' : `${n} changes are`} not applied.`
-                    + (Number.isFinite(st.held.seconds) ? ` ${durationText(st.held.seconds).replace(/^about/, 'About')}.` : '')
-                    + ' Plots show the previous score.';
-                action = btn('Update score', 'update');
-            } else if (st.dependants && ['estimating', 'computing', 'updating'].includes(st.state)) {
+            if (st.dependants && ['estimating', 'computing', 'updating'].includes(st.state)) {
                 const p = st.progress;
                 text = p && p.total > 0 ? `Computing: ${fmtCount(p.done)} of ${fmtCount(p.total)} genes.` : 'Computing.';
                 action = btn('Cancel', 'cancel');
