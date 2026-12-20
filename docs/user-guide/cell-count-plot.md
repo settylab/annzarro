@@ -508,7 +508,7 @@ Only the ways that would draw are offered, at most three, the least destructive 
 
 A set that is a cell table needs at most 1,000,000 cells shown, as a table does. Long counts follow the cost tiers
 of scores (asking first, refusing past 10 minutes, with **Try anyway** where the server allows a longer run; see
-{doc}`long-computations`), with a progress bar after 10 seconds; the previous drawing stays while a new count runs.
+{doc}`long-computations`), with the loading line and its bar at once; the previous count stays under the line, faded and blurred, while a new count runs.
 
 **The strip** below the plot says what was counted: "8,090 cells counted · 78 without a value for total_counts · 41
 outside the range".

@@ -24,7 +24,7 @@ store's index gives them), and the panel follows the estimate:
 
 The limits are the server's (`ask_first_s`, `refuse_s` and `try_max_s`, see
 {doc}`../deployment/resource-limits`); an administrator can set them lower. While a new computation waits or runs, the
-previous drawing stays under the plot's updating state, and nothing is exported, copied or saved as a CSV file from it
+previous drawing stays under the plot's line, faded and blurred so that no old number can be read, and nothing is exported, copied or saved as a CSV file from it
 until the new numbers are drawn.
 
 The estimate counts the stored values to read, so it is an upper bound: measured on a 95.6-million-cell dataset stored by
@@ -34,14 +34,14 @@ values of a sparse one.
 
 ## What the panel says
 
-The notice lies over the plot, and a short tag appears in the status strip at the same time, so the plot never moves. On
-an axis, where nothing can be drawn without the value, the plot area shows the same sentence instead.
+Work on its way and a question are one line along the top of the plot, with a bar under it. A quick computation shows nothing: the line comes a quarter of a second after the work starts. The line says what is read or counted, how far it has got and what is left, with **Cancel** where the work can be stopped, and the old drawing under it is faded and blurred, so that nothing on it can be read or clicked. The bar is filled where the page has a count and is a moving band where it has none. A short tag appears in the status strip at the same time, so the plot never moves. Everything else (refused, stopped, cancelled, failed) is a notice over the plot, in warning colours. On
+an axis, where nothing can be drawn without the value, the plot area shows the same line.
 
 | State | What it says | Buttons |
 |---|---|---|
-| Computing | "Reading 200 genes: 120 of 200" (a grouping: "Grouping 95.6M cells…"; a count: "Counting 8,090 cells…"). After 10% of the work and 5 seconds, the time left ("about 3 minutes left") | **Cancel** (for every plot that shares it: "Cancel for 3 plots") |
-| Queued | "Waiting for Cell-Gene Plot 2 to finish." when the job ahead is one of this page's, else "Waiting for the server: 1 computation ahead.", or "Sharing the server with 1 other computation." while two long jobs take turns | **Cancel** |
-| Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes**, and the box **Don't ask again for this panel** |
+| Computing | "Reading 200 genes…" with "120 of 200 genes" beside it (a grouping: "Grouping 95.6M cells…"; a count: "Counting 8,090 cells…"). After 10% of the work and 5 seconds, the time left ("about 3 minutes left") | **Cancel** (for every plot that shares it: "Cancel for 3 plots") |
+| Queued | "Waiting for Cell-Gene Plot 2 to finish…" when the job ahead is one of this page's, else "Waiting for the server…" with "1 computation ahead" beside it, or "Sharing the server with 1 other computation." while two long jobs take turns. The bar is a moving band | **Cancel** |
+| Asks first | "Reading 200 genes over 95.6M cells: up to about 6 minutes (10.5 billion stored values)." | **Compute**, **Fewer genes** (the box **Don't ask again for this panel** is in the pop-over of the strip's tag) |
 | Refused for time | "Not run: it is estimated at about 25 minutes (runs over 10 minutes are not started by themselves)." and the way out | **Try anyway** where the server allows it |
 | Stopped | "'T cell score' was stopped after 30 minutes, the server's limit for a tried run." | **Try again** |
 | Cancelled | "'T cell score' was cancelled." | **Compute** |
@@ -106,7 +106,7 @@ minutes by default), and then the plot says it was stopped, with **Try again**. 
 
 ## Don't ask again for this panel
 
-**Don't ask again for this panel**, in the notice and in the pop-over of the strip's tag, starts what the panel asks for
+**Don't ask again for this panel**, in the pop-over of the strip's tag (and in a notice that has the box), starts what the panel asks for
 without the question. Ticked on the question of a slow computation, it skips that question. Ticked on a **Try anyway**
 notice, it also starts refused runs that the server allows. A panel with the box ticked shows the tag **Runs without
 asking** at the left of its status strip; its pop-over has **Ask again**, which clears the box.
