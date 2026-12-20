@@ -68,10 +68,11 @@ def ask_entrance(port, path):
     context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
     context.minimum_version = ssl.TLSVersion.TLSv1_3
     with socket.create_connection(("127.0.0.1", port), timeout=30) as raw, context.wrap_socket(raw) as sock:
+        protocol = sock.version()           # nothing to ask once the server has closed
         sock.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
         reply = b"".join(iter(lambda: sock.recv(65536), b""))
         head, _, body = reply.partition(b"\r\n\r\n")
-        return int(head.split()[1]), body, sock.version()
+        return int(head.split()[1]), body, protocol
 
 
 def check_agents(server, log_path, env, cwd):

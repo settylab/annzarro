@@ -10,8 +10,10 @@ not need Python.
 - `server/annzarro-server.spec` freezes the `annzarro` command with PyInstaller
   into a self-contained directory, `annzarro-server/` (Python, numpy, zarr,
   h5py, scipy.sparse, Flask, the web frontend with every vendored library and
-  font, configuration defaults, licenses): 56 MB on macOS, 90 MB on Windows
-  and Linux, where numpy brings its own OpenBLAS. `annzarro.desktop.freeze`
+  font, configuration defaults, licenses): 138 MB on Linux, where numpy brings
+  its own OpenBLAS (14 MB of it are `cryptography`, 31 MB the Python library).
+  macOS and Windows were 56 and 90 MB before these two changed; the build job's
+  summary has the numbers of each build. `annzarro.desktop.freeze`
   lists what goes in and what is left out (scipy beyond `scipy.sparse`, ...); a
   test serves requests and fails if the server imports anything left out.
 - The app works with no network: nothing is downloaded at first launch or
