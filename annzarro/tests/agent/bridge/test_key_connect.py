@@ -124,6 +124,21 @@ def test_a_request_the_user_took_back(site):
     assert failed and said.startswith("The user took this request back. To connect again, ask the user for a new prompt."), said
 
 
+def test_the_mcp_server_waits_for_the_paste_and_says_how_a_request_ended(site):
+    """It may be started before the user has pasted, and goes on by itself once they have."""
+    text = site.prompt()
+    code = site.code(text)
+    fw = site.mcp()
+    assert site.whoami(fw=fw) == f"The user has not allowed this request yet ({code}). Run this command again when they have."
+    row = site.paste(code)
+    assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
+    row = site.paste(site.code(site.prompt(), "Agent B"))
+    fw = site.mcp("Agent B")
+    assert site.tab.post(f"grants/{row['id']}/deny").status_code == 200
+    for _ in range(2):
+        assert site.whoami(fw=fw) == "The user took this request back. To connect again, ask the user for a new prompt."
+
+
 @WAYS
 def test_an_agent_the_user_removed_is_told_why_and_asks_anew(site, port):
     site.connected(port=port)

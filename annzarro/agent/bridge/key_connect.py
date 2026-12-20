@@ -31,16 +31,9 @@ class Asked(NamedTuple):
 def connect(address: str, text: str, name: str, again: bool = False, proxy: Optional[str] = None, ca_file: Optional[str] = None,
             home: Optional[str] = None) -> Said:
     """What to print; the command then ends with status 0. Raises CannotConnect, records.RecordError and UserFacingError (a bad address)."""
-    target = transport.parse_url(address)
-    try:
-        prompt = fingerprint.read_connect_string(text)
-    except fingerprint.NotCopiedRight:
-        raise CannotConnect(sentences.COPIED_WRONGLY) from None
-    except ValueError:
-        raise CannotConnect(sentences.NOT_A_STRING) from None
+    place, invite = read_prompt(address, text, proxy, ca_file)
     name = messages.clean_name(name) or "Agent"
-    place = ways.Place(target.url, prompt.port, prompt.fingerprint, ca=ca_file, proxy=proxy)
-    asked = Asked(place, prompt.invitation, name, again, home)
+    asked = Asked(place, invite, name, again, home)
     try:
         reached = _reach(asked)
         with records.Files(reached.hello["instance"], name, home).hold() as files:
@@ -48,6 +41,28 @@ def connect(address: str, text: str, name: str, again: bool = False, proxy: Opti
     except signed.SignedWayError as error:
         raise CannotConnect(failed(error, place.url)) from None
     return Said("\n".join([*reached.notes, said.text]), said.next)
+
+
+def read_prompt(address, text, proxy=None, ca_file=None):
+    """``(place, invitation)`` of a prompt's address and string. Nothing is sent."""
+    target = transport.parse_url(address)
+    try:
+        prompt = fingerprint.read_connect_string(text)
+    except fingerprint.NotCopiedRight:
+        raise CannotConnect(sentences.COPIED_WRONGLY) from None
+    except ValueError:
+        raise CannotConnect(sentences.NOT_A_STRING) from None
+    return ways.Place(target.url, prompt.port, prompt.fingerprint, ca=ca_file, proxy=proxy), prompt.invitation
+
+
+def check(address: str, text: str, proxy: Optional[str] = None, ca_file: Optional[str] = None) -> Said:
+    """``annzarro agent check ADDRESS AZC1-...``: the way an agent would take, and how it is protected. Only ``hello`` is asked, and nothing is
+    saved. Raises as :func:`connect` does."""
+    place, _ = read_prompt(address, text, proxy, ca_file)
+    reached = ways.choose(place)
+    return Said("\n".join([*reached.notes, f"This is the AnnZarro of this prompt, instance {reached.hello['instance'][:8]}. "
+                           f"{sentences.way_words(reached.way, place.target.scheme)}. "
+                           f"{sentences.protection(reached.way, reached.hello.get('hybrid') is True)}"]))
 
 
 def failed(error: signed.SignedWayError, address: str) -> Said:

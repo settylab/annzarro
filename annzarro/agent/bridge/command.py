@@ -1,6 +1,7 @@
 """``annzarro agent check | connect | unlock | fingerprint`` and ``annzarro mcp --connect``: the command line of the bridge.
 
     annzarro agent connect ADDRESS AZC1-... [--name N] [--again] [--proxy P] [--ca FILE]
+    annzarro agent check URL AZC1-...
     annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect URL --instance ID [--code-file | --code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect --local [--name N]
@@ -90,7 +91,8 @@ def add_parsers(subparsers) -> None:
 
     chk = sub.add_parser("check", help="Say which hop to an AnnZarro fails (sends no code and no secret)")
     chk.add_argument("url", metavar="URL")
-    chk.add_argument("--instance", metavar="ID", required=True, help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
+    chk.add_argument("string", nargs="?", metavar="AZC1-...", help="The string of the prompt: say which way an agent would take")
+    chk.add_argument("--instance", metavar="ID", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     _tls_args(chk)
     chk.set_defaults(func=cmd_check)
 
@@ -139,7 +141,25 @@ def _fail(msg: str, rc: int = 1) -> int:
     return rc
 
 
+def _check_by_key(args) -> int:
+    from annzarro.agent.bridge import key_connect
+    if args.instance or args.cert_sha256:
+        return _fail("With the string of a prompt only --proxy and --ca apply.", 2)
+    try:
+        _say(key_connect.check(args.url, args.string, proxy=args.proxy, ca_file=args.ca))
+    except sentences.CannotConnect as e:
+        _say(e.said, sys.stderr)
+        return 1
+    except ValueError as e:
+        return _fail(str(e), 2)
+    return 0
+
+
 def cmd_check(args) -> int:
+    if args.string:
+        return _check_by_key(args)
+    if not args.instance:
+        return _fail("Give the string of the prompt (AZC1-...), or --instance ID.", 2)
     try:
         res = reach.check_reach(args.url, args.instance, proxy=args.proxy, ca_file=args.ca, pin=args.cert_sha256)
     except ValueError as e:

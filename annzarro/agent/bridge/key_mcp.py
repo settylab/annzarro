@@ -45,6 +45,7 @@ class Forwarder:
         self.files, self.proxy, self.home = files, proxy, home
         self.record = self.key = self.side = None
         self._calls = 0
+        self._over = None                               # how the request ended that this process waited for
 
     # ---- the connection -----------------------------------------------------------------------------------------------------------------
 
@@ -53,10 +54,14 @@ class Forwarder:
         if self.side is None:
             with self.files.hold():
                 if self.files.waiting():
-                    self._collect()
+                    try:
+                        self._collect()
+                    except CannotConnect as error:
+                        self._over = None if self.files.waiting() else error.said
+                        raise
                 saved = self.files.connection()
             if not saved:
-                raise CannotConnect(sentences.OLD_RECORD)
+                raise CannotConnect(self._over or sentences.ended(None))
             self.record, self.key = saved
             self.side = self._side()
         if self.record["way"] == wire.WAY_PAGE and time.time() - (self.record.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S:
@@ -129,7 +134,7 @@ class Forwarder:
             if answer.status in (202, 204) and not answer.body:
                 return None
             parsed = answer.json()
-            if answer.status in (401, 403, 426) or not isinstance(parsed, dict):
+            if answer.status in (401, 403, 426) or not isinstance(parsed, dict) or parsed.get("jsonrpc") != "2.0":
                 raise CannotConnect(self._refusal(answer, parsed))
         except CannotConnect as error:
             return rpc_error(msg_id, error.said.text) if asked else None
