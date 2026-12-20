@@ -185,29 +185,60 @@ _H5_SCANNED: dict = {}
 _H5_SCANNED_MAX = 256
 
 
+def _h5_referenced(obj):
+    """The objects that the attributes of an HDF5 object (a low-level id) refer to. A reference that leads to nothing, or of a kind h5py
+    cannot read, is passed over: a reader cannot follow it either."""
+    import h5py
+    import numpy as np
+    for i in range(h5py.h5a.get_num_attrs(obj)):
+        attr = h5py.h5a.open(obj, index=i)
+        kind = attr.get_type()
+        if not isinstance(kind, h5py.h5t.TypeReferenceID) or attr.get_space().get_simple_extent_type() == h5py.h5s.NULL:
+            continue
+        if kind.equal(h5py.h5t.STD_REF_OBJ):
+            dtype = h5py.ref_dtype
+        elif kind.equal(h5py.h5t.STD_REF_DSETREG):
+            dtype = h5py.regionref_dtype
+        else:
+            continue
+        values = np.empty(attr.shape, dtype=dtype)
+        attr.read(values)
+        for ref in values.reshape(-1):
+            if ref:
+                try:
+                    target = h5py.h5r.dereference(ref, obj)
+                except Exception:
+                    continue
+                if target is not None:
+                    yield target
+
+
 def _h5_has_refs(handle) -> bool:
     """Whether an HDF5 handle holds any link to another file: an external link, an external-storage dataset or a virtual-dataset
-    source. Walks the groups and datasets by hard link, once each; reads no data. anndata writes none of them."""
+    source. Walks every object a reader can get to, once each; reads no data. anndata writes no link to another file. This is the
+    one place that decides it."""
     import h5py
     seen = set()
-    stack = [handle]
+    stack = [h5py.h5o.open(handle.id, b"/")]
     while stack:
-        group = stack.pop()
-        for name in list(group.keys()):
-            link = group.get(name, getlink=True)
-            if isinstance(link, h5py.ExternalLink):
+        obj = stack.pop()
+        addr = h5py.h5o.get_info(obj).addr
+        if addr in seen:
+            continue
+        seen.add(addr)
+        if isinstance(obj, h5py.h5g.GroupID):
+            links = []
+            obj.links.iterate(lambda name, info: links.append((name, info.type)), info=True)
+            for name, kind in links:
+                if kind == h5py.h5l.TYPE_EXTERNAL:
+                    return True
+                if kind == h5py.h5l.TYPE_HARD:
+                    stack.append(h5py.h5o.open(obj, name))
+        elif isinstance(obj, h5py.h5d.DatasetID):
+            plist = obj.get_create_plist()
+            if plist.get_layout() == h5py.h5d.VIRTUAL or plist.get_external_count():
                 return True
-            if not isinstance(link, h5py.HardLink):
-                continue
-            obj = group[name]
-            addr = h5py.h5o.get_info(obj.id).addr
-            if addr in seen:
-                continue
-            seen.add(addr)
-            if isinstance(obj, h5py.Group):
-                stack.append(obj)
-            elif getattr(obj, "external", None) or getattr(obj, "is_virtual", False):
-                return True
+        stack.extend(_h5_referenced(obj))
     return False
 
 

@@ -179,11 +179,14 @@ def interrupted_write(path: str, state_dir: Optional[str] = None) -> Optional[Di
     except (OSError, ValueError):
         return None
     group = marker.get("group") if isinstance(marker, dict) else None
+    from . import store_confine
     try:
-        from . import store_confine
         store_confine.check_h5_path(path)
         with h5py.File(path, "r", locking=False) as f:
+            store_confine.verify_h5(f, path)
             ok = isinstance(group, str) and group in f and _reads(f[group])
+    except store_confine.StoreEscapeError:
+        raise                                       # not a damaged file: refused, as every read of it is
     except Exception:
         ok = False
     if ok:
