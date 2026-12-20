@@ -467,7 +467,7 @@ function openRecord(host, role, setting, onChange, opts = {}) {
                 visible, onChange: () => note() });
         }
         const out = moments.read();
-        const extra = { title, layer: M.layerOf(s), group: found, held: g.held, groupName: groupNameOf(s), keepAsking: !series.exhausted(), vsRest: rec.vsRest };
+        const extra = { title, layer: M.layerOf(s), group: found, groupName: groupNameOf(s), keepAsking: !series.exhausted(), vsRest: rec.vsRest };
         if (!plan) { dropSides(); waiting = null; return { ...out, ...extra }; }
         const wanted = new Map(plan.others.map((k) => [JSON.stringify(k), k]));
         for (const [k, h] of [...sides]) if (!wanted.has(k)) { h.release(); sides.delete(k); }
@@ -782,8 +782,6 @@ const COLUMN_WORDS = Object.freeze({ the: 'the group statistic', none: 'no value
 /** A column's snapshot as a table reads it: the moments' statistic of every gene as one series, or the state it is in. */
 function columnSnapshot(raw, column) {
     const out = { state: raw.state, title: raw.title || groupingTitle(column), words: COLUMN_WORDS, raw };
-    // what the column's names (the export header) are made of: a renamed grouping is a change the table redraws for
-    out.held = { edits: [raw.held && raw.held.edits, groupingTitle(column), columnLabel(column)].join('|') };
     if (raw.values && raw.values.moments) {
         out.values = seriesOf(raw.values.moments, M.statOf(column), Number(raw.values.reply.n_var), raw.rest || null);
         if (out.state !== 'updating') out.state = 'ready';

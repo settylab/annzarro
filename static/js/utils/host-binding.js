@@ -225,6 +225,8 @@ export function seeEverything(on) {
         if (seen) for (const fn of [...seen.listeners]) fn();
     }
 }
+/** Whether every host counts as seen (`seeEverything`): nobody is at the page, so a table's filter computes its score off screen too. */
+export const everythingSeen = () => _allSeen;
 
 /**
  * Whether a host is on screen: what its observer last reported, false until it first reports (a plot is not asked for

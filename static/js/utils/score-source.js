@@ -494,7 +494,7 @@ export function layersInUse(id) {
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('annzarro:panels-changed', () => panelsChanged());
     // A gene table's filter changed, or its rows were built: its genes changed, and its dependants follow as they do
-    // for a signature that is edited (at once when the score is cheap, behind Update score when it is not)
+    // for a signature that is edited
     document.addEventListener('annzarro:table-filtered', (event) => {
         const id = event && event.detail && event.detail.id;
         const panel = sourcePanel(id);

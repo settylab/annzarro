@@ -1525,7 +1525,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const snap = _snap;
             const reply = snap && snap.values && snap.values.reply;
             return JSON.parse(JSON.stringify({
-                recipe: _recipe, state: snap ? snap.state : null, held: snap ? snap.held : null, undo: _undo.size,
+                recipe: _recipe, state: snap ? snap.state : null, undo: _undo.size,
                 groups: reply ? reply.groups.length : null, missing: _missing, visible: _visible, status: currentStatus()
             }));
         }

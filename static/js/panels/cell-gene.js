@@ -514,7 +514,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 if (_watching.has(id)) continue;
                 _watching.set(id, onSourceStatus(id, (status) => {
                     // a progress frame of the source's score changes no gene: only an edit, or a source no one reads, is looked at
-                    const said = `${status.exists}|${status.state}|${status.key}|${JSON.stringify(status.held)}`;
+                    const said = `${status.exists}|${status.state}|${status.key}`;
                     if (status.dependants && _lastStatus.get(id) === said) return;
                     _lastStatus.set(id, said);
                     sourceEdited(id);

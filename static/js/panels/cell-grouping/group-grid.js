@@ -1168,7 +1168,7 @@ function mount(host, ctx) {
     // ---------------------------------------------------------------------------------- the export
 
     function exportCsv() {
-        if (!model || refuseFile()) return;
+        if (!model || root.hidden || refuseFile()) return;     // hidden: the groups of a reply that is gone
         if (gridView === 'cross') download('groups-cross-table.csv', crossCsv(model.cross, [model.factor(0), model.factor(1)]));
         else download('groups.csv', listCsv({ rows: model.rows.filter((r) => !r.empty), columns: listColumns() }));
     }

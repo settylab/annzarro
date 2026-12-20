@@ -28,7 +28,7 @@ import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
 import { panelImage, imageOptions } from '../utils/panel-image.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
-import { onSettleChange, notifySettle, workUnderWay, setUnattended } from '../utils/settle-bus.js';
+import { onSettleChange, notifySettle, workUnderWay } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
@@ -195,8 +195,7 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
         answerYes = !!yes;
         fonts = false;
         observeQuestions();
-        seeEverything(true);       // every panel of the set computes, inside the window or not
-        setUnattended(true);       // and nobody looks: a table filter computes off screen too
+        seeEverything(true);       // every panel of the set computes, inside the window or not, and a table filter off screen too
         // the page's own start-up (the dataset in the address opens its default panels) ends first: it would supersede this set
         if (window.annzarro && window.annzarro.ready) await window.annzarro.ready;
         const whole = Array.isArray(doc) ? null : panelSetToView(doc);

@@ -29,7 +29,6 @@ export function onSettleChange(fn) {
 
 const _work = new Set();
 const _reporters = new Set();
-let _unattended = false;
 
 /**
  * Work that will change a figure has begun.
@@ -66,9 +65,6 @@ export function workUnderWay() {
     return [...all];
 }
 
-/** Nobody is at the page (a headless export): a table's filter computes its score off screen too. */
-export function setUnattended(on) { _unattended = !!on; }
-export const isUnattended = () => _unattended;
 
 /** Something that decides whether the figures are final may have changed: tell the listeners. */
 export function notifySettle() {

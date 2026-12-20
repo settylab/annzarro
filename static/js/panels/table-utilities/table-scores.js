@@ -16,7 +16,7 @@
 import { DataManager } from '../../data-manager.js';
 import { getColumnKey } from '../../utils/column-key.js';
 import { usersOf } from '../../utils/panel-references.js';
-import { isUnattended } from '../../utils/settle-bus.js';
+import { everythingSeen } from '../../utils/host-binding.js';
 import { tableHalfOf, rowsOf } from '../../utils/table-source.js';
 import { isScoreColumn, sameScoreColumn, subOf, columnView, describeColumn, usedScoreColumns, filterGate, seriesOf } from '../../utils/score-column.js';
 
@@ -50,7 +50,7 @@ function dependantsOf(id, found = new Set()) {
  * plot on screen that depends on the table, wherever the table itself is scrolled to, and always in a headless export.
  */
 function isWanted(entry) {
-    return tileOnScreen(entry.tableId) || (!!entry.filters && (isUnattended() || [...dependantsOf(entry.tableId)].some(tileOnScreen)));
+    return tileOnScreen(entry.tableId) || (!!entry.filters && (everythingSeen() || [...dependantsOf(entry.tableId)].some(tileOnScreen)));
 }
 
 /** tableId -> {observer, tile, tries, timer}: what tells the scores of a table that its tile came on screen. */
