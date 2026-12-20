@@ -20,8 +20,8 @@ from __future__ import annotations
 import errno
 import io
 import logging
+import os
 import socket
-import ssl
 import threading
 import time
 from functools import partial
@@ -35,7 +35,7 @@ from annzarro.server import admin, listeners
 from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
 
-from . import certificates, guard, identity, key_check, mcp, owner, reach
+from . import certificates, entrance_key, guard, identity, key_check, mcp, owner, reach
 
 logger = logging.getLogger(__name__)
 
@@ -59,18 +59,6 @@ ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.COLLECT_PATH), ("GET
 LOCAL_ROUTES = frozenset({("POST", wire.LOCAL_HELLO_PATH), ("POST", wire.LOCAL_UNLOCK_PATH), ("POST", wire.LOCAL_CONNECT_PATH)})
 
 _NOT_BELIEVED = ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_COOKIE", "HTTP_AUTHORIZATION", "HTTP_X_ANNZARRO_TOKEN")
-
-
-# ---- TLS --------------------------------------------------------------------------------------------------------------------------
-
-def _context(found) -> ssl.SSLContext:
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.num_tickets = 0             # no resumed connection: every one proves both keys
-    version1.restrict(context)
-    context.load_cert_chain(found.certificate_file, found.key_file)
-    context.load_verify_locations(found.certificate_file)         # the issuer of its agents' certificates, and nobody else
-    context.verify_mode = ssl.CERT_OPTIONAL
-    return context
 
 
 # ---- who is connected --------------------------------------------------------------------------------------------------------------
@@ -162,6 +150,13 @@ class _Handler(WSGIRequestHandler):
     def log(self, type, message, *args):
         logger.debug("Agent entrance: " + message.rstrip(), *args)         # strangers write these lines
 
+    def send_response(self, *args, **kw):
+        """Every answer to an allowed agent announces AnnZarro's next key, a refusal too: a paused agent must learn it as well."""
+        super().send_response(*args, **kw)
+        if self.place.agent:
+            for name, value in self.server.door.headers().items():
+                self.send_header(name, value)
+
     def run_wsgi(self):
         """The headers are complete. The body is read here, whole, so that nothing is read for this connection afterwards."""
         try:
@@ -240,12 +235,12 @@ class _Server(BaseWSGIServer):
     """One address of the entrance."""
     multithread = True
 
-    def __init__(self, listening, app, context, places, agent_of):
+    def __init__(self, listening, app, door, places, agent_of):
         host, port = listening.getsockname()[:2]
         super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
         listening.close()
         self.socket.setblocking(False)      # workers share it: where another one was faster, accept() must not wait for the next connection
-        self.ssl_context = context          # not given to the base class, which would shake hands in the accept loop
+        self.door = door                    # its context is not given to the base class, which would shake hands in the accept loop
         self.places, self.agent_of = places, agent_of
 
     def service_actions(self):
@@ -265,7 +260,7 @@ class _Server(BaseWSGIServer):
     def _serve(self, place, sock, client_address):
         try:
             sock.settimeout(SILENCE_S)
-            place.socket = sock = self.ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+            place.socket = sock = self.door.context().wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
             sock.do_handshake()
             if version1.agreed(sock):
                 shown = sock.getpeercert(binary_form=True)
@@ -286,11 +281,17 @@ class _Server(BaseWSGIServer):
 # ---- the listener ------------------------------------------------------------------------------------------------------------------
 
 class Entrance:
-    def __init__(self, sockets, port, found, context):
-        self.port, self.fingerprint = port, found.fingerprint
-        self._sockets, self._context, self._places = sockets, context, None
+    def __init__(self, sockets, port, key):
+        """``key``: what has the ``fingerprint`` of AnnZarro's key, a :class:`.entrance_key.Door` where this process serves."""
+        self.port, self._key = port, key
+        self._sockets, self._places = sockets, None
         self._servers = []
         self.addresses = [sock.getsockname()[0] for sock in sockets]
+
+    @property
+    def fingerprint(self):
+        """Of the key now: it can change while this serves."""
+        return self._key.fingerprint
 
     def local_url(self):
         """The address for programs on this computer. None only where the computer has no loopback address: ``local/*`` answers nobody else."""
@@ -303,7 +304,7 @@ class Entrance:
 
     def start(self, app) -> None:
         self._places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
-        self._servers = [_Server(sock, filtered, self._context, self._places, partial(_agent_of, app.config)) for sock in self._sockets]
+        self._servers = [_Server(sock, filtered, self._key, self._places, partial(_agent_of, app.config)) for sock in self._sockets]
         for server in self._servers:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 
@@ -329,7 +330,10 @@ def prepare(app, config, instance):
     except identity.IdentityError as error:
         return error.problem
     try:
-        context = _context(found)
+        door = entrance_key.Door(config, instance)
+        door.context()
+    except identity.IdentityError as error:
+        return error.problem
     except (OSError, ValueError) as error:
         logger.warning("Agents: OpenSSL does not take the key in %s: %s", found.key_file.parent, error)
         return owner.Problem(f"AnnZarro cannot use its key in {found.key_file.parent}", advice="AnnZarro's log says why")
@@ -340,20 +344,20 @@ def prepare(app, config, instance):
         sockets, problem = _open(config)
     if problem:
         return problem
-    app.extensions[EXTENSION] = Entrance(sockets, sockets[0].getsockname()[1], found, context)
+    app.extensions[EXTENSION] = Entrance(sockets, sockets[0].getsockname()[1], door)
     return None
 
 
 def open_for_workers(config, instance):
     """``(sockets, problem, line)`` for a process that serves nothing itself: its children call :func:`prepare`. The key is made here, once."""
     try:
-        found = identity.prepare(config, instance)
+        found = identity.prepare(config, instance, start=os.getpid())         # its children are told apart from another start by it
     except identity.IdentityError as error:
         return [], error.problem, None
     sockets, problem = _open(config)
     if problem:
         return [], problem, None
-    return sockets, None, Entrance(sockets, sockets[0].getsockname()[1], found, None).line()
+    return sockets, None, Entrance(sockets, sockets[0].getsockname()[1], found).line()
 
 
 def _open(config):

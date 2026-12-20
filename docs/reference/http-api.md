@@ -1075,6 +1075,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | `POST /api/v1/agent/requests` | the user pastes an agent's request code, with the datasets: allows the agent that comes with its key |
 | `POST /api/v1/agent/grants/{gid}/page` | **Use here** and **Move here**: the agent belongs to this page |
 | `POST /api/v1/agent/pages/{page}/bye` | the page says that it is closed |
+| `POST /api/v1/agent/new-key` | **New key**, without sign-in: AnnZarro has a new key at once, every agent ends and every page locks; the answer is `{server_key, ended, locked}`. With sign-in `403` `admin_only`. `503` `new_key_unfinished` where a file could not be written: asked again, it is completed |
 | `POST /api/v1/agent/grants/{gid}/allow` | **Allow**, with the datasets |
 | `POST /api/v1/agent/grants/{gid}/deny` | **Deny** |
 | `POST /api/v1/agent/grants/{gid}/revoke` | **Revoke** |
@@ -1108,6 +1109,7 @@ Each needs the signed-in session (and its CSRF token on a change) or, without si
 | Route | What it does |
 |---|---|
 | `GET /api/v1/admin/agents` | every user's agents |
+| `POST /api/v1/admin/agents/new-key` | a new key for AnnZarro at once: every agent of every user ends and has to be connected again. The answer is `{server_key, ended, locked}` |
 | `POST /api/v1/admin/agents/{gid}/revoke` | ends one. An administrator cannot allow an agent or read what it saw |
 
 (http-site)=

@@ -197,14 +197,30 @@ class LocalSession:
     or one without an entrance) at the page's address. ``by_page`` asks for the page's address, for what the entrance does not answer yet."""
 
     def __init__(self, run: RunFile, ca_file: Optional[str] = None, pin: Optional[str] = None, by_page: bool = False):
-        self.run = run
         self.keyed = bool(run.entrance) and not by_page
+        self._tls = (ca_file, pin)
+        self._use(run)
+        self.server_nonce: Optional[str] = None
+        self._verified_once = False
+
+    def _use(self, run: RunFile) -> None:
+        self.run, (ca_file, pin) = run, self._tls
         headers = {REQUEST_TOKEN_HEADER: run.request_token} if run.request_token else None
         # never through a proxy; and the app's request token is for its page's side alone
         self.conn = (Connection(run.entrance, proxy=None, env={}, key=run.server_key) if self.keyed
                      else Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={}, headers=headers))
-        self.server_nonce: Optional[str] = None
-        self._verified_once = False
+
+    def _key_has_changed(self) -> bool:
+        """Another key answered. AnnZarro writes its new key into the run file before it shows it: the file is read once more, and True where it
+        names another key than before."""
+        try:
+            run = read_run_file(str(self.run.path.parent.parent), self.run.instance)
+        except (LocalError, ValueError):
+            return False
+        if not run.entrance or run.server_key == self.run.server_key:
+            return False
+        self._use(run)
+        return True
 
     def close(self) -> None:
         self.conn.close()
@@ -228,7 +244,12 @@ class LocalSession:
         self.conn.close()
         self.server_nonce = None
         try:
-            self.conn.open()
+            try:
+                self.conn.open()
+            except transport.AnotherKey:
+                if not self._key_has_changed():
+                    raise
+                self.conn.open()
             ans = self._post(wire.LOCAL_HELLO_PATH, {"nonce": cn})
         except transport.AnotherKey:
             raise LocalError(f"{NOT_THE_SERVER} Nothing was sent.") from None
@@ -253,9 +274,15 @@ class LocalSession:
         self.conn.close()
         try:
             self.conn.open()
+        except transport.AnotherKey:
+            self.server_nonce = None
+            if not self._key_has_changed():
+                raise LocalError(f"{NOT_THE_SERVER} Nothing more was sent.") from None
+            self.verify_server()            # the new key proves itself from the start
+            self._open_again()
         except StepError as e:
             self.server_nonce = None
-            raise LocalError(f"{NOT_THE_SERVER} Nothing more was sent." if isinstance(e, transport.AnotherKey) else e.message) from None
+            raise LocalError(e.message) from None
 
     def _client_request(self, path: str, purpose: str, extra: Optional[dict] = None) -> dict:
         if self.keyed:

@@ -435,16 +435,17 @@ def start_views(config):
 
 def stop_views(config) -> None:
     """A clean stop: no view stays on disk."""
-    from . import levels, limits, nonces, views
+    from . import identity, levels, limits, nonces, views
     views.drop_all(config)
     limits.clear(config)
     levels.drop_all(config)
     remove_open_files(config)
     nonces.stop(config)
-    try:
-        os.unlink(run_dir(config) / VIEWS_MARK)
-    except OSError:
-        pass
+    for name in (VIEWS_MARK, identity.KNOWN_FILE):
+        try:
+            os.unlink(run_dir(config) / name)
+        except OSError:
+            pass
 
 
 def stop_run(config, instance, pid=None) -> None:

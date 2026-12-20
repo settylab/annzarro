@@ -1,7 +1,7 @@
 """The page's routes for agents that connect by a request code, and for its own coming and going (contract 0.10.0: 3.3, 6.3, 6.5, 6.7).
 
 ``POST prompt`` gives the connect string, ``POST requests`` takes the code the agent printed (that is the Allow), ``POST grants/<id>/page``
-is Use here and Move here, ``POST pages/<page>/bye`` the goodbye of a page that closes. All behind ``page_guard``; which user a page is of
+is Use here and Move here, ``POST pages/<page>/bye`` the goodbye of a page that closes, ``POST new-key`` the New key button. All behind ``page_guard``; which user a page is of
 is proven by its request, and the page id only says which of that user's pages is meant."""
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from flask import current_app, g, jsonify, request
 from annzarro.agent import fingerprint, wire
 from annzarro.server.policy import agents as settings
 
-from . import activity, datasets, grants, guard, identity, key_grants, page_routes, pages, store, tokens
+from . import activity, datasets, grants, guard, identity, key_change, key_grants, page_routes, pages, store, tokens
 from .shape import PAGE_ID, Route, Shape
 
 BASE = wire.API
@@ -34,10 +34,8 @@ def _door():
     have left agents off."""
     from . import entrance
     found = current_app.extensions.get(entrance.EXTENSION)
-    if found:
-        return found.fingerprint, found.port
     try:
-        return identity.read(page_routes._config()).fingerprint, 0
+        return identity.read(page_routes._config()).fingerprint, found.port if found else 0
     except identity.IdentityError:
         return None
 
@@ -125,11 +123,28 @@ def goodbye(page):
     return jsonify({"bye": True})
 
 
+def make_new_key(config, instance, presser):
+    """New key, for the page without sign-in and for administrators (:mod:`.admin_routes`)."""
+    try:
+        changed = key_change.now(config, instance)
+    except identity.IdentityError as error:
+        return guard.refuse("new_key_unfinished", 503, message=str(error))        # what was done holds; asked again it is completed
+    key_change.tell(config, changed, presser, request.remote_addr)
+    return jsonify({"server_key": changed.fingerprint, "ended": len(changed.ended), "locked": presser == grants.OWNER})
+
+
+def new_key():
+    if current_app.config.get("auth_enabled", False):
+        return guard.refuse("admin_only", 403)          # it ends the agents of every user
+    return make_new_key(page_routes._config(), page_routes._instance(), page_routes._user())
+
+
 ROUTES = (
     Route("prompt", "POST", "prompt", prompt),
     Route("request_paste", "POST", "requests", paste, REQUEST_BODY),
     Route("grant_page", "POST", "grants/<gid>/page", use_here, PAGE_BODY),
     Route("page_bye", "POST", "pages/<page>/bye", goodbye, BYE_BODY),
+    Route("new_key", "POST", "new-key", new_key),
 )
 
 

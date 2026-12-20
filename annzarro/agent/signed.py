@@ -121,7 +121,8 @@ class SignedWay:
         if raw.status != 200:
             raise WayOff(raw.status)
         with self._lock:
-            self._public[door], self.door, self.instance = public, door, told.get("instance")
+            self._public[door], self.instance = public, told.get("instance")
+            self._met(door)
         return told
 
     def me(self, invite=None) -> Optional[dict]:
@@ -149,6 +150,20 @@ class SignedWay:
         answer = self._ask("POST", wire.COLLECT_PATH, {}, body, nonce, message)
         told = answer.json()
         return told if isinstance(told, dict) else {}
+
+    @property
+    def doors(self) -> tuple:
+        """The fingerprints that are taken now: AnnZarro's key, and an announced next one. For the caller's record."""
+        return tuple(self._doors)
+
+    def _met(self, door) -> None:
+        """Under the lock: this key has just signed. The next key is the current one from then on, and the one before it is not taken again."""
+        if door not in self._doors:
+            return                      # it was dropped while its answer was on the way
+        if door != self._doors[0]:
+            self._doors = [door]
+            self._public = {door: self._public[door]}
+        self.door = door
 
     def accept(self, public_key) -> str:
         """Take answers signed by this key too (SubjectPublicKeyInfo, DER): an announced next key. Whether to believe the announcement is the
@@ -180,11 +195,13 @@ class SignedWay:
     # ---- answers --------------------------------------------------------------------------------------------------------------------
 
     def _ask(self, method, path, headers, body, nonce, message) -> Answer:
+        with self._lock:
+            before = dict(self._public)
         try:
             raw = self._send(method, path, {**headers, "Accept-Encoding": "identity"}, body or None)
         except (OSError, http.client.HTTPException):
             raise MayHaveHappened() from None
-        answer = self._read(raw, nonce, message)
+        answer = self._read(raw, nonce, message, before)
         told = answer.json() if answer.status == 401 else None
         if isinstance(told, dict) and told.get("error") == "nonce_refused":
             with self._lock:
@@ -192,8 +209,9 @@ class SignedWay:
             raise MayHaveHappened(answer.status)
         return answer
 
-    def _read(self, raw, nonce, message) -> Answer:
-        """The answer, if AnnZarro signed every field of it as the answer to ``message``."""
+    def _read(self, raw, nonce, message, before) -> Answer:
+        """The answer, if AnnZarro signed every field of it as the answer to ``message``. ``before``: the keys that were taken when it was sent;
+        another thread may have met the next key since."""
         said = {name: _once(raw.headers, header) for name, header in messages.HEADERS[messages.ANSWER].items()}
         signature = _once(raw.headers, wire.SIGNATURE_HEADER)
         if signature is None or None in said.values():
@@ -204,12 +222,12 @@ class SignedWay:
         except ValueError:
             raise SomethingAnswered(raw.status) from None
         with self._lock:
-            known = list(self._public.items())
+            known = list({**before, **self._public}.items())
         door = next((door for door, public in known if keys.verified(public, signed, signature)), None)
         if door is None:
             raise SomethingAnswered(raw.status)
         with self._lock:
-            self.door = door
+            self._met(door)
         self._keep(said["next-nonces"].split(","))
         return Answer(raw.status, said["content-type"], raw.body, said["versions"], said["next-key"])
 
