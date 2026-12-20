@@ -1,6 +1,6 @@
 """Which words of an error a client is told: those AnnZarro wrote, never a library's.
 
-A library's error text can carry sizes, full paths and internals. ``client_text`` is the one place that decides: the words of an
+A library's error text can carry sizes, full paths and internals. ``is_own`` is the one place that decides, and ``client_text`` the usual way to ask it: the words of an
 error are returned when AnnZarro wrote them, else the caller's own sentence, and the library's text goes to the log. An error is ours when its
 class says so (``own_words = True``: ``UserFacingError`` and the typed errors of the readers) or when it was raised through ``own``.
 """
@@ -28,13 +28,17 @@ def rewrap(exc: BaseException, kind: type, message: str = "") -> BaseException:
     return new
 
 
+def is_own(exc: BaseException) -> bool:
+    """Whether the whole message of ``exc`` was written by AnnZarro, so that a client may be told it."""
+    text = _words(exc)
+    return bool(text) and (getattr(exc, "own_words", False) or getattr(exc, "public", None) == text)
+
+
 def client_text(exc: BaseException, otherwise: str) -> str:
     """What a client is told about ``exc``: its words when they are ours, else ``otherwise`` (with ``exc.public``, the part of a mixed
     message that is ours, if it has one)."""
-    text = _words(exc)
-    public = getattr(exc, "public", None)
-    if text and (getattr(exc, "own_words", False) or public == text):
-        return text
+    if is_own(exc):
+        return _words(exc)
     logger.error("%s: %s: %s", otherwise, type(exc).__name__, exc)
     return public_message(otherwise, exc)
 

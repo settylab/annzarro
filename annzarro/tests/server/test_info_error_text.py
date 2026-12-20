@@ -1,5 +1,7 @@
 """A library's error text goes to the log; the client of the dataset information route gets our own sentence. What AnnZarro
 says about its own refusals (a busy, flagged or refused file) is still said. Each test injects an error carrying a marker."""
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 import zarr
 
@@ -84,7 +86,8 @@ def test_our_own_sentence_survives_read_info(tmp_path, monkeypatch, which, where
         monkeypatch.setattr(dataset_info, "_structure_from", refuse)
     with pytest.raises(dataset_info.InfoError) as refused:
         dataset_info.read_info(str(path), ["structure"])
-    assert str(refused.value) == f"Cannot read d.h5ad as AnnData: {error}"
+    said = error.public if which == "busy" else error           # the message of a lock names the file with its full path
+    assert str(refused.value) == f"Cannot read d.h5ad as AnnData: {said}"
 
 
 def test_the_info_route_says_that_a_busy_file_is_busy(tmp_path, monkeypatch):
@@ -100,3 +103,47 @@ def test_the_info_route_says_that_a_busy_file_is_busy(tmp_path, monkeypatch):
     reply = app.test_client().get("/api/v1/datasets/info", query_string={"path": str(path), "parts": "structure"})
     assert (reply.status_code, reply.get_json()["reason"]) == (503, "busy"), reply.get_data(as_text=True)
     assert reply.headers["Retry-After"]
+
+
+def test_every_read_of_a_file_that_is_being_written_is_busy(tmp_path):
+    """The real gate is held, as a save into the file holds it."""
+    import anndata
+    import numpy as np
+    import pandas as pd
+    from annzarro.core import h5ad_gate
+    path = tmp_path / "data" / "d.h5ad"
+    path.parent.mkdir()
+    frame = pd.DataFrame({"x": [1.0, 2.0, 3.0]}, index=["a", "b", "c"])
+    anndata.AnnData(np.ones((3, 2), dtype="float32"), obs=frame, uns={"k": "v"}, obsm={"t": frame.copy()}).write_h5ad(path)
+    client = create_app({"TESTING": True, "auth_enabled": False, "host": "127.0.0.1", "data_dir": str(path.parent),
+                         "log_file": str(tmp_path / "t.log"), "lock_timeout_s": 0.2}).test_client()
+    answers = {}
+    with h5ad_gate.exclusive(str(path)):
+        for route in ("data/cells", "data/genes", "data/names?entity=cells&rows=0", "data/obs", "data/var", "data/X", "data/info",
+                      "data/dataset_structure", "data/uns/k", "data/obsm/t", "datasets/info", "datasets/details",
+                      "dataset/panel-sets"):
+            name, _, more = route.partition("?")
+            asked = dict(part.split("=") for part in more.split("&")) if more else {}
+            # another thread: the one that holds the gate may read
+            with ThreadPoolExecutor(1) as other:
+                reply = other.submit(lambda: client.get(f"/api/v1/{name}", query_string={"dataset_path": str(path), "path": str(path), **asked})).result()
+            body = reply.get_json(silent=True) or {}
+            if (reply.status_code, body.get("reason")) != (503, "busy") or str(tmp_path) in reply.get_data(as_text=True):
+                answers[name] = (reply.status_code, body)
+    assert not answers, answers
+    assert client.get("/api/v1/data/cells", query_string={"dataset_path": str(path)}).status_code == 200
+
+
+def test_one_place_decides_whose_words_an_error_has():
+    from annzarro.core.user_error import is_own, own
+    assert str(dataset_info._cannot_read("/x/d.h5ad", own(ValueError("Words of ours.")))) == "Cannot read d.h5ad as AnnData: Words of ours."
+    busy = atomic_store.LockTimeout("/x/d.h5ad is being written (waited 10 s)")
+    assert not is_own(busy) and "/x/" not in str(dataset_info._cannot_read("/x/d.h5ad", busy))
+    assert "busy" in str(dataset_info._cannot_read("/x/d.h5ad", busy))
+
+
+def test_a_marked_error_keeps_its_sentence_on_the_data_routes(store, tmp_path):
+    client = create_app({"TESTING": True, "auth_enabled": False, "host": "127.0.0.1", "data_dir": str(tmp_path / "data"),
+                         "log_file": str(tmp_path / "t.log")}).test_client()
+    reply = client.get("/api/v1/data/obs", query_string={"dataset_path": "s3://bucket/../d.zarr"})
+    assert reply.status_code == 400 and "must not contain" in reply.get_json()["error"], reply.get_json()

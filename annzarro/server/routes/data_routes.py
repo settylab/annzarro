@@ -18,7 +18,7 @@ import re
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from ...core import zarr_reader
-from ...core.user_error import client_text, public_message
+from ...core.user_error import client_text, is_own, public_message
 from annzarro.utils.host_words import hw
 from ...core.zarr_reader import ZarrFormatError, UnsupportedEncodingError
 from ...core import process_file
@@ -147,6 +147,8 @@ def _reader_error_response(exc, dataset_path):
     A remote store that stops answering is a 504: the failure is upstream of
     this server, and retrying later may well succeed, unlike a 500.
     """
+    if isinstance(exc, atomic_store.LockTimeout):
+        raise exc               # being written: 503 busy, by the app's handler
     if isinstance(exc, DataRequestError):
         return _data_request_error_response(exc)
     if isinstance(exc, ReadTooLargeError):
@@ -206,9 +208,8 @@ def _reader_error_response(exc, dataset_path):
         }), 400
     if isinstance(exc, ValueError):
         logger.warning("Unsupported dataset type for %s: %s", dataset_path, exc)
-        from ...core.user_error import UserFacingError
         return jsonify({
-            "error": (f"Unsupported dataset type for {dataset_path}: {exc}" if isinstance(exc, UserFacingError)
+            "error": (f"Unsupported dataset type for {dataset_path}: {exc}" if is_own(exc)
                       else f"Unsupported dataset type for {dataset_path}"),
             "reason": "unsupported_type",
             "exception": type(exc).__name__,
@@ -708,7 +709,7 @@ def register_data_routes(app, api_version):
         except (PermissionError, ImportError, FileNotFoundError, TimeoutError) as e:
             return _reader_error_response(e, dataset_path)
         except Exception as e:
-            if isinstance(e, (ZarrFormatError, StaleWriteFlagError)):
+            if isinstance(e, (ZarrFormatError, StaleWriteFlagError, atomic_store.LockTimeout)):
                 return _reader_error_response(e, dataset_path)
             logger.error(f"Error getting dataset info for path {dataset_path}: {e}")
             return jsonify({"error": public_message("Failed to get dataset info", e)}), 500

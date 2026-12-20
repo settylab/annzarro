@@ -6,6 +6,7 @@ from .array_response import (array_response, binary_response, categorical_respon
                              check_names_json, stream_names, name_streams, once)
 from .read_guard import ReadBusyError
 from .user_error import client_text, public_message, rewrap
+from ..server.atomic_store import LockTimeout
 from . import categories as category_rules
 from typing import Literal, Optional
 import logging
@@ -18,11 +19,11 @@ logger = logging.getLogger("data_routes")
 def _raise_if_store_error(exc):
     """Let a failed read reach the route's error handler with its reason
     (stale_metadata, read_failed, unsupported_type, key_not_found) instead of
-    a generic 500 here."""
+    a generic 500 here; a file that is being written (LockTimeout) reaches the app's 503 busy."""
     from .zarr_reader import StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError
     from .read_guard import ReadTooLargeError, ReadBusyError
     from .h5ad_write_flag import StaleWriteFlagError
-    if isinstance(exc, (StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError,
+    if isinstance(exc, (LockTimeout, StoreReadError, UnsupportedEncodingError, MissingKeyError, ZarrFormatError,
                         ReadTooLargeError, ReadBusyError, StaleWriteFlagError)):
         raise exc
 
@@ -244,6 +245,8 @@ def _stream_names(dataset_path: str, type: str, reader: Reader, compress: bool):
         except Exception as exc:
             # as get_cell_gene_names wraps a failed read: a 500, not a 400
             raise_if_timeout(exc)
+            if isinstance(exc, LockTimeout):
+                raise
             raise rewrap(exc, RuntimeError, str(exc) or f"Failed to read names ({exc.__class__.__name__})") from exc
     except BaseException:
         close = getattr(chunks, "close", None)
@@ -288,6 +291,8 @@ def extract_cells_genes(dataset_path: str, type: Literal["cells", "genes"], read
             "status": "error",
             type: []
         }), 400
+    except LockTimeout:
+        raise                           # being written: 503 busy
     except RuntimeError as e:
         # Handle operational errors with a 500 Internal Server Error
         error_message = client_text(e, "Failed to read the names")
