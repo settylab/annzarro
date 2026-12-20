@@ -72,6 +72,7 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
  * @param {(values: *) => number} [options.countOf] - the cells a value covers, checked against `context().cells`
  * @param {string} [options.kind] - a source's kind when it does not say
  * @param {string} [options.thing] - what a value is called, in the cells-mismatch message
+ * @param {(id: string) => (Promise|null)} [options.first] - the `decided` of sources that decide on the same edits before these do
  * @param {number} [options.liveDelayMs] - the pause after the last edit
  * @param {Function} [options.setTimer]
  * @param {Function} [options.clearTimer]
@@ -79,7 +80,7 @@ const ON_ITS_WAY = Object.freeze([...PASSING, 'updating', 'building', 'waiting']
 export function createDerivedSources({ store, sources, context, variantOf, hashOf = () => null, editHashOf, keyOf,
     copyOf = (recipe) => recipe,
     isOption = () => true, failureStates = {}, countOf = (values) => values.length,
-    kind: defaultKind = null, thing = 'value', liveDelayMs = 350, press = null,
+    kind: defaultKind = null, thing = 'value', first = () => null, liveDelayMs = 350, press = null,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (t) => clearTimeout(t) }) {
     /** @type {Set<Object>} every handle, in the order consumers came */
     const handles = new Set();
@@ -362,7 +363,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         p.forget = () => { for (const v of wanted) store.forgetEstimate(ctx.dataset, v.hash); };      // the next ask is a new question
         let patience = null;
         const replies = await Promise.race([asked, new Promise((resolve) => { patience = setTimer(() => resolve(null), CHECK_MS); })]);
-        clearTimer(patience);
+        clearTimer(patience); await first(id);
         if (!replies) { p.forget(); asked.then((late) => costKnown(id, mine, late)); }
         costKnown(id, mine, replies);
     }
@@ -428,7 +429,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         next.seconds = null;
         if (next.timer) clearTimer(next.timer);
         const mine = next.token;
-        next.timer = setTimer(() => { decide(id, mine); }, liveDelayMs);
+        next.timer = setTimer(() => { next.decided = decide(id, mine); }, liveDelayMs);
         pending.set(id, next);
         notifySource(id);
     }
@@ -591,6 +592,7 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         usage: (id, by) => usageOf(bySource.get(id) || [], by),
 
         heldOf,
+        decided: (id) => (pending.get(id) || {}).decided || null,      // settles when the edit being checked is applied or held
 
         /** For tests. */
         appliedOf(id) { return applied.get(id) || null; }

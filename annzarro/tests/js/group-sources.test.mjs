@@ -1218,3 +1218,62 @@ test('a press while the cost is still asked for does not wait for that answer, w
     assert.equal(h.read().state, 'ready');
     assert.deepEqual(w.calls.compute.at(-1).recipe.partitionings, [{ source: { type: 'obs', key: 'condition' } }]);
 });
+
+test('the moments of a group are asked for only after the groups of an edit are there, whichever cost is known first', async () => {
+    const { createDerivedStore } = await import('../../../static/js/utils/derived-store.js');
+    for (const order of [['genes', 'groups'], ['groups', 'genes']]) {
+        const asked = { groups: [], genes: [] };            // the costs asked for and not yet told
+        const sent = { groups: [], genes: [] };
+        const apiOf = (what) => ({
+            estimate: () => new Promise((resolve) => { asked[what].push(() => resolve({ estimate: { seconds: 1, tier: 'live', live_max_s: 5, auto_max_s: 60, max_s: 600 } })); }),
+            compute: ({ recipe, signal }) => new Promise((resolve, reject) => {
+                sent[what].push({ recipe, resolve });
+                signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+            })
+        });
+        const tell = async (what) => { for (const fn of asked[what].splice(0)) fn(); await settle(); };
+        let raw = { version: 1, partitionings: [obs('cell_type')] };
+        const timers = [];
+        const sources = GS.createGroupSources({
+            store: createGroupStore({ api: apiOf('groups'), limiter: createLimiter(4) }),
+            genesStore: createDerivedStore({ api: apiOf('genes'), limiter: createLimiter(4) }),
+            host: { source: () => ({ title: 'Grouping 1', kind: 'grouping', recipe: () => raw, shape: GS.GROUPING }), off: () => false, upstream: () => null,
+                cycleOf: () => null, titleOf: (id) => id, kindOf: () => 'grouping', sourceTitle: () => undefined },
+            context: () => ({ dataset: 'd.zarr', subset: null, cells: 6 }),
+            setTimer: (fn) => { const t = { fn }; timers.push(t); return t; }, clearTimer: (t) => { t.fn = () => {}; }
+        });
+        const answer = async (n) => {
+            sent.groups[n].resolve({ header: { type: 'result', version: 1, shape: 'grouping', n_shown: 6, n_grouped: 6, small: {},
+                partitionings: [{ kind: 'categorical', levels: [{ id: 'c:T cell', n: 6 }] }], groups: [{ key: ['c:T cell'], n: 6 }] }, values: {} });
+            await settle();
+        };
+        const consumer = { kind: 'plot', role: 'color', panelId: 'p1' };
+        let moments = null;
+        const groups = sources.watch('g1', { consumer, onChange: () => { if (moments) moments.read(); } });
+        moments = sources.watchGenes('g1', { consumer, option: { group: ['c:T cell'], layer: 'logged' }, onChange: () => moments.read() });
+        groups.read();
+        moments.read();
+        await settle();
+        await tell('groups');
+        await answer(0);
+        await tell('genes');
+        assert.equal(sent.genes.length, 1, 'the group as it was');
+        sent.genes[0].resolve({ header: {}, values: { reply: { n_shown: 6 }, moments: new Float64Array(5) } });
+        await settle();
+
+        raw = { version: 1, partitionings: [obs('cell_type', { unticked: ['c:B cell'] })] };
+        sources.sourceChanged('g1');
+        for (const t of timers.splice(0)) t.fn();
+        await settle();
+        await tell(order[0]);
+        assert.equal(sent.genes.length, 1, `${order[0]} known first: nothing is asked of the group before the groups are there`);
+        await tell(order[1]);
+        assert.equal(sent.groups.length, 2);
+        assert.equal(sent.genes.length, 1, 'the groups are on their way: still nothing');
+        await answer(1);
+        for (const t of timers.splice(0)) t.fn();
+        await tell('genes');
+        assert.equal(sent.genes.length, 2, 'the group is there: its moments are asked for, once');
+        assert.deepEqual(sent.genes[1].recipe.partitionings[0].unticked, ['c:B cell']);
+    }
+});
