@@ -142,6 +142,9 @@
   "test_unknown_host_in_hello_sends_no_code_and_prints_the_sentence",
   "test_while_q8_is_b_a_code_on_plain_loopback_without_a_run_file_is_refused_before_anything_is_sent"
  ],
+ "annzarro/tests/agent/bridge/test_connect_by_prompt.py": [
+  "test_from_a_pasted_prompt_to_a_first_tool_answer"
+ ],
  "annzarro/tests/agent/bridge/test_figures.py": [
   "test_a_figure_name_up_to_the_servers_panel_id_limit_is_a_reference",
   "test_a_figure_over_the_servers_limit_says_when_to_ask_again",

@@ -19,6 +19,16 @@ from annzarro.agent import fingerprint, wire
 
 REQUEST_LABEL = "annzarro request v1"
 COLLECT_LABEL = "annzarro collect v1"
+NAME_CHARS = 40
+NOT_IN_A_NAME = "\"'`<>\\"
+
+
+def clean_name(text) -> str:
+    """The name an agent gave itself: at most ``NAME_CHARS`` characters of printable ASCII without ``"'`<>\\``; any other character is
+    ``?`` (M2-CONTRACT 3h item 8). A name is a label a program gives itself, and this one rule ends look-alike letters, invisible
+    fillers and quote break-outs."""
+    kept = "".join(c if " " <= c <= "~" and c not in NOT_IN_A_NAME else "?" for c in str(text)[:1000])
+    return " ".join(kept.split())[:NAME_CHARS].strip()
 
 
 def written_invitation(letters: str) -> str:
