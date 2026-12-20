@@ -318,7 +318,8 @@ class Entrance:
         for sock in self._sockets:
             sock.close()
         for server in self._servers:
-            server.shutdown()               # its loop closes the socket
+            server.shutdown()               # returns when its loop has ended; the loop's thread closes the socket only after that
+            server.server_close()           # so that the port is free when this returns
         self._servers = []
 
     def finish(self, until) -> None:
