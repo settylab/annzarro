@@ -9,7 +9,8 @@ from typing import Optional
 
 from annzarro.agent import wire
 from annzarro.agent.bridge import local, mcp_stdio, tokens, transport
-from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE, check_reach, unknown_host_message
+from annzarro.agent.bridge.reach import PLAIN_HTTP_MESSAGE, check_reach
+from annzarro.agent.bridge.sentences import unknown_host
 from annzarro.agent.bridge.transport import StepError
 from annzarro.utils.plain_http import UNDECLARED_PROXY, UNDECLARED_PROXY_MESSAGE
 
@@ -107,7 +108,7 @@ def connect_with_code(url: str, instance: str, code: str, name: str, proxy: Opti
                 if ans.status != 200 or not isinstance(data, dict):
                     err = transport.error_word(data.get("error")) if isinstance(data, dict) else None
                     if err == "unknown_host":
-                        raise ConnectError(unknown_host_message(conn.target.host))
+                        raise ConnectError(unknown_host(conn.target.url, asked_only=False).text)
                     if isinstance(data, dict) and data.get("reason") == UNDECLARED_PROXY:
                         raise ConnectError(UNDECLARED_PROXY_MESSAGE)
                     if ans.status == 429:

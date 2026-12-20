@@ -63,7 +63,8 @@ def test_off_the_url_map_has_no_agent_rule(tmp_path):
     app = make_app(tmp_path)
     assert agent_rules(app) == []
     assert "agent" not in app.blueprints and not [b for b in app.blueprints if "agent" in b.lower() or "mcp" in b.lower()]
-    assert [r.rule for r in app.url_map.iter_rules() if AGENT_WORD.search(r.rule) or r.rule.startswith("/mcp")] == []
+    # one address answers: the fixed text that tells an agent with a prompt that agents are off (test_agent_text.py)
+    assert [r.rule for r in app.url_map.iter_rules() if AGENT_WORD.search(r.rule) or r.rule.startswith("/mcp")] == ["/agent"]
     assert [r.endpoint for r in app.url_map.iter_rules() if AGENT_WORD.search(r.endpoint) or "mcp" in r.endpoint.lower()] == []
 
 
@@ -159,7 +160,8 @@ def test_on_the_agent_set_is_registered_and_off_it_is_not(tmp_path, auth):
 def test_on_with_login_only_the_instance_id_and_the_empty_run_directory_exist_before_a_page_asks_for_more(tmp_path):
     make_app(tmp_path, auth=True, agent={"connections": True}, state_dir=str(tmp_path / "state"))
     names = _tree(tmp_path / "state")
-    assert [n for n in names if not n.startswith("agent-identity/")] == ["agent-identity", "instance-id", "run", "run/collect.key", "run/views.pid"]
+    assert [n for n in names if not n.startswith("agent-identity/")] == ["agent-identity", "instance-id", "run", "run/collect.key", "run/known-keys.json",
+                                                                            "run/views.pid"]
     assert "agent-identity/identity.json" in names          # AnnZarro's key, made at every start with agents on
 
 

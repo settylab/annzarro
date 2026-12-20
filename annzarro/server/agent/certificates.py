@@ -20,8 +20,9 @@ def issue(config, key: Key, grant_id: str, ends_ts: float) -> str:
     """The certificate of ``key`` (PEM), valid to the end of its grant. Raises ``identity.IdentityError`` where AnnZarro's key cannot be used."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
-    found = identity.read(config)
-    issuer = x509.load_pem_x509_certificate(found.certificate_file.read_bytes())
+    certificate, own_key = identity.with_standing(config, lambda folder, now: (
+        identity._certificate_file(folder, now.current).read_bytes(), identity._key(folder, now.current)))
+    issuer = x509.load_pem_x509_certificate(certificate)
     # which of two keys of AnnZarro signed it: both carry one name while a key changes
     signed_by = issuer.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value
     made = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, grant_id)]))
@@ -30,7 +31,7 @@ def issue(config, key: Key, grant_id: str, ends_ts: float) -> str:
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
             .add_extension(x509.ExtendedKeyUsage([x509.ExtendedKeyUsageOID.CLIENT_AUTH]), critical=False)
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_subject_key_identifier(signed_by), critical=False)
-            .sign(keys.from_pem(found.key_file.read_bytes()), hashes.SHA384()))
+            .sign(own_key, hashes.SHA384()))
     return made.public_bytes(serialization.Encoding.PEM).decode("ascii")
 
 
