@@ -695,6 +695,12 @@ def configure_app(app: Flask, config: Dict[str, Any]) -> None:
         CORS(app, resources={r"/api/*": {"origins": config.get("cors_origins", "*")}},
              supports_credentials=False)
     
+    # Agents that sign what they send over the page's own port: inside the two below, so that a signed path has no mount point in it
+    from annzarro.server.policy import agents as agent_switch
+    if agent_switch.enabled(config):
+        from annzarro.server.agent.signed_way import SignedWay
+        app.wsgi_app = SignedWay(app, app.wsgi_app)
+
     # A fixed mount point (server.url_prefix), e.g. /explore behind nginx
     inside = app.wsgi_app
     prefix = normalize_url_prefix(config.get("url_prefix"))

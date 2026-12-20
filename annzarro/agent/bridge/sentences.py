@@ -1,0 +1,162 @@
+"""What the helper says to an agent that connects by a key (contract 0.10.0, sections 8.4 and 10). Every sentence is the helper's own: of a
+server's answer only names from a fixed list choose one, and no text of it is ever in one, but the account's name, cleaned.
+
+``connect`` prints the sentence and then, last, what to do now on a line that starts with ``Next:``."""
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from annzarro.agent import version1, wire
+
+
+class Said(NamedTuple):
+    text: str
+    next: str = ""
+
+    def lines(self) -> list:
+        return [*filter(None, self.text.split("\n")), *([f"Next: {self.next}"] if self.next else [])]
+
+
+class CannotConnect(Exception):
+    """A step that failed, with what to say. ``annzarro mcp`` uses the text alone."""
+
+    def __init__(self, said: Said):
+        super().__init__(said.text)
+        self.said = said
+
+
+ASK_PROMPT = "Ask the user for a new prompt."
+TELL = "Tell the user."
+PASTE = ("Give the user the request code exactly as printed and tell them to paste it into AnnZarro (Agents, Allow an agent), in the page "
+         "they want you in. It is not secret. Then run this command again.")
+
+COPIED_WRONGLY = Said("This string was copied wrongly: one of its characters is not right. Copy it again from the prompt. Nothing was sent.",
+                      "Copy the string that starts with AZC1- again from the prompt, whole, and run this command again.")
+NOT_A_STRING = Said("That is not the string of a prompt: it starts with AZC1-. Nothing was sent.",
+                    "Copy the string that starts with AZC1- from the prompt, whole, and run this command again.")
+BUSY = Said("AnnZarro's agent door is busy. Try again in a minute.", "Run this command again in a minute.")
+LOST = Said("No answer came that can be trusted. The call may have happened. Nothing was repeated.", "Run this command again.")
+UNKNOWN = Said("AnnZarro does not know this agent any more: its permission was taken back, or AnnZarro was given a new key. Connect again.", ASK_PROMPT)
+INVITATION_ENDED = Said("The prompt you used is too old: its invitation has ended. Ask the user for a new prompt. Nothing was allowed.", ASK_PROMPT)
+#: for a record with a token, once those are no longer used
+OLD_RECORD = Said("This connection was made by an older annzarro. Connect again with the prompt.", ASK_PROMPT)
+PAUSED = Said("The user has paused this agent. Wait; do not retry in a loop.", "Wait until the user ends the pause.")
+MOVED_UP = "This agent now uses AnnZarro's encrypted door."
+
+#: by the server's word for the end (``grants.WHY_ENDED``)
+ENDED = {
+    "taken_back": "The user took this request back.",
+    "not_allowed": "The user did not allow this request. Nothing was connected.",
+    "page_closed": "AnnZarro's page was closed before you came. Ask the user to open it and paste the code again: {code}",
+    "replaced": "Another agent replaced this one.",
+    "not_collected": "The user's paste waited 10 minutes for you. Ask them to paste the code again: {code}",
+    "removed": "The user removed this agent.",
+    "expired": "This agent's permission ended after 30 days.",
+    "unused": "This agent's permission ended after 7 days without use.",
+    "new_key": "AnnZarro was given a new key.",
+}
+#: the ends after which the same code can be pasted again
+PASTE_AGAIN = ("page_closed", "not_collected")
+CONNECT_ANEW = "To connect again, ask the user for a new prompt."
+
+
+def ended(why, code="") -> Said:
+    """``why``: a word of the server; one that is not known says only that it ended."""
+    text = ENDED.get(why) if isinstance(why, str) else None
+    if text is None:
+        return Said(f"This agent's permission has ended. {CONNECT_ANEW}", ASK_PROMPT)
+    if why in PASTE_AGAIN and code:
+        return Said(text.format(code=code), "Run this command again when the user has pasted the code.")
+    if why == "not_allowed":
+        return Said(text, "Ask the user whether they want you to connect.")
+    return Said(f"{text.split(' Ask ')[0]} {CONNECT_ANEW}", ASK_PROMPT)
+
+
+def another_key(address) -> Said:
+    return Said(f"The program at `{address}` is not the AnnZarro of this prompt: its key is another one. Nothing was sent. If AnnZarro was given a "
+                f"new key, ask the user for a new prompt.", TELL)
+
+
+def wrong_key(error, address) -> Said:
+    """For a ``hello`` without the signature of the prompt's key. What such an answer says only chooses the sentence."""
+    return unknown_host(address) if error.unknown_host else older(address) if error.older else another_key(address)
+
+
+def unknown_host(address) -> Said:
+    return Said(f"The program at `{address}` takes no agents under that name. Use the address from the prompt. If this is that address, the "
+                f"administrator of AnnZarro has to add the name to `agent.public_url` or `server.allowed_hosts`. Nothing was sent.", TELL)
+
+
+def another_program(host, port) -> str:
+    return f"Another program answers at port {port} of `{host}`, not AnnZarro's encrypted door."
+
+
+def nothing_answers(address) -> Said:
+    return Said(f"Nothing answers at `{address}`. AnnZarro may have stopped or moved. Ask the user for a new prompt.", ASK_PROMPT)
+
+
+def door_gone(port) -> Said:
+    return Said(f"This agent uses AnnZarro's encrypted door at port {port}, and AnnZarro does not answer there now. It does not go to the "
+                f"unencrypted way by itself. With a new prompt from the user it chooses the way again.", ASK_PROMPT)
+
+
+CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
+
+
+def way_off(port) -> Said:
+    return Said(f"This AnnZarro takes agents only at its encrypted door, port {port}, and this computer cannot reach it. Its administrator can "
+                f"open that port.", TELL)
+
+
+def something_answered(status) -> Said:
+    return Said(f"Something on the way answered in place of AnnZarro (status {status}). Nothing of it was used.", "Run this command again; if it says the same, tell the user.")
+
+
+def older(address) -> Said:
+    return Said(f"The AnnZarro at `{address}` is older than 0.10 and cannot take this agent. Update AnnZarro where it runs. Nothing was sent.", TELL)
+
+
+def several(names) -> Said:
+    return Said(f"This computer holds several agents for this AnnZarro: {', '.join(names)}. Say which with `--name`. Nothing was sent.",
+                "Run this command again with `--name` and your own name.")
+
+
+def not_yet(code) -> str:
+    return f"The user has not allowed this request yet{f' ({code})' if code else ''}. Run this command again when they have."
+
+
+def not_yet_here(name) -> str:
+    return (f"The user has not allowed this request yet. Tell them to press Allow next to '{name}' in AnnZarro (Agents), in the page they want "
+            f"you in. Run this command again when they have.")
+
+
+def way_words(way, scheme) -> str:
+    """The first words of the agent's line in the panel."""
+    return "Encrypted" if way == wire.WAY_ENTRANCE else "Through the site's https" if scheme == "https" else "Not encrypted (http)"
+
+
+def readable(way, scheme) -> list:
+    """What to say besides a request code where the way can be read."""
+    if way == wire.WAY_ENTRANCE:
+        return []
+    return ["This connection goes through the site's https: the site can read it." if scheme == "https" else
+            "This connection is not encrypted: what you send and receive can be read on the way."]
+
+
+def protection(way, server_hybrid) -> str:
+    """The version, and at the encrypted door the key exchange: from both sides' OpenSSL, since this Python may not name it."""
+    if way != wire.WAY_ENTRANCE:
+        return "Protection version 1."
+    if version1.has_hybrid() and server_hybrid:
+        return f"Protection version 1. Key exchange: {version1.HYBRID} (expected)."
+    where = "AnnZarro's computer" if version1.has_hybrid() else "this computer"
+    return (f"Protection version 1. Key exchange: P-384, not post-quantum, because the Python on {where} has an OpenSSL older than 3.5 "
+            f"(expected).")
+
+
+def page_hint(name, page, new_prompt) -> list:
+    if page != "open":
+        return [f"Its page is closed: tell the user to press Use here next to '{name}' in Agents."]
+    if new_prompt:
+        return [f"If this prompt is from another page: to move it there, tell the user to press Move here next to '{name}'."]
+    return []

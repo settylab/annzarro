@@ -6,7 +6,8 @@ Every agent rule uses exactly one of them, and no rule uses neither (the route-r
 ``page_guard``   for the routes the user's page calls (and the stage document). The user is the signed-in session, or with login off
                  the owner who holds an owner token. A bearer token is never accepted here.
 ``agent_guard``  for ``/mcp`` and ``pair``. Only ``Authorization: Bearer azagt_...`` (a code for ``pair``); cookies are ignored; a
-                 request a browser made on a page's behalf is refused. On the entrance only the key of the client certificate.
+                 request a browser made on a page's behalf is refused. On the entrance only the key of the client certificate, and for
+                 a request that :mod:`.signed_way` built from a signed message only the key that signed it.
 
 The address a request comes from grants nothing. The one place an address is read is the transport rule: a server without sign-in
 takes no token and no pairing over plain HTTP from beyond loopback. A server with sign-in takes them wherever it takes the sign-in
@@ -145,7 +146,7 @@ def host_known(config, host) -> bool:
 
 def _host_ok() -> bool:
     """The Host rule of the agent routes. Not on the entrance: an agent knows AnnZarro by its key there, whatever name it dialled."""
-    return listeners.on_entrance(request.environ) or host_known(current_app.config, request.host)
+    return listeners.by_key(request.environ) or host_known(current_app.config, request.host)
 
 
 def _proxy_headers() -> bool:
@@ -173,14 +174,16 @@ def _https() -> bool:
     """Whether an agent's request counts as HTTPS: the server terminates TLS itself, or ``server.proxy_count`` declares the proxy
     that says so. Stricter than the session cookie's ``Secure`` flag, which follows ``request.is_secure`` alone: gunicorn also
     believes a scheme header from a forwarder on this machine that nobody declared."""
-    if listeners.on_entrance(request.environ):
-        return True
-    if not request.is_secure:
+    return listeners.on_entrance(request.environ) or _site_https(request.environ, current_app.config)
+
+
+def _site_https(environ, config) -> bool:
+    if environ.get("wsgi.url_scheme") != "https":
         return False
-    if current_app.config.get("proxy_count", 0):
+    if config.get("proxy_count", 0):
         return True
-    sock = request.environ.get("gunicorn.socket") or request.environ.get("werkzeug.socket")
-    return isinstance(sock, ssl.SSLSocket) or not any(h in request.headers for h in _SCHEME_HEADERS)
+    sock = environ.get("gunicorn.socket") or environ.get("werkzeug.socket")
+    return isinstance(sock, ssl.SSLSocket) or not any(f"HTTP_{h.upper().replace('-', '_')}" in environ for h in _SCHEME_HEADERS)
 
 
 def transport() -> str:
@@ -360,23 +363,29 @@ def _no_cookies():
     dict.clear(session._get_current_object())
 
 
-def way_in_use() -> str:
-    """How this request of an agent came, in the words the page shows (:mod:`.key_check`)."""
+def way_of(environ, config) -> str:
+    """How a request of an agent came, in the words the page shows (:mod:`.key_check`)."""
     from . import key_check
-    if listeners.on_entrance(request.environ):
+    if listeners.SIGNED in environ:
+        return environ[listeners.SIGNED].way        # said before its headers were left out
+    if listeners.on_entrance(environ):
         return key_check.ENCRYPTED
-    return key_check.SITE_HTTPS if _https() else key_check.HTTP
+    return key_check.SITE_HTTPS if _site_https(environ, config) else key_check.HTTP
 
 
-def _by_certificate():
-    """On the entrance the key of the client certificate is the proof, never a token or a session id: the refusal, or None with the key's
-    grant in ``g.agent_grant``."""
+def way_in_use() -> str:
+    return way_of(request.environ, current_app.config)
+
+
+def _by_key():
+    """The agent's key is the proof, never a token or a session id: on the entrance the key of the client certificate, else the one that
+    signed the request. The refusal, or None with the key's grant in ``g.agent_grant``."""
     from . import certificates, key_check
-    shown = request.environ.get(listeners.PEER_CERT)
-    if not shown:
+    signed, shown = request.environ.get(listeners.SIGNED), request.environ.get(listeners.PEER_CERT)
+    if not signed and not shown:
         return refuse("no_certificate", 401)
     _no_cookies()
-    g.agent_session, key = None, certificates.key_in(shown)
+    g.agent_session, key = None, signed.key if signed else certificates.key_in(shown)
     g.agent_grant, refused = key_check.of_key(current_app.config, key, request.remote_addr or "", way_in_use()) if key else (None, None)
     if g.agent_grant is not None:
         return None
@@ -389,13 +398,13 @@ def agent_guard(view=None, *, token=True):
     def decorate(fn):
         @wraps(fn)
         def guarded(*args, **kwargs):
-            if not _transport_ok():
+            if not listeners.by_key(request.environ) and not _transport_ok():
                 spend_exposed()
             # a request a page made (a form, a fetch, DNS rebinding carries Origin or Sec-Fetch-Site in every modern browser)
             if "Origin" in request.headers or "Sec-Fetch-Site" in request.headers:
                 return refuse("browser_request", 403)
-            if listeners.on_entrance(request.environ):
-                refused = _by_certificate()
+            if listeners.by_key(request.environ):
+                refused = _by_key()
                 return refused if refused is not None else fn(*args, **kwargs)
             if not _host_ok():
                 return refuse("unknown_host", 403)

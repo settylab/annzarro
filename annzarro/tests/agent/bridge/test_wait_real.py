@@ -61,7 +61,8 @@ def running(tmp_path, request):
     data = tmp_path / "data"
     data.mkdir()
     make_rich_store(data / "a.zarr", zarr2=True)
-    server = Server(tmp_path, {}, "agent:\n  connections: true\n")
+    # today's way with a token, which ``--local`` takes where there is no entrance: its Allow names no page, and a drawing is asked in any
+    server = Server(tmp_path, {}, "agent:\n  connections: true\n  entrance: false\n")
     state = tmp_path / "state"
     detached = getattr(request, "param", None) == "detached"
     try:

@@ -44,6 +44,8 @@ def _answer_hello():
         from . import certificates
         shown = request.environ.get(listeners.PEER_CERT)
         return hello.answer(current_app.config, app_state().instance, shown and certificates.key_in(shown), request.args.get("invite"))
+    if listeners.SIGNED in request.environ:
+        return hello.answer(current_app.config, app_state().instance, request.environ[listeners.SIGNED].key, request.args.get("invite"))
     response = jsonify({"annzarro": True, "instance": app_state().instance, "mcp": root() + wire.MCP_PATH,
                         "pairing": guard.pairing_state(), "protocol": PROTOCOL, **guard.transport_fields()})
     response.headers["Cache-Control"] = "no-store"     # the answer depends on how this request came

@@ -1,5 +1,7 @@
 """``annzarro agent check | connect | unlock | fingerprint`` and ``annzarro mcp --connect``: the command line of the bridge.
 
+    annzarro agent connect ADDRESS AZC1-... [--name N] [--again] [--proxy P] [--ca FILE]
+    annzarro agent check URL AZC1-...
     annzarro agent check URL --instance ID [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect URL --instance ID [--code-file | --code-stdin] [--name N] [--proxy P] [--ca FILE | --cert-sha256 H]
     annzarro agent connect --local [--name N]
@@ -9,7 +11,10 @@
     annzarro mcp --connect URL
     annzarro mcp --connect --app
 
-The pairing code is never part of a command line, which every user of the computer can read (M2-CONTRACT 3k): with
+With the string of a prompt (``AZC1-...``) the agent makes a key of its own and prints a request code, which the user pastes into AnnZarro;
+then the same command is run again. Neither text is secret.
+
+The pairing code of the other way is never part of a command line, which every user of the computer can read (M2-CONTRACT 3k): with
 ``--code-file`` it is written into a private file (the command is run twice), ``--code-stdin`` is for a program that owns
 this command's standard input, and at a terminal it is asked for without echo.
 
@@ -22,7 +27,7 @@ import getpass
 import os
 import sys
 
-from annzarro.agent.bridge import app, code_file, connect, local, mcp_stdio, reach, tokens, transport
+from annzarro.agent.bridge import app, code_file, connect, local, mcp_stdio, reach, sentences, tokens, transport
 from annzarro.utils.plain_http import PLAIN_HTTP_NOTE, UNDECLARED_PROXY_NOTE
 
 EXTRA_HELP = ("The proxy comes from --proxy, else HTTPS_PROXY (HTTP_PROXY for http://), else ALL_PROXY; NO_PROXY is "
@@ -86,12 +91,15 @@ def add_parsers(subparsers) -> None:
 
     chk = sub.add_parser("check", help="Say which hop to an AnnZarro fails (sends no code and no secret)")
     chk.add_argument("url", metavar="URL")
-    chk.add_argument("--instance", metavar="ID", required=True, help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
+    chk.add_argument("string", nargs="?", metavar="AZC1-...", help="The string of the prompt: say which way an agent would take")
+    chk.add_argument("--instance", metavar="ID", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     _tls_args(chk)
     chk.set_defaults(func=cmd_check)
 
     con = sub.add_parser("connect", help="Pair with an AnnZarro and save the token (mode 0600)")
     con.add_argument("url", nargs="?", metavar="URL")
+    con.add_argument("string", nargs="?", metavar="AZC1-...", help="The string of the prompt. It is not secret")
+    con.add_argument("--again", action="store_true", help="With AZC1-...: ask for a new connection although the saved one works")
     con.add_argument("--instance", metavar="ID", help="The instance id from the Connect text (8 to 32 hexadecimal characters; give all 32)")
     code = con.add_mutually_exclusive_group()
     code.add_argument("--code-file", action="store_true",
@@ -122,6 +130,7 @@ def add_parsers(subparsers) -> None:
                      help="The address saved by `annzarro agent connect`; or give --app instead")
     mcp.add_argument("--app", action="store_true", help="The AnnZarro desktop app running on this computer")
     mcp.add_argument("--instance", metavar="ID", help="Which saved connection, if more than one has this address")
+    mcp.add_argument("--name", help="Which of your agents, if this computer holds several for this address")
     mcp.add_argument("--proxy", help="Proxy to reach the server through. " + EXTRA_HELP)
     _where_args(mcp)
     mcp.set_defaults(func=cmd_mcp)
@@ -132,7 +141,25 @@ def _fail(msg: str, rc: int = 1) -> int:
     return rc
 
 
+def _check_by_key(args) -> int:
+    from annzarro.agent.bridge import key_connect
+    if args.instance or args.cert_sha256:
+        return _fail("With the string of a prompt only --proxy and --ca apply.", 2)
+    try:
+        _say(key_connect.check(args.url, args.string, proxy=args.proxy, ca_file=args.ca))
+    except sentences.CannotConnect as e:
+        _say(e.said, sys.stderr)
+        return 1
+    except ValueError as e:
+        return _fail(str(e), 2)
+    return 0
+
+
 def cmd_check(args) -> int:
+    if args.string:
+        return _check_by_key(args)
+    if not args.instance:
+        return _fail("Give the string of the prompt (AZC1-...), or --instance ID.", 2)
     try:
         res = reach.check_reach(args.url, args.instance, proxy=args.proxy, ca_file=args.ca, pin=args.cert_sha256)
     except ValueError as e:
@@ -159,8 +186,42 @@ def _pairing_code(args) -> str:
     return ""
 
 
+def _say(said: sentences.Said, to=None) -> None:
+    for line in said.lines():
+        print(line, file=to)
+
+
+def _connect_by_key(args) -> int:
+    from annzarro.agent.bridge import key_connect, records
+    if args.local or args.app or args.code_file or args.code_stdin or args.instance or args.cert_sha256:
+        return _fail("With the string of a prompt only --name, --again, --proxy and --ca apply.", 2)
+    try:
+        _say(key_connect.connect(args.url, args.string, args.name or _default_name(), again=args.again, proxy=args.proxy, ca_file=args.ca))
+    except sentences.CannotConnect as e:
+        _say(e.said, sys.stderr)
+        return 1
+    except (ValueError, records.RecordError) as e:
+        return _fail(str(e))
+    return 0
+
+
+def _connect_here(run, args) -> int:
+    """``--local`` and ``--app`` at an AnnZarro whose run file names its door."""
+    from annzarro.agent.bridge import key_local, records
+    try:
+        _say(key_local.connect(run, args.name or _default_name(), again=args.again))
+    except sentences.CannotConnect as e:
+        _say(e.said, sys.stderr)
+        return 1
+    except records.RecordError as e:
+        return _fail(str(e))
+    return 0
+
+
 def cmd_connect(args) -> int:
     name = args.name or _default_name()
+    if args.string is not None:
+        return _connect_by_key(args)
     if args.code is not None:
         return _fail(CODE_IN_ARGV, 2)
     has_code = args.code_file or args.code_stdin
@@ -169,10 +230,15 @@ def cmd_connect(args) -> int:
             if args.url or has_code or args.local:
                 return _fail("--app takes no address, no code and no --local.", 2)
             run = app.read_endpoint(args.instance)
+            if run.entrance:
+                return _connect_here(run, args)
             out = connect.connect_local(app.state_dir_of(run), name, instance=run.instance)
         elif args.local:
             if args.url or has_code:
                 return _fail("--local takes no address and no code.", 2)
+            run = local.find_run_file(_state_dir(args), args.instance)
+            if run is not None and run.entrance:
+                return _connect_here(run, args)
             out = connect.connect_local(_state_dir(args), name, instance=args.instance)
         else:
             if not (args.url and args.instance):
@@ -244,8 +310,14 @@ def cmd_mcp(args) -> int:
     try:
         if args.app:
             return _mcp_app(args)
+        from annzarro.agent.bridge import key_mcp
+        found = key_mcp.find(args.connect, args.name, args.instance)
+        if found:
+            return mcp_stdio.pump(key_mcp.Forwarder(found.files, proxy=args.proxy))
         return mcp_stdio.run(args.connect, instance=args.instance, proxy=args.proxy, state_dir=_state_dir_or_none(args))
-    except (tokens.TokenFileError, local.LocalError, connect.ConnectError, transport.StepError) as e:
+    except sentences.CannotConnect as e:
+        return _fail(e.said.text)
+    except (ValueError, tokens.TokenFileError, local.LocalError, connect.ConnectError, transport.StepError) as e:
         return _fail(getattr(e, "message", None) or str(e))
 
 
@@ -254,6 +326,14 @@ def _mcp_app(args) -> int:
     (stdout stays the protocol's)."""
     run = app.read_endpoint(args.instance)
     state = app.state_dir_of(run)
+    if run.entrance:
+        from annzarro.agent.bridge import key_local, key_mcp
+        found = key_mcp.find(None, args.name, run.instance)
+        if found is None and not tokens.token_path(run.instance).exists():
+            _say(key_local.connect(run, args.name or DEFAULT_NAME), sys.stderr)
+            found = key_mcp.find(None, args.name, run.instance)
+        if found is not None:
+            return mcp_stdio.pump(key_mcp.Forwarder(found.files, proxy=args.proxy, state_dir=state))
     if not tokens.token_path(run.instance).exists():
         connect.connect_local(state, DEFAULT_NAME, instance=run.instance)
         print("Connected. The user must press Allow in AnnZarro.", file=sys.stderr)

@@ -84,6 +84,10 @@ _declare("agent.reach_note", Text(max_length=300), "", "Note for agents' connect
 _declare("agent.entrance", Bool(), True, "Encrypted entrance for agents",
          "Whether AnnZarro opens an address of its own for agents beside the page: TLS 1.3 with AnnZarro's own key, which agents check. "
          "Default on. Off, there is no such address; the key is made all the same.")
+_declare("agent.plain_http", Bool(), True, "Signed requests over plain HTTP",
+         "Whether agents that cannot reach that address may use the page's own port over plain HTTP. Each request is then signed by the agent "
+         "and each answer by AnnZarro, so nobody on the way can change them or act as the agent; others on the network can read them. Default "
+         "on. Off, such agents need the encrypted entrance or a site with HTTPS.")
 _declare("agent.port", Int(min=0, max=65535), 0, "Port of the agents' entrance",
          "The port agents connect to, on every address the page has and on this computer's own (127.0.0.1 and ::1). 0, the default: the port used last, else the next free one after "
          "the page's. With a port set here and in use, agents are off until it is free.")
@@ -92,7 +96,7 @@ _declare("agent.min_version", Int(min=1, max=PROTECTION_VERSION, restrictive="hi
 
 SETTINGS = ("agent.images", "agent.values", "agent.max_level", "agent.owner_max_age_h", "agent.owner_idle_h", "agent.http_max_age_h",
             "agent.http_idle_h", "agent.renders_per_hour", "agent.render_plot_s", "agent.render_max_mb",
-            "agent.render_keep_min", "agent.public_url", "agent.reach_note", "agent.entrance", "agent.port",
+            "agent.render_keep_min", "agent.public_url", "agent.reach_note", "agent.entrance", "agent.plain_http", "agent.port",
             "agent.min_version")
 
 
@@ -163,7 +167,7 @@ def entrance_problems(config: Mapping[str, Any]) -> list:
     """What is wrong with the settings of the entrance, one clause each. They keep agents off: a value that was meant to close something
     must not silently leave it open."""
     from annzarro.server.policy import REGISTRY, config_lookup
-    expected = {"agent.entrance": "true or false", "agent.port": "a port from 1 to 65535, or 0",
+    expected = {"agent.entrance": "true or false", "agent.plain_http": "true or false", "agent.port": "a port from 1 to 65535, or 0",
                 "agent.min_version": f"{PROTECTION_VERSION}, the only protection version this AnnZarro has"}
     problems = []
     for name, what in expected.items():

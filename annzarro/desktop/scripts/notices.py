@@ -10,8 +10,9 @@ file) and writes ``THIRD_PARTY_NOTICES/`` next to the executable:
   pip distribution that contributed a file to the bundle (numpy's, for one,
   covers the OpenBLAS and GCC runtime libraries its wheel vendors);
 * ``native/``: the licences of libraries copied from the build machine's
-  Python installation or system (OpenSSL, libffi, zlib, ...), from
-  ``annzarro/desktop/notices/``;
+  Python installation or system (OpenSSL, libffi, zlib, ...), of those linked
+  into the interpreter itself, and of those inside a wheel's binary (the Rust
+  crates and the OpenSSL of ``cryptography``), from ``annzarro/desktop/notices/``;
 * ``README.txt``: an index.
 
 A library nobody accounts for stops the build, and so does a library that
@@ -40,6 +41,9 @@ FORBIDDEN = [
     ("libtinfo*", "ncurses terminfo, needed only by readline/curses"),
     ("libncurses*", "ncurses, needed only by readline/curses"),
     ("libedit*", "libedit, needed only by readline"),
+    ("_dbm.*", "Python's dbm module contains Berkeley DB (AGPL-3.0); freeze.EXCLUDES must keep it out"),
+    ("_gdbm.*", "GNU dbm is GPL-3.0"),
+    ("libdb-*", "Berkeley DB is AGPL-3.0 from version 6"),
 ]
 
 #: Native libraries from the build machine: (file pattern, component,
@@ -82,6 +86,32 @@ NATIVE = [
     ("api-ms-win-*.dll", "Microsoft Universal C runtime", "Microsoft redistributable",
      ["microsoft-vc-runtime.txt"]),
 ]
+
+#: Libraries linked into the interpreter itself, which no file of the bundle shows: the built-in module that needs each
+#: (component, SPDX licence, notice files). The Python the app is built with has them all inside libpython.
+BUILT_IN = {
+    "_ssl": ("OpenSSL", "Apache-2.0", ["openssl-LICENSE.txt"]),
+    "_ctypes": ("libffi", "MIT", ["libffi-LICENSE.txt"]),
+    "zlib": ("zlib", "Zlib", ["zlib-LICENSE.txt"]),
+    "_bz2": ("bzip2", "bzip2-1.0.6", ["bzip2-LICENSE.txt"]),
+    "_lzma": ("xz (liblzma)", "0BSD OR public domain", ["xz-COPYING.txt"]),
+    "_zstd": ("Zstandard", "BSD-3-Clause", ["zstd-LICENSE.txt"]),
+    "_uuid": ("util-linux libuuid", "BSD-3-Clause", ["libuuid-BSD-3-Clause.txt"]),
+    "pyexpat": ("Expat", "MIT", ["expat-COPYING.txt"]),
+    "_decimal": ("libmpdec", "BSD-2-Clause", ["python-acknowledgements.txt"]),
+    "_sqlite3": ("SQLite", "public domain", ["sqlite-public-domain.txt"]),
+    "_curses": ("ncurses", "X11-distribute-modifications-variant (MIT style)", ["ncurses-COPYING.txt"]),
+    "readline": ("libedit", "BSD-3-Clause", ["libedit-COPYING.txt"]),
+}
+
+#: Licences a library inside a wheel's binary may have, the preferred one first: where a crate offers a choice, the first one it offers.
+CRATE_LICENCES = ("Apache-2.0", "Apache-2.0 WITH LLVM-exception", "MIT", "BSD-3-Clause", "BSD-2-Clause", "ISC", "Zlib", "Unicode-3.0")
+APACHE = "apache-2.0.txt"
+#: The notice of every crate that does not come under Apache-2.0 alone: those licences ask for the author's own lines.
+CRATE_NOTICES = {
+    "asn1": "rust-asn1-LICENSE.txt", "asn1_derive": "rust-asn1-LICENSE.txt", "openssl-sys": "rust-openssl-sys-LICENSE.txt",
+    "pem": "rust-pem-LICENSE.txt", "unicode-ident": "unicode-3.0.txt",
+}
 
 #: Native libraries a pip wheel vendors: the notice of the library itself,
 #: in addition to the distribution's own licence files.
@@ -167,12 +197,54 @@ class Distributions:
             return None
         return self.owner.get(rel)
 
+    def sboms(self, key):
+        return sorted((self.dists[key]["info"] / "sboms").glob("*.json"))
+
     def licence_files(self, key):
         info = self.dists[key]["info"]
         files = [p for p in info.rglob("*") if p.is_file() and (
             p.parent.name == "licenses" or "licenses" in p.relative_to(info).parts
             or LICENCE_FILE.match(p.name))]
         return sorted(files)
+
+
+def crate_licence(expression):
+    """The licences taken from an SPDX expression as crates write it, ``(A OR B) AND C``: one of each choice. None where one has none that
+    may ship."""
+    taken = []
+    for part in expression.split(" AND "):
+        offered = {offer.strip() for offer in part.strip("() ").split(" OR ")}
+        found = next((known for known in CRATE_LICENCES if known in offered), None)
+        if found is None:
+            return None
+        taken.append(found)
+    return taken
+
+
+def inside(sboms):
+    """What a wheel's component lists (``*.dist-info/sboms``) say is linked into its binaries: ``(entries, problems)``, an entry being
+    (component, licence, notice files). Rust crates and OpenSSL; libraries that are files of their own are found by their names."""
+    crates, entries, problems = [], [], []
+    for path in sboms:
+        for part in json.loads(path.read_text(encoding="utf-8")).get("components", []):
+            purl, name = part.get("purl") or "", f"{part['name']} {part.get('version', '')}".strip()
+            if purl.startswith("pkg:generic/openssl@"):
+                entries.append((f"OpenSSL {part.get('version', '')}".strip(), "Apache-2.0", ["openssl-LICENSE.txt"]))
+            elif purl.startswith("pkg:cargo/"):
+                said = [x.get("expression") or (x.get("license") or {}).get("id") or "" for x in part.get("licenses", [])]
+                taken = crate_licence(" AND ".join(f"({x})" for x in said)) if said else None
+                notice = CRATE_NOTICES.get(part["name"])
+                if taken is None:
+                    problems.append(f"the crate {name}: no licence that may ship in {said or 'its entry'}")
+                elif set(taken) - {"Apache-2.0", "Apache-2.0 WITH LLVM-exception"} and not notice:
+                    problems.append(f"the crate {name} ({', '.join(taken)}): no notice known; add it to CRATE_NOTICES in "
+                                    "annzarro/desktop/scripts/notices.py")
+                else:
+                    crates.append((taken, [notice] if notice else []))
+    if crates:
+        entries.append((f"{len(crates)} Rust crates", " AND ".join(sorted({x for taken, _ in crates for x in taken})),
+                        sorted({APACHE, *(f for _, files in crates for f in files)})))
+    return entries, problems
 
 
 def _licence_of(meta):
@@ -188,13 +260,15 @@ def _licence_of(meta):
     return " AND ".join(c.strip() for c in classifiers)
 
 
-def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=None):
+def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=None, built_in=(), gnu_readline=False):
     """Write ``dist_dir/THIRD_PARTY_NOTICES`` and return the inventory.
 
     ``build_dir`` is PyInstaller's work directory for the spec (holding
     COLLECT-00.toc and PYZ-00.toc), ``site_packages`` the build venv's,
     ``python_prefix`` the base Python installation (``sys.base_prefix``),
-    ``exe_name`` the launcher executable's file name.
+    ``exe_name`` the launcher executable's file name, ``built_in`` the modules
+    inside the interpreter (``sys.builtin_module_names``), and ``gnu_readline``
+    whether its ``readline`` is GNU's.
 
     The inventory (also ``inventory.json``) has one entry per component:
     its licence, how it is shipped and the bundle files that are its.
@@ -245,6 +319,12 @@ def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=No
         else:
             problems.append(f"{name} (from {source}): no licence notice known; add it to "
                             "NATIVE in annzarro/desktop/scripts/notices.py")
+    if gnu_readline and "readline" in built_in:
+        problems.append("the interpreter itself contains GNU Readline (GPL-3.0): build with another Python")
+    contained = {}
+    for key in used_dists:
+        contained[key], wrong = inside(dists.sboms(key))
+        problems += [f"{key}: {why}" for why in wrong]
     if problems:
         raise SystemExit("third-party notices:\n  " + "\n  ".join(problems))
 
@@ -278,6 +358,15 @@ def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=No
                           "shipped": "Python package (pip wheel)",
                           "notice": f"python-packages/{folder.name}/",
                           "files": sorted(used_dists[key])})
+        for component, licence, texts in contained[key]:
+            for f in texts:
+                shutil.copy(NOTICES_SRC / f, out / "native" / f)
+            inventory.append({"component": f"{component} in {key}", "licence": licence, "shipped": f"inside the binary of {key}",
+                              "notice": ", ".join([f"native/{f}" for f in texts] + [f"python-packages/{folder.name}/sboms/"]), "files": []})
+        if contained[key]:
+            (folder / "sboms").mkdir()
+            for f in dists.sboms(key):
+                shutil.copy(f, folder / "sboms" / f.name)
 
     for component in sorted(natives):
         (pattern, comp, spdx, files), names, owner = natives[component]
@@ -288,6 +377,15 @@ def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=No
         inventory.append({"component": comp, "licence": spdx, "shipped": how,
                           "notice": ", ".join(f"native/{f}" for f in files),
                           "files": sorted(names)})
+
+    for module in sorted(set(built_in) & set(BUILT_IN)):
+        comp, spdx, files = BUILT_IN[module]
+        if comp in natives:
+            continue
+        for f in files:
+            shutil.copy(NOTICES_SRC / f, out / "native" / f)
+        inventory.append({"component": comp, "licence": spdx, "shipped": "inside the Python interpreter",
+                          "notice": ", ".join(f"native/{f}" for f in files), "files": []})
 
     # The launcher executable is PyInstaller's bootloader.
     pyi = dists.dists.get("pyinstaller") or dists.dists.get("PyInstaller")
@@ -311,8 +409,9 @@ def write_notices(dist_dir, build_dir, site_packages, python_prefix, exe_name=No
         "and Chromium: LICENSE.electron.txt and LICENSES.chromium.html in the app.",
         "The executable's launcher is PyInstaller's bootloader (GPL-2.0-or-later",
         "with the PyInstaller exception, which permits distributing it with any",
-        "program under any licence). Every native library is a separate file that",
-        "can be replaced. inventory.json lists every bundled file by component.",
+        "program under any licence). A native library is a separate file that can",
+        "be replaced, but for those named as inside the interpreter or inside a",
+        "package's binary. inventory.json lists every bundled file by component.",
         "",
     ]
     rows = [(e["component"], e["licence"], e["notice"]) for e in inventory]
