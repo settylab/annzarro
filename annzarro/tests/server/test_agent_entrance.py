@@ -596,6 +596,39 @@ def test_it_holds_the_addresses_of_the_page_on_one_port(serve):
             sock.close()
 
 
+@pytest.mark.parametrize("held,opened", [
+    (["10.1.2.3"], ["10.1.2.3", "127.0.0.1", "::1"]), (["127.0.0.1"], ["127.0.0.1", "::1"]), (["127.0.0.1", "::1"], ["127.0.0.1", "::1"]),
+    (["0.0.0.0"], ["0.0.0.0", "::1"]), (["::"], ["::", "127.0.0.1"]), (["0.0.0.0", "::"], ["0.0.0.0", "::"])])
+def test_the_loopback_addresses_are_always_among_them(monkeypatch, held, opened):
+    monkeypatch.setattr(listeners, "_wildcard_covers_loopback", lambda: True)
+    assert listeners.and_loopbacks(held) == opened
+
+
+def test_where_a_wildcard_does_not_keep_others_off_loopback_both_are_opened(monkeypatch):
+    monkeypatch.setattr(listeners, "_wildcard_covers_loopback", lambda: False)         # not Linux
+    assert listeners.and_loopbacks(["0.0.0.0", "::"]) == ["0.0.0.0", "::", "127.0.0.1", "::1"]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="other systems have 127.0.0.1 alone of 127/8")
+def test_a_page_that_is_not_on_loopback_has_an_entrance_there(serve):
+    """As with ``--host`` and the machine's own address: 127.0.0.2 stands for it. Programs on this computer find the door."""
+    port = free_port(2)
+    served = serve(port=port, auth=True, **{listeners.KEY: {"addresses": ["127.0.0.2"], "port": port, "taken": []}})
+    assert served.entrance.addresses[:2] == ["127.0.0.2", "127.0.0.1"] and served.entrance.local_url() == f"https://127.0.0.1:{served.port}"
+    for address in ("127.0.0.2", "127.0.0.1"):
+        assert served.ask("GET", HELLO, address=address).status == 200
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="other systems have 127.0.0.1 alone of 127/8")
+def test_the_port_must_be_free_on_loopback_too(serve):
+    port = free_port(2)
+    page = {listeners.KEY: {"addresses": ["127.0.0.2"], "port": port, "taken": []}}
+    with _taken(port + 1):
+        refused = serve(port=port, auth=True, agent={"connections": True, "port": port + 1}, **page)
+        assert refused.entrance is None and f"the agent port {port + 1} is in use" in refused.problem
+        assert serve(port=port, auth=True, **page).port == port + 2, "with no port set the next free one is taken"
+
+
 def _taken(port):
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

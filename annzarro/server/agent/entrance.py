@@ -273,7 +273,7 @@ class Entrance:
         self.addresses = [sock.getsockname()[0] for sock in sockets]
 
     def local_url(self):
-        """The address for programs on this computer; None where it has no loopback address, for ``local/*`` answers nobody else."""
+        """The address for programs on this computer. None only where the computer has no loopback address: ``local/*`` answers nobody else."""
         address = listeners.literal_for({"addresses": self.addresses})
         return address and f"https://{listeners.shown(address, self.port)}"
 
@@ -351,7 +351,8 @@ def _open(config):
 
 
 def _listen(config):
-    """``(sockets, None)``: every address the page's side holds, on one port; or ``(None, problem)``."""
+    """``(sockets, None)``: every address the page's side holds and both loopback ones, on one port; or ``(None, problem)``. Programs on this
+    computer come by a loopback address, whatever ``--host`` names."""
     declared = config.get(listeners.KEY)
     page = int(declared["port"] if declared else config.get("port") or 8000)
     chosen = settings.setting(config, "agent.port")
@@ -365,7 +366,7 @@ def _listen(config):
         ports = [port for port in (last, *after) if port is not None and port != page]
     failure = None
     try:
-        addresses = declared["addresses"] if declared else listeners.named(config.get("host") or "127.0.0.1")
+        addresses = listeners.and_loopbacks(declared["addresses"] if declared else listeners.named(config.get("host") or "127.0.0.1"))
         for port in ports:
             try:
                 return listeners.hold_all(addresses, port), None

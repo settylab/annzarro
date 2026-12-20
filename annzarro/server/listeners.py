@@ -140,6 +140,12 @@ def named(host) -> list:
     return [sockaddr[0] for _, sockaddr in _resolve(str(host), 0)]
 
 
+def and_loopbacks(addresses) -> list:
+    """``addresses``, and each loopback address that none of them covers."""
+    return [*addresses, *(address for family, address in LOOPBACKS
+                          if address not in addresses and not (_wildcard_covers_loopback() and WILDCARD[family] in addresses))]
+
+
 def hold_all(addresses, port) -> list:
     """Listening sockets on ``port`` of every one of ``addresses`` (0: a free one, the same for all). ``OSError`` where one cannot be had;
     an address of a family this machine lacks is left out, as in :func:`hold`."""
