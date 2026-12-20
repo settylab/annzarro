@@ -2,15 +2,20 @@
  * The Agents side panel (amendment 1 "The button and the panel"): a shell that holds the sections, opens from the button, closes with
  * Escape or its close button, and repaints a section only when what it shows changed (the state arrives every 2 seconds).
  *
- * Order: owner warning, drawing status, Waiting for you, Agents, Connect an agent, Drawn for you, Activity, foot.
+ * Order: owner warning, drawing status, Waiting for you, the codes the user pasted, Drawn for you, Agents, Connect an agent (the request code,
+ * then the ways from before it, folded), Activity, foot.
  */
 import { h, button, repaint, clock } from './dom.js';
 import { agentsSection } from './panel-agents.js';
 import { waitingSection, drawingSection, drawnSection } from './panel-waiting.js';
 import { createConnectSection } from './panel-connect.js';
+import { createGiveSection } from './panel-give.js';
+import { requestsSection } from './panel-requests.js';
+import { NEW_KEY } from './connect-words.js';
+import { canMakeKey } from './api.js';
 import { createActivitySection } from './panel-activity.js';
 import { GUIDE_URL } from './facts.js';
-import { dialogNote } from '../ui/card-dialog.js';
+import { dialogNote, askInCard } from '../ui/card-dialog.js';
 
 const OWNER_WARNING = 'This AnnZarro has no sign-in. Other users of this machine can open it and see its data.';
 const OWNER_WARNING_TAIL = 'Agents work only in a browser tab you unlocked.';
@@ -22,6 +27,7 @@ export function createPanel(ctx) {
     let state = null;
     let said = null;             // {place, text, host}: why the user's last decision is not what is shown
     const sigs = {};
+    const stills = {};           // the same without the time of an agent's last request
     const root = h('aside', { class: 'agents-panel', attrs: { id: 'agents-panel', role: 'complementary', 'aria-label': 'Agents', hidden: true, tabindex: '-1' } });
     const warning = h('div', { class: 'agents-warning', attrs: { hidden: true, id: 'agents-owner-warning' } });
     const lockButton = button('Lock', () => ctx.lock(), { focusKey: 'lock', attrs: { title: 'Lock this page again: it needs a new key to use agents' } });
@@ -29,11 +35,14 @@ export function createPanel(ctx) {
     const header = h('div', { class: 'agents-panel-head' }, h('h2', { class: 'fs-5 mb-0 flex-grow-1', text: 'Agents' }), lockButton,
         h('button', { class: 'btn-close', attrs: { type: 'button', 'aria-label': 'Close the Agents panel' }, on: { click: () => close() } }));
     const foot = h('div', { class: 'agents-foot d-flex gap-2 flex-wrap' });
-    const hosts = { drawing: h('div'), waiting: h('div'), agents: h('div'), drawn: h('div'), foot };
-    const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged });
+    const hosts = { drawing: h('div'), waiting: h('div'), requests: h('div'), agents: h('div'), drawn: h('div'), foot };
+    const connect = createConnectSection({ api: ctx.api, getState: () => state, instance: ctx.instance, dataset: ctx.dataset, onChanged: ctx.onChanged, heading: false });
+    const give = createGiveSection({ api: ctx.api, getState: () => state, instance: ctx.instance, isOpen: () => !root.hidden, paste: ctx.paste, hasDataset: () => !ctx.openPath || !!ctx.openPath() });
+    const older = h('details', { class: 'agents-older' }, h('summary', { class: 'small', text: 'Other ways to connect' }),
+        h('p', { class: 'small text-muted mb-1', text: 'For an annzarro program from before 0.10, or a program without it.' }), connect.el);
     const activity = createActivitySection({ api: ctx.api, getState: () => state });
     // the order of the panel (contract 3c): owner warning, drawing status, Waiting for you, Drawn for you, Agents, Connect, Activity, foot
-    root.append(header, warning, hosts.drawing, hosts.waiting, hosts.drawn, hosts.agents, connect.el, activity.el, foot);
+    root.append(header, warning, hosts.drawing, hosts.waiting, hosts.requests, hosts.drawn, hosts.agents, give.el, older, activity.el, foot);
     const keys = typeof window === 'undefined' ? document : window;      // Node tests have no window
     // Escape closes the panel wherever the focus is, except where Escape means something else: a dialog, an open menu, a field outside it
     const onEscape = (e) => {
@@ -49,6 +58,10 @@ export function createPanel(ctx) {
     function section(name, host, slice, build) {
         const sig = JSON.stringify(slice);
         if (sigs[name] === sig) return;
+        // an agent at work changes its own row all the time: a question the user is reading in it stays until something else changes
+        const still = JSON.stringify(slice, (key, value) => (key === 'last_used' || key === 'last_address' ? undefined : value));
+        if (host.querySelector('.session-card-ask') && stills[name] === still) return;
+        stills[name] = still;
         sigs[name] = sig;
         repaint(host, build);
         if (said && said.place.name === name) saySo();
@@ -66,26 +79,40 @@ export function createPanel(ctx) {
         if (said) dialogNote(said.host, '');
         said = text ? { place, text } : null;
         if (!said || !state) return;
-        for (const name of ['waiting', 'agents', 'foot']) delete sigs[name];      // a control may still show the choice that did not count
+        for (const name of ['waiting', 'requests', 'agents', 'foot']) delete sigs[name];      // a control may still show the choice that did not count
         refresh(state);
     }
 
     function paintFoot() {
         const { version, paused } = state;
         const grants = (state.grants || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
+        const some = grants.length + (state.requests || []).filter((r) => r.ended === null).length;       // Pause all takes back a pasted request too
         const unlocked = state.owner && !(state.policy && state.policy.reach && state.policy.reach.desktop) ? state.owner.expires : null;
-        section('foot', foot, [state.paused, state.version, grants.length, unlocked], () => {
+        section('foot', foot, [state.paused, state.version, grants.length, some, unlocked], () => {
             const pause = button(state.paused ? 'Resume all agents' : 'Pause all agents', () => ctx.act('all', (api) => api.pauseAll(!paused, paused ? version : undefined)), { focusKey: 'pause-all' });
             const revoke = button('Revoke all', () => ctx.revokeAll(), { kind: 'danger', focusKey: 'revoke-all' });
-            pause.disabled = revoke.disabled = !grants.length;
+            pause.disabled = !some;
+            revoke.disabled = !grants.length;
             // the date is always said: a time alone would read as today's
             const until = unlocked && h('p', { class: 'small text-muted w-100 mb-0 agents-unlocked-until', text: `This page stays unlocked until ${clock(unlocked, new Date(0))}.` });
-            return [until, pause, revoke];
+            // without sign-in the page is the owner's; whose press it is with sign-in is the route's to say
+            const newKey = (ctx.canMakeKey ?? canMakeKey) && state.login === false ? button('New key\u2026', async () => {
+                if (await askInCard(foot, NEW_KEY, 'Make a new key')) await ctx.act('all', (api) => api.newKey());
+            }, { kind: 'danger', focusKey: 'new-key' }) : null;
+            return [until, pause, revoke, newKey];
         });
+    }
+
+    /** The row or card that holds the keyboard focus. */
+    function focused() {
+        const active = document.activeElement;
+        const item = active && active !== root && root.contains(active) && active.closest && active.closest('[data-grant], [data-render]');
+        return item ? placeOf(item.dataset.grant || item.dataset.render) : null;
     }
 
     function refresh(next) {
         state = next;
+        const held = focused();
         warning.hidden = !state.owner_warning;
         if (state.owner_warning && !warning.firstChild) {
             warning.append(h('strong', { text: OWNER_WARNING }), ' ', OWNER_WARNING_TAIL, ' ',
@@ -94,15 +121,23 @@ export function createPanel(ctx) {
         lockButton.hidden = state.login !== false || !!(state.policy && state.policy.reach && state.policy.reach.desktop);
         const context = { ...ctx, names: state.dataset_names };
         section('drawing', hosts.drawing, [state.renders], () => drawingSection(state, context));
-        section('waiting', hosts.waiting, [state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
+        section('waiting', hosts.waiting, [ctx.toldKey ? ctx.toldKey() : 0, state.grants && state.grants.filter((g) => g.status === 'pending' || (state.renders || []).some((r) => r.grant === g.id)),
+            (state.grants || []).filter((g) => g.connected).map((g) => [g.id, g.name, g.status, g.page, g.way, g.connected, g.same_name_as]), state.renders, state.proposals, ctx.proposalsKey(), state.dataset_names], () => waitingSection(state, context));
+        section('requests', hosts.requests, [ctx.toldKey ? ctx.toldKey() : 0, state.requests], () => (ctx.told ? requestsSection(state, context) : []));
         const openPath = ctx.openPath ? ctx.openPath() : null;
         section('agents', hosts.agents, [state.grants, state.policy, state.paused, state.dataset_names, openPath], () => agentsSection(state, { ...context, openPath }));
         section('drawn', hosts.drawn, [state.drawn, state.dataset_names], () => drawnSection(state, context));
         const connectSig = JSON.stringify([state.pairing, state.policy]);
         if (sigs.connect !== connectSig) { sigs.connect = connectSig; connect.refresh(); }
+        if (awaited) showRequest();
+        give.refresh();
         activity.refresh();
         paintFoot();
+        focusAfter(held);       // the card may be gone: a request whose agent came is another card now
     }
+
+    /** The server was asked and nothing changed there; a dataset may have been opened here. */
+    const looked = () => { if (!root.hidden) give.refresh(); };
 
     let opener = null;
     function open() {
@@ -119,6 +154,7 @@ export function createPanel(ctx) {
     }
     function close() {
         root.hidden = true;
+        give.forget();
         say(null);
         keys.removeEventListener('keydown', onEscape);
         ctx.onOpen && ctx.onOpen(false);
@@ -133,7 +169,7 @@ export function createPanel(ctx) {
     /** Where a decision about to be taken stands: the section and the place of the card or row of `id` (a grant's or a drawing's). */
     function placeOf(id) {
         if (id === 'all') return { name: 'foot', at: -1, id };
-        for (const name of ['waiting', 'agents']) {
+        for (const name of ['waiting', 'requests', 'agents']) {
             const items = itemsOf(hosts[name]);
             const at = items.findIndex((n) => n.dataset.grant === id || n.dataset.render === id);
             if (at >= 0) return { name, at, id };
@@ -141,16 +177,27 @@ export function createPanel(ctx) {
         return id ? { name: 'agents', at: -1, id } : null;       // no row or card of its own (Cancel): the heading
     }
 
-    /** After the decision is drawn: keep the focus in the panel. The agent's row if it has one now, else the next one, else the heading. */
+    /** After a change is drawn: keep the focus in the panel. The same agent's card or row if it has one now, else the next one, else the heading. */
     function focusAfter(place) {
         if (!place || root.hidden) return;
         const active = document.activeElement;
         if (active && active !== document.body && root.contains(active)) return;
-        const row = place.id && [...hosts.agents.querySelectorAll('[data-grant]')].find((n) => n.dataset.grant === place.id);
+        const row = place.id && [...itemsOf(hosts.waiting), ...itemsOf(hosts.agents)].find((n) => n.dataset.grant === place.id);
         const host = hosts[place.name === 'foot' ? 'agents' : place.name];
         const items = itemsOf(host);
         const target = row || items[Math.min(place.at, items.length - 1)] || host.querySelector('.agents-heading') || root;
         target.focus({ preventScroll: true });
+        if (target !== root && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' });       // the sections above it may have changed their height
     }
-    return { el: root, refresh, say, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
+    /** The card of a request that was just pasted: there the user sees that it waits. It may come with a later answer. */
+    let awaited = null;
+    function showRequest(id = awaited) {
+        awaited = root.hidden ? null : id;
+        const card = awaited && itemsOf(hosts.requests).find((n) => n.dataset.grant === awaited);
+        if (!card) return;
+        awaited = null;
+        card.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'nearest' });
+    }
+    return { el: root, showRequest, refresh, looked, say, review, open, close, placeOf, focusAfter, isOpen: () => !root.hidden, setLockVisible: (v) => { lockButton.hidden = !v; } };
 }

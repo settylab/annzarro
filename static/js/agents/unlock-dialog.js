@@ -41,6 +41,7 @@ export function openUnlockDialog(unlock, note = null) {
             h('pre', { class: 'border rounded p-2 user-select-all' }, h('code', { text: UNLOCK_WORDS.command })), field,
             h('details', { class: 'small mt-2' }, h('summary', { text: 'Using an SSH tunnel?' }), h('p', { class: 'mb-0', text: UNLOCK_WORDS.tunnel }))],
         footer: [],
+        stays: true,
     });
     let checking = null;       // {cancelled}: the key on its way
     dialog.el.addEventListener('hide.bs.modal', () => { if (checking) checking.cancelled = true; });

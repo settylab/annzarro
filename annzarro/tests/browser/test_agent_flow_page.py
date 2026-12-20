@@ -42,6 +42,11 @@ def _unlock_key(state):
     return re.search(r"\b([0-9a-f]{32})\b", out.stdout).group(1)
 
 
+def _path(request):
+    """A decision names the page in its query."""
+    return request.url.partition("?")[0]
+
+
 def _state_status(root, token):
     try:
         with urllib.request.urlopen(urllib.request.Request(root + "/api/v1/agent/state", headers={"X-AnnZarro-Owner": token}), timeout=20) as reply:
@@ -59,6 +64,8 @@ def _open_panel(page):
     if page.query_selector("#agents-panel:not([hidden])") is None:
         page.click("#btn-agents")
     page.wait_for_selector("#agents-panel:not([hidden])")
+    # the ways from before the request code are folded: the tests of this file use them
+    page.evaluate("() => { document.querySelector('#agents-panel .agents-older').open = true; }")
 
 
 def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
@@ -115,7 +122,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         page.wait_for_selector(".agents-dialog.show")
         assert page.is_disabled(".agents-dialog .btn-primary:has-text('Allow')")
         assert "Open a dataset first" in page.inner_text(".agents-dialog")
-        assert [r for r in sent if r.url.endswith("/allow")] == []
+        assert [r for r in sent if _path(r).endswith("/allow")] == []
 
         # -- with the dataset open: Allow, with the view; the page then sends its view
         page.goto(root + "/?dataset_path=" + DATASET)
@@ -131,7 +138,7 @@ def test_unlock_allow_read_draw_and_lock(agents, browser, tmp_path):
         with page.expect_response(lambda r: r.url.endswith("/api/v1/agent/view") and r.request.method == "PUT", timeout=60000):
             page.click(".agents-dialog .btn-primary")
         page.wait_for_selector(".agents-row[data-status=allowed]")
-        posted = [r for r in sent if r.url.endswith(f"grants/{grant_id}/allow")]
+        posted = [r for r in sent if _path(r).endswith(f"grants/{grant_id}/allow")]
         assert len(posted) == 1 and posted[0].post_data_json["see_view"] is True and len(posted[0].post_data_json["datasets"]) == 1
 
         # -- the agent reads: who it is, the dataset, the checker, the view

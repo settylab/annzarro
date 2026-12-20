@@ -79,6 +79,9 @@ STORAGE_INVENTORY = (
      "unlocked with annzarro agent unlock, kept for that AnnZarro until it stops or you press Lock; never a cookie", "Your choice"),
     ("annzarro-agent-connect-answers", "Only where agents are on: your answers to the Connect questions (where your agent "
      "runs, whether it can reach this address, a proxy address without credentials)", "Your choice"),
+    ("annzarro-agent-page:<instance>", "Only where agents are on: a random id of this tab (session storage), so that an agent you connect here still "
+     "belongs to this page after a reload", "Technical"),
+    ("annzarro-agent-told:<instance>", "Only where agents are on: which messages about agents you dismissed (at most 50 random ids with a time)", "Technical"),
     ("annzarro_autosave", "The panel layout, dataset and focus of one window or tab, offered at your next visit (one key "
      "per window, annzarro_autosave:<window id>; one that closed is kept with the earlier sessions)", "Convenience"),
     ("annzarro_window", "A random id of this tab (session storage), so a reload finds the tab's own autosave again; "

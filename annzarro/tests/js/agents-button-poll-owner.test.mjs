@@ -8,7 +8,7 @@ const { cadence, createPoller } = await import("../../../static/js/agents/pollin
 const O = await import("../../../static/js/agents/owner.js");
 
 const ACTIVE_MS = 5 * 60 * 1000;
-const FAST_MS = 2000, SLOW_MS = 20000, BACKOFF_MAX_MS = 60000;
+const FAST_MS = 2000, SLOW_MS = 20000, OPEN_MS = 30000, BACKOFF_MAX_MS = 60000;
 const NOW = Date.parse("2026-12-11T14:00:00Z");
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const grant = (over = {}) => ({ id: "g1", name: "Claude Code", status: "allowed", last_used: ago(10 * ACTIVE_MS), paused: false, ...over });
@@ -71,18 +71,18 @@ test("a last_used in the future does not read as active", () => {
     assert.equal(buttonState({ grants: [grant({ last_used: new Date(NOW + 3600e3).toISOString() })] }, NOW).state, "allowed");
 });
 
-test("cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, never otherwise", () => {
+test("cadence: 2 s while a grant was used in 5 minutes, 20 s while grants exist, 30 s on any other open page", () => {
     assert.equal(cadence({ grants: [grant({ last_used: ago(1000) })] }, NOW), FAST_MS);
     assert.equal(cadence({ grants: [grant()] }, NOW), SLOW_MS);
     assert.equal(cadence({ grants: [grant({ status: "pending", last_used: null })] }, NOW), SLOW_MS);
-    assert.equal(cadence({ grants: [] }, NOW), null);
-    assert.equal(cadence({ grants: [grant({ status: "revoked", last_used: ago(1000) }), grant({ status: "denied" })] }, NOW), null);
-    assert.equal(cadence(null, NOW), null);
+    assert.equal(cadence({ grants: [] }, NOW), OPEN_MS);
+    assert.equal(cadence({ grants: [grant({ status: "revoked", last_used: ago(1000) }), grant({ status: "denied" })] }, NOW), OPEN_MS);
+    assert.equal(cadence(null, NOW), OPEN_MS);
 });
 
 test("cadence: a live pairing code and a drawing in flight ask every 2 s; an expired code does not", () => {
     assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD-9HRT-W4PC", expires: new Date(NOW + 60000).toISOString() } }, NOW), FAST_MS);
-    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD-9HRT-W4PC", expires: ago(1) } }, NOW), null);
+    assert.equal(cadence({ grants: [], pairing: { code: "K7QF-2MXD-9HRT-W4PC", expires: ago(1) } }, NOW), OPEN_MS);
     assert.equal(cadence({ grants: [grant()], renders: [{ status: "drawing" }] }, NOW), FAST_MS);
 });
 
@@ -90,7 +90,7 @@ test("cadence (C8): 2 s while the panel is open, even with no grant; 20 s on an 
     assert.equal(cadence({ grants: [] }, NOW, { panelOpen: true }), FAST_MS);
     assert.equal(cadence(null, NOW, { panelOpen: true }), FAST_MS);
     assert.equal(cadence({ grants: [], login: false }, NOW), SLOW_MS);
-    assert.equal(cadence({ grants: [], login: true }, NOW), null, "with login on the page waits for a grant");
+    assert.equal(cadence({ grants: [], login: true }, NOW), OPEN_MS, "with login on an open page is heard of too");
     assert.equal(cadence({ grants: [], login: false }, NOW, { panelOpen: false }), SLOW_MS);
 });
 
@@ -123,13 +123,13 @@ test("poller: sends the ETag back, keeps going at the cadence, a 304 keeps the s
     assert.equal(r.timers.at(-1).ms, SLOW_MS);
     await r.fire();
     assert.equal(r.seen.length, 2);
-    assert.equal(r.poller.armed(), false, "no grants left: nothing more is asked");
+    assert.equal(r.timers.at(-1).ms, OPEN_MS, "no grants left: an open page is still heard of");
 });
 
-test("poller: with no grants it asks once and then never", async () => {
+test("poller: with no grants it asks every 30 s, so that the server knows the page is open", async () => {
     const r = rig([{ status: "changed", state: { grants: [] }, etag: "x" }]);
     await r.poller.kick();
-    assert.equal(r.poller.armed(), false);
+    assert.equal(r.timers.at(-1).ms, OPEN_MS);
 });
 
 test("poller: errors back off from 20 s to a minute and recover", async () => {

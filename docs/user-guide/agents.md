@@ -31,13 +31,36 @@ and paste the key into the page. **Lock** in the panel ends that again. **Escape
 
 ## Connect an agent
 
-Under **Connect an agent**, say where your agent runs, then use the copy button and paste the text
-into your agent's chat. For an agent on another computer the panel first makes a pairing code. The
-code is not a password: it works once, for {limit}`pairing.TTL_S|/60|words` minutes, and you still have to allow the agent.
+Open the dataset the agent may read, then the panel. Under **Connect an agent**:
+
+1. **Give your agent a prompt.** Press **Copy** and paste the text into your agent's chat. If your page
+   is at an address that works only on one computer (localhost), the panel first asks where the agent
+   runs, because that decides the address in the prompt.
+2. **Allow an agent.** The agent prints a request code that starts with `AZA1-`. Paste it into the
+   field, press **Continue…**, select the datasets the agent may read and press **Allow**.
+
+Paste only a code that your own agent printed: whoever holds the key behind it becomes the agent. The
+page then waits up to {limit}`key_grants.REQUEST_S|/60|words` minutes for the agent. When it comes, the panel says its name, where it
+connected from and whether the connection is encrypted, and asks whether your agent says so too.
+**Remove** ends it if not.
+
+An agent under your own account on AnnZarro's computer needs no code: its request appears under
+**Waiting for you**.
+
+**Other ways to connect** holds the ways for an `annzarro` program from before 0.10, and for agents
+without it. A pairing code made there works once, for {limit}`pairing.TTL_S|/60|words` minutes, and
+you still have to allow the agent.
+
+### The page an agent belongs to
+
+An agent belongs to the browser tab you connected it in: that tab's view is the one it may see, and its
+proposals and drawings show there. Reloading the tab or going back keeps it. A duplicated tab is a new page.
+To take the agent to another tab, press **Move here** in its row there. If its tab was closed, the row
+says so and has **Use here**. A code whose tab is closed before the agent came has to be pasted again.
 
 ## Allow
 
-A request appears under **Waiting for you**. Press **Review…**, check the name, where it came from
+A request without a code appears under **Waiting for you**. Press **Review…**, check the name, where it came from
 and when, and allow it only after your agent says it is waiting for you. Select the datasets it may
 read. **Let this agent see my current view** is off unless you select it. **Deny** ends the request.
 If the same agent asks again from the same place, the newer request replaces the older one.

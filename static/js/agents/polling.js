@@ -1,33 +1,37 @@
 /**
  * How often the page asks the server for the agents' state (amendment 1 "How the page learns of it").
  *
- * Every 2 seconds while one of the user's grants was used in the last 5 minutes, every 20 seconds while the user has grants, never
- * otherwise. Nothing is held open: a held connection per tab would take a server thread each. One addition, named in the report: while
- * a pairing code is live the page asks every 2 seconds, or the agent that pairs with it would not show up for the user to allow.
+ * Every 2 seconds while one of the user's grants was used in the last 5 minutes, every 20 seconds while the user has grants, and every 30
+ * seconds otherwise: an open page is one the server hears of (contract 0.10.0, 3.3), also before its user has an agent. Nothing is held
+ * open: a held connection per tab would take a server thread each. One addition, named in the report: while a pairing code is live the page
+ * asks every 2 seconds, or the agent that pairs with it would not show up for the user to allow.
  *
  * M3 (5.1) adds: 2 s while this page previews a proposal (a withdrawal must be seen promptly).
+ * A pasted request that waits: 2 s, so that its agent shows up at once.
  * Contract C8 adds: 2 s while the panel is open; 20 s also on an unlocked page with login off.
  *
  * `cadence` is pure. `createPoller` is the loop around it, with the clock, the timers and the request passed in so a test drives it.
  */
 import { isActive } from './button-state.js';
-import { enums } from './contract.js';
+import { enums, ms } from './contract.js';
 
 /** A drawing of this user that is not over (contract C8: queued or claimed) is one whose status is not a final one. */
 const OVER = new Set(enums.renderFinal);
 const FAST_MS = 2000;
 const SLOW_MS = 20000;
+const OPEN_MS = ms('pageAskS');
 const BACKOFF_MAX_MS = 60000;
 
-/** @returns {number|null} milliseconds until the next request, or null for none */
+/** @returns {number} milliseconds until the next request */
 // export-unused-ok: the cadence rule is unit-tested on its own (agents-button-poll-owner.test.mjs)
 export function cadence(state, now, { panelOpen = false, previewing = false } = {}) {
     const grants = ((state && state.grants) || []).filter((g) => g.status === 'allowed' || g.status === 'pending');
     const pairing = state && state.pairing && Date.parse(state.pairing.expires) > now;
     const busy = ((state && state.renders) || []).some((r) => !OVER.has(r.status));
-    if (panelOpen || previewing || pairing || busy || grants.some((g) => isActive(g, now))) return FAST_MS;
+    const awaited = ((state && state.requests) || []).some((r) => r.status === 'waiting' && !r.came);
+    if (panelOpen || previewing || pairing || busy || awaited || grants.some((g) => isActive(g, now))) return FAST_MS;
     // login off and unlocked: the page asks even with no grant yet, or an agent that paired with `--local` would never show up (contract C8)
-    return grants.length || (state && state.login === false) ? SLOW_MS : null;
+    return grants.length || (state && state.login === false) ? SLOW_MS : OPEN_MS;
 }
 
 /**
@@ -49,15 +53,21 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
     let running = false;
     let stopped = false;
     let again = false;
+    let run = Promise.resolve();       // the questions that are out
 
     const arm = (ms) => {
         if (timer !== null) clearTimer(timer);
         timer = ms === null || stopped ? null : setTimer(() => { timer = null; tick(); }, ms);
     };
 
-    async function tick() {
+    function tick() {
+        if (running) { if (!stopped) again = true; return Promise.resolve(); }
+        run = question();
+        return run;
+    }
+
+    async function question() {
         if (stopped) return;
-        if (running) { again = true; return; }
         running = true;
         try {
             const r = await read(etag);
@@ -72,7 +82,7 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
             running = false;
         }
         if (stopped) return;
-        if (again) { again = false; return tick(); }
+        if (again) { again = false; return question(); }
         const ms = failures ? Math.min(BACKOFF_MAX_MS, SLOW_MS * 2 ** (failures - 1)) : cadence(last, now(), context());
         arm(ms);
     }
@@ -80,6 +90,8 @@ export function createPoller({ read, onState, onLocked, context = () => ({}), no
     return {
         /** Ask now (the panel opened, the user decided something) and carry on at the cadence. */
         kick: () => { stopped = false; return tick(); },
+        /** When every question that is out has its answer. */
+        settled: () => run,
         stop: () => { stopped = true; arm(null); },
         /** The state the last answer held, or null. */
         last: () => last,

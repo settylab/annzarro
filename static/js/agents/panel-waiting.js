@@ -11,6 +11,8 @@ import { agentHook } from './hooks.js';
 import { fromWords, howWords, transportWords, ALLOW_ONLY_AFTER } from './allow-facts.js';
 import { datasetElement } from './dataset-name.js';
 import { enums } from './contract.js';
+import { arrivalCards } from './panel-requests.js';
+import { THIS_PAGE } from './connect-words.js';
 
 import { named } from './enum-names.js';
 
@@ -43,6 +45,7 @@ function pendingCard(grant, ctx) {
         h('div', {}, agentName(grant.name), ' wants to connect.'),
         h('div', { class: 'small text-muted' }, [from ? `From ${from}` : '', how, transportWords(grant), clock(grant.created)].filter(Boolean).join(' · ')),
         h('div', { class: 'small' }, ALLOW_ONLY_AFTER),
+        grant.way === undefined ? null : h('div', { class: 'small', text: THIS_PAGE }),
         h('div', { class: 'd-flex gap-2 mt-1' }, button('Review…', () => ctx.askAllowFor(grant), { kind: 'primary', focusKey: `review-${grant.id}` }), button('Deny', () => ctx.act(grant.id, (api) => api.deny(grant.id)), { focusKey: `deny-w-${grant.id}` })));
 }
 
@@ -68,7 +71,7 @@ export function drawingSection(state, ctx) {
 export function waitingSection(state, ctx) {
     const pending = (state.grants || []).filter((g) => g.status === 'pending');
     const consent = (state.renders || []).filter((r) => r.status === STATUS.waiting_for_user);
-    const cards = [...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
+    const cards = [...(ctx.told ? arrivalCards(state, ctx) : []), ...pending.map((g) => pendingCard(g, ctx)), ...consent.map((r) => consentCard(r, ((state.grants || []).find((g) => g.id === r.grant) || {}).version, ctx)), ...(state.proposals || []).map((p) => ctx.proposalCard(p))];
     return [
         h('h3', { class: 'agents-heading', text: 'Waiting for you', attrs: { tabindex: '-1' } }),
         ...(cards.length ? cards : [h('p', { class: 'small text-muted', text: 'Nothing is waiting.' })]),

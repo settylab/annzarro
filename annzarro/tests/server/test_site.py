@@ -458,6 +458,8 @@ STORAGE_KEYS = {
     "annzarro:external-ok": "static/js/panels/gene-set-utilities/consent.js",
     "annzarro-agent-owner:": "static/js/agents/owner.js",
     "annzarro-agent-connect-answers": "static/js/agents/panel-connect.js",
+    "annzarro-agent-page:": "static/js/agents/page-identity.js",
+    "annzarro-agent-told:": "static/js/agents/told.js",
     "annzarro.previewsKept": "static/js/app/preview-entry.js",
     "annzarro.noIntentOnce": "static/js/app/preview-entry.js",
     "annzarro.previewWall": "static/js/app/preview-entry.js",
