@@ -53,6 +53,7 @@ class RunFile:
 
     entrance: Optional[str] = None     # the address for agents, and the fingerprint of the key that must answer there; both or neither
     server_key: Optional[str] = None
+    host: Optional[str] = None         # the computer AnnZarro was started on, for one sentence; it decides nothing
 
     @property
     def port(self) -> int:
@@ -110,8 +111,7 @@ def elsewhere(data) -> Optional[str]:
     host = data.get("host")
     if host == socket.gethostname():
         return NOT_HERE
-    shown = host if isinstance(host, str) and 0 < len(host) <= 80 and host.isprintable() else "another computer"
-    return ELSEWHERE.format(host=shown)
+    return ELSEWHERE.format(host=_host_shown(host) or "another computer")
 
 
 def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
@@ -164,7 +164,11 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
     target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
     return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), certificate if target.scheme == "https" else None,
                    _request_token(data.get("request_token")) if data.get("machine") == process.machine_id() else None,  # only to a record of this machine
-                   entrance, server_key)
+                   entrance, server_key, _host_shown(data.get("host")))
+
+
+def _host_shown(value) -> Optional[str]:
+    return value if isinstance(value, str) and 0 < len(value) <= 80 and value.isprintable() else None
 
 
 def _request_token(value) -> Optional[str]:
@@ -284,6 +288,13 @@ class LocalSession:
         data = self._client_request(wire.LOCAL_UNLOCK_PATH, wire.PURPOSE_UNLOCK)
         if not isinstance(data.get("key"), str):
             raise LocalError("The server's answer held no unlock key.")
+        return data
+
+    def connect_key(self, name: str, key: str) -> dict:
+        """Ask for an agent with this public key (SubjectPublicKeyInfo, base64). No token comes back: the agent collects."""
+        data = self._client_request(wire.LOCAL_CONNECT_PATH, wire.PURPOSE_CONNECT, {"name": name, "key": key})
+        if data.get("instance") != self.run.instance or not isinstance(data.get("status"), str):
+            raise LocalError("The server's answer was not a valid request.")
         return data
 
     def connect(self, name: str) -> dict:

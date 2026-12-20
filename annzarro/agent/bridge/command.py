@@ -185,6 +185,19 @@ def _connect_by_key(args) -> int:
     return 0
 
 
+def _connect_here(run, args) -> int:
+    """``--local`` and ``--app`` at an AnnZarro whose run file names its door."""
+    from annzarro.agent.bridge import key_local, records
+    try:
+        _say(key_local.connect(run, args.name or _default_name(), again=args.again))
+    except sentences.CannotConnect as e:
+        _say(e.said, sys.stderr)
+        return 1
+    except records.RecordError as e:
+        return _fail(str(e))
+    return 0
+
+
 def cmd_connect(args) -> int:
     name = args.name or _default_name()
     if args.string is not None:
@@ -197,10 +210,15 @@ def cmd_connect(args) -> int:
             if args.url or has_code or args.local:
                 return _fail("--app takes no address, no code and no --local.", 2)
             run = app.read_endpoint(args.instance)
+            if run.entrance:
+                return _connect_here(run, args)
             out = connect.connect_local(app.state_dir_of(run), name, instance=run.instance)
         elif args.local:
             if args.url or has_code:
                 return _fail("--local takes no address and no code.", 2)
+            run = local.find_run_file(_state_dir(args), args.instance)
+            if run is not None and run.entrance:
+                return _connect_here(run, args)
             out = connect.connect_local(_state_dir(args), name, instance=args.instance)
         else:
             if not (args.url and args.instance):
@@ -288,6 +306,14 @@ def _mcp_app(args) -> int:
     (stdout stays the protocol's)."""
     run = app.read_endpoint(args.instance)
     state = app.state_dir_of(run)
+    if run.entrance:
+        from annzarro.agent.bridge import key_local, key_mcp
+        found = key_mcp.find(None, args.name, run.instance)
+        if found is None and not tokens.token_path(run.instance).exists():
+            _say(key_local.connect(run, args.name or DEFAULT_NAME), sys.stderr)
+            found = key_mcp.find(None, args.name, run.instance)
+        if found is not None:
+            return mcp_stdio.pump(key_mcp.Forwarder(found.files, proxy=args.proxy))
     if not tokens.token_path(run.instance).exists():
         connect.connect_local(state, DEFAULT_NAME, instance=run.instance)
         print("Connected. The user must press Allow in AnnZarro.", file=sys.stderr)

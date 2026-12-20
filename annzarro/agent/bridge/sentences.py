@@ -111,6 +111,11 @@ def not_yet(code) -> str:
     return f"The user has not allowed this request yet{f' ({code})' if code else ''}. Run this command again when they have."
 
 
+def not_yet_here(name) -> str:
+    return (f"The user has not allowed this request yet. Tell them to press Allow next to '{name}' in AnnZarro (Agents), in the page they want "
+            f"you in. Run this command again when they have.")
+
+
 def way_words(way, scheme) -> str:
     """The first words of the agent's line in the panel."""
     return "Encrypted" if way == wire.WAY_ENTRANCE else "Through the site's https" if scheme == "https" else "Not encrypted (http)"

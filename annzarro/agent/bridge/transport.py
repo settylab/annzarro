@@ -522,6 +522,19 @@ class Connection:
                     time.sleep(pause)
         raise DoorBusy("AnnZarro's agent door is busy. Try again in a minute.")
 
+    def refusal(self, wait: float) -> Optional[str]:
+        """Listens, before anything is written, for the far end's refusal of this side's certificate: "expired", "unknown", or None where
+        none came within ``wait`` seconds. The far end closes right after it, and a write into that loses the word."""
+        sock = self._conn.sock
+        sock.settimeout(wait)
+        try:
+            sock.recv(1)
+        except OSError as e:
+            return _certificate_refused(e)
+        finally:
+            sock.settimeout(REPLY_TIMEOUT_S)
+        return None
+
     @property
     def is_open(self) -> bool:
         return self._conn is not None

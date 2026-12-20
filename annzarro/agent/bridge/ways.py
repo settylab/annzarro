@@ -25,6 +25,7 @@ class Place(NamedTuple):
     next_key: Optional[str] = None
     ca: Optional[str] = None
     proxy: Optional[str] = None     # one the caller named
+    host: Optional[str] = None      # the door's, where it is not the page's
 
     @property
     def target(self) -> transport.Target:
@@ -48,7 +49,7 @@ class DoorShut(Exception):
 
 
 def at_the_door(place: Place, key=None, certificate=None, timeout=transport.TIMEOUT_S) -> Door:
-    return Door(place.target.host, place.port, place.server_key, place.next_key, key=key, certificate=certificate, proxy=place.proxy, timeout=timeout)
+    return Door(place.host or place.target.host, place.port, place.server_key, place.next_key, key=key, certificate=certificate, proxy=place.proxy, timeout=timeout)
 
 
 def at_the_page(place: Place, key=None, grant=None) -> signed.SignedWay:

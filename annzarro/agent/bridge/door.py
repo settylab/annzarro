@@ -14,6 +14,7 @@ from annzarro.agent import keys, messages, signed, wire
 from . import transport
 
 FIRST_DIAL_S = 5.0                  # chosen by the contract: how long a door that says nothing is waited for
+LISTEN_S = 1.0                      # chosen: how long a refusal is listened for before the empty question is written
 _VERSIONS = messages.HEADERS[messages.REQUEST]["versions"]
 _NEXT_KEY = messages.HEADERS[messages.ANSWER]["next-key"]
 
@@ -30,14 +31,20 @@ class Door:
         self.key, self.certificate, self.proxy, self.timeout = key, certificate, proxy, timeout
         self.instance, self._nonce = None, None
 
-    def _ask(self, method, path, body, content_type, certificate):
-        """Raises StepError where no connection was made, and ConnectionFailed where it broke afterwards."""
+    def _ask(self, method, path, body, content_type, certificate, listen=0.0):
+        """Raises NotSent where no connection was made, and ConnectionFailed where it broke afterwards. ``listen``: the seconds a refusal of
+        the certificate is listened for before anything is written."""
         connection = transport.Connection(self.url, proxy=self.proxy, env={}, key=self._doors, certificate=certificate, timeout=self.timeout)
         try:
             connection.open()
         except transport.StepError as error:
             raise signed.NotSent() from error
         with connection:
+            why = connection.refusal(listen) if listen else None
+            if why:
+                refused = transport.ConnectionClosed("The certificate was refused.")
+                refused.refused = why
+                raise refused
             headers = {_VERSIONS: "1", **({"Content-Type": content_type} if content_type else {})}
             return connection.request(method, path, body or None, headers)
 
@@ -66,7 +73,7 @@ class Door:
 
     def _refused(self) -> Optional[str]:
         try:
-            self._ask("GET", wire.HELLO_PATH, None, "", self.certificate)
+            self._ask("GET", wire.HELLO_PATH, None, "", self.certificate, listen=LISTEN_S)
         except transport.StepError as error:
             return getattr(error, "refused", None)
         except signed.NotSent:

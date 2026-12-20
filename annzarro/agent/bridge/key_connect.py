@@ -21,10 +21,11 @@ VERSION = 1
 class Asked(NamedTuple):
     """One run of the command."""
     place: ways.Place
-    invite: str
+    invite: str                     # the invitation's 16 characters; empty on way A
     name: str
     again: bool
     home: Optional[str]
+    state_dir: Optional[str] = None     # way A: the AnnZarro's, whose run file says where it is
 
 
 def connect(address: str, text: str, name: str, again: bool = False, proxy: Optional[str] = None, ca_file: Optional[str] = None,
@@ -43,7 +44,7 @@ def connect(address: str, text: str, name: str, again: bool = False, proxy: Opti
     try:
         reached = _reach(asked)
         with records.Files(reached.hello["instance"], name, home).hold() as files:
-            said = _go_on(asked, reached, files)
+            said = go_on(asked, reached, files)
     except signed.SignedWayError as error:
         raise CannotConnect(failed(error, place.url)) from None
     return Said("\n".join([*reached.notes, said.text]), said.next)
@@ -82,14 +83,20 @@ def seen(record) -> list:
     return [i for i in given if isinstance(i, str)] if isinstance(given, list) else []
 
 
+def last_invite(request) -> str:
+    """The invitation its request code was made with; empty for a request of way A."""
+    return (seen(request) or [""])[-1]
+
+
 # ---- the steps, under the lock -----------------------------------------------------------------------------------------------------------
 
-def _go_on(asked, reached, files) -> Said:
+def go_on(asked, reached, files, new_request=None) -> Said:
+    """``new_request(files, lines)``: how a request is made where nothing that was saved works."""
     lines, waiting = [], files.waiting()
     if waiting and not records.holds(waiting[0], asked.place.server_key):
         waiting = None                                  # of another AnnZarro with this instance id; a new request takes its place
     if waiting:
-        said = _collect_waiting(asked, reached, files, *waiting)
+        said = collect_waiting(asked, reached, files, *waiting)
         if said is not None:
             return said
     saved = files.connection()
@@ -100,7 +107,7 @@ def _go_on(asked, reached, files) -> Said:
         told = collect(reached, saved[1], asked.name, "", asked.place.port)
         if told.get("status") == "ended":
             lines = [sentences.ended(told.get("why")).text]
-    return _new_request(asked, reached, files, lines)
+    return (new_request or (lambda files, lines: _print_code(asked, reached, files, lines)))(files, lines)
 
 
 def collect(reached, key, name, invite, port=0) -> dict:
@@ -112,18 +119,19 @@ def collect(reached, key, name, invite, port=0) -> dict:
     return told
 
 
-def _collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
+def collect_waiting(asked, reached, files, request, key) -> Optional[Said]:
     """What became of the request that waits, or None where this run has to go on without it."""
-    invite, same = seen(request)[-1], asked.invite in seen(request)
+    invite = last_invite(request)
+    same = asked.invite in seen(request) if asked.invite else not invite
     told = collect(reached, key, request["name"], invite, asked.place.port)
-    code = messages.request_code(invite, keys.spki(key.public_key()))
+    code = messages.request_code(invite, keys.spki(key.public_key())) if invite else ""
     status, why = told.get("status"), told.get("why")
     if status == "allowed":
         return _allowed(asked, reached, files, request, key, told)
     if same and status == "waiting" and time.time() - (request.get("made") or 0) < KEY_LIFE_S:
         if reached.way != request["way"]:
             files.save_waiting(_place_of(asked, reached, request))
-        return Said("", sentences.not_yet(code))
+        return Said("", sentences.not_yet(code) if code else sentences.not_yet_here(request["name"]))
     if status == "ended":
         if same and why in sentences.PASTE_AGAIN:
             return sentences.ended(why, code)
@@ -174,20 +182,21 @@ def checked_certificate(told, key) -> str:
 
 
 def use_tools(address, name) -> str:
-    return f"AnnZarro's tools come through the MCP server `annzarro mcp --connect {shlex.quote(address)} --name {shlex.quote(name)}`."
+    return f"Use AnnZarro's tools through the MCP server `annzarro mcp --connect {shlex.quote(address)} --name {shlex.quote(name)}`."
 
 
 def _place_of(asked, reached, record) -> dict:
     """The record with the address, the way and the invitation of this run."""
     tried = int(time.time()) if reached.tried else record.get("tried_entrance") if reached.way == wire.WAY_PAGE else None
     return {**record, "url": asked.place.url, "port": asked.place.port, "server_key": asked.place.server_key, "ca": asked.place.ca, "way": reached.way,
-            "tried_entrance": tried, "invites": seen(record) if asked.invite in seen(record) else [*seen(record), asked.invite][-records.MAX_INVITES:]}
+            "tried_entrance": tried, "state_dir": asked.state_dir,
+            "invites": seen(record) if asked.invite in (*seen(record), "") else [*seen(record), asked.invite][-records.MAX_INVITES:]}
 
 
 def _connected_already(asked, reached, files, record, key) -> Optional[Said]:
     """"Already connected", or None: the grant has ended, or the prompt is another user's."""
     side = reached.side
-    side.key, new_prompt = key, asked.invite not in seen(record)
+    side.key, new_prompt = key, asked.invite not in (*seen(record), "")
     if reached.way == wire.WAY_ENTRANCE:
         if files.certificate is None:                                  # it comes up from the page's port
             told = collect(reached, key, record["name"], "")
@@ -197,7 +206,7 @@ def _connected_already(asked, reached, files, record, key) -> Optional[Said]:
         side.certificate = files.certificate
     else:
         side.grant = record["grant"]
-    answer = side.request("GET", f"{wire.HELLO_PATH}?invite={asked.invite}")
+    answer = side.request("GET", wire.HELLO_PATH + (f"?invite={asked.invite}" if asked.invite else ""))
     told = answer.json()
     agent = told.get("agent") if answer.status == 200 and isinstance(told, dict) else None
     if not isinstance(agent, dict) or new_prompt and agent.get("user") is not True:
@@ -215,9 +224,15 @@ def _connected_already(asked, reached, files, record, key) -> Optional[Said]:
     return Said("\n".join(lines), use_tools(asked.place.url, record["name"]))
 
 
-def _new_request(asked, reached, files, lines) -> Said:
+def make_request(asked, reached, files):
+    """``(request, key)``, saved before anything of them is shown or sent."""
     key = keys.new_key()
-    request = _place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": []})
-    files.save_waiting({**request, "made": int(time.time())}, key)
+    request = {**_place_of(asked, reached, {"instance": files.instance, "name": asked.name, "invites": []}), "made": int(time.time())}
+    files.save_waiting(request, key)
+    return request, key
+
+
+def _print_code(asked, reached, files, lines) -> Said:
+    _, key = make_request(asked, reached, files)
     code = messages.request_code(asked.invite, keys.spki(key.public_key()))
     return Said("\n".join([*lines, *sentences.readable(reached.way, asked.place.target.scheme), f"Request code: {code}"]), sentences.PASTE)

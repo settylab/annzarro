@@ -12,9 +12,9 @@ import logging
 import time
 from typing import Optional
 
-from annzarro.agent import messages, keys, signed, wire
+from annzarro.agent import fingerprint, keys, messages, signed, wire
 
-from . import figures, key_connect, records, sentences, transport, ways
+from . import figures, key_connect, key_local, local, records, sentences, transport, ways
 from .mcp_stdio import rpc_error
 from .sentences import CannotConnect
 
@@ -29,10 +29,11 @@ STEPS = {"use_tools": "", "ask_resume": sentences.PAUSED.text,
                          "no page still work."}
 
 
-def find(url: str, name: Optional[str] = None, instance: Optional[str] = None, home: Optional[str] = None) -> Optional[records.Found]:
-    """The agent of this folder for the address, or None where there is none with a key. CannotConnect where the command does not say which."""
-    want = transport.parse_url(url).url
-    found = [f for f in records.known(home) if want in {r["url"] for r in (f.record, f.waiting) if r}
+def find(url: Optional[str], name: Optional[str] = None, instance: Optional[str] = None, home: Optional[str] = None) -> Optional[records.Found]:
+    """The agent of this folder for the address (None: for the instance), or None where there is none with a key. CannotConnect where the
+    command does not say which."""
+    want = url and transport.parse_url(url).url
+    found = [f for f in records.known(home) if (not want or want in {r["url"] for r in (f.record, f.waiting) if r})
              and (not instance or f.files.instance.startswith(instance.strip().lower())) and (not name or f.files.slug == records.slug(name))]
     if len(found) > 1:
         raise CannotConnect(sentences.several(sorted(f.name for f in found)))
@@ -63,6 +64,11 @@ class Forwarder:
         return self.side
 
     def _place(self, record) -> ways.Place:
+        """Where the record says. An agent of this computer asks the run file, which a restart on another port writes anew."""
+        if record.get("state_dir"):
+            run = local.find_run_file(record["state_dir"], record["instance"])
+            if run is not None and run.entrance and records.holds(record, fingerprint.read(run.server_key)):
+                return key_local.place_of(run, record.get("next_server_key"))
         return ways.Place(record["url"], int(record.get("port") or 0), record["server_key"], record.get("next_server_key"), record.get("ca"), self.proxy)
 
     def _side(self):
@@ -75,13 +81,13 @@ class Forwarder:
         """Ask for the request that waits; where it is still waiting a saved connection goes on as it is."""
         request, _ = self.files.waiting()
         place = self._place(request)
-        asked = key_connect.Asked(place, key_connect.seen(request)[-1], request["name"], False, self.home)
+        asked = key_connect.Asked(place, key_connect.last_invite(request), request["name"], False, self.home, request.get("state_dir"))
         try:
             if request["way"] == wire.WAY_ENTRANCE:
                 reached = ways.try_door(place)
             else:
                 reached = ways.choose(place, door=time.time() - (request.get("tried_entrance") or 0) >= ways.TRY_AGAIN_S)
-            said = key_connect._collect_waiting(asked, reached, self.files, *self.files.waiting())
+            said = key_connect.collect_waiting(asked, reached, self.files, *self.files.waiting())
         except ways.DoorShut as shut:
             said = sentences.BUSY if shut.busy else sentences.door_gone(place.port)
         if self.files.waiting() and not self.files.connection():
@@ -119,7 +125,7 @@ class Forwarder:
         asked = isinstance(message, dict) and "id" in message and "method" in message
         msg_id = message.get("id") if isinstance(message, dict) else None
         try:
-            answer = self._ready().request("POST", wire.MCP_PATH, json.dumps(message).encode("utf-8"), "application/json")
+            answer = self._ask(json.dumps(message).encode("utf-8"))
             if answer.status in (202, 204) and not answer.body:
                 return None
             parsed = answer.json()
@@ -138,6 +144,15 @@ class Forwarder:
             elif message.get("method") == "tools/call":
                 figures.localise(result, self._read_resource, self.files.instance, str(records.home_dir(self.home)))
         return parsed
+
+    def _ask(self, body):
+        try:
+            return self._ready().request("POST", wire.MCP_PATH, body, "application/json")
+        except signed.NotSent:
+            if not (self.record or {}).get("state_dir"):
+                raise
+        self.side = self._side()                        # nothing has left yet, and the run file may name another port by now
+        return self.side.request("POST", wire.MCP_PATH, body, "application/json")
 
     def _failed(self, error) -> sentences.Said:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
