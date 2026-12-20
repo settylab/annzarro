@@ -59,7 +59,13 @@ async function startAgents({ doc = document, loc = globalThis.location, storage 
     store = desktop ? null : createOwnerStore(storage, hello.instance, appRoot(doc));
     let controller = null;
     identity = createPageIdentity({ storage: areas.tab, instance: hello.instance, onChange: (old) => controller && controller.moved(old) });
+    const left = () => identity.rest();      // page-life.js hears of it only from the controller on
+    const back = (event) => { if (event.persisted) identity.wake(); };
+    globalThis.addEventListener('pagehide', left);
+    globalThis.addEventListener('pageshow', back);
     await identity.settle();       // before the first question to the server, which names the page
+    globalThis.removeEventListener('pagehide', left);
+    globalThis.removeEventListener('pageshow', back);
     registerDrawLane();   // the drawing lane's hooks, before the controller first draws the panel
 
     const button = mountAgentsButton(anchor);

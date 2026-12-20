@@ -320,21 +320,82 @@ def test_a_duplicated_tab_is_a_new_page_also_after_its_reload(world):
     assert world.seen(agent.grant, mine)["page"] == "here"
 
 
-def test_without_a_channel_a_duplicated_tab_is_the_same_page(engine, agents, tmp_path):
-    world = World(engine, agents, tmp_path, script="delete window.BroadcastChannel;")
+#: a tab that can be put to sleep for the question of other tabs: it hears nothing of them
+SILENCED = """(() => { const Real = window.BroadcastChannel; window.BroadcastChannel = class extends Real {
+    set onmessage(f) { super.onmessage = (event) => { if (!window.__silent) f(event); }; } }; })();"""
+
+
+@pytest.mark.parametrize("script", [SILENCED, "delete window.BroadcastChannel;"], ids=["the first is silent", "no channel"])
+def test_a_copy_of_a_tab_is_a_page_of_its_own_whoever_answers(engine, agents, tmp_path, script):
+    """T15 (f)."""
+    world = World(engine, agents, tmp_path, script=script)
     try:
         first = world.page()
         agent, mine = world.connected(first), world.page_id(first)
-        second = world.ready(_duplicate(first))
-        assert world.page_id(second) == mine
+        _see_view(first, agent)
+        view = _view(agent)
+        first.evaluate("() => { window.__silent = true; }")
+        second = _duplicate(first)
+        sent = _uploads(second)
+        world.panel(world.ready(second))
+        other = world.page_id(second)
+        assert other != mine and world.page_id(first) == mine
+        assert (world.seen(agent.grant, mine)["page"], world.seen(agent.grant, other)["page"]) == ("here", "open")
+        expect(second.locator(f"{ROWS} .agents-page-line")).to_contain_text("is in another page of yours.")
+        expect_stays(lambda: not sent and _view(agent) == view, "get_view still gives the first tab's view", page=second, seconds=3.0)
         second.close()
-        expect_stays(lambda: world.seen(agent.grant, "f" * 16)["page"] == "open", "a closed duplicate must not close its original", page=first, seconds=2.0)
+        expect_stays(lambda: world.seen(agent.grant, "f" * 16)["page"] == "open", "a closed copy does not close its original", page=first, seconds=2.0)
     finally:
         world.context.close()
 
 
+def test_a_copy_made_while_the_first_tab_reloads_is_a_new_page_when_that_tab_answers(world):
+    """T15 (f), the gap: the old page has said goodbye and the new one's script has not run, so the copy finds id and mark."""
+    first = world.page()
+    agent, mine = world.connected(first), world.page_id(first)
+    held = []
+    world.context.route("**/js/agents/boot.js*", lambda route: held.append(route))
+    with first.expect_request("**/js/agents/boot.js*"):
+        first.reload(wait_until="commit")
+    with first.expect_popup() as opened:
+        first.evaluate("() => { window.open(location.href, '_blank'); }")
+    second = opened.value
+    both = f"() => [sessionStorage.getItem('annzarro-agent-page:{world.instance}'), sessionStorage.getItem('annzarro-agent-page:{world.instance}:left')]"
+    second.wait_for_selector("#btn-open-link", state="attached")
+    assert second.evaluate(both) == [mine, "left"], "the copy looks like a reload"
+    world.context.unroute("**/js/agents/boot.js*")
+    for tab in (first, second):                  # the first one is there again before the copy asks
+        for route in [r for r in held if r.request.frame.page == tab]:
+            route.continue_()
+        world.ready(tab)
+    assert world.page_id(first) == mine and world.page_id(second) != mine
+    assert world.seen(agent.grant, mine)["page"] == "here"
+
+
+def test_a_tab_whose_storage_comes_back_is_the_same_page_and_one_without_the_mark_is_new(world):
+    """T15 (f). Imitated: a reopened tab, by the storage its browser keeps of it; a crash, by a page that is never told that it is left."""
+    first = world.page()
+    agent, mine = world.connected(first), world.page_id(first)
+    first.goto(f"{world.root}/robots.txt")
+    kept = first.evaluate("() => JSON.stringify({ ...sessionStorage })")
+    first.close()
+    again = world.context.new_page()
+    again.goto(f"{world.root}/robots.txt")
+    again.evaluate("(kept) => { for (const [k, v] of Object.entries(JSON.parse(kept))) sessionStorage.setItem(k, v); }", kept)
+    again.goto(f"{world.root}/{OPEN}")
+    world.ready(again)
+    assert world.page_id(again) == mine and world.seen(agent.grant, mine)["page"] == "here"
+    again.add_init_script("window.addEventListener('pagehide', (event) => event.stopImmediatePropagation(), true);")
+    again.reload()
+    world.ready(again)
+    assert world.page_id(again) == mine
+    again.reload()
+    world.ready(again)
+    assert world.page_id(again) != mine
+
+
 def test_a_page_sends_no_view_for_an_agent_of_another_page(world):
-    """T15, PG9."""
+    """T15 (g)."""
     first = world.page()
     agent = world.connected(first)
     tick = f"#agents-view-{agent.grant}"

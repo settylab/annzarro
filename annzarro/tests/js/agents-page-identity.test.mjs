@@ -6,6 +6,7 @@ import { createPageLife } from '../../../static/js/agents/page-life.js';
 
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
 const KEY = `annzarro-agent-page:${INSTANCE}`;
+const MARK = `${KEY}:left`;
 const ID = /^[0-9a-f]{16}$/;
 
 function storage(from = {}) {
@@ -69,10 +70,63 @@ test('a duplicated tab finds its id in use and makes a new one; the first keeps 
     }
 });
 
+test('a copy of a tab that does not answer is a new page at once; so is a tab after a crash', async () => {
+    const b = browser();
+    const store = storage();
+    const id = await b.tab(store, load(1)).settle();
+    b.open.clear();                                 // the first one sleeps: it hears nothing
+    const copy = storage(store.held);
+    const second = b.tab(copy, load(2));
+    const taken = second.settle();
+    assert.equal(b.timers.length, 0, 'it waits for no answer');
+    assert.notEqual(await taken, id);
+    assert.equal(copy.held[KEY], second.id());
+    second.rest();
+    const third = b.tab(copy, load(3));
+    const settled = third.settle();
+    b.pass();
+    assert.equal(await settled, second.id(), 'a reload of the copy finds the mark');
+});
+
+test('a load takes the mark away at once, and one that is left before it settled puts it back; a page that came back takes its mark away', async () => {
+    const b = browser();
+    const store = storage();
+    const first = b.tab(store, load(1));
+    const id = await first.settle();
+    first.rest();
+    const second = b.tab(store, load(2));
+    second.settle();
+    assert.equal(store.held[MARK], '', 'a copy made during the 300 ms is a copy');
+    second.rest();                                  // reloaded again within the 300 ms
+    b.timers.length = 0;
+    const third = b.tab(store, load(3));
+    const settled = third.settle();
+    b.pass();
+    assert.equal(await settled, id);
+    third.rest();
+    assert.equal(store.held[MARK], 'left');
+    third.wake();
+    assert.equal(store.held[MARK], '', 'a copy made now is a copy again');
+});
+
+test('a copy with id and mark, made while its first tab reloaded, asks: an answer gives it a new id, silence leaves it the old one', async () => {
+    for (const answers of [true, false]) {
+        const b = browser();
+        const first = b.tab(storage(), load(1));
+        const id = await first.settle();
+        if (!answers) b.open.clear();
+        const copy = b.tab(storage({ [KEY]: id, [MARK]: 'left' }), load(2));
+        const settled = copy.settle();
+        b.pass();
+        assert.equal(await settled === id, !answers);
+        assert.equal(first.id(), id);
+    }
+});
+
 test('two tabs that ask at once: exactly one keeps the id', async () => {
     for (const [a, c] of [[1, 2], [2, 1]]) {
         const b = browser();
-        const from = { [KEY]: 'a'.repeat(16) };
+        const from = { [KEY]: 'a'.repeat(16), [MARK]: 'left' };
         const tabs = [b.tab(storage(from), load(a)), b.tab(storage(from), load(c))];
         const settled = tabs.map((t) => t.settle());
         b.pass();
@@ -81,7 +135,7 @@ test('two tabs that ask at once: exactly one keeps the id', async () => {
     }
 });
 
-test('a tab that slept through the question of its duplicate takes a new id when it wakes, and says which it left', async () => {
+test('a tab that slept through the question of another one with its id takes a new id when it wakes, and says which it left', async () => {
     const b = browser();
     const store = storage();
     const left = [];
@@ -100,12 +154,12 @@ test('a tab that slept through the question of its duplicate takes a new id when
     assert.deepEqual(left, [id]);
 });
 
-test('a tab that wakes beside a duplicate that is just asking keeps its id', async () => {
+test('a tab that wakes beside another one that is just asking for its id keeps it', async () => {
     const b = browser();
     const store = storage();
     const first = b.tab(store, load(9));
     const id = await first.settle();
-    const second = b.tab(storage(store.held), load(1));
+    const second = b.tab(storage({ ...store.held, [MARK]: 'left' }), load(1));
     const settled = second.settle();
     const woke = first.wake();
     b.pass();
@@ -114,8 +168,8 @@ test('a tab that wakes beside a duplicate that is just asking keeps its id', asy
     assert.equal(first.id(), id);
 });
 
-test('without a channel both keep the id; without a storage the id lasts for the load; a spoiled one is replaced', async () => {
-    const from = { [KEY]: 'b'.repeat(16) };
+test('without a channel two tabs with the mark keep the id; without a storage the id lasts for the load; a spoiled one is replaced', async () => {
+    const from = { [KEY]: 'b'.repeat(16), [MARK]: 'left' };
     const bare = createPageIdentity({ storage: storage(from), instance: INSTANCE, Channel: null });
     assert.equal(await bare.settle(), 'b'.repeat(16));
     assert.equal(await bare.wake(), false);

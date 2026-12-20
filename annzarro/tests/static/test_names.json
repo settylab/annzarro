@@ -3410,6 +3410,8 @@
   "test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here",
   "test_a_code_allowed_again_after_its_agent_came_does_not_wait",
   "test_a_code_of_another_prompt_waits_and_deny_ends_it",
+  "test_a_copy_made_while_the_first_tab_reloads_is_a_new_page_when_that_tab_answers",
+  "test_a_copy_of_a_tab_is_a_page_of_its_own_whoever_answers",
   "test_a_denied_code_can_be_pasted_again_after_the_page_said_what_happened",
   "test_a_duplicated_tab_is_a_new_page_also_after_its_reload",
   "test_a_lock_in_another_tab_closes_the_open_question",
@@ -3418,12 +3420,12 @@
   "test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once",
   "test_a_restart_of_the_server_keeps_the_page_and_its_agent",
   "test_a_second_window_is_another_page_and_move_here_brings_the_agent",
+  "test_a_tab_whose_storage_comes_back_is_the_same_page_and_one_without_the_mark_is_new",
   "test_a_text_that_is_no_request_code_is_answered_beside_the_field",
   "test_an_agent_connects_with_the_prompt_and_the_code_it_prints",
   "test_copy_asks_for_the_prompt_anew",
   "test_remove_ends_an_agent_that_is_not_the_users",
-  "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset",
-  "test_without_a_channel_a_duplicated_tab_is_the_same_page"
+  "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset"
  ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
@@ -10130,16 +10132,19 @@
   "three Undos within an hour set that agent to ask and say so; Undos an hour apart do not"
  ],
  "annzarro/tests/js/agents-page-identity.test.mjs": [
+  "a copy of a tab that does not answer is a new page at once; so is a tab after a crash",
+  "a copy with id and mark, made while its first tab reloaded, asks: an answer gives it a new id, silence leaves it the old one",
   "a duplicated tab finds its id in use and makes a new one; the first keeps its own",
   "a first load makes an id at once and keeps it in the tab; a reload finds it after 300 ms without an answer",
+  "a load takes the mark away at once, and one that is left before it settled puts it back; a page that came back takes its mark away",
   "a locked page says nothing to the server",
   "a page asks at once when it becomes visible or thaws, not when it is hidden or first shown",
   "a page that is left says goodbye once; one that came back by Back asks at once and says a new goodbye when it is left again",
-  "a tab that slept through the question of its duplicate takes a new id when it wakes, and says which it left",
-  "a tab that wakes beside a duplicate that is just asking keeps its id",
+  "a tab that slept through the question of another one with its id takes a new id when it wakes, and says which it left",
+  "a tab that wakes beside another one that is just asking for its id keeps it",
   "the goodbye for the id a page left goes out after the question that still named it",
   "two tabs that ask at once: exactly one keeps the id",
-  "without a channel both keep the id; without a storage the id lasts for the load; a spoiled one is replaced"
+  "without a channel two tabs with the mark keep the id; without a storage the id lasts for the load; a spoiled one is replaced"
  ],
  "annzarro/tests/js/agents-page-review.test.mjs": [
   "a lock closes the open question, also one that is still fading in, and leaves the unlock dialog",
