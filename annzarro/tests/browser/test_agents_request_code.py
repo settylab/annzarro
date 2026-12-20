@@ -1,0 +1,319 @@
+"""An agent connects by a request code, as the user meets it (contract 0.10.0, 6.3, 6.5 and 6.7), and the cases of 3.3 with real tabs: which page
+an agent belongs to after a reload, Back, a duplicated tab, two windows, a closed tab and a restart.
+
+A real server with its port for agents; the agent's side is ``agent_standin.py``. Needs Playwright; ANNZARRO_BROWSERS=chromium,webkit runs every
+case in both (Chromium alone by default).
+"""
+import json
+import os
+import re
+
+import pytest
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402,F401
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+from annzarro.tests.browser.agent_standin import StandIn  # noqa: E402
+from annzarro.tests.browser.test_agent_stage import _owner, agents  # noqa: E402,F401  (fixture: a server with agents on)
+from annzarro.tests.browser.test_agents_real_routes import _http  # noqa: E402
+from annzarro.tests.browser.waits import expect_stays  # noqa: E402
+
+expect = playwright.expect
+ENGINES = os.environ.get("ANNZARRO_BROWSERS", "chromium").split(",")
+DATASET = "?file=fixture_small.zarr"
+GIVE, ROWS = "#agents-panel .agents-give", "#agents-panel .agents-row"
+WAITING = "Waiting for the agent with this code. It connects when it asks again, within 10 minutes."
+
+#: the clipboard, as the page writes to it
+CLIPBOARD = "Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } });"
+
+
+@pytest.fixture(scope="module", params=ENGINES)
+def engine(request):
+    with playwright.sync_playwright() as p:
+        made = getattr(p, request.param).launch()
+        yield made
+        made.close()
+
+
+class World:
+    """One browser profile of the owner, unlocked, and the agents that connect to it."""
+
+    def __init__(self, engine, agents, folder, script="", **context):
+        self.root, self.state = agents
+        self.folder, self.headers = folder, _owner(self.state)
+        with open(os.path.join(self.state["state_dir"], "instance-id")) as handle:
+            self.instance = handle.read().strip()
+        _http(self.root, "POST", "/api/v1/agent/revoke-all", {}, self.headers)
+        self.context = engine.new_context(**{"viewport": {"width": 1440, "height": 900}, **context})
+        key = json.dumps(f"annzarro-agent-owner:{self.instance}")
+        self.context.add_init_script(f"if (!localStorage.getItem({key})) localStorage.setItem({key}, {json.dumps(next(iter(self.headers.values())))}); {CLIPBOARD} {script}")
+
+    def page(self, path=DATASET):
+        page = self.context.new_page()
+        page.goto(f"{self.root}/{path}")
+        return self.ready(page)
+
+    def ready(self, page):
+        page.wait_for_selector("#btn-agents:not([hidden])", timeout=60000)
+        page.wait_for_function("() => document.querySelector('#btn-agents').dataset.state !== 'locked'")
+        return page
+
+    def panel(self, page):
+        if page.query_selector("#agents-panel:not([hidden])") is None:
+            page.evaluate("() => document.getElementById('btn-agents').click()")      # through the DOM: a notice may stand over the header
+        page.wait_for_selector("#agents-panel:not([hidden])")
+        return page
+
+    def page_id(self, page):
+        return page.evaluate("(k) => sessionStorage.getItem(k)", f"annzarro-agent-page:{self.instance}")
+
+    def prompt(self, page):
+        """The prompt, as Copy puts it into the clipboard."""
+        self.panel(page)
+        page.click(f"{GIVE} label[for='agents-place-there']")
+        page.evaluate("() => { window.__copied = null; }")
+        page.click(f"{GIVE} button:text-is('Copy')")
+        expect(page.locator(f"{GIVE} [role=status]")).to_contain_text("Copied")
+        return page.evaluate("() => window.__copied")
+
+    def paste(self, page, text):
+        page.fill("#agents-paste", text)
+        page.press("#agents-paste", "Enter")
+
+    def allow(self, page):
+        page.wait_for_selector(".agents-dialog.show")
+        page.click(".agents-dialog button:text-is('Allow')")
+        page.wait_for_selector(".agents-dialog", state="detached")
+
+    def connected(self, page, name="Claude Code"):
+        """An agent that this page's user connected here."""
+        agent = StandIn(self.prompt(page), self.folder, name)
+        self.paste(page, agent.printed())
+        self.allow(page)
+        expect(page.locator("#agents-panel")).to_contain_text(WAITING)
+        assert agent.collect()["status"] == "allowed"
+        expect(page.locator("#agents-panel")).to_contain_text("Does your agent say so?")
+        return agent
+
+    def seen(self, grant, page=None):
+        """The agent's row in the server's answer to a page."""
+        at = f"?page={page}&load={page}" if page else ""
+        return next(g for g in _http(self.root, "GET", f"/api/v1/agent/state{at}", headers=self.headers)["grants"] if g["id"] == grant)
+
+
+@pytest.fixture
+def world(engine, agents, tmp_path):
+    made = World(engine, agents, tmp_path)
+    yield made
+    made.context.close()
+
+
+# ---------------------------------------------------------------------------------------------------------------- the prompt and the paste
+
+def test_an_agent_connects_with_the_prompt_and_the_code_it_prints(world):
+    page = world.page()
+    agent = StandIn(world.prompt(page), world.folder)
+    assert agent.address == world.root
+    world.paste(page, agent.printed())
+    dialog = page.locator(".agents-dialog")
+    expect(dialog).to_contain_text(agent.code)
+    expect(dialog).to_contain_text("Allow only a code that your own agent printed. Whoever holds the key behind this code becomes the agent.")
+    expect(dialog).to_contain_text("The agent will belong to this page.")
+    world.allow(page)
+    card = page.locator("#agents-panel .agents-card", has_text=WAITING)
+    expect(card).to_be_focused()
+    expect(page.locator("#agents-paste")).to_have_value("")
+    assert agent.collect()["status"] == "allowed"
+    came = page.locator("#agents-panel .agents-card", has_text="Does your agent say so?")
+    expect(came).to_contain_text("Claude Code")
+    expect(came).to_contain_text("connected from AnnZarro\u2019s own computer, encrypted.")
+    expect(card).to_have_count(0)
+    expect(page.locator(ROWS)).to_contain_text("encrypted")
+    expect(page.locator(f"{ROWS} .agents-page-line")).to_have_count(0)
+    assert page.get_attribute("#btn-agents", "aria-label") == "Agents: 1 message is waiting"
+    came.locator("button:text-is('Yes')").click()
+    expect(came).to_have_count(0)
+    assert agent.tool("describe_dataset", dataset="fixture_small.zarr").get("isError") is not True
+    page.reload()
+    world.panel(world.ready(page))
+    expect(page.locator(ROWS)).to_contain_text("Claude Code")
+    expect(came).to_have_count(0)
+
+
+def test_remove_ends_an_agent_that_is_not_the_users(world):
+    page = world.page()
+    agent = world.connected(page)
+    page.click("#agents-panel .agents-card button:text-is('Remove')")
+    expect(page.locator("#agents-panel .agents-card")).to_have_count(0)
+    assert world.seen(agent.grant)["status"] == "revoked"
+
+
+def test_a_text_that_is_no_request_code_is_answered_beside_the_field(world):
+    page = world.page()
+    agent = StandIn(world.prompt(page), world.folder)
+    wrong = page.locator("#agents-paste-wrong")
+    swapped = agent.code[:-1] + ("A" if agent.code[-1] != "A" else "B")
+    for text, told in ((agent.server_key, "That is not a request code."), ("hello", "That is not a request code."), ("", "That is not a request code."),
+                       (swapped, "This code was copied wrongly: one of its characters is not right.")):
+        world.paste(page, text)
+        expect(wrong).to_contain_text(told)
+        expect(page.locator("#agents-paste")).to_have_value(text)
+    page.fill("#agents-paste", "x")
+    expect(wrong).to_be_empty()
+    assert page.locator(".agents-dialog").count() == 0
+
+
+def test_a_code_of_another_prompt_waits_and_deny_ends_it(world):
+    page = world.page()
+    agent = StandIn(world.prompt(page), world.folder)
+    agent.invitation = "A" * 16                  # a code made without this user's prompt: no agent ever comes with it
+    world.paste(page, agent.code)
+    world.allow(page)
+    expect(page.locator("#agents-panel")).to_contain_text(WAITING)
+    assert agent.collect()["status"] != "allowed"
+    page.click("#agents-panel .agents-card button:text-is('Deny')")
+    expect(page.locator("#agents-panel .agents-card")).to_have_count(0)
+
+
+def test_a_denied_code_can_be_pasted_again_after_the_page_said_what_happened(world):
+    page = world.page()
+    agent = StandIn(world.prompt(page), world.folder)
+    for _ in range(2):
+        world.paste(page, agent.code)
+        world.allow(page)
+        if page.locator("#agents-paste-wrong").inner_text():
+            world.paste(page, agent.code)
+            world.allow(page)
+        expect(page.locator("#agents-panel")).to_contain_text(WAITING)
+        page.click("#agents-panel .agents-card button:text-is('Deny')")
+        expect(page.locator("#agents-panel .agents-card")).to_have_count(0)
+
+
+def test_a_new_agent_replaces_the_one_the_user_names(world):
+    page = world.page()
+    old = world.connected(page, "First")
+    page.click("#agents-panel .agents-card button:text-is('Yes')")
+    new = StandIn(world.prompt(page), world.folder, "Second")
+    world.paste(page, new.code)
+    page.select_option("#agents-paste-replaces", old.grant)
+    world.allow(page)
+    expect(page.locator("#agents-panel")).to_contain_text(WAITING)
+    assert world.seen(old.grant)["status"] == "allowed", "until the new one comes"
+    assert new.collect()["status"] == "allowed"
+    expect(page.locator(ROWS)).to_have_count(1)
+    expect(page.locator(ROWS)).to_contain_text("Second")
+
+
+def test_copy_asks_for_the_prompt_anew(world):
+    page = world.page()
+    world.prompt(page)
+    with page.expect_request(lambda r: r.url.endswith("/api/v1/agent/prompt") and r.method == "POST"):
+        page.click(f"{GIVE} button:text-is('Copy')")
+
+
+# ---------------------------------------------------------------------------------------------------------------- which page (3.3, T15 d)
+
+def test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset(world):
+    page = world.page()
+    agent, mine = world.connected(page), world.page_id(page)
+    assert re.fullmatch("[0-9a-f]{16}", mine)
+    page.reload()
+    world.ready(page)
+    assert world.page_id(page) == mine
+    page.goto("about:blank")
+    page.go_back()
+    world.ready(page)
+    assert world.page_id(page) == mine
+    page.goto(f"{world.root}/")                   # another dataset, or none, in the same tab
+    world.panel(world.ready(page))
+    assert world.page_id(page) == mine
+    expect(page.locator(ROWS)).to_have_count(1)
+    expect(page.locator(f"{ROWS} .agents-page-line")).to_have_count(0)
+    assert world.seen(agent.grant, mine)["page"] == "here"
+
+
+def test_a_second_window_is_another_page_and_move_here_brings_the_agent(world):
+    first = world.page()
+    agent = world.connected(first)
+    second = world.panel(world.page())
+    assert world.page_id(second) != world.page_id(first)
+    line = second.locator(f"{ROWS} .agents-page-line")
+    expect(line).to_contain_text("is in another page of yours.")
+    assert second.locator("#agents-panel .agents-card").count() == 0, "who came is told where the code was pasted"
+    line.locator("button:text-is('Move here')").click()
+    expect(second.locator(".session-card-ask")).to_contain_text("to this page?")
+    second.click(".session-card-ask button:text-is('Move')")
+    expect(line).to_have_count(0)
+    assert world.seen(agent.grant, world.page_id(second))["page"] == "here"
+    expect(first.locator(f"{ROWS} .agents-page-line")).to_contain_text("is in another page of yours.", timeout=30000)
+
+
+def _duplicate(page):
+    """A tab the browser opens from this one: it starts with a copy of the tab's storage, as a duplicated tab does."""
+    with page.expect_popup() as opened:
+        page.evaluate("() => { window.open(location.href, '_blank'); }")
+    return opened.value
+
+
+def test_a_duplicated_tab_is_a_new_page_also_after_its_reload(world):
+    first = world.page()
+    agent, mine = world.connected(first), world.page_id(first)
+    second = world.ready(_duplicate(first))
+    other = world.page_id(second)
+    assert other != mine and world.page_id(first) == mine
+    second.reload()
+    world.ready(second)
+    assert world.page_id(second) == other
+    first.reload()
+    world.ready(first)
+    assert world.page_id(first) == mine
+    assert world.seen(agent.grant, mine)["page"] == "here"
+
+
+def test_without_a_channel_a_duplicated_tab_is_the_same_page(engine, agents, tmp_path):
+    world = World(engine, agents, tmp_path, script="delete window.BroadcastChannel;")
+    try:
+        first = world.page()
+        agent, mine = world.connected(first), world.page_id(first)
+        second = world.ready(_duplicate(first))
+        assert world.page_id(second) == mine
+        second.close()
+        expect_stays(lambda: world.seen(agent.grant, "f" * 16)["page"] == "open", "a closed duplicate must not close its original", page=first, seconds=2.0)
+    finally:
+        world.context.close()
+
+
+def test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here(world):
+    first = world.page()
+    agent = world.connected(first)
+    first.close()
+    second = world.panel(world.page())
+    line = second.locator(f"{ROWS} .agents-page-line")
+    expect(line).to_contain_text("its page is closed.", timeout=60000)      # the goodbye: silence alone takes 90 s
+    line.locator("button:text-is('Use here')").click()
+    expect(line).to_have_count(0)
+    assert world.seen(agent.grant, world.page_id(second))["page"] == "here"
+
+
+def test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once(world):
+    first = world.page()
+    agent = StandIn(world.prompt(first), world.folder)
+    world.paste(first, agent.code)
+    world.allow(first)
+    expect(first.locator("#agents-panel")).to_contain_text(WAITING)
+    first.close()
+    told = [agent.collect() for _ in range(2)]        # the server holds a question that has to wait for up to 25 s; a closed page ends it after 30 s
+    assert told[-1]["status"] != "waiting", told
+    second = world.panel(world.page())
+    card = second.locator("#agents-panel .agents-card", has_text="The page this code was pasted into was closed, and the request ended. Paste the code once more.")
+    expect(card).to_have_count(1)
+    card.locator("button:text-is('Dismiss')").click()
+    expect(card).to_have_count(0)
+    second.reload()
+    world.panel(world.ready(second))
+    expect(second.locator(GIVE)).to_be_visible()
+    expect(card).to_have_count(0)
+

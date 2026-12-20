@@ -3293,6 +3293,21 @@
  "annzarro/tests/browser/test_agents_real_routes.py": [
   "test_the_agents_get_view_never_holds_a_cancelled_link_and_holds_the_applied_view_after_open"
  ],
+ "annzarro/tests/browser/test_agents_request_code.py": [
+  "test_a_closed_tab_leaves_its_agent_without_a_page_until_use_here",
+  "test_a_code_of_another_prompt_waits_and_deny_ends_it",
+  "test_a_denied_code_can_be_pasted_again_after_the_page_said_what_happened",
+  "test_a_duplicated_tab_is_a_new_page_also_after_its_reload",
+  "test_a_new_agent_replaces_the_one_the_user_names",
+  "test_a_request_ends_when_its_page_is_closed_and_the_next_page_says_so_once",
+  "test_a_second_window_is_another_page_and_move_here_brings_the_agent",
+  "test_a_text_that_is_no_request_code_is_answered_beside_the_field",
+  "test_an_agent_connects_with_the_prompt_and_the_code_it_prints",
+  "test_copy_asks_for_the_prompt_anew",
+  "test_remove_ends_an_agent_that_is_not_the_users",
+  "test_the_agent_stays_with_the_page_over_reload_back_and_a_second_dataset",
+  "test_without_a_channel_a_duplicated_tab_is_the_same_page"
+ ],
  "annzarro/tests/browser/test_agents_slow_answers.py": [
   "test_a_cancel_while_the_key_is_checked_leaves_the_page_locked",
   "test_a_deny_while_the_allow_is_sent_leaves_the_agent_without_access",
