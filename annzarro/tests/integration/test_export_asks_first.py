@@ -1,5 +1,6 @@
 """``annzarro export`` when a plot's computation asks first (above ``limits.ask_first_s``): the command does not start it, with or
-without ``--yes``. That plot fails at once with the page's words, no file is written, and nothing tells the user that --yes helps.
+without ``--yes``. That plot fails at once with the page's words, no file is written, and nothing tells the user that --yes helps. The
+same when the question stands upstream, at the score a table's filter reads, with a grouping of the table between it and the plot.
 
 Real command, real server, real browser; skipped without a browser unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -21,9 +22,10 @@ TIMEOUT = 120
 
 
 @pytest.mark.parametrize("extra", [(), ("--yes",)], ids=["plain", "yes"])
-def test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing(tmp_path, extra):
+@pytest.mark.parametrize("case", ["count-bar", "chain-score-table-grouping-count"], ids=["own", "upstream"])
+def test_an_export_whose_computation_asks_first_ends_at_once_and_writes_nothing(tmp_path, case, extra):
     store = ps.write_store(tmp_path / "cells.zarr")
-    document, panel, _ = ps.CASES["count-bar"]
+    document, panel, _ = ps.CASES[case]
     (tmp_path / "set.json").write_text(json.dumps(document))
     (tmp_path / "site.yaml").write_text("limits:\n  ask_first_s: 0\n")
     out = tmp_path / "out"

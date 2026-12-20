@@ -29,6 +29,7 @@ export function onSettleChange(fn) {
 
 const _work = new Set();
 const _reporters = new Set();
+const _askers = new Set();
 
 /**
  * Work that will change a figure has begun.
@@ -65,6 +66,14 @@ export function workUnderWay() {
     return [...all];
 }
 
+/** A module whose computations ask first (above ask_first_s): `fn` gives the snapshots ({estimate, detail}) of those someone reads now. */
+export function reportQuestions(fn) {
+    _askers.add(fn);
+    return () => { _askers.delete(fn); };
+}
+
+/** The computations that ask first now: no work brings them on, a headless export ends on them (app/headless.js). */
+export const openQuestions = () => [..._askers].flatMap((fn) => fn());
 
 /** Something that decides whether the figures are final may have changed: tell the listeners. */
 export function notifySettle() {

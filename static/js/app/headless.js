@@ -28,9 +28,10 @@ import { stagedImage, StageGuard } from '../utils/staged-image.js';
 import { pathFor, classOfPlot } from '../utils/export-path.js';
 import { panelImage, imageOptions } from '../utils/panel-image.js';
 import { settled as settleFigures, settledVerdict, noticeEnd } from '../utils/headless-ready.js';
-import { onSettleChange, notifySettle, workUnderWay } from '../utils/settle-bus.js';
+import { onSettleChange, notifySettle, workUnderWay, openQuestions } from '../utils/settle-bus.js';
 import { fontsReady } from '../utils/fonts.js';
 import { loadsInFlight } from '../utils/load-scope.js';
+import { durationText } from '../utils/source-notices.js';
 import { stagePlan, OPEN_TITLES } from '../utils/stage-plan.js';
 import { CacheManager } from '../cache-manager.js';
 import { seeEverything } from '../utils/host-binding.js';
@@ -151,6 +152,10 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
 
     function facts(ids) {
         const asking = questions();
+        const loads = loadsInFlight();
+        const work = workUnderWay();
+        // a computation upstream that asks first (a score a table's filter reads): with nothing else under way, nothing will draw
+        const cost = !loads && !work.length ? openQuestions() : [];
         const panels = {};
         for (const id of ids) {
             const tile = tileOf(id);
@@ -169,10 +174,13 @@ export function createHeadless({ applyPanelSet, isLoadingDataset, noDataView }) 
             if (missing) terminal = { state: 'error', message: missing };
             else if (!drawn && placeholder && !computing) terminal = placeholder;
             else if (!drawn && asking.length) terminal = { state: 'question', message: asking.map(sentence).join(' ') };
+            else if (!drawn && cost.length) {
+                const q = cost[0];
+                terminal = { state: 'question', noYes: true, message: q.detail || `It waits for a computation that asks first: it will take ${durationText(q.estimate && q.estimate.seconds)}.` };
+            }
             panels[id] = { drawn, pending, terminal, ...(computing ? { note: computing } : {}), ...(thinned ? { why: `drawing all points (${lod})` } : {}) };
         }
-        return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads: loadsInFlight(),
-            work: workUnderWay(), asking: asking.length, fonts, panels };
+        return { opened: true, loadingDataset: !!isLoadingDataset(), noData: !!noDataView(), loads, work, asking: asking.length, fonts, panels };
     }
 
     const reply = (verdict) => ({ panels: verdict.panels, waiting: verdict.waiting, questions: questions() });
