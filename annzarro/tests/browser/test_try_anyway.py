@@ -143,5 +143,9 @@ def test_the_tick_is_not_in_the_link(page, served):
     _wait_state(page, "awaiting")
     _tick(page, f"{C} .score-notice").click()
     until(page, "() => window.__ctls.length === 1")
-    assert "ask" not in page.url.lower().replace("task", "")
+    # the view the address holds, not its encoded text: three letters stand in that by chance
+    view = page.evaluate("""async () => { const D = await import('/static/js/utils/deeplink.js');
+        return D.decodeViewPayload(D.parseDeepLinkLocation(window.location).payload); }""")
+    assert view["layout"]["panelConfigs"], "the address holds the view"
+    assert "ask" not in json.dumps(view).lower().replace("task", "")
     assert "unasked" not in json.dumps(page.evaluate("() => location.href + document.cookie + JSON.stringify(Object.assign({}, localStorage))"))
