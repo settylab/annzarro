@@ -2170,7 +2170,8 @@ def register_data_routes(app, api_version):
                         truncated = True
                         break
                     names.append(found.name)
-            for entry in sorted(names):
+            skipped = panel_sets.state_folders_in(app.config, directory_path, names)
+            for entry in sorted(set(names).difference(skipped)):
                 entry_path = os.path.join(directory_path, entry)
                 
                 # Skip if not a directory
