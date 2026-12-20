@@ -64,7 +64,7 @@ def _signed(config, instance, body, way):
     if sent is None or body.get("way") != way or not all(isinstance(text, str) and len(text) <= MAX_NAME for text in texts):
         return None
     door, invite, nonce, name, signature = texts
-    if door != identity.read(config).fingerprint or wire.FIELD_SEP in nonce:
+    if door != identity.read(config).fingerprint or wire.FIELD_SEP in nonce or not nonce.isascii():
         return None
     if invite:
         try:
