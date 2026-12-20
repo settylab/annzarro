@@ -39,7 +39,7 @@ def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[s
         try:
             reached = ways.try_door(place)
             if reached.hello["instance"] != run.instance:
-                raise CannotConnect(Said(local.NOT_THE_SERVER, sentences.TELL))
+                raise CannotConnect(Said(f"{local.NOT_THE_SERVER} Your proof was not sent.", sentences.TELL))
             with records.Files(run.instance, name, home).hold() as files:
                 reached = key_connect.agreed(asked, reached)
                 return key_connect.go_on(asked, reached, files, lambda files, lines: _request(asked, reached, files, ask, lines))

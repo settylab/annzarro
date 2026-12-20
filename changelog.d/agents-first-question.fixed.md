@@ -1,0 +1,1 @@
+`annzarro agent unlock` and `annzarro agent connect --app` or `--local` say whether AnnZarro did not answer, refused the question, or is another AnnZarro than the one that wrote the run file. All three were "This is not the AnnZarro that wrote the file."

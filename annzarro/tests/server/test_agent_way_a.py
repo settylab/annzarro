@@ -193,6 +193,18 @@ def test_a_door_with_another_key_gets_no_byte_of_a_request(serve, door, tmp_path
     assert other.got == [b""]
 
 
+def test_a_refusal_at_the_entrance_is_said_as_one(serve):      # noqa: F811
+    """AnnZarro's own key answered, so it is the AnnZarro of the run file, whatever kept it from an answer."""
+    served = serve()
+    folder, run = state_dir_of_served(served), _record(served)
+    session = local.LocalSession(local.read_run_file(str(folder)))
+    os.unlink(folder / "run" / f"agent-{run['instance']}.json")
+    with pytest.raises(local.LocalError) as refused:
+        session.verify_server()
+    assert str(refused.value) == (f"AnnZarro at `{run['entrance']}` refused the first question (status 404). Its log says why. "
+                                  "Your proof was not sent.")
+
+
 def test_the_second_connection_is_to_the_same_key_or_gets_nothing(door, tmp_path):
     """Between hello and unlock another program took the port: the proof for unlock is not for it."""
     ours, theirs = certificate(tmp_path, None, None, "ours"), certificate(tmp_path, None, None, "theirs")

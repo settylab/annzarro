@@ -135,7 +135,7 @@ class Forwarder:
             session.verify_server()
         except local.LocalError as e:
             session.close()
-            raise StepError(NOT_PAIRED_WITH.format(url=self.record["url"]) if str(e) == local.NOT_THE_SERVER else str(e)) from None
+            raise StepError(NOT_PAIRED_WITH.format(url=self.record["url"]) if isinstance(e, local.NotTheServer) else str(e)) from None
         return session.conn
 
     def _open_with_prove(self) -> Connection:
