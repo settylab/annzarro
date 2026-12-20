@@ -523,8 +523,8 @@ def test_dataset_types_are_declared_and_wired_into_the_app():
 
 
 def test_every_module_the_app_requires_ships():
-    """A module main.js (or one it requires) loads by a relative path must be in build.files, or the packaged app
-    fails at start while a source checkout works."""
+    """A module main.js (or one it requires) loads by a relative path, and the preload script of a window, must be in
+    build.files, or the packaged app fails while a source checkout works."""
     import re
     with open(os.path.join(ELECTRON, "package.json")) as f:
         files = set(json.load(f)["build"]["files"])
@@ -539,6 +539,8 @@ def test_every_module_the_app_requires_ships():
             source = f.read()
         for rel in re.findall(r"require\('\./([\w.-]+)'\)", source):
             pending.append(rel if "." in rel else rel + ".js")
+        pending += re.findall(r"preload: path\.join\(__dirname, '([\w.-]+)'\)", source)
+    assert {"preload.js", "settings-preload.js"} <= seen, "the preload scripts of the windows are found"
 
 
 def test_licence_check_knows_the_zope_public_licence():
