@@ -194,3 +194,87 @@ def test_the_filter_of_a_long_list_of_groups_is_kept(page, served):
     _rebuild(page)
     _focused(page, field)
     assert page.input_value(field) == "1" and page.evaluate(shown, DRAFT) == before
+
+
+# what takes the pop-over away without the number being confirmed
+GONE = {
+    "escape": lambda page: page.keyboard.press("Escape"),
+    "mode": lambda page: page.evaluate(f"() => {PANEL}.updateConfig({{ mode: 'bar' }})"),
+    "panel": lambda page: page.evaluate(f"() => {PANEL}.cleanup()"),
+}
+# what confirms it: the field is left for something else, or Enter
+CONFIRM = {
+    "enter": lambda page: page.keyboard.press("Enter"),
+    "tab": lambda page: page.keyboard.press("Tab"),
+    "outside": _outside,
+    "button": lambda page: page.click(f"{DRAFT} .az-popover-close"),
+    "letter": lambda page: page.click(f"{S} .ccnt-set[data-set-index='0'] .ccnt-set__letter"),
+}
+
+
+@pytest.mark.parametrize("rebuilt", [0, 1], ids=["as typed", "kept over a rebuild"])
+@pytest.mark.parametrize("gone", GONE)
+def test_a_number_not_confirmed_is_not_stored_when_the_pop_over_goes(page, served, gone, rebuilt):
+    """Chromium stored the half typed number: it reports a change of a field that is removed. WebKit does not."""
+    _open_set(page, served, [LEVELS, COND], 1)
+    _type_number(page)
+    if rebuilt:
+        _rebuild(page)
+        _focused(page, NUMBER)
+    page.evaluate(f"() => {{ window.__panel = {PANEL}; }}")
+    GONE[gone](page)
+    until(page, "(d) => !document.querySelector(d)", DRAFT)
+    assert page.evaluate("() => window.__panel.getConfig().sets[1].member") == COND["member"]
+    if gone != "escape":
+        return
+    page.click(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter")
+    until(page, "(q) => (document.querySelector(q) || {}).value === '0.5'", NUMBER)
+    _type_number(page)                                                  # the pop-over opened again takes a number as before
+    page.keyboard.press("Enter")
+    until(page, f"() => {PANEL}.getConfig().sets[1].member.value === 0.7")
+
+
+@pytest.mark.parametrize("rebuilt", [0, 1], ids=["as typed", "kept over a rebuild"])
+@pytest.mark.parametrize("confirm", CONFIRM)
+def test_a_number_confirmed_is_stored_as_one_step(page, served, confirm, rebuilt):
+    _open_set(page, served, [LEVELS, COND], 1)
+    _type_number(page)
+    if rebuilt:
+        _rebuild(page)
+        _focused(page, NUMBER)
+    steps = _undo_steps(page)
+    CONFIRM[confirm](page)
+    until(page, f"() => {PANEL}.getConfig().sets[1].member.value === 0.7")
+    assert _undo_steps(page) == steps + 1
+
+
+def test_escape_adds_no_condition_set_from_a_number_not_confirmed(page, served):
+    _open_drawn(page, served, [LEVELS, COND])
+    page.click(f"{S} .ccnt-sets__add")
+    page.click(".cgrp-add-menu [data-entry='condition']")
+    page.wait_for_selector(f"{DRAFT} .axis-type-select option[value='obs']", state="attached")
+    page.select_option(f"{DRAFT} .axis-type-select", "obs")
+    page.select_option(f"{DRAFT} .axis-key-select", "score")
+    _type_number(page, "0.3")
+    page.keyboard.press("Escape")
+    until(page, "(d) => !document.querySelector(d)", DRAFT)
+    assert len(_sets(page)) == 2
+
+
+@pytest.mark.parametrize("times", [1, 2])
+def test_the_regular_expression_button_stays_on_over_a_rebuild(page, served, times):
+    _open_set(page, served, [LEVELS, COND], 1)
+    page.select_option(f"{DRAFT} .axis-type-select", "layer")
+    button, options = f"{DRAFT} .name-picker-regex", "([d, n]) => document.querySelectorAll(d + ' .name-picker-option').length === n"
+    page.locator(GENE).press_sequentially("GENE01[78]")
+    page.click(button)
+    until(page, options, [DRAFT, 2])
+    _rebuild(page, times)
+    _focused(page, GENE)
+    assert page.input_value(GENE) == "GENE01[78]" and page.get_attribute(button, "aria-pressed") == "true"
+    until(page, options, [DRAFT, 2])
+    page.click(button)                                                  # and it still goes off when pressed
+    assert page.get_attribute(button, "aria-pressed") == "false"
+    _rebuild(page, times)
+    _focused(page, GENE)
+    assert page.get_attribute(button, "aria-pressed") == "false"

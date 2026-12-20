@@ -427,7 +427,6 @@ function mount(host, ctx) {
         const setup = () => { if (structure) setupAxisSelector(selector, axis, s, 'cells', structure, { consumer: MENU_CONSUMER, roles: ['x'], aggregate: true, numeric: true }); };
         const settle = () => settleCondition(s, value, structure, take);   // a new source is stored at once, with the number the set has
         const take = () => {
-            if (typed.leaving()) return;
             const source = sourceFromSetting(s);
             const v = Number(String(value.value).trim());
             const say = (text) => { holder.problem = text; const p = selector.closest('.ccnt-set__pop').querySelector('.ccnt-set__problem'); p.textContent = text; p.hidden = !text; };
@@ -493,7 +492,6 @@ function mount(host, ctx) {
         const cell = el('input', { type: 'text', class: 'form-control form-control-sm ccnt-sets__cell', data: { field: 'cell' }, placeholder: N.cell,
             autocomplete: 'off', spellcheck: 'false', aria: { label: N.cell }, value: (holder.source && holder.source.column) || '' });
         const take = () => {
-            if (typed.leaving()) return;
             const name = cell.value.trim();
             const why = !key.value ? N.needsMatrix : !name ? N.needsCell : '';
             holder.problem = why;
@@ -555,7 +553,7 @@ function mount(host, ctx) {
             render: (body) => {
                 const wrap = el('div', { class: 'ccnt-set__pop az-pop-options', data: { kind } });
                 const section = el('div', { class: 'az-pop-section__body' });
-                typed.watch(wrap);
+                const closed = typed.watch(wrap);
                 wrap.append(el('details', { class: 'az-pop-section', open: true }, el('summary', { class: 'az-pop-section__title', text: SET_EDIT.definition }), section));
                 const current = at === 'draft' ? draft : ctx.config().sets[at];
                 if (!current) return;
@@ -565,6 +563,7 @@ function mount(host, ctx) {
                     if (keepAction) section.append(el('div', { class: 'ctl-row ccnt-set__actions az-pop-buttons' }, actionButton(keepAction, at)));
                 }
                 body.append(wrap);
+                return closed;
             },
             onClose: (reason) => {
                 if (reason !== 'api' && popAt === at) popAt = -1;
