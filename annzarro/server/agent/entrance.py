@@ -101,6 +101,10 @@ class _Places:
         with self._lock:
             self._held.discard(place)
 
+    def any(self) -> bool:
+        with self._lock:
+            return bool(self._held)
+
     def end_late(self) -> None:
         """Wake every thread whose connection had its time; the thread then closes it."""
         with self._lock:
@@ -223,6 +227,7 @@ class _Server(BaseWSGIServer):
         host, port = listening.getsockname()[:2]
         super().__init__(host, port, app, handler=_Handler, fd=listening.fileno())        # takes a copy of the socket
         listening.close()
+        self.socket.setblocking(False)      # workers share it: where another one was faster, accept() must not wait for the next connection
         self.ssl_context = context          # not given to the base class, which would shake hands in the accept loop
         self.places = places
 
@@ -263,7 +268,7 @@ class _Server(BaseWSGIServer):
 class Entrance:
     def __init__(self, sockets, port, found, context):
         self.port, self.fingerprint = port, found.fingerprint
-        self._sockets, self._context = sockets, context
+        self._sockets, self._context, self._places = sockets, context, None
         self._servers = []
         self.addresses = [sock.getsockname()[0] for sock in sockets]
 
@@ -277,8 +282,8 @@ class Entrance:
         return f"Agents connect to https://{listeners.shown(address, self.port)}  key {self.fingerprint}"
 
     def start(self, app) -> None:
-        places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
-        self._servers = [_Server(sock, filtered, self._context, places) for sock in self._sockets]
+        self._places, filtered = _Places(), _filter(app, app.config.get("auth_enabled", False))
+        self._servers = [_Server(sock, filtered, self._context, self._places) for sock in self._sockets]
         for server in self._servers:
             threading.Thread(target=server.serve_forever, daemon=True, name="agent-entrance").start()
 
@@ -288,6 +293,12 @@ class Entrance:
         for server in self._servers:
             server.shutdown()               # its loop closes the socket
         self._servers = []
+
+    def finish(self, until) -> None:
+        """After :meth:`close`: wait for the connections there are, each for its own time and all of them up to ``until`` (monotonic)."""
+        while self._places and self._places.any() and time.monotonic() < until:
+            self._places.end_late()
+            time.sleep(0.05)
 
 
 def prepare(app, config, instance):
@@ -302,17 +313,41 @@ def prepare(app, config, instance):
     except (OSError, ValueError) as error:
         logger.warning("Agents: OpenSSL does not take the key in %s: %s", found.key_file.parent, error)
         return owner.Problem(f"AnnZarro cannot use its key in {found.key_file.parent}", advice="AnnZarro's log says why")
-    sockets, problem = _listen(config)
+    if listeners.handed_over:
+        sockets, problem = listeners.handed_over
+        sockets = [sock.dup() for sock in sockets]
+    else:
+        sockets, problem = _open(config)
     if problem:
         return problem
+    app.extensions[EXTENSION] = Entrance(sockets, sockets[0].getsockname()[1], found, context)
+    return None
+
+
+def open_for_workers(config, instance):
+    """``(sockets, problem, line)`` for a process that serves nothing itself: its children call :func:`prepare`. The key is made here, once."""
+    try:
+        found = identity.prepare(config, instance)
+    except identity.IdentityError as error:
+        return [], error.problem, None
+    sockets, problem = _open(config)
+    if problem:
+        return [], problem, None
+    return sockets, None, Entrance(sockets, sockets[0].getsockname()[1], found, None).line()
+
+
+def _open(config):
+    """:func:`_listen`, and the port is remembered."""
+    sockets, problem = _listen(config)
+    if problem:
+        return None, problem
     port = sockets[0].getsockname()[1]
     folder = admin.state_dir(config, create=True)
     last = listeners.last_port(folder, LAST_PORT_FILE)
     if last not in (None, port):
         logger.warning("The port for agents was %d at the last start and is %d now. Agents that connect by its address need the new one.", last, port)
     listeners.keep_port(folder, LAST_PORT_FILE, port)       # beside the page's
-    app.extensions[EXTENSION] = Entrance(sockets, port, found, context)
-    return None
+    return sockets, None
 
 
 def _listen(config):

@@ -62,34 +62,43 @@ NO_SIGN_IN = ("This AnnZarro has no sign-in. Other users of this machine can ope
               "you unlocked: run `annzarro agent unlock` and paste the key into the page.")
 
 
-def _start(app, config, login_off):
-    """Make the run directory, the entrance and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
+def ready(config, login_off):
+    """Everything that is looked at before a start opens or writes anything for agents: ``(instance, None)``, or ``(None, problem)``."""
     wrong = agent_settings.entrance_problems(config)
     if wrong:
-        return owner.Problem("; ".join(wrong))
+        return None, owner.Problem("; ".join(wrong))
     problem = owner.permission_problem(config)     # the run directory exists whenever agents are on (kept views live there), login on too
     if problem:
-        return problem
+        return None, problem
     if login_off:
         # without sign-in the run file names an address this server holds, or agents stay off (3h item 3)
         taken = (config.get(listeners.KEY) or {}).get("taken")
         if taken:
-            return owner.Problem(f"{' and '.join(taken)} is held by another program",
-                                 advice="Stop that program, or start AnnZarro on another port")
+            return None, owner.Problem(f"{' and '.join(taken)} is held by another program",
+                                       advice="Stop that program, or start AnnZarro on another port")
         if owner.run_host(config) is None:
-            return owner.Problem(f"AnnZarro holds no address that programs on this machine can trust (it listens on {config.get('host')})",
-                                 advice="Start it with `annzarro start` or `annzarro serve`, or bind a loopback address")
+            return None, owner.Problem(f"AnnZarro holds no address that programs on this machine can trust (it listens on "
+                                       f"{config.get('host')})",
+                                       advice="Start it with `annzarro start` or `annzarro serve`, or bind a loopback address")
     problem = owner.prepare_run_dir(config)     # closed before anything in it is believed
     if problem:
-        return problem
+        return None, problem
     instance = instance_id(config)
     # asked before anything is emptied or written: the other start's views, tokens and counts are left alone
     problem = owner.another_start(config, instance) if login_off else None
+    return (None, problem) if problem else (instance, None)
+
+
+def _start(app, config, login_off):
+    """Make the run directory, the entrance and, without sign-in, the run file; returns the problem that leaves agents off, or None."""
+    instance, problem = ready(config, login_off)
+    if problem:
+        return problem
     opens = config.get(listeners.SERVES_ENTRANCE) and agent_settings.setting(config, "agent.entrance")
-    if opens and not problem:
+    if opens:
         from . import entrance
         problem = entrance.prepare(app, config, instance)
-    opened = app.extensions.get("annzarro_agent_entrance")             # none where an earlier step failed
+    opened = app.extensions.get("annzarro_agent_entrance")             # none where it is off or could not be had
     problem = problem or owner.start_views(config) or (owner.start_run(config, instance, opened) if login_off else None)
     if problem:
         if opened:

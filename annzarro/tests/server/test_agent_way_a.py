@@ -231,7 +231,7 @@ def _tls12(context):
 def test_a_door_without_tls_1_3_gets_nothing(door, tmp_path):
     ours = certificate(tmp_path, None, None)
     other = door(ours, change=_tls12)
-    with pytest.raises(local.LocalError, match="did not agree to protection version 1"):
+    with pytest.raises(local.LocalError, match=r"did not agree to protection version 1 \(TLS error\)"):       # it was not even offered
         connect.unlock(_run_to(tmp_path, 9, other.port, _key_of(ours)))
     other.close()
     assert not any(other.got)

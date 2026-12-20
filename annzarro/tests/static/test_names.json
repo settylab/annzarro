@@ -164,6 +164,7 @@
   "test_a_run_file_naming_a_remote_url_is_refused_and_nothing_is_substituted",
   "test_a_run_file_open_to_group_or_others_is_refused",
   "test_a_run_file_owned_by_someone_else_is_refused",
+  "test_a_run_folder_with_the_group_bit_of_a_shared_disk_is_private",
   "test_a_server_that_copies_the_instance_id_but_lacks_the_secret_gets_nothing_more",
   "test_a_squatter_on_the_port_after_a_close_gets_no_client_proof",
   "test_an_answer_naming_another_instance_is_rejected",
@@ -16997,6 +16998,18 @@
   "test_tls_1_2_is_refused",
   "test_what_was_agreed_is_looked_at",
   "test_where_no_port_is_free_agents_are_off_and_the_start_says_why"
+ ],
+ "annzarro/tests/server/test_agent_entrance_workers.py": [
+  "test_a_connection_another_worker_took_does_not_hold_the_accept_loop",
+  "test_a_request_that_runs_is_finished_by_the_worker_that_stops",
+  "test_a_silent_stranger_holds_a_stop_no_longer_than_its_time",
+  "test_a_worker_told_to_end_at_once_waits_for_nothing",
+  "test_every_worker_answers_with_the_key_the_start_named",
+  "test_no_request_is_reset_while_every_worker_is_replaced",
+  "test_way_a_works_before_and_after_every_worker_was_replaced_and_the_port_is_free_after_the_stop",
+  "test_where_the_port_is_taken_agents_are_off_and_the_page_is_up",
+  "test_with_sign_in_it_is_there_and_local_routes_are_not",
+  "test_with_the_entrance_off_there_is_none"
  ],
  "annzarro/tests/server/test_agent_exposed.py": [
   "test_a_body_too_deep_or_with_a_lone_surrogate_is_a_bad_request_everywhere",

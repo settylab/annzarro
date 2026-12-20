@@ -123,15 +123,41 @@ if _annzarro.get('debug', False):
     loglevel = 'debug'
 
 
+def _opens_entrance():
+    """Whether this start opens the entrance for agents (annzarro/server/agent/workers.py). A wrong setting is said there."""
+    return _agent_switch.enabled(_annzarro) and bool(_agent_switch.setting(_annzarro, "agent.entrance"))
+
+
 def when_ready(server):
-    """The listeners are open and no worker is forked yet: say in the environment they inherit which addresses are held."""
+    """The listeners are open and no worker is forked yet: say in the environment they inherit which addresses are held, and open the
+    entrance for agents on the same ones."""
+    names = [name for name in (listener.sock.getsockname() for listener in server.LISTENERS) if isinstance(name, tuple)]
+    declared = listeners.declaration(names, _taken)
     if _agents_without_sign_in(_annzarro):
-        names = [listener.sock.getsockname() for listener in server.LISTENERS]
-        os.environ[listeners.ENVIRONMENT] = json.dumps(listeners.declaration([n for n in names if isinstance(n, tuple)], _taken))
+        os.environ[listeners.ENVIRONMENT] = json.dumps(declared)
+    if _opens_entrance():
+        from annzarro.server.agent import workers as agent_workers
+        agent_workers.open_in_master({**_annzarro, **({listeners.KEY: declared} if names else {})}, server.log)
     if _agent_switch.enabled(_annzarro) and _annzarro.get('auth_enabled', False):
         # no run file with sign-in: this record is how `annzarro agent connect --local` knows why (utils/server_record.py)
         server_record.write(user_state_dir(), _annzarro.get('host', '127.0.0.1'), int(_annzarro.get('port', 8000)),
                             _annzarro.get('data_dir', ''), sign_in=True, name=server_record.SERVE_FILE)
+
+
+def post_worker_init(worker):
+    if _opens_entrance():
+        from annzarro.server.agent import workers as agent_workers
+        agent_workers.serve(worker)
+
+
+def worker_int(worker):
+    worker.annzarro_at_once = True          # SIGINT or SIGQUIT: gunicorn waits for no request then
+
+
+def worker_exit(server, worker):
+    if _opens_entrance():
+        from annzarro.server.agent import workers as agent_workers
+        agent_workers.finish(worker)
 
 
 def on_exit(server):
