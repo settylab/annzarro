@@ -280,13 +280,13 @@ def test_the_regular_expression_button_stays_on_over_a_rebuild(page, served, tim
     assert page.get_attribute(button, "aria-pressed") == "false"
 
 
-def _press(page, selector):
+def _press(page, selector, inset=0):
     """Click a free place of `selector` with the mouse, where the page cancels the browser's default: the field keeps the focus."""
-    at = page.evaluate("""(q) => { const e = document.querySelector(q), r = e.getBoundingClientRect();
-        for (let y = r.bottom - 12; y > r.top; y -= 4) for (let x = r.right - 12; x > r.left; x -= 6) {
+    at = page.evaluate("""([q, inset]) => { const e = document.querySelector(q), r = e.getBoundingClientRect();
+        for (let y = r.bottom - 12 - inset * r.height; y > r.top; y -= 4) for (let x = r.right - 12 - inset * r.width; x > r.left; x -= 6) {
             const hit = document.elementFromPoint(x, y);
             if (hit && e.contains(hit) && !hit.closest('input, button, select, a, .modebar')) return [x, y]; }
-        return null; }""", selector)
+        return null; }""", [selector, inset])
     assert at, f"a free place in {selector}"
     page.mouse.move(*at)
     page.mouse.down()
@@ -301,7 +301,7 @@ def _by_script(selector):
 
 # the pop-over is left for something else, and the field has the focus until it is removed
 KEEPS_FOCUS = {
-    "plot": lambda page: _press(page, f"{S} .ccnt-plot .nsewdrag"),            # where a drag would start, not the margin
+    "plot": lambda page: _press(page, f"{S} .ccnt-plot .nsewdrag", inset=0.5),    # in its middle: it may still be drawn anew, and its edge moves
     "header": lambda page: _press(page, f"{S} :has(> .tile-title)"),
     "button": _by_script(f"{DRAFT} .az-popover-close"),
     "its letter": _by_script(f"{S} .ccnt-set[data-set-index='1'] .ccnt-set__letter"),
