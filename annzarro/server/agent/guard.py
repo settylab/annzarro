@@ -379,8 +379,9 @@ def way_in_use() -> str:
 
 def _by_key():
     """The agent's key is the proof, never a token or a session id: on the entrance the key of the client certificate, else the one that
-    signed the request. The refusal, or None with the key's grant in ``g.agent_grant``."""
-    from . import certificates, key_check
+    signed the request. The refusal, also of its protection version, or None with the key's grant in ``g.agent_grant``."""
+    from annzarro.agent.versions import HEADER
+    from . import certificates, key_check, versions
     signed, shown = request.environ.get(listeners.SIGNED), request.environ.get(listeners.PEER_CERT)
     if not signed and not shown:
         return refuse("no_certificate", 401)
@@ -388,7 +389,8 @@ def _by_key():
     g.agent_session, key = None, signed.key if signed else certificates.key_in(shown)
     g.agent_grant, refused = key_check.of_key(current_app.config, key, request.remote_addr or "", way_in_use()) if key else (None, None)
     if g.agent_grant is not None:
-        return None
+        wrong = versions.refusal(current_app.config, request.headers.get(HEADER))
+        return wrong and refuse(wrong[1].pop("error"), wrong[0], **wrong[1])
     return refuse(refused.code, 401, **({"why": refused.why} if refused.why else {})) if refused else refuse("unknown_agent", 401)
 
 

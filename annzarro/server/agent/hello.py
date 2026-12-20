@@ -9,9 +9,8 @@ from flask import jsonify
 from annzarro.agent import messages, version1, wire
 from annzarro.server.policy import agents as settings
 
-from . import grants, key_change, key_check, key_grants, nonces, store
+from . import grants, key_change, key_check, key_grants, nonces, store, versions
 
-VERSIONS = [settings.PROTECTION_VERSION]
 #: what a caller on the page's side sends to have the answer signed
 CHALLENGE = re.compile(wire.HEX32_PATTERN.strip("^$"))
 
@@ -35,7 +34,7 @@ def about(config, key, invite=None):
 def said(config, instance, key=None, invite=None) -> dict:
     """Nothing secret. ``key``: the key the caller has proven, if any."""
     coming = key_change.announced(config)
-    return {"annzarro": True, "instance": instance, "versions": VERSIONS, "min_version": settings.setting(config, "agent.min_version"),
+    return {"annzarro": True, "instance": instance, "versions": versions.offered(config), "min_version": settings.setting(config, "agent.min_version"),
             "hybrid": version1.has_hybrid(), "sign_in": bool(config.get("auth_enabled", False)), "next_key": coming and coming.said(), "nonce": nonces.make(config),
             "agent": about(config, key, invite)}
 

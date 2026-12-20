@@ -1,0 +1,1 @@
+**Agents and AnnZarro say which protection versions they have.** An agent with a key of its own names its versions with each request, at the address for agents and over the page's port alike. If both sides have a better version than the one in use, or the one in use is no longer taken, AnnZarro answers `426 use_version` and names the one to use. This release has version 1 alone.
