@@ -21,9 +21,8 @@ store's index gives them), and the panel follows the estimate:
 | Up to **1 minute** | The panel computes without asking: an edit is applied a moment after you stop editing, and an edit made meanwhile replaces the one being computed |
 | **1 to 10 minutes** | The panel asks first, with **Compute** |
 | Above **10 minutes** | The panel refuses, and says why. Where the server allows it, the notice has **Try anyway** |
-| A progress bar | Shown for a computation that is estimated, or has waited, longer than **10 seconds** |
 
-The limits are the server's (`ask_first_s`, `refuse_s`, `progress_bar_s` and `try_max_s`, see
+The limits are the server's (`ask_first_s`, `refuse_s` and `try_max_s`, see
 {doc}`../deployment/resource-limits`); an administrator can set them lower. While a new computation waits or runs, the
 previous drawing stays under the plot's updating state, and nothing is exported, copied or saved as a CSV file from it
 until the new numbers are drawn.
@@ -212,7 +211,6 @@ them. On a layer stored by cell (CSR) or a dense layer a group is read cheaply, 
 | Asks first above | 60 s | `ask_first_s` |
 | Refused above | 600 s | `refuse_s` |
 | A tried run stops at | 1,800 s | `try_max_s` |
-| Progress bar after | 10 s | `progress_bar_s` |
 | Cells of a Cell-Gene matrix (groups × rows), values the server gathers | 400,000 | `matrix_values` |
 | Groups per grouping, levels per factor | 2,000 | `groups` |
 
