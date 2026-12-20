@@ -158,6 +158,7 @@ SAME = """
 # event              user            agent
 paste_old            state_moved     -
 paste_dead           waiting         -
+paste_came           paste_came      -
 paste_refused        paste_refused   -
 allow_old            state_moved     -
 resume_old           state_moved     -

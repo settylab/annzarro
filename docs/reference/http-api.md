@@ -1036,7 +1036,8 @@ one that is not a dataset `400 unsupported_type`.
 (http-agents)=
 ## Agent routes
 
-These exist only where agent connections are on ({doc}`../agents`); off, every one is `404`. An agent uses `/mcp`, the
+These exist only where agent connections are on ({doc}`../agents`); off, every one is `404` but `GET /agent`, which says that
+agents are off. An agent uses `/mcp`, the
 pairing and local routes; the page routes are the Agents panel's, and they refuse a bearer token.
 
 ### For an agent
@@ -1049,6 +1050,7 @@ does not declare says HTTPS, the refusal also has `reason: "undeclared_proxy"`, 
 
 | Route | What it does |
 |---|---|
+| `GET /agent` | plain text for an agent that was given a prompt: what to run, what to ask the user for, where the guide is; or that agents are off here. The same for everybody, without sign-in |
 | `POST /mcp` | JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/read` ({doc}`mcp-tools`). A token or a paired `Mcp-Session-Id` for everything but the first three and `pair` |
 | `DELETE /mcp` | ends the grant of the `Mcp-Session-Id` sent (`204`) |
 | `GET /api/v1/agent/hello` | `{annzarro, instance, mcp, pairing, protocol, transport}` (`https`, `loopback` or `http`; over plain HTTP where it is accepted also `transport_note`, one sentence for the user): which server this is. Open |
@@ -1071,8 +1073,10 @@ AnnZarro sign its answer for anybody who asks.
 A request signs the method, the path, the body, its `Content-Type`, `X-AnnZarro-Grant`, `X-AnnZarro-Nonce` and
 `X-AnnZarro-Versions`. Every other header is ignored, except that a `Host` with a name AnnZarro does not know is refused first
 (`403` `unknown_host`, not signed), with sign-in too. The names are those of the other agent routes: an IP address always works, and
-[`agent.public_url`](../deployment/admin.md#policy-agent-public-url) or `server.allowed_hosts` adds a name. A server without sign-in
-that is not shared also looks at the `Host` as it arrived, where only an IP address or a loopback name counts
+[`agent.public_url`](../deployment/admin.md#policy-agent-public-url) or `server.allowed_hosts` adds a name. Behind a
+declared proxy the name in `X-Forwarded-Host` is the one looked at, and on a server that is not shared the `Host` as it arrived has to
+be known too. If only the second is not, the answer of every agent route has `reason: "proxy_host"` and a `message`: the proxy sends a name of
+its own, which belongs in `server.allowed_hosts`. Without sign-in such a server takes only an IP address or a loopback name there
 ([`allowed_hosts`](configuration.md)). A nonce is good for one request and for 60 seconds, so a request sent
 again is refused (`401` `nonce_refused`). A signed header that occurs twice is refused. One exception: gunicorn
 (`annzarro serve`) passes on only the last of two `Content-Type` headers, so AnnZarro cannot see that there were two; it still
