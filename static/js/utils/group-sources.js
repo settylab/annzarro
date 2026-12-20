@@ -359,7 +359,6 @@ export function createGroupSources({ store, host, context, genesStore = null, li
         editHashOf: (resolved) => keyOf(resolved),
         keyOf: ({ hash, dataset, subset }) => `${hash}\u0001${dataset || ''}\u0001${subset || ''}`,
         countOf: (values) => values.reply.n_shown,
-        onApplied: (id) => { if (genesInner) genesInner.sourceChanged(id); },
         kind: 'grouping', thing: 'grouping'
     });
 
