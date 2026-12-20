@@ -41,7 +41,7 @@ def purge_strangers(config, user) -> None:
     if user == grants.OWNER or not os.path.exists(store.path(config)):
         return
     held = tokens.account_of(config, user)
-    seen = (held, store.stamp(config), activity.stamp(config), renders.stamp(config), atomic_store.stamp(proposals._path(config)))
+    seen = (held, store.stamp(config), *(atomic_store.stamp(p(config)) for p in (activity.path, renders._path, proposals._path)))
     key = (store.path(config), user)
     if _CLEAN.get(key) == seen:
         return

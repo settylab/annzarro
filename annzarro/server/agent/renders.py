@@ -193,8 +193,9 @@ def root_dir(config) -> Path:
     return state_dir(config) / DIR
 
 
-def stamp(config):
-    return atomic_store.stamp(_path(config))
+def stamp(config, user):
+    """For the state's ``ETag``: the user's own rows."""
+    return [row for row in _load(config)["requests"].values() if row["user"] == user]
 
 
 def _filled(data):

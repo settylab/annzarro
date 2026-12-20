@@ -32,6 +32,17 @@ def from_pem(data: bytes):
     return key
 
 
+def spki_of(certificate: bytes) -> bytes:
+    """:func:`spki` of the key in a certificate (DER). ValueError for what is no certificate with a key that can be read."""
+    from cryptography.exceptions import UnsupportedAlgorithm
+    from cryptography.x509 import load_der_x509_certificate
+    from cryptography.x509.base import InvalidVersion
+    try:
+        return spki(load_der_x509_certificate(certificate).public_key())
+    except (ValueError, TypeError, UnsupportedAlgorithm, InvalidVersion):
+        raise ValueError("Not a certificate with a key that can be read.") from None
+
+
 def spki(public_key) -> bytes:
     """The SubjectPublicKeyInfo (DER) of a public key: what a fingerprint is taken of."""
     from cryptography.hazmat.primitives import serialization as s

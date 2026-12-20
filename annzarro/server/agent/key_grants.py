@@ -16,7 +16,6 @@ which kind a user is; ``grants.fits_mode`` and ``tokens.account_current`` do.
 from __future__ import annotations
 
 import base64
-import copy
 import hashlib
 import secrets
 from typing import NamedTuple
@@ -96,12 +95,18 @@ def ended(rows):
 
 # ---- the paste --------------------------------------------------------------------------------------------------------------------
 
+def _decided(rows) -> int:
+    """How often the user decided on these rows. A row that takes the place of others carries it on: a paste pressed before a decision must
+    not count after it because the row that remembered the decision is gone."""
+    return max((g.get("decided", 0) for g in rows), default=0)
+
+
 def paste_version(data, user, code, invites=None, now=None) -> str:
     """The version a paste of ``code`` must have seen: the user's, and, where the user has already decided on this key's request, that
     decision's too. So a paste that was on its way while the user took the request back allows nothing."""
     invites = [i["invite"] for i in invitations(data, user, grants.clock() if now is None else now)] if invites is None else invites
     rows = [g for g in data["grants"].values() if g["user"] == user and g["status"] != "allowed" and _has_code(g, code, invites)]
-    count = max((g.get("decided", 0) for g in rows), default=0)
+    count = _decided(rows)
     return f"{grants.user_version(data, user)}.{count}" if count else grants.user_version(data, user)
 
 
@@ -124,11 +129,11 @@ def paste(data, user, account, code, page, given, seen, replaces, now) -> dict:
     if places >= grants.MAX_AGENTS and not (replaces and _leaves_alone(data, user, replaces, before)):
         raise grants.GrantError("too_many_agents", 403)
     gid = before[0]["id"] if before else secrets.token_hex(8)
-    count = max((g.get("decided", 0) for g in mine if g["status"] != "allowed"), default=0)
+    count = _decided(g for g in mine if g["status"] != "allowed")
     # the agent's first question finds its own grant, so nobody collects a request of an allowed key, not even once that grant has ended
     dead = any(g["status"] == "allowed" and grants.live(g, now) for g in mine)
     met = "awaited" if waiting else "pending" if asking else "ended" if mine else "none"
-    for over in [g for g in data["grants"].values() if g["user"] == user and grants.is_request(g) and g["status"] == "denied"]:
+    for over in [g for g in data["grants"].values() if g["user"] == user and grants.is_request(g) and g["status"] in ("denied", "revoked")]:
         if over in mine:
             del data["grants"][over["id"]]          # this one is its successor, with its count
         elif over["ended_by"] == "page_closed":
@@ -184,11 +189,14 @@ def collectable(data, key, invite, now):
 def collect(data, row, key, name, way, address, nonce, now, page_open):
     """The pasted request becomes the agent's grant. Returns ``(grant, the grant it replaced or None)``."""
     grants.move(data, row, "collect", now, page_open=page_open)
-    for other in [g for g in rows_of(data, key) if g is not row]:
+    others = [g for g in rows_of(data, key) if g is not row]
+    row["decided"] = _decided([row, *(g for g in others if g["user"] == row["user"])])
+    for other in others:
         del data["grants"][other["id"]]                  # one key, one row
     old = data["grants"].get(row["replaces"]) if row["replaces"] else None
     if old is not None and grants.live(old, now):
         grants.move(data, old, "replaced", now)
+        grants.decided(old)                              # the user's word on it: a paste of its code pressed before does not bring it back
     else:
         old = None
     for gone in ("pasted", "pasted_ts", "request_ends_ts", "invited_until_ts", "dead", "replaces"):
@@ -200,7 +208,8 @@ def collect(data, row, key, name, way, address, nonce, now, page_open):
 
 def question(data, key, invite, now):
     """What a key that has nothing to collect is told: ``(status, why)``, the questions 3 to 6 of 6.3 step 4 in their order."""
-    rows = rows_of(data, key, invite)
+    # a request pasted while this invitation was over can never be collected with it: its end is no answer to who comes with it
+    rows = [g for g in rows_of(data, key, invite) if not (invite and grants.is_request(g) and invite not in g["invites"])]
     if any(grants.live(g, now) and (g["status"] == "pending" or g["status"] == "awaited" and not g["dead"] and not invite) for g in rows):
         return "waiting", None
     over = ended(rows)
@@ -214,7 +223,8 @@ def ask_here(data, user, key, name, way, address, now):
     answer, in the page or by the paste that waits for this key, else what its grant is (``already``, ``paused``)."""
     grant = allowed(data, key, now)
     if grant is not None:
-        return grant, grants.move(data, grant, "local_connect", now).agent
+        told = grants.move(data, grant, "local_connect", now).agent
+        return grant, "paused" if data["paused"].get(grant["user"]) else told          # Pause all is the user's, not in the row
     rows = rows_of(data, key)
     waiting = next((g for g in rows if g["status"] == "awaited" and not g["dead"]), None)
     if waiting is not None:
@@ -223,12 +233,13 @@ def ask_here(data, user, key, name, way, address, now):
     if row is None:
         if grants.places(data, user, now) >= grants.MAX_AGENTS:
             raise grants.GrantError("too_many_agents", 403)
+        count = _decided(g for g in rows if g["user"] == user)
         for old in rows:
             del data["grants"][old["id"]]
         gid = secrets.token_hex(8)
         row = data["grants"][gid] = {**grants.new_row(gid, user, name, address, now, via="local", account=None),
                                      "status": machine.step("ended" if rows else "none", "local_connect", False).state, "key": key.digest,
-                                     "spki": base64.b64encode(key.spki).decode("ascii"), "page": None}
+                                     "spki": base64.b64encode(key.spki).decode("ascii"), "page": None, "decided": count}
     row.update(name=name, way=way, last_address=address, request_ends_ts=now + REQUEST_S, expires_ts=now + REQUEST_S)
     return row, "pending"
 
@@ -260,7 +271,8 @@ def lock(data, user, now) -> None:
 
 
 def new_key(data, now) -> list:
-    """AnnZarro has a new key: every grant and request of every user ends, and every invitation. Returns the rows that ended."""
+    """AnnZarro has a new key: every grant and request of every user ends, and every invitation. Returns the rows that ended.
+    The whole of it, with the pages, is :func:`.levels.new_key`."""
     over = [g for g in data["grants"].values() if g["status"] in ("awaited", "pending", "allowed")]
     for grant in over:
         grants.move(data, grant, "new_key", now)
@@ -292,16 +304,18 @@ def _due(config, grant, now):
 
 
 def _forgotten(data, grant, now) -> bool:
-    """Whether an ended row has told its reason long enough: an agent's 7 days; a request's as long as its code could still be used."""
+    """Whether an ended row has told its reason long enough: an agent's 7 days; a request's as long as its code could still be used, and at
+    least as long as a request waits. A code whose invitations are all over is collected by nobody, so its count may go with it."""
     if grant["status"] not in ("denied", "revoked"):
         return False
-    return now >= (max(grant["ended_ts"], grant["invited_until_ts"]) if grants.is_request(grant) else grant["ended_ts"] + KEEP_ENDED_S)
+    return now >= (max(grant["ended_ts"] + REQUEST_S, grant["invited_until_ts"]) if grants.is_request(grant) else grant["ended_ts"] + KEEP_ENDED_S)
 
 
-def settle(config, data, now) -> dict:
-    """The store as the clock and the pages have it: what is due has happened. ``data`` is changed where it is ``config``'s own copy under
-    the lock (:func:`.store.update`); a reader gets a copy where anything is due (:func:`.store.read`)."""
-    for gid, grant in list(data["grants"].items()):
+def settle(config, data, now, rows=None) -> dict:
+    """The store as the clock and the pages have it: what is due has happened. ``data`` is changed: it is ``config``'s own copy under the
+    lock (:func:`.store.update`), or what :func:`settled` made for a reader. ``rows``: the ids to look at, all where it is None."""
+    for gid in list(data["grants"]) if rows is None else rows:
+        grant = data["grants"][gid]
         if not (grant.get("key") or grants.is_request(grant)):
             continue
         due = _due(config, grant, now)
@@ -314,8 +328,11 @@ def settle(config, data, now) -> dict:
 
 
 def settled(config, data, now) -> dict:
-    """:func:`settle` for a reader: ``data`` itself where nothing is due."""
-    rows = [g for g in data["grants"].values() if g.get("key") or grants.is_request(g)]
-    if not any(_due(config, g, now) or _forgotten(data, g, now) for g in rows):
+    """:func:`settle` for a reader (:func:`.store.read`): ``data`` itself where nothing is due. ``data`` is shared by all readers and what
+    is due stays so until somebody writes, so the rows that are due are copied, and nothing else. They are picked once: a page that goes
+    a moment later is the next read's."""
+    due = [gid for gid, g in data["grants"].items() if (g.get("key") or grants.is_request(g)) and (_due(config, g, now) or _forgotten(data, g, now))]
+    if not due:
         return data
-    return settle(config, copy.deepcopy(data), now)
+    rows = {**data["grants"], **{gid: dict(data["grants"][gid]) for gid in due}}
+    return settle(config, {**data, "grants": rows, "tokens": dict(data["tokens"])}, now, due)

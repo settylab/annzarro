@@ -1,7 +1,7 @@
-"""``GET state``: everything the page needs in one answer, with an ``ETag`` computed from the stores' stamps (M2-CONTRACT 3, 3a).
+"""``GET state``: everything the page needs in one answer, with an ``ETag`` computed from the user's own rows (M2-CONTRACT 3, 3a).
 
-The drawing lane adds ``renders`` and ``drawn``, proposals add ``proposals``, through ``PROVIDERS`` (each ``fn(config, user) -> list``) and the stamps of its own
-stores through ``STAMPS`` (each ``fn(config) -> anything``), so that a change of theirs changes the tag.
+The drawing lane adds ``renders`` and ``drawn``, proposals add ``proposals``, through ``PROVIDERS`` (each ``fn(config, user) -> list``) and the user's rows of its own
+stores through ``STAMPS`` (each ``fn(config, user) -> anything``), so that a change of theirs changes the tag.
 """
 from __future__ import annotations
 
@@ -28,15 +28,15 @@ def _local_connect(config) -> bool:
 
 
 def etag(config, user, instance, token=None, page=None) -> str:
-    """A tag from what the answer is made of: this page's own rows of the grant store, the live code, the user, and the stamps of the other
-    stores. Not the grant store's stamp: a request pasted in another page must not be noticed here."""
-    now = grants.clock()
+    """A tag from what the answer is made of: this page's own rows of the grant store, the live code, the user, and the user's rows of the
+    other stores. Never the stamp of a file: all users share it, and a request pasted in another page must not be noticed here."""
+    now, levelled = grants.clock(), levels.stamp(config, user)          # first: it records the end of a level that lapsed
+    others = [stamp(config, user) for stamp in STAMPS]
     data = store.read(config)
     code = pairing.current(data, user, now)
     parts = [grants.listed(config, data, user, now, page), key_grants.requests_for(config, data, user, page), grants.user_version(data, user),
-             activity.stamp(config), instance, user, code and code["expires_ts"], data["paused"].get(user, False),
-             views.held(config, user), levels.stamp(config), _unlock(config, token)]
-    parts += [stamp(config) for stamp in STAMPS]
+             activity.of(config, user, limit=TAIL), instance, user, code and code["expires_ts"], data["paused"].get(user, False),
+             views.held(config, user), levelled, _unlock(config, token), others]
     return '"' + hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:32] + '"'
 
 

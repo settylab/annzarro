@@ -117,7 +117,7 @@ def heard(config, user, page, load) -> None:
     """The page asked for its state. A file that cannot be written does not keep the page from its answer."""
     entry, now = _entry(config, user, page), grants.clock()
     known = entry.get("loads", {}).get(load)
-    if known and not known["bye"] and 0 <= now - known["seen"] < ASK_S:
+    if known and not known["bye"] and not entry.get("before") and 0 <= now - known["seen"] < ASK_S:
         return
 
     def note(entry, now):
@@ -129,8 +129,11 @@ def heard(config, user, page, load) -> None:
 
 
 def pressed(config, user, page) -> None:
-    """The user decided something in this page, so it is open."""
-    _change(config, user, page, lambda entry, now: entry.update(pressed=now))
+    """The user decided something in this page, so it is open. The decision is stored already: a file that cannot be written is no refusal."""
+    try:
+        _change(config, user, page, lambda entry, now: entry.update(pressed=now))
+    except (OSError, atomic_store.LockTimeout) as error:
+        logger.warning("Agents: the list of open pages cannot be written: %s", type(error).__name__)
 
 
 def goodbye(config, user, page, load, count=1) -> bool:
@@ -166,3 +169,11 @@ def restarted(config) -> None:
         atomic_store.update_json(_path(config), keep, default={})
     except ValueError:
         os.unlink(_path(config))
+
+
+def clear(config) -> None:
+    """No page of any user is open until it is heard of again."""
+    try:
+        os.unlink(_path(config))
+    except OSError:
+        pass

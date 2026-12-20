@@ -15,7 +15,7 @@ TOOLS = {"render": ("render_tools", "render"), "get_render": ("render_tools", "g
          **dict.fromkeys(("pair", "whoami", "describe_dataset", "panel_schema", "list_panel_sets", "check_panel_set", "plot_spec", "get_view"), NONE),
          "withdraw_proposal": NONE}          # an id and a status of the server's own
 METHODS = {"ping": NONE, "initialize": NONE, "tools/list": NONE, "tools/call": "the tools above", "resources/read": ("render_tools", "read_resource")}
-ROUTES = {("mcp.py", "handle"): "the methods above", ("mcp.py", "end_session"): NONE, ("pair.py", "pair"): NONE}
+ROUTES = {("mcp.py", "handle"): "the methods above", ("mcp.py", "end_session"): NONE, ("pair.py", "pair"): NONE, ("guide.py", "_view"): NONE}
 #: who may ask the setting: the calls that check a set NOW, and the choice itself
 ASKS_VALUES = {("told.py", "choose"), ("render_tools.py", "render"), ("proposal_tools.py", "propose_view"), ("tools.py", "check_panel_set"), ("tools.py", "plot_spec")}
 

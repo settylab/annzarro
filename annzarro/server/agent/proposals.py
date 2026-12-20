@@ -104,10 +104,9 @@ def update(config, mutate):
     return result
 
 
-def stamp(config):
-    """For the state's ``ETag``: an expiry or a lapsed review must change it, so the clock is applied first."""
-    read(config)
-    return atomic_store.stamp(_path(config))
+def stamp(config, user):
+    """For the state's ``ETag``, the user's own rows: an expiry or a lapsed review must change it, so the clock is applied first."""
+    return [row for row in read(config)["proposals"].values() if row["user"] == user]
 
 
 def find(data, user, pid, grant=None) -> dict:

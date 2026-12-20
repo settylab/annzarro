@@ -1,8 +1,10 @@
 """Pages: which are open, the goodbye, whose agent shows where, and Use here (contract 0.10.0: 3.3, 6.3, 6.7, 15 rule 8; the server's half
 of T15 (c), (e) and of its goodbye rows). Every row runs with a moved clock."""
+import json
+
 import pytest
 
-from annzarro.server.agent import grants, pages, store
+from annzarro.server.agent import activity, grants, key_grants, pages, store
 from annzarro.tests.server.agent_helpers import upload
 from annzarro.tests.server.agent_keys import Agent, Tab, connected, world
 from annzarro.tests.server.test_agent_proposals import document
@@ -160,6 +162,20 @@ def test_a_goodbye_outlives_a_restart_and_no_page_is_open_after_one(made):
     assert agent.collect(invite) == {"status": "ended", "why": "page_closed"}
 
 
+def test_a_reloaded_page_is_open_at_its_first_poll_after_a_restart(made):
+    """Also where its new load was written down less than ``ASK_S`` before: the goodbye of the old load keeps the page over the start."""
+    app, clock, tab = made
+    before, tab.load = tab.load, "c" * 16
+    tab.poll(), pages.heard(app.config, grants.OWNER, tab.page, before)
+    tab.bye(load=before)
+    clock.on(5)
+    pages.restarted(app.config)
+    assert not pages.is_open(app.config, grants.OWNER, tab.page)
+    clock.on(5)
+    tab.poll()
+    assert pages.is_open(app.config, grants.OWNER, tab.page)
+
+
 # ---- nothing in another page ------------------------------------------------------------------------------------------------------------
 
 def test_a_second_page_notices_nothing_of_a_request_while_its_page_is_open(made):
@@ -224,6 +240,34 @@ def test_with_sign_in_every_page_of_the_account_shows_the_request_and_no_other_a
     assert [(r["id"], r["here"]) for r in two.poll()["requests"]] == [(gid, False)]
     assert bob.state().data == before.data and bob.post(f"grants/{gid}/deny").status_code == 404
     assert two.post(f"grants/{gid}/deny").status_code == 200
+
+
+def test_with_sign_in_what_one_users_agent_does_changes_no_byte_of_another_users_state(tmp_path, monkeypatch):
+    """Rule 8, the tag included: the stores are files of all users, so a tag made of their stamps would tell."""
+    app, clock = world(tmp_path, monkeypatch, auth=True, agent={"connections": True, "max_level": "change"})
+    alice, bob = Tab(app, "a", "alice"), Tab(app, "c", "bob")
+    first, mine = bob.state(), alice.state().headers["ETag"]
+
+    def changed(what):
+        nonlocal mine
+        before, mine = mine, alice.state().headers["ETag"]
+        assert mine != before, f"{what}: the user's own page is told"
+        now = bob.state()
+        assert (now.data, now.headers["ETag"]) == (first.data, first.headers["ETag"]), what
+        assert bob.state(headers={"If-None-Match": first.headers["ETag"]}).status_code == 304, what
+    agent, gid, invite = connected(app, alice)
+    changed("collect")
+    activity.record(app.config, user="user:alice", text="Something was read.", action="agent.read", grant=gid, agent="Agent A")
+    changed("a record")
+    sent = {"level": "add", "page": alice.page, "version": alice.row(gid)["version"]}
+    assert alice.post(f"grants/{gid}/level", sent).status_code == 200
+    changed("a level")
+    assert agent.tool("propose_view", dataset="a.zarr", set=document(), mode="replace", description="d", reason="r") == (200, None)
+    assert len(alice.poll()["proposals"]) == 1
+    changed("a proposal")
+    status, error = agent.tool("render", dataset="a.zarr", set=document())
+    assert (status, error) == (200, None) and len(alice.poll()["renders"]) == 1
+    changed("a drawing")
 
 
 # ---- the page an agent belongs to ------------------------------------------------------------------------------------------------------
@@ -299,11 +343,39 @@ def test_proposals_show_in_the_agents_page(made):
     assert tab.poll()["proposals"] == [] and len(other.poll()["proposals"]) == 1
 
 
+def test_a_decision_stands_where_the_list_of_pages_cannot_be_written(made, monkeypatch):
+    app, clock, tab = made
+    agent, invite, version = Agent(app), tab.prompt(), tab.poll()["version"]
+
+    def full(*args, **kw):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setitem(app.config, "PROPAGATE_EXCEPTIONS", False)
+    monkeypatch.setattr(pages, "_change", full)
+    reply = tab.paste(agent.code(invite), version=version)
+    assert reply.status_code == 200, "stored, so it is no error"
+    told = agent.collect(invite)
+    assert told["status"] == "allowed" and tab.use_here(told["grant"]).status_code == 200
+
+
 def test_lock_closes_the_owners_pages(made):
     app, clock, tab = made
     tab.poll()
     tab.delete("owner")
     assert not pages.is_open(app.config, grants.OWNER, tab.page)
+
+
+def test_what_is_due_is_read_without_a_copy_of_the_store_and_without_a_change_to_what_is_shared(made):
+    app, clock, tab = made
+    agent, gid, _ = connected(app, tab)
+    waiting, invite = Agent(app), tab.prompt()
+    due = tab.paste(waiting.code(invite)).get_json()["id"]
+    data = store.read(app.config)
+    was = json.dumps(data, sort_keys=True)
+    clock.on(key_grants.REQUEST_S)
+    read = key_grants.settled(app.config, data, clock())
+    assert (read["grants"][due]["status"], read["grants"][due]["ended_by"]) == ("denied", "not_collected")
+    assert json.dumps(data, sort_keys=True) == was, "what all readers share is as it was"
+    assert read["grants"][gid] is data["grants"][gid], "a row that is not due is not copied"
 
 
 def test_the_file_is_written_at_most_every_thirty_seconds_for_a_load(made):

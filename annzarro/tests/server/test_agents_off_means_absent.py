@@ -158,7 +158,9 @@ def test_on_the_agent_set_is_registered_and_off_it_is_not(tmp_path, auth):
 
 def test_on_with_login_only_the_instance_id_and_the_empty_run_directory_exist_before_a_page_asks_for_more(tmp_path):
     make_app(tmp_path, auth=True, agent={"connections": True}, state_dir=str(tmp_path / "state"))
-    assert _tree(tmp_path / "state") == ["instance-id", "run", "run/views.pid"]
+    names = _tree(tmp_path / "state")
+    assert [n for n in names if not n.startswith("agent-identity/")] == ["agent-identity", "instance-id", "run", "run/collect.key", "run/views.pid"]
+    assert "agent-identity/identity.json" in names          # AnnZarro's key, made at every start with agents on
 
 
 def test_on_without_login_the_run_folder_holds_the_run_file_and_nothing_else_of_the_owner_is_in_the_page(tmp_path):
@@ -167,7 +169,7 @@ def test_on_without_login_the_run_folder_holds_the_run_file_and_nothing_else_of_
     app = make_app(tmp_path, auth=False, agent={"connections": True}, state_dir=str(state))
     names = _tree(state)
     assert "instance-id" in names and "run" in names
-    assert [n for n in names if n.startswith("run/")] and all(n.startswith("run/") or n in ("instance-id", "run") for n in names)
+    assert [n for n in names if n.startswith("run/")] and all(n.startswith(("run/", "agent-identity/")) or n in ("instance-id", "run", "agent-identity") for n in names)
 
 
 @pytest.mark.parametrize("auth", [True, False])
