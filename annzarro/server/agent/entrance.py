@@ -29,13 +29,12 @@ from urllib.parse import urlsplit
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.wrappers import Response
 
-from annzarro.agent import wire
+from annzarro.agent import version1, wire
 from annzarro.server import admin, listeners
 from annzarro.server.policy import agents as settings
 from annzarro.utils.loopback import is_loopback
 
 from . import guard, identity, mcp, owner, reach
-from .hello import has_hybrid
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +50,6 @@ MAX_HEAD = 64 * 1024        # chosen: the request line and all headers together;
 PORTS_TRIED = 16            # after the page's own
 LAST_PORT_FILE = "agent-last-entrance-port"
 
-SUITE = "TLS_AES_256_GCM_SHA384"
-HYBRID = "X25519MLKEM768"
-CLASSICAL = "secp384r1"
-
 #: every route of the entrance. Their handlers are the application's own and know the listener only through ``guard``.
 #: ``collect`` and ``local/connect`` join with pairing by request code
 ROUTES = frozenset({("GET", wire.HELLO_PATH), ("POST", wire.MCP_PATH), ("DELETE", wire.MCP_PATH)})
@@ -68,28 +63,12 @@ _NOT_BELIEVED = ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_COOKIE", "HTTP_AUTHOR
 
 def _context(found) -> ssl.SSLContext:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
     context.num_tickets = 0             # no resumed connection: every one proves both keys
-    _restrict(context)
+    version1.restrict(context)
     context.load_cert_chain(found.certificate_file, found.key_file)
     context.load_verify_locations(found.certificate_file)         # the issuer of its agents' certificates, and nobody else
     context.verify_mode = ssl.CERT_OPTIONAL
     return context
-
-
-def _restrict(context) -> None:
-    """One cipher suite and the key exchanges of version 1, as far as this Python can say it; :func:`_agreed` looks at the rest."""
-    if hasattr(context, "set_groups"):             # Python 3.15
-        context.set_groups(f"{HYBRID}:{CLASSICAL}" if has_hybrid() else CLASSICAL)
-        context.set_ciphersuites(SUITE)
-    elif not has_hybrid():
-        context.set_ecdh_curve(CLASSICAL)
-
-
-def _agreed(sock) -> bool:
-    if sock.cipher()[0] != SUITE:
-        return False
-    return not hasattr(sock, "group") or str(sock.group()).lower() in (HYBRID.lower(), CLASSICAL)
 
 
 # ---- who is connected --------------------------------------------------------------------------------------------------------------
@@ -266,7 +245,7 @@ class _Server(BaseWSGIServer):
             sock.settimeout(SILENCE_S)
             place.socket = sock = self.ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
             sock.do_handshake()
-            if _agreed(sock):
+            if version1.agreed(sock):
                 place.certified = sock.getpeercert(binary_form=True) is not None
                 _Handler(sock, client_address, self, place)
         except OSError as error:            # a failed handshake too
@@ -287,6 +266,11 @@ class Entrance:
         self._sockets, self._context = sockets, context
         self._servers = []
         self.addresses = [sock.getsockname()[0] for sock in sockets]
+
+    def local_url(self):
+        """The address for programs on this computer; None where it has no loopback address, for ``local/*`` answers nobody else."""
+        address = listeners.literal_for({"addresses": self.addresses})
+        return address and f"https://{listeners.shown(address, self.port)}"
 
     def line(self) -> str:
         address = listeners.literal_for({"addresses": self.addresses}) or self.addresses[0]

@@ -89,11 +89,11 @@ def _start(app, config, login_off):
     if opens and not problem:
         from . import entrance
         problem = entrance.prepare(app, config, instance)
-    problem = problem or owner.start_views(config) or (owner.start_run(config, instance) if login_off else None)
+    opened = app.extensions.get("annzarro_agent_entrance")             # none where an earlier step failed
+    problem = problem or owner.start_views(config) or (owner.start_run(config, instance, opened) if login_off else None)
     if problem:
-        opened = app.extensions.pop("annzarro_agent_entrance", None)        # none where an earlier step failed
         if opened:
-            opened.close()
+            app.extensions.pop("annzarro_agent_entrance").close()
         return problem
     app.extensions["annzarro_agent"] = AgentState(instance=instance)
     return None

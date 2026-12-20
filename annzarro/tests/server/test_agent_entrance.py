@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from annzarro.agent import fingerprint, keys
+from annzarro.agent import fingerprint, keys, version1
 from annzarro.server import listeners, request_token
 from annzarro.server.agent import PROBLEM, entrance, identity, owner
 from annzarro.server.policy import agents as settings
@@ -222,15 +222,15 @@ class _Context:
 def test_the_key_exchange_is_the_one_of_version_1_as_far_as_this_python_can_say_it(monkeypatch, openssl, can, asked):
     monkeypatch.setattr(ssl, "OPENSSL_VERSION_INFO", openssl)
     context = _Context(*can)
-    entrance._restrict(context)
-    assert context.asked == asked
+    version1.restrict(context)
+    assert context.asked == asked and context.minimum_version == context.maximum_version == ssl.TLSVersion.TLSv1_3
 
 
 @pytest.mark.parametrize("suite,group,good", [("TLS_AES_256_GCM_SHA384", "X25519MLKEM768", True), ("TLS_AES_256_GCM_SHA384", "secp384r1", True),
                                               ("TLS_AES_256_GCM_SHA384", "x25519", False), ("TLS_CHACHA20_POLY1305_SHA256", "secp384r1", False)])
 def test_what_was_agreed_is_looked_at(suite, group, good):
     sock = type("Sock", (), {"cipher": lambda self: (suite, "TLSv1.3", 256), "group": lambda self: group})()
-    assert entrance._agreed(sock) is good
+    assert version1.agreed(sock) is good
 
 
 # ---- T4: the route list ------------------------------------------------------------------------------------------------------------

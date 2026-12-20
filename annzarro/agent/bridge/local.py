@@ -23,7 +23,7 @@ from annzarro.agent.bridge import transport
 from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.agent.bridge.transport import Connection, StepError
 from annzarro.utils import process, server_record
-from annzarro.agent import wire
+from annzarro.agent import fingerprint, wire
 from annzarro.utils.loopback import is_loopback
 
 NOT_READABLE = "This AnnZarro was started by another user, or its run file cannot be read."
@@ -52,6 +52,9 @@ class RunFile:
     cert_sha256: Optional[str] = None  # the fingerprint an https address is dialled with
     request_token: Optional[str] = field(default=None, repr=False)  # the app's per-run request secret, where it asks for one; never shown
 
+    entrance: Optional[str] = None     # the address for agents, and the fingerprint of the key that must answer there; both or neither
+    server_key: Optional[str] = None
+
     @property
     def port(self) -> int:
         return transport.parse_url(self.url).port
@@ -72,6 +75,17 @@ def trusted_address(url: str, cert_sha256: Optional[str]) -> bool:
     if target.scheme == "https":
         return isinstance(cert_sha256, str) and bool(_HEX64.match(cert_sha256))
     return is_loopback(target.host.strip("[]"))
+
+
+def trusted_entrance(url, server_key) -> bool:
+    """Whether the run file names an entrance this command may dial: ``https``, a loopback IP literal, and AnnZarro's key."""
+    try:
+        target = transport.parse_url(url)
+        key = fingerprint.read(server_key)
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return (target.scheme == "https" and not target.prefix and is_loopback(target.host.strip("[]"))
+            and key.startswith(wire.SERVER_KEY_PREFIX))
 
 
 def proof(key: bytes, *fields: str) -> str:
@@ -140,13 +154,18 @@ def read_run_file(state_dir: str, instance: Optional[str] = None) -> RunFile:
         raise LocalError("More than one AnnZarro of yours is running here; name one with --instance.")
     p, data = found[0]
     url = str(data.get("url") or "").strip().rstrip("/")
-    fingerprint = data.get("cert_sha256")
-    if not trusted_address(url, fingerprint):  # the file's address is dialled as written or not at all
+    certificate = data.get("cert_sha256")
+    if not trusted_address(url, certificate):  # the file's address is dialled as written or not at all
         shown = url if len(url) <= 80 and url.isprintable() else "…"
         raise LocalError(NOT_TRUSTED.format(url=shown))
+    entrance, server_key = data.get("entrance"), data.get("server_key")
+    if (entrance, server_key) != (None, None) and not trusted_entrance(entrance, server_key):      # never the page's way in its place
+        shown = entrance if isinstance(entrance, str) and len(entrance) <= 80 and entrance.isprintable() else "…"
+        raise LocalError(NOT_TRUSTED.format(url=shown))
     target = transport.parse_url(url)  # parsed once: trust, pin and the address dialled are all this one form (scheme in lower case, no spaces)
-    return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), fingerprint if target.scheme == "https" else None,
-                   _request_token(data.get("request_token")) if data.get("machine") == process.machine_id() else None)  # only to a record of this machine
+    return RunFile(p, data["instance"], target.origin, bytes.fromhex(data["secret"]), certificate if target.scheme == "https" else None,
+                   _request_token(data.get("request_token")) if data.get("machine") == process.machine_id() else None,  # only to a record of this machine
+                   entrance, server_key)
 
 
 def _request_token(value) -> Optional[str]:
@@ -175,12 +194,16 @@ def find_run_file(state_dir: Optional[str], instance: str) -> Optional[RunFile]:
 
 
 class LocalSession:
-    """One verified conversation with the local server."""
+    """One verified conversation with the local server: at its entrance for agents where the run file names one, else (an older AnnZarro,
+    or one without an entrance) at the page's address. ``by_page`` asks for the page's address, for what the entrance does not answer yet."""
 
-    def __init__(self, run: RunFile, ca_file: Optional[str] = None, pin: Optional[str] = None):
+    def __init__(self, run: RunFile, ca_file: Optional[str] = None, pin: Optional[str] = None, by_page: bool = False):
         self.run = run
+        self.keyed = bool(run.entrance) and not by_page
         headers = {REQUEST_TOKEN_HEADER: run.request_token} if run.request_token else None
-        self.conn = Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={}, headers=headers)  # never through a proxy
+        # never through a proxy; and the app's request token is for its page's side alone
+        self.conn = (Connection(run.entrance, proxy=None, env={}, key=run.server_key) if self.keyed
+                     else Connection(run.url, proxy=None, ca_file=ca_file, pin=pin or run.cert_sha256, env={}, headers=headers))
         self.server_nonce: Optional[str] = None
         self._verified_once = False
 
@@ -208,6 +231,10 @@ class LocalSession:
         try:
             self.conn.open()
             ans = self._post(wire.LOCAL_HELLO_PATH, {"nonce": cn})
+        except transport.AnotherKey:
+            raise LocalError(f"{NOT_THE_SERVER} Nothing was sent.") from None
+        except transport.DoorBusy as e:
+            raise LocalError(e.message) from None
         except StepError as e:
             raise LocalError(f"Nothing answers for the AnnZarro that wrote the run file: {e.message}") from None
         body = ans.json()
@@ -222,8 +249,20 @@ class LocalSession:
         self.server_nonce = sn
         self._verified_once = True
 
+    def _open_again(self) -> None:
+        """The entrance answers one request for each connection. The next one is to the same key, so it needs no second proof."""
+        self.conn.close()
+        try:
+            self.conn.open()
+        except StepError as e:
+            self.server_nonce = None
+            raise LocalError(f"{NOT_THE_SERVER} Nothing more was sent." if isinstance(e, transport.AnotherKey) else e.message) from None
+
     def _client_request(self, path: str, purpose: str, extra: Optional[dict] = None) -> dict:
-        if not self.conn.is_alive():  # the server closed the connection after its proof: a new one proves itself again
+        if self.keyed:
+            if self.server_nonce is not None:
+                self._open_again()
+        elif not self.conn.is_alive():  # the server closed the connection after its proof: a new one proves itself again
             if not self._verified_once:
                 raise LocalError(NOT_THE_SERVER)
             self.verify_server()
