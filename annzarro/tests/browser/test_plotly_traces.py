@@ -19,7 +19,6 @@ Needs Playwright with Chromium; skipped otherwise, unless
 ANNZARRO_REQUIRE_BROWSER=1, where a missing Playwright is an error.
 """
 import base64
-import gzip
 import json
 import os
 import socket
@@ -37,6 +36,7 @@ else:
     playwright = pytest.importorskip("playwright.sync_api")
 
 from annzarro.tests.server.rich_store import make_rich_store  # noqa: E402
+from annzarro.tests.static.test_bundle_size import over  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -189,7 +189,6 @@ def test_every_trace_type_the_app_draws_is_in_the_bundle(server, case):
 # ---- the traces added for the Cell-Gene and Cell Count plots (SHR-30, plan 1.7) -------------------------------------
 
 BUNDLE = os.path.join(REPO, "scripts", "plotly", "plotly-2.35.3-annzarro.min.js")
-MAX_BYTES, MAX_GZIP = 2_370_000, 740_000     # as tests/static/test_bundle_size.py (the fork's OIT and disc shaders)
 
 NEW_TRACES = {
     "heatmap": {"z": [[0, 1, 2], [3, 4, 5]], "x": ["a", "b", "c"], "y": ["r1", "r2"], "colorscale": "Viridis"},
@@ -238,9 +237,8 @@ def test_new_trace_types_draw_as_themselves(server, kind):
 
 
 def test_bundle_stays_within_its_size_budget():
-    raw = open(BUNDLE, "rb").read()
-    assert len(raw) <= MAX_BYTES, len(raw)
-    assert len(gzip.compress(raw, 9)) <= MAX_GZIP, len(gzip.compress(raw, 9))
+    with open(BUNDLE, "rb") as f:
+        assert over(f.read()) == []
 
 
 def test_build_script_lists_exactly_the_traces_the_app_draws():
