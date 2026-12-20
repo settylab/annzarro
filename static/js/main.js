@@ -2,7 +2,7 @@
  * Main Application Module for AnnZarro
  */
 import { fontsReady } from './utils/fonts.js';
-import { notifySettle } from './utils/settle-bus.js';
+import { notifySettle, beginWork } from './utils/settle-bus.js';
 import { createHeadless, figureBrowser } from './app/headless.js';
 import { recipeView } from './utils/recipe-view.js';
 import { copyText } from './utils/clipboard.js';
@@ -1706,13 +1706,18 @@ const App = (function() {
     async function _changeSubset(spec, { step = false, carry = null } = {}) {
         const datasetPath = DataManager.getCurrentDataset();
         if (!datasetPath) return;
-        if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
-        // every Cell Plot redraws: the restore marker stands until they are drawn
-        SessionManager.beginRestore('subset');
+        const endWork = beginWork('other cells');       // from Apply on, nothing is saved while the plots still show the cells of before
         try {
-            return await _changeSubsetNow(spec, { step, datasetPath, carry });
+            if (!_isLoadingDataset && await _history.begin({ path: _labelOf(datasetPath), view: { ...SessionManager.captureView(), subset: spec } }) === null) return;
+            // every Cell Plot redraws: the restore marker stands until they are drawn
+            SessionManager.beginRestore('subset');
+            try {
+                return await _changeSubsetNow(spec, { step, datasetPath, carry });
+            } finally {
+                SessionManager.endRestore();
+            }
         } finally {
-            SessionManager.endRestore();
+            endWork();
         }
     }
 
@@ -2943,7 +2948,9 @@ const App = (function() {
             const name = _labelOf(datasetPath);
             const progress = LoadProgress.begin({ kind: 'switch', name });
             showSubsetLoading(`Switching to ${name}…`, null);
+            const endWork = beginWork('another dataset');
             const end = () => {
+                endWork();
                 SessionManager.endRestore();
                 if (LoadProgress.isCurrent(progress)) hideSubsetLoading();
                 LoadProgress.end(progress);

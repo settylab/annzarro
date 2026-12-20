@@ -2,8 +2,8 @@
 
 A Cell Table, a grouping made of it, plots of the grouping. An edit of the table is computed at once; the test holds the server's answer
 back, so the plots are still on their way. Meanwhile Export, Copy and the CSV files save nothing and say why; once the answer comes, the
-plot is right without any press, and saving works. Every check compares the bars or points with the fixture's own counts: 79 Endothelial,
-55 Hepatocyte and 66 Kupffer cells.
+plot is right without any press, and saving works. The same while other cells or another dataset are read. Every check compares the
+bars or points with the fixture's own counts: 79 Endothelial, 55 Hepatocyte and 66 Kupffer cells.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
 """
@@ -21,7 +21,7 @@ else:
 
 from annzarro.tests.browser.test_dark_theme import browser, server  # noqa: E402,F401  (fixtures)
 from annzarro.tests.browser.test_headless_work_under_way import BARS, CONFIGS, COUNT, GROUPING, NAMES, PLOT, RIGHT, TABLE, _estimates_only  # noqa: E402
-from annzarro.tests.browser.test_memory_guard import STORE  # noqa: E402
+from annzarro.tests.browser.test_memory_guard import DATA_DIR, STORE  # noqa: E402
 
 EDITED = {"in Cell Table | Endothelial": 79, "not in Cell Table | Hepatocyte": 55, "not in Cell Table | Kupffer": 66}
 NESTED, OF_NESTED, SHOWS, VENN, IN_TABLE = "cell-grouping-n", "cell-count-n", "cell-table-s", "cell-count-v", "cell-grouping-t"
@@ -54,6 +54,23 @@ FILE = """async (selector) => { const files = []; const said = []; const create 
     URL.createObjectURL = (blob) => { files.push(blob.size); return create.call(URL, blob); };
     try { document.querySelector(selector).click(); await new Promise((r) => setTimeout(r, 1500)); return { files: files.length, said }; }
     finally { URL.createObjectURL = create; document.removeEventListener('annzarro:notify', hear); } }"""
+
+
+#: asks for other cells or another dataset, then every 5 ms: at the first look that still draws the bars of before, Export as SVG once
+OTHER_CELLS = f"""async ([id, edit, other]) => {{ const menu = await import('/static/js/panels/plot-utilities/plot-aesthetics-menu.js');
+    const read = () => {{ try {{ return JSON.stringify(({BARS})(id)); }} catch (e) {{ return 'none'; }} }}; const before = read();
+    const saved = []; const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {{ if (this.download) saved.push(this.download); else click.call(this); }};
+    let tried = null;
+    try {{
+        if (edit === 'subset') document.getElementById('subset-apply').click(); else window.annzarro.openDataset(other);
+        for (let t = 0; t < 400 && !tried; t++) {{
+            await new Promise((r) => setTimeout(r, 5));     // a press of Export comes a task after the click at the earliest
+            if (read() === before && {GD}) {{ const gd = {GD}; await menu.exportPlot(gd, 'svg', {{}});
+                tried = {{ saved: saved.length, tags: [...gd.closest('.tile').querySelectorAll('.ps-tag')].map((x) => x.textContent.trim()) }}; }}
+        }}
+        return tried;
+    }} finally {{ HTMLAnchorElement.prototype.click = click; }} }}"""
 
 
 def COMPUTED(request):
@@ -194,3 +211,20 @@ def test_a_grouping_made_of_a_grouping_that_failed_says_which_one_and_what_helps
     page.click(f"{status} .cgrp-action")
     page.wait_for_selector(f'{status}[data-state="ready"]', timeout=30000)
     _edited(page, OF_NESTED)
+
+
+@pytest.mark.parametrize("edit", ["subset", "switch"])
+def test_while_other_cells_or_another_dataset_come_the_plot_of_before_is_not_saved(opened, edit):
+    page, _ = opened(COUNT)
+    if edit == "subset":
+        page.click("#subset-button")
+        page.wait_for_selector("#subset-apply", state="visible", timeout=10_000)
+        if not page.is_checked("#subset-enabled"):
+            page.check("#subset-enabled")
+        if page.is_checked("#subset-n-all"):
+            page.uncheck("#subset-n-all")
+        page.fill("#subset-n", "100")
+        page.wait_for_function("() => !document.getElementById('subset-apply').disabled", timeout=15000)
+    tried = page.evaluate(OTHER_CELLS, [COUNT, edit, os.path.join(DATA_DIR, "fixture_small_v3.zarr")])
+    assert tried is not None, "the bars of before were never seen after the change was asked for"
+    assert tried["saved"] == 0 and any(t.startswith("Not ") for t in tried["tags"]), tried

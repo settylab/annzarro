@@ -44,6 +44,7 @@
  */
 
 import { during } from './load-progress.js';
+import { beginWork } from './settle-bus.js';
 
 export const STATUSES = ['none', 'opening', 'open', 'nodata', 'unavailable'];
 
@@ -183,9 +184,10 @@ export function createDatasetState() {
             };
             const announced = ['user', 'external', 'default', 'link'].includes(source);
             const mine = { path, source, promise: null, left: false };
+            const endWork = announced ? beginWork('another dataset') : () => {};       // from the click on, nothing of the dataset before is saved
             mine.promise = (announced
                 ? during({ kind: 'open', name: datasetName({ path }), onCancel: () => canceller && canceller(), canCancel: () => !!canceller && !mine.left }, run)
-                : run()).finally(() => { if (inflight === mine) inflight = null; });
+                : run()).finally(() => { endWork(); if (inflight === mine) inflight = null; });
             inflight = mine;
             return mine.promise;
         }
