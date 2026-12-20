@@ -202,3 +202,19 @@ test('with every source up to date, a plot that loads or is being drawn still sh
         assert.equal(panelStanding('P'), null);
     } finally { delete globalThis.document; }
 });
+
+test('with every source up to date and nothing under way, a figure made from an earlier version is not the present state', async () => {
+    const HB = await import('../../../static/js/utils/host-binding.js');
+    const snap = { state: 'ready', title: 'Grouping 1', key: 'G:2', values: [2] };
+    const binding = HB.createHostBinding({ id: 'plot-versions', painter: HB.createPainter({ paint() {}, strip() {} }), matches: () => true, describe: () => null,
+        open: () => ({ handle: { read: () => snap, release() {}, sharers: () => 1 } }) });
+    const plot = { isConnected: true, id: 'plot-container-P' };
+    const rec = binding.recordFor(plot, 'color', {});
+    rec.drawnKey = 'G:1';
+    assert.deepEqual([panelStanding('P').kind, panelStanding('P').self, panelStanding('P').own], ['working', true, false]);
+    assert.equal(saveRefusal('P'), 'It is being updated. Wait until it is, then save it again.');
+    assert.equal(panelStanding('Q'), null, 'another plot');
+    rec.drawnKey = 'G:2';
+    assert.equal(panelStanding('P'), null, 'drawn from what the source has now');
+    assert.equal(saveRefusal('P'), '');
+});

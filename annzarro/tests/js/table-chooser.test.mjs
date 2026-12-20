@@ -201,3 +201,11 @@ test('gene table chooser builds without a varp section', () => {
     populateColumnsGeneTable([{ id: 'varp' }], { var: { columns: [] } }, 'g1', { columns: [] });
     assert.equal(pane.querySelectorAll('.column-checkbox').length, 0);
 });
+
+test('a saved obs column that leaves out `column`, or has it as null, is ticked in the list', () => {
+    for (const [i, column] of [{ column: '' }, {}, { column: null }].entries()) {
+        const pane = tabPane('obs', `left-out-${i}`);
+        populateColumnsCellTable([{ id: 'obs' }], { obs: { columns: ['batch', 'score'] } }, `left-out-${i}`, { columns: [{ type: 'obs', key: 'score', ...column }] });
+        assert.deepEqual(pane.querySelectorAll('.column-checkbox').map((cb) => [cb.getAttribute('data-key'), cb.checked]), [['batch', false], ['score', true]], JSON.stringify(column));
+    }
+});

@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 
 const HB = await import('../../../static/js/utils/host-binding.js');
 const SN = await import('../../../static/js/utils/source-notices.js');
+const { workOn } = await import('../../../static/js/utils/settle-bus.js');
 const A = await import('../../../static/js/utils/source-actions.js');
 
 const GROUPING = { thing: 'grouping', source: 'grouping', result: 'grouping', Computing: 'Computing', found: 'cells',
@@ -317,6 +318,17 @@ test("a burst of changes is painted once; a changed value redraws the panel; a h
     assert.deepEqual(refreshed, [h], 'the plot draws the new values');
     b.paint(h);
     assert.equal(painted[painted.length - 1].notice, null, 'ready, and the hover role (computing) is not stated');
+});
+
+test('a plot whose values changed counts as being worked on until it is drawn again', () => {
+    const { b, src, time, refreshed } = binding();
+    const h = host();
+    b.recordFor(h, 'color', { key: 'G1' }).drawnKey = 'G1:0';
+    assert.equal(workOn(h), false);
+    src.handles[0].set({ state: 'ready', title: 'G1', key: 'G1:1', values: [1] });
+    assert.deepEqual([workOn(h), refreshed], [true, []], 'the values are there and the figure is still the earlier one');
+    time.advance(50);
+    assert.deepEqual([workOn(h), refreshed], [false, [h]]);
 });
 
 test('a plot drawn without a value is drawn again when what its strip says changes, and only then', () => {
