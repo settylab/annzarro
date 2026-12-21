@@ -48,7 +48,7 @@ import { createDrawFailure } from '../utils/draw-failure.js';
 import { makeGroupingOf } from './cell-count/make-grouping.js';
 import { orderPushOf as orderPushFor, pushOrder as pushOrderOf, openGrouping as openGroupingOf } from './cell-count/grouping-actions.js';
 import { createBinsHistogram } from './cell-count/binning-histogram.js';
-import { ringTags, ringsOn, slicesTag } from './cell-count/rings-tags.js';
+import { ringTags, ringsOn, slicesTag, vennFitTag, absentSetsTag } from './cell-count/rings-tags.js';
 import { coverageOf, groupingInputOf, createGroupingReasons } from './cell-count/strip-coverage.js';
 import { colourValues, legendColours, drawnLimits } from './cell-count/colour.js';
 import {
@@ -204,26 +204,6 @@ actions.register({
         'venn-equal-circles': { target: (host) => { const p = panelOfHost(host); return p && p.showEqualCircles ? p : null; }, run: (panel) => { panel.showEqualCircles(); } }
     }
 });
-
-/**
- * What the strip says of a Venn whose areas do not follow its counts (venn-area-082.md 3.2, 3.3): circles cannot draw the counts
- * well (with the button to equal circles), some regions with cells are not drawn, or the equal circles are shown because no layout
- * exists. Null for a fit the sentence under the plot already says enough of.
- */
-function vennFitTag(fit) {
-    const F = VOCABULARY.countSets.fit;
-    if (!fit) return null;
-    if (fit.outcome === 'none') {
-        const text = F.cannot(fit.reason);
-        return { text: F.poorTag, title: text, severity: 'warning', pop: { text } };
-    }
-    if (fit.poor) {
-        const text = `${F.poorTitle} ${fit.sentence}`;
-        return { text: F.poorTag, title: F.poorTitle, severity: 'warning', pop: { text, actions: [['venn-equal-circles', F.equalButton]] } };
-    }
-    if (fit.notDrawn && fit.notDrawn.length) return { text: F.notDrawnTag, title: fit.sentence, severity: 'warning', pop: { text: fit.sentence } };
-    return null;
-}
 
 (function () {
     /**
@@ -921,6 +901,7 @@ function vennFitTag(fit) {
             setStatusTag(plot, 'ccnt-rings-left', rings.left);
             setStatusTag(plot, 'ccnt-slices', slicesTag(config, table, fig));
             setStatusTag(plot, 'ccnt-venn-fit', vennFitTag(fig.fit));
+            setStatusTag(plot, 'ccnt-set-absent', absentSetsTag(config, table));
             // what 3D says in the strip: what it leaves out; over the cap, why the plot is in 2D (a mode with no bars is simply 2D)
             _scene.statusTag(in3d, gate3d && gate3d.why === 'cap' ? gate3d.text : '');
             const plotConfig = { displaylogo: false, responsive: true, modeBarButtonsToRemove: [...MODEBAR_REMOVE] };
