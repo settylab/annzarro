@@ -79,7 +79,7 @@ def test_add_genes_menu_items_are_all_reachable_and_one_takes_effect(page, serve
 @pytest.mark.parametrize("width", [1400, 520])
 def test_the_onboardings_add_genes_opens_the_same_reachable_menu(page, served, width):
     _plot_no_genes(page, served, width)
-    page.locator(f"{TP} .cgene-checklist li").nth(1).locator(".cgene-checklist__go").click()
+    page.locator(f"{TP} .az-steps li").nth(1).locator(".az-steps__go").click()
     _assert_reachable(page, ADD_MENU, 2)
     page.keyboard.press("Escape")
 

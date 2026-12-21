@@ -158,7 +158,7 @@ def test_nothing_chosen_says_what_to_pick_and_asks_nothing(page, served):
     _open(page, served, {P: {"id": P, "title": "Cell-Gene Plot 1"}})
     root = page.locator(f"{TP} .cgene-panel")
     assert root.get_attribute("data-state") == "empty"
-    steps = page.locator(f"{TP} .cgene-checklist li")
+    steps = page.locator(f"{TP} .az-steps li")
     assert steps.count() == 2
     assert "Choose groups" in steps.nth(0).inner_text()
     assert "Add genes" in steps.nth(1).inner_text()
@@ -168,7 +168,7 @@ def test_nothing_chosen_says_what_to_pick_and_asks_nothing(page, served):
     # choosing groups ticks the first step, and still asks for nothing (no genes yet)
     page.select_option(f"{TP} .cgene-axis-type", "obs")
     page.select_option(f"{TP} .cgene-axis-key", "cell_type")
-    until(page, "(s) => document.querySelector(s + ' .cgene-checklist li').dataset.done === 'true'", TP)
+    until(page, "(s) => document.querySelector(s + ' .az-steps li').dataset.done === 'true'", TP)
     _settle(page, "groups with no genes are nothing to compute; the absence of a request cannot be waited on")
     assert page.asked == []
 

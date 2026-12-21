@@ -93,7 +93,7 @@ export function createPanelStructure(container, id, settings, { plotType, consum
   $container.html(`
     <div class="plot-panel">
       ${noDatasetScreenHtml(id)}
-      <div class="plot-controls">
+      <div class="plot-controls ctl-bar">
         <!-- One grid (styles.css, "Plot controls"): three groups that sit side
              by side, two up or stacked as the panel narrows, and a row of
              toggles under them. A hidden group leaves no gap. -->

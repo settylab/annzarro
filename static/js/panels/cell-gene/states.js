@@ -23,6 +23,7 @@ import { describeSource, durationText, timeLeftText, queueOf, isCostRefusal, sta
 import { matrixLimits, boxLimits, restCounts, fewCells, MOMENT_STRIDE } from '../../utils/cell-gene-model.js';
 import { GROUPING_LIMITS } from '../../utils/cell-grouping.js';
 import { compactCount, exactCount } from '../../utils/coverage.js';
+import { createSteps } from '../../ui/steps.js';
 
 const S = VOCABULARY.cellGene.states;
 const SRC = VOCABULARY.cellGene.sources;
@@ -265,20 +266,10 @@ export function oneCellPerGroup({ mode, size, sized, groups }) {
  * @returns {{element: HTMLElement, paint: (done: {groups: boolean, genes: boolean}) => void}}
  */
 export function createChecklist({ D, on }) {
-    const { el } = D;
     const C = S.checklist;
-    const step = (text, label, run) => el('li', { data: { done: 'false' } }, el('span', { class: 'cgene-checklist__text', text }), ' ',
-        el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary cgene-checklist__go', on: { click: () => run() } }, label));
-    const groups = step(C.groups, C.groupsButton, on.groups);
-    const genes = step(C.genes, C.genesButton, on.genes);
-    const element = el('ol', { class: 'cgene-checklist', aria: { label: C.label } }, groups, genes);
-    return {
-        element,
-        paint(done) {
-            groups.dataset.done = done.groups ? 'true' : 'false';
-            genes.dataset.done = done.genes ? 'true' : 'false';
-        }
-    };
+    const steps = createSteps({ el: D.el, label: C.label, steps: [
+        { text: C.groups, button: C.groupsButton, run: on.groups }, { text: C.genes, button: C.genesButton, run: on.genes }] });
+    return { element: steps.element, paint: (done) => steps.paint([done.groups, done.genes]) };
 }
 
 // ================================================================================================ Mean difference vs. rest

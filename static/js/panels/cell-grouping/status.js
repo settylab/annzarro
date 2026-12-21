@@ -23,6 +23,7 @@ export { noGroupReasons };
 const W = VOCABULARY.word;
 const P = VOCABULARY.phrase;
 import { count as fmt } from '../../utils/count.js';
+import { createSteps } from '../../ui/steps.js';
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 /** "Grouping 1 and Table 2", "A, B and C". */
@@ -181,4 +182,17 @@ export function shownGrouping({ reply, reading, made, recipe, titleOf }) {
         return j;
     });
     return { reply, reading, made, index, defaults };
+}
+
+/**
+ * What an empty grouping shows in the middle of the panel (UX 2.6, GRP-2): the one step, with the button that opens Add factor.
+ * @param {function} el - the panel's DOM builder
+ * @param {() => void} addFactor
+ * @returns {{element: HTMLElement}}
+ */
+export function createEmptySteps(el, addFactor) {
+    const { word, plural } = VOCABULARY;
+    return createSteps({ el, steps: [{ text: `Add a ${word.factor} to divide the cells into ${plural.group}.`, button: 'Add factor ▾', run: addFactor }],
+        note: `A ${word.factor} is a column, a gene in bins, a score in bins or a cell table. `
+            + `${plural.group[0].toUpperCase()}${plural.group.slice(1)} are the combinations of its ${plural.level}.` });
 }

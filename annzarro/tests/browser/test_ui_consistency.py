@@ -187,3 +187,60 @@ def test_a_toggle_that_is_on_looks_the_same_in_every_panel(page, server):
         looks[name] = button.evaluate(on)
     assert len(set(looks.values())) == 1, looks
     assert '"✓"' in looks["Cell Plot, Equal aspect"], "on is said with a tick, not by colour alone"
+
+
+def test_every_panel_has_one_control_size_and_one_label_look(page, server):
+    """The menus, text boxes and buttons of a panel's own controls are one height with one text size, and a label has one look
+    (the tables wait for their own rework)."""
+    sizes, labels = {}, {}
+    for tile in ("cell-plot-A", "gene-plot-B", "cell-count-K", "cell-gene-H", "cell-grouping-C", "gene-set-G", "gene-signature-S"):
+        _open(page, server, (tile,))
+        page.locator(".tile .ctl-bar").first.wait_for()
+        found = page.evaluate("""() => {
+            const seen = (e) => e.offsetParent && !e.multiple;
+            const controls = [...document.querySelectorAll('.tile .ctl-bar :is(.form-select-sm, .form-control-sm, .btn-sm)')].filter(seen);
+            const labels = [...document.querySelectorAll('.tile .ctl-bar :is(.ctl-label, .cgene-field__label)')].filter(seen);
+            const size = (e) => `${Math.round(e.getBoundingClientRect().height)}px, text ${getComputedStyle(e).fontSize}`;
+            const look = (e) => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.color].join(' | '); };
+            return { n: controls.length, sizes: [...new Set(controls.map(size))], labels: [...new Set(labels.map(look))] };
+        }""")
+        assert found["n"] > 0, f"{tile}: no control found in its bar"
+        sizes[tile], labels[tile] = found["sizes"], found["labels"]
+    assert all(s == ["28px, text 13px"] for s in sizes.values()), sizes
+    assert len({look for looks in labels.values() for look in looks}) == 1, labels
+
+
+def test_an_empty_panel_names_its_step_in_the_middle_with_the_button_that_does_it(page, server):
+    _open(page, server, ("cell-count-K", "cell-grouping-C", "cell-gene-H", "gene-set-G"))
+    middle = """([tile, step]) => { const t = document.querySelector(tile).getBoundingClientRect(), s = document.querySelector(tile + ' ' + step).getBoundingClientRect();
+        return Math.abs((s.left + s.right) / 2 - (t.left + t.right) / 2) < t.width / 6 && s.top > t.top + 60; }"""
+    count, grouping, cellgene, geneset = (f'.tile[data-tile-id="{i}"]' for i in ("cell-count-K", "cell-grouping-C", "cell-gene-H", "gene-set-G"))
+    # the Count Plot: its sentence and the input it names
+    go = page.locator(f"{count} .ccnt-action")
+    go.wait_for()
+    assert (page.inner_text(f"{count} .ccnt-state__text"), go.inner_text()) == ("Choose X to count cells.", "X ▾")
+    assert page.evaluate(middle, [count, ".ccnt-state__text"])
+    go.click()
+    page.wait_for_function("t => document.activeElement === document.querySelector(t + ' [data-row=x] .axis-type-select')", arg=count)
+    page.keyboard.press("Escape")
+    # a Venn with no set: the same notice, and its button opens Add set
+    page.select_option(f"{count} .ccnt-mode", "venn")
+    page.wait_for_function("t => document.querySelector(t + ' .ccnt-state__text').textContent === 'Add two or more sets.'", arg=count)
+    page.locator(f"{count} .ccnt-action", has_text="Add set").click()
+    page.locator(f"{count} .ccnt-sets__add[aria-expanded='true']").wait_for()
+    page.keyboard.press("Escape")
+    # the Cell Grouping: its one step opens Add factor
+    step = page.locator(f"{grouping} .cgrp-empty .az-steps li")
+    assert step.count() == 1 and step.locator(".az-steps__text").inner_text() == "Add a factor to divide the cells into groups."
+    assert page.evaluate(middle, [grouping, ".az-steps"])
+    step.locator(".az-steps__go").click()
+    page.locator(f"{grouping} .cgrp-add[aria-expanded='true']").wait_for()
+    page.keyboard.press("Escape")
+    # the Cell-Gene Plot: the same list, two steps
+    assert page.locator(f"{cellgene} .az-steps li .az-steps__go").count() == 2
+    assert page.evaluate(middle, [cellgene, ".az-steps"])
+    # a Gene Set with no gene table: the button makes one, and the panel follows it
+    add = page.locator(f"{geneset} .gs-bar button", has_text="Add Gene Table")
+    add.click()
+    page.wait_for_function("() => window.PanelManager.getPanelsByType('gene-table').length === 1")
+    add.wait_for(state="detached")
