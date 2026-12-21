@@ -142,6 +142,29 @@ def test_a_panel_set_load_closes_the_dialog_and_shows_its_tiles(server, page):
     assert page.errors == []
 
 
+def test_the_load_buttons_of_a_row_of_cards_line_up(server, page):
+    root, data = server
+    page.goto(make_link(root, data / "fixture_small.zarr"))
+    wait_for_open(page)
+    for name in ("short", "a panel set with a name long enough to need two lines on its card, " * 2):
+        page.click("#btn-save-session")
+        page.fill("#session-name", name.strip())
+        page.click("#btn-confirm-session")
+        page.wait_for_selector(".modal-backdrop", state="detached")
+    page.click("#btn-load-session")
+    page.wait_for_selector(".session-card .load-actions[data-status='ready']", timeout=30000)
+    # the autosaved cards' titles wrap onto a second line; so does one here
+    page.eval_on_selector(".session-card .session-card-title",
+                          "t => { t.style.whiteSpace = 'normal'; t.textContent = 'Earlier session, autosaved at a long time of day '.repeat(2); }")
+    boxes = page.eval_on_selector_all(".session-card", """cards => cards.filter(c => c.querySelector('.session-load'))
+        .map(c => [Math.round(c.getBoundingClientRect().top), Math.round(c.querySelector('.session-load').getBoundingClientRect().top)])""")
+    rows = {}
+    for card_top, button_top in boxes:
+        rows.setdefault(card_top, set()).add(button_top)
+    assert any(sum(1 for t, _ in boxes if t == top) > 1 for top in rows), boxes
+    assert all(len(tops) == 1 for tops in rows.values()), boxes
+
+
 @pytest.fixture(scope="module")
 def large_server(tmp_path_factory):
     # every cell counts as "large" (large-plot mode), as in test_large_plot_mode.py

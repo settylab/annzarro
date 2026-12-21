@@ -1935,6 +1935,8 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .session-card {
+    display: flex;
+    flex-direction: column;      /* the buttons of a row of cards line up at the bottom */
     border: 1px solid var(--az-border);
     border-radius: 8px;
     background-color: var(--az-surface);
@@ -2055,7 +2057,8 @@ button.dtsb-button.dtsb-clear:hover {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 4px;
-    margin-top: 8px;
+    margin-top: auto;
+    padding-top: 8px;
 }
 
 /* The Load buttons (panelset-load-ui.js): one highlighted Load, and small
@@ -3766,6 +3769,8 @@ button.dtsb-button.dtsb-clear:hover {
     cursor: pointer;
 }
 .plot-status span.ps-tag { cursor: default; }
+/* a button that is off and says why in its tooltip has to take the pointer to show it (Bootstrap takes it away) */
+.btn:disabled[title]:not([title=""]) { pointer-events: auto; }
 .plot-status span.ps-tag:not(.ps-tag--warning, .ps-tag--error) { border-color: transparent; background: none; color: inherit; }
 .plot-status .ps-tag--warning { background: var(--az-warn-bg); border-color: var(--az-warn-border); color: var(--az-warn-text); }
 .plot-status .ps-tag--error { background: var(--az-danger-bg); border-color: var(--az-danger-border); color: var(--az-danger-text); }
@@ -4196,7 +4201,7 @@ button.dtsb-button.dtsb-clear:hover {
 .dsb-search {
     display: flex;
     flex: 1 1 280px;
-    min-width: 0;
+    min-width: min(26rem, 100%);      /* the filters wrap before the field is cut to a few words */
 }
 .dsb-search .form-control { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dsb-regex { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
@@ -4925,6 +4930,7 @@ body.az-skeleton-on #tile-container > *:not(#load-skeleton) { display: none !imp
     border: 0; background: none; color: var(--az-text); text-align: left; }
 .az-popover-menu .axis-agg-item[aria-checked="true"]::before { content: "\2713"; position: absolute; left: 6px; top: 4px; }
 .az-popover-menu .axis-agg-item:disabled { color: var(--az-muted); cursor: not-allowed; }
+.az-popover-menu .axis-agg-heading { padding: 6px 8px 2px; cursor: default; }
 .axis-agg-why { flex: 0 0 100%; padding-left: calc(2rem + 4px); font-size: 0.6875rem; }
 .az-popover-menu .axis-agg-note { padding: 6px 8px 6px 10px; max-width: 22rem; border-bottom: 1px solid var(--az-border); color: var(--az-muted); }
 .az-popover-menu .axis-agg-line { padding: 6px 8px 4px 22px; border-top: 1px solid var(--az-border); color: var(--az-muted); }

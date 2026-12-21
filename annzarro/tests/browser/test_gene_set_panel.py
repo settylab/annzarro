@@ -323,6 +323,7 @@ def test_no_selected_gene_leaves_nothing_to_run_and_says_why(env):
     until(page, "() => window.PanelManager.getPanel('gene-set-G')._debugState().source.count === 0")
     until(page, f"() => document.querySelector('{GS} .gs-run').disabled")
     assert page.get_attribute(f"{GS} .gs-run", "title") == bar(page) == "No genes are selected in the source. Tick or filter genes there first."
+    assert page.eval_on_selector(f"{GS} .gs-run", "b => getComputedStyle(b).pointerEvents") == "auto"
     assert page.locator(f"{GS} .gs-bar__actions button").count() == 0
     _search(page, "GENE00")
     until(page, f"() => !document.querySelector('{GS} .gs-run').disabled")

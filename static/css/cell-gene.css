@@ -28,6 +28,7 @@
 .cgene-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 .cgene-field { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .cgene-field[hidden] { display: none; }
+.cgene-field__label { flex: none; }
 .cgene-field .form-select { width: auto; max-width: 16rem; }
 .cgene-axis { display: inline-flex; gap: 4px; }
 .cgene-field .form-select.cgene-scale, .cgene-field .axis-agg-btn--named.cgene-scale { width: 7.5rem; }
@@ -149,4 +150,4 @@
 .cgene-entries, .cgene-sections, .cgene-sections > .az-card { min-width: 0; }
 .cgene-sections.az-cards { overflow-x: hidden; }
 .cgene-section .az-card__bar { flex-wrap: wrap; }
-.cgene-section .az-card__head { flex: 1 1 8rem; }
+.cgene-section .az-card__head { flex: 1 1 17rem; }      /* title and count whole: the controls wrap first */
