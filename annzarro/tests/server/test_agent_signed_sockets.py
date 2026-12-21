@@ -45,6 +45,7 @@ def gunicorn_at(app, tmp_path, workers=3):
     """The workers are the AnnZarro of this state folder: they write its run file and its secrets, and ``app`` only reads them, as one more
     worker would."""
     owner.run_file(app.config, instance.instance_id(app.config)).unlink()
+    (owner.run_dir(app.config) / owner.VIEWS_MARK).unlink()
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]

@@ -17791,7 +17791,7 @@
  ],
  "annzarro/tests/server/test_agent_liveness.py": [
   "test_a_pid_that_runs_nothing_is_not_alive",
-  "test_a_run_file_holds_only_while_the_process_that_wrote_it_runs",
+  "test_a_start_holds_the_run_directory_only_while_its_process_runs",
   "test_the_bridge_dials_no_run_file_of_a_reused_pid",
   "test_the_endpoint_file_of_a_reused_pid_is_replaced"
  ],
@@ -17927,6 +17927,7 @@
   "test_a_proof_route_refuses_a_name_the_server_does_not_answer_to",
   "test_a_run_directory_that_refuses_the_write_gives_the_plain_address_the_sentence_and_no_key",
   "test_a_second_start_invalidates_the_first_secret_and_every_token_and_key",
+  "test_a_start_beside_a_running_one_leaves_its_files_alone_at_the_start_and_at_the_stop",
   "test_a_wrong_proof_spends_nothing_and_writes_nothing",
   "test_after_lock_every_token_gets_locked_on_every_page_route",
   "test_agents_flag_turns_the_switch_on",

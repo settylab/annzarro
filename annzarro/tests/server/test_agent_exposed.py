@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -182,17 +183,16 @@ def test_over_tls_nothing_is_spent(tmp_path):
     assert _whoami(app, token, environ_base=FAR, base_url="https://localhost").status_code == 200
 
 
-# ---- L3: another server holds the run file -----------------------------------------------------------------------------------
+# ---- L3: another server holds the run directory -----------------------------------------------------------------------------------
 
 def test_a_second_start_beside_a_live_one_leaves_agents_off_and_touches_nothing(tmp_path):
     app = make_agent_app(tmp_path, auth=False)
     client = app.test_client()
     token = client.post("/api/v1/agent/owner", json={"key": unlock_key(client, app)}, headers=PAGE_OK).get_json()["token"]
-    path = owner.run_file(app.config, app.extensions["annzarro_agent"].instance)
+    path = owner.run_dir(app.config) / owner.VIEWS_MARK
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     try:
-        record = json.loads(path.read_text())
-        path.write_text(json.dumps({**record, "pid": other.pid}))
+        path.write_text(json.dumps({"pid": other.pid, "started": datetime.now(timezone.utc).isoformat()}))
         held = {p.name: p.read_bytes() for p in owner.run_dir(app.config).iterdir() if p.is_file()}
         second = make_agent_app(tmp_path, auth=False)
         assert "annzarro_agent" not in second.extensions

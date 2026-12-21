@@ -169,7 +169,7 @@ def on_exit(server):
         if agent_switch.enabled(_annzarro):
             from annzarro.server.agent import instance, owner
             if _annzarro.get("auth_enabled", False):
-                owner.stop_views(_annzarro)          # login on: no run file, but the kept views, counts and decoy secret go too
+                owner.stop_views(_annzarro, pid=server.pid)      # login on: no run file, but the kept views, counts and decoy secret go too
             else:
                 owner.stop_run(_annzarro, instance.instance_id(_annzarro), pid=server.pid)
     except Exception:
