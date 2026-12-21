@@ -67,10 +67,11 @@ function anchorOf(host, make) {
 }
 
 /** The badge: put (after 250 ms) or taken away at once. */
-function badge(host, now) {
+function badge(host, now, rest = []) {
     const state = BADGES.get(host) || { anchor: null, timer: null, shown: false, now: null };
     BADGES.set(host, state);
     state.now = now || state.now;
+    if (now) state.rest = rest;
     const put = () => {
         state.timer = null;
         const now = state.now;
@@ -87,7 +88,8 @@ function badge(host, now) {
         TAGWAYS.set(anchor, ways.map(([label, fn, , name], i) => [name || `wait-${i}`, label, fn]));
         setStatusTag(anchor, 'wait', { text: now.ask ? 'Out of date' : `Updating…${now.count ? ` ${now.count}` : ''}`,
             severity: now.ask ? 'warning' : 'notice', title: now.text,
-            pop: { text: [now.text, now.detail].filter(Boolean).join(' '), actions: TAGWAYS.get(anchor),
+            pop: { text: [now, ...(state.rest || [])].flatMap((one) => [one.text, one.detail]).filter(Boolean).join(' '),      // each wait of the panel is said
+                actions: TAGWAYS.get(anchor),
                 tick: now.tick && now.tick.id, ticked: !!(now.tick && now.tick.ticked) } });
     };
     if (!now) {
@@ -150,7 +152,7 @@ export function wait(host, say, key = '') {
     set('aria-busy', !!now && !now.ask);
     const asBadge = !!now && !now.line && drawn(host);
     set('data-wait', !!now && !now.line && !asBadge, 'over');
-    badge(host, asBadge ? now : null);
+    badge(host, asBadge ? now : null, [...said.values()].filter((one) => one !== now).reverse());
     if (!now || asBadge) {
         if (el) host.removeChild(el);
         return asBadge && now === say ? 'badge' : null;

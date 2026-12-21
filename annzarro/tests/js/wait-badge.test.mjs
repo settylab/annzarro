@@ -139,3 +139,17 @@ test('where nothing is drawn the line is as built, and the badge never shows', (
         assert.equal(wait(other.host, { text: 'Opening…', line: true }, 'k'), 'line');
     } finally { mock.timers.reset(); }
 });
+
+test('a short wait of the panel does not hide the long one: the pop-over says each', () => {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const { host, strip, tag } = setup({ drawn: true });
+        host.appendChild(new El('canvas'));
+        wait(host, { text: "Computing 'T'…", detail: 'Stops by itself after 30 minutes.', cancel: () => {} }, 'score');
+        wait(host, { text: 'Reading 60 cells…', cancel: () => {} }, 'points');      // the later one is what the badge counts
+        mock.timers.tick(250);
+        assert.ok(tag(), 'the badge is on');
+        const html = strip()._body.innerHTML;
+        assert.ok(html.includes('Reading 60 cells…') && html.includes('Stops by itself after 30 minutes.'), html);
+    } finally { mock.timers.reset(); }
+});

@@ -72,10 +72,8 @@ def test_a_time_refusal_that_may_be_tried_offers_try_anyway_and_sends_force(page
     sent = _calls(page, "compute")[0]
     assert sent["force"] is True and sent["confirm"] is True
     _frame(page, 0, type="progress", done=0, total=2, forced=True, deadline_s=1800, queue={"ahead": 0, "sharing": 0})
-    # the line when nothing is drawn yet, the badge's pop-over when the plot is drawn (a matter of timing); the loading display says the latest of the
-    # page's waits, which is the plot's own "Reading 60 cells" when that came after the score's frame: the sentence of the deadline is then in
-    # annzarro/tests/js/try-anyway-notices.test.mjs
-    until(page, "(t) => [...document.querySelectorAll(t + ' .az-wait, ' + t + ' .ps-pop[data-pop=\"wait\"]')].some(e => /Stops by itself after 30 minutes|Reading 60 cells/.test(e.textContent))", C)
+    # the user who forced the run is told its deadline in the page: in the line where nothing is drawn, else in the badge's pop-over
+    until(page, "(t) => [...document.querySelectorAll(t + ' .az-wait, ' + t + ' .ps-pop[data-pop=\"wait\"]')].some(e => e.textContent.includes('Stops by itself after 30 minutes'))", C)
     note = _notice(page)
     assert note["state"] == "working"
     assert any(a.startswith("cancel") for a in note["actions"])
