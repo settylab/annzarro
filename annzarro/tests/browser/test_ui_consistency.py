@@ -244,3 +244,39 @@ def test_an_empty_panel_names_its_step_in_the_middle_with_the_button_that_does_i
     add.click()
     page.wait_for_function("() => window.PanelManager.getPanelsByType('gene-table').length === 1")
     add.wait_for(state="detached")
+
+
+def test_the_buttons_of_empty_panels_share_one_look_and_size_and_read_on_their_band(page, server):
+    _open(page, server, ("cell-count-K", "cell-grouping-C", "cell-gene-H", "gene-set-G"))
+    page.locator('.tile[data-tile-id="gene-set-G"] .gs-bar .az-empty-action').wait_for()
+    page.locator('.tile[data-tile-id="cell-gene-H"] .az-steps .az-empty-action').first.wait_for()
+    page.locator('.tile[data-tile-id="cell-count-K"] .ccnt-action').wait_for()
+    looks = page.eval_on_selector_all(".az-empty-action", """bs => [...new Set(bs.filter(b => b.offsetParent && !b.dataset.browseDatasets && b.textContent)
+        .map(b => { const s = getComputedStyle(b); return [s.color, s.borderColor, s.fontSize, b.offsetHeight].join(' | '); }))]""")
+    assert len(looks) == 1 and looks[0].startswith("rgb(11, 94, 215)") and looks[0].endswith("| 13px | 28"), looks
+
+
+def test_the_species_box_ends_where_the_selects_do(page, server):
+    _open(page, server, ("gene-table-T", "gene-set-G"))
+    page.locator('.tile[data-tile-id="gene-set-G"] .gs-species input').wait_for()
+    rights = page.evaluate("""() => { const f = document.querySelector('.tile[data-tile-id="gene-set-G"] .gs-species');
+        f.querySelector('.gs-hint').textContent = '';          // the usual case: nothing to say about the species
+        return [f.querySelector('input'), f].map((e) => Math.round(e.getBoundingClientRect().right)); }""")
+    assert rights[0] == rights[1], rights
+
+
+def test_a_panel_with_no_dataset_offers_to_browse(page, server):
+    _open(page, server, ("cell-plot-A",))
+    # the screen a panel shows without a dataset (utils/no-dataset-screen.js)
+    page.locator("#loading-screen-cell-plot-A").evaluate("e => { e.style.display = 'flex'; }")
+    page.locator('.tile[data-tile-id="cell-plot-A"] [data-browse-datasets]').click()
+    page.locator("#dataset-browser").wait_for()
+
+
+def test_the_shortcuts_dialog_scrolls_its_list_and_keeps_its_title(page, server):
+    _open(page, server, ("cell-plot-A",))
+    page.set_viewport_size({"width": 1000, "height": 600})
+    page.locator("body").press("F1")
+    body = page.locator("#keyboard-shortcuts-modal .modal-body")
+    body.wait_for()
+    assert body.evaluate("b => b.scrollHeight > b.clientHeight && getComputedStyle(b).overflowY === 'auto'")

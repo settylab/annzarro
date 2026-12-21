@@ -2354,6 +2354,8 @@ const App = (function() {
             onBack: _goBack
         });
         _datasetButton.update(DatasetState.get());
+        // the same from a panel that has no dataset (utils/no-dataset-screen.js)
+        document.addEventListener('click', (e) => { if (e.target.closest('[data-browse-datasets]')) _opener.request({ browse: true }); });
         _datasetInfo = mountDatasetInfo({ url: Config.API.DATASET_ABOUT, state: () => DatasetState.get() });
         _datasetInfo.update(DatasetState.get());
         DatasetState.onSwitch(_offerBack);

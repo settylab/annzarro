@@ -1071,7 +1071,7 @@ function vennFitTag(fit) {
                 buttons.dataset.ways = key;
                 D.clear(buttons);
                 for (const [action, label] of ways) {
-                    buttons.appendChild(D.el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary ccnt-action', data: { action },
+                    buttons.appendChild(D.el('button', { type: 'button', class: 'btn btn-sm btn-outline-primary az-empty-action ccnt-action', data: { action },
                         on: { click: () => takeWayOut(action) } }, label));
                 }
             }

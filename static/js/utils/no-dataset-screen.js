@@ -78,6 +78,7 @@ export function noDatasetScreenHtml(id) {
                 <i class="fas fa-database fa-2x text-secondary" aria-hidden="true"></i>
                 <h4 class="mt-3" data-no-dataset-title>${escapeText(title)}</h4>
                 <p data-no-dataset-text>${escapeText(text)}</p>
+                <button type="button" class="btn btn-sm btn-outline-primary az-empty-action" data-browse-datasets>Browse datasets&hellip;</button>
             </div>
         </div>`;
 }

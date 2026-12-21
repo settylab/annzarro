@@ -243,7 +243,7 @@ const GeneSetPanel = (function() {
 
         /** What the ids are, in words, as the bar and the snapshot name them. */
         function idLabel() {
-            const words = { symbol: 'gene names', ensembl: 'Ensembl ids', entrez: 'Entrez ids', unknown: 'ids' };
+            const words = { symbol: 'gene names', ensembl: 'Ensembl IDs', entrez: 'Entrez IDs', unknown: 'ids' };
             return `${idCol() === '_index' ? 'var index' : idCol()} as ${words[_idType]}`;
         }
 
@@ -276,7 +276,7 @@ const GeneSetPanel = (function() {
             }
             _detectedType = detectIdType(_genes.slice(0, 200).map(rawIdOf).filter(Boolean));
             _idType = _settings.idType === 'auto' ? _detectedType : _settings.idType;
-            const words = { symbol: 'gene names (symbols)', ensembl: 'Ensembl ids', entrez: 'Entrez ids', unknown: 'mixed ids' };
+            const words = { symbol: 'gene names (symbols)', ensembl: 'Ensembl IDs', entrez: 'Entrez IDs', unknown: 'mixed ids' };
             _dom.idTypeAuto.textContent = `Auto: ${words[_detectedType]}`;
             _dom.idType.value = _settings.idType;
         }
@@ -854,10 +854,10 @@ const GeneSetPanel = (function() {
                 on: { change: (e) => setIdColumn(e.target.value) } }, el('option', { value: 'auto', text: 'Auto' }));
             const idTypeAuto = el('option', { value: 'auto', text: 'Auto' });
             const idType = el('select', { class: 'form-select form-select-sm gs-idtype', id: sid('idtype'),
-                aria: { label: 'Read the ids as' }, title: 'How the values are read: gene names (symbols), Ensembl or Entrez ids',
+                aria: { label: 'Read the ids as' }, title: 'How the values are read: gene names (symbols), Ensembl or Entrez IDs',
                 on: { change: (e) => setIdType(e.target.value) } },
             idTypeAuto, el('option', { value: 'symbol', text: 'Gene names (symbols)' }),
-            el('option', { value: 'ensembl', text: 'Ensembl ids' }), el('option', { value: 'entrez', text: 'Entrez ids' }));
+            el('option', { value: 'ensembl', text: 'Ensembl IDs' }), el('option', { value: 'entrez', text: 'Entrez IDs' }));
             idType.value = _settings.idType;
             const species = el('input', { type: 'text', class: 'form-control form-control-sm', id: sid('species'),
                 placeholder: 'name, common name or taxonomy id', value: speciesText(),
@@ -1207,7 +1207,7 @@ const GeneSetPanel = (function() {
             else if (g === 'no-source') {
                 // no table to choose: the step still to do, with the button that does it (as every empty panel)
                 text = sourcePanels().length ? 'Choose a gene table as the source.' : 'No gene table yet. This panel analyzes the genes passing a gene table\'s filter.';
-                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id)));
+                if (!sourcePanels().length) barActions.appendChild(barButton('Add Gene Table', () => PanelManager.createPanelNextTo('gene-table', _id), 'btn-outline-primary az-empty-action'));
             }
             else if (g === 'waiting' && _source.said) {
                 text = `${_source.said.text.replace(/ No cells are drawn[^.]*\./, '')}`;

@@ -312,10 +312,10 @@ test('words: GB rounding and the headroom line', () => {
     assert.equal(formatGB(0.2 * MB), '1 MB');
     const limits = readLimits(CHROME, memorySettings({}));
     const line = headroomLine({ heap: 1 * GB, off: 0, gpu: 0, contexts: 0 }, limits, { panels: 1 });
-    assert.equal(line, 'Browser memory: 3.0 GB of 4.0 GB JS memory free, 15 GB of 16 GB in total with 1 plot open (estimated)');
+    assert.equal(line, 'Free browser memory with 1 plot open: 3.0 GB of 4.0 GB for scripts, 15 GB of 16 GB altogether (estimated)');
     const tight = readLimits(CHROME, memorySettings({ total_gb: 8 }));
     assert.match(headroomLine({ heap: 1 * GB, off: 2 * GB, gpu: 0, contexts: 0 }, tight, { panels: 2, measured: true }),
-        /, 5\.0 GB of 8\.0 GB in total with 2 plots open \(measured\)$/);
+        /^Free browser memory with 2 plots open: .*, 5\.0 GB of 8\.0 GB altogether \(measured\)$/);
     assert.equal(headroom({ heap: 1 * GB, off: 0, gpu: 0, contexts: 3 }, limits).contexts, MAX_WEBGL_CONTEXTS - 3);
 });
 

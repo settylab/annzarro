@@ -1567,6 +1567,7 @@ button.dtsb-button.dtsb-clear:hover {
 .gs-species--unconfirmed { border-color: var(--az-warn-border); background: var(--az-warn-bg); }
 .gs-species { position: relative; flex-wrap: wrap; }
 .gs-species input { flex: 1 1 12rem; min-width: 0; }
+.gs-species .gs-hint:empty { position: absolute; }      /* nothing to say takes no gap: the box ends where the selects do */
 .gs-menu__warn { color: var(--az-warn-text); font-size: 0.75rem; }
 
 /* Gene Signature panel (panels/gene-signature.js): the status zone, the add
@@ -3232,6 +3233,8 @@ button.dtsb-button.dtsb-clear:hover {
    With a constant colour the Colour group is hidden and .ctl-no-colour
    (updateColorControlsVisibility) drops its area, so it leaves no hole. */
 /* An empty panel's steps (ui/steps.js), in the middle of its drawing area: each with its button, ticked when done. */
+/* the button of an empty panel's next step: one look and one size everywhere, that of a panel's own controls */
+.btn.btn-sm.az-empty-action { min-height: 1.75rem; padding: 0 8px; font-size: 0.8125rem; line-height: calc(1.75rem - 2px); }
 .az-steps { font-size: 0.875rem; color: var(--az-page-text); }
 .az-steps__list { margin: 0; padding-left: 1.4rem; }
 .az-steps__list > li { padding: 2px 0; }
