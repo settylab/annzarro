@@ -53,7 +53,7 @@ def test_the_strip_says_a_score_is_not_ready_not_available_or_not_in_this_datase
     page.goto("about:blank")
     gs._slow(page, "auto", 3)
     gs._open(page, served, wait=False)
-    page.wait_for_selector(f"{gs.C} .az-wait[data-state=working]", timeout=30000)
+    page.wait_for_selector(f"{gs.C} .az-wait[data-state=working], {gs.C} .ps-tag[data-tag='wait']", timeout=30000)
     gs.until(page, wait, [gs.C, "gene score"])
     assert "gene score T cell score: not ready yet" in _summary(page)
     assert "not in this dataset" not in _summary(page)
