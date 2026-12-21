@@ -28,7 +28,6 @@
 .cgene-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 .cgene-field { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .cgene-field[hidden] { display: none; }
-.cgene-field__label { color: var(--az-muted); font-size: 0.75rem; white-space: nowrap; }
 .cgene-field .form-select { width: auto; max-width: 16rem; }
 .cgene-axis { display: inline-flex; gap: 4px; }
 .cgene-field .form-select.cgene-scale, .cgene-field .axis-agg-btn--named.cgene-scale { width: 7.5rem; }

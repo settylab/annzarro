@@ -187,3 +187,24 @@ def test_a_toggle_that_is_on_looks_the_same_in_every_panel(page, server):
         looks[name] = button.evaluate(on)
     assert len(set(looks.values())) == 1, looks
     assert '"✓"' in looks["Cell Plot, Equal aspect"], "on is said with a tick, not by colour alone"
+
+
+def test_every_panel_has_one_control_size_and_one_label_look(page, server):
+    """The menus, text boxes and buttons of a panel's own controls are one height with one text size, and a label has one look
+    (the tables wait for their own rework)."""
+    sizes, labels = {}, {}
+    for tile in ("cell-plot-A", "gene-plot-B", "cell-count-K", "cell-gene-H", "cell-grouping-C", "gene-set-G", "gene-signature-S"):
+        _open(page, server, (tile,))
+        page.locator(".tile .ctl-bar").first.wait_for()
+        found = page.evaluate("""() => {
+            const seen = (e) => e.offsetParent && !e.multiple;
+            const controls = [...document.querySelectorAll('.tile .ctl-bar :is(.form-select-sm, .form-control-sm, .btn-sm)')].filter(seen);
+            const labels = [...document.querySelectorAll('.tile .ctl-bar :is(.ctl-label, .cgene-field__label)')].filter(seen);
+            const size = (e) => `${Math.round(e.getBoundingClientRect().height)}px, text ${getComputedStyle(e).fontSize}`;
+            const look = (e) => { const s = getComputedStyle(e); return [s.fontSize, s.fontWeight, s.color].join(' | '); };
+            return { n: controls.length, sizes: [...new Set(controls.map(size))], labels: [...new Set(labels.map(look))] };
+        }""")
+        assert found["n"] > 0, f"{tile}: no control found in its bar"
+        sizes[tile], labels[tile] = found["sizes"], found["labels"]
+    assert all(s == ["28px, text 13px"] for s in sizes.values()), sizes
+    assert len({look for looks in labels.values() for look in looks}) == 1, labels

@@ -537,7 +537,7 @@ const GeneSignaturePanel = (function() {
             const distributionBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-distribution',
                 data: { distribution: '' }, title: 'Open a Cell Count Plot of this score (z-score mean of X) beside the panel',
                 on: { click: openDistribution } }, 'Distribution');
-            const tools = el('span', { class: 'gsig-status__tools', role: 'toolbar', aria: { label: 'Score' } },
+            const tools = el('span', { class: 'gsig-status__tools ctl-bar', role: 'toolbar', aria: { label: 'Score' } },
                 _scoreOptions.methods.button, distributionBtn);
             status.append(
                 el('div', { class: 'gsig-status__row' }, summary, tools),
@@ -571,7 +571,7 @@ const GeneSignaturePanel = (function() {
             const dirAsk = el('div', { class: 'gsig-scoring__notice gsig-dirask', role: 'status', hidden: true, data: { directionAsk: '' } });
             const _flowHost = el('div', { class: 'gsig-flow', hidden: true });
             // one editor: the search, the add row and Up/Down are all controls, and the tile has no Hide Controls
-            const controls = el('div', { class: 'gsig-controls' },
+            const controls = el('div', { class: 'gsig-controls ctl-bar' },
                 el('div', { class: 'gsig-search-row' }, search, regex, matchCase, tickAllBtn),
                 searchNote,
                 el('div', { class: 'gsig-add-row' }, addAsWrap, focusedBtn, ...inlineButtons(), addFrom, upDown),
@@ -586,7 +586,7 @@ const GeneSignaturePanel = (function() {
                 on: { click: () => { undo(); } } }, 'Undo');
             const clearBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gsig-clear',
                 title: 'Remove every gene from the signature (can be undone)', on: { click: clearAll } }, 'Clear');
-            const listbar = el('div', { class: 'gsig-listbar' }, viewSwitch, el('span', { class: 'gsig-listbar__actions' }, undoBtn, clearBtn));
+            const listbar = el('div', { class: 'gsig-listbar ctl-bar' }, viewSwitch, el('span', { class: 'gsig-listbar__actions' }, undoBtn, clearBtn));
             // Selected view with directions on: a filter by direction and a bulk change of the rows shown
             const filterSel = el('select', { class: 'form-select form-select-sm gsig-dirfilter', id: sid('dirfilter'), data: { dirFilter: '' },
                 aria: { label: 'Show genes' }, on: { change: () => { _dirFilter = ['up', 'down'].includes(filterSel.value) ? filterSel.value : 'all'; rebuildRows({ top: true }); paint(); } } },
@@ -595,7 +595,7 @@ const GeneSignaturePanel = (function() {
                 on: { click: () => setShown('up') } });
             const setDownBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary', data: { setShown: 'down' },
                 on: { click: () => setShown('down') } });
-            const dirBar = el('div', { class: 'gsig-dirbar', hidden: true },
+            const dirBar = el('div', { class: 'gsig-dirbar ctl-bar', hidden: true },
                 el('label', { class: 'gsig-dirbar__filter', for: sid('dirfilter') }, el('span', { text: 'Show ' }), filterSel), setUpBtn, setDownBtn);
 
             const note = el('div', { class: 'gsig-note-line' });

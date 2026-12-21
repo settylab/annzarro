@@ -1235,7 +1235,7 @@ function createSettings({ D, id, recipe, set, names, preview, endPreview, factor
             const messageUndo = el('button', { type: 'button', class: 'btn btn-sm btn-link cgrp-message__undo', hidden: true, on: { click: () => undo() } }, 'Undo');
             const message = el('div', { class: 'cgrp-message', role: 'status', aria: { live: 'polite' } }, messageText, messageUndo);
             // the toolbar: Add factor, Methods, Settings and Undo; its forms are pop-overs
-            const controls = el('div', { class: 'cgrp-controls', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
+            const controls = el('div', { class: 'cgrp-controls ctl-bar', 'data-panel-controls': '' }, _factors.addElement, _methods.element, _settings.element, undoBtn);
             const groups = el('div', { class: 'cgrp-groups' });
             root.append(_status.element, empty, controls, message, _factors.listElement, groups);
             container.innerHTML = '';

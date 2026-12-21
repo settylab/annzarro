@@ -1548,25 +1548,14 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .gs-controls {
-    --ctl-u: 4px;
     --ctl-label: 3.5rem;
-    --ctl-h: 1.75rem;
     padding: calc(2 * var(--ctl-u));
     border-bottom: 1px solid var(--az-border);
     background-color: var(--az-surface-2);
     display: flex;
     flex-wrap: wrap;
     gap: calc(2 * var(--ctl-u));
-    font-size: 0.8125rem;
     container: gs-controls / inline-size;
-}
-.gs-controls .form-select-sm,
-.gs-controls .form-control-sm {
-    min-height: var(--ctl-h);
-    height: var(--ctl-h);
-    padding-top: 0;
-    padding-bottom: 0;
-    font-size: 0.8125rem;
 }
 @container gs-controls (min-width: 640px) {
     .gs-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
@@ -1633,7 +1622,6 @@ button.dtsb-button.dtsb-clear:hover {
 }
 .gsig-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .gsig-search { flex: 1 1 10rem; min-width: 0; }
-.gsig-controls .form-control-sm, .gsig-controls .btn-sm, .gsig-listbar .btn-sm { font-size: 0.8125rem; }
 .gsig-search.is-invalid { border-color: var(--az-danger-text); }
 .gsig-searchnote { min-height: 0; font-size: 0.75rem; color: var(--az-muted); }
 .gsig-searchnote:empty { display: none; }
@@ -1683,7 +1671,7 @@ button.dtsb-button.dtsb-clear:hover {
 .gsig-addas-wrap { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; }
 .gsig-addas { display: inline-flex; border: 1px solid var(--az-border-strong); border-radius: 4px; overflow: hidden; }
 .gsig-dirbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 8px 4px; }
-.gsig-dirbar__filter { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 0.8125rem; }
+.gsig-dirbar__filter { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .gsig-dirbar .form-select { width: auto; }
 .gsig-scoring__direction { padding: 3px 0 6px; border-bottom: 1px solid var(--az-border); }
 .gsig-row.is-missing .gsig-name { color: var(--az-muted); }
@@ -3240,16 +3228,19 @@ button.dtsb-button.dtsb-clear:hover {
                   the points.
    With a constant colour the Colour group is hidden and .ctl-no-colour
    (updateColorControlsVisibility) drops its area, so it leaves no hole. */
-.plot-controls {
+/* Every panel's controls (.ctl-bar on its container): one control height, one text size, one label look. */
+.ctl-bar {
     --ctl-u: 4px;
+    --ctl-h: 1.75rem;
+    font-size: 0.8125rem;
+}
+.plot-controls {
     --ctl-label: 3.5rem;
     --ctl-num: 4.5rem;
-    --ctl-h: 1.75rem;
     --ctl-rule: 1px solid var(--az-border-soft);
     container: plot-controls / inline-size;
     padding: calc(2 * var(--ctl-u));
     gap: calc(2 * var(--ctl-u));
-    font-size: 0.8125rem;
 }
 
 .ctl-grid {
@@ -3351,7 +3342,8 @@ button.dtsb-button.dtsb-clear:hover {
 }
 
 .ctl-label,
-.plot-controls .ctl-label {
+.plot-controls .ctl-label,
+.cgene-field__label {
     margin: 0;
     font-weight: 500;
     color: var(--az-text-2);
@@ -3368,8 +3360,8 @@ button.dtsb-button.dtsb-clear:hover {
     min-width: 0;
 }
 
-.plot-controls .form-select-sm,
-.plot-controls .form-control-sm {
+.ctl-bar .form-select-sm,
+.ctl-bar .form-control-sm {
     min-height: var(--ctl-h);
     height: var(--ctl-h);
     padding-top: 0;
@@ -3377,7 +3369,7 @@ button.dtsb-button.dtsb-clear:hover {
     font-size: 0.8125rem;
 }
 
-.plot-controls .form-select-sm {
+.ctl-bar .form-select-sm {
     padding-left: calc(2 * var(--ctl-u));
     padding-right: calc(6 * var(--ctl-u));
     background-position: right calc(1.5 * var(--ctl-u)) center;
@@ -3528,7 +3520,7 @@ button.dtsb-button.dtsb-clear:hover {
     margin-right: var(--ctl-u, 4px);
 }
 
-.plot-controls .btn-sm {
+.ctl-bar .btn-sm {
     min-height: var(--ctl-h);
     padding: 0 calc(2 * var(--ctl-u));
     font-size: 0.8125rem;

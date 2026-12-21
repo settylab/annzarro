@@ -866,7 +866,7 @@ const GeneSetPanel = (function() {
                 on: { click: toggleAuto } }, 'Auto-update');
             const sectionsBtn = el('button', { type: 'button', class: 'btn btn-sm btn-outline-secondary gs-sections-btn' });
             _sectionsPop = createPopover({ anchor: sectionsBtn, name: 'gs-sections', title: 'Sections', menu: true, render: fillSectionsMenu });
-            const controls = el('div', { class: 'gs-controls' },
+            const controls = el('div', { class: 'gs-controls ctl-bar' },
                 el('div', { class: 'ctl-grid gs-grid' },
                     el('div', { class: 'ctl-group', role: 'group', aria: { label: 'Source' } },
                         el('div', { class: 'ctl-row' }, el('label', { class: 'ctl-label', for: sid('source'), text: 'Source' }), el('div', { class: 'ctl-field' }, source)),

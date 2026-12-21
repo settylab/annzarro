@@ -304,7 +304,7 @@ export function createControls({ D, model, on, sections, addGenes, levels }) {
     const genes = el('div', { class: 'cgene-genes' }, sections);
     // Swap axes is a panel action of the shared plot toolbar (panels/cell-gene.js puts it there, after 3D; operator,
     // 2026-11-23: in a group of its own it was often pushed onto a line by itself); the slot is options.js's fallback
-    const element = el('div', { class: 'cgene-controls', 'data-panel-controls': '' }, head, genes, layoutSlot);
+    const element = el('div', { class: 'cgene-controls ctl-bar', 'data-panel-controls': '' }, head, genes, layoutSlot);
 
     function onKey() {
         const v = axisKey.value;

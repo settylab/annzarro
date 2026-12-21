@@ -1130,7 +1130,7 @@ export function createControls({ D, id, model, on }) {
     splitRow.extra.after(arrangement);
     const setsSlot = el('div', { class: 'ccnt-sets', hidden: true });
     const kept = el('div', { class: 'ccnt-kept', role: 'note' });
-    const element = el('div', { class: 'ccnt-controls', 'data-panel-controls': '' },
+    const element = el('div', { class: 'ccnt-controls ctl-bar', 'data-panel-controls': '' },
         modeRow, xRow.wrap, yRow.wrap, splitRow.wrap, setsSlot, valueRow, measureRow.element, factorRow.element, heightRow, labelsRow, densityRow, kept, toolbar);
 
     function commit(next, label, how) {
