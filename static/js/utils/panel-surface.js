@@ -194,7 +194,7 @@ const NAMES_SEARCH_AT = 50;
  */
 function namesHtml(names) {
     const search = names.length > NAMES_SEARCH_AT
-        ? `<input type="search" class="ps-names-find" placeholder="Find" aria-label="Find a name in the list">` : '';
+        ? `<input type="search" class="ps-names-find" placeholder="Search" aria-label="Find a name in the list">` : '';
     return `<div class="ps-names" data-count="${names.length}">`
         + `<div class="ps-names-tools"><button type="button" class="ps-action" data-ps-copy="1">Copy ${exactCount(names.length)}</button>`
         + `${search}<span class="ps-names-said" role="status"></span></div>`

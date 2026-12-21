@@ -1604,7 +1604,7 @@ const GeneSetPanel = (function() {
             _listPage = Math.min(_listPage, pages - 1);
             const page = rows.slice(_listPage * LIST_PAGE, (_listPage + 1) * LIST_PAGE);
             const box = el('div', { class: 'gs-links__table', id: `gs-list-${_id}` });
-            const find = el('input', { type: 'search', class: 'form-control form-control-sm gs-find', placeholder: 'Find',
+            const find = el('input', { type: 'search', class: 'form-control form-control-sm gs-find', placeholder: 'Search',
                 value: _listFilter, aria: { label: 'Find a gene in the list' },
                 on: { input: (e) => { _listFilter = e.target.value; _listPage = 0; repaintListKeepingFocus(); } } });
             const colMenu = el('details', { class: 'gs-columns' }, el('summary', { text: 'Columns' }),
