@@ -417,17 +417,18 @@ def start_views(config):
         return problem
     from . import grants, key_grants, levels, limits, nonces, pages, store, views
     mark = str(run_dir(config) / VIEWS_MARK)
-    if under_gunicorn() and _holder(config) == (owner_pid(), True):
-        return None
-    views.drop_all(config)
-    limits.clear(config)        # the counts and the decoy secret belong to one start
-    levels.drop_all(config)     # no level outlives the server that gave it
-    remove_open_files(config)   # and so do the files that opened a page of an earlier run
-    pages.restarted(config)
-    nonces.start(config)
-    if any(g["status"] == "pending" and g.get("key") for g in store.read(config)["grants"].values()):
-        store.update(config, lambda data: key_grants.restarted(data, grants.clock()))
-    atomic_store.write_json(mark, {"pid": owner_pid(), "started": datetime.now(timezone.utc).isoformat()}, mode=0o600)
+    with atomic_store.locked(mark):             # the workers of one start come together
+        if under_gunicorn() and _holder(config) == (owner_pid(), True):
+            return None
+        views.drop_all(config)
+        limits.clear(config)        # the counts and the decoy secret belong to one start
+        levels.drop_all(config)     # no level outlives the server that gave it
+        remove_open_files(config)   # and so do the files that opened a page of an earlier run
+        pages.restarted(config)
+        nonces.start(config)
+        if any(g["status"] == "pending" and g.get("key") for g in store.read(config)["grants"].values()):
+            store.update(config, lambda data: key_grants.restarted(data, grants.clock()))
+        atomic_store.write_json(mark, {"pid": owner_pid(), "started": datetime.now(timezone.utc).isoformat()}, mode=0o600)
     if owner_pid() == os.getpid():
         atexit.register(stop_views, config)
     return None

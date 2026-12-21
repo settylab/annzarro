@@ -161,7 +161,7 @@ def test_on_with_login_only_the_instance_id_and_the_empty_run_directory_exist_be
     make_app(tmp_path, auth=True, agent={"connections": True}, state_dir=str(tmp_path / "state"))
     names = _tree(tmp_path / "state")
     assert [n for n in names if not n.startswith("agent-identity/")] == ["agent-identity", "instance-id", "run", "run/collect.key", "run/known-keys.json",
-                                                                            "run/views.pid"]
+                                                                            "run/views.pid", "run/views.pid.lock"]
     assert "agent-identity/identity.json" in names          # AnnZarro's key, made at every start with agents on
 
 

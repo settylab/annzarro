@@ -17959,6 +17959,7 @@
   "test_the_server_proves_it_holds_the_secret_with_the_documented_hmac",
   "test_the_unlock_file_for_start_holds_a_working_key_and_only_where_there_is_a_run_file",
   "test_the_unlock_key_is_128_bits_and_the_expiry_is_five_minutes_out",
+  "test_the_workers_of_one_start_empty_the_run_directory_once",
   "test_two_real_identities",
   "test_unlock_and_lock_each_write_an_activity_and_an_audit_record_and_hold_no_key_or_token",
   "test_unlock_refuses_missing_and_malformed_proofs",

@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -91,7 +92,7 @@ def test_the_run_file_is_0600_in_a_0700_directory_and_holds_the_documented_field
 
 def test_login_on_has_a_run_directory_for_kept_views_but_no_run_file_no_handshake_and_no_owner_routes(tmp_path):
     app = make_agent_app(tmp_path, auth=True)
-    assert sorted(p.name for p in (tmp_path / "state" / "run").iterdir()) == ["collect.key", "known-keys.json", "views.pid"]
+    assert sorted(p.name for p in (tmp_path / "state" / "run").iterdir()) == ["collect.key", "known-keys.json", "views.pid", "views.pid.lock"]
     assert stat.S_IMODE(os.stat(tmp_path / "state" / "run").st_mode) == 0o700
     from annzarro.tests.server.test_route_reach import DOCUMENTED
     assert {r.rule for r in agent_rules(app)} == DOCUMENTED
@@ -195,6 +196,20 @@ def test_a_start_beside_a_running_one_leaves_its_files_alone_at_the_start_and_at
     owner.stop_views(second.config)
     owner.stop_run(second.config, first.extensions["annzarro_agent"].instance, pid=os.getppid())
     assert {p.name: p.read_bytes() for p in owner.run_dir(first.config).iterdir()} == kept and nonces.fresh(first.config, nonce) and view
+
+
+def test_the_workers_of_one_start_empty_the_run_directory_once(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from annzarro.server.agent import nonces, views
+    config = {"state_dir": str(state_dir_of(tmp_path))}
+    monkeypatch.setattr(owner, "under_gunicorn", lambda: True)
+    monkeypatch.setattr(owner, "owner_pid", lambda: os.getpid())
+    made, real = [], nonces.start
+    monkeypatch.setattr(views, "drop_all", lambda config: time.sleep(0.2))         # the other one arrives meanwhile
+    monkeypatch.setattr(nonces, "start", lambda config: made.append(real(config)))
+    with ThreadPoolExecutor(2) as pool:
+        assert list(pool.map(owner.start_views, [config, config])) == [None, None]
+    assert len(made) == 1
 
 
 # ---- the handshake ---------------------------------------------------------------------------------------------------------
