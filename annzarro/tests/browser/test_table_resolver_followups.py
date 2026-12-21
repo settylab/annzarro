@@ -156,7 +156,7 @@ def test_the_last_step_cannot_be_cancelled_and_says_so(page, server):
     wait_notice(page)
     page.evaluate(SLOW, [0, 2500])
     page.click(f'{tile(plot_id(0))} .filter-notice [data-ps-action="build-filter"]')
-    until(page, f"() => /cannot be cancelled/.test(document.querySelector('{tile(plot_id(0))} .filter-notice')?.innerText || '')")
+    until(page, f"() => /cannot be canceled/.test(document.querySelector('{tile(plot_id(0))} .filter-notice')?.innerText || '')")
     s = shown(page)
     assert "cancel-filter" not in s["actions"]
     assert "Filtering 'Table 1'." in s["notice"]
