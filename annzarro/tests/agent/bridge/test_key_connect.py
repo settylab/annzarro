@@ -378,6 +378,19 @@ def test_on_annzarros_computer_a_restart_on_another_port_changes_nothing(site):
     assert site.whoami(fw=fw)["datasets"] == ["a.zarr"], "the run file says where it is now"
 
 
+def test_an_agent_of_an_annzarro_that_was_stopped_is_told_to_have_it_started(site):
+    _local(site)
+    assert site.tab.post(f"grants/{_pending(site)['id']}/allow", {"datasets": ["a.zarr"], "page": site.tab.page}).status_code == 200
+    _local(site)
+    fw = site.mcp()
+    assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
+    site.stop()
+    next((records.Path(site.state_dir) / "run").glob("agent-*.json")).unlink()
+    assert site.whoami(fw=fw) == "AnnZarro is not running on this computer. Tell the user to start it, then try again. This connection stays."
+    site.start()
+    assert site.whoami(fw=fw)["datasets"] == ["a.zarr"], "no new prompt was needed"
+
+
 def test_a_run_file_from_another_computer_names_it(site):
     run = next((records.Path(site.state_dir) / "run").glob("agent-*.json"))
     run.write_text(json.dumps({**json.loads(run.read_text()), "host": "node01"}))

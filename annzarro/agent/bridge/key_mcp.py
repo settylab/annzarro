@@ -324,6 +324,9 @@ class Forwarder:
         if isinstance(error, signed.NotSent) and self.record and self.record["way"] == wire.WAY_ENTRANCE:
             if isinstance(error.__cause__, transport.DoorBusy):
                 return sentences.BUSY
+            state_dir = self.record.get("state_dir") or self.state_dir
+            if state_dir and local.find_run_file(state_dir, self.record["instance"]) is None:
+                return sentences.NOT_STARTED            # the next start writes where it is, and ``_place`` reads it
             if isinstance(error.__cause__, transport.AnotherKey):          # something answers there, with another key: as ``check`` says it
                 return self._or_start_again(sentences.another_key(self._address))
             return self._or_start_again(sentences.door_gone(self.record.get("port")))

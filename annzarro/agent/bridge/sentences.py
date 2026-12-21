@@ -104,6 +104,7 @@ def door_gone(port) -> Said:
                 f"unencrypted way by itself. With a new prompt from the user it chooses the way again.", ASK_PROMPT)
 
 
+NOT_STARTED = Said("AnnZarro is not running on this computer. Tell the user to start it, then try again. This connection stays.", TELL)
 CHANGED = "This agent was connected again since. Start `annzarro mcp` again to use that connection."
 
 
