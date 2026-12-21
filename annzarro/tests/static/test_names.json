@@ -16982,6 +16982,7 @@
   "test_rotation_continues_the_chain",
   "test_tampering_in_the_middle_is_found",
   "test_the_summary_says_where_the_history_starts",
+  "test_verify_cached_checks_again_after_a_change_during_the_check",
   "test_verify_cached_follows_changes",
   "test_verify_retries_over_a_rotation_in_progress"
  ],

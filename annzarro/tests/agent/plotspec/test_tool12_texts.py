@@ -107,7 +107,12 @@ def test_a_proposal_row_keys_titles_by_the_whole_title():
     from annzarro.server.agent import proposal_form as form, told
     doc = _doc_with_closed_table(table_title=LONG)
     assert told.make(doc, _shown_of(REAL))["pairs"][LONG] == LONG.replace(REAL, "<cell name>")[:99] + "…"
-    assert form.panels_of(doc)[1]["title"].endswith("…"), "the row still lists the title cut at 100"
+    kept = form.panels_of(doc)
+    assert kept[1]["title"] == LONG.strip(), "the record keeps the title whole, so that a name in it is found before the text is shortened"
+    record = {k: None for k in ("id", "grant", "agent", "dataset", "mode", "description", "reason", "sha256", "render")}
+    record.update(status="pending", created_ts=0, expires_ts=0, reviewing_until=0, warnings=[], panels=kept)
+    told_title = form.public(record, "card", now=0)["panels"][1]["title"]
+    assert told_title.endswith("…") and len(told_title) <= 100, "the row lists the title cut at 100"
 
 
 # ---- R3: Values are decided at READ time -----------------------------------------------------------------------------------------------
