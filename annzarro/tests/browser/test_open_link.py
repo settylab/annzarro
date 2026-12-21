@@ -501,6 +501,18 @@ def test_the_open_and_cancel_buttons_share_a_line(two_servers):
         s.close()
 
 
+def test_copied_moves_no_header_button_where_they_are_icons_only(two_servers):
+    base, data = two_servers["A"]
+    s = Session(base, width=1000, height=700, **CLIPBOARD)
+    try:
+        s.page.goto(_link(base, str(data / "a.zarr")))
+        s.page.wait_for_selector(f".tile[data-tile-id='{PLOT}']", timeout=60_000)
+        _share(s.page)          # asserts the buttons stayed put
+        assert s.errors == [], s.errors
+    finally:
+        s.close()
+
+
 def test_the_desktop_menu_item_shows_the_open_link_dialog_through_the_page(two_servers):
     b_base, _ = two_servers["B"]
     s = Session(b_base, width=1300, height=800)
