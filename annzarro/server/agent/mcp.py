@@ -16,7 +16,7 @@ from annzarro.server import client_gone
 
 from . import datasets, guard, limits, store, tools
 
-PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PROTOCOLS = wire.MCP_PROTOCOLS
 MAX_BODY = 1 << 20
 MAX_ID = 256            # chosen: characters of a JSON-RPC id; a longer one is refused, so the reply's id stays inside WIRE_MARGIN
 INSTRUCTIONS = ("AnnZarro. If you have no token yet, pair with the code the user made (the pair tool). Wait until they allow you in "

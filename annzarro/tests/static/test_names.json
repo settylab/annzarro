@@ -180,6 +180,7 @@
   "test_with_another_sites_prompt_the_agent_connects_there_and_that_site_gains_nothing_here"
  ],
  "annzarro/tests/agent/bridge/test_key_connect.py": [
+  "test_a_client_is_answered_at_once_while_the_user_has_not_allowed_the_agent",
   "test_a_connection_works_until_the_new_one_is_allowed",
   "test_a_key_that_others_can_read_is_not_used",
   "test_a_lost_answer_is_got_again_two_hours_later",
@@ -192,6 +193,8 @@
   "test_a_string_that_was_not_copied_right_sends_nothing",
   "test_a_waiting_key_is_not_used_for_more_than_a_day",
   "test_an_address_that_is_none_sends_nothing",
+  "test_an_agent_may_be_called_waiting",
+  "test_an_agent_of_an_annzarro_that_was_stopped_is_told_to_have_it_started",
   "test_an_agent_the_user_removed_is_told_why_and_asks_anew",
   "test_an_agent_whose_page_was_closed_is_told_to_ask_for_use_here",
   "test_an_invitation_that_ended_before_the_paste",

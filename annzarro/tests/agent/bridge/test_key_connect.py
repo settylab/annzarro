@@ -1,17 +1,20 @@
 """``annzarro agent connect ADDRESS AZC1-...`` from run to run (contract 0.10.0, 6.3, 6.7 and T6): what the helper prints, keeps and never
 changes. AnnZarro is real, at its door and at its page's port."""
+import io
 import json
 import os
 import stat
+import sys
 import threading
 
 import pytest
 
 from annzarro.agent import fingerprint, keys, messages
-from annzarro.agent.bridge import door, key_connect, key_local, local, records, sentences, transport
-from annzarro.server.agent import pages
+from annzarro.agent.bridge import app, door, key_connect, key_local, local, records, sentences, transport
+from annzarro.cli import main
+from annzarro.server.agent import collect, pages
 from annzarro.tests.agent.bridge.key_world import make, site      # noqa: F401  (fixtures)
-from annzarro.tests.agent.bridge.prompt_world import CODE
+from annzarro.tests.agent.bridge.prompt_world import CODE, INITIALIZE, INITIALIZED, WHOAMI
 from annzarro.tests.server.agent_keys import Tab
 from annzarro.tests.server.test_agent_entrance import free_port
 
@@ -129,7 +132,7 @@ def test_the_mcp_server_waits_for_the_paste_and_says_how_a_request_ended(site):
     text = site.prompt()
     code = site.code(text)
     fw = site.mcp()
-    assert site.whoami(fw=fw) == f"The user has not allowed this request yet ({code}). Run this command again when they have."
+    assert site.whoami(fw=fw) == f"The user has not allowed this request yet ({code}). Call the tool again when they have."
     row = site.paste(code)
     assert site.whoami(fw=fw)["datasets"] == ["a.zarr"]
     row = site.paste(site.code(site.prompt(), "Agent B"))
@@ -389,6 +392,29 @@ def test_an_agent_of_an_annzarro_that_was_stopped_is_told_to_have_it_started(sit
     assert site.whoami(fw=fw) == "AnnZarro is not running on this computer. Tell the user to start it, then try again. This connection stays."
     site.start()
     assert site.whoami(fw=fw)["datasets"] == ["a.zarr"], "no new prompt was needed"
+
+
+@pytest.mark.parametrize("where", ["app", "address"])
+def test_a_client_is_answered_at_once_while_the_user_has_not_allowed_the_agent(site, monkeypatch, where):
+    """An MCP client gives up on a server that says nothing, and AnnZarro holds a question that waits for the user."""
+    monkeypatch.setenv("ANNZARRO_AGENT_HOME", site.home)
+    monkeypatch.setattr(app, "read_endpoint", lambda instance: local.read_run_file(site.state_dir))
+    code = None if where == "app" else site.code(site.prompt())
+    asked, real = [], collect.answer
+    monkeypatch.setattr(collect, "answer", lambda *a: asked.append(1) or real(*a))
+
+    def run(*messages):
+        out = io.StringIO()
+        monkeypatch.setattr(sys, "stdin", io.StringIO("".join(json.dumps(m) + "\n" for m in messages)))
+        monkeypatch.setattr(sys, "stdout", out)
+        assert main(["mcp", "--connect", "--app"] if where == "app" else ["mcp", "--connect", site.address]) == 0
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+    (first,) = run(INITIALIZE, INITIALIZED)
+    said = first["result"]["instructions"]
+    assert asked == [] and first["id"] == 1 and first["result"]["protocolVersion"] == "2025-06-18"
+    assert (code or "press Allow next to 'AnnZarro bridge'") in said and "command" not in said, said
+    (refused,) = run(WHOAMI)
+    assert asked == [1] and "has not allowed this request yet" in refused["error"]["message"] and "command" not in refused["error"]["message"]
 
 
 def test_a_run_file_from_another_computer_names_it(site):

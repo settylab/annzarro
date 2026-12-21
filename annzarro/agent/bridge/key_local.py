@@ -21,8 +21,8 @@ def place_of(run: local.RunFile, next_key: Optional[str] = None) -> ways.Place:
     return ways.Place(run.url, door.port, fingerprint.read(run.server_key), next_key, host=door.host)
 
 
-def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[str] = None) -> Said:
-    """``run``: a run file that names a door. Raises as :func:`key_connect.connect` does."""
+def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[str] = None, wait: bool = True) -> Said:
+    """``run``: a run file that names a door. ``wait``: for a moment, whether the user presses Allow. Raises as :func:`key_connect.connect` does."""
     name = messages.clean_name(name) or "Agent"
     try:
         session = local.LocalSession(run)
@@ -42,7 +42,7 @@ def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[s
                 raise CannotConnect(Said(f"{local.NOT_THE_SERVER} Your proof was not sent.", sentences.TELL))
             with records.Files(run.instance, name, home).hold() as files:
                 reached = key_connect.agreed(asked, reached)
-                return key_connect.go_on(asked, reached, files, lambda files, lines: _request(asked, reached, files, ask, lines))
+                return key_connect.go_on(asked, reached, files, lambda files, lines: _request(asked, reached, files, ask, lines, wait))
         except ways.DoorShut as shut:
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.nothing_answers(run.entrance)) from None
         except signed.SignedWayError as error:
@@ -64,10 +64,12 @@ def _ask(session, name, key) -> None:
         raise CannotConnect(Said(str(error), sentences.TELL)) from None
 
 
-def _request(asked, reached, files, ask, lines) -> Said:
-    """A new request: a key is made, the user is asked, and the first ``collect`` waits a moment for the answer."""
+def _request(asked, reached, files, ask, lines, wait) -> Said:
+    """A new request: a key is made, the user is asked, and with ``wait`` the first ``collect`` waits a moment for the answer."""
     request, key = key_connect.make_request(asked, reached, files)
     ask(key)
+    if not wait:
+        return Said("\n".join(lines), sentences.not_yet_here(asked.name))
     said = key_connect.collect_waiting(asked, reached, files, request, key)
     if said is None:
         raise CannotConnect(sentences.LOST)

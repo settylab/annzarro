@@ -354,7 +354,7 @@ def _mcp_app(args) -> int:
         from annzarro.agent.bridge import key_local, key_mcp
         found = key_mcp.find(None, args.name, run.instance, run=run)
         if found is None and not tokens.token_path(run.instance).exists():
-            _say(key_local.connect(run, args.name or DEFAULT_NAME), sys.stderr)
+            _say(key_local.connect(run, args.name or DEFAULT_NAME, wait=False), sys.stderr)
             found = key_mcp.find(None, args.name, run.instance, run=run)
         if found is not None:
             return mcp_stdio.pump(key_mcp.Forwarder(found.files, proxy=args.proxy, state_dir=state))

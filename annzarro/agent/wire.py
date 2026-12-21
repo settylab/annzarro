@@ -19,6 +19,9 @@ LOCAL_CONNECT_PATH = API + "/local/connect"
 COLLECT_PATH = API + "/collect"
 GUIDE_PATH = API + "/guide"
 
+#: the versions of MCP that are spoken, the newest first
+MCP_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
+
 # ---- headers ----------------------------------------------------------------------------------------------------------------
 INSTANCE_HEADER = "X-AnnZarro-Instance"
 OWNER_HEADER = "X-AnnZarro-Owner"

@@ -134,13 +134,21 @@ def several(names) -> Said:
                 "Run this command again with `--name` and your own name.")
 
 
+AGAIN = "Run this command again when they have."
+
+
+def over_mcp(text) -> str:
+    """The same for an agent that runs no command: it calls a tool of its MCP server."""
+    return text.replace(AGAIN, "Call the tool again when they have.")
+
+
 def not_yet(code) -> str:
-    return f"The user has not allowed this request yet{f' ({code})' if code else ''}. Run this command again when they have."
+    return f"The user has not allowed this request yet{f' ({code})' if code else ''}. {AGAIN}"
 
 
 def not_yet_here(name) -> str:
     return (f"The user has not allowed this request yet. Tell them to press Allow next to '{name}' in AnnZarro (Agents), in the page they want "
-            f"you in. Run this command again when they have.")
+            f"you in. {AGAIN}")
 
 
 def way_words(way, scheme) -> str:

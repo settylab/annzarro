@@ -12,6 +12,7 @@ import logging
 import time
 from typing import Optional
 
+from annzarro import __version__
 from annzarro.agent import fingerprint, keys, messages, signed, versions, wire
 
 from . import agreement, figures, key_connect, key_local, local, records, sentences, transport, ways
@@ -179,7 +180,7 @@ class Forwarder:
             self.files.drop_waiting(self.files.waiting() and request)
             raise CannotConnect(sentences.ended(None))
         if not self.files.connection():
-            raise CannotConnect(sentences.Said(said.text or said.next))
+            raise CannotConnect(sentences.Said(said.text or sentences.over_mcp(said.next)))
 
     def _look_for_the_door(self) -> None:
         place, found = self._place(self.record), {"tried_entrance": int(time.time())}
@@ -220,6 +221,11 @@ class Forwarder:
         asked = isinstance(message, dict) and "id" in message and "method" in message
         msg_id = message.get("id") if isinstance(message, dict) else None
         try:
+            if self.side is None and self.files.waiting() and not self.files.connection():
+                if not asked:
+                    return None                         # there is nobody to tell yet
+                if message["method"] == "initialize":
+                    return self._first_words(message)
             answer = self._ask(json.dumps(message).encode("utf-8"))
             if answer.status in (202, 204) and not answer.body:
                 return None
@@ -239,6 +245,18 @@ class Forwarder:
             elif message.get("method") == "tools/call":
                 figures.localise(result, self._read_resource, self.files.instance, str(records.home_dir(self.home)))
         return parsed
+
+    def _first_words(self, message) -> dict:
+        """The answer to ``initialize`` while the user has not allowed the request: at once, since a client gives up on a server that is silent."""
+        request, key = self.files.waiting()
+        code = self._code(request, key)
+        todo = f"Give the user the request code {code} to paste into AnnZarro (Agents, Allow an agent). " if code else ""
+        waits = sentences.not_yet("") if code else sentences.not_yet_here(request["name"])
+        wanted = (message.get("params") or {}).get("protocolVersion") if isinstance(message.get("params"), dict) else None
+        return {"jsonrpc": "2.0", "id": message["id"], "result": {
+            "protocolVersion": wanted if wanted in wire.MCP_PROTOCOLS else wire.MCP_PROTOCOLS[0], "capabilities": {"tools": {"listChanged": False}},
+            "serverInfo": {"name": "annzarro", "version": __version__},
+            "instructions": f"{todo}{sentences.over_mcp(waits)} If you see no tools of AnnZarro then, the user has to start this MCP server again."}}
 
     def _ask(self, body):
         answer = self._answer(body)
@@ -356,21 +374,22 @@ class Forwarder:
     def _refusal(self, answer, told) -> sentences.Said:
         code = told.get("error") if isinstance(told, dict) else None
         if code == "ended":
-            return self._or_start_again(sentences.ended(told.get("why"), self._code()))
+            return self._or_start_again(sentences.ended(told.get("why"), self._code(self.record, self.key)))
         if code in ("unknown_agent", "no_certificate"):
             return self._or_start_again(sentences.UNKNOWN)
         if code == "not_allowed":
-            return sentences.Said(sentences.not_yet(self._code()))
+            return sentences.Said(sentences.over_mcp(sentences.not_yet(self._code(self.record, self.key))))
         if code == "paused":
             return sentences.PAUSED
         if code == "plain_http_off":
             return sentences.way_off(self.record.get("port"))
         return sentences.Said(f"AnnZarro refused the request (status {answer.status}).")
 
-    def _code(self) -> str:
+    @staticmethod
+    def _code(record, key) -> str:
         """The request code of this key, from the last invitation it was given."""
-        given = key_connect.last_invite(self.record)
-        return messages.request_code(given, keys.spki(self.key.public_key())) if given else ""
+        given = key_connect.last_invite(record)
+        return messages.request_code(given, keys.spki(key.public_key())) if given else ""
 
     def _read_resource(self, uri: str) -> Optional[dict]:
         self._calls += 1
