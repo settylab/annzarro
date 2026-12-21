@@ -549,9 +549,9 @@ Look at the state before you call again.
 state directory's `run/` folder, which only the user who started AnnZarro can read, and proves the server both ways before it sends anything.
 A server with sign-in writes no run file, so `--local` does not apply to it: use the prompt.
 The owner still presses **Allow**, and then you run the same command again. Like an agent with a prompt, you get a key of your own.
-The bridge dials exactly the address the run file names: `http` only to a loopback IP address,
-`https` only with the certificate fingerprint the run file carries, and never a substitute address. A run file that names
-anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
+The command dials exactly the address the run file names, which has to be the address for agents on a loopback IP address, with the
+fingerprint of AnnZarro's key beside it, and never a substitute address. Where `agent.entrance: false` leaves that address out, the command
+says so and sends nothing. A run file that names anything else stops it with: "The run file names an address this command does not trust (`<url>`). Nothing was sent."
 
 **The desktop app.** Agent connections are on in the app unless its configuration says `agent: {connections: false}` (or
 `ANNZARRO_AGENT_CONNECTIONS=false`); then there is no menu item, no hidden window and nothing else of agents. The app's own
@@ -622,53 +622,22 @@ run `annzarro agent new-key --now`.
 itself. The operating system does not separate a user from their own programs. Allow protects against other people and
 remote agents, and Activity records what was done.
 
-(agents-old-way)=
-### The old way: a one-time code and a token
+(agents-one-time-code)=
+### Without the `annzarro` program: a one-time code
 
-Before 0.10 an agent connected with a one-time code and then sent a token with each call. This still works, for an `annzarro`
-program from before 0.10 and for a program that speaks MCP itself. The page has it under **Other ways to connect**. Use the prompt where you
-can: a token can be used by whoever reads it, a key cannot. AnnZarro will stop taking tokens from the `annzarro` program in a later version.
+A program that speaks MCP itself, on a computer without the `annzarro` program, can connect to a **hosted site with HTTPS**: AnnZarro
+serves HTTPS itself, or a proxy declared with `server.proxy_count` does. There the Agents panel has **Other ways to connect**. It makes a
+pairing code ({limit}`pairing.LENGTH|words` letters and digits in four groups, one use, {limit}`pairing.TTL_S|/60|words` minutes) and a text
+to give to the agent with it. The agent adds `<address>/mcp` as an MCP server, whose certificate its MCP client has to verify, and calls the
+tool `pair` with the code. It can use nothing until the user presses **Allow**.
+Allow only after your agent says it is waiting for you.
 
-**Pairing with a code.** The Agents panel makes a pairing code ({limit}`pairing.LENGTH|words` letters and digits in four groups, one use, {limit}`pairing.TTL_S|/60|words` minutes). A code is for an agent on another machine, over HTTPS, or over plain HTTP where AnnZarro has sign-in ({ref}`see below <agents-over-plain-http>`); on the machine AnnZarro runs on, over plain loopback, the bridge refuses to send one and points to `--local`. The agent runs
-`annzarro agent connect URL --instance ID --code-file` twice. The first run makes a private folder, `pairing/` beside the
-saved tokens (`~/.annzarro/agents/`), and prints the path of a code file in it. The agent writes the code into that file with
-its file-writing tool. The second run reads the code, removes the file, checks that the address answers as the AnnZarro the
-Connect text names and only then sends the code. A command line is readable by every user of the computer, so no code goes on
-one: `--code-stdin` is for a program that starts the command itself, and at a terminal the command asks for the code without
-echo. What is left: an agent whose only tool is a shell cannot keep anything out of the process list. For it the Connect
-text's marked fallback line applies, and another user of the agent's computer who watches that list can spend the code first;
-you then see the request you expect while your agent reports that the code was not accepted. A file tool that itself runs a
-shell line is the same case. The file is as private as the home directory's file system makes it, and readable by your own
-programs and the computer's administrator, as the token file is. On Windows `--code-file` is not available yet: use the
-terminal prompt. The connection stays pending until the user presses **Allow**. The Allow
-dialog names the agent, the address it came from, how it came (with a code, or from AnnZarro's own computer without one) and when. Allow
-only after your agent says it is waiting for you: a code that was spent somewhere else would show as a failed pairing on the agent's side.
+Such an agent has no key of its own. AnnZarro knows it by the MCP session, for {limit}`grants.SESSION_HOURS` hours. A program that calls
+`POST /api/v1/agent/pair` itself gets a token, which lasts {limit}`grants.TOKEN_DAYS` days, or {limit}`grants.IDLE_DAYS` days unused. A token
+can be used by whoever reads it and a key cannot, so use the prompt where the `annzarro` program can be installed.
 
-**Certificates.** For an `https://` address the certificate is the proof, with the system's authorities, `--ca FILE`, or the
-fingerprint from the Connect text (`--cert-sha256`); the instance id is checked after it. There is no option that turns the
-check off.
-
-(agents-over-plain-http)=
-**Plain HTTP.** Without sign-in, an agent does not pair at all over plain HTTP beyond the computer AnnZarro runs on: use HTTPS
-(a self-signed certificate pinned with `--cert-sha256` is enough), or run the agent on that computer with
-`annzarro agent connect --local`. With sign-in it can, unless `auth.cookie_secure: true` refuses sign-in there too. `hello` and the answer to
-pairing say how the request came (`"transport"`: `"https"`, `"loopback"` or `"http"`), and over plain HTTP they add one
-sentence (`transport_note`) for the agent to pass on; the bridge prints it once when it connects. The bridge sends a code or a
-token beyond this computer over plain HTTP only where the server says it takes it, and on each new connection it asks the
-server to prove that it holds the grant before it sends the token. Neither stops someone who can read or relay the network traffic.
-Over plain HTTP, someone on the path can also change what the agent is told, not only read it; HTTPS or a tunnel prevents that.
-
-| The token | Lasts | Unused |
-|---|---|---|
-| over HTTPS or a tunnel only | {limit}`grants.TOKEN_DAYS` days | {limit}`grants.IDLE_DAYS` days |
-| once over plain HTTP | {limit}`setting:agent.http_max_age_h` hours from then | {limit}`setting:agent.http_idle_h` hours |
-
-An MCP client's `pair` tool is limited to {limit}`grants.SESSION_HOURS` hours in either case. A token that has gone over plain HTTP keeps the shorter
-times, also if it is used over HTTPS later; the administrator sets them with `agent.http_max_age_h` and `agent.http_idle_h`.
-To keep the normal ones, reach AnnZarro over HTTPS (a self-signed certificate is enough: the Connect text then carries
-`--cert-sha256`, and the bridge checks it) or through an SSH tunnel. A tunnel ends at plain loopback on the server's side,
-where `annzarro agent connect` sends no code without the run file, and a server with sign-in writes none: connect through a
-tunnel with an MCP client at `<url>/mcp` and its `pair` tool.
+Everywhere else a code, its session and its token are refused: over plain HTTP, on AnnZarro's own computer, through an
+SSH tunnel, and with the desktop app. The prompt works in all of these.
 
 ## The tools of a connection
 

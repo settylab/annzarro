@@ -47,9 +47,9 @@ connected from and whether the connection is encrypted, and asks whether your ag
 An agent under your own account on AnnZarro's computer needs no code: its request appears under
 **Waiting for you**.
 
-**Other ways to connect** holds the ways for an `annzarro` program from before 0.10, and for agents
-without it. A pairing code made there works once, for {limit}`pairing.TTL_S|/60|words` minutes, and
-you still have to allow the agent.
+On a hosted site with HTTPS the panel also has **Other ways to connect**, for a program that speaks MCP
+itself, where the `annzarro` program is not installed. A pairing code made there works once, for
+{limit}`pairing.TTL_S|/60|words` minutes, and you still have to allow the agent.
 
 ### The page an agent belongs to
 

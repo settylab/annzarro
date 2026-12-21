@@ -36,13 +36,13 @@ def test_the_agents_page_has_the_unlock_and_tunnel_sentences_the_command_prints(
 def test_the_agents_page_names_the_three_ways_pairing_local_certificates_and_the_limit():
     text = flat(AGENTS)
     for fragment in ("**signs in**", "desktop app", "**unlocks** the page", "pairing code", "`annzarro agent connect --local`", "Allow only after your agent says it is waiting for you",
-                     "the certificate is the proof", "`--cert-sha256`", "There is no option that turns the check off", "can read the run file, unlock a page for itself and allow itself"):
+                     "hosted site with HTTPS", "whose certificate its MCP client has to verify", "can read the run file, unlock a page for itself and allow itself"):
         assert fragment in text, fragment
 
 
 def test_the_agents_page_says_what_the_bridge_trusts_in_the_run_file_in_the_bridges_words():
     assert local.NOT_TRUSTED.format(url="<url>") in flat(AGENTS)
-    assert "`http` only to a loopback IP address" in flat(AGENTS) and "never a substitute address" in flat(AGENTS)
+    assert "the address for agents on a loopback IP address" in flat(AGENTS) and "never a substitute address" in flat(AGENTS)
 
 
 def test_the_hosting_checklist_has_the_proxy_header_the_shared_storage_and_the_no_sign_in_lines():

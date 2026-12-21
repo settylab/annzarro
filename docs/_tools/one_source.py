@@ -92,8 +92,6 @@ REGISTERED: Tuple[Tuple[str, str], ...] = (
     ("grants.SESSION_HOURS", r"{n} hours"),
     ("setting:agent.owner_max_age_h|/24", r"{n} days"),
     ("setting:agent.owner_idle_h", r"{n} hours"),
-    ("setting:agent.http_max_age_h", r"{n} hours"),
-    ("setting:agent.http_idle_h", r"{n} hours"),
     ("handoff.IDLE_STOP_MIN|/60", r"{n} hours"),
     ("wait.WAIT_MAX_S", r"{n} seconds"),
     ("proposal_form.EXPIRES_S|/60", r"{n} minutes"),
