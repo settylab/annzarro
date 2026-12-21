@@ -49,6 +49,9 @@ server:
   # ["/lab/atlases"]. Every dataset path must resolve (symlinks and ".."
   # followed) inside data_dir or one of these.
   # allowed_dirs: []
+  # Further names people open a server without sign-in by, e.g.
+  # ["atlas.example.org"]; any other is refused. host_check: false = answer to all.
+  # allowed_hosts: []
   # Who may open a dataset path outside those directories:
   #   admins - admins of a shared server with login: an admin login can read
   #            any file the server process can read (each open is logged

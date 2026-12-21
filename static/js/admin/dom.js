@@ -57,13 +57,17 @@ export function append(node, children) {
 }
 
 /**
- * Replace everything inside `node` with `children`.
+ * Replace everything inside `node` with `children`. Chromium sends `change` and `blur` for a field taken away while it is
+ * typed in: nobody finished that value, so they are stopped.
  * @param {Node} node
  * @param {...*} children
  * @returns {Node}
  */
 export function setChildren(node, ...children) {
+    const stop = (e) => e.stopImmediatePropagation();
+    for (const type of ['change', 'blur']) node.addEventListener(type, stop, true);
     while (node.firstChild) node.removeChild(node.firstChild);
+    for (const type of ['change', 'blur']) node.removeEventListener(type, stop, true);
     return append(node, children);
 }
 

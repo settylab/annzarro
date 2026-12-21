@@ -29,7 +29,7 @@
  */
 import { drawFailureText } from './draw-failure.js';
 import { countsAs, isConsumer, usageOf } from './consumer-kinds.js';
-import { notifySettle, reportWork } from './settle-bus.js';
+import { notifySettle, reportWork, reportQuestions } from './settle-bus.js';
 
 /** Store states in which a consumer keeps the values it showed for the same cells. */
 const PASSING = Object.freeze(['idle', 'estimating', 'queued', 'computing']);
@@ -214,12 +214,14 @@ export function createDerivedSources({ store, sources, context, variantOf, hashO
         const snap = readOne(handle);
         // a table whose filter needs a score nobody asked for waits for a click, which is no work
         const onItsWay = handle.known && ON_ITS_WAY.includes(snap.state) && snap.scoreState !== 'awaiting';
-        return Object.assign(handle, { state: snap.state, onItsWay }) && snap;
+        return Object.assign(handle, { state: snap.state, onItsWay, asked: snap.state === 'awaiting' || snap.scoreState === 'awaiting' ? snap : null }) && snap;
     }
 
     // the work under way for consumers on screen: an edit in its pause, or a value on its way (as last read: every change is told)
     reportWork(() => [...handles].filter((h) => (h.onItsWay || pending.has(h.id)) && h.visible())
         .map((h) => `new values of ${(sources.get(h.id) || {}).title || h.lastTitle || h.id}`));
+    // what asks first for consumers on screen, as last read
+    reportQuestions(() => [...handles].filter((h) => h.asked && h.visible()).map((h) => ({ ...h.asked, panelId: h.panelId })));
 
     function readOne(handle) {
         const id = handle.id;

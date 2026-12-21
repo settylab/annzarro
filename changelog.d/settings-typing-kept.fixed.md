@@ -1,0 +1,1 @@
+**Numbers typed one after the other on the Settings page are saved as typed.** The answer to the first change drew the page anew, so the second number could be saved half typed (500 as 5) or lost: if you changed several settings quickly, look at them again, limits above all.

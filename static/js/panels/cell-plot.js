@@ -46,7 +46,6 @@ const CellPlotPanel = (function() {
         let _undo = null;
         let _controlsContainer = null;
         let _resizeObserver = null;
-        let _isFirstLoad = true;
         
         // Initialize settings with initial default options
         const _settings = {
@@ -177,7 +176,6 @@ const CellPlotPanel = (function() {
         async function drawFirst(datasetPath) {
             try {
                 await refreshPlot();
-                _isFirstLoad = false;
                 console.log(`Dataset ${datasetPath} loaded successfully for panel ${_id}`);
             } catch (error) {
                 _showLoadError(error);
@@ -191,7 +189,6 @@ const CellPlotPanel = (function() {
                     error.message || 'unknown error',
                     { source: 'loading dataset', unit: 'cells' }), 'cells');
             }
-            _isFirstLoad = false;
         }
         
         
@@ -424,7 +421,7 @@ const CellPlotPanel = (function() {
             // panel, closing it and the overlay's Cancel abort it
             signal = beginLoad(_plotContainer, 'plot', signal);
             try {
-                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, _isFirstLoad, signal);
+                await loadDataAndCreatePlot(_container, _plotContainer, _settings, _data, _id, signal);
                 watchLegendLevels(_plotContainer, _id);
             } catch (error) {
                 // Only log non-abort errors
@@ -602,6 +599,7 @@ const CellPlotPanel = (function() {
                     // A Refresh of the same dataset (the header's) re-reads it: the same coordinates, so the view stays
                     if (!(updateData && updateData.refresh)) {
                         _settings.viewport2D = null;
+                        if (!_settings.lockColorRange && _plotContainer && _plotContainer.__azDrawnDataset) _settings.colorMin = _settings.colorMax = null;
                         _settings.viewport3D = null;
                     }
                     await refreshPlot(signal);

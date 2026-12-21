@@ -67,7 +67,7 @@ annzarro serve [--config CONFIG] [--host HOST] [--port PORT] [--workers N] [--th
 | `--config FILE` | Site configuration file; default `$ANNZARRO_CONFIG`. Must exist. |
 | `--host HOST`, `--port PORT` | Address to bind (`server.host`, default `127.0.0.1`; `server.port`, default 8000). |
 | `--workers N` | Worker processes (`server.workers`; default twice the CPUs plus one, at most 4). |
-| `--threads N` | Threads per worker (`server.threads`, default 4). |
+| `--threads N` | Threads per worker (`server.threads`, default 16). |
 | `-- ARGS` | Everything after `--` is passed to gunicorn, e.g. `-- --timeout 120`. |
 
 The flags override the configuration files and `ANNZARRO_*` variables. Unlike `annzarro start`,

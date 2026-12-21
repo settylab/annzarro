@@ -111,7 +111,7 @@ def test_change_a_value_then_reset_it(admin_page, server):
     assert row.locator("button", has_text="reset").count() == 0
     box = row.locator("input[type=number]")
     box.fill("3")
-    box.dispatch_event("change")
+    box.blur()
     admin_page.wait_for_selector('.policy-row[data-key="t.limit"] .policy-inherited')
     row = _row(admin_page, "t.limit")
     assert row.locator(".badge").inner_text() == "admin"

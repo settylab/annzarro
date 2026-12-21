@@ -351,6 +351,37 @@ def scrub_panel_set(doc):
     return doc
 
 
+def stored_names(user, doc):
+    """``doc``, a panel set the restricted ``user`` sends, with each dataset named as it is stored. Returns ``doc``.
+
+    A name they were shown for a dataset in the data directory becomes its path from there, the name every reader opens it
+    by. Any other name stays as sent: they are shown the texts of their set as written, so it never holds a full path.
+    """
+    from . import permissions
+    top = current_app.config.get("data_dir")
+    top = os.path.abspath(os.path.expanduser(top)) if top else None
+
+    def stored(value):
+        path = resolve(user, value)
+        return os.path.relpath(path, top) if path and top and path.startswith(top + os.sep) else value
+
+    view = doc.get("view")
+    store = view.get("store") if isinstance(view, dict) else None
+    pending = [(doc, "dataset"), (store, "path")]
+    nodes = [doc]
+    while nodes:
+        node = nodes.pop()
+        for key, value in (node.items() if isinstance(node, dict) else enumerate(node)):
+            if isinstance(value, (dict, list)):
+                nodes.append(value)
+            elif key in permissions._PANELSET_PATH_KEYS:
+                pending.append((node, key))
+    for holder, key in pending:
+        if isinstance(holder, dict) and isinstance(holder.get(key), str) and holder[key]:
+            holder[key] = stored(holder[key])
+    return doc
+
+
 def own(value, indent=None):
     """``value`` (a text, or a list or dict of them) as a mark for a JSON reply made whole, where the requester wrote it.
 

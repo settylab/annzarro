@@ -32,9 +32,10 @@ workers = int(_annzarro.get('workers') or min(multiprocessing.cpu_count() * 2 + 
 # time, so any slow request (a large read, a remote store) held a whole
 # process; gthread lets the others through. The app is thread-safe: `annzarro
 # start` serves it threaded too. (Refresh no longer sleeps in a request at
-# all, issue #83.)
+# all, issue #83.) A queued heavy computation holds its thread while it waits
+# its turn, so 16 leave room for light requests beside a few of them.
 worker_class = 'gthread'
-threads = int(_annzarro.get('threads') or 4)
+threads = int(_annzarro.get('threads') or 16)
 timeout = 60
 keepalive = 5
 

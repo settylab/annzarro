@@ -522,7 +522,9 @@ def unreadable_dataset(user, data, config=None, sent=False):
     own = sent or (isinstance(data, dict) and data.get("owner") == user)
     for value in named:
         name = value if is_remote_path(value) or not own else path_display.name_read(value)
-        if name is None or not may_read(user, _resolve_name(config, name)):
+        # a name of theirs may be the one a grant is shown by, as in every request
+        path = None if name is None else (path_display.resolve(user, name) if own else None) or _resolve_name(config, name)
+        if path is None or not may_read(user, path):
             return value
     if isinstance(data, dict) and data.get("owner") == user:
         return None

@@ -145,13 +145,13 @@ test("an int key shows its range, rejects out-of-range input on the client, and 
   assert.equal(input.getAttribute("step"), "1");
   assert.equal(input.value, "5");
   input.value = "11";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   const alert = find(row, (n) => n.getAttribute("role") === "alert");
   assert.equal(alert.hidden, false);
   assert.match(alert.textContent, /At most 10/);
   assert.deepEqual(seen, []);
   input.value = "7";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   assert.deepEqual(seen, [7]);
   assert.equal(alert.hidden, true);
 });
@@ -162,10 +162,10 @@ test("a float key allows decimals and an empty box is refused", async () => {
   const input = find(row, (n) => n.tagName === "INPUT");
   assert.equal(input.getAttribute("step"), "any");
   input.value = "";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   assert.deepEqual(seen, []);
   input.value = "2.5";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   assert.deepEqual(seen, [2.5]);
 });
 
@@ -306,6 +306,6 @@ test("a refused or cancelled change puts the input back as it was", async () => 
   const num = renderPolicyRow(key("limits.read_wait_s"), { onChange: refuse });
   const input = find(num, (n) => n.tagName === "INPUT");
   input.value = "99";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   assert.equal(input.value, "30");
 });

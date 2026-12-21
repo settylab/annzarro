@@ -11,8 +11,8 @@ coloured by a numeric column and checks:
   ticks, saved views store data values and links saved before (log10 under
   Log) open with the range they had, in both drawing paths;
 - with Lock Range on, Center at 0 draws [-m, m] (m the larger |locked limit|) and
-  Log draws a Min at or below 0 from the floor; both keep the locked limits as
-  typed and bring them back when they go off; a 0 to 0 range disables Center;
+  leaves the limits as they are for when it goes off; Log keeps a limit as the same
+  data value, and one with no log10 follows the data; a 0 to 0 range disables Center;
 - a recolour that waits on the server (a remote store: seconds) shows the
   panel's busy state until the new colours are drawn, and the legend keeps
   the old title until then.
@@ -229,7 +229,7 @@ def test_log_limits_are_data_values(server):
             # what links and panel sets store: data values, marked as such
             cfg = _saved(page)
             assert (cfg["colorMax"], cfg["colorRangeUnits"]) == (5000, "data")
-            assert cfg["colorMin"] == pytest.approx(102.97683205853679)
+            assert cfg["colorMin"] is None, "nobody set it: it follows the data"
 
             # at or below 0 there is no log: Min starts at the floor, Max is refused, both say why
             _type(page, f"#color-min-{PID}", 0)
@@ -380,7 +380,7 @@ def test_log_toggle_redraws_without_refresh(request, mode):
             assert page.input_value(f"#color-max-{PID}") == "9950"
             cfg = _saved(page)
             assert cfg["color"]["log"] is True and cfg["colorRangeUnits"] == "data", cfg
-            assert cfg["colorMax"] == pytest.approx(HI)
+            assert (cfg["colorMin"], cfg["colorMax"]) == (None, None), "nobody set them: they follow the data"
             if mode == "regular":   # the colours themselves are log10 values
                 colours = page.evaluate(f"""() => document.querySelector('.tile[data-tile-id="{PID}"] .js-plotly-plot')
                                             .data[0].marker.color.filter(Number.isFinite)""")
@@ -667,8 +667,8 @@ def _range(page):
                                           ("large", -1, 2, 2)])
 def test_center_on_a_locked_range(request, mode, lo, hi, m):
     """Center at 0 with Lock Range on draws [-m, m], m the larger |locked limit|; the boxes show it, the
-    button and boxes name the locked limits, and Center off brings them back. It used to keep the locked
-    limits with Center lit: [0.5, 2] "centred" was drawn 0.5 to 2."""
+    button names the locked range, and Center off draws the limits again: they stay as set. It used to keep
+    the locked limits with Center lit: [0.5, 2] "centred" was drawn 0.5 to 2."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
@@ -680,14 +680,13 @@ def test_center_on_a_locked_range(request, mode, lo, hi, m):
             assert _range(page) == ((-m, m), (str(-m), str(m)))
             c = page.evaluate(CENTER)
             assert c["on"] and not c["disabled"], c
-            assert f"locked limits {lo} to {hi} come back when Center at 0 is off" in c["title"], c
-            assert f"Drawn {-m} to {m}" in c["boxTitle"], c
+            assert f"Centred on the locked range: {lo} to {hi}" in c["title"], c
             cfg = _saved(page)
-            assert cfg["colorLockedLimits"] == [lo, hi] and (cfg["colorMin"], cfg["colorMax"]) == (-m, m), cfg
+            assert (cfg["colorMin"], cfg["colorMax"], cfg["centeringActive"]) == (lo, hi, True), cfg
 
             # a link saved like this opens the same, and Center off there brings the limits back
             keep = {k: cfg[k] for k in ("color", "colorScale", "colorMin", "colorMax", "lockColorRange",
-                                        "centeringActive", "colorLockedLimits", "colorRangeUnits")}
+                                        "centeringActive", "colorRangeUnits")}
             linked, errors2 = _open(browser, _link(root, **keep))
             assert _range(linked) == ((-m, m), (str(-m), str(m)))
             _click(linked, "center-colormap")
@@ -698,8 +697,7 @@ def test_center_on_a_locked_range(request, mode, lo, hi, m):
             _click(page, "center-colormap")
             assert _range(page) == ((lo, hi), (str(lo), str(hi)))
             c = page.evaluate(CENTER)
-            assert not c["on"] and c["boxTitle"] == "", c
-            assert "colorLockedLimits" not in _saved(page)
+            assert not c["on"], c
             assert not errors, errors
             page.close()
         finally:
@@ -725,7 +723,7 @@ def test_center_on_a_locked_range_old_link(server):
 
 def test_center_then_lock_and_unlock(server):
     """Centred first, then locked: the symmetric range is the locked one (Center off keeps it). Unlocking
-    while centred on kept limits recentres on the data at once, not after a Refresh."""
+    leaves the limits as they are: Lock Range only keeps them when another colour is picked."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
@@ -738,15 +736,13 @@ def test_center_then_lock_and_unlock(server):
             assert _range(page) == ((-1, 1), ("-1", "1"))
             _click(page, "center-colormap")
             assert _range(page) == ((-1, 1), ("-1", "1")), "typed while centred: that is the locked range"
-            assert "colorLockedLimits" not in _saved(page)
 
             _type(page, f"#color-min-{PID}", 0.5)            # [0.5, 1]
             _click(page, "center-colormap")
             assert _range(page)[0] == (-1, 1)
-            _click(page, "lock-range")                       # unlocked, centred: the data's symmetric range
-            assert _range(page)[0] == (pytest.approx(-cmax), pytest.approx(cmax))
-            assert "colorLockedLimits" not in _saved(page)
-            assert page.evaluate(CENTER)["boxTitle"] == ""
+            _click(page, "lock-range")                       # unlocked: the limits stay as set
+            assert _range(page)[0] == (-1, 1)
+            assert (_saved(page)["colorMin"], _saved(page)["colorMax"]) == (0.5, 1)
             assert not errors, errors
             page.close()
         finally:
@@ -774,9 +770,9 @@ def test_center_disabled_on_a_zero_locked_range(server):
 
 @pytest.mark.parametrize("mode,lo", [("regular", 500), ("regular", 0), ("regular", -5), ("large", -5)])
 def test_log_on_a_locked_range(request, mode, lo):
-    """Log with Lock Range on: a locked Min above 0 is drawn as is; at or below 0 (no log) from the floor,
-    the smallest positive value, as Log draws such values unlocked, and it says so. Log off brings the
-    typed Min back; it used to stay at the floor (103)."""
+    """Log with Lock Range on: a locked Min above 0 is the same data value; at or below 0 (no log) it follows
+    the data, which starts at the floor, the smallest positive value, and it says so. Log off: a Min above 0
+    is drawn as typed, one at or below 0 still follows the data."""
     root = request.getfixturevalue("server" if mode == "regular" else "large_server")
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
@@ -787,15 +783,13 @@ def test_log_on_a_locked_range(request, mode, lo):
             assert _range(page) == ((pytest.approx(math.log10(drawn)), pytest.approx(math.log10(5000))),
                                     (str(round(drawn)), "5000"))
             if lo <= 0:
-                assert any(f"Min {lo} is at or below 0" in n and "come back when Log is off" in n
-                           for n in _notices(page)), _notices(page)
-                assert f"locked limits {lo} to 5000 come back when Log is off" in page.evaluate(CENTER)["boxTitle"]
-                assert _saved(page)["colorLockedLimits"] == [lo, 5000]
-            else:
-                assert "colorLockedLimits" not in _saved(page)
+                assert any(f"Min {lo} is at or below 0" in n for n in _notices(page)), _notices(page)
+                assert _saved(page)["colorMin"] is None
             _toggle_log(page)
-            assert _range(page) == ((lo, 5000), (str(lo), "5000"))
-            assert "colorLockedLimits" not in _saved(page)
+            if lo > 0:
+                assert _range(page) == ((lo, 5000), (str(lo), "5000"))
+            else:
+                assert _range(page)[0] == (pytest.approx(LO), 5000)
             assert not errors, errors
             page.close()
         finally:
@@ -803,8 +797,8 @@ def test_log_on_a_locked_range(request, mode, lo):
 
 
 def test_log_on_a_locked_negative_range(server):
-    """Locked -5 to -1 on a positive column: under Log Min starts at the floor, Max (no log) at the top,
-    both said; Log off brings -5 to -1 back."""
+    """Locked -5 to -1 on a positive column: under Log neither has a log10, so both follow the data (the floor
+    and the top) and both are said; they still follow it with Log off."""
     with playwright.sync_playwright() as p:
         browser = p.chromium.launch()
         try:
@@ -814,7 +808,7 @@ def test_log_on_a_locked_negative_range(server):
             said = _notices(page)
             assert any("Max must be above 0" in n and "Min -5 is at or below 0" in n for n in said), said
             _toggle_log(page)
-            assert _range(page) == ((-5, -1), ("-5", "-1"))
+            assert _range(page)[0] == (pytest.approx(LO), pytest.approx(HI))
             assert not errors, errors
             page.close()
         finally:

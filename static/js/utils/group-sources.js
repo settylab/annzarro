@@ -316,7 +316,8 @@ export function createGroupSources({ store, host, context, genesStore = null, li
                     : snap.state === 'nofactors' ? { state: 'failed', reason: 'upstream_no_factors', message: VOCABULARY.phrase.noFactors('the grouping it uses') } : {
                     state: snap.state === 'ready' || snap.state === 'updating' ? 'computing' : snap.state, upstream: host.titleOf(port.grouping), progress: snap.progress || null,
                     estimate: snap.estimate || null, message: snap.message || null, reason: snap.reason || null,
-                    ...(snap.cycle ? { cycle: snap.cycle, cycleKinds: snap.cycleKinds } : {})
+                    ...(snap.cycle ? { cycle: snap.cycle, cycleKinds: snap.cycleKinds } : {}),
+                    ...(snap.scoreState ? { scoreState: snap.scoreState, detail: snap.detail, scoreTitle: snap.scoreTitle || snap.title } : {})       // a score upstream that asks first is no work
                 };
                 found = { gate, actions: { accept: () => hold.compute(), cancel: () => hold.cancel(), retry: () => hold.retry() } };
             }

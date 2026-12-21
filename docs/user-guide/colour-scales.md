@@ -46,10 +46,11 @@ Numerical colour controls of the fold-change panel.
    The number boxes and the saved settings keep values, not percentiles; a typed value outside
    the data puts the slider at its end. A column with a single value has nothing to slide over:
    its sliders are disabled, the boxes still work.
-4. **Center at 0** makes the range symmetric: Min = −m and Max = m, where m is the largest absolute
-   value in the data.
+4. **Center at 0** makes the range symmetric: Min = −m and Max = m, where m is the larger absolute
+   value of the two ends: a limit you set, or the data's own end. A value typed or dragged while it is
+   on sets both: Min = −|v| and Max = |v|. Turned off, the range is Min to Max again.
 5. **Reverse** flips the map end for end.
-6. **Lock Range** keeps Min and Max fixed when the data change.
+6. **Lock Range** holds the range drawn, also when another colour is picked.
 7. **Hide Outliers** removes points whose value lies outside Min to Max. The axes keep their range.
 8. **Hide NaN** removes points with no value (also offered for categorical colours, where it
    removes the grey **NA** points). The axes keep their range.
@@ -90,9 +91,11 @@ Both views are in {download}`userguide-colour-seq-div.json <../_tools/views/user
 
 ## Fix the range
 
-By default Min and Max follow the data: they are reset to the smallest and largest value whenever
-the panel loads a new vector, for example when the focused gene changes. That makes each gene's
-plot use its full colour range, but colours then mean different numbers for different genes.
+By default Min and Max follow the data: they are the smallest and largest value of the points
+drawn, also after other cells are shown. A limit you type or drag holds, over other cells too,
+until another colour is picked. Empty its box to let it follow the data again. Picking another
+colour, for example when the focused gene changes, gives each gene's plot its full colour range,
+but colours then mean different numbers for different genes.
 
 1. Type a value in **Min** and **Max**, or drag the sliders.
 2. Click **Lock Range**. The button turns blue. From now on, focusing another gene or cell keeps
@@ -126,7 +129,8 @@ following the focused gene) both use RdBu from −1 to 1 with Lock Range on. To 
 {ref}`tut-cg-shared-scale` in the tutorial {doc}`../tutorials/cells-and-genes` uses this to
 compare Young and Old. There is no control that ties two panels' ranges together; each panel keeps its own numbers, and
 they are saved with the panel in panel sets and share links (`colorMin`, `colorMax`,
-`lockColorRange`).
+`lockColorRange`). A limit that follows the data is saved as `null`. Panel sets and links saved by
+AnnZarro 0.9.8 or earlier hold numbers for both: they open with those limits as if you had typed them.
 
 ## Log scale
 
@@ -140,8 +144,9 @@ not their logarithms. A value with no logarithm is not used as typed: a Min at o
 scale at the floor, a Max at or below 0 is refused, and a notice says so. The colour bar is
 labelled in data units, at 1, 2, 5 (or 1, 3, or whole decades over a wide range) times each power
 of ten. Panel sets and share links store data values too; a link saved with AnnZarro 0.3 or
-earlier, which stored the logarithms under Log, opens with the range it had. With **Lock Range** on,
-switching Log on or off keeps the same data values.
+earlier, which stored the logarithms under Log, opens with the range it had. Switching Log on or off keeps a
+limit you set at the same data value. One with no logarithm, such as a Min of 0, no longer holds, also
+with Lock Range on: it follows the data from then on, and the notice under the boxes says so.
 
 ```{figure} ../_static/screens/user-guide/colour-log.png
 :class: screenshot

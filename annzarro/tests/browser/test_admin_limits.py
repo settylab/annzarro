@@ -107,7 +107,7 @@ def _stored(admin_dir):
 def _set(page, name, value):
     box = _row(page, name).locator("input[type=number]")
     box.fill(str(value))
-    box.dispatch_event("change")
+    box.blur()
 
 
 def _served(browser, url, name):

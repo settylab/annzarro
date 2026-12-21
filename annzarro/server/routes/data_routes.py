@@ -2557,6 +2557,8 @@ def register_data_routes(app, api_version):
             unreadable = _unreadable_dataset_of(session_data, sent=True)
             if unreadable is not None:
                 return access.not_found(unreadable)
+            if access.is_restricted_requester():
+                path_display.stored_names(access.restricted_user(), session_data)
 
             with session_store.locked(sessions_dir):
                 # Saving over an existing set replaces it: same rule as delete
@@ -3225,6 +3227,7 @@ def register_data_routes(app, api_version):
             
             if access.is_restricted_requester():
                 path_display.scrub_panel_set(session_data)
+                path_display.stored_names(access.restricted_user(), session_data)
 
             # Get custom name from form if provided
             custom_name = request.form.get('name')

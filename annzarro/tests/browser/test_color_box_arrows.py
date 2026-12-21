@@ -144,10 +144,10 @@ def test_between_notches_and_beyond_the_data(server):
             page.keyboard.press("ArrowDown")
             _at(page, "max", 499)
             top = _value(page, "max", HI_NOTCH)
-            _type(page, "max", top * 2)
-            until(page, "([s, v]) => Number(document.querySelector(s).value) === v", [_box("max"), top * 2])
+            _type(page, "max", top * 2)                     # the box shows it in three significant digits, as it shows Min
+            until(page, "([pid, v]) => window.PanelManager.getPanel(pid).getConfig().colorMax === v", [PID, top * 2])
             page.keyboard.press("ArrowUp")
-            assert float(page.input_value(_box("max"))) == top * 2, "above the top notch an up press does nothing"
+            assert page.evaluate(LIMITS, [PID])["colorMax"] == top * 2, "above the top notch an up press does nothing"
             page.keyboard.press("ArrowDown")
             _at(page, "max", HI_NOTCH)
             assert not errors, errors
@@ -236,16 +236,11 @@ def test_center_at_zero_the_arrows_cannot_cross(server):
             _at(page, "max", 0)
             lim = page.evaluate(LIMITS, [PID])
             assert lim["cmax"] == inner and lim["cmin"] == -inner and lim["cmin"] <= 0 <= lim["cmax"], lim
-            # a crossed pair can only be typed: Min 3 gives Max -3; Up on Min does nothing, Down lands on the innermost notch
+            # nor can typing: Min 3 gives -3 to 3
             _type(page, "min", 3)
-            until(page, "([s]) => Number(document.querySelector(s).value) === 3", [_box("min")])
-            page.locator(_box("min")).focus()
-            page.keyboard.press("ArrowUp")
-            assert page.evaluate(LIMITS, [PID])["cmin"] == 3
-            page.keyboard.press("ArrowDown")
-            end = _at(page, "min", HI_NOTCH)
+            until(page, "([pid]) => { const c = window.PanelManager.getPanel(pid).getConfig(); return c.colorMin === -3 && c.colorMax === 3; }", [PID])
             lim = page.evaluate(LIMITS, [PID])
-            assert lim["cmax"] == -end["want"] and lim["cmin"] == end["want"], lim
+            assert (lim["cmin"], lim["cmax"]) == (-3, 3) and lim["boxes"] == ["-3", "3"], lim
             assert not errors, errors
             page.close()
         finally:

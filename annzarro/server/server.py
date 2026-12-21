@@ -357,8 +357,9 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     machine's ephemeral ports. Werkzeug still serves --debug (its reloader) and TLS.
 
     X-Forwarded-* and the mount point (server.url_prefix) are handled by the app's own
-    WSGI middleware, so waitress is left at its defaults (it trusts no proxy). It
-    logs the "Serving on http://host:port" line itself.
+    WSGI middleware (core.py: ProxyFix, as many hops as ``proxy_count``). waitress would take
+    the headers away before that, and nobody would know that there were any, so it is told to
+    leave them; without a trusted proxy ProxyFix believes none of them. waitress logs the "Serving on http://host:port" line itself.
 
     ``threads`` is ``server.threads`` when the operator sets it (the same key sets
     gunicorn's threads per worker); unset, WAITRESS_THREADS.
@@ -373,6 +374,7 @@ def _serve_with_waitress(app, host, port, max_body_bytes=None, threads=None, det
     body_limit = max(int(max_body_bytes or 0) * 2, 1 << 30)
     serve(_SliceLargeBodies(app), host=host, port=port, threads=int(threads or WAITRESS_THREADS),
           channel_timeout=WAITRESS_CHANNEL_TIMEOUT, max_request_body_size=body_limit,
+          clear_untrusted_proxy_headers=False,
           ident="AnnZarro", **({"channel_request_lookahead": 1} if detect_disconnect else {}))
 
 

@@ -72,7 +72,7 @@ test("the user block shows the inherited value beside the override and resets to
   await button(row, "reset").dispatch("click");
   const input = find(row, (n) => n.tagName === "INPUT");
   input.value = "4";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   assert.deepEqual(seen, [["t.user_num", null], ["t.user_num", 4]]);
 });
 
@@ -125,7 +125,7 @@ test("mountUserPolicy reads the user's policy, sends changes for that user and s
   await mountUserPolicy(el, api, "alice");
   const input = find(el, (n) => n.tagName === "INPUT");
   input.value = "3";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(calls, [["get", "alice"], ["set", "alice", { "t.user_num": 3 }], ["get", "alice"]]);
   assert.match(el.textContent, /inherited: 5/);
@@ -136,7 +136,7 @@ test("a refusal reason is shown as a sentence on the row", async () => {
   const row = renderPolicyRow(intKey(), { onChange: refuse });
   const input = find(row, (n) => n.tagName === "INPUT");
   input.value = "4";
-  await input.dispatch("change");
+  await input.dispatch("blur");
   assert.match(find(row, (n) => n.getAttribute("role") === "alert").textContent, /does not allow a wider value/);
 });
 
@@ -191,7 +191,7 @@ test("a limit out of order shows the server's sentence, naming the other limit",
     const row = renderPolicyRow(key, { onChange: async () => { throw refusal; } });
     const input = find(row, (n) => n.tagName === "INPUT");
     input.value = "30";
-    await input.dispatch("change");
+    await input.dispatch("blur");
     await new Promise((r) => setTimeout(r, 0));
     const alert = find(row, (n) => n.getAttribute("role") === "alert");
     assert.equal(alert.textContent, "Refuse above (s) is 30, below ask_first_s (60); lower ask_first_s first.");

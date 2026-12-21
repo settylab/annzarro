@@ -50,3 +50,30 @@ logs a `SECURITY` banner and shows a "No login" badge in the header
 reverse proxy must say so with `proxy_count: 1` (or `ANNZARRO_SERVER_PROXY_COUNT=1`), see
 {doc}`lab-server`. Any value above 0 also counts as "shared" for the remote-store policy.
 ```
+
+(host-names)=
+## Names a server without sign-in answers to
+
+A server without sign-in answers only to its own names. This keeps other web sites from using the server through a visitor's
+browser. With sign-in on, nothing is checked.
+
+| How people open it | Without a setting |
+|---|---|
+| `localhost` on any port (also through an SSH tunnel), an IP address, the desktop app, `annzarro export` | works |
+| the computer's own name, short or full | works when `server.host` is a network address, with `annzarro serve`, and with `server.hosted: true` |
+| another name: a proxy, a JupyterHub, a DNS alias, `/etc/hosts`, the computer a container runs on | refused |
+
+A refused visitor sees a page with the name to add:
+
+```yaml
+server:
+  allowed_hosts: ["atlas.example.org"]
+```
+
+`ANNZARRO_SERVER_ALLOWED_HOSTS=atlas.example.org` does the same. `server.host_check: false` turns the check off. A WSGI module of your own
+that builds the configuration for `create_app` itself reads neither the file nor the variables: put `"allowed_hosts"`, `"host_check"`
+and, if gunicorn listens on the network, `"host": "0.0.0.0"` into that dictionary. After a move to another computer, list its new name.
+
+Behind a reverse proxy with `server.proxy_count` of 1 or more, the name in `X-Forwarded-Host` and the one in `Host` must both be known. The
+proxy must pass the visitor's name (`proxy_set_header Host $host` or `X-Forwarded-Host $host`); otherwise the check sees only its
+address. A health probe has to send a known `Host` too, for example `localhost`.

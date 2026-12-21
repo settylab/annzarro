@@ -34,7 +34,6 @@ import { isDrawn, axisLengths, fitExtents, noteExtent, noteFocusPoint, extentsOf
 import { greyMarker } from '../../utils/point-style.js';
 import { applyAllAestheticSettings } from './plot-aesthetics-menu.js';
 import { colourBar } from './colour-bar.js';
-import { arrayMin, arrayMax } from '../../utils/array-stats.js';
 import { Coverage, classifyFilterStats, compactCount } from '../../utils/coverage.js';
 import { renderCoverageNotice, setStatusTag, withCoverageAnnotation, showCancelled } from '../../utils/panel-surface.js';
 import { registerPlot, requestUpdate } from './request-update.js';
@@ -215,7 +214,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         // Apply filtering using the shared functions from plot-make.js
         
         // First create the mask and get statistics - always run this to count NaNs
-        const { indexMask, filterStats } = createFilterMask(data, settings);
+        const { indexMask, filterStats, range: drawnRange } = createFilterMask(data, settings);
 
         // The arrays of a point trace are paired by POSITION, so they are written under one mask or not at all. This trace's were
         // written under the figure's recorded mask (point-arrays.js); when the mask now differs (an axis with a missing value, Hide outliers whose
@@ -408,8 +407,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         color: shown.color,
                         colorscale: plotlyColorscale(settings.colorScale),
                         reversescale: settings.colorReversed,
-                        cmin: settings.colorMin !== null ? settings.colorMin : arrayMin(shown.color.filter(v => !isNaN(v))),
-                        cmax: settings.colorMax !== null ? settings.colorMax : arrayMax(shown.color.filter(v => !isNaN(v))),
+                        cmin: drawnRange[0],
+                        cmax: drawnRange[1],
                         colorbar: colourBar(settings, colourTitle(settings.color)),
                         showscale: true
                     },
@@ -527,12 +526,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                       update['marker.reversescale'] = settings.colorReversed;
                   }
                   
-                  if (settings.colorMin !== null && (updateOptions.colorRange || updateOptions.colors)) {
-                      update['marker.cmin'] = settings.colorMin;
-                  }
-                  
-                  if (settings.colorMax !== null && (updateOptions.colorRange || updateOptions.colors)) {
-                      update['marker.cmax'] = settings.colorMax;
+                  if (updateOptions.colorRange || updateOptions.colors) {
+                      [update['marker.cmin'], update['marker.cmax']] = drawnRange;
                   }
                   
                   if (Object.keys(update).length > 0) {
@@ -545,21 +540,20 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                   // Apply the filter mask only to the table entities
                   // For numerical coloring with multiple traces, we only want to apply filtering 
                   // (like outlier removal) to the "In table" trace
+                  const [cmin, cmax] = drawnRange;
                   const tableFilteredIndices = tableIndices.filter(idx => {
                     // Only apply outlier and NaN filtering to table entities
                     let keepPoint = true;
                     
                     // Apply color NaN filtering if enabled
-                    if (settings.hideNaN && (data.color[idx] === null || isNaN(data.color[idx]))) {
+                    if (settings.hideNaN && (data.color[idx] === null || !isFinite(data.color[idx]))) {
                       keepPoint = false;
                     }
                     
                     // Apply outlier filtering if enabled
                     if (keepPoint && settings.hideOutliers) {
                       const colorVal = data.color[idx];
-                      if (colorVal !== null && !isNaN(colorVal)) {
-                        const cmin = settings.colorMin ?? arrayMin(data.color.filter(v => !isNaN(v)));
-                        const cmax = settings.colorMax ?? arrayMax(data.color.filter(v => !isNaN(v)));
+                      if (colorVal !== null && isFinite(colorVal)) {
                         if (colorVal < cmin || colorVal > cmax) {
                           keepPoint = false;
                         }
@@ -619,8 +613,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                         color: tableFilteredIndices.map(i => data.color[i]),
                         colorscale: plotlyColorscale(settings.colorScale),
                         reversescale: settings.colorReversed,
-                        cmin: settings.colorMin !== null ? settings.colorMin : undefined,
-                        cmax: settings.colorMax !== null ? settings.colorMax : undefined,
+                        cmin,
+                        cmax,
                         colorbar: colourBar(settings, colourTitle(settings.color)),
                         showscale: true
                       },
@@ -660,11 +654,8 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                     update['marker.reversescale'] = settings.colorReversed;
                 }
                 
-                // An unset bound goes back to Plotly's auto range (null): skipping
-                // it kept the previous colour values' range on the trace
                 if (updateOptions.colorRange || updateOptions.colors) {
-                    update['marker.cmin'] = settings.colorMin ?? null;
-                    update['marker.cmax'] = settings.colorMax ?? null;
+                    [update['marker.cmin'], update['marker.cmax']] = drawnRange;
                 }
                 
                 if (Object.keys(update).length > 0) {
@@ -793,6 +784,10 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
                 refreshPlot();
                 return;
             }
+        } else if (updateOptions.colorRange && isNumerical && drawnRange) {
+            // the range alone: the coloured trace takes it (under a table link, the cells in the table)
+            const coloured = plotContainer.data.findIndex(t => t && t.marker && t.marker.colorbar && t.name !== NOT_IN_TABLE);
+            if (coloured >= 0) Plotly.restyle(plotContainer, { 'marker.cmin': drawnRange[0], 'marker.cmax': drawnRange[1] }, [coloured]);
         }
 
         // Filtering removed or restored points: the axes stay on all points, as a fresh draw of the same settings has them
@@ -842,7 +837,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
 
         // hover labels for whatever traces the update left
         await applyHoverInfo(plotContainer, data, settings);
-        await applyLogColorbar(plotContainer, data, settings);
+        await applyLogColorbar(plotContainer, data);
         await sortTracesByColor(plotContainer, settings);
 
         // bring back the focused entity if enabled
@@ -914,7 +909,7 @@ async function updateNow(plotContainer, data, settings, refreshPlot, options = {
         applyAllAestheticSettings(plotContainer, settings);
         // the log colour bar's ticks once more, after the aesthetics: they give the colour bar again without them,
         // which left a score recoloured under Log with linear tick labels (a fresh draw labels it last, too)
-        await applyLogColorbar(plotContainer, data, settings);
+        await applyLogColorbar(plotContainer, data);
     };
 
     try {
@@ -1654,6 +1649,7 @@ export async function refocusAxisOnEntity(
         }
       } else if (settings.color.column !== focusedEntity) {
         settings.color.column = focusedEntity;
+        if (!settings.lockColorRange) settings.colorMin = settings.colorMax = null;     // another colour: its own range
         updateMenueLabelsForFocus(focusedEntity, entityType, axis);
         await requestUpdate(plotContainer, ['color']);
       }
