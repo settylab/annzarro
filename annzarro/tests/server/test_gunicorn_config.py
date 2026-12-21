@@ -172,7 +172,7 @@ def test_a_server_that_terminates_tls_itself_is_https_whatever_the_headers_say(t
     from annzarro.tests.agent.bridge.stub import make_ca
     from annzarro.tests.server.multiworker_helpers import REPO, free_port, gunicorn_executable
     gunicorn = gunicorn_executable()
-    ca, cert, key, _ = make_ca(tmp_path)
+    ca, cert, key = make_ca(tmp_path)
     (tmp_path / "tls_app.py").write_text("from flask import Flask\n"
                                          "from annzarro.server.agent import guard\n"
                                          "app = Flask(__name__)\n"

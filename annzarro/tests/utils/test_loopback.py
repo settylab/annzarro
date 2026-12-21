@@ -37,12 +37,15 @@ def test_the_bridges_target_also_reads_the_loopback_names(host, expected):
     assert transport.Target("http", host, 1, "").is_loopback is expected
 
 
-@pytest.mark.parametrize("url,expected", [("http://127.0.0.1:1", True), ("http://[::1]:1", True), ("http://localhost:1", False),
-                                          ("http://192.0.2.1:1", False), ("http://[::1%25lo]:1", True),
-                                          ("http://[fe80::1%25lo]:1", False),
-                                          ("http://127.0.0.1%x:1", True), ("http://[::1%25]:1", True), ("http://:1", False)])
-def test_a_run_files_plain_http_address_must_be_a_loopback_literal(url, expected):
-    assert local.trusted_address(url, None) is expected
+KEY = "AZS1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-EV"
+
+
+@pytest.mark.parametrize("url,expected", [("https://127.0.0.1:1", True), ("https://[::1]:1", True), ("https://localhost:1", False),
+                                          ("https://192.0.2.1:1", False), ("https://[::1%25lo]:1", True),
+                                          ("https://[fe80::1%25lo]:1", False),
+                                          ("https://127.0.0.1%x:1", True), ("https://[::1%25]:1", True), ("https://:1", False)])
+def test_a_run_files_entrance_must_be_a_loopback_literal(url, expected):
+    assert local.trusted_entrance(url, KEY) is expected
 
 
 @pytest.mark.parametrize("address,expected", [("127.0.0.1", True), ("::1%lo", True), ("fe80::1%lo", False), ("192.0.2.1", False),

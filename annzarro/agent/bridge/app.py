@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Optional
 
 from annzarro.agent.bridge import local
-from annzarro.agent.bridge.reach import normalise_instance
 from annzarro.utils import process
 
 NOT_RUNNING = "The AnnZarro app is not running, or it was started by another user."
@@ -28,27 +27,24 @@ def _not_writable_by_others(directory: Path) -> None:
 
 def read_endpoint(instance: Optional[str] = None) -> local.RunFile:
     """The run file of the running app, found through its endpoint file (``instance``: the id or a prefix, when the user named one)."""
-    prefix = normalise_instance(instance) if instance else None
+    prefix = local.normalise_instance(instance) if instance else None
     path = Path.home() / ".annzarro" / "agent-endpoint.json"
     try:
         _not_writable_by_others(path.parent)
         local._private(path, False)
         data = json.loads(path.read_text(encoding="utf-8"))
         found, state = str(data["instance"]), data["state_dir"]
-        away = local.elsewhere(data)
-        ok = (local._INSTANCE.match(found) and isinstance(state, str) and process.alive(data.get("pid"), data.get("started"))
-              and (prefix is None or found.startswith(prefix)))
+        ok = local._INSTANCE.match(found) and isinstance(state, str) and (prefix is None or found.startswith(prefix))
+        runs = process.alive(data.get("pid"), data.get("started"))
     except (OSError, ValueError, KeyError, TypeError):
         raise local.LocalError(NOT_RUNNING) from None
-    if away and local._INSTANCE.match(found) and (prefix is None or found.startswith(prefix)):
-        raise local.LocalError(away)                 # written on another machine of a shared home: its pid says nothing here
-    if not ok:
-        raise local.LocalError(NOT_RUNNING)
+    if not ok or not runs:
+        raise local.LocalError(ok and local.elsewhere(data.get("host")) or NOT_RUNNING)
     try:
         return local.read_run_file(state, found)
     except local.LocalError as error:
-        if str(error).startswith((local.NOT_TRUSTED[:40], local.ELSEWHERE[:20], local.NOT_HERE)):
-            raise                                    # the file is there: it names an address this command does not dial, or another machine
+        if str(error).startswith(local.NOT_TRUSTED[:40]):
+            raise                                    # the file is there: it names an address this command does not dial
         raise local.LocalError(NOT_RUNNING) from None
 
 

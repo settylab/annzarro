@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
-from typing import Optional
+from typing import Optional, TextIO
 
 from annzarro import __version__
 from annzarro.agent import fingerprint, keys, messages, signed, versions, wire
 
 from . import agreement, figures, key_connect, key_local, local, records, sentences, transport, ways
-from .mcp_stdio import rpc_error
 from .sentences import CannotConnect
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,26 @@ MAX_GUIDE = 4000
 STEPS = {"use_tools": "", "ask_resume": sentences.PAUSED.text,
          "ask_use_here": "'{name}' has no open page. Tell the user to open AnnZarro and press Use here next to '{name}' in Agents. Calls that need "
                          "no page still work."}
+
+
+def rpc_error(msg_id, text: str, code: int = -32000) -> dict:
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": text}}
+
+
+def pump(fw, stdin: TextIO = None, stdout: TextIO = None) -> int:
+    """Every line of ``stdin`` (newline-delimited JSON-RPC 2.0, MCP's stdio transport) through ``fw.forward`` until it ends."""
+    stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
+    for line in filter(None, map(str.strip, stdin)):
+        try:
+            message = json.loads(line)
+        except (ValueError, RecursionError):            # too deep to parse is a parse error, and the helper keeps serving
+            out = rpc_error(None, "Parse error", -32700)
+        else:
+            out = fw.forward(message)
+        if out is not None:
+            stdout.write(json.dumps(out, separators=(",", ":")) + "\n")
+            stdout.flush()
+    return 0
 
 
 def find(url: Optional[str], name: Optional[str] = None, instance: Optional[str] = None, home: Optional[str] = None,
@@ -211,9 +231,6 @@ class Forwarder:
         if self.record["way"] == wire.WAY_ENTRANCE:
             logger.warning(sentences.MOVED_UP)
 
-    def close(self) -> None:
-        pass                                            # each request had a connection of its own
-
     # ---- messages ------------------------------------------------------------------------------------------------------------------------
 
     def forward(self, message) -> Optional[dict]:
@@ -243,7 +260,7 @@ class Forwarder:
             if message.get("method") == "initialize":
                 result["instructions"] = self._instructions()
             elif message.get("method") == "tools/call":
-                figures.localise(result, self._read_resource, self.files.instance, str(records.home_dir(self.home)))
+                figures.localise(result, self._read_resource, self.files.instance, self.home)
         return parsed
 
     def _first_words(self, message) -> dict:

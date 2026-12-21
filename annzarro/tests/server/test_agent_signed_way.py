@@ -54,7 +54,7 @@ def test_an_agent_pairs_and_works_over_plain_http_from_another_computer(tmp_path
     assert answer.status == 200 and not answer.json()["result"]["isError"] and (answer.versions, answer.next_key) == ("1", "")
     row = tab.row(told["grant"])
     assert (row["way"], row["connected"]["address"]) == ("http", ELSEWHERE)
-    me = agent.side.me(invite)["agent"]
+    me = agent.side.request("GET", f"{wire.HELLO_PATH}?invite={invite}").json()["agent"]
     assert (me["grant"], me["name"], me["page"], me["user"]) == (told["grant"], "Agent A", "open", True)
     guide = agent.side.request("GET", wire.GUIDE_PATH)
     assert guide.status == 200 and guide.json()["next"] == "use_tools"

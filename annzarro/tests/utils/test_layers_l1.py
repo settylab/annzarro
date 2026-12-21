@@ -215,7 +215,7 @@ AGENT_SUITES = ["annzarro/tests/server/test_%s.py" % name for name in (
     "agent_flow", "route_reach", "agents_off_means_absent", "host_rule", "agent_guards", "agent_owner", "agent_limits", "agent_budgets",
     "agent_account_end", "agent_unknown_keys", "agent_pairing_code", "agent_prove", "agent_grants", "agent_liveness")]
 AGENT_SUITES += ["annzarro/tests/agent/test_%s.py" % name for name in ("error_text", "check", "docs_3h", "schema")]
-AGENT_SUITES += ["annzarro/tests/agent/bridge/test_plain_http.py"]          # the client's side of the transport rule
+AGENT_SUITES += ["annzarro/tests/agent/bridge/test_%s.py" % name for name in ("transport", "local")]          # whom the helper talks to
 
 
 def test_l1_lists_the_agent_security_suites():

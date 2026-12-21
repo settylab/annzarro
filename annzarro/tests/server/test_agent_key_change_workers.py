@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("gunicorn")
 
 from annzarro.agent import fingerprint, keys
-from annzarro.agent.bridge import connect
+from annzarro.agent.bridge import local
 from annzarro.server import atomic_store
 from annzarro.server.agent import identity, instance, key_change
 from annzarro.tests.server.test_agent_entrance import allowed_agent
@@ -76,7 +76,7 @@ def test_every_worker_shows_the_next_key_from_its_day_and_takes_the_agents_of_be
         with _alone(pid, pids):
             assert _key_shown(served) == served.key
     _come(config)
-    assert connect.unlock(str(served.state))["key"], "way A at the first try"
+    assert local.unlock(str(served.state))["key"], "way A at the first try"
     for pid in pids:
         with _alone(pid, pids):
             assert _key_shown(served) == key and served.ask("POST", "/mcp", body=b"{}", cert=cert).status == 400
@@ -98,7 +98,7 @@ def test_a_new_key_at_once_ends_every_agent_in_every_worker(site, tmp_path):    
             assert _key_shown(served) == changed.fingerprint
             with pytest.raises((ssl.SSLError, OSError, ValueError)):
                 served.ask("POST", "/mcp", body=b"{}", cert=cert)
-    assert _run_file(served)["secret"] != secret and connect.unlock(str(served.state))["key"] and set(served.workers()) == set(pids)
+    assert _run_file(served)["secret"] != secret and local.unlock(str(served.state))["key"] and set(served.workers()) == set(pids)
     _replace_all(served)
     assert _key_shown(served) == changed.fingerprint, "a replaced worker knows the key of a change"
 
@@ -167,7 +167,7 @@ def test_a_worker_that_stood_still_through_two_changes_shows_the_last_key(site, 
     finally:
         os.kill(pids[0], signal.SIGCONT)
     assert _each(served, pids, lambda: (_key_shown(served), served.ask("POST", "/mcp", body=b"{}", cert=cert).status)) == [(key, 400)] * len(pids)
-    assert _run_file(served)["server_key"] == key and connect.unlock(str(served.state))["key"]
+    assert _run_file(served)["server_key"] == key and local.unlock(str(served.state))["key"]
     _replace_all(served)
     assert _key_shown(served) == key and served.ask("POST", "/mcp", body=b"{}", cert=cert).status == 400
 

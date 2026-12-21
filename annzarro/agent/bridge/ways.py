@@ -102,7 +102,7 @@ def try_page(place: Place, invite=None, notes=()) -> Reached:
         step = error.__cause__
         if isinstance(step, (transport.ConnectionFailed, type(None))):
             raise CannotConnect(sentences.nothing_answers(shown)) from None
-        raise CannotConnect(sentences.Said(step.message.replace(transport.PIN_OFFER, ""), sentences.TELL)) from None
+        raise CannotConnect(sentences.Said(step.message, sentences.TELL)) from None
     except signed.NoAnswer:
         raise CannotConnect(sentences.nothing_answers(shown)) from None
     learn(side, told.get("next_key"))

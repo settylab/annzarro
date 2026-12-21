@@ -8,8 +8,7 @@ A connection belongs to the instance, the name **and AnnZarro's key**: another k
 its own beside the first ones, ``<instance>.<name>.<the first characters of that key>.…`` (:meth:`Files.of`). That part is only a name and
 decides nothing: whose a file is, the whole key in its record says. The lock is one for all of them.
 
-The agent home is ``~/.annzarro-agent``, outside AnnZarro's state folder: that folder is the thing people copy. Connections with a token stay
-where they are (``tokens.py``)."""
+The agent home is ``~/.annzarro-agent``, outside AnnZarro's state folder: that folder is the thing people copy."""
 from __future__ import annotations
 
 import hashlib

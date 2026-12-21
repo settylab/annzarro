@@ -17,7 +17,7 @@ import pytest
 pytest.importorskip("gunicorn")
 
 from annzarro.agent import fingerprint, keys
-from annzarro.agent.bridge import connect, transport
+from annzarro.agent.bridge import local, transport
 from annzarro.server import listeners
 from annzarro.server.agent import entrance, grants, key_grants, store, workers
 from annzarro.tests.server.agent_keys import Agent
@@ -156,9 +156,9 @@ def test_way_a_works_before_and_after_every_worker_was_replaced_and_the_port_is_
     served = site()
     record = json.loads(next((served.state / "run").glob("agent-*.json")).read_text())
     assert (record["entrance"], record["server_key"]) == (f"https://127.0.0.1:{served.port}", served.key)
-    assert connect.unlock(str(served.state))["key"]
+    assert local.unlock(str(served.state))["key"]
     _replace_all(served)
-    assert connect.unlock(str(served.state))["key"], "the new workers have the key and the run secret"
+    assert local.unlock(str(served.state))["key"], "the new workers have the key and the run secret"
     assert served.ask("GET", HELLO).status == 200
     served.stop()
     assert not listeners.held_by_another(served.port) and not list((served.state / "run").glob("agent-*.json"))
@@ -171,7 +171,7 @@ def test_no_request_is_reset_while_every_worker_is_replaced(site):
     def ask(n):
         while not going.is_set():
             try:
-                with transport.Connection(f"https://127.0.0.1:{served.port}", env={}, key=served.key) as conn:
+                with transport.Connection(f"https://127.0.0.1:{served.port}", served.key) as conn:
                     status = conn.request("GET", HELLO).status
                 if status != 200:
                     wrong.append(status)

@@ -6,7 +6,6 @@ import stat
 
 import pytest
 
-from annzarro.agent.bridge import local
 from annzarro.utils import process
 from annzarro.tests.server.test_agent_desktop_start import APP, Server, _get
 
@@ -47,7 +46,6 @@ def test_an_unguarded_server_writes_no_token_into_its_run_file(tmp_path):
     try:
         run = next((tmp_path / "state" / "run").glob("agent-*.json"))
         assert "request_token" not in json.loads(run.read_text())
-        assert local.read_run_file(str(tmp_path / "state")).request_token is None
     finally:
         server.stop()
 
@@ -62,7 +60,6 @@ def test_a_restarted_app_server_writes_a_fresh_run_file_with_the_fresh_token_onl
             assert len(runs) == 1, "the earlier start left its run file"
             records.append(json.loads(runs[0].read_text()))
             assert records[-1]["request_token"] == token
-            assert local.read_run_file(str(tmp_path / "state")).request_token == token
             assert SETTINGS not in _state_text(tmp_path), "the Settings window's secret reached a file"
         finally:
             server.stop()

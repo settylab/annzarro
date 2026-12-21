@@ -50,7 +50,7 @@ class Door:
     def _ask(self, method, path, body, content_type, certificate, listen=0.0):
         """Raises NotSent where no connection was made, and ConnectionFailed where it broke afterwards. ``listen``: the seconds a refusal of
         the certificate is listened for before anything is written. ``body``: the bytes, or what makes them of the key that answered."""
-        connection = transport.Connection(self.url, proxy=self.proxy, env={}, key=self.door, next_key=self.next_door, certificate=certificate, timeout=self.timeout)
+        connection = transport.Connection(self.url, self.door, self.next_door, proxy=self.proxy, certificate=certificate, timeout=self.timeout)
         try:
             connection.open()
         except transport.StepError as error:

@@ -13,11 +13,11 @@ SIDES = [ROOT / "agent" / "bridge", ROOT / "server" / "agent"]
 
 # (wire name, oracle value, [(module, attribute) that must hold the wire value])
 SHARED = [
-    ("PROOF_MESSAGE", b"annzarro server proof v1", [("annzarro.agent.bridge.mcp_stdio", "PROOF_MESSAGE"), ("annzarro.server.agent.grants", "PROOF_MESSAGE")]),
-    ("MCP_PATH", "/mcp", [("annzarro.agent.bridge.mcp_stdio", "MCP_PATH")]),
-    ("PROVE_PATH", "/api/v1/agent/prove", [("annzarro.agent.bridge.mcp_stdio", "PROVE_PATH")]),
-    ("HELLO_PATH", "/api/v1/agent/hello", [("annzarro.agent.bridge.reach", "HELLO_PATH")]),
-    ("PAIR_PATH", "/api/v1/agent/pair", [("annzarro.agent.bridge.connect", "PAIR_PATH")]),
+    ("PROOF_MESSAGE", b"annzarro server proof v1", [("annzarro.server.agent.grants", "PROOF_MESSAGE")]),
+    ("MCP_PATH", "/mcp", []),
+    ("PROVE_PATH", "/api/v1/agent/prove", []),
+    ("HELLO_PATH", "/api/v1/agent/hello", []),
+    ("PAIR_PATH", "/api/v1/agent/pair", []),
     ("API", "/api/v1/agent", [("annzarro.server.agent", "API"), ("annzarro.server.agent.pair", "BASE")]),
     ("LOCAL_HELLO_PATH", "/api/v1/agent/local/hello", []),
     ("LOCAL_UNLOCK_PATH", "/api/v1/agent/local/unlock", []),
@@ -27,7 +27,7 @@ SHARED = [
     ("SIGNATURE_HEADER", "X-AnnZarro-Signature", []),
     ("PAIRING_ALPHABET", "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", [("annzarro.server.agent.pairing", "ALPHABET")]),
     ("PAIRING_LENGTH", 16, [("annzarro.server.agent.pairing", "LENGTH")]),
-    ("PAIRING_TTL_S", 600, [("annzarro.server.agent.pairing", "TTL_S"), ("annzarro.agent.bridge.code_file", "CODE_LIFE_S")]),
+    ("PAIRING_TTL_S", 600, [("annzarro.server.agent.pairing", "TTL_S")]),
     ("HEX32_PATTERN", r"^[0-9a-f]{32}$", []),
     ("HEX64_PATTERN", r"^[0-9a-f]{64}$", []),
     ("FIELD_SEP", "\0", []),
@@ -42,7 +42,7 @@ SHARED = [
 ]
 
 # Compiled patterns: both sides compile the wire's pattern.
-PATTERNS = [("annzarro.agent.bridge.tokens", "_INSTANCE", "HEX32_PATTERN"), ("annzarro.agent.bridge.local", "_INSTANCE", "HEX32_PATTERN"),
+PATTERNS = [("annzarro.agent.bridge.local", "_INSTANCE", "HEX32_PATTERN"),
             ("annzarro.agent.bridge.local", "_HEX64", "HEX64_PATTERN"), ("annzarro.server.agent.owner", "_HEX32", "HEX32_PATTERN"),
             ("annzarro.server.agent.owner", "_HEX64", "HEX64_PATTERN"), ("annzarro.server.agent.instance", "_VALID", "HEX32_PATTERN"),
             ("annzarro.server.agent.prove", "NONCE", "HEX32_PATTERN")]

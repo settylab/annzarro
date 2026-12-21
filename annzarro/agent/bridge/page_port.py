@@ -25,7 +25,7 @@ def sender(url, proxy=None, ca_file=None, env=None):
         try:
             sock = transport.connect_socket(target, through)
             if target.scheme == "https":
-                sock = transport.wrap_tls(sock, target, ca_file, None)
+                sock = transport.wrap_tls(sock, target, ca_file)
         except transport.StepError as error:
             raise signed.NotSent() from error
         kind = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection

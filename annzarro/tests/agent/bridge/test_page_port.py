@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from annzarro.agent import fingerprint, keys, messages, signed, wire
-from annzarro.agent.bridge import page_port
+from annzarro.agent.bridge import page_port, transport
 
 NONCE = "{:064x}".format
 
@@ -240,7 +240,7 @@ def test_nothing_listens_there():
     side = signed.SignedWay(page_port.sender("http://127.0.0.1:1", env={}), "AZS1-EBRL-UUL3-9SJ2-UK5Z-Z35W-3MWS-QK62-3XDQ-MM7E-Y2YV-EV", key=keys.new_key())
     with pytest.raises(signed.NotSent) as raised:
         side.request("GET", wire.GUIDE_PATH)
-    assert not raised.value.may_have_happened and raised.value.__cause__.step == "connection"
+    assert not raised.value.may_have_happened and isinstance(raised.value.__cause__, transport.ConnectionFailed)
 
 
 def test_an_announced_key_is_handed_to_the_caller_and_counts_once_it_is_accepted(far):

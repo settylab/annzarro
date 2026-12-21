@@ -2,12 +2,10 @@
 
 The run file names the door and AnnZarro's key. Inside that connection both sides prove the run secret, the agent sends its public key, and
 the user presses Allow in the page they want it in: no code of any kind. From then on the agent is like every other one, and the steps are
-those of ``key_connect``. Where the run file names no door (an older AnnZarro, or ``agent.entrance: false``) today's way with a token goes
-on (``connect.connect_local``)."""
+those of ``key_connect``."""
 from __future__ import annotations
 
 import base64
-import socket
 from typing import Optional
 
 from annzarro.agent import fingerprint, keys, messages, signed
@@ -22,13 +20,13 @@ def place_of(run: local.RunFile, next_key: Optional[str] = None) -> ways.Place:
 
 
 def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[str] = None, wait: bool = True) -> Said:
-    """``run``: a run file that names a door. ``wait``: for a moment, whether the user presses Allow. Raises as :func:`key_connect.connect` does."""
+    """``wait``: for a moment, whether the user presses Allow. Raises as :func:`key_connect.connect` does."""
     name = messages.clean_name(name) or "Agent"
     try:
         session = local.LocalSession(run)
         session.verify_server()
     except local.LocalError as error:
-        raise CannotConnect(elsewhere(run) or Said(str(error), sentences.TELL)) from None
+        raise CannotConnect(Said(local.elsewhere(run.host) or str(error), sentences.TELL)) from None
     run = session.run                                   # read once more where AnnZarro's key has changed since
     place = place_of(run)
     asked = key_connect.Asked(place, "", name, again, home, state_dir=str(run.path.parent.parent))
@@ -47,13 +45,6 @@ def connect(run: local.RunFile, name: str, again: bool = False, home: Optional[s
             raise CannotConnect(sentences.BUSY if shut.busy else sentences.nothing_answers(run.entrance)) from None
         except signed.SignedWayError as error:
             raise CannotConnect(key_connect.failed(error, run.entrance, place.port)) from None
-
-
-def elsewhere(run: local.RunFile) -> Optional[Said]:
-    """Nothing here proved the run file's secret, and the file was written on another computer: a home folder that two share."""
-    if not run.host or run.host == socket.gethostname():
-        return None
-    return Said(f"This AnnZarro was started on {run.host}. Run the agent there, or use the prompt from its Agents panel.", sentences.TELL)
 
 
 def _ask(session, name, key) -> None:

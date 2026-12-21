@@ -163,12 +163,6 @@ def ways_in(started):
             one.close()
 
 
-def without_the_computer(app):
-    """The files as an AnnZarro that does not say which computer it is on, and gives no token of the app, would write them."""
-    for path in (app.run_file, app.folder / "home" / ".annzarro" / "agent-endpoint.json"):
-        path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k not in ("machine", "request_token")}))
-
-
 def words_of(app, *more):
     """What a reader of the way must not find."""
     record = app.record
@@ -183,7 +177,6 @@ def test_a_relay_at_the_door_passes_everything_and_reads_nothing(app, ways_in, w
     name, text = f"Relayed {way}", app.prompt() if way == "B" else None
     seen, secrets = [], []
     if way == "A":
-        without_the_computer(app)
         unlock = app.elsewhere(ways_in, "unlock")
         secrets.append(UNLOCK_KEY.search(unlock.out).group(1))
         pressed = threading.Thread(target=app.allow, args=(name,))
@@ -266,19 +259,16 @@ def test_a_relay_with_its_own_key_gets_no_byte_of_a_prompts_agent(app, tmp_path,
 # ---- (c) the run file on another computer -------------------------------------------------------------------------------------------------------------
 
 @needs_network
-@pytest.mark.parametrize("written", ["as it is", "without the computer"])
-def test_the_run_file_on_another_computer_sends_nothing_to_whoever_has_the_ports(app, tmp_path, written):
-    """Both ports are taken there. As AnnZarro writes the files the helper does not even dial; without that line the key decides alone."""
+def test_the_run_file_on_another_computer_sends_nothing_to_whoever_has_the_ports(app, tmp_path):
+    """Both ports are taken there. AnnZarro's key decides: the helper dials, sees another key and says nothing."""
     app.connected("Allowed")
     app.waiting("Asked")
-    if written == "without the computer":
-        without_the_computer(app)
     ports = {app.door: {"pem": certificate(tmp_path, None, None)}, app.port: {}}
     for what, name in (("unlock", ""), ("connect", "New"), ("connect", "Asked"), ("connect", "Allowed"), ("mcp", "Allowed"), ("mcp", "Asked")):
         seen = app.elsewhere(ports, what, name)
         assert not any(seen.sent(app.door)) and seen.sent(app.port) == [], (what, name, seen.sent(app.door), seen.sent(app.port))
         if what != "mcp":
-            assert seen.code != 0 and seen.shaken(app.door) == (0 if written == "as it is" else 1), (what, name, seen.out, seen.err)
+            assert seen.code != 0 and seen.shaken(app.door) == 1, (what, name, seen.out, seen.err)
         else:
             assert "datasets" not in app.calls(seen), seen.out
     assert "New" not in app.grants()

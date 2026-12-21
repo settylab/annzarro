@@ -9,7 +9,7 @@ import time
 import pytest
 
 from annzarro.agent import fingerprint, keys, next_key, signed, wire
-from annzarro.agent.bridge import command, connect, local
+from annzarro.agent.bridge import command, local
 from annzarro.server import atomic_store
 from annzarro.server.agent import grants, identity, instance, key_change, key_grants, levels, nonces, owner, store
 from annzarro.tests.server.agent_helpers import Page
@@ -177,7 +177,7 @@ def test_way_a_works_at_the_first_try_after_the_day(real):
     with local.LocalSession(before) as session:
         session.verify_server()
         assert session.run.server_key == key and session.unlock_key()["key"]
-    assert connect.unlock(state)["key"]
+    assert local.unlock(state)["key"]
 
 
 def test_the_key_may_change_between_the_two_connections_of_way_a(real):
@@ -195,7 +195,7 @@ def test_way_a_believes_no_other_key_when_the_run_file_names_none(real, tmp_path
     _shown(served)                  # the entrance has looked at the run file: it does so where its key or the announcement changed
     path.write_text(json.dumps({**_run(served.app), "server_key": key}))          # not the one that answers
     with pytest.raises(local.LocalError, match="Nothing was sent"):
-        connect.unlock(str(owner.run_dir(served.app.config).parent))
+        local.unlock(str(owner.run_dir(served.app.config).parent))
 
 
 # ---- the signed way ------------------------------------------------------------------------------------------------------------------
