@@ -115,7 +115,7 @@ def test_check_off_groups_of_the_colour_grouping(tmp_path, store_path, data):
 @needs_run
 def test_check_hide_outliers_under_log_in_data_units(tmp_path, store_path, data):
     v = data.obs["measure"].to_numpy()
-    logs = np.where(np.isnan(v), np.nan, np.log10(np.where(v > 20.0, v, 20.0)))
+    logs = np.where(~np.isfinite(v), np.nan, np.log10(np.where(v > 20.0, v, 20.0)))      # the page gets no infinite value
     above, below = int(np.count_nonzero(logs > 1.5)), int(np.count_nonzero(logs < 1.4))
     for i, (extra, want) in enumerate(((dict(colorMax=10 ** 1.5, colorRangeUnits="data"), above),
                                        (dict(colorMin=0, colorMax=10 ** 1.5, colorRangeUnits="data"), above),     # Min <= 0: null (data min)

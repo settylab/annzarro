@@ -62,8 +62,8 @@ def test_subset_where_balance_feeds_a_log_colour_with_both_hide_rules(path, data
     assert got(answer, "view#subset", "subset.rank", "taken") == nh.held("int", rows.size)
     assert got(answer, "view#subset", "subset.rank", "eligible") == nh.held("int", eligible)
     # the page's numbers, by hand over the shown cells
-    c = data.obs["measure"].to_numpy(dtype=np.float32)[rows].astype(np.float64)
-    pos = c[(c > 0) & (c < np.inf)]
+    c = nh.as_page(data.obs["measure"])[rows]
+    pos = c[c > 0]
     floor = float(pos.min())
     with np.errstate(divide="ignore", invalid="ignore"):
         v = np.where(np.isnan(c), np.nan, np.where(c > floor, np.log10(np.where(c > floor, c, 1.0)), math.log10(floor)))
@@ -101,7 +101,7 @@ def grey_doc(colour="measure"):
 def test_grey_points_counts_and_table_rows(path, data):
     answer = nh.run(grey_doc(), path)
     pop = data.obs["population"].astype(str).to_numpy()
-    c = data.obs["measure"].to_numpy(dtype=np.float32).astype(np.float64)
+    c = nh.as_page(data.obs["measure"])
     table = pop == "group_b"
     assert got(answer, "cell-table-a#filter", "table.filter", "rows") == nh.held("cells:int64", np.flatnonzero(table))
     assert got(answer, "cell-plot-b#rows", "table.filter", "passing") == nh.held("int", int(table.sum()))

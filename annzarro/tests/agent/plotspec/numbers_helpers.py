@@ -4,6 +4,8 @@
 ``{"value", "by", "type"}`` (or ``{"value": None, "why"}``) the answer holds; ``held(kind, expected)`` is what the answer must hold for a value
 the product computed independently, through the same ``bounds.present`` (so a per-cell array is compared by its hash, a long list by its cut).
 """
+import numpy as np
+
 from annzarro.agent.plotspec import bounds
 from annzarro.agent.plotspec.build import build
 from annzarro.agent.plotspec.evaluate import evaluate
@@ -19,6 +21,12 @@ def run(document, path, **kw):
     kw.setdefault("grant_tick", True)
     kw.setdefault("strict", True)
     return evaluate(spec, document, lambda: (get_reader(str(path)), str(path)), **kw)
+
+
+def as_page(values):
+    """A numeric column as float64 the way the page holds it (float32, and a number that is not finite is missing: wire.js ``toPlainArray``)."""
+    held_ = np.asarray(values, dtype=np.float32).astype(np.float64)
+    return np.where(np.isfinite(held_), held_, np.nan)
 
 
 def holder(answer, element):

@@ -43,7 +43,7 @@ def _static(rel):
 
 
 def _col(data, key):
-    return data.obs[key].to_numpy(dtype=np.float32).astype(np.float64)
+    return nh.as_page(data.obs[key])
 
 
 def _pop(data):
@@ -135,7 +135,7 @@ def _centred(c, keep):
 
 
 def test_b2_centred_measure_typed_bounds_table_grey_inf_nan(path, data):
-    """measure (zeros, NaN, +inf), table group_a without remove, hide outliers [30, 60], centred: the grey points reach 100."""
+    """measure (zeros, NaN, +inf read as missing), table group_a without remove, hide outliers [30, 60], centred: the grey points reach 100."""
     c, table = _col(data, "measure"), _pop(data) == "group_a"
     keep = _page_mask(c, table, True, 30.0, 60.0)
     lo, hi = _centred(c, keep)
@@ -145,7 +145,7 @@ def test_b2_centred_measure_typed_bounds_table_grey_inf_nan(path, data):
 
 
 def test_b2_centred_measure_no_typed_bounds(path, data):
-    """No typed bound: the outlier bounds are min 0 and max +inf over every non-NaN value, nothing is an outlier."""
+    """No typed bound: the outlier bounds are the least and greatest value there is, nothing is an outlier."""
     c, table = _col(data, "measure"), _pop(data) == "group_a"
     lo, hi = _centred(c, _page_mask(c, table, True, None, None))
     answer = nh.run(_range_doc("measure", hideOutliers=True, centeringActive=True), path)

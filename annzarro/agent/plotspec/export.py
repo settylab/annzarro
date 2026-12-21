@@ -296,6 +296,9 @@ def _start(node, inputs, row_input):
     if "node" in source:
         return out[source["node"]]
     value = _read_source(source)
+    if (str(node.get("aspect")).split(":")[0] in ("x", "y", "z", "color", "column") and isinstance(value, np.ndarray) and value.dtype.kind == "f"
+            and getattr(value, "categories", None) is None):
+        value = np.where(np.isfinite(value), value, np.nan)            # the page holds a number that is not finite as missing (wire.js toPlainArray)
     per_cell = source["slot"] in ("obs", "obsm") or (source["slot"] in ("X", "layer") and source.get("axis") != "var")
     if source["slot"] in ("obs", "var") and isinstance(value, np.ndarray) and value.ndim == 1 and getattr(value, "categories", None) is None:
         subset = out.get("view#subset") if source["slot"] == "obs" else None

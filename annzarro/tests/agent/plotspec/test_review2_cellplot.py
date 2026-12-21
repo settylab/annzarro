@@ -127,13 +127,13 @@ def test_the_table_trace_keeps_a_nan_colour_under_hide_outliers(path, data):
             "removeNonTableEntries": True, "hideOutliers": True, "hideNaN": False}
     answer = nh.run(cs.panel_set("review2_nan_trace", {"cell-table-n": table, "cell-plot-n": plot}), path)
     pop = data.obs["population"].astype(str).to_numpy()
-    c = data.obs["measure"].to_numpy(dtype=np.float32).astype(np.float64)
+    c = nh.as_page(data.obs["measure"])
     table_ = pop == "group_a"
     assert np.isnan(c[table_]).any()
-    # createFilterMask: no typed bound, cmax = max of the non-NaN values = +inf, so nothing is an outlier: every table point is drawn
+    # createFilterMask: no typed bound, the bounds are the least and greatest value, so nothing is an outlier: every table point is drawn
     assert nh.number(answer, "cell-plot-n#mask", "points.drop", "drawn") == nh.held("int", int(table_.sum()))
-    # the table trace: a NaN colour stays (not an outlier), an infinite one goes (outside the slider's finite range)
-    trace = c[table_][np.isnan(c[table_]) | np.isfinite(c[table_])]
+    # the table trace: a missing colour stays (not an outlier)
+    trace = c[table_]
     fin = trace[np.isfinite(trace)]
     lo, hi = fin.min(), fin.max()
     key = np.where(np.isfinite(trace), np.clip((trace - lo) / (hi - lo), 0, 1), -np.inf)
