@@ -2167,7 +2167,9 @@ const App = (function() {
 
     /**
      * A notice that asks: like _showNotification, but it stays until one of
-     * its buttons (or the close cross) is clicked. Never a modal dialog.
+     * its buttons (or the close cross) is clicked. Never a modal dialog. A
+     * dialog that opens withdraws it, as the cross does: it would lie over
+     * the dialog's corner, outside the dialog's focus.
      * @param {string} title
      * @param {string} message
      * @param {Array<{key: string, label: string, primary?: boolean}>} actions
@@ -2189,8 +2191,11 @@ const App = (function() {
                 el.classList.remove('notification-ask');
                 el.querySelectorAll('.notification-actions button').forEach(btn => { btn.disabled = true; });
                 _removeNotification(id);
+                document.removeEventListener('show.bs.modal', withdraw);
                 resolve(key);
             };
+            const withdraw = () => finish(null);
+            document.addEventListener('show.bs.modal', withdraw);
             const bar = document.createElement('div');
             bar.className = 'notification-actions';
             actions.forEach(action => {

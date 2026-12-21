@@ -109,3 +109,14 @@ def test_plot_options_has_the_open_look_of_every_pop_over(page, server):
         page.locator("[data-popover='plot-options']").wait_for(state="detached")
     assert looks[0] == looks[1], looks
     assert 'rgba(0, 0, 0, 0)' not in looks[0], 'an open pop-over fills its button'
+
+
+def test_a_dialog_that_opens_withdraws_a_question_still_asked(page, server):
+    _open(page, server, ("cell-plot-A",))
+    page.locator("#btn-close-all").click()
+    page.locator(".notification-ask").wait_for()
+    page.locator("#subset-button").click()
+    page.locator("#subset-modal.show").wait_for()
+    # the question would lie over the dialog's corner, outside its focus: it is withdrawn, as by its cross, and nothing was closed
+    page.locator(".notification-ask").wait_for(state="detached")
+    assert page.locator('.tile[data-tile-id="cell-plot-A"]').count() == 1
