@@ -1258,7 +1258,7 @@ const App = (function() {
         const missing = located.missing || (saved && saved.path) || 'its dataset';
         _noDataView = { view, saved, missing, differs: !!located.differs };
         DatasetState.set({ path: missing, label: missing, status: 'nodata' });
-        if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "Loading..." for ever
+        if (_lastLoadedDatasetPath === null) {      // nothing is open: the load this view ended must not read "-" for ever
             document.getElementById('cell-count').textContent = 'No dataset loaded';
             document.getElementById('gene-count').textContent = 'No dataset loaded';
         }
@@ -2378,14 +2378,12 @@ const App = (function() {
                 try {
                 _lastLoadedDatasetPath = null; // Reset last loaded dataset path to avoid duplicate loading
 
-                document.getElementById('cell-count').textContent = 'Loading.';
-                document.getElementById('gene-count').textContent = 'Loading.';
+                // the figures are not known until the dataset is read again; the dataset bar's line says that it is (utils/load-progress.js)
+                document.getElementById('cell-count').textContent = '-';
+                document.getElementById('gene-count').textContent = '-';
 
                 // Clear frontend cache for datasets listing
                 DataManager.clearCache(Config.API.DATASETS);
-                
-                document.getElementById('cell-count').textContent = 'Loading..';
-                document.getElementById('gene-count').textContent = 'Loading..';
 
                 // Every user: the server checks the store against the disk
                 // and, if it changed, serves the change from every worker.
@@ -3091,9 +3089,9 @@ const App = (function() {
             DatasetState.set({ path: datasetPath, label: _labelOf(datasetPath), status: 'opening' });
             console.log(`Loading dataset: ${datasetPath}${silent ? ' (silent mode)' : ''}`);
             
-            // Show loading indicators
-            document.getElementById('cell-count').textContent = 'Loading...';
-            document.getElementById('gene-count').textContent = 'Loading...';
+            // the figures are not known yet; the dataset bar's line says that the dataset opens (utils/load-progress.js)
+            document.getElementById('cell-count').textContent = '-';
+            document.getElementById('gene-count').textContent = '-';
             
             // Check for abort before proceeding with each major step
             if (signal.aborted) {
