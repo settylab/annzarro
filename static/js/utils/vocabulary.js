@@ -391,7 +391,7 @@ const cellGene = Object.freeze({
             label: 'To draw this plot', groups: 'Choose groups', genes: 'Add genes', groupsButton: 'Groups ▾', genesButton: 'Add genes ▾'
         }),
         genes: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'gene' : 'genes'}`,
-        rows: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'row' : 'rows'}`,
+        scores: (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'score' : 'scores'}`,
         million: 'million',
         billion: 'billion',
         grouping: (cells) => `Grouping ${cells} cells…`,

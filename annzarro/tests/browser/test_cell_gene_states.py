@@ -14,7 +14,7 @@ sentences of every state are the Node tests' (annzarro/tests/js/cell-gene-states
 5.  No size (SHR-27): one dot size, the sentence in place of the size legend, the strip tag, the layers that work
     first in Size.
 6.  One cell per group (CXG-27): the suggestion, and Show as Heatmap asks for nothing.
-7.  Ready: the strip's "6 groups × 5 rows".
+7.  Ready: the strip's "6 groups × 5 genes".
 8.  Error: the reason and Retry, which computes again.
 
 Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1.
@@ -109,7 +109,7 @@ def test_the_checklist_ticks_each_step_and_its_buttons_go_to_the_controls(page, 
 
 # ------------------------------------------------------------------ 2. too large (CXG-17)
 
-TOO_LARGE = "1,200 groups × 360 rows = 432,000 cells of the matrix; the limit is 400,000."
+TOO_LARGE = "1,200 groups × 360 genes = 432,000 cells of the matrix; the limit is 400,000."
 
 
 def test_too_large_with_the_groups_unknown_asks_for_the_groups_alone_and_never_for_the_genes(page, served):
@@ -274,7 +274,7 @@ def test_ready_says_groups_by_rows_in_the_strip(page, served):
     _open(page, served, {P: _plot(cellAxis={"type": "obs", "key": "cell_type"}, sections=_sections(1)),
                          S1: _sig(S1, "Markers", GENES[:5])}, open_ids=(P, S1))
     _drawn(page)
-    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"cgene-matrix\"]'); return t && t.textContent === '6 groups × 5 rows'; }", TP)
+    until(page, "(s) => { const t = document.querySelector(s + ' .ps-tag[data-tag=\"cgene-matrix\"]'); return t && t.textContent === '6 groups × 5 genes'; }", TP)
     assert len(page.calls) == 1, "rows under 200 cannot exceed the limit: the groups and the genes in one request"
 
 
@@ -357,7 +357,7 @@ def test_no_way_is_offered_when_no_single_edit_would_draw(page, served):
     _open(page, served, {P: _plot(mode="heatmap", cellAxis={"type": "obs", "key": "many"}, sections=_sections(20)),
                          S1: _sig(S1, "All genes", GENES)}, open_ids=(P, S1))
     _wait_state(page, "toolarge")
-    _says(page, "1,200 groups × 800 rows = 960,000 cells of the matrix; the limit is 400,000.")
+    _says(page, "1,200 groups × 800 genes = 960,000 cells of the matrix; the limit is 400,000.")
     assert _buttons(page) == []
 
 

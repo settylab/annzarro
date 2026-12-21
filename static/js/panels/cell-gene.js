@@ -1439,7 +1439,7 @@ const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
                 _drawFailed = null;
                 setStatusTag(_dom.plot, 'cgene-notdrawn', null);
             }
-            setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing));
+            setStatusTag(_dom.plot, 'cgene-matrix', matrixTag(figure.groups, figure.rows, figure.missing, model.rows.filter((r) => r.own).length));
             // Mean difference vs. rest: the counts of each side, said as the strip's tags (A5 P1)
             const vsRecipe = shownRecipe() || {};
             const vsGroup = axisGrouping();

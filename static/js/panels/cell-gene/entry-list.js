@@ -217,6 +217,7 @@ export function sectionsModelOf({ config, resolveSource, oneRowFits, baseThresho
                 summary: r.kind ? `${KIND_WORD[r.kind] || r.kind}${title !== r.title ? ` ${r.title}` : ''} · ${sectionLine(r)}` : r.empty,
                 preview: r.genes && r.genes.length ? `${r.genes.slice(0, 6).join(', ')}${r.genes.length > 6 ? ', \u2026' : ''}` : '',
                 note: r.kind && r.empty ? r.empty : oneRowNote(config, section, r, title),
+                quietNote: !!r.blank,
                 // a section over the genes a section draws, whose channels need no gene one by one: one row is a way out
                 way: r.over && section.rows !== 'set' && oneRowFits(r) ? { rows: 'set', label: 'Show as one row' } : null,
                 rule: section.rows === 'genes' ? null : ruleOf(config, section, r, { baseThreshold, sizeDrawn })
@@ -267,7 +268,7 @@ export function entryOps({ config, commit, titleOf, openSource, focus, focusGene
         /** Add genes ▾ ▸ the focused gene: one undo step, said as "Added CD3E as row 4." */
         addFocused(gene = focusedGene()) {
             const next = addGene(config(), gene);
-            if (next !== config()) commit(next, `add gene ${gene}`, { said: `Added ${gene} as row ${next.sections.length}.` });
+            if (next !== config()) commit(next, `add gene ${gene}`, { said: `Added ${gene}.` });
         },
         addFrom: (id) => commit(addSection(config(), id), `add genes of ${titleOf(id)}`),
         op(i, op) {

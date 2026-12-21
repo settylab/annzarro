@@ -83,7 +83,7 @@ Add one signature per lineage the same way, now with **Paste or upload**: press 
 | T cell | `Cd3e, Cd8a, Foxp3` |
 
 Each signature is a section: a card of one line with its position, title and genes, and a bracket over its columns in the
-plot. The strip below the plot reads "19 groups × 28 rows".
+plot. The strip below the plot reads "19 groups × 28 genes".
 
 ```{figure} ../_static/screens/tutorials/dotplot-sections.png
 :class: screenshot

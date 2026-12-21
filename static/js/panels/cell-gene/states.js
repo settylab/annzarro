@@ -152,7 +152,7 @@ export function describePlot(snap, ctx, plot, words) {
             return say('refused', 'warning', S.tags.tooLarge, S.boxValues(exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut, wayButtons(plot.ways));
         }
         return say('refused', 'warning', S.tags.tooLarge,
-            S.tooLarge(VOCABULARY.count(t.groups, 'group'), S.rows(t.rows), exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut,
+            S.tooLarge(VOCABULARY.count(t.groups, 'group'), S.genes(t.rows), exactCount(t.count), exactCount(t.limit)), S.tooLargeWayOut,
             wayButtons(plot.ways));
     }
 
@@ -237,12 +237,14 @@ export function plotState(snap, { tooLarge = false, drawn = false } = {}) {
 /**
  * The strip's tag of a drawn plot: "28 groups × 63 rows", with the cells of the matrix that have no value (CXG-16).
  * @param {number} groups
- * @param {number} rows
+ * @param {number} rows - the entries of the gene axis, `scores` of them a one-row section's score
  * @param {number} missing - cells of the matrix with no value
  * @returns {{text: string, title: string}}
  */
-export function matrixTag(groups, rows, missing) {
-    const text = S.matrix(VOCABULARY.count(groups, 'group'), S.rows(rows));
+export function matrixTag(groups, rows, missing, scores = 0) {
+    const genes = rows - scores;      // a one-row section draws its score, not a gene
+    const across = [genes || !scores ? S.genes(genes) : '', scores ? S.scores(scores) : ''].filter(Boolean).join(', ');
+    const text = S.matrix(VOCABULARY.count(groups, 'group'), across);
     return { text, title: missing > 0 ? `${text} · ${S.noValue(missing)}` : text };
 }
 
