@@ -369,6 +369,15 @@ def test_a_signature_with_no_genes_is_a_step_to_take_not_an_error(page, served):
     assert "az-card__note--quiet" in note.get_attribute("class")
 
 
+def test_a_section_reads_its_count_whole_in_a_narrow_panel(page, served):
+    _open(page, served, {P: _plot(sections=_sections(1)), S1: _sig(S1, "All genes of this dataset", GENES[:10])}, open_ids=(P, S1))
+    summary = page.locator(f"{TP} .cgene-section .az-card__summary")
+    summary.wait_for()
+    for width in (1000, 900, 850):
+        page.set_viewport_size({"width": width, "height": 700})
+        assert summary.evaluate("e => !e.offsetParent || e.scrollWidth <= e.clientWidth"), width
+
+
 # ------------------------------------------------------------------ the strip follows the drawing
 
 def test_the_strip_does_not_keep_the_count_of_a_drawing_that_is_gone(page, served):
