@@ -37,6 +37,7 @@ import { shouldAutoRestore, navigationType, cameFromOwnPage } from './utils/last
 import { lastSessionElement } from './utils/last-session-card.js';
 import { sameSubset, describeParts, partSpec } from './utils/subset.js';
 import { countNoun } from './utils/coverage.js';
+import { count } from './utils/count.js';
 import { SubsetControl } from './subset-dialog.js';
 import { showSubsetLoading, hideSubsetLoading, handOverToPanels } from './utils/subset-loading.js';
 import { registerStatusActions, setStatusTag, drawPlaceholder } from './utils/panel-surface.js';
@@ -3113,7 +3114,7 @@ const App = (function() {
             // Update dataset info: cells shown of the dataset's cells, and the subset
             SubsetControl.update();
             _recordRecentIfChosen(datasetPath);
-            document.getElementById('gene-count').textContent = datasetStructure.n_vars || 0;
+            document.getElementById('gene-count').textContent = count(datasetStructure.n_vars || 0);
             // A refresh found the store's consolidated metadata out of date:
             // it is read without it now, and the fix is the user's to run
             // dense obsp/varp chunked so that one row read is more than the server allows

@@ -20,7 +20,7 @@ export const ASK_ABOVE_CELLS = 200000;
 // export-unused-ok: the switch (S3, S4) and the subset dialog (S5) consume it; the Node test (growth-guard.test.mjs) holds it now
 export const MEMORY_ASKS = Object.freeze(['warn', 'block']);
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 /**
  * Should the switch or change that would show `after` cells, from `before` now, ask first?

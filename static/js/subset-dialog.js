@@ -31,7 +31,7 @@ import { growthVerdict, subsampleSize, primaryChoice, loadAllTries, growthLines,
 /** The ceiling a refused size chip names, short (memory-guard.js bindingLabel). */
 const CHIP_BINDING = { heap: 'JS memory', total: 'memory', buffers: 'buffers' };
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './utils/count.js';
 /** Groups of a balance the preview line names; the rest are counted, and all of them are in the line's title. */
 const GROUPS_SHOWN = 4;
 /** document event that opens the dialog; detail is open()'s options, e.g. { preset: 'largest-regular' } */

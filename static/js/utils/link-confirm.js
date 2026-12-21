@@ -75,7 +75,7 @@ export function linkSize(view, counts = null, defaults = null) {
     return { shown, total, genes };
 }
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 /** "8,090 of 8,090 cells × 17,226 genes"; "size not recorded" when it is not known. */
 export function sizeText(size) {

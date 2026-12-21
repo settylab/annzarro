@@ -113,7 +113,7 @@ export function focusGroupList(panelId, nextTo = null) {
 
 const W = VOCABULARY.word;
 const FO = VOCABULARY.factorOrder;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../utils/count.js';
 
 /** The job states of a grouping on its way to a result (utils/source-notices.js ON_ITS_WAY). */
 const ON_ITS_WAY = Object.freeze(['estimating', 'queued', 'computing', 'updating']);

@@ -29,7 +29,7 @@ const word = Object.freeze({
 });
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 // the way out of a grouping with every place in use: the places of the saved records no row has, else the places a group no longer needs
 const capWay = (held) => (held > 0 ? ' Drop the groups under Not in these groups first.' : ' Reset a group that no longer needs its place first.');
 

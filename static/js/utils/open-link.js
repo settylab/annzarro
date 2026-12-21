@@ -18,7 +18,7 @@
  */
 
 import { hw } from './host-words.js';
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 /** @param {{preview: Function, open: Function, loadPanelSet: Function, settings?: Object}} deps */
 export function createOpenLinkDialog({ preview, open, loadPanelSet, settings = null }) {

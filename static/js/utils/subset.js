@@ -215,7 +215,7 @@ export function sameSubset(a, b) {
     return JSON.stringify(ca) === JSON.stringify(cb);
 }
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 /** The columns a condition (or a group of them) names. */
 function columnsOf(c, out = []) {

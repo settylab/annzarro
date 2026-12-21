@@ -31,7 +31,7 @@ import { noGroupReasons } from './status.js';
 import { smallOf } from './settings.js';
 import { orderedRows, missingRows, rowDecor, eyeState, moveTarget, dropSlot, shareText, filterRows, reasonRows, crossTable, crossColumnWidth, listColumns, listCsv, crossCsv } from './group-rows.js';
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 const ROW_HEIGHT = 28;
 /** The cross-table's first column, in px; each further column is as wide as its longest name needs (crossColumnWidth). */
 const LABEL_WIDTH = 160;

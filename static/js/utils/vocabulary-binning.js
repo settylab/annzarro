@@ -2,7 +2,7 @@
  * The words of the binning control's Edges from row (design "Edges from"): the two populations, the sentences that say
  * whose cells the edges came from, and the notice when they move. UI words, US spelling.
  */
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 export const BINNING_WORDS = Object.freeze({
     edgesFrom: 'Edges from',

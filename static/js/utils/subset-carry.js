@@ -34,7 +34,7 @@ const CELL_NAMES = '_index';
 
 export const SUBSET_SIZE_KEY_PREFIX = 'annzarro.subsetSize:';
 
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from './count.js';
 
 const knownSize = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 

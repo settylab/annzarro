@@ -20,7 +20,7 @@ const FORMAT_LABELS = { list: 'Gene list', table: 'Table column', gmt: 'GMT gene
 const SHOWN_NAMES = 300;
 const SHOWN_SETS = 200;
 
-const fmt = (n) => Number(n).toLocaleString('en-GB');
+import { count as fmt } from './count.js';
 const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 /**

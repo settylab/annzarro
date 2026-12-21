@@ -26,7 +26,7 @@ import { levelState, change, swapTo, staleOf, withLevelState, keptOf } from '../
 import { LEVEL_LIMIT_WORDS } from '../../utils/level-limit-words.js';
 
 const W = VOCABULARY.word;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 
 /**
  * The source types of plan 1.6 whose `key` is another panel's id: a factor's source is part of the grouping's frozen

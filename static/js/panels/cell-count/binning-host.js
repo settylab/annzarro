@@ -13,7 +13,7 @@ import { pieMarks, slicesAreBins } from '../../utils/pie-slices.js';
 
 const C = VOCABULARY.countPlot;
 let _group = 0;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 
 /**
  * The input a binning editor's commit stores: the binning under the count profile (the mode's own limit: an input's

@@ -46,6 +46,7 @@
 import { hw } from './host-words.js';
 import { isOutOfMemory, OUT_OF_MEMORY_ADVICE } from './memory-guard.js';
 import { KIND_LABEL, KIND_CHIP, KIND_ORDER } from './coverage-kinds.js';
+import { count } from './count.js';
 export const GAP = Object.freeze({
     /** The column/key exists and legitimately carries no values. */
     EMPTY: 'empty',
@@ -174,7 +175,7 @@ const SEVERITY_CLASS = Object.freeze({
 });
 
 function fmt(n) {
-    return typeof n === 'number' && isFinite(n) ? n.toLocaleString() : String(n);
+    return typeof n === 'number' && isFinite(n) ? count(n) : String(n);
 }
 
 /**

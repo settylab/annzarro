@@ -66,7 +66,7 @@ const CANNOT_HOLD_ZSCORE = Object.freeze(['size']);
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v !== '';
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 
 // ================================================================================================ the configuration
 

@@ -22,7 +22,7 @@ export { noGroupReasons };
 
 const W = VOCABULARY.word;
 const P = VOCABULARY.phrase;
-const fmt = (n) => Number(n).toLocaleString('en-US');
+import { count as fmt } from '../../utils/count.js';
 const plural = (n, one, many) => (n === 1 ? one : many);
 
 /** "Grouping 1 and Table 2", "A, B and C". */
