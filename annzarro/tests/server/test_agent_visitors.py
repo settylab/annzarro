@@ -262,11 +262,10 @@ def test_every_page_route_is_decided_on_and_the_owners_are_refused(made):
     assert tab.state().status_code == 200, "the owner's page is still unlocked"
 
 
-def test_a_visitor_is_told_no_more_of_the_computer_than_any_page(made, monkeypatch):
+def test_a_visitor_is_told_no_more_of_the_computer_than_any_page(made):
     app, clock = made
-    monkeypatch.setenv("SLURM_JOB_ID", "1")
     mine, theirs = (page.poll()["policy"]["reach"] for page in (Tab(app, "a"), Visitor(app, "b")))
-    assert mine["machine"] and mine["hints"] and (theirs["machine"], theirs["elsewhere"], theirs["hints"], theirs["local_connect"]) == (None, None, [], False)
+    assert mine["machine"] and (theirs["machine"], theirs["elsewhere"], theirs["local_connect"]) == (None, None, False)
 
 
 def test_an_agent_of_this_computer_asks_the_owner_and_no_visitor(made):

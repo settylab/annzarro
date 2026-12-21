@@ -7,7 +7,7 @@ import { agentName } from './frame.js';
 import { levelLines } from './panel-levels.js';
 import { askInCard } from '../ui/card-dialog.js';
 import { datasetElement, datasetWords } from './dataset-name.js';
-import { fromWords, transportWords } from './allow-facts.js';
+import { fromWords } from './allow-facts.js';
 import { WAY } from './connect-words.js';
 import { pageLine } from './panel-requests.js';
 
@@ -39,8 +39,7 @@ function row(grant, ctx) {
     const lines = [];
     {
         const used = grant.last_used ? ` · last active ${clock(grant.last_used)}${grant.last_address ? ` from ${fromWords(grant.last_address)}` : ''}` : ' · not used yet';
-        const over = transportWords(grant) ? ` · ${transportWords(grant)}` : '';
-        lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}${over}`));
+        lines.push(h('div', { class: 'small text-muted' }, `allowed ${clock(grant.created)}${used}`));
         const elsewhere = pageLine(grant, ctx, card);
         if (elsewhere) lines.push(elsewhere);
         for (const d of grant.datasets || []) lines.push(scopeRow(grant, d, policy, act, names));

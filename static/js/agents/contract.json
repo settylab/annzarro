@@ -97,7 +97,6 @@
   },
   "commands": {
     "connect": "annzarro agent connect",
-    "check": "annzarro agent check",
     "unlock": "annzarro agent unlock",
     "pairTool": "pair",
     "mcp": "/mcp"

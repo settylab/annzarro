@@ -20,7 +20,7 @@ CODE = re.compile(r"^(?:[A-HJ-NP-Z2-9]{4}-){3}[A-HJ-NP-Z2-9]{4}$")
 STATE_KEYS = {"requests", "policy", "login", "owner_warning", "grants", "pairing", "renders", "drawn", "activity_tail", "paused", "view_held", "proposals", "dataset_names", "version"}
 GRANT_KEYS = {"id", "name", "status", "created", "last_used", "last_address", "datasets", "level", "level_page", "max_level", "see_view", "scopes", "paused", "expires", "version"}
 PENDING_KEYS = {"via", "code_made", "same_name_as"}
-REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "hints", "desktop", "local_connect", "host_known", "hosted"}
+REACH_KEYS = {"server_port", "prefix", "https", "listen_loopback", "proxy", "machine", "elsewhere", "desktop", "local_connect", "host_known", "hosted"}
 
 
 @pytest.fixture(autouse=True)
@@ -79,13 +79,11 @@ def test_state_machine_name_is_shown_only_where_status_would_show_it(tmp_path):
     assert [bool(Page(hosted, name).get("state").get_json()["policy"]["reach"]["elsewhere"]) for name in ("alice", "root")] == [False, True]
 
 
-def test_state_reach_says_what_the_server_knows(tmp_path, monkeypatch):
-    monkeypatch.setenv("SLURM_JOB_ID", "1234567")
-    monkeypatch.setenv("SSH_CONNECTION", "192.0.2.1 5 192.0.2.2 22")
+def test_state_reach_says_what_the_server_knows(tmp_path):
     app = make_world(tmp_path, auth=False, port=9123, proxy_count=1, url_prefix="/az")
     reach = Page(app).get("state", base_url="http://localhost/az", headers={"X-Forwarded-For": "127.0.0.1"}).get_json()["policy"]["reach"]
     assert reach["server_port"] == 9123 and reach["proxy"] == "declared" and reach["prefix"] == "/az"
-    assert reach["hints"] == ["job", "ssh"] and reach["https"] is False and reach["hosted"] is False
+    assert reach["https"] is False and reach["hosted"] is False
     plain = make_world(tmp_path / "p", auth=True)
     assert Page(plain, "alice").get("state", headers={"X-Forwarded-For": "192.0.2.5"}).get_json()["policy"]["reach"]["proxy"] == "undeclared"
 

@@ -7,7 +7,6 @@ the server listens beyond loopback: to the owner of a server without sign-in, an
 """
 from __future__ import annotations
 
-import os
 import socket
 
 from flask import request
@@ -41,17 +40,6 @@ def _elsewhere(config):
     return socket.gethostname()
 
 
-def _hints():
-    found = []
-    if os.environ.get("SLURM_JOB_ID") or os.environ.get("PBS_JOBID") or os.environ.get("LSB_JOBID"):
-        found.append("job")
-    if os.environ.get("APPTAINER_CONTAINER") or os.environ.get("SINGULARITY_CONTAINER") or os.path.exists("/.dockerenv"):
-        found.append("container")
-    if os.environ.get("SSH_CONNECTION"):
-        found.append("ssh")
-    return found
-
-
 def desktop() -> bool:
     """Whether this is the desktop app's server: utils/host_words is the one reader (M3-CONTRACT 10.0)."""
     return host_words.is_desktop()
@@ -63,5 +51,5 @@ def facts(config, *, local_connect: bool, visitor: bool = False) -> dict:
             "https": bool(config.get("https_enabled")), "listen_loopback": _loopback_only(config), "proxy": _proxy(config),
             "machine": socket.gethostname() if not visitor and _machine_shown(config) else None,
             "elsewhere": None if visitor else _elsewhere(config),
-            "hints": [] if visitor else _hints(), "desktop": desktop(), "local_connect": bool(local_connect),
+            "desktop": desktop(), "local_connect": bool(local_connect),
             "host_known": guard.asked_host_refusal() is None, "hosted": guard.hosted_site()}

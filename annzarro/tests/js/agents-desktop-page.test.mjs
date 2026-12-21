@@ -9,12 +9,10 @@ import path from 'node:path';
 import { claimable } from '../../../static/js/agents/draw-pick.js';
 import { createDrawer } from '../../../static/js/agents/draw-run.js';
 import { createNoWaitGate, createLaneReporter } from '../../../static/js/agents/desktop-page.js';
-import { composePrompt, questionFor } from '../../../static/js/agents/connect-prompt.js';
-import { reachFacts } from '../../../static/js/agents/facts.js';
+import { shellWord } from '../../../static/js/agents/connect-prompt.js';
 import { install } from './agents-minidom.mjs';
 
 const INSTANCE = '3f9c21ab6d0e4c57a1b2c3d4e5f60718';
-const DOCS = 'https://annzarro.readthedocs.io/agents';
 const app = { policy: { reach: { desktop: true } }, renders: [{ id: 'a', status: 'queued', grant: 'g' }], grants: [] };
 
 test('in the app the main window never claims; the lane host does', () => {
@@ -61,31 +59,11 @@ test('the lane host waits for no quiet moment and never reads "Waiting until you
 /** What the app is told about a state, asked of a fresh reporter. */
 const laneWanted = (state) => { let told = null; createLaneReporter({ agentLane: (wanted) => { told = wanted; } })(state); return told; };
 
-const facts = (extra = {}) => ({ ...reachFacts({ origin: 'http://127.0.0.1:39487', hostname: '127.0.0.1', protocol: 'http:', port: '39487' }, '', {}, INSTANCE, true), ...extra });
-const text = (extra) => composePrompt({ facts: facts(extra), dataset: 'a.zarr', code: 'K7QF-2MXD-9HRT-W4PC', docsUrl: DOCS });
-
-test("the app's Connect text is --local's with the app's words: no address, no code, the instance once", () => {
-    assert.equal(questionFor(facts()), null);
-    const r = text();
-    assert.equal(r.case, 'desktop');
-    assert.equal(r.needsCode, false);
-    assert.ok(r.text.includes(`Run \`annzarro agent connect --app --instance ${INSTANCE} --name <you>\` on this computer. It needs no code: it proves that you run under my account.`), r.text);
-    assert.match(r.text, /I will be asked in AnnZarro to allow you\./);
-    assert.equal((r.text.match(/allow/gi) || []).length, 1, "said once");
-    assert.equal(r.text.split(INSTANCE).length, 2, 'the instance once');
-    assert.doesNotMatch(r.text, /https?:\/\/127|Address:|K7QF|--code|--local|server/i);
-    assert.equal(composePrompt({ facts: facts(), dataset: 'a.zarr', docsUrl: DOCS }).needsCode, false, 'no code is needed to make it');
-});
-
-/** The program's path as the Connect text prints it. */
-const shellWord = (cli, platform) => /Run `(.*) agent connect --app/.exec(text({ cli, platform }).text)[1];
-
 const PATHS = ['/Applications/My Apps/AnnZarro.app/Contents/Resources/server/annzarro-server', "/home/a'b/annzarro-server", '/opt/$(x)/annzarro-server', '/opt/a;b/annzarro-server'];
 
 test("the program the app ships is named, quoted for the shell", () => {
     for (const path of PATHS) {
-        const r = text({ cli: path, platform: 'linux' });
-        const line = /Run `(.*) agent connect --app/.exec(r.text)[1];
+        const line = shellWord(path, 'linux');
         assert.equal(execFileSync('sh', ['-c', `printf %s ${line}`], { encoding: 'utf8' }), path, line);
     }
     assert.equal(shellWord('/usr/bin/annzarro', 'linux'), '/usr/bin/annzarro');
