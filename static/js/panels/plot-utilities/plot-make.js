@@ -13,7 +13,7 @@ import { updateColorSliderUI, updateColorControlsVisibility, showPointStyle, sho
 import { applyAutoPointStyle, pointStyleBase, greyMarker, styleArea } from '../../utils/point-style.js';
 export { pointStyleBase };
 import { getPositioningByLocation, initializeAestheticsSettings } from './plot-aesthetics-menu.js';
-import { tickKeys, axisPaths } from './plot-options.js';
+import { tickKeys, axisPaths, plotMargins } from './plot-options.js';
 import { colourBar } from './colour-bar.js';
 import { plotColour, modebarColours, constantColour, MODEBAR_REMOVE } from '../../utils/plot-theme.js';
 import { inferValueType, logColorValues, logColorbarTicks } from '../../utils/array-stats.js';
@@ -2617,7 +2617,7 @@ export function buildPlotLayout(settings, data, gd = null, points = data) {
   if (settings) {
     // Apply margin settings if defined
     if (settings.margins) {
-      layout.margin = { ...settings.margins };      // a copy: Plotly writes the legend columns' margin into the layout's, and that is not the saved view
+      layout.margin = plotMargins(settings);        // a copy, so what Plotly writes into the layout's is not the saved view
     }
 
     // Apply background color settings
