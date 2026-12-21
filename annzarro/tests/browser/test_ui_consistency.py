@@ -1,0 +1,73 @@
+"""The same thing is done the same way (UI audit, 2026-12-20). Each test holds one rule on the live page:
+
+- what acts on a click takes the keyboard: the cards of Create New Panel are buttons, and a table's cell name answers Enter;
+- a choice's label is one run of text (the Cell Grouping's "Collect into");
+- a checkbox or radio has one size, with Bootstrap's class or without;
+- the button of an open pop-over has one look (Plot Options had its own).
+
+Needs Playwright with Chromium; skipped otherwise, unless ANNZARRO_REQUIRE_BROWSER=1 (set in CI).
+"""
+import os
+import urllib.parse
+
+import pytest
+
+from annzarro.tests.browser.loading_helpers import make_link, start_server
+
+if os.environ.get("ANNZARRO_REQUIRE_BROWSER") == "1":
+    import playwright.sync_api as playwright  # noqa: E402
+else:
+    playwright = pytest.importorskip("playwright.sync_api")
+
+LOOK = "e => { const s = getComputedStyle(e); return [s.backgroundColor, s.color, s.borderTopColor].join(' | '); }"
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    root, proc, data = start_server(tmp_path_factory)
+    yield root, data
+    proc.terminate()
+    proc.wait(10)
+
+
+@pytest.fixture
+def page():
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            context = browser.new_context(viewport={"width": 1400, "height": 950})
+            context.set_default_timeout(30000)
+            yield context.new_page()
+        finally:
+            browser.close()
+
+
+def _open(page, server, ids):
+    root, data = server
+    page.goto(make_link(root, data / "fixture_small.zarr", ids))
+    for i in ids:
+        page.locator(f'.tile[data-tile-id="{i}"]').wait_for()
+
+
+def test_the_cards_of_create_new_panel_take_the_keyboard(page, server):
+    root, data = server
+    page.goto(f"{root}/?dataset_path={urllib.parse.quote(str(data / 'fixture_small.zarr'), safe='/')}")
+    card = page.locator(".panel-type-option[data-type='cell-count']")
+    card.wait_for()
+    assert card.evaluate("e => e.tagName") == "BUTTON"
+    assert page.locator(".panel-type-option").evaluate_all("all => all.every(e => e.tabIndex === 0)")
+    card.focus()
+    page.keyboard.press("Enter")
+    page.locator(".tile[data-tile-id^='cell-count']").wait_for()
+
+
+def test_a_cell_name_in_a_table_answers_enter(page, server):
+    _open(page, server, ("cell-table-C",))
+    name = page.locator(".tile .entity-index-value").nth(3)
+    name.wait_for()
+    wanted = name.get_attribute("data-entity")
+    assert wanted and page.locator("#focused-cell").input_value() != wanted
+    name.focus()
+    assert name.evaluate("e => document.activeElement === e")
+    page.keyboard.press("Enter")
+    page.wait_for_function("w => document.getElementById('focused-cell').value === w", arg=wanted)

@@ -3076,6 +3076,8 @@ button.dtsb-button.dtsb-clear:hover {
     padding: 1.5rem;
     background-color: var(--az-surface);
     position: relative;
+    font: inherit;
+    color: inherit;
 }
 
 .panel-type-option:hover {

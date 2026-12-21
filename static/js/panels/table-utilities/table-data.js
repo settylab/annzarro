@@ -84,13 +84,13 @@ export async function loadTableData(settings, entityType, signal = null) {
                     const name = cells instanceof RemoteNames ? cells.peek(RemoteNames.tokenIndex(data)) : undefined;
                     if (type === 'display') {
                         const text = name === undefined ? '' : escapeAttr(name);
-                        return `<span class="entity-index-value" data-token="${escapeAttr(data)}" data-entity="${text}">${text || '&hellip;'}</span>`;
+                        return `<span class="entity-index-value" role="button" tabindex="0" data-token="${escapeAttr(data)}" data-entity="${text}">${text || '&hellip;'}</span>`;
                     }
                     return name === undefined ? '' : name;
                 }
                 // For display/filter/sort, use as-is
                 if (type === 'display') {
-                    return `<span class="entity-index-value" data-entity="${escapeAttr(data)}">${escapeAttr(data)}</span>`;
+                    return `<span class="entity-index-value" role="button" tabindex="0" data-entity="${escapeAttr(data)}">${escapeAttr(data)}</span>`;
                 }
                 return data;
             }
@@ -1111,6 +1111,10 @@ export function initializeDataTable(tableContainer, tableData, settings, entityT
             const api = this.api();
 
             // Add event handlers for entity selection
+            // the name is text the user can select and copy, so it stays a span; Enter and Space do what a click does
+            api.on('keydown', '.entity-index-value', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
+            });
             api.on('click', '.entity-index-value', function() {
                 // attr, not .data(): the name is filled in after the row is drawn
                 const entity = this.getAttribute('data-entity');

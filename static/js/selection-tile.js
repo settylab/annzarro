@@ -365,14 +365,16 @@ export class SelectionTile {
     _fillPanelTypeGrid(grid) {
       grid.innerHTML = '';
       this.panelTypes.forEach(panel => {
-        const option = document.createElement('div');
+        // a button, so the keyboard reaches it; its parts are spans (a button holds no div) laid out by the card's flex column
+        const option = document.createElement('button');
+        option.type = 'button';
         option.className = 'selection-panel-option panel-type-option';
         option.dataset.type = panel.type;
         option.innerHTML = `
-          <div class="tile-type-icon">
-            <i class="${panel.icon} fa-3x"></i>
-          </div>
-          <div class="tile-type-label">${panel.label}</div>
+          <span class="tile-type-icon">
+            <i class="${panel.icon} fa-3x" aria-hidden="true"></i>
+          </span>
+          <span class="tile-type-label">${panel.label}</span>
         `;
         option.addEventListener('click', () => {
           this.createPanelFromType(panel.type);
