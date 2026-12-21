@@ -34,7 +34,7 @@ export function createSaveDestination() {
             // a row that cannot be used says why in the place of its sentence
             const why = key === 'dataset' && datasetShown.disabled ? datasetShown.reason : '';
             sentence.textContent = why || w[key].sentence;
-            sentence.classList.toggle('text-warning-emphasis', !!why);
+            sentence.classList.toggle('text-warning-emphasis', !!why && !datasetShown.plain);      // plain: nothing is wrong
         }
         row('dataset').hidden = !datasetShown.visible;
         radio('dataset').disabled = datasetShown.disabled;
